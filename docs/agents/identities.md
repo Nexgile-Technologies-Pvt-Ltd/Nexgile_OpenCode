@@ -34,6 +34,8 @@ Two administrators can change the same agent at the same time. Send `seen` with 
 
 In an area with [`forTests`](runtime.md#settings), nobody has to give an identity first. Whoever has none may use each connection of the area by its own name, so a new package and a draft from Studio work at once. An agent that has an identity has there what the identity says, and nothing else: so you can try out what you will give it in the area with real work.
 
+A connection that a package needs and that such an area does not have at this moment is waited for, as in every other area: the case goes on by itself once it is there. Only a test from Studio ends at once, because somebody waits for its result.
+
 This is one more reason to give such an area no connection to a system with real work. In every other area the rule holds without exception.
 
 ## An account of its own

@@ -1,7 +1,7 @@
 /**
  * The "always ask" class (issue #12, CW-40 and KR-131).
  *
- * Two kinds of action need an explicit "Allow" every time, in every permission
+ * Three kinds of action need an explicit "Allow" every time, in every permission
  * mode, whatever was remembered before:
  *
  * 1. Permanent deletion of files: `rm`, `rmdir`, `unlink`, `shred`, `find -delete`,
@@ -17,6 +17,8 @@
  *      `<config>/permissions`, a workspace's or source's `permissions.json`);
  *    - hook configuration: `.nexgile/hooks`, `.claude/hooks`, `<config>/hooks`, a
  *      workspace's `automations.json`.
+ * 3. `nexgile`, the program for the terminal (CLI-1), where it does more than show something: an agent that runs it
+ *    could trust a folder, choose a mode for itself or start another agent that nobody watches.
  *
  * Explore mode never prompts, so there these actions are blocked. Elsewhere they
  * become a permission prompt that cannot be remembered ("Always Allow" is not
@@ -29,7 +31,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { resolveConfigDir } from '../../config/paths.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
 
-export type AlwaysAskKind = 'deletion' | 'protected_path';
+/** `rules`: a set of rules of the chat asks (CTL-6, `rule-checks.ts`). */
+export type AlwaysAskKind = 'deletion' | 'protected_path' | 'own_rights' | 'rules';
 
 export interface AlwaysAskMatch {
   kind: AlwaysAskKind;
@@ -54,6 +57,10 @@ const DELETE_COMMANDS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'srm', 'wipe'
 /** Inline code (`python -c`, `node -e`, ...) that deletes files. */
 const INLINE_DELETE = /\bos\.(?:remove|unlink|rmdir|removedirs)\b|\bshutil\.rmtree\b|\.(?:rm|rmSync|unlink|unlinkSync|rmdir|rmdirSync|rmtree)\s*\(|\bFile\.delete\b|\bFileUtils\.rm|\bRemove-Item\b|\brimraf\b|\bunlink\s*\(/;
 const INTERPRETERS = new Set(['python', 'python3', 'node', 'bun', 'deno', 'ruby', 'perl', 'php', 'pwsh', 'powershell']);
+
+/** What starts a program that its arguments name. */
+const PROGRAM_RUNNERS = new Set([...INTERPRETERS, 'npx', 'bunx', 'pnpx', 'tsx']);
+const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn']);
 
 /** MCP tools that delete files or folders. */
 const MCP_FILE_DELETE = /(?:^|[_.-])(?:delete|remove|rm|unlink|trash|erase|destroy)[_.-]?(?:files?|dirs?|directory|directories|folders?|paths?|items?|documents?|attachments?)(?:$|[_.-])|^(?:rm|rmdir|unlink|delete|remove)$/i;
@@ -145,6 +152,8 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
     if (!isInside(root, absolutePath)) continue;
     if (name === 'permissions.json') return 'permission rules (permissions.json)';
     if (name === 'automations.json') return 'hook configuration (automations.json)';
+    // What the tasks used is what their limits are held by
+    if (name === 'automations-usage.json') return 'the use of the scheduled tasks (automations-usage.json)';
   }
   // A workspace's own config.json sets the default permission mode of every new chat, so an
   // agent must not change it unasked (it could raise its own future permission level).
@@ -294,6 +303,31 @@ export function shellDeletionTargets(command: string): { words: string[]; globs:
   }
 }
 
+/** What `nexgile` only shows. Everything else of it decides what an agent may do, holds a key, or starts another agent. */
+const NEXGILE_SHOWS: Readonly<Record<string, (rest: string[]) => boolean>> = {
+  sessions: () => true,
+  doctor: () => true,
+  config: (rest) => rest.length < 2,
+  mcp: (rest) => rest[0] === 'list',
+  help: () => true,
+};
+/** The program in a package manager's words (`npx @nexgile/terminal`), and in a checkout of this repository. */
+const NEXGILE_ELSEWHERE = /^@nexgile\/terminal(?:@.*)?$|(?:^|[\\/])apps[\\/]terminal[\\/]src[\\/]main\.ts$/;
+
+function nexgileInCommand(cmd: ShellCommand): string | null {
+  const { argv } = unwrapCommand(cmd.argv);
+  const at = argv.length && commandBaseName(argv[0]!) === 'nexgile' ? 0 : argv.findIndex(word => NEXGILE_ELSEWHERE.test(word));
+  if (at < 0) return null;
+  // Not the package's name in `npm view`, and not the file in `cat`
+  const starter = commandBaseName(argv[0]!);
+  if (at > 0 && !PROGRAM_RUNNERS.has(starter) && !(PACKAGE_MANAGERS.has(starter) && /^(?:exec|x|dlx)$/.test(argv[1]!))) return null;
+  const args = argv.slice(at + 1);
+  if (args.some(arg => arg === '-h' || arg === '--help' || arg === '--version' || arg === '-V')) return null;
+  const words = args.filter(arg => !arg.startsWith('-'));
+  const isShown = !args.includes('--trust') && !args.includes('-p') && !args.includes('--print') && NEXGILE_SHOWS[words[0] ?? '']?.(words.slice(1));
+  return isShown ? null : ['nexgile', ...args].join(' ');
+}
+
 /** A path that begins with a variable or a command's output (`$tmp`, `${DIR}/x`, `$(mktemp)`), but not `$HOME/…`. */
 const STARTS_WITH_A_VALUE = /^(?!\$HOME\/)[$`]/;
 
@@ -343,6 +377,10 @@ export function getAlwaysAskMatch(toolName: string, input: Record<string, unknow
           targets,
         };
       }
+      for (const cmd of commands) {
+        const run = nexgileInCommand(cmd);
+        if (run) return { kind: 'own_rights', description: `Runs nexgile, which can change what an agent may do: ${run.length > 200 ? `${run.slice(0, 200)}…` : run}`, targets: [] };
+      }
       const writes: Array<{ path: string; reason: string }> = [];
       const folders = [start];
       for (const cmd of commands) {
@@ -382,12 +420,11 @@ export function getAlwaysAskMatch(toolName: string, input: Record<string, unknow
 
 /** Prompt/block wording shared by both agents. */
 export function alwaysAskPromptDescription(match: AlwaysAskMatch): string {
-  return match.kind === 'deletion'
-    ? `Always asks (permanent deletion) · ${match.description}`
-    : `Always asks (protected path) · ${match.description}`;
+  const what = match.kind === 'deletion' ? 'permanent deletion' : match.kind === 'own_rights' ? 'rights of an agent' : 'protected path';
+  return `Always asks (${what}) · ${match.description}`;
 }
 
 export function alwaysAskBlockReason(match: AlwaysAskMatch, modeName: string): string {
-  const what = match.kind === 'deletion' ? 'Permanent deletion' : 'Writing to a protected path';
+  const what = match.kind === 'deletion' ? 'Permanent deletion' : match.kind === 'own_rights' ? 'Running nexgile' : 'Writing to a protected path';
   return `${what} is not allowed here (${match.description}): it needs an explicit "Allow", and nobody is watching this ${modeName}-mode session to give it. Run it from a chat someone is watching.`;
 }

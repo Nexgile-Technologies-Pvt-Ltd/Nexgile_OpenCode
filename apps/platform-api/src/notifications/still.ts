@@ -99,6 +99,10 @@ const GONE: Partial<Record<NotificationType, Look>> = {
     const [open] = await tx.named('notifications.still_release')`select 1 from studio_releases where org_id = ${tx.orgId} and id = ${releaseId}::uuid and state in ('asked', 'approved')`
     return open ? null : 'reviewed'
   }),
+  'studio.promotion.waits': look('studio.promotion.waits', async (tx, { promotionId }) => {
+    const [open] = await tx.named('notifications.still_promotion')`select 1 from studio_promotions where org_id = ${tx.orgId} and id = ${promotionId}::uuid and state in ('asked', 'open')`
+    return open ? null : 'reviewed'
+  }),
   'studio.rules.waits': look('studio.rules.waits', async (tx, { number }) => {
     const [open] = await tx.named('notifications.still_rules')`select 1 from studio_content_rules where org_id = ${tx.orgId} and number = ${number} and state in ('asked', 'approved')`
     return open ? null : 'reviewed'

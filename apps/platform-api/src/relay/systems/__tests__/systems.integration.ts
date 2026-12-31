@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { NETWORK_LIMITS, type RelaySystem } from '@nexgile/platform-client'
 import { Authority } from '../../../../../relay/src/systems/authority.ts'
+import { markFromMachine } from '../../../modules/own-machines/origin.ts'
 import { watchRelays } from '../../jobs.ts'
 import { addUse } from '../store.ts'
-import { A, app, B, call, clearSystems, closeSystemsWorld, DATABASE, first, flip, FLAG, list, log, machineOfThread, offering, ok, open, openSystemsWorld, P, PACKAGES, paired, tell, w, workspace } from './systems-world.ts'
+import { A, app, B, call, clearSystems, closeSystemsWorld, DATABASE, first, flip, FLAG, list, log, machineOfThread, offering, ok, open, openSystemsWorld, P, PACKAGES, paired, tell, w, workspace, workspaceWith } from './systems-world.ts'
 
 beforeAll(() => openSystemsWorld('systems'))
 afterAll(closeSystemsWorld)
@@ -237,6 +238,12 @@ describe("a workspace's runner", () => {
     await open('orders-db', { openFor: 'some', workspaceIds: [other.id] })
     const names = async (session: string) => (await systemsOf(session)).open.map((s: any) => s.hosts[0])
     expect([await names(mine.session), await names(other.session)]).toEqual([['packages.acme.internal'], ['db.acme.internal']])
+    // another connection lists the same repository: a workspace that has it from there is meant too, and one of another repository is not
+    const [twin, installation] = [crypto.randomUUID(), crypto.randomUUID()]
+    await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection) values (${installation}, ${A}, 'gitlab', '710001', 'plant', 'Organization', 'all')`
+    await w.t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, clone_url, html_url, private, synced_at)
+      select ${twin}, org_id, ${installation}, 'gitlab', '810001', full_name, default_branch, clone_url, html_url, private, now() from repositories where id = ${mine.repositoryIds[1]!}`
+    expect([await names((await workspaceWith([twin])).session), await names((await workspace()).session)]).toEqual([['packages.acme.internal'], []])
     // the repository is only one to read in, or is not connected any more
     await w.t.admin`update workspace_repositories set reading = true where workspace_id = ${mine.id} and repository_id = ${mine.repositoryIds[1]!}`
     expect(await names(mine.session)).toEqual([])
@@ -254,6 +261,20 @@ describe("a workspace's runner", () => {
     expect(heard).toEqual(await systemsOf(mine.session))
     expect([heard.open.length, heard.closed.length]).toEqual([1, 1])
     expect((await beat(machine.session)).systemsVersion).toBe(heard.version)
+  })
+
+  test("hears of none on a machine of the customer, whose own administrator says what is reached there", async () => {
+    const { id, session } = await workspace()
+    await offering(PACKAGES)
+    await open('Package server')
+    expect((await beat(session)).systemsVersion).toBeString()
+    const machine = crypto.randomUUID()
+    await w.t.admin`insert into own_machines (id, org_id, name, system, version, paired_at) values (${machine}, ${A}, ${machine}, 'linux', '1.0.0', now())`
+    await w.t.admin`update workspaces set own_machine_id = ${machine} where id = ${id}`
+    const request = new Request('http://platform.machine.internal/internal/v1/runner/heartbeat', { method: 'POST', headers: { authorization: `Bearer ${session}`, 'content-type': 'application/json' }, body: JSON.stringify(BEAT) })
+    markFromMachine(request, machine)
+    const answer = await app.internalApp.app.fetch(request)
+    expect([answer.status, ((await answer.json()) as { systemsVersion?: string }).systemsVersion]).toEqual([200, undefined])
   })
 
   test('hears of a change with its next heartbeat, and of none where nothing is offered', async () => {
@@ -297,7 +318,7 @@ describe('the record', () => {
     await offering(PACKAGES)
     const s = await shown('Package server')
     const { id } = await workspace()
-    const by = { systemId: s.id, systemName: 'Package server', relayName: 'Plant', workspaceId: id, workspaceName: 'Payments', person: P.editor.userId }
+    const by = { systemId: s.id, systemName: 'Package server', relayName: 'Plant', program: { orgId: A, workspaceId: id, runnerInstanceId: id }, programName: 'Payments', person: P.editor.userId }
     const write = (hoursAgo: number, used: object, over: object = {}) => w.t.db.withOrg(A, (tx) => addUse(tx, { ...by, ...over }, used, new Date(w.clock.now - hoursAgo * 3_600_000)))
     await write(0, { connections: 1, bytesDown: 5_000_000_000 })
     await write(0, { connections: 2, requests: 7, bytesUp: 10 })

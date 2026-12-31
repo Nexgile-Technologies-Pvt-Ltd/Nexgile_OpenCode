@@ -14,12 +14,14 @@
  * `session_revoked` notification is sent with `pg_notify` inside it, so it goes out only on commit (PLT-08 listens).
  */
 import { isIP } from 'node:net'
-import { EMAIL_SIGN_IN_CODE_ATTEMPTS, EMAIL_SIGN_IN_CODE_MINUTES, type SignInWay, type WorkArea } from '@nexgile/platform-client'
+import { type AppLanguageCode, EMAIL_SIGN_IN_CODE_ATTEMPTS, EMAIL_SIGN_IN_CODE_MINUTES, type SignInWay, type WorkArea } from '@nexgile/platform-client'
 import { sqlState, type Db, type Tx } from '@nexgile/db'
 import { createAuditSink, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
 import type { SignupGate } from '../../beta/allowlist.ts'
 import type { IdentityConfig } from '../../config.ts'
+import { knownLanguage } from '../../languages/index.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { wayBackGoesOn } from '../address-lists/store.ts'
 import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, isTokenShape, randomToken, sameHash, sha256 } from './tokens.ts'
@@ -167,6 +169,10 @@ export interface MeRow {
   displayName: string | null
   workArea: WorkArea | null
   acceptsAtOnce: boolean
+  quietUseSign: boolean
+  /** EVR-5 */
+  language: AppLanguageCode | null
+  browserLanguage: AppLanguageCode | null
 }
 
 export interface SessionListRow {
@@ -451,12 +457,14 @@ export class IdentityStore {
           await this.audit.record({ ...actor(userId), action: 'user.created', outcome: 'success', target: { type: 'user', id: userId }, details: { provider: identity.provider } }, tx)
         }
 
+        let before: string | undefined
         if (input.previousTokenHash) {
           const replaced = await tx.sql<RevokedRow & { revoked_reason: string }>`
             update user_sessions set revoked_at = ${now}, revoked_reason = case when user_id = ${userId} then 'reauth' else 'replaced' end
             where token_hash = ${bytes(input.previousTokenHash)} and revoked_at is null
             returning id, user_id, revoked_reason`
           for (const row of replaced) await this.revoked(tx, row, row.revoked_reason as RevokeReason, { ...actor(userId) }, ended)
+          before = replaced.find((row) => row.user_id === userId)?.id
         }
 
         const token = randomToken()
@@ -477,6 +485,8 @@ export class IdentityStore {
             created_ip, user_agent, authenticated_at, identity_provider_id, proved_at, sign_in_method)
           values (${sessionId}, ${userId}, ${bytes(sha256(token))}, ${bytes(sha256(csrfTokenFor(token)))}, ${now}, ${now}, ${limits.idleExpiresAt},
             ${limits.absoluteExpiresAt}, ${inetValue(input.ip)}::inet, ${cut(input.userAgent, 512)}, ${authenticatedAt}, ${input.org?.providerId ?? null}, ${provedAt}, ${way})`
+        // CTL-4: an Owner who came back from another address, and proves again who they are before they repair the list
+        if (before) await wayBackGoesOn(tx, before, sessionId, now)
         await this.audit.record(
           { ...actor(userId), action: 'auth.sign_in.succeeded', outcome: 'success', target: { type: 'session', id: sessionId }, details: { provider: identity.provider, user_id: userId } },
           tx,
@@ -531,7 +541,7 @@ export class IdentityStore {
           (select o.slug from org_identity_providers p join organizations o on o.id = p.org_id where p.id = s.identity_provider_id and p.state = 'active') as provider_org_slug
         from user_sessions s join users u on u.id = s.user_id
         where s.token_hash = ${bytes(tokenHash)}`,
-      { name: 'identity.session_lookup' },
+      { name: 'identity.session_lookup', isOneQuestion: true },
     )
     const r = rows[0]
     if (!r) return null
@@ -579,12 +589,12 @@ export class IdentityStore {
   async me(userId: string): Promise<MeRow | null> {
     const rows = await this.db.withUser(
       userId,
-      (tx) => tx.sql<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean }>`
-        select id, primary_email, email_verified, display_name, work_area, accepts_at_once from users where id = ${userId} and deleted_at is null`,
+      (tx) => tx.sql<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean; quiet_use_sign: boolean; language: string | null; browser_language: string | null }>`
+        select id, primary_email, email_verified, display_name, work_area, accepts_at_once, quiet_use_sign, language, browser_language from users where id = ${userId} and deleted_at is null`,
       { name: 'identity.me' },
     )
     const r = rows[0]
-    return r ? { id: r.id, email: r.primary_email, emailVerified: r.email_verified, displayName: r.display_name, workArea: r.work_area, acceptsAtOnce: r.accepts_at_once } : null
+    return r ? { id: r.id, email: r.primary_email, emailVerified: r.email_verified, displayName: r.display_name, workArea: r.work_area, acceptsAtOnce: r.accepts_at_once, quietUseSign: r.quiet_use_sign, language: knownLanguage(r.language), browserLanguage: knownLanguage(r.browser_language) } : null
   }
 
   async listSessions(userId: string): Promise<SessionListRow[]> {
@@ -634,24 +644,27 @@ export class IdentityStore {
 
   /**
    * What the person says about themselves (`PATCH /api/v1/me`): their name, as the people of their organisations see it,
-   * what they mostly do, and whether they accept offered changes at once (RVW-4). What is left out stays. A name the account server gives at a later sign-in replaces it
+   * what they mostly do, whether they accept offered changes at once (RVW-4), and whether the sign of their use is there only near the end of a budget (CTL-12). What is left out stays. A name the account server gives at a later sign-in replaces it
    * (finishSignIn); the sign-in by email gives none. All as they are afterwards; null when the person no longer exists.
    */
   async updateProfile(
     userId: string,
-    change: { displayName?: string | undefined; workArea?: WorkArea | null | undefined; acceptsAtOnce?: boolean | undefined },
+    change: { displayName?: string | undefined; workArea?: WorkArea | null | undefined; acceptsAtOnce?: boolean | undefined; quietUseSign?: boolean | undefined; language?: AppLanguageCode | null | undefined; browserLanguage?: AppLanguageCode | undefined },
     ctx: { ip: string; userAgent: string | null; requestId: string },
-  ): Promise<{ displayName: string | null; workArea: WorkArea | null; acceptsAtOnce: boolean } | null> {
+  ): Promise<{ displayName: string | null; workArea: WorkArea | null; acceptsAtOnce: boolean; quietUseSign: boolean; language: AppLanguageCode | null } | null> {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('identity.update_profile')<{ display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean }>`
+        const rows = await tx.named('identity.update_profile')<{ display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean; quiet_use_sign: boolean; language: string | null }>`
           update users
           set display_name = coalesce(${change.displayName ?? null}, display_name),
               work_area = case when ${change.workArea !== undefined} then ${change.workArea ?? null} else work_area end,
-              accepts_at_once = coalesce(${change.acceptsAtOnce ?? null}, accepts_at_once)
+              accepts_at_once = coalesce(${change.acceptsAtOnce ?? null}, accepts_at_once),
+              quiet_use_sign = coalesce(${change.quietUseSign ?? null}, quiet_use_sign),
+              language = case when ${change.language !== undefined} then ${change.language ?? null} else language end,
+              browser_language = coalesce(${change.browserLanguage ?? null}, browser_language)
           where id = ${userId} and deleted_at is null
-          returning display_name, work_area, accepts_at_once`
+          returning display_name, work_area, accepts_at_once, quiet_use_sign, language`
         const row = rows[0]
         if (!row) return null
         // The others give no rights and are shown to nobody else, so only a name leaves an event.
@@ -661,7 +674,7 @@ export class IdentityStore {
             tx,
           )
         }
-        return { displayName: row.display_name, workArea: row.work_area, acceptsAtOnce: row.accepts_at_once }
+        return { displayName: row.display_name, workArea: row.work_area, acceptsAtOnce: row.accepts_at_once, quietUseSign: row.quiet_use_sign, language: knownLanguage(row.language) }
       },
       { name: 'identity.update_profile' },
     )

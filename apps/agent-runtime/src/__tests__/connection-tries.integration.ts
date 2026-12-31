@@ -104,6 +104,8 @@ test('where the system asks a person first, whoever tries it is asked, and only 
   // another question, and the same one at another connection
   expect((await answer(id, crypto.randomUUID(), 'yes')).status).toBe(409)
   expect((await answer(id, ask, 'yes', 'narrow')).status).toBe(404)
+  // somebody else who may try it too: the run is in the name of Otto, and so is the yes
+  expect(await call(program, await addPerson(program, 'Olga', { finance: ['operator'] }), 'POST', `${path('code')}/${id}/answer`, { ask, answer: 'yes' })).toMatchObject({ status: 409, body: { error: { message: expect.stringContaining('only they answer') } } })
   expect(await runs()).toBe(before)
   expect((await answer(id, ask, 'no')).status).toBe(200)
   await until('it is refused', async () => (await look(id)).body.state === 'failed')

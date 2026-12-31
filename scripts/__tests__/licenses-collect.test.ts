@@ -357,12 +357,12 @@ describe('the list', () => {
     expect(() => parseCliArgs(['--entry', 'apps/electron', '--nope'])).toThrow('Unknown option --nope')
     const output = captureConsole()
     try {
-      expect(main(['--entry', 'apps/cli'], root)).toBe(1)
+      expect(main(['--entry', 'apps/test-client'], root)).toBe(1)
     } finally {
       output.restore()
     }
     // The cloud entries (OPS-14) are scripts/licenses/__tests__/collect.test.ts's
-    expect(output.lines()).toContain('--entry apps/cli: not an app this script lists (apps/electron, apps/platform-api, apps/cloud-runner, apps/relay, apps/own-machine, apps/agent-runtime, apps/agent-console, apps/web, sdks/python)')
+    expect(output.lines()).toContain('--entry apps/test-client: not an app this script lists (apps/electron, apps/platform-api, apps/cloud-runner, apps/relay, apps/own-machine, apps/terminal, apps/agent-runtime, apps/agent-console, apps/web, sdks/python)')
   })
 })
 

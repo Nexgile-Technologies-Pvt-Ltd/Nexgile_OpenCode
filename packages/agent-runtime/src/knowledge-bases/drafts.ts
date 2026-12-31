@@ -115,6 +115,15 @@ export class Drafts {
     return said.text
   }
 
+  /** What one such call costs at the most, before anybody asks: the model gets this much text, whatever stands in it. */
+  async mostFor({ areaId }: { areaId: string }, { instructions, text, maxOutputTokens }: Pick<Written, 'instructions' | 'text' | 'maxOutputTokens'>): Promise<Decimal | NoDraft> {
+    const { models, roleOf, labelsOf } = this.parts
+    const role = roleOf(areaId)
+    if (role === null) return new NoDraft('no_model', '')
+    const price = await models.highestCost({ areaId, releaseDigest: '', role, labels: await labelsOf(areaId), instructions, messages: [{ role: 'user', text }], tools: [], maxOutputTokens, thinks: false })
+    return price.kind === 'cost' ? price.usd : new NoDraft('no_price', '')
+  }
+
   /** As `write`, out of other money. `isCut`: the model had more to say, and the most that it may write was reached. */
   async ask({ areaId, forRelease }: { areaId: string; forRelease?: string }, { instructions, text: whole, maxOutputTokens, withinMs, signal }: Written, money: DraftMoney): Promise<{ text: string; isCut: boolean; model: string } | NoDraft> {
     const { models, roleOf, labelsOf, allowed } = this.parts

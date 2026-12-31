@@ -7,6 +7,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, CheckCircle2, Loader2, ScanLine } from 'lucide-react'
 import type { ArtifactLintFinding, ArtifactRenderCheck, ArtifactRenderPicture, ArtifactVersion } from '@nexgile/core/types'
@@ -196,7 +197,7 @@ export function ArtifactChecks({ workspaceId = '', artifactId = '', type, versio
           </ul>
         </section>
       )}
-      <p className="text-label-sm text-tertiary">{t('artifacts.checks.checkedAt', { when: new Date(check.checkedAt).toLocaleString() })}</p>
+      <p className="text-label-sm text-tertiary">{t('artifacts.checks.checkedAt', { when: new Date(check.checkedAt).toLocaleString(shownLocale()) })}</p>
     </div>
   )
 }

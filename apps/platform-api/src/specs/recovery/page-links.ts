@@ -76,7 +76,7 @@ export function withoutLostLinks(markdown: string, project: string, isThere: (pa
   return outsideCode(markdown, LINK, (link) => {
     const middle = link.lastIndexOf('](')
     const path = link.slice(middle + 2, -1).split(/[?#]/, 1)[0]!.replace(/^https?:\/\/[^/]+/, '')
-    if (!path.startsWith(`${project}/features/`) && !path.startsWith(`${project}/design/`)) return link
+    if (!['features', 'design', 'product'].some((of) => path.startsWith(`${project}/${of}/`))) return link
     return isThere(path) ? link : link.slice(1, middle).replace(/\\([\\[\]])/g, '$1')
   })
 }

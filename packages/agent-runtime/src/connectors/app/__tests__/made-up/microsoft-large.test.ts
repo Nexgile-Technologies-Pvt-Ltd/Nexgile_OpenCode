@@ -45,7 +45,7 @@ describe('a file of 2 GB', () => {
     expect(await w.out('find-files', { library })).toContainEqual(expect.objectContaining({ name: 'Recording.mp4', size: 2 * 1024 ** 3 }))
     for (const [action, more] of [['read-file', {}], ['read-version', { version: '1.0' }]] as Array<[string, JsonObject]>) {
       w.asked.length = 0
-      expect(await w.ask(action, { ...at, ...more })).toMatchObject({ kind: 'refused', code: 'bad_input', message: expect.stringMatching(/2048 MB.*at most 50 MB/) })
+      expect(await w.ask(action, { ...at, ...more })).toMatchObject({ kind: 'refused', code: 'bad_input', message: expect.stringMatching(/2048 MB.*at most 100 MB/) })
       expect(w.asked.filter((one) => one.includes('content') || one.includes('/files/'))).toEqual([])
     }
     await w.done('make-folder', { library, name: 'Films' })

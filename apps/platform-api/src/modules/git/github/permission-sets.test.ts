@@ -48,7 +48,6 @@ describe('permission sets', () => {
 
   test('one set alone may make a repository (BLD-8), when the installation was granted it, and no runner', () => {
     expect(PERMISSION_SETS.repository_create).toEqual({ repository_creation: 'write', metadata: 'read' })
-    expect(OPTIONAL_PERMISSIONS).toEqual({ repository_creation: 'write' })
     // the App works without it: it is not in the registration
     expect(Object.keys(APP_PERMISSIONS)).not.toContain('repository_creation')
     expect(Object.entries(PERMISSION_SETS).filter(([, set]) => 'repository_creation' in set).map(([name]) => name)).toEqual(['repository_create'])
@@ -56,6 +55,19 @@ describe('permission sets', () => {
     expect(permissionProblem(asks, { granted: { ...APP_PERMISSIONS } })).toContain('repository_creation: write, more than the installation was granted (none)')
     expect(permissionProblem(asks, { granted: { ...APP_PERMISSIONS, repository_creation: 'write' } })).toBeNull()
     expect(permissionProblem(asks, { purpose: 'runner' })).toContain('more than a runner may hold')
+  })
+
+  test('what GitHub found (SCN-3) is asked for by its own code alone, one right at a time, when the installation was granted it, and by no set and no runner', () => {
+    const found = ['security_events', 'secret_scanning_alerts', 'vulnerability_alerts'] as const
+    expect(OPTIONAL_PERMISSIONS).toEqual({ repository_creation: 'write', security_events: 'write', secret_scanning_alerts: 'write', vulnerability_alerts: 'write', deployments: 'read' })
+    for (const right of found) {
+      expect(Object.keys(APP_PERMISSIONS)).not.toContain(right)
+      expect(Object.entries(PERMISSION_SETS).filter(([, set]) => right in set)).toEqual([])
+      expect(permissionProblem({ [right]: 'read', metadata: 'read' }, { granted: { ...APP_PERMISSIONS } })).toContain(`${right}: read, more than the installation was granted (none)`)
+      expect(permissionProblem({ [right]: 'write' }, { granted: { ...APP_PERMISSIONS, [right]: 'read' } })).toContain('more than the installation was granted (read)')
+      expect(permissionProblem({ [right]: 'write', metadata: 'read' }, { granted: { ...APP_PERMISSIONS, [right]: 'write' } })).toBeNull()
+      expect(permissionProblem({ [right]: 'read' }, { purpose: 'runner' })).toContain('more than a runner may hold')
+    }
   })
 
   test('nothing may delete or administer a repository (SCP-9): a person does it on GitHub', () => {

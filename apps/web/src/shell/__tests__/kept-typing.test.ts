@@ -1,7 +1,7 @@
 /** What waits in the tab for the person whose sign-in ended (`kept-typing.ts`). The fields of a page are in e2e/specs/specs-sign-in-ends.e2e.ts. */
 import { describe, expect, test } from 'bun:test'
 import { COMMENT_DRAFT_PREFIX, KEPT_TYPING_PREFIX } from '../../security/clear-browser-data'
-import { hasKeptTyping, keepTyping, readKeptTyping, returnComments, taken, writeKeptTyping } from '../kept-typing'
+import { hasKeptTyping, keepAlso, keepTyping, PAGES, readKeptTyping, returnComments, taken, writeKeptTyping } from '../kept-typing'
 
 function storage(entries: Record<string, string> = {}, refuses = false) {
   const map = new Map(Object.entries(entries))
@@ -39,6 +39,17 @@ describe('the words', () => {
     expect(taken(KEPT, { dialog: 'x', label: 'Add a comment', text: '' })).toEqual(KEPT)
   })
 
+  test('what was on its way waits with the others of its page', () => {
+    const store = storage(), sent = { dialog: '', label: 'Message', text: 'And for Spain.' }
+    keepAlso('olivia', KEPT.page, sent, store)
+    expect(readKeptTyping('olivia', store)).toEqual({ page: KEPT.page, fields: [sent] })
+    writeKeptTyping('olivia', KEPT, store)
+    keepAlso('olivia', KEPT.page, sent, store)
+    expect(readKeptTyping('olivia', store)?.fields).toEqual([...KEPT.fields, sent])
+    keepAlso('olivia', '/o/acme/agents/shared/1', sent, store)
+    expect(readKeptTyping('olivia', store)).toEqual({ page: '/o/acme/agents/shared/1', fields: [sent] })
+  })
+
   test('what is not of this page is nothing, and a browser that keeps nothing stops nobody', () => {
     for (const raw of ['{', 'null', '"text"', '{"page":"https://evil.example","fields":[{"dialog":"","label":"","text":"x"}]}', '{"page":"/o/a","fields":[]}', '{"page":"/o/a","fields":[{"dialog":"","text":"x"}]}']) {
       expect(readKeptTyping('olivia', storage({ [`${KEPT_TYPING_PREFIX}olivia`]: raw }))).toBeNull()
@@ -51,6 +62,16 @@ describe('the words', () => {
     expect(readKeptTyping('olivia', null)).toBeNull()
     expect(hasKeptTyping(null)).toBe(false)
   })
+})
+
+test('words are kept where people write to each other and on the scheduled tasks of a workspace, not where keys are entered', () => {
+  const workspace = '/o/acme/agents/w/01a2c9c5-baa7-712f-8961-07a68564ae23'
+  for (const page of ['/o/acme/specs/SHOP', '/o/acme/home', '/shared/abc', '/o/acme/agents/security?area=all', '/o/acme/agents/pull-requests/01a2c9c5-baa7-712f-8961-07a68564ae23/7', '/o/acme/settings/databases?connection=1', '/o/acme/agents/data', '/o/acme/agents/data/01a2c9c5-baa7-712f-8961-07a68564ae23', '/o/acme/settings/machines', '/o/acme/settings/environments?environment=a', '/o/acme/settings/roles?role=a', '/o/acme/settings/usage', '/o/acme/settings/rule-sets', '/account/usage?space=acme', '/o/acme/settings/automatic-review?month=2026-11', '/o/acme/settings/chat-programs', `${workspace}?route=automations%2Fscheduled%2Fautomation%2Fa1b2c3&ws=cloud`, `${workspace}?ws=cloud&route=automations/scheduled`, `${workspace}?route=automations`]) {
+    expect([page, PAGES.test(page)]).toEqual([page, true])
+  }
+  for (const page of ['/o/acme/settings/members', '/o/acme/settings/git', '/o/acme/settings/automatic-reviews', '/account', '/account/tokens', workspace, `${workspace}?route=settings%2Fsources`, `${workspace}?route=automationsx`, `${workspace}?from=x#route=automations`, `/o/acme/settings?next=/o/acme/agents/w/a?route=automations`]) {
+    expect([page, PAGES.test(page)]).toEqual([page, false])
+  }
 })
 
 describe('the comments that were begun, which know no person', () => {

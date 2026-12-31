@@ -56,6 +56,8 @@ function factText(fact: OpenConnectionNode['fact']): string | null {
       return `under "${cut(fact.text, 80)}"`
     case 'status':
       return cut(fact.name, 40)
+    case 'from_past':
+      return 'from before this project was planned here'
     default:
       return null
   }

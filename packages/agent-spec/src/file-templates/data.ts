@@ -3,6 +3,7 @@ import { inLanguage } from '../expr/languages.ts'
 import { readPattern, writeWith } from '../expr/date-patterns.ts'
 import { type ExprField, type ExprType, parseDay, parseMoment, sayType } from '../expr/index.ts'
 import type { Json } from '../schema/values.ts'
+import type { PageRules } from '../schema/written-files.ts'
 import { likeName, sayMark } from './marks.ts'
 import type { Place } from './pieces.ts'
 
@@ -53,13 +54,13 @@ export type PlaceFinding = { where: string } & (
 )
 
 /** Whether the places of a template fit the data that a step or an agent gives it. `text`: what a model writes freely has to be a text. */
-export function checkPlaces(places: readonly Place[], data: ExprType): PlaceFinding[] {
+export function checkPlaces(places: readonly Place[], data: ExprType, { onlyFiles = false }: { /** A picture is a file of the case, and never an address: the package names no server for pictures. */ onlyFiles?: boolean } = {}): PlaceFinding[] {
   const found: PlaceFinding[] = []
-  walk(places, [data], new Set(), found)
+  walk(places, [data], new Set(), found, onlyFiles)
   return found
 }
 
-function walk(places: readonly Place[], around: TypesAround, there: ReadonlySet<string>, found: PlaceFinding[]): void {
+function walk(places: readonly Place[], around: TypesAround, there: ReadonlySet<string>, found: PlaceFinding[], onlyFiles: boolean): void {
   for (const place of places) {
     const { where, way } = place
     const said = sayMark({ kind: place.is === 'part' ? (place.isWithout ? 'without' : 'begin') : place.is, way })
@@ -78,7 +79,7 @@ function walk(places: readonly Place[], around: TypesAround, there: ReadonlySet<
     if (place.is === 'part') {
       const isThere = new Set(there)
       if (!place.isWithout) for (let end = way.length; end > 0; end--) isThere.add(keyOf(way.slice(0, end).join('.')))
-      walk(place.inside, typesIn(place.isWithout, type, around), isThere, found)
+      walk(place.inside, typesIn(place.isWithout, type, around), isThere, found, onlyFiles)
       continue
     }
     if (type.kind === 'list' || type.kind === 'object') {
@@ -91,6 +92,8 @@ function walk(places: readonly Place[], around: TypesAround, there: ReadonlySet<
       })
     } else if (place.is === 'free' && type.kind !== 'text' && type.kind !== 'unknown') {
       found.push({ code: 'wrong_kind', where, message: `${said} is a place for a text that somebody writes freely, and this is ${sayType(type)}. Leave out "free".` })
+    } else if (place.isPicture && type.kind !== 'unknown' && (type.kind !== 'text' || (onlyFiles && !type.isFile))) {
+      found.push({ code: 'wrong_kind', where, message: `${said} is a picture, and this is ${sayType(type)}. Give it a file of the case: a field with "format: file".${type.kind === 'text' ? ' An address needs the name of its server in "html", under "pictures_from".' : ''}` })
     } else if (!(place.is === 'value' && place.isCell)) {
       const lacks = optional.find((name) => !there.has(keyOf(name)))
       if (lacks !== undefined) found.push({ code: 'may_be_missing', where, message: `${said} can be missing. Write {{#${lacks}}} before the words that belong to it, and {{/${lacks}}} behind them. Then all of them are left out together.` })
@@ -154,7 +157,21 @@ export interface Writing {
   timeZone: string
   /** Between two cells of a table as text. Without it, the one that spreadsheets of the language take. */
   between?: ',' | ';'
+  /** The pictures of the case that can stand in a page, by their numbers, each as a `data:` address. Left out: nobody has asked which ones the page needs. */
+  pictures?: Readonly<Record<string, string>>
+  html?: HtmlRules
 }
+
+/** What a page of HTML may have beside its words, because the package says so. */
+export interface HtmlRules {
+  /** The scripts of its template stay. */
+  scripts?: boolean
+  /** The hosts whose pictures may stand in it with their addresses. */
+  picturesFrom?: readonly string[]
+}
+
+/** The rules as a package writes them. */
+export const htmlRules = ({ scripts, pictures_from }: PageRules = {}): HtmlRules => ({ ...(scripts && { scripts }), ...(pictures_from && { picturesFrom: pictures_from }) })
 
 /** One entry of a list, one object, or all data. */
 export interface Level {

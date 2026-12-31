@@ -1,0 +1,83 @@
+name: Terminal
+
+# CLI-1: the program for the terminal (apps/terminal) on every system that a release has a file for.
+#
+# Each job builds the file of its system as a release does, without a signature, and tries it as a person gets it:
+# scripts/install-terminal.sh or .ps1 installs it from a made-up host of releases into an empty home, then the tests
+# of apps/terminal/test/e2e start it in a terminal, give it a task with a scripted model, run `nexgile -p` and
+# `nexgile doctor`. No key, no secret and no model are used. docs/terminal/README.md, "How it is tested".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/terminal/**
+      - packages/server-core/src/bootstrap/**
+      - scripts/install-terminal.*
+      - .github/workflows/terminal.yml
+  pull_request:
+    paths:
+      - apps/terminal/**
+      - packages/server-core/src/bootstrap/**
+      - scripts/install-terminal.*
+      - .github/workflows/terminal.yml
+  schedule:
+    - cron: "23 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A run on main goes to its end: this is the only place that starts the program on macOS and Windows
+concurrency:
+  group: terminal-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  try:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The sandbox for commands, which test/e2e/packed.e2e.ts tries
+      - name: Install bubblewrap
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Build
+        run: bun apps/terminal/scripts/build.ts
+
+      - name: Install it and try it
+        shell: bash
+        run: bun apps/terminal/scripts/try.ts
+
+      # The whole suite uses the signals and the shells of Unix
+      - name: Every end-to-end test
+        if: runner.os != 'Windows'
+        run: bun apps/terminal/scripts/try.ts print chat commands cloud killed setup

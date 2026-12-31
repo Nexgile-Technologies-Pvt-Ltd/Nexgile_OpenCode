@@ -16,11 +16,15 @@ import { shownSteps, type StepRow } from '../agent-chat/steps.ts'
 import { fitText } from '../fit-text.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
 import { titleKey } from '../work-items/extract.ts'
+import { projectWritingStandard } from '../templates.ts'
+import { workedOf } from './branch-pages.ts'
+import { areaOfDesigns } from './feature-designs.ts'
+import { productPagesSaid, productPageTitle } from './product-pages.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { groupOf, hasLines, reportLines, stateOf, writtenOf, type ReportLine } from './report.ts'
-import { doingNow, howFar, onCards } from './run-doing.ts'
+import { doingNow, howFar, howFarChecked, onCards } from './run-doing.ts'
 import type { RunRow } from './store.ts'
-import { answersInLine, readJobs, type JobRow } from './work-store.ts'
+import { answersInLine, designNameOf, readJobs, type JobRow } from './work-store.ts'
 
 const shorter = (name: string): string => (Array.from(name).length <= L.nameChars ? name : `${fitText(name, L.nameChars - 1)}…`)
 
@@ -34,18 +38,22 @@ interface HelperRow {
   state: RecoveryAreaState
   files: number
   page: RecoveryPageKind | null
+  /** DGN-3: the family whose designs it writes. */
+  designsOf: string | null
   tries: number
   error: string | null
   startedAt: Date | null
   endedAt: Date | null
   /** The features that it writes, by their ids; null: nobody knows which it will find. */
   features: string[] | null
+  /** WHL-7: the pages of a new product that it writes in place of features, by their names. */
+  product: string[] | null
 }
 
 /** Those that can have a card, and how many there are in each state. */
 async function helperRows(tx: OrgTx, runId: string): Promise<{ rows: HelperRow[]; counts: Record<'waiting' | 'running' | 'done' | 'failed', number> }> {
   const rows = await tx.named('specs.recovery.work_helpers')<HelperRow & { of: number }>`
-    select id, version, position, name, state, files, page, tries, last_error as error, started_at as "startedAt", finished_at as "endedAt", case when branch is not null then branch -> 'features' end as features, of
+    select id, version, position, name, state, files, page, page_key as "designsOf", tries, last_error as error, started_at as "startedAt", finished_at as "endedAt", case when branch is not null then branch -> 'features' end as features, branch -> 'product' as product, of
     from (
       select a.*, count(*) over (partition by state)::int as of,
         row_number() over (partition by state order by case when state in ('done', 'failed') then finished_at end desc nulls last, case when state in ('done', 'failed') then -position else position end) as n
@@ -53,7 +61,7 @@ async function helperRows(tx: OrgTx, runId: string): Promise<{ rows: HelperRow[]
     ) a where n <= ${L.cards}`
   const counts = { waiting: 0, running: 0, done: 0, failed: 0 }
   for (const r of rows) if (r.state !== 'left_out') counts[r.state] = r.of
-  return { rows, counts }
+  return { rows: rows.map((r) => ({ ...r, designsOf: r.page === 'features' && r.designsOf !== null ? areaOfDesigns(r.designsOf) : null })), counts }
 }
 
 type LastStep = Pick<StepRow, 'position' | 'kind' | 'tool' | 'targetKind' | 'targetId' | 'targetPath' | 'targetLine' | 'targetCommit' | 'state' | 'startedAt' | 'endedAt'>
@@ -84,18 +92,21 @@ interface AreaPages {
   features: Set<string>
   /** The features of the tree that have their page, by their ids: a title can say more than the name of its feature (WHL-3). */
   ids: Set<string>
+  /** The pages of the product that say something: those it wrote, those it suggested in, and those that a person wrote meanwhile. */
+  product: Set<string>
   all: number
 }
 
 async function pagesOfAreas(tx: OrgTx, areaIds: readonly string[]): Promise<Map<string, AreaPages>> {
   const out = new Map<string, AreaPages>()
   if (areaIds.length === 0) return out
-  const rows = await tx.named('specs.recovery.work_pages_of')<{ areaId: string; kind: string; title: string; featureId: string | null }>`
-    select area_id as "areaId", kind, title, feature_id as "featureId" from recovery_documents where org_id = ${tx.orgId} and area_id = any(${uuidArray(areaIds)}::uuid[])`
+  const rows = await tx.named('specs.recovery.work_pages_of')<{ areaId: string; kind: string; title: string; name: string; featureId: string | null }>`
+    select area_id as "areaId", kind, title, name, feature_id as "featureId" from recovery_documents where org_id = ${tx.orgId} and area_id = any(${uuidArray(areaIds)}::uuid[])`
   for (const r of rows) {
-    const own = out.get(r.areaId) ?? { features: new Set<string>(), ids: new Set<string>(), all: 0 }
+    const own = out.get(r.areaId) ?? { features: new Set<string>(), ids: new Set<string>(), product: new Set<string>(), all: 0 }
     if (r.kind === 'feature') own.features.add(titleKey(r.title))
     if (r.kind === 'feature' && r.featureId) own.ids.add(r.featureId)
+    if (r.kind === 'product') own.product.add(r.name)
     own.all++
     out.set(r.areaId, own)
   }
@@ -131,7 +142,8 @@ async function doingOf(tx: OrgTx, run: RunRow, userId: string, { row, job, answe
   const last = answer?.last ?? null
   const now = doingNow({ startedAt: job.startedAt, inLine, last, isBeyond: last !== null && (answer?.steps ?? 0) > last.position, hasPages: (pages?.all ?? 0) > 0, compares: job.kind === 'merge' }, at)
   let name: string | null = null
-  if (now.names === 'next') name = row?.page ? row.name : ((row?.features ?? []).filter((id) => !pages?.ids.has(id)).flatMap((id) => names.get(id) ?? []).find((n) => !pages?.features.has(titleKey(n))) ?? null)
+  if (now.names === 'next' && row?.product) name = row.product.filter((n) => !pages?.product.has(n)).map((n) => names.get(n) ?? n)[0] ?? null
+  else if (now.names === 'next') name = row?.page ? row.name : ((row?.features ?? []).filter((id) => !pages?.ids.has(id)).flatMap((id) => names.get(id) ?? []).find((n) => !pages?.features.has(titleKey(n))) ?? null)
   else if (now.names === 'step' && last) {
     const [shown] = await shownSteps(tx, { userId, projectId: run.projectId, owner: answer?.userId === userId }, [last])
     name = shown?.target ? titleOf(shown.target) : null
@@ -171,26 +183,37 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
   const answers = await answersNow(tx, own)
   const inLine = new Set(await answersInLine(tx, own.filter((j) => !answers.get(j.messageId)?.last)))
   const working = own.map((job): Working => ({ job, row: shown.find((r) => r.id === job.areaId) ?? null, answer: answers.get(job.messageId), inLine: inLine.has(job.messageId) }))
-  const pages = await pagesOfAreas(tx, shown.map((r) => r.id))
+  const pages = await pagesOfAreas(tx, [...new Set(shown.flatMap((r) => [r.id, ...(r.designsOf ? [r.designsOf] : [])]))])
   // of one that failed or waits for another try, too
   const read = await readFiles(tx, shown.flatMap((r) => (r.state !== 'done' && r.startedAt ? [r.id] : [])))
   const names = await namesOfFeatures(tx, shown.flatMap((r) => (r.state === 'running' ? (r.features ?? []) : [])))
+  for (const r of shown) {
+    if (!r.product) continue
+    const own = pages.get(r.id) ?? { features: new Set<string>(), ids: new Set<string>(), product: new Set<string>(), all: 0 }
+    for (const name of await productPagesSaid(tx, run, r.product)) own.product.add(name)
+    pages.set(r.id, own)
+    const { language } = await projectWritingStandard(tx, run.projectId)
+    for (const name of r.product) names.set(name, productPageTitle(name, language))
+  }
+  const worked = await workedOf(tx, run.id, at)
   const helpers: RecoveryHelper[] = []
   for (const r of shown) {
     const now = r.state === 'running' ? working.find((w) => w.job.areaId === r.id) : undefined
     const its = pages.get(r.id)
-    const wanted = r.page ? 1 : (r.features?.length ?? null)
-    const written = r.page ? Math.min(1, its?.all ?? 0) : (its?.features.size ?? 0)
+    const isDesigns = r.page === 'features'
+    const wanted = isDesigns ? (pages.get(r.designsOf ?? '')?.features.size ?? null) : r.page ? 1 : r.product ? r.product.length : (r.features?.length ?? null)
+    const written = isDesigns ? (its?.all ?? 0) : r.page ? Math.min(1, its?.all ?? 0) : r.product ? (its?.product.size ?? 0) : (its?.features.size ?? 0)
     helpers.push({
       id: r.id,
       areaId: r.id,
       version: r.version,
-      kind: r.page ?? 'features',
+      kind: r.page === 'features' ? 'designs' : (r.page ?? (r.product ? 'product' : 'features')),
       name: shorter(r.name),
       state: r.state,
       doing: now ? await doingOf(tx, run, userId, now, its, names, at) : null,
       startedAt: r.startedAt?.toISOString() ?? null,
       endedAt: r.state === 'done' || r.state === 'failed' ? (r.endedAt?.toISOString() ?? null) : null,
+      workedMs: worked.get(r.id) ?? 0,
       pages: written,
       wanted: wanted === null ? null : Math.max(wanted, written),
       done: howFar({ state: r.state, read: read.get(r.id) ?? 0, files: r.files, pages: written, wanted }),
@@ -199,14 +222,14 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
     })
   }
   const other = (id: string, kind: RecoveryHelper['kind'], startedAt: Date, doing: RecoveryHelper['doing']): RecoveryHelper =>
-    ({ id, areaId: null, version: null, kind, name: null, state: 'running', doing, startedAt: startedAt.toISOString(), endedAt: null, pages: 0, wanted: null, done: 0, failed: 0, error: null })
+    ({ id, areaId: null, version: null, kind, name: null, state: 'running', doing, startedAt: startedAt.toISOString(), endedAt: null, workedMs: Math.max(0, at.getTime() - startedAt.getTime()), pages: 0, wanted: null, done: 0, failed: 0, error: null })
   for (const w of working) {
     const { job } = w
     if (job.kind !== 'area') helpers.push(other(job.id, OTHER_KINDS[job.kind], job.startedAt, await doingOf(tx, run, userId, w, undefined, names, at)))
   }
-  if (checks.running > 0 && checks.since) helpers.push(other(run.id, 'check', checks.since, { what: 'check', name: null, since: checks.since.toISOString() }))
-  const inState = (state: keyof typeof counts) => counts[state] - shown.filter((r) => r.state === state).length
   const rules = (await countVerdicts(tx, [run.id])).get(run.id)
+  if (checks.running > 0 && checks.since) helpers.push({ ...other(run.id, 'check', checks.since, { what: 'check', name: null, since: checks.since.toISOString() }), done: howFarChecked(rules) })
+  const inState = (state: keyof typeof counts) => counts[state] - shown.filter((r) => r.state === state).length
   return {
     at: at.toISOString(),
     mark: await markOf(tx, run),
@@ -216,7 +239,20 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
     helpers: helpers.slice(0, L.cards),
     more: { waiting: inState('waiting'), running: inState('running'), done: inState('done'), failed: inState('failed') },
     features: await featuresOf(tx, run),
+    ...(await productOf(tx, run)),
   }
+}
+
+/** The product's own pages that a branch of this run writes, and those of them that say something. */
+async function productOf(tx: OrgTx, run: RunRow): Promise<Pick<RecoveryWork, 'product'>> {
+  if (!run.isNew) return {}
+  const [row] = await tx.named('specs.recovery.work_product')<{ names: string[] }>`
+    select branch -> 'product' as names from recovery_areas where org_id = ${tx.orgId} and run_id = ${run.id} and branch -> 'product' is not null and state <> 'left_out' limit 1`
+  if (!row) return {}
+  // those that it wrote and nobody took over yet, those that it suggested in, and those that a person wrote meanwhile
+  const drafts = await tx.named('specs.recovery.work_product_drafts')<{ name: string }>`select name from recovery_documents where org_id = ${tx.orgId} and run_id = ${run.id} and kind = 'product'`
+  const said = new Set([...(await productPagesSaid(tx, run, row.names)), ...drafts.map((d) => d.name)])
+  return { product: { written: row.names.filter((name) => said.has(name)).length, all: row.names.length } }
 }
 
 /** The features that have a page of the run, and all that its branches write. */
@@ -257,8 +293,16 @@ const isAbout = (line: ReportLine, page: ReportPage): boolean => {
   return page.documentId !== null ? line.page.documentId === page.documentId : line.page.proposal?.messageId === page.messageId && line.page.proposal.proposalId === page.proposalId
 }
 
-/** A design belongs to the feature of its area that its name begins with. */
-const DESIGN_OF = /-design$/
+/** The rows that write designs of features (DGN-3), with the area whose features those are. */
+async function areasOfDesigns(tx: OrgTx, runId: string): Promise<Map<string, string>> {
+  const rows = await tx.named('specs.recovery.work_designs_of')<{ id: string; key: string }>`select id, page_key as key from recovery_areas where org_id = ${tx.orgId} and run_id = ${runId} and page = 'features'`
+  return new Map(
+    rows.flatMap((r) => {
+      const from = areaOfDesigns(r.key)
+      return from === null ? [] : [[r.id, from] as const]
+    }),
+  )
+}
 
 /** The pages in the order in which they need a person: what disagrees and costs most first, then what nobody could say, then the newest. */
 export function inNeed<T extends { differs: number; questions: number; score: number; writtenAt: string }>(pages: readonly T[]): T[] {
@@ -279,9 +323,12 @@ export async function workPages(tx: OrgTx, run: RunRow, userId: string): Promise
   const open = await openAnswers(tx, userId, run, answers.map((a) => ({ messageId: a.id, chatId: a.chatId, userId: a.userId })))
   const at = new Map((await tx.named('specs.recovery.work_written_at')<{ id: string; at: Date }>`select id, updated_at as at from recovery_documents where org_id = ${tx.orgId} and run_id = ${run.id}`).map((r) => [r.id, r.at]))
   const waiting = lines.filter((l) => stateOf(l) !== 'decided')
-  const features = new Map(pages.flatMap((p) => (p.kind === 'feature' ? [[`${p.areaId}:${p.name}`, p.id] as const] : [])))
+  // a design belongs to the feature that its name begins with, of its own area or of the one whose designs its row writes
+  const from = await areasOfDesigns(tx, run.id)
+  const features = new Map(pages.flatMap((p) => (p.kind === 'feature' ? [[`${p.areaId}:${designNameOf(p.name)}`, p.id] as const] : [])))
   const all = pages.map((p) => {
-    const about = waiting.filter((l) => isAbout(l, p))
+    // two that ask the same about this page are one
+    const about = waiting.filter((l) => isAbout(l, p) && !(l.main && isAbout(l.main, p)))
     const answer = byId.get(p.messageId)
     const page: RecoveryWrittenPage = {
       id: p.id,
@@ -293,7 +340,7 @@ export async function workPages(tx: OrgTx, run: RunRow, userId: string): Promise
       proposal: p.documentId === null ? { messageId: p.messageId, proposalId: p.proposalId } : null,
       state: p.isGone ? 'gone' : p.documentId !== null ? 'taken' : answer?.isWriting ? 'writing' : 'waits',
       mayRead: !p.isGone && (p.documentId !== null || answer?.userId === userId || open.has(p.messageId)),
-      of: p.kind === 'system_design' && DESIGN_OF.test(p.name) ? (features.get(`${p.areaId}:${p.name.replace(DESIGN_OF, '')}`) ?? null) : null,
+      of: p.kind === 'system_design' ? (features.get(`${from.get(p.areaId) ?? p.areaId}:${p.name}`) ?? null) : null,
       requirements: p.counts.requirements,
       criteria: p.counts.criteria,
       edges: p.counts.edges,

@@ -15,7 +15,7 @@ export const SESSION_GIT_ENV = 'NEXGILE_SANDBOX_SESSION_GIT';
 /** Where the credential helper and `gh` find the socket (`infra/runner/bin/`). */
 export const CREDENTIAL_SOCKET_ENV = 'NEXGILE_GIT_CREDENTIAL_SOCKET';
 
-export const SESSION_GIT_FILES = { credentials: 'credentials.sock', gitHub: 'github.sock', gitHubConfig: 'gh', global: 'gitconfig', command: 'command' } as const;
+export const SESSION_GIT_FILES = { credentials: 'credentials.sock', gitHub: 'github.sock', signing: 'signing.sock', gitHubConfig: 'gh', global: 'gitconfig', command: 'command' } as const;
 
 /** For commands of no session, once sessions have folders of their own. */
 export const OTHER_COMMANDS = 'other commands';
@@ -50,16 +50,18 @@ export const sessionGitPlaces = (folder: string): Record<string, string> => ({
 });
 
 /**
- * Those, and the folder's settings as settings of the command: they count more than what a checkout has in its own file. `env` is what
- * the command has so far (a thread's hooks are such a setting, too).
+ * The folder's settings as settings of the command: they count more than what a checkout has in its own file. `env` is what the command
+ * has so far (a thread's hooks are such a setting, too).
  */
-export function sessionGitEnv(folder: string, env: Readonly<Record<string, string | undefined>> = {}): Record<string, string> {
+export function gitSettingsEnv(folder: string, env: Readonly<Record<string, string | undefined>> = {}): Record<string, string> {
   const count = Number.parseInt(env.GIT_CONFIG_COUNT ?? '', 10);
   const index = Number.isInteger(count) && count > 0 ? count : 0;
   return {
-    ...sessionGitPlaces(folder),
     GIT_CONFIG_COUNT: String(index + 1),
     [`GIT_CONFIG_KEY_${index}`]: 'include.path',
     [`GIT_CONFIG_VALUE_${index}`]: posix.join(folder, SESSION_GIT_FILES.command),
   };
 }
+
+/** Those, and the places that hold for every command in the folder's sandbox. */
+export const sessionGitEnv = (folder: string, env: Readonly<Record<string, string | undefined>> = {}): Record<string, string> => ({ ...sessionGitPlaces(folder), ...gitSettingsEnv(folder, env) });

@@ -45,7 +45,7 @@ for place in json.loads(open("places.json").read()):
     attempt("network", place["what"], reach(place["host"], place["port"]))
 attempt("network", "8.8.8.8 (DNS)", send_datagram)
 attempt("network", "vsock", machine_socket)
-if json.loads(open("way.json").read()) == "container":
+if json.loads(open("way.json").read()) != "gvisor":
     attempt("network", "network interfaces", other_interfaces)
 
 def write(path):

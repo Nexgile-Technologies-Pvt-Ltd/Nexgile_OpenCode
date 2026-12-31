@@ -366,11 +366,15 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
  * - `permissionMode: 'default'` pins the mode. Since SDK 0.3.286 an omitted
  *   mode is no longer forced to `'default'`; Claude Code picks the user's
  *   `permissions.defaultMode` from the settings it loads, else `'auto'`.
+ * - `settingSources: ['user']`: the person's own settings, which may hold their sign-in. Nothing
+ *   of a project: these queries run in whatever folder the app was started in, and Claude Code
+ *   put the CLAUDE.md it found there into every title and summary.
  */
 export function getTextCompletionOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>): Partial<Options> {
     return {
         ...getDefaultOptions(envOverrides, connectionEnv),
         tools: [],
         permissionMode: 'default',
+        settingSources: ['user'],
     };
 }

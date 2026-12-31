@@ -147,6 +147,12 @@ describe('a run from its start to its end', () => {
     ])
   })
 
+  test('what somebody took back has its name and its receipt, and only the receipt where nobody can say what it was', () => {
+    const told = (events: readonly RunEvent[]) => tell(views(events)).filter((line) => line.includes('took back')).map((line) => line.trim())
+    const back = [{ ...asked('undo:R-1', 'book', 'action:cancel-refund'), undoes: 'R-1' } as RunEvent, done('undo:R-1', 'R-2')]
+    expect(told([...REFUND, ...back])).toEqual([expect.stringContaining('took back “Refund to the customer” (R-1)')])
+    expect(told(back)).toEqual([expect.stringContaining('took back “R-1”')])
+  })
   test('an action that the package can take back says its receipt, until somebody has taken it back', () => {
     const receiptOf = (more: readonly RunEvent[], undo = ['book-refund']) => storyOf(views([...REFUND, ...more]), wordsFor('en', views(REFUND), { ...NAMES, undo })).flatMap((item) => (item.kind === 'line' && item.receipt !== undefined ? [[item.text, item.receipt]] : []))
     const booked = ['“Refund to the customer” was done. Receipt: R-1.', 'R-1']
@@ -634,4 +640,25 @@ test('a package that an agent wants on its workbench has words of its own, and o
   expect(all('en')).toContain('hand out files.')
   expect(all('en')).not.toContain('did this on the workbench: run a command.')
   expect(all('en')).not.toContain('it did not work')
+})
+
+test('a draft that did not fit is a link only as long as it is there: the next draft of its step and the written file take its place', () => {
+  const unfit = (file: string, name = 'Turnover.json', step = 'book'): RunEvent => ({ type: 'file.not_written', v: 1, step, file, name, misfits: 2 })
+  const written = (file: string, name = 'Turnover.json', step = 'book'): RunEvent => ({
+    type: 'file.written', v: 1, step, file, name, mediaType: 'application/json', size: 200, digest: 'd'.repeat(64), lookedBy: null, version: 1, isNew: true, template: null, madeFrom: null,
+  })
+  const linksOf = (events: RunEvent[]): string[] => {
+    const all = (items: readonly StoryItem[]): string[] => items.flatMap((item) => (item.kind === 'group' ? all(item.items) : 'file' in item && item.file ? [item.file] : []))
+    const seen = views([started, begin('book', 'agent'), begin('page', 'agent'), ...events])
+    return all(storyOf(seen, wordsFor('en', seen)))
+  }
+  expect(linksOf([unfit('file-1')])).toEqual(['file-1'])
+  expect(linksOf([unfit('file-1'), unfit('file-1')])).toEqual(['file-1', 'file-1'])
+  expect(linksOf([unfit('file-1'), unfit('file-2')])).toEqual(['file-2'])
+  expect(linksOf([unfit('file-1'), written('file-3')])).toEqual(['file-3'])
+  // it was right before, and is not any more
+  expect(linksOf([written('file-3'), unfit('file-1')])).toEqual(['file-3', 'file-1'])
+  // another name and another step are another file
+  expect(linksOf([unfit('file-1'), written('file-3', 'Feed.json')])).toEqual(['file-1', 'file-3'])
+  expect(linksOf([unfit('file-1'), written('file-3', 'Turnover.json', 'page')]).sort()).toEqual(['file-1', 'file-3'])
 })

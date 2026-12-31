@@ -1,11 +1,12 @@
 /** DPH-5: the rows of a check of depth (migration `depth_checks`): the check, how far it is with each requirement, and the line that its answer shows. */
 import type { OrgTx } from '@nexgile/db'
-import type { DepthCheck, DepthCheckBegan, DepthCheckReason, DepthCheckState } from '@nexgile/platform-client'
+import type { DepthCheck, DepthCheckBegan, DepthCheckReason, DepthCheckState, ModelWord } from '@nexgile/platform-client'
 import { countsOfCourses, endedEarly, type AskedQuestion, type RequirementCourse } from '@nexgile/spec-model/depth-course'
 import type { DepthSourceKind } from '@nexgile/spec-model/depth-shown'
 import type { SourceNote } from '@nexgile/spec-model/depth-sources'
 import type { WorkModel } from '../recovery/step-models.ts'
 import { notifyAnswer } from '../agent-chat/store.ts'
+import { DEPTH_ANSWER_KEY, DEPTH_START_JOB } from './check-queue.ts'
 import type { KeptRequirement, StoredCourse } from './check-course.ts'
 
 /** A page of a check: a card of its answer, or a document. */
@@ -153,11 +154,33 @@ export const checkJson = (c: DepthCheckRow): DepthCheck => ({
 
 // ── a long run ──────────────────────────────────────────────────────────────
 
-/** The checks of a run's answers that are at work, and what they may cost together. */
-export async function checksOfRun(tx: OrgTx, runId: string): Promise<{ running: number; reservedUsd: number }> {
-  const [row] = await tx.named('specs.depth_check.of_run')<{ running: number; reservedUsd: number }>`
-    select count(*)::int as running, coalesce(sum(max_cost_usd), 0)::float8 as "reservedUsd" from depth_checks where org_id = ${tx.orgId} and run_id = ${runId} and ended_at is null`
-  return row!
+/** A check may always cost this, when the money is there. */
+export const CHECK_LEAST_USD = 0.3
+/** A check that did not begin by then holds no money any more. */
+const BEGINS_WITHIN_MS = 120_000
+
+export interface ChecksOfRun {
+  /** At work now. */
+  running: number
+  /** Asked for by an answer that just ended, and not begun yet. */
+  coming: number
+  /** What both may cost. */
+  reservedUsd: number
+}
+
+/**
+ * The checks of a run's answers. The end of an answer has the run go on and its pages checked at the same moment: without the ones that come, a run
+ * that is first gives all of its money to the next branches. `but`: not the one of this answer, which begins now.
+ */
+export async function checksOfRun(tx: OrgTx, runId: string, at: Date, but: string | null = null): Promise<ChecksOfRun> {
+  const [row] = await tx.named('specs.depth_check.of_run')<ChecksOfRun>`
+    select count(*)::int as running, coalesce(sum(max_cost_usd), 0)::float8 as "reservedUsd",
+      (select count(*)::int from recovery_jobs r join jobs q on q.dedupe_key = ${DEPTH_ANSWER_KEY} || r.message_id::text
+        where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.message_id is distinct from ${but}::uuid and r.finished_at > ${new Date(at.getTime() - BEGINS_WITHIN_MS)}
+          and q.org_id = r.org_id and q.kind = ${DEPTH_START_JOB} and q.status in ('queued', 'running')
+          and not exists (select 1 from depth_checks d where d.org_id = r.org_id and d.message_id = r.message_id)) as coming
+    from depth_checks where org_id = ${tx.orgId} and run_id = ${runId} and ended_at is null`
+  return { ...row!, reservedUsd: row!.reservedUsd + row!.coming * CHECK_LEAST_USD }
 }
 
 /** What checks of a run cost that ended since it was asked last: it is told once. The caller holds the run. */
@@ -167,16 +190,86 @@ export async function takeCostOfRun(tx: OrgTx, runId: string): Promise<number> {
   return rows.reduce((n, r) => n + r.costUsd, 0)
 }
 
+/** What the checks of a run that went to their end cost, and how many requirements they looked at, by the word of their models. */
+export const lookedAt = (tx: OrgTx, runId: string): Promise<Array<{ word: ModelWord | null; count: number; costUsd: number }>> =>
+  tx.named('specs.depth_check.looked_at')<{ word: ModelWord | null; count: number; costUsd: number }>`
+    select model ->> 'word' as word, coalesce(sum((counts ->> 'requirements')::int), 0)::int as count, coalesce(sum(cost_usd), 0)::float8 as "costUsd" from depth_checks
+    where org_id = ${tx.orgId} and run_id = ${runId} and state = 'done' group by 1`
+
 // ── what one reading of the sources found ───────────────────────────────────
 
-export async function notesOf(tx: OrgTx, projectId: string, sourcesSha: string): Promise<SourceNote[] | null> {
+/** Notes from which an answer was left out hold for the checks of their own run: each of those would read everything again, and take all of it for its own pages. */
+const NOTES_FOR = (tx: OrgTx, runId: string | null) => tx.fragment`notes -> 'list' is not null and (notes -> 'hasHole' is null or run_id = ${runId}::uuid)`
+
+export async function notesOf(tx: OrgTx, check: Pick<DepthCheckRow, 'projectId' | 'runId'>, sourcesSha: string): Promise<SourceNote[] | null> {
   const [row] = await tx.named('specs.depth_check.notes')<{ notes: { list: SourceNote[] } }>`
-    select notes from depth_checks where org_id = ${tx.orgId} and project_id = ${projectId} and sources_sha = ${sourcesSha} and notes is not null order by created_at desc limit 1`
+    select notes from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and ${NOTES_FOR(tx, check.runId)}
+    order by (notes -> 'hasHole') is null desc, created_at desc limit 1`
   return row?.notes.list ?? null
 }
 
-export async function writeNotes(tx: OrgTx, checkId: string, notes: readonly SourceNote[]): Promise<void> {
-  await tx.named('specs.depth_check.write_notes')`update depth_checks set notes = ${json({ list: notes })}::text::jsonb where org_id = ${tx.orgId} and id = ${checkId}`
+/** Whoever began to read this long ago and has said nothing since does not read any more: its program is gone. */
+export const READING_MS = 90_000
+
+/**
+ * The notes of these sources, or whose turn it is to make them. A meeting is taken over page by page, and each page is looked at by itself: of the
+ * checks that begin at the same moment one reads the sources, and the others wait for what it finds.
+ */
+export async function turnToRead(tx: OrgTx, check: Pick<DepthCheckRow, 'id' | 'projectId' | 'runId'>, sourcesSha: string, at: Date): Promise<{ notes: SourceNote[] } | 'read' | 'wait'> {
+  await tx.named('specs.depth_check.reading_lock')`select pg_advisory_xact_lock(hashtextextended(${`depth_notes:${tx.orgId}:${check.projectId}:${sourcesSha}`}, 0))`
+  const notes = await notesOf(tx, check, sourcesSha)
+  if (notes) return { notes }
+  const others = await tx.named('specs.depth_check.others_read')`
+    select 1 from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and id <> ${check.id} and state = 'working'
+      and (notes ->> 'readingSince')::timestamptz > ${new Date(at.getTime() - READING_MS)} limit 1`
+  if (others.length > 0) return 'wait'
+  await tx.named('specs.depth_check.reads')`update depth_checks set notes = ${json({ readingSince: at.toISOString() })}::text::jsonb where org_id = ${tx.orgId} and id = ${check.id}`
+  return 'read'
+}
+
+/** Nothing is kept that is not worth it, and somebody else may read: when nobody answered, and outside of a run also when an answer was left out. */
+export async function writeNotes(tx: OrgTx, check: Pick<DepthCheckRow, 'id' | 'runId'>, notes: readonly SourceNote[] | null, isWhole: boolean): Promise<void> {
+  const kept = notes && (isWhole ? { list: notes } : check.runId && { list: notes, hasHole: true })
+  await tx.named('specs.depth_check.write_notes')`update depth_checks set notes = ${kept ? json(kept) : null}::text::jsonb where org_id = ${tx.orgId} and id = ${check.id}`
+}
+
+/** What the notes of a row hold beside the list: for each run whose checks used them, the feature of each note, or since when a check says it. */
+interface NotesOfRuns {
+  list: SourceNote[]
+  hasHole?: true
+  shared?: Record<string, { of: Array<string | null> } | { since: string }>
+}
+
+/**
+ * WHL-7: which feature of the run settles each of these notes, or whose turn it is to say it. The checks of a run begin at about the same moment: one of
+ * them says it for all (`of` null), and the others wait. It stands beside the notes that it is about, because their numbers mean nothing elsewhere.
+ */
+export async function turnToShare(tx: OrgTx, check: Pick<DepthCheckRow, 'projectId' | 'runId'>, sourcesSha: string, at: Date): Promise<{ notes: SourceNote[]; of: Array<string | null> | null } | 'nowhere' | 'wait'> {
+  const runId = check.runId!
+  await tx.named('specs.depth_check.sharing_lock')`select pg_advisory_xact_lock(hashtextextended(${`depth_shared:${tx.orgId}:${runId}:${sourcesSha}`}, 0))`
+  const rows = await tx.named('specs.depth_check.shared')<{ id: string; notes: NotesOfRuns }>`
+    select id, notes from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and ${NOTES_FOR(tx, runId)}
+    order by (notes -> 'shared' -> ${runId}::text) is null, created_at desc limit 1`
+  const row = rows[0]
+  // nobody answered when they were read: each check has notes of its own
+  if (!row) return 'nowhere'
+  const said = row.notes.shared?.[runId]
+  if (said && 'of' in said) return { notes: row.notes.list, of: said.of }
+  if (said && Date.parse(said.since) > at.getTime() - READING_MS) return 'wait'
+  await writeShared(tx, row.id, runId, { since: at.toISOString() })
+  return { notes: row.notes.list, of: null }
+}
+
+const writeShared = (tx: OrgTx, id: string, runId: string, said: NonNullable<NotesOfRuns['shared']>[string] | null) =>
+  tx.named('specs.depth_check.write_shared')`
+    update depth_checks set notes = notes || jsonb_build_object('shared', coalesce(notes -> 'shared', '{}'::jsonb) - ${runId}::text || ${json(said ? { [runId]: said } : {})}::text::jsonb)
+    where org_id = ${tx.orgId} and id = ${id}`
+
+/** Null: nobody said it, and the next check may. */
+export async function keepShared(tx: OrgTx, check: Pick<DepthCheckRow, 'projectId' | 'runId'>, sourcesSha: string, of: ReadonlyArray<string | null> | null): Promise<void> {
+  const [row] = await tx.named('specs.depth_check.sharing')<{ id: string }>`
+    select id from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and notes -> 'shared' -> ${check.runId!}::text is not null limit 1 for update`
+  if (row) await writeShared(tx, row.id, check.runId!, of && { of: [...of] })
 }
 
 // ── the requirements ────────────────────────────────────────────────────────
@@ -276,6 +369,33 @@ export async function moveToDocument(tx: OrgTx, at: { messageId: string; proposa
   // at work: it goes on in the document
   if (check?.pages.some((p) => p.key === at.proposalId)) await changeCheck(tx, check, { pages: check.pages.map((p) => (p.key === at.proposalId ? { ...p, documentId: at.documentId } : p)) })
   return rows.length > 0 && (check === null || isOver(check.state))
+}
+
+/** What was said of these words. Its comments stand in the document in which they were made, and in no other one. */
+export function courseFor(row: Pick<CheckedRequirementRow, 'course' | 'documentId'>, documentId: string | null): RequirementCourse {
+  if (row.documentId !== null && row.documentId === documentId) return row.course
+  return {
+    ...row.course,
+    cases: Object.fromEntries(Object.entries(row.course.cases).map(([id, { question, ...c }]) => [id, { ...c, question: question && withoutThread(question) }])),
+    findings: row.course.findings.map((f) => withoutThread({ ...f, question: f.question && withoutThread(f.question) })),
+  }
+}
+
+function withoutThread<T extends { threadId?: string }>(one: T): T {
+  const { threadId: _threadId, ...rest } = one
+  return rest as T
+}
+
+/** BIG-3: the page was taken back and its card waits again: what the check says of it belongs to the card, as if nobody had taken it over. */
+export async function pageLeftDocument(tx: OrgTx, documentId: string): Promise<void> {
+  const rows = await tx.named('specs.depth_check.left_document')<{ id: string; checkId: string; course: CheckedRequirementRow['course'] }>`
+    update depth_check_requirements set document_id = null, placed_at = null, recorded_at = null where org_id = ${tx.orgId} and document_id = ${documentId} and message_id is not null returning id, check_id as "checkId", course`
+  // its comments went with the page: taken over once more, it gets them anew
+  await writeCourses(tx, rows.map((r) => ({ id: r.id, course: courseFor({ course: r.course, documentId }, null) })))
+  for (const checkId of new Set(rows.map((r) => r.checkId))) {
+    const check = await readCheck(tx, { id: checkId }, { lock: true })
+    if (check) await changeCheck(tx, check, { pages: check.pages.map((p) => (p.documentId === documentId ? { ...p, documentId: null } : p)) })
+  }
 }
 
 /** What was said of a document's requirements and is not in the document yet, the newest of each. */

@@ -20,6 +20,7 @@ export interface ServedRelease {
 export class MachineReleases {
   private seen: ServedRelease | null = null
   private readAt = Number.NEGATIVE_INFINITY
+  private reading: Promise<void> | null = null
 
   constructor(private readonly o: { dir: string | null; logger: Logger; now(): number }) {}
 
@@ -29,9 +30,18 @@ export class MachineReleases {
   }
 
   async newest(): Promise<ServedRelease | null> {
-    const { dir, logger, now } = this.o
-    if (dir === null || now() - this.readAt < READ_AGAIN_MS) return this.seen
-    this.readAt = now()
+    const { dir, now } = this.o
+    if (dir !== null && now() - this.readAt >= READ_AGAIN_MS) {
+      this.readAt = now()
+      this.reading = this.read(dir).finally(() => (this.reading = null))
+    }
+    // whoever asks meanwhile gets what is being read, and not the version before or none
+    await this.reading
+    return this.seen
+  }
+
+  private async read(dir: string): Promise<void> {
+    const { logger } = this.o
     try {
       const [text, signature] = [await Bun.file(join(dir, 'release.json')).text(), (await Bun.file(join(dir, 'release.json.sig')).text()).trim()]
       const release = readRelease(text)
@@ -42,16 +52,16 @@ export class MachineReleases {
       this.seen = null
       logger.warn('OWN_MACHINES_DIR holds no release that can be read', { event: 'machines.release_unreadable', error_message: err instanceof Error ? err.message.slice(0, 300) : 'error' })
     }
-    return this.seen
   }
 
   /** A file of the version that is served now, without its first `from` bytes. Any other name is unknown, whatever lies in the folder. */
-  async program(name: string, from = 0): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number } | null> {
+  async program(asked: string, from = 0): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number; name: string } | null> {
     const newest = await this.newest()
+    const name = asked.replace(/-x86_64$/, '-x64').replace(/-aarch64$/, '-arm64')
     const said = newest?.release.files[name]
     if (!said || !RELEASE_FILE.test(name)) return null
     const file = Bun.file(join(this.o.dir!, name))
     if (!(await file.exists()) || file.size !== said.bytes || from >= said.bytes) return null
-    return { stream: file.slice(from).stream(), bytes: said.bytes - from }
+    return { stream: file.slice(from).stream(), bytes: said.bytes - from, name }
   }
 }

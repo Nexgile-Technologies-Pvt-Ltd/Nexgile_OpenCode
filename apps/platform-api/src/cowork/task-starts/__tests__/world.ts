@@ -4,21 +4,24 @@
  */
 import { createJobQueue } from '@nexgile/db'
 import type { RunnerTask } from '@nexgile/platform-client/internal'
-import type { TaskStart, TaskStartResult } from '@nexgile/shared/threads/task-starts'
+import type { FullTask } from '@nexgile/shared/automations/task-limits'
+import type { HeldTask, TaskStart, TaskStartResult } from '@nexgile/shared/threads/task-starts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { dbAuthorizer, ResourceGrantRegistry } from '../../../authz/authorize.ts'
 import type { FlagKey } from '@nexgile/platform-client'
 import { changeFlag } from '../../../flags/store.ts'
 import type { RunnerPrincipal } from '../../../http/context.ts'
+import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
-import { JobRegistry } from '../../../jobs/registry.ts'
+import { JobRegistry, RetryJobAt } from '../../../jobs/registry.ts'
 import { workspaceGrantResolver } from '../../../modules/runners/access.ts'
 import type { RunnerControl } from '../../../modules/runners/control.ts'
 import { forgetRunnerWorkspace } from '../../../specs/agent-jobs/runner-workspace.ts'
 import { TASK_STARTS_FLAG, taskStartsEnvOf, type TaskStartsEnv } from '../env.ts'
 import { registerTaskStartSink } from '../heard.ts'
 import { registerTaskStartJobs } from '../jobs.ts'
+import { registerTaskLimitSinks } from '../limit-notices.ts'
 
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
@@ -37,6 +40,11 @@ export class FakeWorkspaces {
   after: (workspaceId: string, starts: TaskStart[]) => void | Promise<void> = () => {}
   /** What it answers instead of a run. */
   answer: (start: TaskStart) => TaskStartResult | null = () => null
+  /** The tasks that take their starts later (AUT-5): their starts get no result. */
+  held: (workspaceId: string, starts: TaskStart[]) => HeldTask[] = () => []
+
+  /** The tasks that a limit holds back after the call (AUT-5). */
+  full: (workspaceId: string) => FullTask[] = () => []
 
   /** Before the first call reaches a workspace: a test with real machines starts it here. */
   reach: (target: { orgId: string; workspaceId: string }) => Promise<unknown> = async () => {}
@@ -51,7 +59,8 @@ export class FakeWorkspaces {
       const { workspaceId } = call.target
       await this.reach(call.target)
       await this.before(workspaceId, starts as TaskStart[])
-      const results = (starts as TaskStart[]).map((start) => {
+      const held = this.held(workspaceId, starts as TaskStart[])
+      const results = (starts as TaskStart[]).filter((start) => !held.some((h) => h.taskId === start.taskId)).map((start) => {
         const there = this.known.get(start.id)
         if (there) return there
         const result = this.answer(start) ?? { id: start.id, state: 'started' as const, projectId: 'p1', threadId: `th-${start.id}` }
@@ -60,7 +69,7 @@ export class FakeWorkspaces {
         return result
       })
       await this.after(workspaceId, starts as TaskStart[])
-      return { results }
+      return { results, held, full: this.full(workspaceId) }
     })
   }
   numbers = (workspaceId: string, taskId?: string): number[] => (this.runs.get(workspaceId) ?? []).filter((s) => !taskId || s.taskId === taskId).map((s) => s.number)
@@ -82,14 +91,18 @@ export interface StartsWorld {
   tell(workspaceId: string, tasks: RunnerTask[], orgId?: string): Promise<Answer>
   /** A runner event of the workspace. */
   event(workspaceId: string, data: Record<string, unknown>, orgId?: string): Promise<Answer>
+  /** Several of them in one call, as a runner tells them. */
+  events(workspaceId: string, all: ReadonlyArray<Record<string, unknown>>, orgId?: string): Promise<Answer>
   call(who: Person | null, method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<Answer>
   path(workspaceId: string, taskId: string, rest?: string, orgId?: string): string
   /** The address of a task, made by its owner. */
   address(workspaceId: string, taskId: string, who?: Person): Promise<string>
   /** Posts to an address, as a tool does. */
   send(url: string, body: string | object, headers?: Record<string, string>): Promise<Answer>
-  /** Runs the jobs of this feature whose time has come, until none is left; how many. */
-  jobs(): Promise<number>
+  /** One of another kind, with what stands beside its data. */
+  tellEvent(workspaceId: string, type: string, data: Record<string, unknown>, more?: Record<string, unknown>, orgId?: string): Promise<Answer>
+  /** Runs the jobs of this feature whose time has come, until none is left; how many. `kind`: those of another kind. */
+  jobs(kind?: string): Promise<number>
   /** After the clock went on by hours: sessions ended meanwhile. */
   signInAgain(): Promise<void>
   /** The switch, or another one, for organisation A only. */
@@ -99,9 +112,10 @@ export interface StartsWorld {
   close(): Promise<void>
 }
 
-export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line'] } = {}): Promise<StartsWorld> {
-  const w = await orgsWorld()
-  const c = await twoOrgs(w, tag)
+/** `on`: a world that a test has already, with what its app has besides; it stays when this one closes. */
+export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']; on?: { w: OrgsWorld; c: TwoOrgContext; deps: Partial<AppDeps> } } = {}): Promise<StartsWorld> {
+  const w = o.on?.w ?? (await orgsWorld())
+  const c = o.on?.c ?? (await twoOrgs(w, tag))
   const A = c.orgA.id
   const B = c.orgB.id
   const none = await w.signIn(uniqueEmail(`${tag}-none`, 'a.test'))
@@ -124,11 +138,12 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
       }
     },
   }) as RunnerControl
-  const app = w.app({ deps: { runnerControl, runnerCalls: { ...w.deps.runnerCalls, ...spaces.runner.deps }, authorizer: dbAuthorizer(w.t.db, { grants }) } })
+  const app = w.app({ deps: { ...o.on?.deps, runnerControl, runnerCalls: { ...w.deps.runnerCalls, ...spaces.runner.deps }, authorizer: dbAuthorizer(w.t.db, { grants }) } })
   const env: TaskStartsEnv = { ...taskStartsEnvOf(app.deps), line: o.line, runnerCalls: spaces.runner.deps }
   const registry = new JobRegistry()
   registerTaskStartJobs(registry, () => env)
   const removeSink = registerTaskStartSink(() => env)
+  const removeLimitSinks = registerTaskLimitSinks(() => env)
   forgetRunnerWorkspace()
 
   const runnerPost = async (orgId: string, workspaceId: string, route: string, body: unknown): Promise<Answer> => {
@@ -152,7 +167,11 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
       return id
     },
     tell: (workspaceId, tasks, orgId = A) => runnerPost(orgId, workspaceId, 'tasks', { tasks }),
-    event: (workspaceId, data, orgId = A) => runnerPost(orgId, workspaceId, 'events', { events: [{ id: Bun.randomUUIDv7(), type: 'task_start.changed', at: new Date(w.clock.now).toISOString(), data: { spentUsd: 0, at: new Date(w.clock.now).toISOString(), ...data } }] }),
+    event: (workspaceId, data, orgId = A) => world.events(workspaceId, [data], orgId),
+    events: (workspaceId, all, orgId = A) => {
+      const at = new Date(w.clock.now).toISOString()
+      return runnerPost(orgId, workspaceId, 'events', { events: all.map((data) => ({ id: Bun.randomUUIDv7(), type: 'task_start.changed', at, data: { spentUsd: 0, at, ...data } })) })
+    },
     call: (who, method, path, body, headers) => app.call(who, method, path, body, headers),
     path: (workspaceId, taskId, rest = '', orgId = A) => `/api/v1/orgs/${orgId}/workspaces/${workspaceId}/tasks/${taskId}${rest}`,
     async address(workspaceId, taskId, who = P.owner) {
@@ -167,15 +186,22 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
       const text = await res.text()
       return { status: res.status, text, body: text ? JSON.parse(text) : {}, headers: res.headers }
     },
-    async jobs() {
+    tellEvent: (workspaceId, type, data, more = {}, orgId = A) => runnerPost(orgId, workspaceId, 'events', { events: [{ id: Bun.randomUUIDv7(), type, at: new Date(w.clock.now).toISOString(), data, ...more }] }),
+    async jobs(kind = 'cowork.start_tasks') {
       let done = 0
       for (;;) {
         const due = (await w.t.admin`
-          update jobs set status = 'done', finished_at = now() where id in (select id from jobs where kind = 'cowork.start_tasks' and status = 'queued' and run_at <= ${new Date(w.clock.now)} order by run_at, id limit 20)
-          returning id, org_id, payload`) as Array<{ id: string; org_id: string; payload: Record<string, unknown> }>
+          update jobs set status = 'done', finished_at = now() where id in (select id from jobs where kind = ${kind} and status = 'queued' and run_at <= ${new Date(w.clock.now)} order by run_at, id limit 20)
+          returning id, org_id, payload, attempts`) as Array<{ id: string; org_id: string; payload: Record<string, unknown>; attempts: number }>
         if (due.length === 0) return done
         for (const job of due) {
-          await registry.get('cowork.start_tasks')!.handler(job.payload, { jobId: job.id, kind: 'cowork.start_tasks', orgId: job.org_id, attempt: 1, maxAttempts: 5, log: app.deps.logger, signal: new AbortController().signal, db: w.t.db, queue: createJobQueue(w.t.db), now: () => new Date(w.clock.now) })
+          const attempt = job.attempts + 1
+          try {
+            await registry.get(kind)!.handler(job.payload, { jobId: job.id, kind, orgId: job.org_id, attempt, maxAttempts: 5, log: app.deps.logger, signal: new AbortController().signal, db: w.t.db, queue: createJobQueue(w.t.db), now: () => new Date(w.clock.now) })
+          } catch (error) {
+            if (!(error instanceof RetryJobAt)) throw error
+            await w.t.admin`update jobs set status = 'queued', finished_at = null, attempts = ${attempt}, run_at = ${error.retryAt} where id = ${job.id}`
+          }
           done++
         }
       }
@@ -191,7 +217,8 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
     queue: async (workspaceId) => ((await w.t.admin`select reason, tries, next_at, held_by from cowork_task_queues where workspace_id = ${workspaceId}`) as never as Array<never>)[0] ?? null,
     async close() {
       removeSink()
-      await w.close()
+      removeLimitSinks()
+      if (!o.on) await w.close()
     },
   }
   await world.flag(true)

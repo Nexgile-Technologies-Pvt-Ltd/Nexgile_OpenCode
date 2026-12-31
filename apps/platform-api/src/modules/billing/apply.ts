@@ -19,6 +19,7 @@
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
+import { orgOwners } from '../../authz/own-roles.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { SubscriptionStatus, SubscriptionUpdated } from './provider.ts'
 
@@ -244,11 +245,6 @@ async function downgrade(tx: OrgTx, deps: ApplyDeps, sub: SubscriptionRow, reaso
   return { from, to: 'default' }
 }
 
-async function ownerIds(tx: OrgTx): Promise<string[]> {
-  const rows = await tx.named('billing.owners')<{ user_id: string }>`select user_id from memberships where org_id = ${tx.orgId} and role = 'owner' order by user_id`
-  return rows.map((r) => r.user_id)
-}
-
 async function planName(tx: OrgTx, planId: string): Promise<string> {
   const [p] = await tx.named('billing.plan_name')<{ name: string }>`select name from plans where id = ${planId}`
   return (p?.name ?? planId).slice(0, 200)
@@ -257,7 +253,7 @@ async function planName(tx: OrgTx, planId: string): Promise<string> {
 /** `billing.payment_failed` to every owner: the first notice (`start`) or the reminder. */
 async function notifyPaymentFailed(tx: OrgTx, deps: ApplyDeps, sub: SubscriptionRow, which: 'start' | 'reminder'): Promise<void> {
   if (!sub.pastDueSince) return
-  const recipients = await ownerIds(tx)
+  const recipients = await orgOwners(tx, tx.orgId)
   if (recipients.length === 0) return
   await deps.notifier.notify(tx, {
     type: 'billing.payment_failed',

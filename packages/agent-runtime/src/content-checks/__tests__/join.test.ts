@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import * as inStudio from '@nexgile/agent-spec/content'
 import { FIT_AWAY, FIT_RULES, SEVERAL_TOPICS, SURENESS } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '../../contracts/index.ts'
-import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE, withAtLeast, writeContentPolicy } from '../index.ts'
+import { chosenLines, type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, parseContentPolicy, KINDS_FOR_PEOPLE, withAtLeast, withoutChosen, writeContentPolicy } from '../index.ts'
+import { movesDays } from '../policy.ts'
 
 const policy = (input: Parameters<typeof parseContentPolicy>[0]): ContentPolicy => parseContentPolicy(input)
 const wordsOf = (from: ContentPolicy, to: ContentPolicy) => looserPlaces(from, to).map(({ path, message }) => `${path.join('.')} ${message}`)
@@ -96,7 +97,7 @@ describe('joined', () => {
       const both = joinPolicies(one, other)
       expect([wordsOf(one, both), wordsOf(other, both)]).toEqual([[], []])
       expect(wordsOf(both, joinPolicies(other, one))).toEqual([])
-      const lists = () => ({ readable: ['Acme', 'Rose', 'Mill'].slice(next(4)), shownToPeople: SHAPES_FOR_PEOPLE.filter(() => next(2) === 0) })
+      const lists = () => ({ readable: ['Acme', 'Rose', 'Mill'].slice(next(4)), shownToPeople: KINDS_FOR_PEOPLE.filter(() => next(2) === 0) })
       const [file, own] = [some(lists()), some(lists())]
       const joined = joinPolicies(file, own)
       expect([wordsOf(file, joined), wordsOf(own, joined)]).toEqual([[], []])
@@ -178,6 +179,7 @@ test('written as the settings file has it, and read again: the same', () => {
     undefined,
     { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' },
     { own: [{ name: 'One alone', words: ['Bluebird'] }] }, { topics: [{ name: 'Law', about: 'A question about the law' }] }, { readable: ['Acme'] },
+    { places: { to_model: { date: 'hide', link: 'hide' } }, hiddenAs: { date: 'moved', link: 'person' } }, { places: { input: { date: 'hide' } }, hiddenAs: { date: 'year' } },
     { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
     { onlyTopics: { topics: [{ name: 'Law', about: 'A question about the law', examples: ['May I …?'] }] } }, { onlyTopics: [{ topics: [{ name: 'Law', about: 'The law' }], says: 'Only the law.', then: 'ask_again' }, { topics: [{ name: 'Health', about: 'Health' }], sure: 'loose', several: 'refuse', away: 'wait' }] }, { readable: ['Acme', '@acme.test'], shownToPeople: [] }, { shownToPeople: ['iban', 'name'] },
     { own: [{ name: 'Project "x"', words: ['Bluebird'], pattern: 'P-[0-9]{4}', places: { to_person: 'note' } }, { name: 'Only words', words: ['ab'], then: 'ask' }], topics: [{ name: 'Law', about: 'A question about the law', places: ['to_person'], then: 'approval' }] },
@@ -185,4 +187,47 @@ test('written as the settings file has it, and read again: the same', () => {
     const read = policy(input)
     expect(policy(JSON.parse(JSON.stringify(writeContentPolicy(read))) as typeof input)).toEqual(read)
   }
+})
+
+describe('kinds that an area asks for by name (GRD-7)', () => {
+  const dates = (then: string, more: object = {}) => policy({ places: { to_model: { date: then, link: then } }, ...more } as never)
+
+  test('how a value is hidden: the stricter one of those that hide it, whoever joins whom', () => {
+    const moved = { hiddenAs: { date: 'moved', link: 'person' } }
+    for (const [one, other, as] of [
+      [dates('hide', moved), dates('hide', moved), { date: 'moved', link: 'person' }],
+      [dates('hide', moved), dates('hide'), { date: 'whole', link: 'whole' }],
+      [dates('hide', moved), dates('hide', { hiddenAs: { date: 'year' } }), { date: 'year', link: 'whole' }],
+      // who lets it through has no say in how it is hidden
+      [dates('hide', moved), dates('let_through'), { date: 'moved', link: 'person' }],
+      [dates('note'), dates('hide', moved), { date: 'moved', link: 'person' }],
+      [dates('hide', moved), dates('ask'), { date: 'whole', link: 'whole' }],
+    ] as const) {
+      expect(joinPolicies(one, other).hiddenAs).toEqual(as)
+      expect(joinPolicies(other, one).hiddenAs).toEqual(as)
+    }
+  })
+
+  test('a rule that says more of a value than before is named, and one that says less is not', () => {
+    const as = (date: string, link = 'whole') => dates('hide', { hiddenAs: { date, link } })
+    expect(wordsOf(as('whole'), as('moved')).map((line) => line.split(' ')[0])).toEqual(['hiddenAs.date'])
+    expect(wordsOf(as('whole'), as('year')).map((line) => line.split(' ')[0])).toEqual(['hiddenAs.date'])
+    expect(wordsOf(as('year'), as('moved', 'person')).map((line) => line.split(' ')[0])).toEqual(['hiddenAs.date', 'hiddenAs.link'])
+    expect([wordsOf(as('moved', 'person'), as('year')), wordsOf(as('moved'), as('moved')), wordsOf(dates('let_through'), as('moved'))]).toEqual([[], [], []])
+  })
+
+  test('without the part nobody looks for them, and everything else holds as before', () => {
+    const all = dates('hide', { hiddenAs: { date: 'moved' }, notKept: ['date', 'card'], places: { to_model: { date: 'hide', email: 'hide' }, input: { age: 'refuse' } } })
+    expect(chosenLines(all)).toEqual(['content.places.input.age', 'content.places.to_model.date', 'content.hiddenAs', 'content.notKept'])
+    const without = withoutChosen(all)
+    expect([without.places.to_model.date, without.places.input.age, without.places.to_model.email, without.hiddenAs, without.notKept]).toEqual(['let_through', 'let_through', 'hide', { date: 'whole', link: 'whole' }, ['card']])
+    expect(chosenLines(without)).toEqual([])
+    const plain = policy({ places: { to_model: { email: 'hide' } } })
+    expect(withoutChosen(plain)).toBe(plain)
+  })
+
+  test('a day that nobody keeps moves for nobody', () => {
+    const all = { hiddenAs: { date: 'moved' } }
+    expect([movesDays(dates('hide', all)), movesDays(dates('hide', { ...all, notKept: ['date'] })), movesDays(dates('note', all)), movesDays(dates('hide'))]).toEqual([true, false, false, false])
+  })
 })

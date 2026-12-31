@@ -6,7 +6,7 @@
  * Both engines report here: the Pi server with a `side_usage` message for each request, the Claude SDK with its `result`.
  */
 import { getLlmConnection } from '../config/storage.ts';
-import { priceBilledTokens, profileModelPrices } from '../config/profile-settings.ts';
+import { modelPricesOf, priceBilledTokens } from '../config/profile-settings.ts';
 
 export interface SideTokens {
   /** Without what came from the provider's cache. */
@@ -41,8 +41,8 @@ export function setSideUsageListener(next: SideUsageListener | null): void {
 
 export function reportSideUsage(by: SideRequester, model: string | undefined, tokens: SideTokens, costUsd: number): void {
   if (!listener || tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite <= 0) return;
-  // The profile's own prices (PRV-04) replace the provider's cost, as for a turn
-  const prices = by.connectionSlug ? profileModelPrices(getLlmConnection(by.connectionSlug)?.modelSettings) : undefined;
+  // The profile's own prices (PRV-04) and those of the organisation's contract replace the provider's cost, as for a turn
+  const prices = by.connectionSlug ? modelPricesOf(getLlmConnection(by.connectionSlug), model) : undefined;
   listener({
     ...(by.session?.id ? { sessionId: by.session.id } : {}),
     ...(by.connectionSlug ? { connectionSlug: by.connectionSlug } : {}),

@@ -1,5 +1,5 @@
 /** What the page Security shows stands in its address, so that a link shows the same to somebody else: what is searched, and the finding that is open. */
-import { CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, type CodeFindingSeverity, type CodeFindingSourceKind, type CodeFindingState } from '@nexgile/platform-client'
+import { CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, CODE_QUALITY_AREAS, type CodeFindingSeverity, type CodeFindingSourceKind, type CodeFindingState, type CodeQualityArea } from '@nexgile/platform-client'
 
 export const GROUPS_BY = ['repository', 'alike'] as const
 export type GroupsBy = (typeof GROUPS_BY)[number]
@@ -47,8 +47,17 @@ export function securityPath(orgSlug: string, asked: Partial<Asked> = {}, findin
   return `/o/${encodeURIComponent(orgSlug)}/agents/security${findingId ? `/${findingId}` : ''}${search}`
 }
 
-/** Whether the list shows less than all open ones, apart from how it is grouped. */
-export const isFiltered = ({ by: _, ...asked }: Asked): boolean => Object.values(asked).some(Boolean)
+/** The page of the scanners stands behind the same address: it can be no finding, whose number is a UUID. */
+export const SCANNERS = 'scanners'
+export const scannersPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/agents/security/${SCANNERS}`
+
+/** Slow places, unused code, missing tests and barriers have a view of their own (SCN-5); null: what is about security. */
+export const viewOf = ({ area }: Pick<Asked, 'area'>): CodeQualityArea | null => oneOf(CODE_QUALITY_AREAS, area)
+/** Another view begins with all that is open there; the repository stays. */
+export const otherView = ({ repository }: Asked, area: CodeQualityArea | null): Asked => ({ ...NOTHING_ASKED, repository, area })
+
+/** Whether the list shows less than all open ones of its view, apart from how it is grouped. */
+export const isFiltered = ({ by: _, area, ...asked }: Asked): boolean => (area !== null && viewOf({ area }) === null) || Object.values(asked).some(Boolean)
 
 /** What the platform is asked. */
 export function filterOf({ query, state, severity, area, repository, group, source, who }: Asked) {

@@ -93,6 +93,7 @@ function sortOf({ types, whole, fraction, items }: Seen): Pick<ColumnDescription
 
 /** So many of a hundred values have to be of one kind, or can be read so, for a field to be of this kind. */
 const NEARLY_ALL = 90
+const MOST_UNNAMED = 20
 
 /** What a person should know about a field before somebody asks it. Null: every document has it, with values of one kind. */
 function noticedIn({ kinds, textsOf, whole, fraction }: Seen, documents: number, kind: ColumnKind): SeenInDocuments | null {
@@ -118,6 +119,25 @@ function noticedIn({ kinds, textsOf, whole, fraction }: Seen, documents: number,
   return missing === 0 && others.length === 0 && !isOther ? null : { documents, missing, others, ...(isOther && { mostly: own }) }
 }
 
+/** No read could name such a field: a point leads into a document, and a dollar sign begins a command. */
+const hasNoName = (name: string): boolean => name === '' || name.includes('.') || name.startsWith('$')
+
+/** The fields of these documents that nobody can ask for, as they are there, in the documents themselves and in those inside of them. */
+export function unnamedIn(documents: readonly Doc[]): string[] {
+  const found = new Set<string>()
+  const look = (value: unknown, before: string, depth: number): void => {
+    if (depth > DEEPEST || found.size >= MOST_UNNAMED) return
+    if (Array.isArray(value)) for (const item of value) look(item, before.replace(/\.$/, '[].'), depth)
+    if (!(value instanceof Map)) return
+    for (const [name, inside] of value as Doc) {
+      if (hasNoName(name)) found.add(`${before}${name}`)
+      else look(inside, `${before}${name}.`, depth + 1)
+    }
+  }
+  for (const document of documents) look(document, '', 0)
+  return [...found].slice(0, MOST_UNNAMED)
+}
+
 /** Each field of these documents, and for one that is a document itself those inside of it: `customer.city`. */
 export function fieldsIn(documents: readonly Doc[], declared: Declared = new Map()): ColumnDescription[] {
   const found: ColumnDescription[] = []
@@ -125,8 +145,7 @@ export function fieldsIn(documents: readonly Doc[], declared: Declared = new Map
     const fields = new Map<string, Seen>()
     for (const document of all) {
       for (const [name, value] of document) {
-        // no read could name it
-        if (name === '' || name.includes('.') || name.startsWith('$')) continue
+        if (hasNoName(name)) continue
         if (!fields.has(name)) fields.set(name, nothing())
         look(fields.get(name)!, value)
       }

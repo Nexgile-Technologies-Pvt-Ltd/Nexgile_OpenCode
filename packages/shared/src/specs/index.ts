@@ -3,6 +3,7 @@
  */
 
 export * from '@nexgile/spec-model';
+export { buildStarterDocument } from '@nexgile/spec-model/starter-documents';
 export {
   slugifySpecName,
   isValidSpecName,

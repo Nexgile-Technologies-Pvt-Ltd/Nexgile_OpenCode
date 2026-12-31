@@ -42,8 +42,14 @@ export const lackingOf = (part: PartNow, all: ReadonlyMap<string, PartNow>): Lac
 /** Parts under it that no page can turn on: then this one cannot go on here either. */
 export const lockedUnder = (part: PartNow, all: ReadonlyMap<string, PartNow>): PartNow[] => part.lacks.flatMap((name) => all.get(name) ?? []).filter(({ fixed }) => fixed !== null)
 
-/** `for the code`: why the part needs it, from the list of the parts. */
-const whyOf = (name: string, need: Need): PartWords | null => partOf(name)?.needs?.find((one) => one.kind === need.kind && one.must === need.must)?.why ?? null
+/**
+ * `for the code`: why the part needs it, from the list of the parts. The Runtime says of a box that the part can do without it as soon as an account at another
+ * company can do its work, and the reason stays the same.
+ */
+function whyOf(name: string, need: Need): PartWords | null {
+  const all = partOf(name)?.needs?.filter(({ kind }) => kind === need.kind) ?? []
+  return (all.find(({ must }) => must === need.must) ?? all[0])?.why ?? null
+}
 
 /** `Needs a model for main, to understand a question.` */
 export function needWords(texts: Texts, name: string, need: Need): string {
@@ -58,9 +64,9 @@ export function triedShort({ t, language }: Texts, { with: how, on }: AreaPart['
 }
 
 /** What the Runtime counts, as it names it. */
-const STOPS: ReadonlySet<string> = new Set(['alerts', 'askedOutside', 'bases', 'basesOutside', 'basesWithFacts', 'budgets', 'channels', 'computers', 'connections', 'conversations', 'eventAddresses', 'graphsOutside', 'looserRules', 'memoryServices', 'modelConnections', 'parts', 'releases', 'reports', 'runs', 'schedules', 'settings', 'sources', 'talks', 'tasksOfOthers', 'webhooks', 'workbenches'])
+const STOPS: ReadonlySet<string> = new Set(['alerts', 'askedOutside', 'bases', 'basesOutside', 'basesWithFacts', 'budgets', 'channels', 'computers', 'connections', 'conversations', 'eventAddresses', 'graphsOutside', 'looserRules', 'memoryServices', 'modelConnections', 'outsidePlaces', 'pageServices', 'parts', 'releases', 'reports', 'runs', 'schedules', 'settings', 'sources', 'talks', 'tasksOfOthers', 'webhooks', 'workbenches'])
 /** Those of the others are numbers and keys that no person has given. */
-const HAS_NAMES: ReadonlySet<string> = new Set(['channels', 'connections', 'memoryServices', 'modelConnections', 'parts', 'releases'])
+const HAS_NAMES: ReadonlySet<string> = new Set(['channels', 'connections', 'memoryServices', 'modelConnections', 'outsidePlaces', 'pageServices', 'parts', 'releases'])
 
 /** `2 conversations are open`, `3 packages use it, such as “refund” and “claims”`. What a newer Runtime counts has its number alone. */
 export function stopWords(texts: Texts, { what, count, names }: Pick<Stop, 'what' | 'count' | 'names'>): string {

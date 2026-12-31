@@ -6,13 +6,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, FolderOpen, Plus } from 'lucide-react'
-import { roleAllows, type OwnTopic, type OwnTopicList, type PlatformClient } from '@nexgile/platform-client'
+import { memberAllows, type OwnTopic, type OwnTopicList, type PlatformClient } from '@nexgile/platform-client'
 import { QUALITY_SYSTEMS, type QualitySystem } from '@nexgile/spec-model/quality-catalogue'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { holdsWords } from '../../shell/find-words'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -180,6 +181,7 @@ export default function OwnTopicsPage({ client = platform }: { client?: Client }
   return (
     <SpecsScreen orgSlug={org.slug} title={t('specs.topics.own.title')} description={t('specs.topics.own.intro')} data-org-topics-page="">
       <p className="sr-only" role="status" data-org-topics-said="">{said}</p>
+      <KeptInCode page="topics" />
       {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.topics.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={topicsProblem(state.error)} onRetry={() => void load()} />}
       {state.status === 'ready' && (
@@ -187,7 +189,7 @@ export default function OwnTopicsPage({ client = platform }: { client?: Client }
           value={state.value}
           system={system}
           words={words}
-          mayManage={roleAllows(org.role, 'org.update')}
+          mayManage={memberAllows(org, 'org.update')}
           onSystem={(next) => setLook((now) => ({ ...now, system: next }))}
           onWords={(q) => setLook((now) => ({ ...now, q }))}
           onAdd={() => setDialog({ kind: 'add' })}

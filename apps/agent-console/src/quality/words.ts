@@ -22,6 +22,13 @@ export type JudgeOfEntry = NonNullable<AgentScore['setting']>['judges'][number]
 /** Up to which result a finding is how bad, as the settings and a package say it. */
 export type UpTo = NonNullable<JudgeOfEntry['severity']>
 export type ScaleOfJudge = NonNullable<JudgeOfEntry['scale']>
+/** Of a judge that is a program, with their names (EVA-5). */
+export type OwnValues = NonNullable<JudgeOfEntry['values']>
+const MOST_WORDS = 5
+/** `0.01`, `yes`, `poison, toxic and 3 more` */
+export const sayValue = ({ t }: Pick<Texts, 't'>, value: OwnValues[string]): string =>
+  typeof value === 'boolean' ? t(value ? 'quality.values.yes' : 'quality.values.no') : !Array.isArray(value) ? String(value)
+    : value.length <= MOST_WORDS ? value.join(', ') : t('quality.values.more', { some: value.slice(0, MOST_WORDS).join(', '), count: value.length - MOST_WORDS })
 
 /** All judges are brought to this scale. */
 export const [LOWEST, HIGHEST] = [1, 5]
@@ -73,7 +80,7 @@ const sinceIn = (language: Texts['language'], day: string, today: string): strin
 export function warningText({ t, language }: Texts, warning: Warning, days: readonly ScoreDay[]): string {
   const marked = days.findLast(({ warned }) => warned === warning.why)?.day
   const what = warning.why === 'under'
-    ? t('quality.warned.under', { count: warning.days, limit: scoreIn(language, warning.limit) })
+    ? t('quality.warned.under', { days: warning.days, score: scoreIn(language, warning.average), limit: scoreIn(language, warning.limit) })
     : t('quality.warned.fell', { by: scoreIn(language, warning.average - warning.before, { isChange: true }), version: visible(warning.version) })
   const told = warning.toolTitle === null ? what : t('quality.warned.ofTool', { tool: visible(warning.toolTitle), what })
   return marked === undefined ? t('quality.warned.now', { what: told }) : t('quality.warned.on', { day: shortDayIn(language, daysLater(marked, 1)), what: told })
@@ -97,6 +104,11 @@ const PROBLEMS: Readonly<Record<string, TextKey>> = {
   judge_too_long: 'quality.problem.judge_too_long',
   judge_unclear: 'quality.problem.judge_unclear',
   broken: 'quality.problem.broken',
+  no_box: 'quality.problem.no_box',
+  box_away: 'quality.problem.box_away',
+  code_refused: 'quality.problem.code_refused',
+  code_failed: 'quality.problem.code_failed',
+  code_mark: 'quality.problem.code_mark',
 }
 export const problemText = ({ t }: Pick<Texts, 't'>, code: string | null): string => {
   if (code === null) return t('quality.problem.none')
@@ -172,6 +184,41 @@ export interface Gap {
   problem: string | null
   /** It is over, and nobody judges its runs any more. */
   isOver: boolean
+}
+
+export interface OneRelease {
+  version: string
+  /** From 0 to 1, at the time of the day at which it came. */
+  at: number
+}
+/**
+ * The names of releases above a chart, each beside its line: behind it, and close to the end before it. `needs`: the room for a name, as a share of the width. Releases whose names
+ * would stand on each other have one name, which counts them (`count`): their versions are in the table.
+ */
+export function namesOf(releases: readonly OneRelease[], needs: number): Array<OneRelease & { isAtEnd: boolean; count: number }> {
+  const names: Array<OneRelease & { isAtEnd: boolean; count: number }> = []
+  for (const one of releases) {
+    const isAtEnd = one.at > 1 - needs
+    const last = names.at(-1)
+    if (last && (isAtEnd ? one.at - needs : one.at) < (last.isAtEnd ? last.at : last.at + needs)) last.count++
+    else names.push({ ...one, isAtEnd, count: 1 })
+  }
+  return names
+}
+
+/**
+ * Where the name of the limit stands, so that no score runs through it: at the end of its line, or at the start when the scores cross the limit below the end only. It is above the line
+ * where the scores are below it.
+ */
+export function placeOfLimit(scores: ReadonlyArray<number | null>, limit: number): { isAtStart: boolean; isAbove: boolean } {
+  const share = Math.ceil(scores.length / 4)
+  const [start, end] = [scores.slice(0, share), scores.slice(-share)].map((part) => {
+    const those = part.filter((score) => score !== null)
+    const below = those.filter((score) => score < limit).length
+    return { isCrossed: below > 0 && below < those.length, isAbove: those.length > 0 && those.reduce((sum, score) => sum + score, 0) / those.length < limit }
+  }) as [{ isCrossed: boolean; isAbove: boolean }, { isCrossed: boolean; isAbove: boolean }]
+  const isAtStart = end.isCrossed && !start.isCrossed
+  return { isAtStart, isAbove: (isAtStart ? start : end).isAbove }
 }
 
 /** Days on which a sample was taken and nothing was judged. Days beside each other with the same reason stand together. */

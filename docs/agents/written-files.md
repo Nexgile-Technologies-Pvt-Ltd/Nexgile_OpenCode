@@ -18,19 +18,106 @@ The code that fills a template is `packages/agent-spec/src/file-templates`. It i
   language: en
 ```
 
-It has one of three things to write from:
+It has one of five things to write from:
 
 | Field | What is written |
 | --- | --- |
-| `template` | The file of Word, Excel or PowerPoint with this name in `templates/`, with its places filled from `with` |
-| `content` | A text in Markdown with the same places, as a document of Word, slides, Markdown or plain text (`as`) |
-| `rows` | A list, as a sheet of Excel or a CSV file. `columns` says which fields of an entry, in which order and under which headings |
+| `template` | The file of Word, Excel, PowerPoint, [HTML](#a-page-of-html) or [XML](#xml) with this name in `templates/`, with its places filled from `with` |
+| `content` | A text in Markdown with the same places, as a document of Word, slides, a page of HTML, Markdown or plain text (`as`) |
+| `blocks` | A list of headings, texts, figures, tables and pictures, as a [page of HTML](#a-page-of-html) or everything that `content` can be |
+| `rows` | A list, as a sheet of Excel, a CSV file or a page of HTML. `columns` says which fields of an entry, in which order and under which headings |
+| `value` | A value of the run, as a file of [JSON](#json) in the shape that `shape` says |
 
 `language` says how numbers and days are written: `de` for 1.234,50. The time zone is that of the workflow. All fields are in the [package format](package-format.md#workflows).
 
 It gives `file`, `name` and `version` to the steps after it. `file` goes into every input that takes a file: that of an [action or a read](files.md#files-that-go-to-a-system-and-that-come-from-one), of an agent, of a question.
 
 Such a step needs an area that [works with files](files.md). In another one it fails with `files_not_here`.
+
+### A page of HTML
+
+A page that somebody opens in a browser, puts on a web site or sends by mail. It is one file: its look and its pictures stand in it, so nothing has to be sent along, and it asks no server for anything.
+
+```yaml
+- id: page
+  title: Make the page
+  kind: write-file
+  name: ${input.name}
+  template: product.html          # a page with places, in templates/
+  language: en
+  with: { name: "${input.name}", price: "${input.price}", front: "${input.front}" }
+```
+
+There are three ways to one:
+
+- **From a template,** `product.html`, that somebody has made with their own look. It has the same [places](#a-template) as a file of Word: `<h1>{{name}}</h1>`. A part between `{{#sizes}}` and `{{/sizes}}` can be a row, an entry of a list or any other whole element.
+- **From blocks,** for a page without a template. Each block is one thing: `heading`, `text` in Markdown, `figures` such as a price or a number of pieces, `table` with a list of the run, or `picture`.
+- **From a text in Markdown** or from `rows`, with `as: html`.
+
+```yaml
+- id: report
+  title: Write the page for the shop lead
+  kind: write-file
+  name: Turnover ${input.month}
+  blocks:
+    - { heading: "Turnover of {{month}}" }
+    - { figures: [{ label: Articles that are open, value: "{{count}}" }] }
+    - { table: days, columns: [{ field: day, heading: Day }, { field: sales, heading: Sales }] }
+    - { picture: chart, alt: "Turnover of {{month}}, day by day" }
+  with: { month: "${input.month}", count: "${steps.count.output.open}", days: "${input.days}", chart: "${input.chart}" }
+```
+
+**Pictures.** A place in `src` of an `img` takes a file of the case: `<img src="{{front}}" alt="{{name}}, from the front">`, with `front: "${input.front}"`. The picture stands in the page itself, so the page has it wherever it goes. It is a PNG, a JPEG, a GIF or a WebP with at most 10 MB, and all pictures of a page have at most 36 MB together. A picture needs words (`alt`), for whoever has the page read out. Give the page `overflow-wrap: anywhere` in its style, so that a long word or number of a case does not run out of it on a phone. The check says at a template which picture has none.
+
+**What is taken out.** A page can do harm where somebody opens it, so everything that runs, sends or loads is taken out before the page is written: scripts, also those in `onclick`, frames, forms, addresses that begin with `javascript:`, and styles, fonts and pictures from other servers. A list of what is allowed decides, and not one of what is known to be bad. It holds for the template, and once more for the finished page with all values in it. A value is always words: `<b>` in the name of a product stands in the page as `<b>`. The check says at a template what will be missing ([`TAKEN_OUT_OF_PAGE`](checks.md)). Two things can stay when the package says so, and whoever approves a release sees both:
+
+| Field | What stays |
+| --- | --- |
+| `html: { scripts: true }` | The scripts that stand in the template, word for word. One that comes with a value never does, and one that has a place in it is refused |
+| `html: { pictures_from: [img.shop.test] }` | The addresses of pictures on these servers. Whoever opens the page asks them for the picture, so they see who looks |
+
+**What every page has:** a title, a language, and a rule for the browser that stops everything which is not named in it. It prints without cut rows and pictures, and is readable on a telephone. Name the language in the template (`<html lang="en">`) or with `language`. A page without a template gets a plain look and headings, tables with heads and lists as such, so a screen reader finds its way.
+
+A page can become a PDF: `as: pdf` is for a text, blocks and the files of Office. Take a template of Word when the paper is what counts.
+
+### JSON
+
+For a program that takes the result, such as the books, a shop or another workflow:
+
+```yaml
+- id: data
+  title: Write the same for the shop
+  kind: write-file
+  name: ${input.sku}
+  value: { sku: "${input.sku}", price: { amount: "${input.price}", currency: EUR }, sizes: "${input.sizes}" }
+  shape:
+    type: object
+    properties:
+      sku: { type: string }
+      price:
+        type: object
+        properties:
+          amount: { type: string, format: decimal, currency_field: currency }
+          currency: { type: string, enum: [EUR] }
+        required: [amount, currency]
+      sizes: { type: array, items: { type: object, properties: { size: { type: string }, pieces: { type: integer } }, required: [size, pieces] } }
+    required: [sku, price, sizes]
+```
+
+- **`shape` is what the other program expects.** The file has its fields in this order, and nothing else: what the value has besides is left out. When something is missing or is of another kind, no file is written.
+- **Amounts keep every digit.** They stand as texts, `"1234.50"`, because many programs turn a number with a fraction into another one. `amounts: number` writes 1234.50, for a program that wants it so. The digits are those of the run.
+- **`layout: compact`** writes everything in one line. Without it, each field has a line of its own.
+- **`as: jsonl`** writes a list with one entry in each line, without anything around it. Many programs take large lists only in this way.
+
+The file is UTF-8 without a mark at its beginning, and the same value gives the same bytes.
+
+**When the value does not fit,** the step fails with `file_not_written`, and the message names the first places: `price.amount: The field "amount" is missing.` In the Console, the run has a **draft** with this name: what came, and what is wrong at which place. A draft is no file: no step after it gets one, nobody can send it, and it is no version of the file. The record has `file.not_written` for it, with the number of places. A draft goes away when the same step writes the file after all. The line in “What happened” stays, without a link.
+
+### XML
+
+For a program that reads no other form. Put a template such as `feed.xml` into `templates/`: the text stays as it is, sign by sign, and the places are filled. A place can be the text of an element or of an attribute, and every sign of a value is escaped. A file that would not be well formed is not written, and a template with a `<!DOCTYPE>` is refused, because that could bring in other files. A line with nothing but `{{#sizes}}` in it goes away. How XML gets to a system says [XML and SOAP](xml.md).
+
+There is no other way to a file of XML: every program wants its own names, and a template shows them.
 
 ### PDF
 
@@ -69,7 +156,7 @@ So a yes to a file holds for exactly this file. The input of an action names it 
 
 | Code | Why |
 | --- | --- |
-| `file_not_written` | A value is missing at a place, a value does not fit, the file would be larger than 50 MB, it takes more than a minute or 1 GB of memory, its name is empty, or the program that looks for viruses found one in it. The message names the place, and never what stands in the data |
+| `file_not_written` | A value is missing at a place, a value does not fit, [JSON](#json) is not in its shape, a picture of a page is too large or no picture, the file would be larger than 50 MB, it takes more than a minute or 1 GB of memory, its name is empty, or the program that looks for viruses found one in it. The message names the place, and never what stands in the data |
 | `pdf_not_made` | Making the PDF took more than a minute or 1 GB of memory, it would be larger than 50 MB, or nothing here makes one. The file that it was to be made of is there |
 | `too_many_files` | The case has 1,000 written files, or 1 GB of them, with all versions |
 | `files_not_here` | The area does not work with files |
@@ -78,7 +165,7 @@ So a yes to a file holds for exactly this file. The input of an action names it 
 
 ### Who can open it
 
-Whoever sees all that went into it: who may read the values of the run up to this step. Whoever decides about an action with the file opens it too, and whoever is asked a question that names it. One that was made of what was read with the [own access of a person](person-access.md) opens for this person and auditors, and for whoever decides only when the action gets it. The record has `file.written` with the name, the size, the SHA-256, the version and the template, so it can be shown later which file it was. What the area [hides](content-checks.md) from models and people stands in the file as it is, because a letter without the account number is of no use. The name of the file keeps the signs in its place.
+Whoever sees all that went into it: who may read the values of the run up to this step. Whoever decides about an action with the file opens it too, and whoever is asked a question that names it. One that was made of what was read with the [own access of a person](person-access.md) opens for this person and auditors, and for whoever decides only when the action gets it. The record has `file.written` with the name, the size, the SHA-256, the version and the template, so it can be shown later which file it was, and `file.not_written` for a [draft](#json). What the area [hides](content-checks.md) from models and people stands in the file as it is, because a letter without the account number is of no use. The name of the file keeps the signs in its place.
 
 A file is deleted with the case.
 
@@ -106,7 +193,38 @@ letter = w.write_file("letter", f"Letter to {w.input.supplier.name}", template=c
 w.action("send", send_claim, {"letter": letter.output.file})
 ```
 
-A whole package with such steps is [`supplier-claims`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/packages/agent-spec/fixtures/v1/supplier-claims).
+A page out of blocks, and JSON for the next program:
+
+```ts
+w.writeFile('report', {
+  name: `Turnover ${w.input.month}`,
+  blocks: [
+    { heading: 'Turnover of {{month}}' },
+    { table: 'days', columns: [{ field: 'day', heading: 'Day' }, { field: 'sales', heading: 'Sales' }] },
+    { picture: 'chart', alt: 'Turnover of {{month}}, day by day' },
+  ],
+  with: { month: w.input.month, days: w.input.days, chart: w.input.chart },
+})
+w.writeFile('data', { name: w.input.sku, value: { sku: w.input.sku, price: w.input.price }, shape: { sku: 'text', price: 'decimal' } })
+```
+
+```python
+from nexgile_adk import blocks, data
+
+w.write_file(
+    "report",
+    f"Turnover {w.input.month}",
+    blocks=[
+        blocks.heading("Turnover of {{month}}"),
+        blocks.table("days", {"day": "Day", "sales": "Sales"}),
+        blocks.picture("chart", "Turnover of {{month}}, day by day"),
+    ],
+    input={"month": w.input.month, "days": w.input.days, "chart": w.input.chart},
+)
+w.write_file("data", w.input.sku, value={"sku": w.input.sku, "price": w.input.price}, shape={"sku": data.text(), "price": data.decimal()})
+```
+
+Whole packages with such steps are [`supplier-claims`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/packages/agent-spec/fixtures/v1/supplier-claims), for a letter, a table and slides, and [`product-pages`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/packages/agent-spec/fixtures/v1/product-pages), for pages, JSON and XML. `product-pages` also shows how a file gets a second version before it goes on: the step that writes the page stands in a [`repeat`](scores.md#until-it-is-good-enough) with a question to the shop lead, who says yes or gives another price.
 
 ## Files that an agent writes
 
@@ -126,12 +244,29 @@ write_files:
 
 | Field | What the agent may do |
 | --- | --- |
-| `kinds` | The tool `write-file`: a text in Markdown as a document of Word, slides, a PDF, Markdown or plain text, and one table as a sheet of Excel or a CSV file |
+| `kinds` | The tool `write-file`: a text in Markdown as a document of Word, slides, a PDF, a page of HTML, Markdown or plain text, and one table as a sheet of Excel or a CSV file |
 | `kinds` with `picture` | The tool `make-picture`: another model draws a [picture](pictures.md) from the words of the agent, where the area has one for the role `picture` |
 | `templates` | A tool for each template, at most 20. A program fills the places from `with`, out of the input of the agent and the run. The agent writes only the places that begin with `free` and that `with` does not name |
+| `data` | A tool for each file of [JSON](#json), at most 20: `write-turnover` for the one with the `id` `turnover`. Its input is the shape of the file, without the fields that `with` fills |
 | `language` | Nothing. It says how numbers and days are written |
 
 So whoever makes the template decides what a model writes freely, and nothing else in the file comes from it. The check of the package says which place has no value: a place without `free` needs one in `with`. A [helper](teams.md) gets its input from the agent that asks it, so there the values of `with` come from a model too. Values that have to be right belong into a step of the workflow.
+
+**A file of JSON for a program** is a piece of work of its own, because the other program refuses a file with one wrong field:
+
+```yaml
+# agents/bookkeeper.yaml
+write_files:
+  data:
+    - id: turnover                # a tool of its own: write-turnover
+      name: turnover-${input.month}
+      description: The turnover of a month for the books.
+      shape: { type: object, properties: { month: { type: string, format: date }, total: { type: string, format: decimal, currency: EUR } }, required: [month, total] }
+      with: { month: "${input.month}" }   # a program fills it, and the agent cannot change it
+      amounts: number
+```
+
+The agent gives the values, and a program looks at each one before anything is written. When some do not fit, the agent hears every place and what belongs there, and writes the file again with all of it right. It counts for `max_tool_calls` each time. Until then there is no file, only a [draft](#json) that people can look at.
 
 What an agent writes gets into the same case, with the same versions, and into the record as `file.written`, with the agent and whoever called it. People open it with the run, with an approval and with a question. In a chat, it stands below the answer. For the agent:
 
@@ -174,6 +309,8 @@ clerk = agent(
 )
 ```
 
+Files of JSON stand beside them: `data: ({ input }) => [{ id: 'turnover', name: 'Turnover', shape: { total: 'decimal' }, with: { month: input.month } }]` in TypeScript, and `data=[data_file("turnover", "Turnover", {"total": data.decimal()}, lambda c: {"month": c.input.month})]` in Python.
+
 A Runtime from before this field refuses a package that has it, and names it.
 
 ## Looking at a file before it leaves
@@ -182,6 +319,8 @@ In the Console, the tab **Files** of a run has what came in on the left, and bel
 
 - **A document of Word, slides and a PDF are there page by page,** as pictures. The [service that makes PDFs](#pdf) prints them when somebody looks for the first time. They stay in the memory of the Runtime for a while, and are stored nowhere. Where no such service is set up, the text of the file stands there.
 - **A table is there as rows,** at most 1,000, and a text as text.
+- **A page of HTML is there as it looks,** in a window that is closed: no script in it runs, it opens no other page, and it loads nothing. Pictures from a server that the package names are not loaded there either, and an empty frame stands in their place. Below it stands what was taken out of the page, and whether it has a title and a language. **As text** shows its source.
+- **JSON is there as a tree,** where each group and each list opens and closes, also with thousands of entries, and beside it as text. A draft has a line at each place that does not fit. XML is there as text.
 - **The text of the file** can be opened below its pages, for whoever reads with a screen reader or searches for a word.
 - **An older version is there too.** Choose it above the page. A line says that there is a newer one.
 - **Compare with 1** shows what is different: which lines went, which came, and which words in them. It compares what a reader sees, so a new letter head or another picture is no difference. Two versions with nothing in common are said to be different as a whole.
@@ -194,6 +333,8 @@ A question shows a file when its text names it, for example `question: Is the le
 | Route | What it gives |
 | --- | --- |
 | `GET …/files/{file}/versions` | The versions, the newest first, at most 100, and the approvals that name this one and are still open |
+| `GET …/files/{file}/text` | A page of HTML, JSON or XML as text, at most 500,000 characters of it. For a page also its title, its language and what was taken out, and for a draft each place that does not fit |
+| `GET …/files/{file}/shown` | A page of HTML, for the closed window. The answer forbids the browser everything but the look and the pictures of the page itself |
 | `GET …/files/{file}/lines` | The beginning of its text, line by line: at most 2,000 lines. `isWhole` says whether that is all |
 | `GET …/files/{file}/compare?with={other}` | What is different between two versions, from the first 20,000 lines of each. It does not matter which of the two is asked for first |
 | `GET …/files/{file}/pages` and `…/pages/{page}/picture` | [The pages](files.md#a-person-says-what-a-word-is), as those of a scan. `isAway` says that the service that prints gives no answer at the moment. The picture answers 503 `no_printer` then |
@@ -202,7 +343,7 @@ Each of them is for [whoever can open the file](#who-can-open-it). Everybody els
 
 ## A template
 
-A template is a file of Word (`.docx`), Excel (`.xlsx`) or PowerPoint (`.pptx`) that somebody makes in the program they know. Where a value belongs, its name stands between two braces.
+A template is a file of Word (`.docx`), Excel (`.xlsx`) or PowerPoint (`.pptx`) that somebody makes in the program they know, or a page of [HTML](#a-page-of-html) (`.html`) or a file of [XML](#xml) (`.xml`). Where a value belongs, its name stands between two braces.
 
 | In the template | In the file |
 | --- | --- |
@@ -250,20 +391,20 @@ Studio offers all of this where the [new parts for files](new-parts.md) are swit
 
 **A new template** begins at the field **Template**, with **New…**:
 
-- **With a first one that has a place for each value.** Studio makes a plain letter in Word, a workbook or slides. Each value of the step has a line in it, a list has a table with a row for each entry, and what can be missing is left out together with its words. A step without values gets those that the workflow begins with. In a template for an agent, there is also a place for a text that the agent writes.
+- **With a first one that has a place for each value.** Studio makes a plain letter in Word, a workbook, slides, a page of HTML or a file of XML. Each value of the step has a line in it, a list has a table with a row for each entry, and what can be missing is left out together with its words. A step without values gets those that the workflow begins with. In a template for an agent, there is also a place for a text that the agent writes.
 - **With a file from this computer.** A template has at most 1 MB, like every file of a package.
 
-Then **Download** gets the template out. Open it in Word, Excel or PowerPoint, give it the look that you want, move the places and take out those that you do not need. **Put another file in its place** brings it back under the same name.
+A page of HTML and a file of XML are texts: open them under **Code** and change them there. For the others, **Download** gets the template out. Open it in Word, Excel or PowerPoint, give it the look that you want, move the places and take out those that you do not need. **Put another file in its place** brings it back under the same name.
 
-Below the field stands what the template needs: each value, what the template uses of it, and whether something fills it. For a value that is not filled in yet, choose one of the run. When the run has values with the same names, **Fill in 2 values with the same names** takes them, and says before where they come from. Each of these changes is one step for **Undo**. The same list stands below a text in Markdown that has places.
+Below the field stands what the template needs: each value, what the template uses of it, and whether something fills it. For a value that is not filled in yet, choose one of the run. When the run has values with the same names, **Fill in 2 values with the same names** takes them, and says before where they come from. Each of these changes is one step for **Undo**. The same list stands below a text in Markdown and below blocks that have places.
 
 The arrow beside the field opens the template by itself, with its name in the files. **All parts** lists the templates of the project.
 
-The [assistant](assistant.md) writes such steps too. It hears what the places of a template need and fills them. It cannot make or change a file of Word, Excel or PowerPoint: when no template fits, it writes the text in `content`, and a person makes the template.
+The [assistant](assistant.md) writes such steps too. It hears what the places of a template need and fills them. It writes and changes templates of HTML and XML as well. It cannot make or change a file of Word, Excel or PowerPoint: when no template fits, it writes the text in `content`, and a person makes the template.
 
 ## Without a template
 
-A text in Markdown becomes a document of Word, slides, or a plain text, and a list becomes a sheet of Excel or a CSV file. On slides, each heading of the first two levels begins a slide, and what has no room on it goes on on the next one. In a CSV, a text that a program would calculate, such as `=1+1`, gets a `'` before it.
+A text in Markdown becomes a document of Word, slides, a page of HTML or a plain text, and so do blocks. A list becomes a sheet of Excel, a CSV file or a page of HTML. On slides, each heading of the first two levels begins a slide, and what has no room on it goes on on the next one. In a CSV, a text that a program would calculate, such as `=1+1`, gets a `'` before it.
 
 ### The look of the company
 
@@ -288,7 +429,7 @@ A template of a package has a look of its own, and this setting changes nothing 
 
 ## What a value cannot do
 
-A value is a text and nothing else. One with `{{`, with `<w:p>` or with `=HYPERLINK(` in it stands in the file as somebody typed it. A template with a macro, and one that loads a picture or a table from another place when somebody opens it, is refused.
+A value is a text and nothing else. One with `{{`, with `<w:p>`, with `<script>` or with `=HYPERLINK(` in it stands in the file as somebody typed it. A template with a macro, and one that loads a picture or a table from another place when somebody opens it, is refused.
 
 A file never has a hole. When a value is missing at a place, no file is written, and the message says at which one. The check of the package finds this before: it asks for `{{#discount}} … {{/discount}}` around a value that can be missing.
 

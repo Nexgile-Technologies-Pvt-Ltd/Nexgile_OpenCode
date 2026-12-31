@@ -13,7 +13,7 @@ fields:
   asked: { type: string, format: sql, database: postgres, maxLength: 4000 }
   contract: { type: string, format: openapi }
   tags: { type: array, title: Tags, description: Words., nullable: true, items: { type: string }, minItems: 0, maxItems: 5, column: TAGS, personal: false, ignore_changes: true }
-  scan: { type: string, title: Scan, description: On paper., nullable: true, format: file, types: [application/pdf, image/*], max_bytes: 5000000, column: SCAN, personal: true, ignore_changes: false }
+  scan: { type: string, title: Scan, description: On paper., nullable: true, format: file, types: [application/pdf, image/*], max_bytes: 5000000, reading: text, column: SCAN, personal: true, ignore_changes: false }
   buyer: { type: object, title: Buyer, description: Who ordered., nullable: true, properties: { name: { type: string } }, required: [name], column: BUYER, personal: true, ignore_changes: false }
 questions:
   connection: warehouse

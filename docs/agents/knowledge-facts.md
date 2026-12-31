@@ -82,6 +82,54 @@ Nothing that a model writes is ever run as a query. A path knows no tables, no c
 
 What a question costs belongs to the money of the base for a day (`draftUsd` in its settings, one US dollar when nothing is written), and the same question is paid once.
 
+## The whole graph
+
+One thing with its facts answers a question. Whether the facts are any good shows only when all of them are seen at once. In the tab **Facts**, **Whole graph** shows them as one picture, and **As a table** shows the same as lists.
+
+At first there is a circle for each kind, with the number of its things, and a line for each relation between two kinds, with the number of its facts. Come closer to a circle, with a press, the wheel or two fingers, and it opens. A kind with more than 200 things opens into groups first: around the thing that most of them belong to ("Around Northwind lamps"), and where there is none, by their names. A group opens again, down to the single things. **Everything** goes back to the beginning. At most 2,000 marks are drawn at a time: when there are more lines, the weakest ones are left out, and the page says how many.
+
+Under the picture stands what you have pressed, in words: how many things and facts it has, what it is joined with, and the way to its facts and to its list.
+
+**Only what you may see is counted and drawn.** Two people with different rights see different numbers, and nothing says that there is more. Facts that wait for a person are left out until you choose them under **Approved**.
+
+### Find something in it
+
+- **Filters**, for the picture, the table and the files alike: the kind, the relation, the document, the day on which a fact was found, how sure the model was, and whether a person or a rule has approved it. What you have chosen stands in the address, so you can send it to somebody. They see what they may see of it.
+- **How sure** is what the model has said about each fact that it read, in percent. Facts that people or programs have added have no such number, and neither have those that were read before this number was kept. The filter leaves them out.
+- **Find a thing** looks for a name and goes there.
+- **The shortest way between two things** goes over the facts that you have chosen, in both directions. It stands there as sentences, each with its document, and is marked in the picture. When another way is as short, it shows one of them.
+
+### Worth a look
+
+The list beside the picture always counts all approved facts, whatever the filters are:
+
+| What | Where to repair it |
+| --- | --- |
+| Two that are probably the same: written nearly alike | There, with **The same** or **Two things**. The picture is counted again at once |
+| Things with no relation: their only facts wait, were refused, or are no longer in their document | In the list of this document |
+| Relations that contradict each other: a relation says that there can be only one, and the documents name several | At the facts of this thing: take out the one that is not true, or correct the document |
+| Kinds with only one thing: perhaps it belongs to another kind, or its documents were not read yet | On the page of the kinds |
+
+The page shows the first fifty of each. Nothing is changed by looking, and the picture itself changes nothing.
+
+### Without a mouse, and without the picture
+
+The table has everything that the picture has, as four lists: kinds, relations, things and facts. They can be searched and sorted, and each number leads to what it counts.
+
+The picture works with the keyboard, too: the arrow keys go from circle to circle, Enter goes into one and shows the facts of a thing, Escape goes out again, plus and minus come closer and go farther away, and 0 shows everything. Each step is read out. Whoever has chosen less movement in their system sees no flight, and the names stand on the circles, so no colour has to be known.
+
+### Take it along
+
+**Save as** gives the facts that you have chosen:
+
+- **The picture as you see it**, as a PNG, with the name of the base, the day and the filters below it. Your browser makes it.
+- **Everything with its words**, as JSON: the kinds and relations, each thing with its other names, and each fact with its words, its document, its place, who approved it and how sure the model was.
+- **Nodes and relations**, as [GraphML](https://graphml.graphdrawing.org/), which many programs for graphs can open.
+
+A file goes through the same rights as the page: each document is asked for again while the file is written, also in the system that it comes from. The record says who has saved facts of which base, how many and in which format. What is in a file is out of the reach of the Runtime from then on: a document that is erased later stays in it.
+
+A graph [that was there already](#a-graph-that-is-there-already) in a Neo4j of yours is not in this picture, because the Runtime reads there only what a question needs.
+
 ## For agents and workflows
 
 A read with `ask_facts` asks the same question from a package, for a connection of the kind `knowledge`:
@@ -257,6 +305,7 @@ An answer over both names both: the document with its place beside each fact of 
 - An account that may only read is enough. The Runtime asks for nothing else, and tells the database that the question only reads.
 - When two of your nodes have the same name, both are found, and the answer shows both.
 - When the database is away, an answer that needs it says that it is missing, and gives what your documents say.
+- When a document of the base has a [class of information](classes-of-information.md) that your rules keep from this database, our nodes and relations are taken away there, questions are answered here, and the page says so. They come back when the document was erased or your rules allow it.
 
 ## Limits
 
@@ -271,6 +320,8 @@ An answer over both names both: the document with its place beside each fact of 
 | Labels, relations and shown properties of a graph that is there | 40, 80, and 20 for each of them |
 | A question | 500 characters |
 | Facts that one press approves or refuses | 500 |
+| Facts that [the whole graph](#the-whole-graph) counts | 250,000, and 3 seconds in the database. When it takes longer, the page shows a part and says so |
+| Marks that it draws at a time | 2,000 |
 | A reading | 10,000 US dollars at the most. One at a time for each base |
 
 A base that only reads an [index of the company](company-index.md) has no documents here, so there is nothing to read facts out of. It can still ask [a graph that is there already](#a-graph-that-is-there-already). Where the facts themselves lie has nothing to do with an index: they can lie [in a Neo4j of your own](#in-a-neo4j-of-your-own), too.
@@ -281,6 +332,7 @@ A base that only reads an [index of the company](company-index.md) has no docume
 - Two copies of the Runtime share the work. Each part of a document is taken by one of them, and one that was killed in the middle is taken again after one minute. What was paid is counted once.
 - The record gets who has approved kinds, begun a reading, approved, refused, joined and taken any of it back, with numbers and never with a name or the words of a document. The log gets the outcome, the length and the time of each question, and not the question.
 - **How fast it is.** A path of six links over 500,000 facts took 0.43 seconds at the 95th percentile on a machine with four processors and PostgreSQL 16. One thing with 50,000 links: 0.35 seconds. Right after a reading, before PostgreSQL has counted the new rows, the pages of a document with 2,000 facts take less than 0.1 seconds.
+- **How fast [the whole graph](#the-whole-graph) is.** Over 120,000 facts, with 20,000 of them at one thing, the first picture took 0.29 seconds in the Runtime at the 95th percentile, going into a kind 0.34, and what is worth a look 0.27. In the browser the picture stood there about one second after the press, and 2,000 marks moved with 60 pictures a second. A file with all of them has 36 MB and takes about half a minute.
 - **How fast [a Neo4j of your own](#in-a-neo4j-of-your-own) is.** 250,000 facts and 92,000 things got into a Neo4j 2026.11 on the same machine in 120 seconds, and were taken away again in 7. A path of four links over them took 0.13 seconds at the 95th percentile, and one thing with 50,000 relations 0.31 seconds.
 - **The facts in a Neo4j are tried against the program itself** each night, in both versions that its makers look after: `bun run test:indexes neo4j --facts`. It gives the same answers to 40 questions as the database of the Runtime, and its program is killed 50 times while documents, names, labels and the place of the facts change: each fact lies there once afterwards. A hosted one (Aura) was not tried yet.
 - **How well a real model does it.** Two models of DeepSeek read 20 short documents of a made-up company with 40 facts and answered 40 questions about them, on 2026-12-29. Your documents, your kinds and your model give other numbers: try it with some questions whose answers you know, before others rely on it.

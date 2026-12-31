@@ -7,6 +7,7 @@ import type { CheckedExpression } from './check.ts'
 import { dayIn, parseDay, parseMoment, writeDay } from './dates.ts'
 import { functionOf } from './functions.ts'
 import type { Tools } from './functions.ts'
+import { isHandedOnBy, isOpenedSign } from './hidden.ts'
 import { TooLarge, add, divide, multiply, negate, parseExact, subtract, writeExact } from './number.ts'
 import type { Exact } from './number.ts'
 import { ExprError } from './problem.ts'
@@ -88,6 +89,12 @@ class Evaluator {
     for (const text of this.read.keys()) if (/^\$\{(?:item|index)\b/.test(text)) this.read.delete(text)
   }
 
+  /** What is only handed on, and not looked at: the sign of an opened day or amount goes on as it is. */
+  given(expr: Expr): Value {
+    const json = expr.kind === 'reference' ? this.find(expr.reference).json : undefined
+    return isOpenedSign(json) ? { kind: 'other', json } : this.evaluate(expr)
+  }
+
   evaluate(expr: Expr): Value {
     switch (expr.kind) {
       case 'literal': return literal(expr)
@@ -152,7 +159,7 @@ class Evaluator {
     if (expr.name === 'is_missing' && first?.kind === 'reference') return { kind: 'boolean', is: isMissing(this.find(first.reference).json) }
     const known = functionOf(expr.name)
     if (!known) return fail('unknown_function', `There is no function "${expr.name}".`, expr)
-    const args = expr.args.map((arg) => this.evaluate(arg))
+    const args = expr.args.map((arg) => (isHandedOnBy(expr.name) ? this.given(arg) : this.evaluate(arg)))
     const tools = this.toolsFor(expr)
     if (this.values.hides && known.rewrites?.(args)) for (const arg of args) tools.rewritten(plainText(arg))
     return known.run(args, tools)
@@ -204,7 +211,7 @@ class Evaluator {
   }
 
   /** The JSON behind a reference, and why there is none when that has a better reason than "missing". */
-  private find(reference: Reference): { json: unknown; why?: string } {
+  find(reference: Reference): { json: unknown; why?: string } {
     const { run } = this.values
     switch (reference.root) {
       case 'run': {
@@ -267,12 +274,16 @@ function literal(expr: Extract<Expr, { kind: 'literal' }>): Value {
   }
 }
 
+const NOTHING: Pick<CheckedExpression, 'types'> = { types: new Map() }
+/** What stands behind a reference now, whatever the package says about it. Undefined: nothing does. */
+export const jsonBehind = (reference: Reference, values: ExprValues): unknown => new Evaluator(NOTHING as CheckedExpression, values).find(reference).json
+
 /** The value of an expression, or the error that stops the run. It never throws. */
 export const evaluate = (expression: CheckedExpression, values: ExprValues): ExprResult => resultOf(expression, new Evaluator(expression, values))
 
 function resultOf(expression: CheckedExpression, evaluator: Evaluator): ExprResult {
   try {
-    const value = evaluator.evaluate(expression.expr)
+    const value = evaluator.given(expression.expr)
     const written = writeValue(value, expression.type)
     if (!written.ok) return { ok: false, problem: { code: written.code, message: written.message, from: expression.expr.from, to: expression.expr.to } }
     return { ok: true, value: written.json, type: expression.type, ...(value.kind === 'money' && { currency: value.currency }) }

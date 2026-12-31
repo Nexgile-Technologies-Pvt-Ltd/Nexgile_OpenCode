@@ -24,7 +24,7 @@ import { example, makeProject, projectPath } from './support/projects.ts'
 import { filterBy, isReady, names, registryOf, rows } from './support/registry.ts'
 import { ADMIN, approveAll, as, filesOf, makeKey, releasesPath } from './support/releases.ts'
 import { startProgram, type RuntimeProgram } from './support/runtime-program.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, studioPaths } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, studioPaths } from './support/studio.ts'
 import { checked, tablesPath } from './support/tables.ts'
 import { testsPath } from './support/tests.ts'
 
@@ -276,6 +276,9 @@ async function story({ page: signedIn, org, addMember, browser, fakeGithub }: { 
     await expect(page.locator('article[data-release]')).toHaveAttribute('data-state', 'asked')
     await page.locator('[data-release-words="review"]').fill('Read and tried.')
     await press(page, page.locator('[data-approve]'))
+    // on a phone the note about what Eddie asked for lies over the button. It goes by itself, unless the mouse of the test rests on it
+    await page.mouse.move(1, 1)
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 30_000 })
     await press(page, page.locator('[data-sign-release]'))
     await expect(page.locator('article[data-release]')).toHaveAttribute('data-state', 'published')
 
@@ -449,6 +452,7 @@ test('with the switch off Studio is as it was before, and what was made with it 
   const there = await begun(page, org)
   const before = await filesOf(page.request, org, there.project)
   await setGaps(page.request, org, 'lib', false)
+  await noGaps(page.request, org)
   await signInAs(page, org.owner.email, studioPaths.home(org.slug))
   const pages = PAGES(org, there.project, there.skill)
 

@@ -1,0 +1,586 @@
+[
+  {
+    "kind": "database",
+    "system": "bigquery",
+    "title": "BigQuery",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 26,
+    "without": [
+      "row_rights"
+    ]
+  },
+  {
+    "kind": "database",
+    "system": "databricks",
+    "title": "Databricks",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": "17.3.2",
+    "works": 28,
+    "without": [
+      "row_rights"
+    ]
+  },
+  {
+    "kind": "database",
+    "system": "dynamodb",
+    "title": "DynamoDB",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 19,
+    "without": [
+      "zone",
+      "clock",
+      "count",
+      "row_rights",
+      "question"
+    ]
+  },
+  {
+    "kind": "database",
+    "system": "mariadb",
+    "title": "MariaDB",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "10.6.28",
+    "works": 26,
+    "without": [
+      "zone with its zone",
+      "row_rights"
+    ]
+  },
+  {
+    "kind": "database",
+    "system": "mongodb",
+    "title": "MongoDB",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "4.4.30",
+    "works": 24,
+    "without": [
+      "zone",
+      "clock",
+      "count",
+      "row_rights",
+      "question"
+    ]
+  },
+  {
+    "kind": "database",
+    "system": "mysql",
+    "title": "MySQL",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "8.0.46",
+    "works": 27,
+    "without": [
+      "zone with its zone",
+      "row_rights"
+    ]
+  },
+  {
+    "kind": "database",
+    "system": "oracle",
+    "title": "Oracle",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "23.26.4.0.0",
+    "works": 27,
+    "without": []
+  },
+  {
+    "kind": "database",
+    "system": "postgresql",
+    "title": "PostgreSQL",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "16.16",
+    "works": 39,
+    "without": []
+  },
+  {
+    "kind": "database",
+    "system": "redshift",
+    "title": "Redshift",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": "1.0.127393",
+    "works": 27,
+    "without": [
+      "row_rights"
+    ]
+  },
+  {
+    "kind": "database",
+    "system": "sqlserver",
+    "title": "SQL Server",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "16.0.4335.5",
+    "works": 34,
+    "without": []
+  },
+  {
+    "kind": "database",
+    "system": "snowflake",
+    "title": "Snowflake",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": "9.38.1",
+    "works": 25,
+    "without": [
+      "row_rights"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "arangodb",
+    "title": "ArangoDB",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "3.12.15",
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "azure-ai-search",
+    "title": "Azure AI Search",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "elasticsearch",
+    "title": "Elasticsearch",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "9.2.3",
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "milvus",
+    "title": "Milvus",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "mongodb-atlas",
+    "title": "MongoDB Atlas",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "9.0.9",
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "neo4j",
+    "title": "Neo4j",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "2026.11.0",
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "neptune-analytics",
+    "title": "Neptune Analytics",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 6,
+    "without": [
+      "rights",
+      "make",
+      "write",
+      "near",
+      "readers",
+      "change",
+      "delete",
+      "many",
+      "slow",
+      "other_size",
+      "drop"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "neptune",
+    "title": "Neptune Database",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": "1.4.6.0",
+    "works": 5,
+    "without": [
+      "rights",
+      "meaning",
+      "make",
+      "write",
+      "near",
+      "readers",
+      "change",
+      "delete",
+      "many",
+      "slow",
+      "other_size",
+      "drop"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "opensearch",
+    "title": "OpenSearch",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "3.10.1",
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "pinecone",
+    "title": "Pinecone",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "pgvector",
+    "title": "PostgreSQL (pgvector)",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "1.0.0",
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "qdrant",
+    "title": "Qdrant",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "1.21.0",
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "rag-engine",
+    "title": "RAG Engine",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 8,
+    "without": [
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one",
+      "readers",
+      "change",
+      "slow",
+      "other_size"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "singlestore",
+    "title": "SingleStore",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "10.10.0",
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "vertex-ai-search",
+    "title": "Vertex AI Search",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 12,
+    "without": [
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "weaviate",
+    "title": "Weaviate",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "1.41.3",
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "index",
+    "system": "yugabytedb",
+    "title": "YugabyteDB",
+    "with": "program",
+    "on": "2026-12-31",
+    "version": "2025.2.9.1",
+    "works": 11,
+    "without": [
+      "rights",
+      "fields",
+      "read",
+      "words",
+      "meaning",
+      "one"
+    ]
+  },
+  {
+    "kind": "model",
+    "system": "amazon-bedrock",
+    "title": "Amazon Bedrock",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": "made-up-1",
+    "works": 8,
+    "without": [
+      "busy",
+      "no_key",
+      "ends"
+    ]
+  },
+  {
+    "kind": "model",
+    "system": "anthropic",
+    "title": "Anthropic",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": "made-up-1-20260930",
+    "works": 8,
+    "without": [
+      "busy",
+      "no_key",
+      "ends"
+    ]
+  },
+  {
+    "kind": "model",
+    "system": "azure-openai",
+    "title": "Azure OpenAI",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": "made-up-1-20260930",
+    "works": 8,
+    "without": [
+      "busy",
+      "no_key",
+      "ends"
+    ]
+  },
+  {
+    "kind": "model",
+    "system": "google-vertex",
+    "title": "Google Vertex AI",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": "made-up-1-20260930",
+    "works": 8,
+    "without": [
+      "busy",
+      "no_key",
+      "ends"
+    ]
+  },
+  {
+    "kind": "model",
+    "system": "openai-compatible",
+    "title": "OpenAI and compatible services",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": "made-up-1-20260930",
+    "works": 8,
+    "without": [
+      "busy",
+      "no_key",
+      "ends"
+    ]
+  },
+  {
+    "kind": "cloud-check",
+    "system": "bedrock-guardrail",
+    "title": "Amazon Bedrock Guardrails",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": "3",
+    "works": 19,
+    "without": [
+      "finds self_harm",
+      "finds iban",
+      "finds card",
+      "finds phone"
+    ]
+  },
+  {
+    "kind": "cloud-check",
+    "system": "azure-content-safety",
+    "title": "Azure AI Content Safety",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 19,
+    "without": [
+      "finds email",
+      "finds iban",
+      "finds card",
+      "finds phone"
+    ]
+  },
+  {
+    "kind": "cloud-check",
+    "system": "azure-ai-language",
+    "title": "Azure AI Language",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 18,
+    "without": [
+      "finds hate",
+      "finds threats",
+      "finds sexual",
+      "finds self_harm",
+      "finds orders"
+    ]
+  },
+  {
+    "kind": "cloud-check",
+    "system": "model-armor",
+    "title": "Google Model Armor",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 19,
+    "without": [
+      "finds self_harm",
+      "finds iban",
+      "finds card",
+      "finds phone"
+    ]
+  },
+  {
+    "kind": "cloud-check",
+    "system": "nemo-guardrails",
+    "title": "NVIDIA NeMo Guardrails",
+    "with": "made_up",
+    "on": "2026-12-31",
+    "version": null,
+    "works": 19,
+    "without": [
+      "finds orders",
+      "finds iban",
+      "finds card",
+      "finds phone"
+    ]
+  }
+]

@@ -16,6 +16,8 @@ export const FIXTURE_MAPS: Readonly<Record<string, FixtureMap>> = {
       ['Shop', 'application'], ['Desk', 'application'],
       ['Catalogue', 'service'], ['Basket', 'service'], ['Orders', 'service'], ['Payments', 'service'], ['Accounts', 'service'],
       ['PostgreSQL', 'store'], ['Queue', 'store'], ['Brackenpay', 'outside'],
+      // two folders without a build file: `packages/common` is imported by all seven parts, `packages/pages` by the two that people open
+      ['Common', 'piece'], ['Pages', 'piece'],
     ],
     arrows: [
       'Shop > Catalogue: products', 'Shop > Basket: baskets', 'Shop > Orders: orders', 'Shop > Payments: cards, payments', 'Shop > Accounts: password, sessions',
@@ -25,9 +27,13 @@ export const FIXTURE_MAPS: Readonly<Record<string, FixtureMap>> = {
       'Payments > Brackenpay: payments, cards', 'Payments > PostgreSQL: payments, cards', 'Payments > Queue: payment answered, order confirmed',
       'Catalogue > PostgreSQL: products, stock', 'Catalogue > Queue: order to check, stock answered',
       'Accounts > Orders: orders', 'Accounts > PostgreSQL: messages, growers, accounts', 'Accounts > Queue: order placed, order cancelled',
+      'Shop > Common: -', 'Desk > Common: -', 'Catalogue > Common: -', 'Basket > Common: -', 'Orders > Common: -', 'Payments > Common: -', 'Accounts > Common: -',
+      'Shop > Pages: -', 'Desk > Pages: -',
     ],
   },
   'bank-demo': { parts: [['NIGHTPAY', 'job'], ['Db2', 'store']], arrows: ['NIGHTPAY > Db2: -'] },
+  // one page of parcels with its database; the three folders beside it hold only a library and its tests
+  'containers-demo': { parts: [['Parcels web', 'service'], ['PostgreSQL', 'store']], arrows: ['Parcels web > PostgreSQL: parcels'] },
   // the portal and the window of the warehouse have no project file
   'dotnet-demo': { parts: [['Shop web', 'application'], ['SQL Server', 'store']], arrows: ['Shop web > SQL Server: -'], missing: ['Shop.Portal', 'Shop.Desktop'] },
   'jsp-demo': { parts: [['Order desk', 'application']], arrows: [] },
@@ -46,6 +52,8 @@ export const FIXTURE_MAPS: Readonly<Record<string, FixtureMap>> = {
   'exports-demo': { ...NOTHING_RUNS, missing: ['the app on ServiceNow', 'the app on Power Platform', 'the program in SAP'] },
   'figures-demo': { ...NOTHING_RUNS, missing: ['the load package of the night', 'the data warehouse', 'the report'] },
   'hello-world': NOTHING_RUNS,
+  // functions of a made-up shop for the agent of incidents; no service of it has a build file, and nothing starts one
+  'incidents-shop': { ...NOTHING_RUNS, missing: ['the catalogue, the checkout and the other services', 'the company that takes the cards'] },
   'platforms-demo': { ...NOTHING_RUNS, missing: ['the app on Salesforce', 'the program in SAP'] },
   'rules-demo': { ...NOTHING_RUNS, missing: ['the order desk with its process engine'] },
   'shop-demo': { ...NOTHING_RUNS, missing: ['the company that takes the cards', 'Postlane, which sends the emails'] },

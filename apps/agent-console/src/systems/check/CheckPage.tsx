@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { type ActWords, useActWith } from '../../ui/act.tsx'
+import { KindsTried } from '../../proofs/Tried.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
@@ -25,7 +26,7 @@ import { BeginCheck } from './BeginCheck.tsx'
 import { LeftOver } from './LeftOver.tsx'
 import { Results } from './Results.tsx'
 import { Running } from './Running.tsx'
-import { countsOf, endWords, isAtWork, leftWords, refusedKey } from './words.ts'
+import { countsOf, endWords, isAtWork, leftWords, mayChange, refusedKey } from './words.ts'
 
 /** While it runs, somebody waits for the next line. */
 const AT_WORK_MS = 1_500
@@ -51,11 +52,12 @@ export function CheckPage({ area, app }: { area: AreaOfMe; app: AppDescription }
       <span aria-hidden>←</span> {app.name}
     </Link>
   )
+  const isFree = app.sign_in.none !== undefined
   const frame = { title: t('connections.check'), of: app.name, above: back }
   if (!isAdministrator) return <Page {...frame}>{t('connections.check.notYours')}</Page>
   return (
-    <Page {...frame} known={known} actions={<Checked at={chosen?.checkedAt} timeZone={known.data?.timeZone} />}>
-      <p className="-mt-3 mb-4 max-w-3xl text-secondary sm:-mt-5">{t('connections.check.what')}</p>
+    <Page {...frame} known={known} actions={<Checked at={chosen?.checkedAt} timeZone={known.data?.timeZone} isFree={isFree} />}>
+      <p className="-mt-3 mb-4 max-w-3xl text-secondary sm:-mt-5">{mayChange(app) ? t('connections.check.what') : t('connections.check.what.reads', { system: app.name })}</p>
       {connections.length > 1 && (
         <label className="mb-4 block w-full text-label sm:w-72">
           <span className="mb-1 block text-secondary">{t('connections.choose')}</span>
@@ -149,7 +151,10 @@ function OneCheck({ area, app, connection: { name: connection }, refreshList }: 
             )}
             <AreaClock timeZone={known.data.timeZone} />
           </div>
-          <OnTheCommandLine app={app.id} />
+          <div className="min-w-0 space-y-4">
+            <OnTheCommandLine app={app.id} isFree={app.sign_in.none !== undefined} />
+            <Others area={area} />
+          </div>
         </div>
       )}
     </KnownPart>
@@ -163,7 +168,17 @@ function Refused({ error }: { error: Parameters<ActWords['refused']>[0] }) {
   return words === null ? <ErrorWords error={error} /> : <Notice kind="bad">{t(words)}</Notice>
 }
 
-function OnTheCommandLine({ app }: { app: string }) {
+/** The databases, indexes, models and checks of texts have the same button, each on a page of its own. */
+function Others({ area }: { area: string }) {
+  const known = useAnswer('proofs.list', { params: { area } })
+  return (
+    <KnownPart known={known} isSecond>
+      {known.data && <KindsTried area={area} known={known.data} />}
+    </KnownPart>
+  )
+}
+
+function OnTheCommandLine({ app, isFree }: { app: string; isFree: boolean }) {
   const { t } = useTexts()
   return (
     <section aria-labelledby="command" className="min-w-0 space-y-3 rounded-lg border bg-paper px-4 py-4">
@@ -173,8 +188,12 @@ function OnTheCommandLine({ app }: { app: string }) {
       <p className="text-label">{t('connections.check.command.what')}</p>
       <CopyText text={`bun run connection:prove ${app}`} name={t('connections.check.command')} label={t('connections.check.command.copy')} copied="connections.check.command.copied" notCopied="connections.check.command.notCopied" />
       <ul className="list-disc space-y-1 ps-5 text-label text-secondary">
-        <li>{t('connections.check.command.asks')}</li>
-        <li>{t('connections.check.command.secret')}</li>
+        {isFree ? <li>{t('connections.check.command.free')}</li> : (
+          <>
+            <li>{t('connections.check.command.asks')}</li>
+            <li>{t('connections.check.command.secret')}</li>
+          </>
+        )}
         <li>{t('connections.check.command.writes')}</li>
       </ul>
     </section>

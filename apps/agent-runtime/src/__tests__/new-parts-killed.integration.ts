@@ -22,7 +22,7 @@ let t: TestInstallation
 let ada: TestCaller
 let emma: TestCaller
 beforeAll(async () => {
-  t = await createInstallation((text) => (settings = world.settingsOfProcess(text).replaceAll('features: [chat]', 'features: [files]')))
+  t = await createInstallation((text) => (settings = world.settingsOfProcess(text).replaceAll('features: [chat]', 'features: [files]')), undefined, { off: 'as-written' })
   const program = await t.start({ fetch: world.fetch })
   ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
   emma = await addPerson(program, 'Emma', { finance: ['employee'] })
@@ -78,7 +78,7 @@ test('killed 50 times at random moments: every change once, no two parts half on
   }
 
   for (let kills = 0; kills < KILLS; kills++) {
-    const program = await startProcess(t, settings)
+    const program = await startProcess(t, settings, { off: 'as-written' })
     let isOver = false
     const working = Promise.all([turning(program, () => isOver), writing(program, () => isOver)])
     await Bun.sleep(random() * 900)
@@ -87,7 +87,7 @@ test('killed 50 times at random moments: every change once, no two parts half on
     await working
   }
 
-  const program = await startProcess(t, settings)
+  const program = await startProcess(t, settings, { off: 'as-written' })
   if (made.length % 2 === 0) {
     let isOver = false
     const working = turning(program, () => isOver)

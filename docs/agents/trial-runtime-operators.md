@@ -106,6 +106,6 @@ content: they cannot open a trial of somebody else.
 
 ## What is not built
 
-- A way to pay for more. Whoever wants more than a trial installs [a Runtime of their own](install.md).
+- A way to pay for more. Whoever wants more than a trial [installs a Runtime of their own](install.md), or orders [one that Nexgile runs for them](hosted-runtime.md).
 - A backup, a second machine, or a move to another place.
 - Taking the content of a trial into another Runtime. The projects and releases are in Studio, and go to every Runtime from there.

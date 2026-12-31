@@ -14,7 +14,7 @@
  * The live view (`registerBrowserLiveViewHandlers`, RUN-14 step 3) is the cloud's only: `watch`,
  * `unwatch`, `frame-ack`, `input`, `set-view-size`, and `frame` pushed to the one client that watches.
  */
-import { RPC_CHANNELS, type BrowserEmptyStateLaunchPayload, type BrowserPageCardAnswer, type BrowserPaneCreateOptions, type BrowserPanelWatchOptions, type BrowserTakeoverPanelAction } from '@nexgile/shared/protocol'
+import { checkedTarget, CodedError, RPC_CHANNELS, type BrowserEmptyStateLaunchPayload, type BrowserPageCardAnswer, type BrowserPaneCreateOptions, type BrowserPanelWatchOptions, type BrowserTakeoverPanelAction } from '@nexgile/shared/protocol'
 import { pushTyped, type RequestContext, type RpcServer } from '@nexgile/server-core/transport'
 import type { BrowserPanelCaller, BrowserScreenshotOptions, DockRect, IBrowserLiveViewHost, IBrowserPanelHost } from '../browser-panel-host-interface.ts'
 
@@ -33,6 +33,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.PICK_ELEMENT,
   RPC_CHANNELS.browserPane.CANCEL_PICK,
   RPC_CHANNELS.browserPane.ELEMENT_AT,
+  RPC_CHANNELS.browserPane.LOOK_AT_ELEMENT,
+  RPC_CHANNELS.browserPane.PAGE_EDITS,
+  RPC_CHANNELS.browserPane.EDIT_PAGE,
+  RPC_CHANNELS.browserPane.EDIT_PICTURES,
   RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
@@ -67,11 +71,14 @@ export interface BrowserPaneHandlerOptions<TWindow> {
     dockTarget(ctx: RequestContext): { window: TWindow; zoom: number } | null
   }
   log?: BrowserPaneHandlerLog
+  /** Whether changes by hand on a page are offered (SHW-5, the cloud's `cloud.page_edits`). Without it they are, as on the desktop. */
+  isPageEditsOn?: () => boolean
 }
 
 export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserPaneManager: IBrowserPanelHost<TWindow>, options: BrowserPaneHandlerOptions<TWindow> = {}): void {
   const platform = { logger: options.log ?? console }
   const windows = options.windows
+  const isPageEditsOn = options.isPageEditsOn ?? (() => true)
   /** The host's rules for `channel` on browser `id` (the cloud's); throws the refusal. */
   const checkCall = (ctx: RequestContext, id: string, channel: string): void => {
     browserPaneManager.checkPanelCall?.(id, channel, browserPanelCallerOf(ctx))
@@ -157,9 +164,30 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
   })
 
   // Select an element and Annotate (BRW-07)
-  server.handle(RPC_CHANNELS.browserPane.PICK_ELEMENT, (ctx, id: string) => {
-    return browserPaneManager.pickElement(id, browserPanelCallerOf(ctx))
+  server.handle(RPC_CHANNELS.browserPane.PICK_ELEMENT, (ctx, id: string, how?: { edit?: unknown }) => {
+    const caller = browserPanelCallerOf(ctx)
+    return how?.edit === true && isPageEditsOn() ? browserPaneManager.pickElement(id, caller, { edit: true }) : browserPaneManager.pickElement(id, caller)
   })
+
+  // Changes by hand on the page (SHW-5)
+  const pageEditorFor = (ctx: RequestContext, id: string, channel: string) => {
+    if (!isPageEditsOn()) throw new CodedError('NOT_OFFERED_IN_CLOUD', 'Changing a page by hand is switched off.')
+    checkCall(ctx, id, channel)
+    return browserPaneManager.pageEditor(id)
+  }
+
+  server.handle(RPC_CHANNELS.browserPane.LOOK_AT_ELEMENT, async (ctx, id: string, path: unknown) => {
+    const editor = pageEditorFor(ctx, id, RPC_CHANNELS.browserPane.LOOK_AT_ELEMENT)
+    if (path !== null) return editor.look({ path: checkedTarget({ path, tagName: 'x' }).path })
+    await editor.leave()
+    return null
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.PAGE_EDITS, (ctx, id: string) => pageEditorFor(ctx, id, RPC_CHANNELS.browserPane.PAGE_EDITS).list())
+
+  server.handle(RPC_CHANNELS.browserPane.EDIT_PAGE, (ctx, id: string, rev: unknown, edits: unknown) => pageEditorFor(ctx, id, RPC_CHANNELS.browserPane.EDIT_PAGE).set(rev, edits))
+
+  server.handle(RPC_CHANNELS.browserPane.EDIT_PICTURES, (ctx, id: string) => pageEditorFor(ctx, id, RPC_CHANNELS.browserPane.EDIT_PICTURES).pictures())
 
   server.handle(RPC_CHANNELS.browserPane.CANCEL_PICK, (ctx, id: string) => {
     checkCall(ctx, id, RPC_CHANNELS.browserPane.CANCEL_PICK)
@@ -379,7 +407,7 @@ export const LIVE_VIEW_CHANNELS = [
 export function browserPanelCallerOf(ctx: RequestContext): BrowserPanelCaller {
   const principal = ctx.principal
   if (!principal) return { clientId: ctx.clientId, sub: ctx.clientId, name: '', role: 'owner' }
-  return { clientId: ctx.clientId, sub: principal.sub, name: principal.name, role: principal.role === 'platform' ? 'viewer' : principal.role }
+  return { clientId: ctx.clientId, sub: principal.sub, name: principal.name, role: principal.role === 'platform' ? 'viewer' : principal.role, ...(principal.rights ? { rights: principal.rights } : {}) }
 }
 
 const instanceIdOf = (id: unknown): string => {

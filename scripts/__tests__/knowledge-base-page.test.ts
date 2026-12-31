@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { isNotInText, NOT_IN_TEXT } from '../../apps/agent-console/src/files/holds.ts'
+import { AGE_LIMITS, DAYS, PLACES, withoutDay } from '../../apps/agent-console/src/knowledge/age.ts'
 import {
   changedIn, isBare, KINDS, mayBeToday, NEW_CONDITION, type Settings, type WrittenCondition, type WrittenSettings, writtenOf, wrongSettings,
 } from '../../apps/agent-console/src/knowledge/searching.ts'
@@ -15,6 +16,7 @@ import { LEFT_OUT, type NoteCode } from '../../packages/agent-runtime/src/docume
 import { BASE_ID, type BaseRights, rightsOf } from '../../packages/agent-runtime/src/knowledge-bases/index.ts'
 import { FACT_LIMITS, FactMapSchema, MAP_LIMITS } from '../../packages/agent-runtime/src/knowledge-facts/index.ts'
 import { changedSettings, settingsProblem, USUAL_SETTINGS } from '../../packages/agent-runtime/src/search/index.ts'
+import * as OF_PACKAGE from '../../packages/agent-spec/src/documents/index.ts'
 
 const USUAL = USUAL_SETTINGS as Settings
 const written = (more: Partial<WrittenSettings> = {}): WrittenSettings => ({ ...writtenOf(USUAL), ...more })
@@ -39,7 +41,7 @@ describe('the page says no to the same as the Runtime', () => {
   const taken = (one: WrittenSettings): boolean => {
     const number = (text: string) => (text.trim() === '' ? Number.NaN : Number(text.trim().replace(',', '.')))
     const settings = {
-      ...one, limit: number(one.limit), draftUsd: one.draft ? number(one.draftUsd) : 1, length: number(one.length), shared: number(one.shared),
+      ...one, limit: number(one.limit), age: one.age.counts ? { days: number(one.age.days), floor: number(one.age.floor), day: one.age.day, field: one.age.day === 'field' ? one.age.field.trim() : null } : null, draftUsd: one.draft ? number(one.draftUsd) : 1, length: number(one.length), shared: number(one.shared),
       where: one.where.map(({ values, today, orEmpty, ...rest }) => ({ ...rest, today: today && mayBeToday(rest.is), orEmpty: orEmpty && !isBare(rest.is), values: isBare(rest.is) || (today && mayBeToday(rest.is)) ? [] : values.split(',').map((value) => value.trim()).filter(Boolean) })),
     }
     return changedSettings.safeParse(settings).success && settingsProblem(settings) === null
@@ -51,6 +53,16 @@ describe('the page says no to the same as the Runtime', () => {
     for (const length of ['', '199', '200', '1600', '4000', '4001', '1600.5'])
       for (const shared of ['', '0', '100', '101', '800', '801', '1600', '-5', '0.5'])
         expect({ length, shared, ok: Object.keys(wrongSettings(written({ length, shared }))).length === 0 }).toEqual({ length, shared, ok: taken(written({ length, shared })) })
+  })
+
+  test('about how much newer documents count more, and the slider stands for the words of a package', () => {
+    const age = (more: Partial<WrittenSettings['age']>) => written({ age: { counts: true, days: '400', floor: '0.3', day: 'changed', field: '', ...more } })
+    for (const days of ['', '0', '1', '400', '36500', '36501', '1.5', '-1', 'x']) expect({ days, ok: wrongSettings(age({ days })).age === undefined }).toEqual({ days, ok: taken(age({ days })) })
+    for (const floor of ['', '0', '0.04', '0.05', '0,3', '.5', '0.95', '0.96', '1', '-0.3', 'x']) expect({ floor, ok: wrongSettings(age({ floor })).age === undefined }).toEqual({ floor, ok: taken(age({ floor })) })
+    for (const field of ['', ' ', 'valid from', '1st', 'a/b', 'x'.repeat(61)]) for (const day of DAYS) expect({ day, field, ok: wrongSettings(age({ day, field })).age === undefined }).toEqual({ day, field, ok: taken(age({ day, field })) })
+    expect([AGE_LIMITS, DAYS, PLACES[0], PLACES[2]] as unknown[]).toEqual([OF_PACKAGE.AGE_LIMITS, OF_PACKAGE.AGE_DAYS, OF_PACKAGE.AGE_WORDS.a_little, OF_PACKAGE.AGE_WORDS.much])
+    const fields = { documents: 1, changed: 0, made: 0, fields: [{ name: OF_PACKAGE.comparable('Gültig  AB'), documents: 1 }] }
+    expect(withoutDay({ day: 'field', field: 'Gültig  AB' }, fields)).toBe(0)
   })
 
   test('about conditions, whichever way they compare', () => {

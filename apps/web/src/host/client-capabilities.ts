@@ -19,7 +19,7 @@
  *   platform behind it (WEB-14, `files/large-files.ts`, with a progress notice per file), up to
  *   `WORKSPACE_UPLOAD_MAX_BYTES` (`web.files.upload.tooLarge`); without the platform (a development
  *   runner) it is refused before anything is sent (`web.host.fileTooLarge`). A project Library's pick
- *   (`purpose: 'library'`) is first checked against the Library's limits (100 files, 480 MB each,
+ *   (`purpose: 'library'`) is first checked against the Library's limits (100 files, 1 GB each,
  *   2 GB in all), and refused whole with the Library's own words. A failed upload says so
  *   (`web.host.uploadFailed`) and the others still go. Failures are reported with the area, the
  *   code and the size rounded to 1 MB, never the file's name. A screen's own "Add files…"
@@ -32,6 +32,7 @@ import { libraryPickProblem } from '@nexgile/shared/projects/library-limits'
 import { DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, maxAttachmentBytes } from '@nexgile/shared/protocol'
 import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import { binarySize } from '@/lib/binary-size'
 import type { LargeFiles } from './files/large-files'
 import type { FileOpener } from './files/open-file'
 import type { FileBreadcrumb } from './files/read-limits'
@@ -181,7 +182,7 @@ async function pickAndUpload(deps: ClientCapabilityDeps, spec: FileDialogSpec, a
     if (file.size > limit) {
       if (large?.available() && typeof file.slice === 'function') {
         if (file.size > WORKSPACE_UPLOAD_MAX_BYTES) {
-          page.toast({ kind: 'error', message: i18n.t('web.files.upload.tooLarge', { name: file.name, limit: formatAttachmentBytes(WORKSPACE_UPLOAD_MAX_BYTES) }) })
+          page.toast({ kind: 'error', message: i18n.t('web.files.upload.tooLarge', { name: file.name, limit: binarySize(WORKSPACE_UPLOAD_MAX_BYTES) }) })
           continue
         }
         const path = await uploadWithNotice(file as PickedFile & { slice: NonNullable<PickedFile['slice']> }, large, { page, breadcrumb: crumb => deps.breadcrumb?.(crumb) })

@@ -77,6 +77,18 @@ Select **Copy project** behind the three dots of the page **Requirements**. The 
 because the copy would pass a limit), the copy stops there: the dialog says which part and why, the parts before it are
 in the new project, and **Open** takes you to it. You can copy 10 projects an hour.
 
+**A copy that is not complete.** The copy also stops when the server goes away in the middle. The home of the new project then says
+**This copy is not complete** to those who may archive it: at which part it stopped and why, what is missing and what is there.
+
+- **Copy the rest** brings what is missing, from the old project as it is now. Each part is copied whole or not at all, so nothing
+  comes twice. What was made in the new project meanwhile under the same name stays as it is, and the page says how many things that
+  were. It needs what copying needs: you may make projects, and you can open all of the old project. While the old one is
+  archived or closed to you, the notice says so.
+- **Keep it as it is** ends the notice. What is missing can't be copied later.
+- **Archive project** takes the new project away.
+
+A copy that says nothing for three minutes counts as stopped. While it goes on, the page says how many parts are there, and follows by itself.
+
 ## Set up the agent
 
 The agent (**Draft with agent**, **Refine with agent**, **Ask agent** and **Ask the agent**) works on the
@@ -195,6 +207,9 @@ line or reach it with the Tab key; on a phone or a tablet it is always there.
 | **Automation** | Work that the agent does by itself, at a set time or when something happens |
 | **Skill** | Instructions that tell the agent how your team does one kind of work |
 
+Where a feature has [one page](features.md#one-page-for-each-feature) (`specs.full_depth`), the card of the requirement page says: "The page of a feature says what it does. A
+change says what will be different."
+
 - **The card opens by itself** where the first one is made: on a page that is still empty, in the dialog for a new criterion, and
   in the dialog of the phases while there is none. Somebody who may only read finds it behind the (i).
 - **It stays closed** once you closed it, in every project. That is kept in this browser, for you alone. On another computer it
@@ -220,14 +235,16 @@ guest and somebody with a part of the project do not see them.
 | Add documents ("or a recording", where the organisation takes [recordings](knowledge.md)) | the project has a file or a note that is being read or is ready | the button that chooses files, under [Knowledge](knowledge.md) |
 | Connect your code | a repository is connected. The step then says [how much of it is read](../cloud/connect-a-repository.md) | the choice of the repository in the project's settings. Whoever may not connect one reads who can |
 | **Build one change** | | |
-| Write a requirement | a spec has requirements or a bug report of its own, or approved ones | [**New change**](#say-what-you-want-to-build), with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
+| Write a requirement | a spec has requirements or a bug report of its own, or approved ones. With `specs.full_depth` a feature with requirements counts too | [**New change**](#say-what-you-want-to-build), with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
 | Agree on the design | the design of a spec is approved, or a written design document belongs to a spec | the design of that spec, with a first sentence in the agent's box |
 | Make the work items | the project has a work item that is not canceled | the button that makes work items from the plan, or the plan and a first sentence in the agent's box |
 | Let Cowork build one | a run of Cowork is finished or has made a pull request, or a pull request is linked to a work item | **Run in cloud** of the first work item that can be built |
 
 - **The project decides, not the button.** A step that a colleague, the agent or a program does through the API is ticked for
   everybody within five seconds. A step that is undone, for example because the only file was deleted, opens again.
-- **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order.
+- **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order. With `specs.full_depth`, while the agent can
+  [plan a product with you](#start-with-the-agent) that is new, **Connect your code** is next only before the first build, and **Write a requirement** leads to
+  **Start planning** on the home (WLK-1). When somebody begins the first page without that plan, the order is the usual one again, at once and in every window.
 - **The first sentence in the agent's box** is yours to change. Nothing is sent before you press Send.
 - **The code and the agent's AI model belong to the organisation**, so two ways lead through its settings: **Connect GitHub or another Git
   server**, and the AI connection. **Back to the project** above those pages leads back to the page you came from, also after the trip
@@ -265,13 +282,17 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
 
   For a new product, press **Start planning** ([Start with the agent](#start-with-the-agent)), or choose the **Get
   started** skill (type "/" in the agent's box) and ask "Get started".
+- **Nothing says yet what this product does.** With `specs.full_depth`, while the project has code or documents of its own and no feature has a page,
+  Editors and above see here **Write down what the product does**, the [one start](recovery-runs.md#the-start) for the whole product. In a project with
+  code it stands in the place of **Start planning**. With documents only, **Start planning** stands before it: that way asks you first what the documents
+  leave open.
 - **Suggested next steps.** Up to six buttons for what the project needs next. Each one shows only to people with the
   right to act on it.
 
   | Button | Shows when | For |
   | --- | --- | --- |
   | **Write the product overview** | No product or steering document has text of its own yet: each still holds only its starter text. | Editors and above |
-  | **Write the first spec** | The project has no spec. | Editors and above |
+  | **Write the first spec** | The project has no spec. With `specs.full_depth`: and no feature either. | Editors and above |
   | **Connect a repository** | No repository is connected. It opens **Settings**, **Repositories**. | Owners and admins |
   | **Plan the work items with no phase** | The project has phases, and an open work item has none. | Editors and above |
   | **Design the approved requirements** | Among the 20 newest specs, one has its requirements (or bugfix) approved and a design that is still starter text. | Editors and above |
@@ -283,7 +304,8 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
 - **Recent activity**, at the end, says who did what, newest first. Entries that follow each other and say the same
-  are one line with their number.
+  are one line with their number. With `specs.full_depth`, more than three things that somebody added or changed in one go, such as
+  the files of a folder, are one line too: it names the newest and says how many more there are.
 
 The home is read again when something changes in the project, when you come back to the tab, and every minute.
 
@@ -317,7 +339,7 @@ The order is always the same, for everybody and for the agent:
    overdue; a clause of a contract, a set of questions or an open point whose last day is over; a call of an automation that is
    dropped within a day.
 2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
-   of yours, a call of an automation that waits, questions, rules to confirm, a [sample of rules](rule-checks.md#how-sure-can-we-be) that
+   of yours, a call of an automation that waits, questions, [pages of the agent](ask-the-agent.md#take-over-what-the-agent-wrote) that somebody sent you to read and accept, rules to confirm, a [sample of rules](rule-checks.md#how-sure-can-we-be) that
    you are to grade, as long as it has a rule for you, texts from restricted sources, a clause that is due within 14 days, an [open point](open-points.md) that you are to decide (who may only comment writes there what they know, and
    it does not wait for them after that), an application whose people [cannot send feedback](feedback.md#connect) because its address is not
    allowed, if you may allow it, decisions of a meeting that somebody asked you to put into pages.
@@ -326,33 +348,38 @@ The order is always the same, for everybody and for the agent:
    agent says what is wrong with a text, and a work item that you build whose
    [requirement says something else](work-items.md#when-a-requirement-changes) than when the work began. The bug waits for the person who has it. One that nobody has waits for the Owner and the Admins of
    the project, and for the person who decided.
-4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for five
+4. **Something of yours is not finished**: a [run that writes the whole product](recovery-runs.md) which you started: its tree waits for your
+   approval, it is paused and goes on only when you say so, it is over and pages of it are not in the project yet, or they are and flags on them are still open: **Decide** leads
+   to its [report](recovery-runs.md#the-report), which says what to decide first (for five weeks); after it a chat in which the agent asked you something and goes on once you answered, for five
    weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
    without a test, a source that changed, a design that is out of date, work that was begun with other words, a page that is ready for approval; in this order. After
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
    is not there while an agent works on it and when its steps go on by themselves; experts who still answer do not hide it. Where the code
-   and the old handbook differ, the line says how many differences wait. Once its rules are published, only what is to be decided waits.
-5. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
+   and the old handbook differ, the line says how many differences wait. Once its rules are published, only what is to be decided waits. So does the
+   reading of [the work already done](work-items.md#the-page) that you started, while it is paused and goes on only when you say so.
+5. **Only a proposal**: [pages that the agent wrote](ask-the-agent.md#take-over-what-the-agent-wrote) in a chat of yours and that are
+   not in the project yet, one line for each chat, for five weeks and unless you archive it; suggestions of other people and of the agent, what **Check against code** proposes, and what
    [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it, the open
    points that the agent added while it worked for you and nobody accepted or dismissed yet, as one line,
-   and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
+   and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page;
+   and the finished items of [the work already done](work-items.md#the-page) that you had read, until somebody took them over or out, for five weeks.
 
 Of the same weight, the one that waits longest is first. Among those that say something different, code that is wrong and whose bug has the priority High is first,
 then the code against a document and the other code that is wrong; they come before two documents, and those before a flag. What somebody hid on a page with **Not now** does not wait here either.
 
 | The button says | It leads to |
 | --- | --- |
-| **Decide** | the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
+| **Decide** | the tree of the whole product that waits for your approval, the report of the run with what it left open, the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
-| **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
+| **Read** | the finished items of the work already done, the pages that the agent wrote for you in a chat or in a run, or that somebody sent you, a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
 | **Finish** | your work item that is late, or the list of them when there are several: finish it, or give it another day |
 | **Assign** | the bug about wrong code that nobody has, with the choice of the **Person** ready: choose who does it, or take it yourself |
 | **Begin** | your bug about wrong code: read it, and have the agent build it or say that you are at it |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
-| **Go on** | the old system, with its next step open |
+| **Go on** | the run or the reading of the work already done that is paused, or the old system, with its next step open |
 | **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |
 
 - What a line is about leads to the same place as its button.
@@ -368,7 +395,7 @@ then the code against a document and the other code that is wrong; they come bef
 ### Agents at work
 
 On the right stands what agents do in this project now, and what ended in the last day (SHL-4): building a work item in the cloud,
-runs of automations, runs that recover the specs from the code, jobs on a document that somebody asked for, and answers of the agent in your own chats. A line says
+runs of automations, runs that write the whole product or recover the specs from the code, jobs on a document that somebody asked for, and answers of the agent in your own chats. A line says
 what it works on, at which step it is, since when, and what it waits for; press it to open the run.
 
 - What waits for a person is first, then what runs, then what waits by itself (for a place, for another item, for the next day), then what ended. You
@@ -409,27 +436,34 @@ the team from what the project already knows to the first work items, one step a
 
 1. It reads the project's knowledge notes and the files attached to the question, names each note it read, and asks
    whether this is a new product, an existing one with code, or partly built, partly new. An existing product is
-   pointed to Reverse engineering ([reverse-engineering.md](reverse-engineering.md)); for the third answer see
+   pointed to Reverse engineering ([reverse-engineering.md](reverse-engineering.md)), or with `specs.full_depth` to
+   [the one start](recovery-runs.md#the-start) of the whole product; for the third answer see
    [Partly built, partly new](#partly-built-partly-new).
 2. It interviews you for the five product documents (Product, Problem and goals, Users and journeys, Measures of
    success, Constraints and non-goals) and suggests the text of each section.
 3. It proposes the features of the first release and asks whether to write one feature first (recommended) or all
-   of them.
-4. For each chosen feature it proposes a living feature document and a Requirements-First spec whose requirements
-   follow the project's writing rules. The two are linked ([features.md](features.md#linking-a-spec-to-its-features)),
-   so the feature document is brought up to date when the spec is finished.
-5. Once the requirements are approved, it asks what kind of app it is and the stack, and suggests the design: the
-   Technology document, the system design documents and each spec's design. While they are not approved it says so
-   and asks whether to go on to the design anyway.
-6. Once a design is approved, it asks which phases the work goes in and who takes the items of each, and proposes the
-   work items, one proposal per phase. **Create** makes them in their phase (a phase that does not exist yet is made
+   of them. Where the whole product can be written [in one go](#all-features-in-one-go), it offers that first.
+4. For each chosen feature it proposes one page, with all its requirements in it ([one page for each
+   feature](features.md#one-page-for-each-feature)). The page of a feature says what it does. A change says what will be different, and comes later, when
+   something of the feature is built.
+5. Then it asks what kind of app it is and the stack, and suggests the design: the
+   Technology document, the system design documents and a design for each feature.
+6. Then it asks which phases the work goes in and who takes the items of each, and proposes the
+   work items, one proposal per phase, each item with the requirements it is for. **Create** makes them in their phase (a phase that does not exist yet is made
    too), assigned to the people you chose.
+
+One page for each feature is there where the switch `specs.full_depth` is on for your organisation. While it is off, step 4 proposes a feature document and a spec of the
+same name, whose requirements are approved before the design, and whose design is approved before the work items.
+
+With `specs.full_depth` the way on stands where you are (WLK-1). **Start planning** is also on **Knowledge**, once the first files of a project without code are
+read. While a plan is under way the button stays, until the first feature is written, and reads **Go on with the plan**; it also stands on **Take over** once every
+page that the agent wrote for the plan is in the project. When a chat of yours waits for your answer, it opens that chat, and the agent does not ask again.
 
 It asks with a question card before each step, and writes nothing before you answer. Everything it writes is a
 suggestion you accept or reject in the document, or a proposal you **Create**: nothing changes before a person
 decides, and it never approves a phase or accepts a suggestion for you.
 
-- **Who sees the button.** Commenters and above (anyone who may suggest), while the project has no spec and none of
+- **Who sees the button.** Commenters and above (anyone who may suggest), while the project has no spec (with `specs.full_depth`: and no feature) and none of
   its product or steering documents holds text of its own (each holds only its starter text, or the project has
   none). Viewers do not see it. Once a spec exists, or a product document has text of its own, the button no longer
   shows; a spec deleted later brings it back. A run that finished takes it away for good. A Commenter answers the
@@ -450,6 +484,93 @@ decides, and it never approves a phase or accepts a suggestion for you.
 - **Switched off.** The button and the strip need guided workflows (`specs.agent_workflows`) and Ask the agent with
   its skills and writes (`specs.agent_chat`, `specs.agent_chat_skills`, `specs.agent_writes`) on for the
   organisation. With guided workflows off, neither shows, and a saved run is kept for when they are on again.
+
+### One question at a time
+
+With `specs.full_depth` the agent asks one question, waits for your answer, and builds the next question on it (EAS-2). It reads first what you gave
+the project, and asks only what is not written there. A long file that it did not read to its end, and files that it did not open, are searched
+before the first question: what page 150 of a handbook says is not asked. So a project with a full brief gets one or two questions, and an
+empty one six to ten. The same holds wherever the agent asks in its chat: for a new change, for requirements, for a design.
+
+One question of a project whose brief and whose meeting do not agree:
+
+> Question 3, about 4 more
+>
+> *Who approves what*
+> **Who approves an invoice above 5,000 euros?**
+> Your brief says "the manager", the meeting of 12 December says "two people". The audit note asks for two.
+>
+> 1. **Two different people, always** · *Recommended* · Meeting, 14:05
+>    \+ Closes the audit finding · − Slower when somebody is away
+> 2. **The manager alone**
+>    \+ Fast · − The finding stays open
+>
+> *Or say it in your own words*
+>
+> **Take it** · I do not know: ask somebody · Decide for me · Skip · Enough, write now
+
+A whole course, as a quick model asked it for a product with five papers in **Knowledge** (a brief, a meeting, a table of limits, a letter of the
+auditor, a sketch). Before the first question it said what it took from them, and where they disagree:
+
+| Question | What the agent said to it |
+| --- | --- |
+| Which approval limits hold for the first version? | The brief and the meeting of 10 December say 10,000 and 50,000, the table says 5,000 and 40,000. |
+| How long are invoices and their record kept? | The brief says 7 years, the auditor's letter 10. |
+| Does approving an invoice pay it? | The brief says no, the sketch has a button "Approve and pay". |
+| Does the head of research also approve every Research invoice, whatever its amount? | Only the table names them. |
+| What makes an invoice urgent? | The brief says that urgent invoices are approved quickly, and not what makes one urgent. |
+| What target should the share of invoices paid late have? | One in ten is late today; no paper names a target. |
+
+Then it said that this was all it needed to know, proposed the five product documents, and ended with what it took for itself where nobody had
+decided. A project with nothing in it begins with one open question, what the product is to do and for whom, and the answer may be a long story.
+
+- **The answer.** The recommended one is chosen. Choose another with a press or its number, or write in the field: your own words go before the
+  chosen answer. Enter takes it. Your answer stands in the chat as you gave it, and the agent quotes it in the documents: beside a requirement you
+  read the question, your words, your name and the day ([sources.md](sources.md)).
+- **I do not know: ask somebody.** The question goes to a person of the project as an open point
+  ([open-points.md](open-points.md#asked-in-a-chat)). The agent goes on without it and says in the document what is open.
+- **Decide for me.** The agent takes what it recommends and marks it as its own assumption, not as your decision.
+- **Skip** leaves the question open. **Enough, write now** ends the questions: the agent writes with what it has, and marks what nobody decided.
+  It asks at most ten questions one after the other in any case.
+- **Where you are.** "Question 3, about 4 more" counts what was asked in this chat since the agent last wrote something. How many come is what the
+  agent expects, and it can change with an answer. Where it does not say, only your question's number stands there.
+- **Already decided** below the chat lists each question with what holds. Press one to answer it differently. The agent reads what you said
+  before and what you say now, names what changes by it in what it wrote, and asks again only what depends on it. From then on it
+  cannot quote the first answer.
+- **Later.** Close the page whenever you like. The open question waits in the chat and on your home under
+  [Waits for you](#waits-for-you), and what you chose or typed is still there in the same browser. It is removed when you sign out.
+- **Several questions on one card** come one after the other as well. You can go **Back**, and the agent reads all answers after the last one.
+- With the keyboard: 1 to 6 choose, Enter takes, Tab goes through the buttons. After an answer the focus is on the next question.
+
+### All features in one go
+
+In step 3 the agent can offer a shorter way for a new product with more than one feature: **All features in one go**. One tree of the whole
+product is approved once, and several agents write every page at the same time, each as deep as if it were the only one. *It is there where
+the depth of the specification (`specs.full_depth`) is on for your organisation.*
+
+![The page of a planned product: on the left what was read and the steps still to do; in the middle a question that is answered and the tree of the features, with who asks for each one and where two documents differ; on the right how many pages it will be, how long it takes and what it costs, and above it the button Approve and write everything](assets/new-product-tree.webp)
+
+1. **Choose it on the card.** The agent gives you the link to the page. (Without the agent: while there is no feature yet, the page **Features** has the
+   button **Write down what the product does** for whoever may plan it.) Accept what it suggested in the product documents first: the tree is
+   made of what stands there.
+2. **Look at what will be read:** the description of the project, the product documents with text of their own, your answers, and
+   [Knowledge](knowledge.md). What cannot be read is named with the reason. It also says in which language all of it is written, which is
+   [that of the project's documents](templates.md) and not that of the sources. Press **Start reading**.
+3. **Look at the tree.** Each feature says which document asks for it. An **idea** is one that nobody asked for and that people may expect: keep it,
+   leave it out, or leave out all of them with one press. A feature marked **Later** comes after the first release. Move, rename, add and leave
+   out what you like, or say in words what should change. Up to five questions stand above the tree, only such whose answer would change it. They have
+   a recommended answer already, so you may leave them.
+4. **Say what it may cost, and approve once.** With **Write only a part first** you tick the features that come first; the rest is written with one more press. You can close the page. The pages of the product come first (the problem, the people, the measures, the
+   limits), so that every agent uses the same words. Then the features are written, several at the same time. You can read each page as soon as it is there.
+5. **Take the pages over** when you have read them. A feature for later has a page that says what it is for, and no requirement, so
+   that nobody builds it by mistake. What two documents say differently, and what nobody wrote, is marked at its place.
+   Each feature of the first release also has a [proposed design](recovery-runs.md#the-designs-of-the-features): what nobody decided yet stands first, and where there is a choice it
+   says what speaks for and against each way, and which one it recommends.
+6. Say "continue Get started" to go on with the design: decide what the proposals leave open.
+
+Nothing here needs code. When there is some, connect the repository and plan a run: the same tree is held against it, and it
+[says what is built](recovery-runs.md#when-the-code-comes-later). How a run works, what it costs and what you can do while it writes is in
+[recovery-runs.md](recovery-runs.md#a-product-without-code).
 
 ### Partly built, partly new
 
@@ -502,7 +623,8 @@ menu of a folder and on **Requirements** (editors and above). It opens `/o/<shor
    project can read them, and are read before the agent answers.
 2. Press **Draft it with me**. The agent answers with one card, such as "I would make a requirement page Saved basket under Basket, for a
    feature", and says why. **Change** lets you give it another name, kind, folder or template. When the project has a page about it, the
-   card offers to change that one instead of making a second.
+   card offers to change that one instead of making a second. With `specs.full_depth` a new feature gets [one page](features.md#one-page-for-each-feature) with everything
+   it does, and words about a feature that is built or approved get a change below it.
 3. Press **Yes, make it**. The page is made now, and not before. It opens with the agent beside it, which asks three questions at most
    and writes the first draft as suggestions that you accept.
 
@@ -520,7 +642,8 @@ The rules stand in the section "A new change" of the project's skill [Get starte
 Three quiet ways stand below the field:
 
 - **Write it myself** opens a page at once, with your words in it. The page takes its name from the first of them, and you change it on
-  the page. When there is a page about it, you are asked first.
+  the page. When there is a page about it, you are asked first. What you write this way is a change; with `specs.full_depth` you begin the page of a new feature under
+  **Features**, **New feature**.
 - **Read it from existing code** lets the agent read a repository of the project, or one folder of it, and write down what it does today.
 - **Bring documents** takes files; the agent reads them and proposes the pages they need, one card for each.
 

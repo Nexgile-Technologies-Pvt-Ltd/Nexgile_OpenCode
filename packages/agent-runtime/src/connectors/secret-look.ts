@@ -112,5 +112,6 @@ async function checkHttp(name: string, settings: HttpSettings, text: string, now
   const access = new SignIns(NOBODY, () => now).of({ settings, secret: text, own: text }, { connection: name, forPerson: way === 'person' ? name : null }, name, NOTHING)
   if (ASKS_FIRST.includes(way)) return
   const signing = await access()
-  signing?.signed({ method: 'POST', url: settings.url, headers: new Headers(), body: '', soap: { version: '1.1', header: '', body: '' } }, now, NOTHING)
+  // a call goes to something below the address, and a key that is a part of the address looks for that
+  signing?.signed({ method: 'POST', url: `${settings.url.replace(/\/+$/, '')}/`, headers: new Headers(), body: '', soap: { version: '1.1', header: '', body: '' } }, now, NOTHING)
 }

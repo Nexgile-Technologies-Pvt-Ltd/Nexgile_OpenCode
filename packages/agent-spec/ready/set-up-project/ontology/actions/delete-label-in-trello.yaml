@@ -1,0 +1,23 @@
+id: delete-label-in-trello
+title: Delete a label in Trello
+description: Takes back one that the workflow has made. The project lead says yes first.
+object: board
+connection: trello
+call: { action: delete-label, version: "1" }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, minLength: 1, maxLength: 300 }
+    label: { type: string, title: Number of the label, minLength: 1, maxLength: 300 }
+  required: [board, label]
+effect: final
+undo: null
+key_sent_as: connection
+key: ["${input.label}"]
+check: { read: board-in-trello, with: { board: "${input.board}" }, expect: 'len(where(${output.labels}, "label", "==", ${input.label})) == 0' }
+limit: { count_of: actions, max: 200, per: day, for: workflow }
+approval: { when: always, by: role:project-lead, stand_in: role:project-office, deadline: 2d }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: When it is over, quote: "Only a single piece of work or a label that was made by mistake is deleted." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

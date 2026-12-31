@@ -1,0 +1,5 @@
+id: rule-just-small-enough
+title: Exactly the largest size may go in
+rule: may-go-in
+input: { isFlagged: false, points: "8" }
+expect: { output: ["${output.goes}"] }

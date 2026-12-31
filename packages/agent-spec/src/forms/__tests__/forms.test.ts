@@ -9,9 +9,9 @@ import { valueOfFile } from '../../files/index.ts'
 import { randomFrom, randomValue } from '../../files/__tests__/random.ts'
 import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
-import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
+import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input, type Named } from '../index.ts'
 
-const EXAMPLES = (['refund', 'everything', 'credit', 'claims', 'complaints', 'judges', 'judged-desk', 'severe-desk', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'data-delivery', 'small-repair', 'many-repositories', 'letters', 'offer', 'price-check', 'opening-hours', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders'] as const).map(good)
+const EXAMPLES = (['refund', 'everything', 'countries', 'credit', 'claims', 'complaints', 'judges', 'judged-desk', 'severe-desk', 'bills', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'data-delivery', 'small-repair', 'many-repositories', 'letters', 'offer', 'open-invoices', 'price-check', 'opening-hours', 'customs-news', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders', 'lamp-help', 'salaries'] as const).map(good)
 const refund = EXAMPLES[0]!
 const FLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -74,7 +74,7 @@ function filled({ input, value, name }: FormField): Json | undefined {
 }
 
 /** What only two fields together make wrong, such as a value and its shape, or a query that is no query: the check says it when both are there. */
-const BETWEEN = /^Here has to be a (?:whole number|list), not a text\.$|^The Runtime writes the .* of the person into this field, and that is no |holds several values in one row|Say which rows .* Here are both|is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|Only a list with a "limit"|There is no "another-id" in "things"|Only a connection of the kind "(?:app|knowledge)"|the same one on both sides|every answer would be good|What is sent is XML|The field is compared with one thing|^This is only for "push"/
+const BETWEEN = /is the field for .* already\.$|^Here has to be a (?:whole number|list), not a text\.$|^The Runtime writes the .* of the person into this field, and that is no |holds several values in one row|Say which rows .* Here are both|is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|Only a list with a "limit"|There is no "another-id" in "things"|Only a connection of the kind "(?:app|knowledge)"|the same one on both sides|every answer would be good|What is sent is XML|The field is compared with one thing|^This is only for "push"/
 
 describe('every field of the format', () => {
   const shown = new Map(EXAMPLES.map((files) => [files, [...files.keys()].filter((file) => !file.endsWith('.cedar')).map((file) => ({ file, fields: whole(files, file) }))]))
@@ -183,7 +183,7 @@ describe('the names of things', () => {
       const { part } = partOfPath(file)!
       const fields = new Map(whole(files, file).map((field) => [field.path.join('/'), field]))
       for (const { part: named, id, path } of referencesOf(part, valueOfFile(file, files.get(file)!) as Json)) {
-        if (path[0] === 'start' || path[0] === 'made_from' || path[0] === 'depends_on' || (part === 'workflows' && path.at(-1) === 'connection')) continue
+        if (path[0] === 'start' || path[0] === 'made_from' || path[0] === 'depends_on' || (part === 'workflows' && (path.at(-1) === 'connection' || path.at(-2) === 'connections'))) continue
         const { input } = fields.get(path.join('/'))!
         if (input.kind !== 'name') throw new Error(`${file} ${path.join('.')} is no name.`)
         const before = input.of.find((one) => one.part === named)?.before ?? ''
@@ -198,7 +198,16 @@ describe('the names of things', () => {
     const portal = EXAMPLES.find((files) => files.has('workflows/prices.yaml'))!
     const flow = new TextDecoder().decode(portal.get('workflows/prices.yaml'))
     const begun: PackageFiles = new Map([...portal, ['workflows/prices.yaml', bytes(flow.replace('  - { id: ready', () => '  - { id: days, title: Days, kind: computer }\n  - { id: ready'))]])
-    for (const step of [0, 1]) expect(fieldAt(begun, 'workflows/prices.yaml', ['steps', step, 'browser', 'connection']).input).toEqual({ kind: 'name', names: [{ name: 'portal', title: 'The portal of the supplier' }], of: [{ part: 'connections', before: '' }] })
+    for (const step of [0, 1]) expect(fieldAt(begun, 'workflows/prices.yaml', ['steps', step, 'browser', 'connection']).input).toEqual({ kind: 'name', names: [{ name: 'portal', title: 'The portal of the supplier' }], of: [{ part: 'connections', before: '', kind: 'web' }] })
+  })
+  test('what can be made new for a connection says its kind, where only one fits', () => {
+    const flow = (step: object, trigger: object = { id: 'by-hand', kind: 'manual' }): PackageFiles => new Map([['workflows/a.yaml', bytes(JSON.stringify({ id: 'a', triggers: [trigger], steps: [step] }))]])
+    const kindAt = (files: PackageFiles, file: string, path: StepPath) => { const { input } = fieldAt(files, file, path); return input.kind === 'name' ? input.of : null }
+    const only = (kind?: string): Named[] => [{ part: 'connections', before: '', ...(kind !== undefined && { kind }) }]
+    expect(kindAt(flow({ id: 'keep', kind: 'keep-in-knowledge' }), 'workflows/a.yaml', ['steps', 0, 'connection'])).toEqual(only('knowledge'))
+    expect(kindAt(flow({ id: 'keep', kind: 'each', steps: [{ id: 'one', kind: 'keep-in-knowledge' }] }), 'workflows/a.yaml', ['steps', 0, 'steps', 0, 'connection'])).toEqual(only('knowledge'))
+    expect(kindAt(flow({ id: 'keep' }, { id: 'begin', kind: 'app' }), 'workflows/a.yaml', ['triggers', 0, 'connection'])).toEqual(only('app'))
+    expect(kindAt(new Map([['ontology/reads/a.yaml', bytes('id: a\n')]]), 'ontology/reads/a.yaml', ['connection'])).toEqual(only())
   })
   test('with their titles, also when there is none yet', () => {
     const agent = fieldAt(refund, FLOW, ['steps', 0, 'agent'])
@@ -231,12 +240,21 @@ describe('a field that would say nothing', () => {
     expect(idle('tests/x.yaml', 'id: x\n')).toEqual([])
     expect(idle('tests/x.yaml', 'id: x\nrule: may-close\n')).toEqual(['action', 'agent', 'workflow'])
     const field = (rest: string) => idle('ontology/objects/x.yaml', `id: x\nfields:\n  a: { type: string${rest} }\n`, ['fields', 'a'])
-    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'maximum', 'minimum', 'sent_as', 'types'])
-    expect(field(', format: decimal')).toEqual(['database', 'max_bytes', 'types'])
-    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'database', 'max_bytes', 'types'])
-    expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'database', 'max_bytes', 'types'])
+    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'maximum', 'minimum', 'reading', 'sent_as', 'types'])
+    expect(field(', format: decimal')).toEqual(['database', 'max_bytes', 'reading', 'types'])
+    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'database', 'max_bytes', 'reading', 'types'])
+    expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'database', 'max_bytes', 'reading', 'types'])
     expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'maximum', 'minimum', 'sent_as'])
     expect(field(', format: sql')).not.toContain('database')
+  })
+  test('is not offered: the age of a document counts in one way and by one day', () => {
+    const age = (says: string) => idle('ontology/reads/x.yaml', `id: x\ncall: { connection: handbook, search: "\${input.question}", age: {${says}} }\n`, ['call', 'age'])
+    expect(age('')).toEqual(['never_below'])
+    expect(age('counts: much')).toEqual(['half_after_days', 'never_below'])
+    expect(age('counts: not_at_all')).toEqual(['day', 'field', 'half_after_days', 'never_below'])
+    expect(age('half_after_days: 90')).toEqual(['counts'])
+    expect(age('half_after_days: 90, day: made')).toEqual(['counts', 'field'])
+    expect(age('half_after_days: 90, field: valid from')).toEqual(['counts', 'day'])
   })
   test('and one that is written all the same stays to be seen', () => {
     expect(idle('workflows/x.yaml', 'id: x\nsteps:\n  - { id: a, kind: wait, for: 2d, key: "${input.a}" }\n', ['steps', 0])).toEqual(['deadline', 'event', 'output', 'until'])
@@ -450,6 +468,12 @@ describe('files that are not whole', () => {
     const file = 'ontology/objects/x.yaml'
     const files: PackageFiles = new Map([[file, bytes('id: x\nfields: { a: { type: integer, enum: [1] } }\n')]])
     expect([fieldAt(files, file, ['fields', 'a', 'enum', 0]).input, fieldAt(refund, 'agents/letter-reader.yaml', ['max_tool_calls']).input]).toEqual([{ kind: 'number' }, { kind: 'number', least: 0, most: 1000 }])
+  })
+  test('a decimal says that it is one, and has its ends too', () => {
+    const file = 'ontology/reads/x.yaml'
+    const files: PackageFiles = new Map([[file, bytes('id: x\ncall: { connection: handbook, search: "${input.question}", age: { half_after_days: 90, never_below: 0.3 } }\n')]])
+    expect(fieldAt(files, file, ['call', 'age', 'never_below']).input).toEqual({ kind: 'number', isDecimal: true, least: 0.05, most: 0.95 })
+    expect(fieldAt(files, file, ['call', 'age', 'half_after_days']).input).toEqual({ kind: 'number', least: 1, most: 36_500 })
   })
   test('a file that is not there has an empty form, one with a mistake has none, and a policy is a text', () => {
     expect(form(refund, 'agents/new.yaml').input).toMatchObject({ kind: 'group' })

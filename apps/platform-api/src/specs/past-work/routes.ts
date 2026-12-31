@@ -21,7 +21,7 @@ import { workItemsContext } from '../work-items/routes.ts'
 import { correctPastWork } from './correct.ts'
 import { FULL_DEPTH_FLAG } from './events.ts'
 import { leftToBuild, makeLeftItems } from './left-to-build.ts'
-import { itemOf, itemsPage, leftOutPage } from './reads.ts'
+import { itemOf, itemsPage, leftOutPage, yearsOf } from './reads.ts'
 import { deleteReading, pastWorkJson, readingFor, startReading, stopReading } from './service.ts'
 import { readPastWork } from './store.ts'
 import { takeBack, takeOver, type Taken } from './taking-over.ts'
@@ -108,6 +108,7 @@ export function pastWorkHandlers(deps: AppDeps): Handlers<R> {
         }),
     },
     'specs.pastWork.leftOut': { ...read, handle: (ctx, { params, query }) => inReading(ctx, params, 'left_out', (tx, { past, visible }) => leftOutPage(tx, past.id, visible, query)) },
+    'specs.pastWork.years': { ...read, handle: (ctx, { params, query }) => inReading(ctx, params, 'years', (tx, { past, visible }) => yearsOf(tx, past.id, visible, query.tz ?? 'UTC')) },
     'specs.pastWork.start': {
       ...edit,
       async handle(ctx, { params, body }) {

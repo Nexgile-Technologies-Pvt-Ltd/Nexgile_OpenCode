@@ -32,6 +32,17 @@ describe('who drives the screen', () => {
     expect(() => screen.assertMayChange(victor, 'change its size')).toThrow('A viewer can watch the screen but not change its size.')
   })
 
+  it('is nobody without the right to use the browser of a workspace (CTL-3)', () => {
+    const { screen } = takeover()
+    const without = { ...mia, rights: ['cowork.threads.start'] }
+    expect(() => screen.act('take-over', without)).toThrow('Your roles in the organisation do not let you use the browser and the screen of a workspace, so you can watch it but not take it over.')
+    const withIt = { ...mia, rights: ['cowork.browser.use'] }
+    screen.act('take-over', withIt)
+    expect(screen.takesInput(withIt)).toBe(true)
+    // it was taken away while they had it
+    expect(screen.takesInput(without)).toBe(false)
+  })
+
   it('changes from one member to another only through the workspace\'s owner', () => {
     const { screen } = takeover()
     screen.act('take-over', eddie)

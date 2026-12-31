@@ -15,14 +15,16 @@
  */
 import { bitbucketDelivery, bitbucketServerDelivery } from '../../apps/platform-api/test/fakes/bitbucket-webhook.ts'
 import { createFakeBitbucketCloud, type FakeBitbucketCloud, type FakeBitbucketRepository, type FakeTokenKind } from '../../apps/platform-api/test/fakes/fake-bitbucket-cloud.ts'
-import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerRepository, type FakeServerToken } from '../../apps/platform-api/test/fakes/fake-bitbucket-server.ts'
+import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerBuild, type FakeServerRepository, type FakeServerToken } from '../../apps/platform-api/test/fakes/fake-bitbucket-server.ts'
+import { madeUpJobs } from '../../apps/platform-api/test/fakes/pipelines.ts'
 import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
+import { makeNews, NEWS_TAKES } from './made-up-news.ts'
 import { BadCommand, failCommand, need, ownPages, portOf, runMadeUp, type Commands, type Input } from './made-up-server.ts'
 import { deliverHere } from './webhooks.ts'
 
 export const FAKE_BITBUCKET_PORT = 4142
 
-const WRITES = ['repository:write', 'pullrequest:write']
+const WRITES = ['repository:write', 'pullrequest:write', 'pipeline']
 
 /** Made up: they open nothing but this server. */
 export const DEV_BITBUCKET = {
@@ -146,6 +148,37 @@ function serverCommandsOf(dataCenter: FakeBitbucketServer): Commands {
         return { opened, pullRequests: repository.pullRequests.map(pr => ({ ...pr, builds: repository.builds(pr.state === 'OPEN' ? (repository.git.head(pr.source) ?? pr.head) : pr.head) })) }
       },
     },
+    server_build: {
+      takes: '{ project, name, branch, state?: "SUCCESSFUL" | "FAILED" | "INPROGRESS" }: a build of the head of a branch, as a build server reports one',
+      run(i) {
+        const repository = repositoryOf(i)
+        const kept = repository.builds(need(repository.git.head(need(i.branch, 'branch')), `the branch ${i.branch}`)) as FakeServerBuild[]
+        const state = need(['SUCCESSFUL', 'FAILED', 'INPROGRESS'].find(one => one === (i.state ?? 'SUCCESSFUL')), 'state')
+        const own = kept.find(build => build.key === 'ci')
+        if (own) Object.assign(own, { state, updates: own.updates + 1 })
+        else kept.push({ key: 'ci', name: 'ci', url: 'https://ci.contoso.test/builds/1', description: '', ref: null, state, updates: 1 })
+        return { builds: kept }
+      },
+    },
+    server_comment: {
+      takes: '{ project, name, pullRequest: <number>, body, answers?: <id of a comment>, person?: <name> }: a comment, or an answer below one; { project, name, pullRequest, resolve: <id>, open?: true }: a conversation, and its task, is closed or open again',
+      run(i) {
+        const repository = repositoryOf(i)
+        const pr = need(repository.pullRequests.find(p => p.id === i.pullRequest), `the pull request ${i.pullRequest}`)
+        const user = dataCenter.user(i.person ?? 'ada')
+        const known = (id: number) => need(pr.comments.find(c => c.id === id), `the comment ${id}`)
+        if (i.resolve) {
+          const comment = known(i.resolve)
+          Object.assign(comment, { resolved: !i.open, threadResolver: i.open ? undefined : user, ...(comment.severity === 'BLOCKER' ? { isDone: !i.open, resolver: i.open ? undefined : user } : {}) })
+          comment.version += 1
+          return { id: comment.id }
+        }
+        const { id, text } = repository.comment(pr.id, need(i.body, 'body'), user, i.answers ? { answers: known(i.answers) } : {})
+        const key = 'pr:comment:added'
+        deliverHere(webhooks.filter(h => h.project === repository.project).map(h => ({ url: h.url, ...bitbucketServerDelivery(h.secret, key, { ...repository.event({ pullRequest: pr.id, key }), comment: { id, version: 0, text }, ...(i.answers ? { commentParentId: i.answers } : {}) }) })))
+        return { id }
+      },
+    },
     server_webhook: {
       takes: '{ project, url, secret?, remove? }: a webhook of a project of the server, as `webhook` is one of a workspace',
       run(i) {
@@ -164,6 +197,7 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
   const repositoryOf = (i: Input) => workspaceOf(i).repository(need(i.name, 'name'))
   /** Of a workspace, as its owner adds one for all repositories. */
   const webhooks: Array<{ workspace: string; url: string; secret: string | null }> = []
+  const people = new Map<string, ReturnType<FakeBitbucketCloud['person']>>()
   const tell = (repository: FakeBitbucketRepository, event: string, about: Parameters<FakeBitbucketRepository['event']>[0]) =>
     deliverHere(webhooks.filter(h => repository.fullName.startsWith(`${h.workspace}/`)).map(h => ({ url: h.url, ...bitbucketDelivery(h.secret, event, repository.event(about)) })))
   return {
@@ -193,19 +227,20 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
       },
     },
     commit: {
-      takes: '{ workspace, name, files: { <path>: <text> | null }, branch?, from?, message? }: one commit on a branch, which is made when it is not there (from `from` or the main branch); null removes a file',
+      takes: '{ workspace, name, files: { <path>: <text> | null }, branch?, from?, message?, also?: [<branch>] }: one commit on a branch, which is made when it is not there (from `from` or the main branch); null removes a file; `also` are new branches at this commit',
       run(i) {
         const repository = repositoryOf(i)
         const branch = (i.branch ?? repository.mainBranch ?? 'main') as string
         const before = repository.git.head(branch)
         const commit = repository.write(branch, need(i.files, 'files'), { message: i.message, from: i.from })
-        tell(repository, 'repo:push', { changes: [{ name: branch, before, after: commit }] })
+        for (const name of i.also ?? []) if (!commit || !repository.git.setRef(`refs/heads/${name}`, commit, null)) throw new BadCommand(`the branch ${name} cannot be made`)
+        tell(repository, 'repo:push', { changes: [{ name: branch, before, after: commit }, ...(i.also ?? []).map((name: string) => ({ name, before: null, after: commit }))] })
         for (const pr of repository.pullRequests) if (pr.source === branch && pr.state === 'OPEN') tell(repository, 'pullrequest:updated', { pullRequest: pr.id })
         return { commit }
       },
     },
     pull_request: {
-      takes: '{ workspace, name, source?, destination?, title?, description?, draft?, merge?: <number>, squash?, decline?: <number> }: opens a pull request, or merges or declines one; the answer lists them all with their comments and the build statuses of their commits',
+      takes: '{ workspace, name, source?, destination?, title?, description?, draft?, merge?: <number>, squash?, decline?: <number> }: opens a pull request, or merges or declines one; the answer lists them all with their comments, who approved them, and the build statuses of their commits',
       run(i) {
         const repository = repositoryOf(i)
         const known = (id: number) => need(repository.pullRequests.find(pr => pr.id === id), `the pull request ${id}`).id
@@ -222,7 +257,58 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
           repository.decline(known(i.decline))
           tell(repository, 'pullrequest:rejected', { pullRequest: i.decline })
         }
-        return { opened, pullRequests: repository.pullRequests.map(pr => ({ ...pr, statuses: repository.statuses(pr.state === 'OPEN' ? (repository.git.head(pr.source) ?? pr.head) : pr.head) })) }
+        return { opened, pullRequests: repository.pullRequests.map(pr => ({ ...pr, verdicts: [...pr.verdicts].map(([who, is]) => ({ who: who.uuid, is })), statuses: repository.statuses(pr.state === 'OPEN' ? (repository.git.head(pr.source) ?? pr.head) : pr.head) })) }
+      },
+    },
+    comment: {
+      takes: '{ workspace, name, pullRequest: <number>, body, answers?: <id of a comment>, person?: <name> }: a comment, or an answer below one; { workspace, name, pullRequest, resolve: <id>, open?: true }: a conversation, and its tasks, is closed or open again',
+      run(i) {
+        const repository = repositoryOf(i)
+        const pr = need(repository.pullRequests.find(p => p.id === i.pullRequest), `the pull request ${i.pullRequest}`)
+        const known = (id: number) => need(pr.comments.find(c => c.id === id), `the comment ${id}`)
+        const name = String(i.person ?? 'Ada Example')
+        const user = people.get(name) ?? bitbucket.person(name)
+        people.set(name, user)
+        if (i.resolve) {
+          Object.assign(known(i.resolve), { resolved: !i.open, resolvedBy: i.open ? undefined : user })
+          for (const task of pr.tasks) if (task.comment === i.resolve) task.isDone = !i.open
+          return { id: i.resolve }
+        }
+        const { id, body } = repository.comment(pr.id, need(i.body, 'body'), user, i.answers ? { parent: known(i.answers).id } : {})
+        const key = 'pullrequest:comment_created'
+        deliverHere(webhooks.filter(h => repository.fullName.startsWith(`${h.workspace}/`)).map(h => ({ url: h.url, ...bitbucketDelivery(h.secret, key, { ...repository.event({ pullRequest: pr.id }), comment: { id, ...(i.answers ? { parent: { id: i.answers } } : {}), content: { raw: body } } }) })))
+        return { id }
+      },
+    },
+    pipeline: {
+      takes: '{ workspace, name, branch, steps: [{ name, state?: "failed" | "passed" | "running" | "waiting" | "manual" | "cancelled" | "skipped", reason?, log?, tests?: [{ name, message? }] }], custom? }: a pipeline of the head of a branch with these steps and their logs, and its build status',
+      run(i) {
+        const repository = repositoryOf(i)
+        const branch = need(i.branch, 'branch') as string
+        const pipeline = repository.runPipeline(branch, madeUpJobs(i.steps), { custom: i.custom, keepsLogs: true })
+        // https://support.atlassian.com/bitbucket-cloud/docs/event-payloads/: the commit stands in an address
+        const status = repository.statuses(repository.git.head(branch)!).at(-1)
+        const key = 'repo:commit_status_updated'
+        if (status) {
+          const commit = { href: `https://api.bitbucket.org/2.0/repositories/${repository.fullName}/commit/${repository.git.head(branch)}` }
+          deliverHere(webhooks.filter(h => repository.fullName.startsWith(`${h.workspace}/`)).map(h => ({ url: h.url, ...bitbucketDelivery(h.secret, key, { ...repository.event({ changes: [] }), push: undefined, commit_status: { key: status.key, name: status.name, state: status.state, type: 'build', links: { commit } } }) })))
+        }
+        return { pipeline }
+      },
+    },
+    news: {
+      takes: `{ workspace, name, ${NEWS_TAKES}; Bitbucket has deployments of these: its checks are \`pipeline\`, and it has no issues and no releases`,
+      run(i) {
+        const repository = repositoryOf(i)
+        if (i.what !== 'deployment') throw new BadCommand('Bitbucket has deployments; its checks are those of `pipeline`')
+        return makeNews({
+          news: repository.news, branch: repository.mainBranch ?? 'main', shaOf: (branch) => repository.git.head(branch),
+          person(name) {
+            const user = people.get(name) ?? bitbucket.person(name)
+            people.set(name, user)
+            return { id: user.uuid, login: user.nickname, name: user.displayName }
+          },
+        }, i)
       },
     },
     webhook: {

@@ -6,28 +6,32 @@
  * Null: nobody of this organisation said so. What the person may do is for the caller to check.
  */
 import type { Db } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import { acrossOrganisations, standingAcross, standingOfRow } from '../../../authz/own-roles.ts'
+import type { Standing } from '../../../authz/policy.ts'
 
 export interface AccountPerson {
   userId: string
-  /** Their role in the organisation now. */
-  role: OrgRole
+  /** Who they are in the organisation now. */
+  who: Standing
 }
 
 export async function personOfGitHubAccount(db: Db, orgId: string, hostUserId: number, gitHubUrl: string): Promise<AccountPerson | null> {
   if (!Number.isSafeInteger(hostUserId) || hostUserId < 1) return null
   const linked = await db.system(
     'webhook.route',
-    (tx) => tx.named('git.identities.person_of_account')<AccountPerson>`
-      select i.user_id as "userId", m.role from user_git_identities i join memberships m on m.user_id = i.user_id and m.org_id = ${orgId}
-      where i.provider = 'github' and i.host_user_id = ${hostUserId}`,
+    async (tx) => {
+      await acrossOrganisations(tx, [orgId])
+      return tx.named('git.identities.person_of_account')<AccountPerson>`
+        select i.user_id as "userId", ${standingAcross(tx)} as who from user_git_identities i join memberships m on m.user_id = i.user_id and m.org_id = ${orgId}
+        where i.provider = 'github' and i.host_user_id = ${hostUserId}`
+    },
     { name: 'git.identities.person_of_account' },
   )
   if (linked[0]) return linked[0]
   const own = await db.withOrg(
     orgId,
     (tx) => tx.named('git.person.of_account')<AccountPerson>`
-      select a.user_id as "userId", m.role from person_git_accounts a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
+      select a.user_id as "userId", ${standingOfRow(tx)} as who from person_git_accounts a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
       where a.org_id = ${tx.orgId} and a.provider = 'github' and a.base_url = ${gitHubUrl.replace(/\/+$/, '')} and a.host_user_id = ${String(hostUserId)}`,
     { name: 'git.person.of_account' },
   )

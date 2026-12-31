@@ -47,19 +47,32 @@ export async function forgetText(tx: OrgTx, at: VersionRef): Promise<void> {
 
 /**
  * The passages of the file that are kept with the sources of requirements, and what agents found in it: of its chapters, what a
- * meeting decided (KNW-4), and what a long recovery run found only on paper (SOU-1).
+ * meeting decided (KNW-4), what a long recovery run found only on paper (SOU-1), its entries as change requests (SOU-5),
+ * and what follows from it in other systems (NXT-1).
  */
 export async function forgetPassages(tx: OrgTx, fileId: string): Promise<void> {
   await forgetInRuns(tx, fileId)
   await forgetCited(tx, fileId)
   await forgetOutline(tx, fileId)
   await forgetDecided(tx, fileId)
+  await forgetActions(tx, fileId)
+  await forgetWishes(tx, fileId)
   await forgetFollowed(tx, [fileId])
 }
 
 /** What an agent found that a meeting decided. */
 export async function forgetDecided(tx: OrgTx, fileId: string): Promise<void> {
   await tx.readFilesAs('platform', () => tx.named('knowledge.meeting_points.forget')`delete from spec_meeting_readings where org_id = ${tx.orgId} and file_id = ${fileId}`)
+}
+
+/** The list of what follows from it in other systems. What was done there stays done, and the audit log says so. */
+export async function forgetActions(tx: OrgTx, fileId: string): Promise<void> {
+  await tx.readFilesAs('platform', () => tx.named('knowledge.outside_actions.forget')`delete from outside_action_lists where org_id = ${tx.orgId} and file_id = ${fileId}`)
+}
+
+/** Its entries as change requests, with what was compared with them: the sentence that fits a rule is one of the file's. */
+export async function forgetWishes(tx: OrgTx, fileId: string): Promise<void> {
+  await tx.named('knowledge.rule_wishes.forget')`delete from rule_wishes where org_id = ${tx.orgId} and file_id = ${fileId}`
 }
 
 /** What became of the words that requirements quote from these files: `sourcesDue` has it found out again. */

@@ -107,6 +107,7 @@ Keys belong to the caller: a person (`user:<id>`) or a token (`token:<id>`), nev
 
 A route whose answer holds a secret refuses the header with 400:
 - token creation (the token);
+- a host that threads may call, and its new secret (the secret);
 - invitation create and resend (the invitation link).
 
 **Failure mode:** a stored answer lost with a database restore means a retried request runs again.
@@ -121,6 +122,11 @@ new `expected`. That is what the web app does: it saves a list or a simple form 
 (the approval rules, who can read a source, the groups of single sign-on) with both changes in it before it saves.
 
 Without `expected` the new settings always replace the old ones. A `PATCH` compares only the fields it changes.
+
+Settings that a **program** keeps have routes of their own, `/api/v1/orgs/:orgId/config/<kind>`: one shape for every kind of setting, with an `ETag` for
+each and `If-Match` for each change, and `POST …/config/check`, which says what a whole set of settings would change
+([settings through the API](settings-api.md)). For files of Terraform and OpenTofu there is a provider on top of them
+([settings as code](settings-as-code.md)).
 
 ## Versioning and deprecation
 
@@ -146,6 +152,8 @@ route that takes API tokens. It is generated from `ROUTES` (`apps/platform-api/s
 - request schemas are `z.toJSONSchema(…, { io: 'input' })` and responses `io: 'output'`;
 - security is the `bearerAuth` scheme, with each route's scopes in `x-required-scopes`;
 - the error body is the `Error` component;
+- the settings (`…/config/<kind>`) have paths, a value and scopes of their own for each kind, made from the list of kinds
+  (`apps/platform-api/src/modules/settings-api/openapi.ts`). `writeOnly` marks the fields that are never read;
 - each route of Studio has a sentence that says what it does, and an example of its body and its answer, made from its schemas (`examples.ts` beside it)
   or written by hand (`apps/platform-api/src/studio/programs/words.ts`). A test reads each example with the schemas of its route.
 

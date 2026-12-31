@@ -32,7 +32,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { codeOf } from '../../shell/errors'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -50,7 +50,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { useUnsaved } from '../hooks/useUnsaved'
 import { useModelWords } from '../model-words/use-model-words'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AutomationBar, AutomationInShort, DeleteAutomationDialog } from './AutomationBar'
@@ -138,7 +138,7 @@ export function RunHistory(p: RunHistoryProps) {
     <section aria-labelledby={`${id}-title`} className={SPECS_SECTION} data-automation-runs="">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.automations.runs.title')}</h2>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-filter`} className="text-label-sm font-medium">{t('specs.automations.runs.filter')}</label>
           <select id={`${id}-filter`} value={p.status} onChange={(e) => p.onStatus(e.target.value as AutomationRunStatus | '')} className="h-9 rounded-md border border-border bg-background px-3 text-label-sm" data-automation-runs-filter="">
             <option value="">{t('specs.automations.runs.all')}</option>
@@ -245,11 +245,11 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const { session } = useSession()
   const me = session?.user.id ?? ''
   const rights = rightsOf(project.myRole)
-  const modelWords = useModelWords(client, org.orgId, project.id)
   const isUnpriced = useWithoutPrice(project.id)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [form, setForm] = useState<AutomationFormState | null>(null)
   const draft = form?.draft ?? null
+  const modelWords = useModelWords(client, org.orgId, project.id, draft?.actionType === 'cloud_task' ? 'run' : 'agent')
   const [fields, setFields] = useState<FieldKey[]>([])
   // AUTO-3: where the focus goes once the form shows an added trigger, or lost a removed one
   const focusAfterEdit = useRef<string | null>(null)
@@ -262,6 +262,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [runs, setRuns] = useState<RunsShown>({ items: [], nextCursor: null })
   const [{ runs: status }, setShownRuns] = useChoicesInAddress<{ runs: AutomationRunStatus | '' }>(ALL_RUNS, { runs: AUTOMATION_RUN_STATUSES })
+  // AUT-2: the filter came with the one list of triggers for both products
+  const hasFailedOnly = useSetFlag('cloud.task_starts', org.orgId)
   const choices = useProjectChoices(client, org.orgId, project.id, useFlag('specs.release_fixes', org.orgId))
   const automation = loaded.status === 'ready' ? loaded.automation : null
   // AUTO-2.2: the Recommended entry it was added from, as the catalogue lists it now
@@ -586,6 +588,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       phases={choices.phases}
       repositories={choices.repositories}
       releaseBranches={choices.releaseBranches}
+      hasFailedOnly={hasFailedOnly}
       skills={choices.skills}
       knowledgeFiles={choices.knowledgeFiles}
       modelWords={modelWords}

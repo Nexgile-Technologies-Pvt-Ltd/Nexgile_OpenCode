@@ -7,6 +7,8 @@
  * - A change that is refused after the person went on is said here, or above the list when the sheet is closed by then, with the way
  *   back to it.
  * - An item of another project ("My work", or a link that somebody sent) reads that project itself: its rights, people and phases.
+ * - The code of the content is as much as the list itself. It is fetched a moment after the list, and at once when the address
+ *   names an item (#2286).
  * - `stray`: the list keeps the item in its row although a change put it elsewhere (`TableStore.hold`), and the sheet says so.
  */
 import { useCallback, useLayoutEffect, useState } from 'react'
@@ -16,6 +18,7 @@ import type { SpecProjectDetail, WorkItemDetail, WorkItemListItem } from '@nexgi
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { OnItsWay, partCode, SHEET_AHEAD_MS, useFetchedAhead, useOnDemand } from '../components/on-demand'
 import { MoreMenu } from '../components/PageBar'
 import { SkeletonRows } from '../components/parts'
 import { SHEET_BUTTON, SideSheet } from '../components/SideSheet'
@@ -25,13 +28,16 @@ import { ITEM_KEY_PATTERN, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { projectKeyOf } from '../views/cells'
 import type { Stray } from '../views/model/sections'
+import { handOn } from '../components/walk/sources'
 import { workItemProblem } from './errors'
 import { STATE_TONES } from './item-fields'
 import { useMemoriesNow, type ItemMemories, type LeftBehind } from './item-memory'
 import { ItemLinksContext, itemSheet } from './ItemLink'
 import { statusLabel } from './statuses'
 import { useItemLookups, type ItemLookups } from './use-item-lookups'
-import { WorkItemContent, type ItemParts, type WorkItemContentProps } from './WorkItemContent'
+import type { ItemParts, WorkItemContentProps } from './WorkItemContent'
+
+const contentCode = partCode(() => import('./WorkItemContent'))
 
 export interface ItemSheetProps {
   /** The item that is open; null: none. */
@@ -47,6 +53,8 @@ export interface ItemSheetProps {
   row: WorkItemListItem | null
   before: SheetRef | null
   after: SheetRef | null
+  /** The items of the list in their order: the page of the item goes on through them (EAS-3). */
+  inOrder?: readonly Pick<WorkItemListItem, 'key' | 'title'>[]
   stray?: Stray | null
   /** The item was read or changed here: its row shows it. */
   onRead?(item: WorkItemDetail): void
@@ -69,6 +77,7 @@ const STRAY_WORDS: Record<Stray, string> = { filter: 'specs.workItems.sheet.stra
 export function ItemSheet(props: ItemSheetProps) {
   const { itemKey, memories, org, client, project, row, onGone } = props
   const { t } = useTranslation()
+  useFetchedAhead(contentCode, itemKey === null, SHEET_AHEAD_MS)
   const { isBegun, refused } = useMemoriesNow(memories)
   const [last, setReport] = useState<Report | null>(null)
   const [deleted, setDeleted] = useState<{ key: string; next: SheetRef | null } | null>(null)
@@ -91,6 +100,7 @@ export function ItemSheet(props: ItemSheetProps) {
   if (itemKey === null) return behind || null
 
   const known = report?.item ?? row
+  const handed = props.inOrder && handOn(props.inOrder.map(({ key, title }) => ({ id: key, key, title: title ?? '' })), itemKey)
   const itemsProject = projectKeyOf(itemKey)
   const content: Omit<ContentProps, 'project' | 'lookups'> = {
     org, itemKey, client, row, memories, onReport, chipPlace, menuPlace,
@@ -127,6 +137,7 @@ export function ItemSheet(props: ItemSheetProps) {
       before={props.before}
       after={props.after}
       openFull={workItemPath(org.slug, itemsProject, itemKey)}
+      {...(handed ? { openFullState: handed } : {})}
       isUnsaved={isBegun}
       keepsText
       {...(deleted?.key === itemKey ? { focusNext: deleted.next } : {})}
@@ -152,10 +163,13 @@ interface ContentProps extends Omit<WorkItemContentProps, 'children' | 'memory' 
 }
 
 function Content({ memories, onReport, chipPlace, menuPlace, ...props }: ContentProps) {
+  const { t } = useTranslation()
+  const part = useOnDemand(contentCode)
+  if (!part.code) return part.problem ? <OnItsWay part={part} /> : <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />
   return (
-    <WorkItemContent {...props} memory={memories.of(props.itemKey)} heading={3}>
+    <part.code.WorkItemContent {...props} memory={memories.of(props.itemKey)} heading={3}>
       {(parts) => <InSheet itemKey={props.itemKey} parts={parts} onReport={onReport} chipPlace={chipPlace} menuPlace={menuPlace} />}
-    </WorkItemContent>
+    </part.code.WorkItemContent>
   )
 }
 

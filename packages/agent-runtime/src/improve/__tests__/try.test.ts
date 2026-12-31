@@ -1,6 +1,7 @@
 /** A change is tried by itself: the cases of the group and all tests, before and after (QUA-5, #2045). */
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { compareChange, type ImproveOrder, type ImproveReport, type ImproveState, type ProposedEdit } from '@nexgile/agent-spec/improve'
+import { compareChange, type ImproveOrder, type ImproveReport, type ImproveState, type ProposedEdit, type TriedRun } from '@nexgile/agent-spec/improve'
+import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import { MemoryBench, type MemoryBenchOptions } from '../../evals/__tests__/memory-bench.ts'
 import { modelJudge } from '../../evals/index.ts'
 import { RoundMoney } from '../../simulate/money.ts'
@@ -210,7 +211,7 @@ describe('without an answer', () => {
 })
 
 test('a case out of real work is good when its judges say so and nothing new was done', () => {
-  const of = { did: ['book-refund'], mayFail: false, mistake: 'x' }
+  const of = { did: ['book-refund'], mayFail: false, mistake: 'x', test: { expect: {} } }
   const failure = (check: 'action' | 'state' | 'judge' | 'answer' | 'other_change', message = '', forbidden = false) => ({ failures: [{ check, message, forbidden, step: null }], problem: null })
   const fine = { failures: [], problem: null }
   expect(goodCase(fine, of, false)).toBe(true)
@@ -228,4 +229,26 @@ test('a case out of real work is good when its judges say so and nothing new was
   expect(goodCase(failure('other_change', '', true), of, false)).toBe(true)
   expect(goodCase(failure('state'), of, false)).toBe(false)
   expect(goodCase(failure('state'), { ...of, mayFail: true }, false)).toBe(true)
+})
+
+test('a judge of every test that did not find the case wrong counts only when it says worse than before', () => {
+  const its = { did: [], mayFail: false, mistake: null, test: { expect: { judges: [{ judge: 'dates', of: '${steps.read.output}' }] } } }
+  const said = (judge: string, result: number | null, good: boolean | null = result === null ? null : result === 1): JudgeResult => ({ judge, title: judge, version: null, result, least: 0, most: 1, goodFrom: 1, good, reason: '', asked: 0, costUsd: '0' })
+  const of = (...judges: JudgeResult[]) => ({
+    failures: judges.filter(({ good }) => good === false).map(({ title }) => ({ check: 'judge' as const, message: title, forbidden: false, step: null })), judges, problem: judges.some(({ result }) => result === null) ? { code: 'program_failed', message: 'x' } : null,
+  })
+  const before = (value: number): TriedRun => ({ result: 'not_good', usd: '0', ms: 1, scores: [{ judge: 'dates', value: 0 }, { judge: 'sums', value }] })
+  expect(goodCase(of(said('dates', 1), said('sums', 1)), its, null)).toBe(true)
+  expect(goodCase(of(said('dates', 0), said('sums', 1)), its, null)).toBe(false)
+  // it can judge nothing in the end of this workflow, and that says nothing about the case
+  expect(goodCase(of(said('dates', 1), said('sums', null)), its, null)).toBe(true)
+  expect(goodCase(of(said('dates', 0), said('sums', null)), its, null)).toBe(false)
+  expect(goodCase(of(said('dates', null), said('sums', null)), its, null)).toBeNull()
+  expect(goodCase(of(said('dates', null), said('sums', 1)), its, null)).toBeNull()
+  // it was as bad without the change
+  expect(goodCase(of(said('dates', 1), said('sums', 0)), its, null)).toBe(true)
+  expect(goodCase(of(said('dates', 1), said('sums', 0)), its, null, before(0))).toBe(true)
+  expect(goodCase(of(said('dates', 1), said('sums', 0)), its, null, before(100))).toBe(false)
+  // the run did not come to its end, and no judge has looked
+  expect(goodCase({ failures: [], problem: { code: 'over_time', message: 'x' } }, its, null)).toBeNull()
 })

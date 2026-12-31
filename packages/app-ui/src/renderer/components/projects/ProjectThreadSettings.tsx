@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SettingsMenuSelect, SettingsRadioGroup, SettingsRadioOption } from '@/components/settings'
+import { usePreviewsOffered } from '@/host'
 import { filesAreHere } from '@/lib/file-place'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useThreadsSettings } from '@/hooks/useThreadsSettings'
@@ -37,6 +38,8 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
 import { THREADS_SETTING_LIMITS } from '@nexgile/shared/threads/settings'
 import type { ProjectThreadsSettingsInfo } from '@nexgile/shared/threads/types'
+import { ProjectSettingsBlock as Block } from './ProjectSettingsBlock'
+import { ThreadsWorkOnSetting } from './threads/ThreadOwnMachine'
 import {
   FINISHED_ALERTS,
   ISSUE_LABEL_MAX,
@@ -180,23 +183,6 @@ function SwitchRow({ label, hint, checked, disabled, onChange, testId }: {
       </div>
       <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </label>
-  )
-}
-
-/** A labelled block (a radio group, a picker, a text field) inside a group. */
-function Block({ label, hint, children, labelId, testId }: {
-  label: string
-  hint?: React.ReactNode
-  children: React.ReactNode
-  labelId?: string
-  testId?: string
-}) {
-  return (
-    <div className="space-y-2 px-3.5 py-3" data-testid={testId}>
-      <div id={labelId} className="text-label font-medium text-foreground">{label}</div>
-      {children}
-      {hint && <div className="text-label-sm text-tertiary">{hint}</div>}
-    </div>
   )
 }
 
@@ -452,6 +438,13 @@ function LandingSetting({ landing, landingPrompt, onSave }: {
   )
 }
 
+/** SHW-2: where apps can be shared, a thread's pull request can say where its app is seen. */
+function PreviewSetting({ isOn, onChange }: { isOn: boolean; onChange: (isOn: boolean) => void }) {
+  const { t } = useTranslation()
+  if (!usePreviewsOffered()) return null
+  return <SwitchRow label={t('projectSettings.preview.label')} hint={t('projectSettings.preview.hint')} checked={isOn} onChange={onChange} testId="project-settings-preview" />
+}
+
 /** General's thread controls: models, quality and review, workflow and coordination. */
 export function ProjectThreadGeneralSettings({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
@@ -489,6 +482,7 @@ export function ProjectThreadGeneralSettings({ workspaceId, project }: { workspa
       </Group>
       <Group title={t('projectSettings.presentation.workflow')} testId="project-settings-workflow">
         <LandingSetting landing={settings.landing} landingPrompt={settings.landingPrompt} onSave={save} />
+        <PreviewSetting isOn={settings.previewInPullRequest} onChange={(previewInPullRequest) => { void save({ previewInPullRequest }) }} />
         {/* A cloud workspace never stops for being idle while a thread works, whatever is chosen here */}
         {filesAreHere() && (
           <SwitchRow
@@ -514,6 +508,7 @@ export function ProjectThreadGeneralSettings({ workspaceId, project }: { workspa
           onChange={(statusBoard) => { void save({ statusBoard }) }}
           testId="project-settings-status-board"
         />
+        {info && <ThreadsWorkOnSetting machines={info.machines} value={settings.worksOn} onSave={(worksOn) => save({ worksOn })} />}
         <ThreadsAtOnceSetting value={settings.threadsAtOnce} onSave={(threadsAtOnce) => save({ threadsAtOnce })} />
         <PrPollSetting value={settings.prPollMinutes} onSave={(prPollMinutes) => save({ prPollMinutes })} />
         <CoordinatorSettings

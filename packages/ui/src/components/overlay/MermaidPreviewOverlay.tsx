@@ -84,7 +84,7 @@ export function MermaidPreviewOverlay({
       align="center"
       typeBadge={{
         icon: GitGraph,
-        label: 'Diagram',
+        label: t('preview.kind.diagram'),
         variant: 'purple',
       }}
       title={t('overlay.mermaidDiagram')}

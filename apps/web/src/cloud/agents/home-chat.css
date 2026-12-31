@@ -28,6 +28,10 @@
 .direct-action svg.lucide-chevron-down { width: .8125rem; }
 .direct-action:is(:hover, [aria-expanded=true]):enabled { background: var(--surface-sunken); color: var(--foreground); }
 .direct-action:disabled { opacity: .45; }
+@media (pointer: coarse) {
+  .direct-action { min-height: 2.75rem; min-width: 2.75rem; }
+  .home-chat-turn > div > a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+}
 .direct-picker {
   position: absolute;
   inset-inline: 1.5rem;
@@ -41,6 +45,17 @@
   box-shadow: 0 8px 30px rgb(0 0 0 / .09);
 }
 .direct-picker:not(:has(.chat-where)) { max-width: 22rem; margin-inline-start: auto; }
+/* On a phone it comes from below, as every menu there: above the message box it ran out of the page */
+@media (pointer: coarse) and (max-width: 47.99875rem) {
+  .direct-picker {
+    position: fixed;
+    inset: auto .5rem calc(.5rem + var(--host-bottom-bar, 0px) + env(safe-area-inset-bottom, 0px));
+    z-index: 50;
+    max-width: none !important;
+    max-height: calc(80dvh - var(--host-bottom-bar, 0px));
+    box-shadow: 0 0 0 100vmax var(--scrim);
+  }
+}
 .home-chat-turn {
   display: flex;
   flex-direction: column;

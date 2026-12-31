@@ -119,6 +119,7 @@ actions:
     docs: https://developer.calendly.com/api-docs/calendly-api/scheduling-links/create-scheduling-link
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: key
     # no request of Calendly lists the links that were made
     unseen: true
@@ -212,6 +213,7 @@ actions:
     docs: https://developer.calendly.com/api-docs/calendly-api/scheduled-events/create-scheduled-event-cancellation
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: scheduled_events:write
     record: "date/{date}"

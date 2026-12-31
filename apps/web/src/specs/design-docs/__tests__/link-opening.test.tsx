@@ -64,14 +64,14 @@ describe('where a link leads', () => {
 describe('a press on a link', () => {
   /** An `<a href>` of the text; `chip`: one beside it, in a part that is not edited. */
   const target = (href: string | null, chip = false) => ({
-    closest: (selector: string) => (selector === 'a[href]' && href !== null ? { closest: () => (chip ? {} : null), getAttribute: () => href } : null),
+    closest: (selector: string) => (selector === 'a[href], [data-code-ref]' && href !== null ? { closest: () => (chip ? {} : null), getAttribute: (name: string) => (name === (href.startsWith('#[[') ? 'data-code-ref' : 'href') ? href : null) } : null),
   })
-  const press = (href: string | null, how: { editable?: boolean; chip?: boolean; button?: number; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean } = {}) => {
+  const press = (href: string | null, how: { editable?: boolean; chip?: boolean; button?: number; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean } = {}, more: { places: LinkPlaces } = { places }) => {
     const did: string[] = []
     const { editable = false, chip, ...event } = how
     const handled = pressLink(
       { target: target(href, chip) as unknown as EventTarget, button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, preventDefault: () => did.push('kept'), ...event },
-      { places, editable, say: (key) => did.push(`says ${key}`), open: (address) => did.push(`opens ${address}`), navigate: (path) => did.push(`goes to ${path}`) },
+      { ...more, editable, say: (key) => did.push(`says ${key}`), open: (address) => did.push(`opens ${address}`), navigate: (path) => did.push(`goes to ${path}`) },
     )
     return handled ? did : null
   }
@@ -84,6 +84,16 @@ describe('a press on a link', () => {
     expect(press('../../src/gone.ts')).toEqual(['kept', 'says specs.editor.link.missing'])
     // the browser does the rest by itself: another site, a heading, the menu of the right button, a chip beside a link
     expect([press('https://example.com/x'), press('#rules'), press('../../src/a.ts', { button: 2 }), press('/o/acme', { chip: true }), press(null)]).toEqual([null, null, null, null, null])
+  })
+
+  test('DGN-3: a reference to code opens as a link does, while it is edited with Ctrl', () => {
+    const known = { places: { ...places, linkOf: (href: string) => (href === '#[[file:src/a.ts]]' ? LINKS[0] : places.linkOf(href)) } }
+    const pressed = (href: string, how: Parameters<typeof press>[1] = {}) => press(href, how, known)
+    expect(pressed('#[[file:src/a.ts]]')).toEqual(['kept', `opens ${PAGE}`])
+    expect(pressed('#[[file:acme/api//a.ts]]')).toEqual(['kept', 'says specs.editor.link.notConnected'])
+    expect(pressed('#[[file:src/just-written.ts]]')).toEqual(['kept', 'says specs.editor.link.unread'])
+    expect(pressed('#[[file:src/a.ts]]', { editable: true })).toBeNull()
+    expect(pressed('#[[file:src/a.ts]]', { editable: true, ctrlKey: true })).toEqual(['kept', `opens ${PAGE}`])
   })
 
   test('while it is edited a press puts the caret there; with Ctrl or Cmd it opens in a new tab, an address too', () => {

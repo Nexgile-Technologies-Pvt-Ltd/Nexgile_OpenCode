@@ -5,9 +5,10 @@
  * with a new post and calls it "best effort", so a post is also looked for among the own ones before it is written again. A message has no such key and
  * is found again by its text and its time.
  */
+import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, NotAllowed, NotDone, NotReady, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
-import { attemptAt, CLOCKS_MS, isText, isTooEarly } from './common.ts'
+import { attemptAt, CLOCKS_MS, filled, isText, isTooEarly } from './common.ts'
 import { base64Of, inParts, wholeOf } from './files.ts'
 import type { AppFile, AppFunctions, AskedAnswer, FunctionParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
@@ -190,7 +191,6 @@ function fitsIn(text: string, user: User, which: string): void {
 const PICTURES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 const VIDEOS = ['video/mp4', 'video/quicktime']
 const MOST_PICTURE = 5 * MB
-const MOST_VIDEO = 512 * MB
 /** A part in JSON may have 4 MB. */
 const PART = 4 * MB
 
@@ -203,7 +203,6 @@ function pictureOf(file: FunctionParts['file'], id: Json): AppFile {
 function videoOf(file: FunctionParts['file'], id: Json): AppFile {
   const one = file(id)
   if (!VIDEOS.includes(one.type)) throw new BadInput(`X takes a video as MP4 or MOV, and "${one.name}" is something else.`)
-  if (one.size > MOST_VIDEO) throw new BadInput(`"${one.name}" has more than 512 MB.`)
   return one
 }
 
@@ -303,7 +302,7 @@ async function postToCome({ input, ask, file }: Pick<ShowParts, 'input' | 'ask' 
   if (quoted) parts.push({ title: 'This post stands below it', text: quoted.words ?? quoted.link })
   return {
     as: { name: user.name, handle: `@${user.username}` }, parts,
-    facts: [...(answered ? [{ kind: 'stands_in' as const, value: answered.link }] : []), { kind: 'seen_by', value: user.protected === true ? 'The people whom the account lets in' : 'Everybody' }],
+    facts: [...(answered ? [{ kind: 'stands_in' as const, value: answered.link }] : []), { kind: 'seen_by', value: SEEN_BY[user.protected === true ? 'let_in' : 'everybody'] }],
   }
 }
 
@@ -410,7 +409,6 @@ export const RUN: AppFunctions[string] = {
     if (from === null) throw new BadInput('An account is named by its name behind @, such as northwind, by its address or by its number.')
     if (isText(input.language) && !/^[a-z]{2,3}$/i.test(input.language)) throw new BadInput('A language has two letters, such as en or de.')
     const words = [String(input.words).trim(), from && `from:${'id' in from ? from.id : from.handle}`, isText(input.language) && `lang:${input.language.toLowerCase()}`, input.withReposts !== true && '-is:retweet'].filter(isText).join(' ')
-    if (words.length > 512) throw new BadInput('X takes a search of at most 512 signs.')
     const values = { words, order: isText(input.order) ? input.order : 'recency', ...times }
     return postsAs(await listed<Post>((token, count) => ask({ method: 'GET', path: '/tweets/search/recent', query: { query: '${input.words}', sort_order: '${input.order}', ...OF_POSTS, ...timesIn(times), max_results: '${input.count}', ...(token !== undefined && { next_token: '${input.token}' }) } }, { ...values, count, ...(token !== undefined && { token }) }), limit, { least: 10 }))
   },
@@ -484,7 +482,10 @@ export const RUN: AppFunctions[string] = {
     const own = await me()
     const person = isText(input.with) ? (await userOf(parts, input.with)).id : null
     const from = isText(input.since) ? Date.parse(input.since) : 0
-    const { all, users, more } = await messagesWith(ask, person, limit, ({ created_at: at }) => isText(at) && Date.parse(at) >= from, true)
+    const { all, users, more } = await messagesWith(ask, person, limit, ({ created_at: at }) => {
+      if (!isText(at)) throw new TypeError('X gave half an answer.')
+      return Date.parse(at) >= from
+    }, true)
     return { found: all.map(({ id, text, created_at: at, sender_id: by, dm_conversation_id: talk }) => {
       if (!isText(id) || !isText(by) || !isText(talk)) throw new TypeError('X gave half an answer.')
       const user = users.get(by)
@@ -533,25 +534,23 @@ export const RUN: AppFunctions[string] = {
       const list = listIn(input.list)
       const { name: listName, private: isPrivate = false } = await listThere(parts, list)
       const { all, more } = await listed<User>((token, count) => ask({ method: 'GET', path: '/lists/{list}/members', query: { 'user.fields': 'id,name,username', max_results: '${input.count}', ...(token !== undefined && { pagination_token: '${input.token}' }) } }, { list, count, ...(token !== undefined && { token }) }), limit)
-      return { found: all.map(({ id, name, username }) => ({ list, ...(isText(listName) && { listName }), isPrivate, person: id, name, handle: username, link: `https://x.com/${username}` })), more }
+      return { found: all.map(({ id, name, username }) => ({ list, ...(isText(listName) && { listName }), isPrivate, person: id, name, handle: username, link: filled`https://x.com/${username}` })), more }
     }
     const id = await me()
     const { all, more } = await listed<List>((token, count) => ask({ method: 'GET', path: '/users/{id}/owned_lists', query: { 'list.fields': LIST_FIELDS, max_results: '${input.count}', ...(token !== undefined && { pagination_token: '${input.token}' }) } }, { id, count, ...(token !== undefined && { token }) }), limit)
-    return { found: all.map(({ id: list, name, private: isPrivate = false, member_count: members = 0, follower_count: followers = 0 }) => ({ list, ...(isText(name) && { listName: name }), isPrivate, members, followers, link: linkOfList(list) })), more }
+    return { found: all.map(({ id: list, name, private: isPrivate = false, member_count: members = 0, follower_count: followers = 0 }) => ({ list, ...(isText(name) && { listName: name }), isPrivate, members, followers, link: isText(list) ? linkOfList(list) : null })), more }
   },
   async 'add-to-list'(parts) {
-    const { ask, agreed, known, writeDown } = parts
+    const { ask, agreed } = parts
     const values = (agreed ?? (await SHOW['person-for-list']!(parts))).parts[0]!.raw as { list: string; person: string }
-    if (!known) await writeDown({ begun: true })
     // whoever is on it already stays on it once
     const { data } = oneOf<{ is_member?: boolean }>(await ask({ method: 'POST', path: '/lists/{list}/members', body: { user_id: '${input.person}' } }, values, { mayRepeat: true }), ({ is_member: is }) => typeof is === 'boolean', 'the list')
     if (data.is_member !== true) throw new NotDone('X has not put the account on the list. It may have blocked yours.')
     return values
   },
   async 'remove-from-list'(parts) {
-    const { input, ask, known, writeDown } = parts
+    const { input, ask } = parts
     const values = { list: listIn(input.list), person: (await userOf(parts, input.person)).id }
-    if (!known) await writeDown({ begun: true })
     await ask({ method: 'DELETE', path: '/lists/{list}/members/{person}' }, values, { mayRepeat: true })
     return values
   },
@@ -577,7 +576,7 @@ export const SHOW: AppShows[string] = {
     if (there.owner_id !== undefined && there.owner_id !== user.id) throw new BadInput(`The list "${there.name ?? list}" is not one of @${user.username}.`)
     return {
       as: { name: user.name, handle: `@${user.username}` }, parts: [{ to: `${person.name}, @${person.username}`, title: there.name ?? list, raw: { list, person: person.id } }],
-      facts: [{ kind: 'stands_in', value: linkOfList(list) }, { kind: 'seen_by', value: there.private === true ? 'Only you' : 'Everybody' }],
+      facts: [{ kind: 'stands_in', value: linkOfList(list) }, { kind: 'seen_by', value: SEEN_BY[there.private === true ? 'only_you' : 'everybody'] }],
     }
   },
 }

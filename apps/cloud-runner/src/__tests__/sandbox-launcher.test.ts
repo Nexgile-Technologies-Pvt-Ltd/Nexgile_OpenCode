@@ -5,17 +5,19 @@
  * but the Git credential socket, and fails (counted, never run outside) when no sandbox can start.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { getSecretCommandEnv, setExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import { join } from 'node:path'
-import { detectSandboxBackend, OTHER_COMMANDS, SandboxUnavailableError, SESSION_GIT_ENV, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
+import { detectSandboxBackend, OTHER_COMMANDS, SANDBOX_DOCKER_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SandboxUnavailableError, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, sessionGitName, sessionIdentityFolder, shellOf } from '@nexgile/shared/sandbox'
 import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
-import { commandEnv, createSandboxLauncher, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
+import { commandEnv, createSandboxLauncher, ownGitSocketOf, runnerHiddenPaths, sandboxEnv, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
 import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
@@ -32,7 +34,8 @@ describe('commandEnv', () => {
 
   it('a language server never gets the workspace secrets (RUN-04 step 3)', () => {
     // Nor do the scripts of transform_data and script_sandbox, which run in every permission mode
-    for (const purpose of ['lsp', 'script'] as const) expect(commandEnv(env, purpose, rules)).toEqual({ PATH: '/usr/bin', HOME: '/data/home', NEXGILE_RUNNERX: 'kept', NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock' })
+    // and the engine of the workspace's Docker (MCH-5), whose containers get what the person gives them
+    for (const purpose of ['lsp', 'script', 'engine'] as const) expect(commandEnv(env, purpose, rules)).toEqual({ PATH: '/usr/bin', HOME: '/data/home', NEXGILE_RUNNERX: 'kept', NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock' })
   })
 
   it('lets a program find what `pip install` put into the home folder, which the runner\'s own Python never reads (#1243)', () => {
@@ -41,15 +44,29 @@ describe('commandEnv', () => {
     expect(commandEnv(image, 'script', rules).PYTHONNOUSERSITE).toBe('1')
   })
 
+  it('MCH-13: keeps the tokens of the chats where there is room for many, in a folder that no command sees', () => {
+    const folder = sessionIdentityDirOf('/run/nexgile/git-credentials.sock')
+    expect(folder.startsWith('/run/nexgile/')).toBe(false)
+    expect(runnerHiddenPaths({ dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock' })).toContain(folder)
+    // a runner on a developer's machine has it beside the socket, in a folder that is hidden too
+    expect(sessionIdentityDirOf('/home/dev/.nexgile/git-credentials.sock')).toBe('/home/dev/.nexgile/cloud')
+  })
+
   it('names the runner\'s files and puts them in the environment for every session sandbox', () => {
     const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock', tokenFiles: ['/srv/dev-token'] }
-    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
+    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-cloud', '/tmp/.nexgile-docker', '/tmp/.nexgile-services', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/side-services', '/data/.nexgile-editor', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
     expect(sandboxEnv(paths)).toEqual({
-      NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
+      NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-cloud:/tmp/.nexgile-docker:/tmp/.nexgile-services:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/side-services:/data/.nexgile-editor:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
       NEXGILE_SANDBOX_EXTRA_BINDS: '/run/nexgile/git-credentials.sock',
     })
     expect(sandboxEnv({ ...paths, sessionGitDir: '/run/nexgile/git' }).NEXGILE_SANDBOX_SESSION_GIT).toBe('/run/nexgile/git:/run/nexgile/git-credentials.sock')
     expect(sandboxEnv({ ...paths, screenSocketDir: '/tmp/.X11-unix' }).NEXGILE_SANDBOX_SCREEN).toBe('/tmp/.X11-unix')
+    expect(sandboxEnv({ ...paths, dockerFolder: '/tmp/.nexgile-docker/shared' }).NEXGILE_SANDBOX_DOCKER).toBe('/tmp/.nexgile-docker/shared')
+    expect(sandboxEnv({ ...paths, servicesFolder: '/tmp/.nexgile-services/shared' }).NEXGILE_SANDBOX_SERVICES).toBe('/tmp/.nexgile-services/shared')
+    // Certificates that a machine brings are for the workspace's own system folders, and none from a folder that is hidden
+    const certificates = ['/etc/ssl/certs/ca-certificates.crt', '/run/nexgile-bootstrap/rpc-ca.crt']
+    expect(sandboxEnv({ ...paths, systemFolder: '/data/system' }, certificates)).toMatchObject({ NEXGILE_SANDBOX_SYSTEM: '/data/system', NEXGILE_SANDBOX_TRUSTED: certificates[0] })
+    expect(sandboxEnv(paths, certificates).NEXGILE_SANDBOX_TRUSTED).toBeUndefined()
   })
 
   it('lets commands write the tool folders of the home folder, not the home folder, and names the file their bash reads first', () => {
@@ -86,6 +103,9 @@ describe('makeToolFolders', () => {
       expect(failed).toEqual([join(home, '.gradle')])
       expect(existsSync(join(home, '.m2', 'kept'))).toBe(true)
       expect(toolFolders(home).every(folder => existsSync(folder))).toBe(true)
+      // where `aws` keeps the keys of a role (MCH-13): commands see an empty one in its place, and so they may not have this one
+      expect(existsSync(join(home, '.aws'))).toBe(true)
+      expect(toolFolders(home)).not.toContain(join(home, '.aws'))
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -108,17 +128,24 @@ describe('makeToolFolders', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')('puts the folders of the workspace\'s environment on the PATH, behind the workspace\'s own helpers (MCH-3)', () => {
+  it.skipIf(process.platform === 'win32')('puts the folders of the workspace\'s environment on the PATH, behind the workspace\'s own helpers and before the image\'s Node.js (MCH-3)', () => {
     const run = (env: Record<string, string>, command = 'echo "$PATH"') =>
       Bun.spawnSync(['bash', '-c', command], { env: { PATH: '/usr/bin:/bin', HOME: '/data/home', BASH_ENV: join(import.meta.dir, '../../../../infra/runner/etc/commands.sh'), ...env } }).stdout.toString().trim().split(':')
     const plain = run({})
     const path = run({ NEXGILE_ENV_PATH_BEFORE: '/data/a:/data/b', NEXGILE_ENV_PATH_AFTER: '/data/z' })
     expect(path.filter(p => !['/data/a', '/data/b', '/data/z'].includes(p))).toEqual(plain)
-    expect(path.slice(path.indexOf('/data/a'), path.indexOf('/data/a') + 3)).toEqual(['/data/a', '/data/b', '/usr/bin'])
-    expect(path.slice(0, 3)).toEqual(['/opt/nexgile/node', '/opt/nexgile/bin', '/app/apps/electron/dist/resources/bin'])
+    expect(path.slice(path.indexOf('/data/a'), path.indexOf('/data/a') + 3)).toEqual(['/data/a', '/data/b', '/opt/nexgile/node'])
+    expect(path.slice(0, 2)).toEqual(['/opt/nexgile/bin', '/app/apps/electron/dist/resources/bin'])
     expect(path.at(-1)).toBe('/data/z')
     // A shell inside a shell reads the file again and adds nothing
     expect(run({ NEXGILE_ENV_PATH_BEFORE: '/data/a:/data/b', NEXGILE_ENV_PATH_AFTER: '/data/z' }, `bash -c 'echo "$PATH"'`)).toEqual(path)
+  })
+
+  it.skipIf(process.platform === 'win32')('lets the programs of the clouds and of Kubernetes keep their settings where a command may write (MCH-5)', () => {
+    const run = (env: Record<string, string> = {}) =>
+      Bun.spawnSync(['bash', '-c', 'echo "$AZURE_CONFIG_DIR $CLOUDSDK_CONFIG $KUBECONFIG $AWS_CONFIG_FILE $AWS_SHARED_CREDENTIALS_FILE"'], { env: { PATH: '/usr/bin:/bin', HOME: '/data/home', BASH_ENV: join(import.meta.dir, '../../../../infra/runner/etc/commands.sh'), ...env } }).stdout.toString().trim().split(' ')
+    expect(run()).toEqual(['azure', 'gcloud', 'kube/config', 'aws/config', 'aws/credentials'].map(p => `/data/home/.local/config/${p}`))
+    expect(run({ KUBECONFIG: '/data/workspace/kube.yaml' })[2]).toBe('/data/workspace/kube.yaml')
   })
 
   it.skipIf(process.platform !== 'linux')('gives a Gradle build beside another one a home of its own that begins with the same libraries (#1111)', async () => {
@@ -296,6 +323,12 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
       const runners = { NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock' }
       expect(await seen({ sessionId: 'chat', purpose: 'script' })).toMatchObject(runners)
       expect(await seen({ sessionId: 'chat' }, {}, createSandboxLauncher({ ...made, runnersOwn: true }))).toMatchObject(runners)
+      // the runner's own Git has a socket that is never made again, also in the middle of a clone; what it does for a session names the session's
+      const withSockets = { ...paths, gitCredentialSocket: runners.NEXGILE_GIT_CREDENTIAL_SOCKET, ownGitSocket: ownGitSocketOf(runners.NEXGILE_GIT_CREDENTIAL_SOCKET) }
+      const ownGit = createSandboxLauncher({ ...made, paths: withSockets, runnersOwn: true })
+      expect(await seen({ sessionId: 'chat' }, {}, ownGit)).toMatchObject({ NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock.own' })
+      expect(await seen({ sessionId: 'chat' }, { NEXGILE_GIT_CREDENTIAL_SOCKET: `${folderOf('chat')}/credentials.sock` }, ownGit)).toMatchObject({ NEXGILE_GIT_CREDENTIAL_SOCKET: `${folderOf('chat')}/credentials.sock` })
+      expect(await seen({ sessionId: 'chat', purpose: 'script' }, {}, createSandboxLauncher({ ...made, paths: withSockets }))).toMatchObject(runners)
       // nobody's name counts here any more: as without all this
       rmSync(folderOf(OTHER_COMMANDS), { recursive: true })
       expect(await seen({ purpose: 'setup' })).toMatchObject(runners)
@@ -303,6 +336,64 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
       if (before === undefined) delete process.env[SESSION_GIT_ENV]
       else process.env[SESSION_GIT_ENV] = before
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('MCH-13: each command has the sign-in to the cloud accounts of whose it is, made ready before it starts, and the runner\'s own commands have none', async () => {
+    const dir = mkdtempSync('/tmp/nx-cloud-')
+    const before = process.env[SESSION_IDENTITY_ENV]
+    process.env[SESSION_IDENTITY_ENV] = dir
+    const asked: string[] = []
+    // as the runner does it: the folder is there once somebody asked for it
+    const signsIn = async (sessionId: string, isShell: boolean) => {
+      const id = isShell ? shellOf(sessionId) : sessionId
+      asked.push(id)
+      if (sessionId === 'without') return
+      mkdirSync(sessionIdentityFolder(dir, id), { recursive: true })
+      writeFileSync(join(sessionIdentityFolder(dir, id), 'env.json'), JSON.stringify({ AWS_ROLE_ARN: `role of ${id}` }))
+      writeFileSync(join(sessionIdentityFolder(dir, id), 'identity.sock'), '')
+    }
+    try {
+      const made = { paths, env: rules, limitRun: () => [], signsIn, createSandbox: () => ({ wrapSpawn: async (f: string, a: string[]) => ({ file: 'bwrap', args: ['--', f, ...a], env: {}, sandboxed: true }), dispose: async () => {} }) }
+      const launcher = createSandboxLauncher(made)
+      const role = async (over: Partial<LaunchRequest>, from = launcher) => (await from.launch(req(over))).env.AWS_ROLE_ARN
+      expect(await role({ sessionId: 'chat', purpose: 'mcp' })).toBe('role of chat')
+      expect(await role({ sessionId: 'chat', purpose: 'terminal' })).toBe('role of chat')
+      expect(await role({ sessionId: 'chat', purpose: 'terminal', interactive: true })).toBe(`role of ${shellOf('chat')}`)
+      expect(await role({ sessionId: 'without', purpose: 'hook' })).toBeUndefined()
+      expect(asked.splice(0)).toEqual(['chat', 'chat', shellOf('chat'), 'without'])
+      for (const purpose of ['lsp', 'script', 'engine'] as const) expect(await role({ sessionId: 'chat', purpose })).toBeUndefined()
+      expect(await role({ purpose: 'setup' })).toBeUndefined()
+      expect(await role({ sessionId: 'chat' }, createSandboxLauncher({ ...made, runnersOwn: true }))).toBeUndefined()
+      expect(asked).toEqual([])
+    } finally {
+      if (before === undefined) delete process.env[SESSION_IDENTITY_ENV]
+      else process.env[SESSION_IDENTITY_ENV] = before
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('CTL-6: a command has the secrets that the rules of its chat allow, a terminal those for everybody who is at it', async () => {
+    const strict = (secrets: string[]) => ({ rules: { secrets }, saidBy: {} })
+    setExtraCommandEnv(() => ({ NPM_TOKEN: 'npm-secret', STRIPE_KEY: 'sk_test_x' }))
+    setRulesOfSessions(id => id === 'chat' ? strict(['NPM_*']) : id === null ? strict(['STRIPE_KEY']) : null)
+    const asked: string[] = []
+    try {
+      const launcher = createSandboxLauncher({
+        paths, env: { ...rules, workspaceSecrets: getSecretCommandEnv }, limitRun: () => [], terminalRules: id => { asked.push(id); return { secrets: [] } },
+        createSandbox: () => ({ wrapSpawn: async (f, a) => ({ file: 'bwrap', args: ['--', f, ...a], env: {}, sandboxed: true }), dispose: async () => {} }),
+      })
+      const secrets = async (over: Partial<LaunchRequest>) => { const { env } = await launcher.launch(req(over)); return ['NPM_TOKEN', 'STRIPE_KEY'].filter(name => name in env) }
+      expect(await secrets({ sessionId: 'chat', purpose: 'mcp' })).toEqual(['NPM_TOKEN'])
+      expect(await secrets({ sessionId: 'free', purpose: 'mcp' })).toEqual(['NPM_TOKEN', 'STRIPE_KEY'])
+      // The preparing of the workspace is nobody's chat
+      expect(await secrets({ purpose: 'setup' })).toEqual(['STRIPE_KEY'])
+      expect(asked).toEqual([])
+      expect(await secrets({ sessionId: 'free', purpose: 'terminal', interactive: true })).toEqual([])
+      expect(new Set(asked)).toEqual(new Set(['free']))
+    } finally {
+      setExtraCommandEnv(null)
+      setRulesOfSessions(null)
     }
   })
 
@@ -460,6 +551,60 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
       child.on('close', () => done(out))
     })
   }
+
+  it('shows a person\'s editor the program and that person\'s part, and no other command any of it (SHW-6)', async () => {
+    const editors = join(paths.dataDir, '.nexgile-editor')
+    const [layer, eddie, mia] = [join(editors, 'layers', 'x'), join(editors, 'people', 'eddie'), join(editors, 'people', 'mia')]
+    const state = join(paths.homeDir, '.config', 'code-server')
+    for (const dir of [layer, state, ...[eddie, mia].map(one => join(one, 'state'))]) mkdirSync(dir, { recursive: true })
+    writeFileSync(join(layer, 'program'), 'PROGRAM')
+    for (const one of [eddie, mia]) writeFileSync(join(one, 'settings.json'), `SETTINGS of ${one}`)
+    writeFileSync(join(state, 'shared'), 'SHARED')
+    const launcher = createSandboxLauncher({ paths, env: { dropped: new Set(), workspaceSecrets: () => ({}) }, limitRun: () => [] })
+    const cwd = paths.workspaceRoot
+    try {
+      const say = `ls ${editors}/people; cat ${layer}/program ${eddie}/settings.json ${mia}/settings.json ${paths.configDir}/config.json; echo x > ${layer}/program || echo read-only; ls ${state}; echo mine > ${state}/mine`
+      const editor = await launcher.launch({ command: say, shell: true, cwd, env: { ...process.env } as Record<string, string>, purpose: 'terminal', interactive: true, sessionId: 'ed-1', readable: [layer], writable: [eddie], mounts: [{ source: join(eddie, 'state'), target: state }] })
+      const said = await run(editor, cwd)
+      expect(said).toContain('PROGRAM')
+      expect(said).toContain(`SETTINGS of ${eddie}`)
+      expect(said).not.toContain(`SETTINGS of ${mia}`)
+      expect(said).not.toContain('CONFIG-SECRET')
+      expect(said).toContain('read-only')
+      expect(said).not.toContain('shared')
+      expect(readdirSync(join(eddie, 'state'))).toEqual(['mine'])
+      expect(readdirSync(state)).toEqual(['shared'])
+      const other = await launcher.launch({ command: `ls -A ${editors}; cat ${eddie}/settings.json`, shell: true, cwd, env: { ...process.env } as Record<string, string>, purpose: 'terminal', interactive: true, sessionId: 'chat-1' })
+      expect(await run(other, cwd)).toMatch(/^[^\n]*No such file or directory\n$/)
+    } finally {
+      await launcher.dispose()
+    }
+  })
+
+  it('gives the workspace\'s own system folders, Docker and the databases to the commands of people and agents, not to the runner\'s own (MCH-5, MCH-6)', async () => {
+    const [system, docker, services] = [join(paths.dataDir, 'system'), join(root, 'docker'), join(root, 'services')]
+    for (const dir of [system, docker, services]) mkdirSync(dir, { recursive: true })
+    writeFileSync(join(system, 'ready'), '')
+    const before = [SANDBOX_SYSTEM_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SERVICES_ENV].map(name => [name, process.env[name]] as const)
+    Object.assign(process.env, { [SANDBOX_SYSTEM_ENV]: system, [SANDBOX_DOCKER_ENV]: docker, [SANDBOX_SERVICES_ENV]: services })
+    const launchers = [false, true].map(runnersOwn => createSandboxLauncher({ paths, env: rules, limitRun: () => [], ...(runnersOwn ? { runnersOwn } : {}) }))
+    try {
+      const has = async (purpose: LaunchRequest['purpose'], launcher = launchers[0]!) => {
+        const { args } = await launcher.launch({ command: 'true', cwd: join(paths.workspaceRoot, 'repo'), env: {}, purpose })
+        return [args.includes(join(system, 'usr')), args.includes(docker), args.includes(services)]
+      }
+      for (const purpose of ['hook', 'setup', 'mcp', 'terminal', 'other'] as const) expect([purpose, ...await has(purpose)]).toEqual([purpose, true, true, true])
+      for (const purpose of ['lsp', 'script', 'engine'] as const) expect([purpose, ...await has(purpose)]).toEqual([purpose, false, false, false])
+      expect(await has('other', launchers[1])).toEqual([false, false, false])
+    } finally {
+      for (const [name, value] of before) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+      for (const launcher of launchers) await launcher.dispose()
+      rmSync(system, { recursive: true })
+    }
+  })
 
   it('a hook sees bwrap, its own processes only, no runner file or variable, the workspace secrets and the socket', async () => {
     const outcomes: LaunchOutcome[] = []

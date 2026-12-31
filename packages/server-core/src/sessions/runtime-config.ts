@@ -1,5 +1,6 @@
 import type { AgentProvider, LlmAuthType } from '@nexgile/shared/agent/backend'
 import { extraCommandEnvKey } from '@nexgile/shared/agent/extra-env'
+import { getAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
 import { isCompatProvider, modelSupportsImages, toCustomEndpointModel, type LlmConnection } from '@nexgile/shared/config'
 import type { FileAttachment } from '@nexgile/shared/protocol'
 
@@ -60,6 +61,8 @@ export function buildRestartRequiredSignature(input: BackendRuntimeSignatureInpu
     // The extra variables for commands (the cloud runner's workspace secrets, RUN-04) go into the agent
     // process's environment at its start; none on the desktop, so its signature is unchanged there.
     commandEnv: extraCommandEnvKey(),
+    // An endpoint without a key is reached through the cloud's key proxy only while budgets in money are kept (CTL-1) or a rule for messages holds (CTL-13)
+    counted: connection?.authType === 'none' && getAgentKeyBroker()?.keyless?.() ? true : undefined,
   }))
 }
 

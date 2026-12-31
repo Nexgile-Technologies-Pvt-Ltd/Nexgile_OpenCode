@@ -39,7 +39,12 @@ function limitsOfServer(): Map<string, string> {
 
 /** Pages with one limit alone: their model has the words of `limit_reached`, without the limit's name. */
 const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
+  'budgets/groups-model.ts': ['group_budgets'],
+  'cloud/data/words.ts': ['data_connections'],
+  'cloud/previews/share-model.ts': ['previews_per_workspace'],
   'cloud/security/problems.ts': ['findings_per_take'],
+  'roles/model.ts': ['own_roles'],
+  'rule-sets/model.ts': ['rule_sets'],
   'settings/pages/publish-model.ts': ['publish_targets'],
   'settings/pages/repository-templates-model.ts': ['repository_templates_per_org'],
   'specs/api-callers/model.ts': ['api_caller_logs'],
@@ -58,6 +63,7 @@ const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
   'specs/figma/model.ts': ['figma_files_per_project'],
   'specs/guests/model.ts': ['guests_per_document'],
   'specs/items/context-model.ts': ['context_links_per_item'],
+  'settings/pages/cloud-sign-in/problems.ts': ['cloud_sign_ins'],
   'settings/pages/connection-model.ts': ['knowledge_connections'],
   'specs/knowledge/label-model.ts': ['knowledge_labels'],
   'specs/knowledge/sharing-model.ts': ['knowledge_source_projects'],

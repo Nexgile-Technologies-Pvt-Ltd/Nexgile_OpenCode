@@ -1,6 +1,6 @@
 /**
  * Large files between a person's browser and their workspace's runner (WEB-14). A file larger than one runner
- * gateway message travels through object storage (PLT-17): the browser PUTs it to a signed URL, the runner fetches it
+ * gateway message travels through object storage (PLT-17): the browser sends it in parts (`objects.part`, SHW-8), the runner fetches it
  * over PLT-15's internal API and writes it into the workspace; a download goes the other way. The gateway never
  * carries the bytes. The limits below are the numbers the browser checks before the first byte and the server
  * enforces, so both refuse with the same number.
@@ -9,7 +9,7 @@
  * GET  /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId   fileTransfers.get      the person who asked
  * POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId/cancel   fileTransfers.cancel   the person who asked
  *
- * After the PUT the browser calls PLT-17's `objects.complete`, polls `objects.get` until `ready` (the transfer turns
+ * After the last part the browser calls PLT-17's `objects.complete`, polls `objects.get` until `ready` (the transfer turns
  * `stored`) or `rejected`, and asks the runner to import it (`file:importTransfer`). The runner's side is in
  * `@nexgile/platform-client/internal` (internal/file-transfers.ts).
  *
@@ -25,10 +25,12 @@ import { Id, Timestamp } from './common.ts'
 const MiB = 1024 * 1024
 
 /**
- * The largest file a browser uploads to a workspace: one signed PUT (PLT-17's `MAX_BROWSER_UPLOAD_BYTES`), the same as
- * the project Library's 480 MB per file (`LIBRARY_FILE_LIMITS`, counted in MiB).
+ * The largest file a browser uploads to a workspace (SHW-8), the same as the project Library's per file (`LIBRARY_FILE_LIMITS`, counted in MiB). An
+ * installation (`PLATFORM_FILE_UPLOAD_MAX_MB`) and an organisation (`orgs.fileLimit.set`) can allow less.
  */
-export const WORKSPACE_UPLOAD_MAX_BYTES = 480 * MiB
+export const WORKSPACE_UPLOAD_MAX_BYTES = 1024 * MiB
+/** An upload that is not finished can go on for so long after it began; then its parts are deleted. */
+export const FILE_UPLOAD_GOES_ON_HOURS = 24
 /** The largest file a person downloads from a workspace. */
 export const WORKSPACE_DOWNLOAD_MAX_BYTES = 2 * 1024 * MiB
 /** The largest file the web app reads into the page for a preview (a PDF); larger ones offer Download. */
@@ -66,7 +68,7 @@ export const CreateFileTransferRequest = z.strictObject({
   /** The picked file's name; the runner sanitises it again (WEB-02's name rules). */
   fileName: z.string().min(1).max(255),
   contentType: TransferContentType,
-  /** At most `WORKSPACE_UPLOAD_MAX_BYTES`; a larger size is refused with 413 `payload_too_large` (`details.maxBytes`). */
+  /** At most what the organisation allows (`orgs.fileLimit.get`), never over `WORKSPACE_UPLOAD_MAX_BYTES`; a larger one is refused with 413 `payload_too_large` (`details.maxBytes`). */
   sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   sha256: Sha256Hex,
 })
@@ -75,6 +77,7 @@ export type CreateFileTransferRequest = z.infer<typeof CreateFileTransferRequest
 export const CreateFileTransferResponse = z.strictObject({
   transfer: z.strictObject({ id: Id, state: FileTransferStateSchema }),
   objectId: Id,
+  /** For whoever sends the file in one request. A page sends parts instead (`objects.parts`, `objects.part`), which go on after a cut. */
   upload: z.strictObject({
     /** A signed URL of the storage service, valid 15 minutes, bound to the size and type. */
     url: z.string().max(8192),

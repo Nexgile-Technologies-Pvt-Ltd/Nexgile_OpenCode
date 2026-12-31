@@ -16,6 +16,7 @@
  * - Below them the places that approved specs are published to (SRC-17, `PublishTargets.tsx`), which are no connections.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { Cable, Plus } from 'lucide-react'
 import { isMeetingKind, KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
@@ -23,7 +24,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { LOCKED, Notice, PrimaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
-import { flagsStore, useFlag, useOpenSystems } from '../../shell/flags'
+import { flagsStore, useFlag, useOpenSystems, useSetFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { KNOWLEDGE_STATES_FLAG } from '../../specs/knowledge/state-model'
 import { KNOWLEDGE_OWNERS_FLAG } from '../../specs/knowledge/owner-model'
@@ -41,6 +42,7 @@ import { ShellLink } from '../../specs/components/parts'
 import { orgGitSettingsPath } from '../../specs/paths'
 import { SystemSignInNotes } from '../../system-sign-in/SystemSignInParts'
 import { useSystemSignIn } from '../../system-sign-in/use-system-sign-in'
+import { OutsideActionsPanel } from '../OutsideActionsPanel'
 import { reportSettingsProblem } from '../settings-crash'
 import { connectionProblem, FAMILY_KEYS, familyOf, kindAsked, pausedKey, relayRefreshMs, type ConnectionProblem } from './connection-model'
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
@@ -56,7 +58,7 @@ import { throughRelay } from './relayed-systems'
 
 type Dialog = { kind: 'connect'; of?: KnowledgeConnectionKind } | { kind: 'tools'; connection: KnowledgeConnection; isNew?: boolean } | { kind: 'signIn' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
 
-const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name, shownLocale()) || a.id.localeCompare(b.id, shownLocale())
 
 export default function ConnectionsPage() {
   const { t, i18n } = useTranslation()
@@ -75,6 +77,7 @@ export default function ConnectionsPage() {
   // each system is off until someone turns it on (KNW-6, SWI-2): what is connected can still be paused and removed
   const systems = useOpenSystems(org.orgId)
   const careOn = useFlag('specs.knowledge_connection_care', org.orgId)
+  const linear = useSetFlag('cloud.ticket_agents', org.orgId)
   const { session } = useSession()
   const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
     items: (await platform.call('specs.knowledgeConnections.list', { params: { orgId: org.orgId } })).connections,
@@ -185,7 +188,7 @@ export default function ConnectionsPage() {
   return (
     <SettingsColumn>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:[&>div]:min-w-0">
-        <SettingsPageHeading title={t('web.settings.connections.title')}>{t('web.settings.connections.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t('web.settings.connections.title')}>{t(linear ? 'web.settings.connections.descriptionLinear' : 'web.settings.connections.description')}</SettingsPageHeading>
         <PrimaryButton className="min-h-9 shrink-0 gap-2 sm:self-start lg:self-center" disabled={!enabled} onClick={() => open({ kind: 'connect' })} data-connection-action="connect">
           <Plus aria-hidden="true" className="size-4 shrink-0" />
           {t('web.settings.connections.connectTitle')}
@@ -200,7 +203,7 @@ export default function ConnectionsPage() {
       {snapshot.status === 'loading' && snapshot.items.length === 0 && <SettingsLoading />}
       {snapshot.status === 'error' && snapshot.items.length === 0 && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} />}
       {snapshot.status === 'ready' && snapshot.items.length === 0 && (
-        <ListEmpty icon={Cable} title={t('web.settings.connections.empty')}>{t('web.settings.connections.emptyHint')}</ListEmpty>
+        <ListEmpty icon={Cable} title={t('web.settings.connections.empty')}>{t(linear ? 'web.settings.connections.emptyHintLinear' : 'web.settings.connections.emptyHint')}</ListEmpty>
       )}
       {canChoose && snapshot.items.some(c => KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind) && systems.isOn(c.kind)) && (
         <p className="text-label-sm" data-connection-choose="">
@@ -238,6 +241,8 @@ export default function ConnectionsPage() {
       ))}
 
       <PublishTargets targets={targets} connections={snapshot.items} relays={relaysOn} onRefresh={() => void list.refresh()} />
+
+      <OutsideActionsPanel />
 
       {dialog?.kind === 'connect' && (
         <ConnectDialog

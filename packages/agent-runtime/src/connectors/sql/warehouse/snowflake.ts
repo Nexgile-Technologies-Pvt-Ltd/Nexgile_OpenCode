@@ -8,7 +8,7 @@ import { createHash, createPrivateKey, createPublicKey, createSign, randomUUID }
 import { changingInSnowflake, snowflakeVersion, type SnowflakeGrant } from '@nexgile/agent-ontology/from-sql'
 import { digestOf, Kept } from '../../http/tokens.ts'
 import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
-import type { AccountReport, Around, Column, ReadLabel, Session } from '../driver.ts'
+import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooSlow } from '../guard.ts'
 import type { Dialect, Made, Place, TableColumn } from '../plain.ts'
@@ -169,6 +169,10 @@ export class Snowflake implements Warehouse {
     return { ...answer, used: { statedBytes, readBytes: sending.isCounted ? await this.readBytes(handle, sending, signal) : null, ms } }
   }
 
+  estimate(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null> {
+    return this.explained(made, { rows: 10, timeoutMs: OWN_MS, withinMs: OWN_MS, label, isCounted: false }, signal)
+  }
+
   tableAt(name: readonly string[], signal: AbortSignal, isFresh: boolean): Promise<TableAt> {
     return keptFor(this.around.kept, `table ${JSON.stringify(name)}`, { now: this.now, forMs: TABLE_FOR_MS, isFresh }, async () => {
       const { database, schema = 'PUBLIC' } = this.settings
@@ -218,6 +222,10 @@ export class Snowflake implements Warehouse {
     return true
   }
 
+  async change(statement: string, signal: AbortSignal): Promise<void> {
+    await this.run({ text: statement, values: [] }, { rows: 10, timeoutMs: MAX_CHANGE_MS, withinMs: MAX_CHANGE_MS, label: this.nobody, isCounted: false }, signal, true)
+  }
+
   private get nobody(): ReadLabel {
     return { area: this.around.area, agent: null, run: null }
   }
@@ -262,15 +270,19 @@ export class Snowflake implements Warehouse {
   /** What Snowflake would read, as its plan says it. It needs no warehouse. Null: it does not say it for this question. */
   private async stated(made: Made, sending: Sending, signal: AbortSignal): Promise<number | null> {
     try {
-      const { rows } = await this.run({ ...made, text: `explain using json ${made.text}` }, { ...sending, rows: 10, timeoutMs: OWN_MS }, signal)
-      const plan = JSON.parse(rows[0]?.[0] ?? '{}') as { GlobalStats?: { bytesAssigned?: number } }
-      return plan.GlobalStats?.bytesAssigned ?? null
+      return await this.explained(made, sending, signal)
     } catch (error) {
       signal.throwIfAborted()
       // the question itself says better what is wrong with it
       if (error instanceof SqlFailure || error instanceof SyntaxError) return null
       throw error
     }
+  }
+
+  private async explained(made: Made, sending: Sending, signal: AbortSignal): Promise<number | null> {
+    const { rows } = await this.run({ ...made, text: `explain using json ${made.text}` }, { ...sending, rows: 10, timeoutMs: OWN_MS }, signal)
+    const plan = JSON.parse(rows[0]?.[0] ?? '{}') as { GlobalStats?: { bytesAssigned?: number } }
+    return plan.GlobalStats?.bytesAssigned ?? null
   }
 
   /** What it has read, for the record. The answer does not wait long for it. */

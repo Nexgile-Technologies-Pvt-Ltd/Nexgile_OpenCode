@@ -4,7 +4,7 @@
  * of a model ever stands in an expression.
  */
 import { type AskDocuments, type DocumentService, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { type AccountReport, type Around, type Column, MAX_READ_MS, type Question, type RawAnswer, type ReadRequest, type Session } from '../driver.ts'
+import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, MAX_READ_MS, type Question, type RawAnswer, type ReadRequest, type Session } from '../driver.ts'
 import { noQueries, SqlFailure } from '../failure.ts'
 import { guarded, openedInTime, Rows, tooSlow } from '../guard.ts'
 import type { DatabaseSecret } from '../secret.ts'
@@ -61,6 +61,9 @@ export async function openDynamo(settings: Settings, secret: DatabaseSecret, sig
   await openedInTime(signal, () => client.ask('ListTables', { Limit: 1 }, within).catch(unlessNoRight), () => over.abort(), (error) => (late.aborted ? new SqlFailure('not_sent', 'not_reachable', `${TITLE} did not answer within ${OPEN_MS / 1000} seconds.`, true) : beforeReading(error)))
   return new DynamoSession(settings, client, new Rights(client, around))
 }
+/** As many as one call takes: https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_BatchWriteItem.html */
+const WRITES_IN_ONE = 25
+const WRITES_AT_ONCE = 8
 const unlessNoRight = (error: unknown): null => { if (error instanceof SaidNo && error.code === 'no_access') return null; throw error }
 /** Nothing was read yet. */
 const beforeReading = (error: unknown): unknown => (error instanceof SqlFailure && error.kind === 'not_known' ? new SqlFailure('not_sent', error.code, error.message, error.mayPass) : error)
@@ -216,6 +219,33 @@ class DynamoSession implements Session {
     })
   }
 
+  /** `{"CreateTable": {…}}`, `{"BatchWriteItem": {…}}` or `{"DeleteTable": {…}}`, with what DynamoDB takes for it. It is over when the table is ready, every item written, and the table gone. */
+  change(statement: string, signal: AbortSignal): Promise<void> {
+    const { CreateTable, DeleteTable, BatchWriteItem } = JSON.parse(statement) as { CreateTable?: { TableName: string }; DeleteTable?: { TableName: string }; BatchWriteItem?: { RequestItems: Record<string, unknown[]> } }
+    return this.guarded(signal, MAX_CHANGE_MS, async (within) => {
+      const isThere = (name: string) => this.tableAt(name, within).catch((error: unknown) => { if (error instanceof SaidNo && error.code === 'no_table') return null; throw error })
+      if (CreateTable) {
+        await this.client.ask('CreateTable', CreateTable, within)
+        while ((await isThere(CreateTable.TableName))?.TableStatus !== 'ACTIVE') await waited(250, within)
+      }
+      const writes = Object.entries(BatchWriteItem?.RequestItems ?? {}).flatMap(([name, items]) => Array.from({ length: Math.ceil(items.length / WRITES_IN_ONE) }, (_, at) => ({ [name]: items.slice(at * WRITES_IN_ONE, (at + 1) * WRITES_IN_ONE) }))).values()
+      await Promise.all(Array.from({ length: WRITES_AT_ONCE }, async () => {
+        for (const some of writes) {
+          // what a table takes no more of in this second comes back
+          for (let left: Record<string, unknown[]> | undefined = some; left && Object.keys(left).length > 0;) {
+            left = ((await this.client.ask('BatchWriteItem', { RequestItems: left }, within)) as { UnprocessedItems?: Record<string, unknown[]> }).UnprocessedItems
+            if (left && Object.keys(left).length > 0) await waited(500, within)
+          }
+        }
+      }))
+      if (!DeleteTable) return
+      let found = await isThere(DeleteTable.TableName)
+      while (found && ['CREATING', 'UPDATING'].includes(found.TableStatus ?? '')) { await waited(250, within); found = await isThere(DeleteTable.TableName) }
+      if (found && found.TableStatus !== 'DELETING') await this.client.ask('DeleteTable', DeleteTable, within)
+      while (await isThere(DeleteTable.TableName)) await waited(250, within)
+    })
+  }
+
   readonly service: NonNullable<Session['service']> = {
     place: () => ({ database: this.settings.region, schema: this.settings.region }),
     ask: ({ path, body = {} }, signal) => {
@@ -309,7 +339,7 @@ class DynamoSession implements Session {
       primaryKey: parts, uniqueKeys: [], foreignKeys: [],
       columns: fieldsIn(seen, declared),
       rows: table.ItemCount === undefined ? { count: null, how: 'unknown' } : { count: table.ItemCount, how: 'statistics' },
-      readable: true,
+      readable: true, looked: seen.length,
     }
   }
 

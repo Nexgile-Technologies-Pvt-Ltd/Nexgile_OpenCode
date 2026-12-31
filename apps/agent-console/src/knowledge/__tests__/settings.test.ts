@@ -6,7 +6,7 @@ import { letInPath, newBasePath } from '../address.ts'
 import { askedBase, changedIn, differentIn, firstWritten, idOf, rolesIn, settingsOf, type Written, wrongIn, writtenOf } from '../settings.ts'
 import type { Base } from '../words.ts'
 
-const BASE = { title: 'Travel rules', about: '', owner: 'hr', editors: ['clerk', 'editors'], searchers: ['employee'], agents: ['*'], writers: [], needsApproval: false, forTests: false, keepDays: 365 } as unknown as Base
+const BASE = { title: 'Travel rules', about: '', labels: ['staff', 'travel'], examples: ['Which hotel may I book?', 'Who pays the train?'], owner: 'hr', editors: ['clerk', 'editors'], searchers: ['employee'], agents: ['*'], writers: [], needsApproval: false, forTests: false, keepDays: 365 } as unknown as Base
 
 describe('a new knowledge base', () => {
   test('gets a technical name from its title, or none', () => {
@@ -66,6 +66,24 @@ describe('a changed one', () => {
     expect(changedIn(BASE, { ...written, needsApproval: true, searchers: [] })).toEqual({ searchers: [], needsApproval: true })
     expect(changedIn(BASE, { ...written, isForAll: false })).toEqual({ agents: [] })
     expect(differentIn(BASE, { ...BASE, owner: 'legal', keepDays: 30 })).toEqual(['owner', 'keepDays'])
+  })
+
+  test('has labels as somebody writes them, and one question on each line', () => {
+    const written = writtenOf(BASE)
+    expect([written.labels, written.examples]).toEqual(['staff, travel', 'Which hotel may I book?\nWho pays the train?'])
+    expect(changedIn(BASE, { ...written, labels: ' Travel ; #staff,,travel ', examples: '\n  Who pays the train?\n\nWhich hotel may I book?\nWho pays the train?' })).toBeNull()
+    expect(changedIn(BASE, { ...written, labels: 'travel, Customer  Service' })).toEqual({ labels: ['customer-service', 'travel'] })
+    expect(changedIn(BASE, { ...written, labels: '', examples: '' })).toEqual({ labels: [], examples: [] })
+  })
+
+  test('says what is wrong with labels and questions as the Runtime would', () => {
+    const written = writtenOf(BASE)
+    const wrong = (more: Partial<Written>) => wrongIn({ ...written, ...more })
+    const labels = (count: number) => Array.from({ length: count }, (_, at) => `label-${at}`).join(',')
+    expect([wrong({}), wrong({ labels: labels(10) }), wrong({ examples: Array.from({ length: 10 }, (_, at) => `Question ${at}?`).join('\n') })]).toEqual([{}, {}, {}])
+    for (const bad of ['1st', 'Übersicht', 'a--b', 'a_b', '-a', 'x'.repeat(64)]) expect({ bad, wrong: wrong({ labels: bad }) }).toEqual({ bad, wrong: { labels: 'label' } })
+    expect(wrong({ labels: labels(11) })).toEqual({ labels: 'labels' })
+    expect([wrong({ examples: 'x'.repeat(301) }), wrong({ examples: Array.from({ length: 11 }, (_, at) => `Question ${at}?`).join('\n') }), wrong({ examples: 'x'.repeat(300) })]).toEqual([{ examples: 'examples' }, { examples: 'examples' }, {}])
   })
 
   test('names each package that brings documents, and a package that searches is none of them', () => {

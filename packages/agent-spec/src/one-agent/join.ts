@@ -14,7 +14,7 @@ export interface Share {
 const once = <T>(lists: ReadonlyArray<readonly T[] | undefined>): T[] => [...new Set(lists.flatMap((list) => list ?? []))]
 
 /** `more`: tools that no agent has, because a step of the workflow used them. `first`: the agent that does the work of all, when its input stays as it is. */
-export function toolsOf(agents: readonly Agent[], more: readonly string[], first?: Agent): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills' | 'always_read' | 'calculate' | 'workbench' | 'write_files'> {
+export function toolsOf(agents: readonly Agent[], more: readonly string[], first?: Agent): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills' | 'always_read' | 'lists' | 'calculate' | 'workbench' | 'write_files'> {
   // the values of a prompt come from the input of its own agent, which this one does not have. So it reads the prompt with a tool
   const tools = once([...agents.map((agent) => agent.tools), more, ...agents.map(promptReadsOf)])
   const knows = once(agents.map((agent) => agent.knows))
@@ -24,8 +24,14 @@ export function toolsOf(agents: readonly Agent[], more: readonly string[], first
   if (tools.length > PACKAGE_LIMITS.tools) throw new Impossible('too_many_tools', `Together they use ${tools.length} tools, and one agent has at most ${PACKAGE_LIMITS.tools}.`)
   if (always.length > PACKAGE_LIMITS.alwaysRead) throw new Impossible('too_long', `Together they always read ${always.length} texts, and one agent at most ${PACKAGE_LIMITS.alwaysRead}.`)
   if (knows.length > PACKAGE_LIMITS.tools) throw new Impossible('too_long', `Together they are told about ${knows.length} entries of the business map, and one agent about at most ${PACKAGE_LIMITS.tools}.`)
-  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }), ...(always.length > 0 && { always_read: always }), ...calculatesOf(agents), ...worksOn(agents), ...writesOf(agents, first) }
+  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }), ...(always.length > 0 && { always_read: always }), ...readsLists(agents), ...calculatesOf(agents), ...worksOn(agents), ...writesOf(agents, first) }
 }
+/** One of them reads long lists in a short form, so this one does, as the first of those. Its answer is another one, so nothing is said about that. */
+function readsLists(agents: readonly Agent[]): Pick<Agent, 'lists'> {
+  const { answer: _, ...lists } = agents.find(({ lists: one }) => one && Object.keys(one).some((place) => place !== 'answer'))?.lists ?? {}
+  return Object.keys(lists).length === 0 ? {} : { lists }
+}
+
 /** One of them calculates with code, so this one does, with the largest limits. Without a limit for the memory, that of the server holds. */
 function calculatesOf(agents: readonly Agent[]): Pick<Agent, 'calculate'> {
   const all = agents.flatMap(({ calculate }) => calculate ?? [])
@@ -50,8 +56,13 @@ function writesOf(agents: readonly Agent[], first: Agent | undefined): Pick<Agen
   if (foreign) throw new Impossible('own_code', `The agent "${foreign.agent.id}" fills the template "${foreign.one.template}" from its own input, and one agent for all has another input.`)
   const twice = templates.find(({ one }, index) => templates.findIndex((other) => other.one.template === one.template) < index)
   if (twice) throw new Impossible('own_code', `Several agents fill the template "${twice.one.template}", each in its own way.`)
+  const data = agents.flatMap((agent) => (agent.write_files?.data ?? []).map((one) => ({ agent, one })))
+  const fromInput = data.find(({ agent, one }) => agent !== first && JSON.stringify([one.name, one.with ?? {}]).includes('${'))
+  if (fromInput) throw new Impossible('own_code', `The agent "${fromInput.agent.id}" writes the file "${fromInput.one.id}" with values of its own input, and one agent for all has another input.`)
+  const same = data.find(({ one }, index) => data.findIndex((other) => other.one.id === one.id) < index)
+  if (same) throw new Impossible('own_code', `Several agents write a file "${same.one.id}", each in its own shape.`)
   const [kinds, language] = [once(all.map((one) => one.kinds)), all.find((one) => one.language !== undefined)?.language]
-  return { write_files: { ...(kinds.length > 0 && { kinds }), ...(templates.length > 0 && { templates: templates.map(({ one }) => one) }), ...(language !== undefined && { language }) } }
+  return { write_files: { ...(kinds.length > 0 && { kinds }), ...(templates.length > 0 && { templates: templates.map(({ one }) => one) }), ...(data.length > 0 && { data: data.map(({ one }) => one) }), ...(language !== undefined && { language }) } }
 }
 
 /** The limits of all of them together. `calls`: how many calls of tools come from steps. */

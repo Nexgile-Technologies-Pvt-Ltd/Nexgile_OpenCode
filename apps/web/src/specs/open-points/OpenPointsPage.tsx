@@ -35,8 +35,10 @@ import { SPECS_LINK_WRAP } from '../components/specs-styles'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { oldSpecsPath, openPointPath } from '../paths'
+import { useStandAtLastRead } from '../components/walk/last-read'
+import { groupsOf, pathOfPoints, searchOfPoints } from './walk'
 import { seesLess } from '../permissions'
 import { useLongList } from '../components/use-long-list'
 import { AddPointDialog } from './AddPointDialog'
@@ -50,20 +52,6 @@ import { AssumptionTexts, DueText, FIELD, PointKindBadge, PointStateBadge, SideC
 
 export type PointsList = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready'; loadingMore: boolean; moreError: unknown } & OpenPointList)
 
-/**
- * The points of a list as they are read (QAL-2): those that wait and ask about the same sentence of a source stand below the first of them,
- * because whoever answers that one can answer them with it.
- */
-export function togetherOf(points: readonly OpenPoint[]): Array<{ first: OpenPoint; others: OpenPoint[] }> {
-  const groups: Array<{ first: OpenPoint; others: OpenPoint[] }> = []
-  for (const point of points) {
-    const group = waits(point) ? groups.find((g) => waits(g.first) && g.first.alike?.includes(point.number)) : undefined
-    if (group) group.others.push(point)
-    else groups.push({ first: point, others: [] })
-  }
-  return groups
-}
-
 const pointName = (point: OpenPoint) => (
   <>
     <span className="font-mono text-label-sm">{point.key}</span>
@@ -72,7 +60,7 @@ const pointName = (point: OpenPoint) => (
 )
 
 /** The others about the sentence of the point above, closed at first. */
-function PointsBelow({ points, at }: { points: readonly OpenPoint[]; at: Place }) {
+function PointsBelow({ points, at, inList }: { points: readonly OpenPoint[]; at: Place; inList: string }) {
   const { t } = useTranslation()
   return (
     <details className="min-w-0 text-label-sm" data-points-below={points.length}>
@@ -80,7 +68,7 @@ function PointsBelow({ points, at }: { points: readonly OpenPoint[]; at: Place }
       <ul className="mt-2 flex min-w-0 flex-col gap-2.5 border-s-2 border-border ps-3">
         {points.map((point) => (
           <li key={point.id} className="flex min-w-0 flex-col gap-0.5" data-point-below={point.key}>
-            <ShellLink href={openPointPath(at.orgSlug, at.projectKey, point.number)} className="inline-flex w-fit min-w-0 max-w-full flex-wrap items-baseline gap-x-2 underline-offset-2 hover:underline">{pointName(point)}</ShellLink>
+            <ShellLink href={openPointPath(at.orgSlug, at.projectKey, point.number, inList)} className="inline-flex w-fit min-w-0 max-w-full flex-wrap items-baseline gap-x-2 underline-offset-2 hover:underline">{pointName(point)}</ShellLink>
             {point.rule && <RuleWords rule={{ ref: point.rule.ref, text: point.rule.now ?? point.rule.text }} short />}
           </li>
         ))}
@@ -89,7 +77,8 @@ function PointsBelow({ points, at }: { points: readonly OpenPoint[]; at: Place }
   )
 }
 
-export function PointRow({ point, at, now, below = [] }: { point: OpenPoint; at: Place; now: number; below?: readonly OpenPoint[] }) {
+/** `inList`: the list that the point is gone through in, as its address says it (EAS-3). */
+export function PointRow({ point, at, now, below = [], inList = '' }: { point: OpenPoint; at: Place; now: number; below?: readonly OpenPoint[]; inList?: string }) {
   const { t } = useTranslation()
   const words = useLinkWords()
   // a document that a place in it names already is not said twice
@@ -101,7 +90,7 @@ export function PointRow({ point, at, now, below = [] }: { point: OpenPoint; at:
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-5" data-point-row={point.key} data-point-state={point.state} data-point-overdue={isOverdue(point, now) || undefined}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-        <ShellLink href={openPointPath(at.orgSlug, at.projectKey, point.number)} className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 text-label underline-offset-2 hover:underline" data-point-link="">
+        <ShellLink href={openPointPath(at.orgSlug, at.projectKey, point.number, inList)} className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 text-label underline-offset-2 hover:underline" data-point-link="">
           {pointName(point)}
         </ShellLink>
         <PointKindBadge point={point} />
@@ -137,7 +126,7 @@ export function PointRow({ point, at, now, below = [] }: { point: OpenPoint; at:
           {decided.map((n, i) => <span key={n}>{i > 0 && ', '}<ShellLink href={openPointPath(at.orgSlug, at.projectKey, n)} className={SPECS_LINK_WRAP}>{openPointKey(n)}</ShellLink></span>)}
         </p>
       )}
-      {below.length > 0 && <PointsBelow points={below} at={at} />}
+      {below.length > 0 && <PointsBelow points={below} at={at} inList={inList} />}
     </li>
   )
 }
@@ -238,6 +227,7 @@ const WORDS = {
 export function PointsSection({ list, filters, at, now, mayAdd, view = null, onMore, onRetry, onState }: { list: PointsList; filters: PointFilters; at: Place; now: number; mayAdd: boolean; view?: PointView; onMore(): void; onRetry(): void; onState?(state: PointFilters['state']): void }) {
   const { t } = useTranslation()
   const words = WORDS[view ?? 'points']
+  const inList = searchOfPoints({ view, filters })
   // the answer to the filters from before says nothing about these: "none" would be wrong until theirs is here
   if (list.status === 'loading') return <SkeletonRows rows={3} label={t('specs.openPoints.loading')} />
   if (list.status === 'error') return <SpecsProblemNotice problem={pointProblem(list.error)} onRetry={onRetry} />
@@ -258,8 +248,7 @@ export function PointsSection({ list, filters, at, now, mayAdd, view = null, onM
   return (
     <>
       <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-label={t(words.title)} data-points-list={list.items.length}>
-        {/* whoever looks for words sees each point that has them */}
-        {(filters.q === '' ? togetherOf(list.items) : list.items.map((first) => ({ first, others: [] }))).map(({ first, others }) => <PointRow key={first.id} point={first} at={at} now={now} below={others} />)}
+        {groupsOf(list.items, filters).map(({ first, others }) => <PointRow key={first.id} point={first} at={at} now={now} below={others} inList={inList} />)}
       </ul>
       {list.moreError != null && <SpecsProblemNotice problem={pointProblem(list.moreError)} />}
       {list.nextCursor && <SecondaryButton className="self-center" onClick={onMore} disabled={list.loadingMore} aria-disabled={list.loadingMore} data-points-more="">{t(list.loadingMore ? 'specs.openPoints.loading' : 'specs.openPoints.list.more')}</SecondaryButton>}
@@ -293,6 +282,20 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
   })
   const list: PointsList = long.status === 'ready' ? { ...long, ...long.page } : long
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'open_point.changed', () => void reads.refresh())
+
+  // EAS-3: whoever comes back from a point stands at the one that was read last, however far down it is
+  useStandAtLastRead({
+    list: pathOfPoints(org.slug, project.key, { view, filters }),
+    rows: list.status === 'ready' && !list.loadingMore ? list.items.map((point) => point.key) : null,
+    hasMore: list.status === 'ready' && list.nextCursor !== null && list.moreError == null,
+    onMore: () => void reads.loadMore(),
+    linkOf: (key) => {
+      const row = document.querySelector<HTMLElement>(`[data-point-row="${CSS.escape(key)}"] [data-point-link], [data-point-below="${CSS.escape(key)}"] a`)
+      const fold = row?.closest('details')
+      if (fold) fold.open = true
+      return row
+    },
+  })
 
   const mayAdd = rights.comment && on
   const find = (from: Element | null) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t(words.request), view ? FIND_ODDITIES : FIND_CONTRADICTIONS, from)

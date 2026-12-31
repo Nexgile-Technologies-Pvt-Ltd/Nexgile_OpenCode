@@ -20,6 +20,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ChevronDown, ChevronRight, FolderOpen, Puzzle, RefreshCw, ShieldAlert, Store, Upload } from 'lucide-react'
@@ -640,7 +641,7 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
           {scan && (
             <p className={settingsUI.descriptionSmall}>
               {[
-                t('settings.plugins.scannedOn', { date: new Date(scan.scannedAt).toLocaleString() }),
+                t('settings.plugins.scannedOn', { date: new Date(scan.scannedAt).toLocaleString(shownLocale()) }),
                 t('settings.plugins.scanFiles', { count: scan.fileCount }),
                 plugin.install?.scanAccepted ? t('settings.plugins.scanAccepted') : null,
               ].filter(Boolean).join(' · ')}

@@ -4,7 +4,9 @@ import { caseInWords } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Answer } from '../../api/client.ts'
-import { needsOwner } from '../../documents/form.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { beginsAtWork } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { nameOfEntry } from '../own-question.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts, type Shown } from '../../state/console.tsx'
@@ -24,10 +26,14 @@ import { oftenIn } from '../often.ts'
 import { stillList } from '../still-list.ts'
 import { roleName, type Entry } from '../words.ts'
 import { GoesOut } from './GoesOut.tsx'
+import { Others } from './Others.tsx'
 import { Until, type InboxPlace } from './parts.tsx'
 
 /** A deadline so near stands out. */
 const SOON_MS = 4 * 3_600_000
+
+/** In an area with rules for classes of information. */
+const CLASSES = { path: 'inbox/classes-wait', load: async () => (await withLateTexts(import('../../classes/ClassesWait.tsx'), 'classes')).ClassesWait }
 
 export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   const texts = useTexts()
@@ -52,8 +58,9 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   return (
     <Page title={t(isAtWork ? 'inbox.all' : 'inbox.title')}>
       <div className="max-w-4xl">
-        {/* what somebody has to look after stands on pages that employees do not have */}
-        {!isAtWork && <Others place={place} unknown={counted?.unknown ?? 0} />}
+        {/* results that nobody knows are for those who look after the area. A tool, a source or a document has an owner, who may be an employee */}
+        {(!isAtWork || beginsAtWork(place.area)) && <Others area={place.area.id} unknown={isAtWork ? 0 : (counted?.unknown ?? 0)} />}
+        {!isAtWork && place.area.classes && <OpenPage page={CLASSES} area={place.area} />}
         {(later > 0 || filter.isLater) && (
           <Tabs
             label={t('inbox.list.which')}
@@ -192,66 +199,5 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
         <p className="break-words">{role === null || role.startsWith('person:') ? t('inbox.list.byName') : roleName(texts, role)}</p>
       </div>
     </li>
-  )
-}
-
-/** What waits for a person beside approvals and questions: results that nobody knows, and tools, sources and documents that their owner has to look at again. */
-function Others({ place, unknown }: { place: Pick<InboxPlace, 'area'>; unknown: number }) {
-  const { t } = useTexts()
-  const changes = useAnswer('tools.list_changes', { params: { area: place.area.id } }).data?.changes.filter(({ mayConfirm }) => mayConfirm) ?? []
-  const sources = useAnswer('sources.list_changes', { params: { area: place.area.id } }).data?.changes.filter(({ mayConfirm }) => mayConfirm) ?? []
-  const answers = useAnswer('sources.list_not_right', { params: { area: place.area.id } }).data?.entries.filter(({ mayEnd }) => mayEnd).length ?? 0
-  const documents = useAnswer('pages.list', { params: { area: place.area.id } }).data?.pages.filter(needsOwner).length ?? 0
-  // an entry with two changed sources stands there twice, and is one page for its owner
-  const entries = new Set(sources.map(({ package: name, entry }) => `${name}/${entry.kind}/${entry.id}`)).size
-  if (unknown + changes.length + entries + answers + documents === 0) return null
-  return (
-    <ul className="mb-4 space-y-2">
-      {unknown > 0 && (
-        <li>
-          <Notice kind="bad">
-            <Link to={areaPath(place.area.id, 'inbox', 'unknown')} className="font-medium underline underline-offset-2">
-              {unknown >= 100 ? t('inbox.list.unknownMany', { number: 100 }) : t('inbox.list.unknown', { count: unknown })}
-            </Link>
-          </Notice>
-        </li>
-      )}
-      {changes.length > 0 && (
-        <li>
-          <Notice>
-            <Link to={areaPath(place.area.id, 'tools')} className="font-medium underline underline-offset-2">
-              {t('inbox.list.tools', { count: changes.length })}
-            </Link>
-          </Notice>
-        </li>
-      )}
-      {entries > 0 && (
-        <li>
-          <Notice>
-            <Link to={areaPath(place.area.id, 'sources')} className="font-medium underline underline-offset-2">
-              {t('inbox.list.sources', { count: entries })}
-            </Link>
-          </Notice>
-        </li>
-      )}
-      {answers > 0 && (
-        <li>
-          <Notice>
-            <Link to={areaPath(place.area.id, 'sources')} className="font-medium underline underline-offset-2">
-              {t('inbox.list.notRight', { count: answers })}
-            </Link>
-          </Notice>
-        </li>
-      )}
-      {documents > 0 && (
-        <li>
-          <Notice>
-            <Link to={areaPath(place.area.id, 'pages')} className="font-medium underline underline-offset-2">
-              {t('inbox.list.documents', { count: documents })}
-            </Link>
-          </Notice>
-        </li>
-      )}
-    </ul>
   )
 }

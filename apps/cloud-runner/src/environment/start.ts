@@ -12,6 +12,8 @@ import type { RunnerConfig } from '../config.ts'
 import type { GitHubAccessHandle } from '../github/access.ts'
 import type { CheckoutsOptions } from '../github/checkouts.ts'
 import { logEvent } from '../log.ts'
+import { servicesDataFolder } from '../side-services/folder.ts'
+import type { SideServices } from '../side-services/service.ts'
 import { VOLUME_IDENTITY_FILE, VOLUME_LEASE_FILE, type ClaimVolumeOptions } from '../volume.ts'
 import type { BuildHost } from './build.ts'
 import { ENVIRONMENT_MARKER, clearForCopy, readMarker, takeOver, writeMarker } from './marker.ts'
@@ -77,6 +79,8 @@ export function buildHost(cfg: Dirs & Pick<RunnerConfig, 'timeScale'>, o: {
   github: Pick<GitHubAccessHandle, 'checkouts' | 'broker' | 'hostTokens' | 'onSynced'>
   secrets: () => Readonly<Record<string, string>>
   diskUsed: () => number | null
+  machine: () => BuildHost['machine'] | null
+  services: () => SideServices | null
 }): BuildHost {
   return {
     dataDir: cfg.dataDir,
@@ -98,6 +102,18 @@ export function buildHost(cfg: Dirs & Pick<RunnerConfig, 'timeScale'>, o: {
       return [...(access ? [access.token, ...access.installations.map((i) => i.token)] : []), ...o.github.hostTokens.current().map((e) => e.token)]
     },
     diskUsed: o.diskUsed,
+    get machine() { return o.machine() ?? undefined },
+    get services(): BuildHost['services'] {
+      const services = o.services()
+      return services ? {
+        whyNot: () => services.whyNot(),
+        have: (wanted, say, signal) => services.have(wanted, say, signal),
+        end: async () => {
+          await services.shutdown()
+          return servicesDataFolder(cfg.dataDir)
+        },
+      } : undefined
+    },
     log: (event, fields, level) => logEvent(event, fields, level),
     timeScale: cfg.timeScale,
   }

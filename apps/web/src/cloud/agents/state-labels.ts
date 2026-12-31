@@ -11,7 +11,7 @@
  *
  * Every key is written out here, so the i18n lints see each one (no key is built from a value).
  */
-import { WORKSPACE_FAILURE_REASONS, type Workspace, type WorkspaceFailureReason, type WorkspaceState } from '@nexgile/platform-client'
+import { WORKSPACE_FAILURE_REASONS, type PlaceProblem, type Workspace, type WorkspaceFailureReason, type WorkspaceState } from '@nexgile/platform-client'
 import type { CloudRepositoryErrorCode, CloudRepositoryState, CloudRepositoryStatus } from '@nexgile/shared/protocol'
 
 export const WORKSPACE_STATE_KEYS: Readonly<Record<WorkspaceState, string>> = {
@@ -30,6 +30,9 @@ export const WORKSPACE_STATE_KEYS: Readonly<Record<WorkspaceState, string>> = {
 export function isInLine(ws: Pick<Workspace, 'desiredState' | 'line'>): boolean {
   return ws.line !== undefined && ws.desiredState === 'stopped'
 }
+
+/** Its machine was removed from the organisation (MCH-9), or the pool that it waited for was (MCH-10): it can only be deleted. */
+export const hasLostItsPlace = (ws: Pick<Workspace, 'runsOn'>): boolean => ws.runsOn?.state === 'removed' || ws.runsOn?.state === 'no_pool'
 
 /** The words for a workspace's badge: that it waits in line, or its state. */
 export function stateKeyOf(ws: Pick<Workspace, 'state' | 'desiredState' | 'line'>): string {
@@ -73,6 +76,33 @@ export function workspaceErrorKey(reason: string | null): string {
   return reason !== null && (WORKSPACE_FAILURE_REASONS as readonly string[]).includes(reason) ? WORKSPACE_ERROR_KEYS[reason as WorkspaceFailureReason] : WORKSPACE_ERROR_UNKNOWN_KEY
 }
 
+/** Why the organisation's own machines take no new workspace now (MCH-9). */
+export const PLACE_PROBLEM_KEYS: Readonly<Record<PlaceProblem, string>> = {
+  none: 'cloud.newWorkspace.place.problem.none',
+  away: 'cloud.newWorkspace.place.problem.away',
+  paused: 'cloud.newWorkspace.place.problem.paused',
+  full: 'cloud.newWorkspace.place.problem.full',
+  too_small: 'cloud.newWorkspace.place.problem.tooSmall',
+  no_card: 'cloud.newWorkspace.place.problem.noCard',
+  not_trusted: 'cloud.newWorkspace.place.problem.notTrusted',
+  clock: 'cloud.newWorkspace.place.problem.clock',
+  outdated: 'cloud.newWorkspace.place.problem.outdated',
+  not_ready: 'cloud.newWorkspace.place.problem.notReady',
+}
+/** The same as `PLACE_PROBLEM_KEYS` for the machines of one pool. */
+export const POOL_PROBLEM_KEYS: Readonly<Record<PlaceProblem, string>> = {
+  none: 'cloud.newWorkspace.place.poolProblem.none',
+  away: 'cloud.newWorkspace.place.poolProblem.away',
+  paused: 'cloud.newWorkspace.place.poolProblem.paused',
+  full: 'cloud.newWorkspace.place.poolProblem.full',
+  too_small: 'cloud.newWorkspace.place.poolProblem.tooSmall',
+  no_card: 'cloud.newWorkspace.place.poolProblem.noCard',
+  not_trusted: 'cloud.newWorkspace.place.poolProblem.notTrusted',
+  clock: 'cloud.newWorkspace.place.poolProblem.clock',
+  outdated: 'cloud.newWorkspace.place.poolProblem.outdated',
+  not_ready: 'cloud.newWorkspace.place.poolProblem.notReady',
+}
+
 /** Reasons a workspace was stopped that the person should be told (PLT-07's `StopReason`s other than a person's stop). */
 export const WORKSPACE_REASON_KEYS = {
   idle: 'cloud.workspace.reason.idle',
@@ -82,6 +112,9 @@ export const WORKSPACE_REASON_KEYS = {
   owner_changed: 'cloud.workspace.reason.owner_changed',
   // OPS-13: an operator suspended the workspace or its organisation
   suspended: 'cloud.workspace.reason.suspended',
+  // MCH-10: an admin emptied its machine, or a pool keeps it out of our cloud
+  machine_emptied: 'cloud.workspace.reason.machine_emptied',
+  only_on_machines: 'cloud.workspace.reason.only_on_machines',
 } as const
 
 /**
@@ -89,7 +122,7 @@ export const WORKSPACE_REASON_KEYS = {
  * it. An open page starts one that only fell asleep, and must not undo these: a forgotten tab used to start a workspace
  * again the moment its owner stopped it.
  */
-const WAITS_FOR_A_START: ReadonlySet<string> = new Set(['api_stop', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
+const WAITS_FOR_A_START: ReadonlySet<string> = new Set(['api_stop', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse', 'machine_emptied', 'only_on_machines'])
 
 export function waitsForAStart(ws: { state: WorkspaceState; stateReason: string | null }): boolean {
   return (ws.state === 'stopped' || ws.state === 'stopping') && ws.stateReason !== null && WAITS_FOR_A_START.has(ws.stateReason)

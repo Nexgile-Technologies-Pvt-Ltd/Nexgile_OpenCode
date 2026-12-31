@@ -7,6 +7,7 @@
  */
 import { ERROR_CODES } from '@nexgile/platform-client'
 import { FileGone } from '../host/files/file-gone'
+import { ruleSetWords } from '../rule-sets/refusal'
 import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, isUnanswered, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
 import { limitWords, planWords, refusalWords } from './refusal-words'
@@ -51,6 +52,8 @@ export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   // the first press was cut off, and the server may still be at it
   idempotency_in_progress: 'specs.project.errors.stillWorking',
   repository_connected: 'specs.project.errors.repositoryConnected',
+  // #2408: two people at the same moment, or the copy still goes on
+  copy_running: 'specs.project.errors.copyRunning',
   // RPO-5.1: a sixth repository chosen to be kept open
   five_kept_open: 'specs.project.errors.fiveKeptOpen',
   // SPJ-2: restore of a project that is not archived (restored in another tab, or by someone else)
@@ -102,7 +105,7 @@ export function specsProblem(error: unknown): SpecsProblem {
     }
   }
   // a reason that no page has words of its own for, whatever the code is that it came with
-  const refusal = refusalWords(error)
+  const refusal = refusalWords(error) ?? ruleSetWords(error)
   if (refusal) return { ...refusal, ...(status === 403 || code === 'forbidden' ? { notAllowed: true } : {}) }
   // DSI-6: personal data in a text the page sends
   const personalData = personalDataErrorKey(error)

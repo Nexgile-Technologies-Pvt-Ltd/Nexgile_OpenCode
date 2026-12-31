@@ -32,16 +32,17 @@ import { mayStillTell, noteTold, type ToldResult } from '../../feedback/told.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../email-data.ts'
 import type { NotificationMetrics } from '../metrics.ts'
 import { orgWords, type OrgWords } from '../org-words.ts'
-import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
+import { channelEnabled, isFixedEmail, preferencesFor, uuidArray } from '../preferences.ts'
 import { INVITATION_EMAILS_PER_DAY, invitationEmailsSent, isInvitationEmail } from './invitation-limit.ts'
 import { goneSince, mayStillHave } from '../still.ts'
 import { EmailPermanentError, EmailTransientError, errorText, fromNamed, nameOf, type EmailProvider } from './provider.ts'
 import { suppressionOf, suppressIn } from './suppressions.ts'
 import { EMAILS_PER_PERSON_HOUR } from '../../config.ts'
+import { languageToWrite, type Speaks, type StoredLanguages } from '../../languages/index.ts'
 import { TemplateLinkError } from './templates/html.ts'
 import { renderDigest, renderEmail, type DigestItem } from './templates/index.ts'
 import { signUnsubscribeToken, type UnsubscribeScope } from '../unsubscribe-token.ts'
-import { emailTranslator, type RenderContext, type RenderedEmail } from './templates/layout.ts'
+import { inLanguage, type RenderContext, type RenderedEmail } from './templates/layout.ts'
 
 export const EMAIL_LIMITS = {
   /** Another number only on a developer's stack: `PLATFORM_EMAIL_MAX_PER_PERSON_HOUR`. */
@@ -88,6 +89,8 @@ export interface EmailSenderOptions {
   unsubscribeKey?: Uint8Array
   /** FDB-3: whether messages to people who wrote feedback are sent for the organisation (`specs.feedback_told`); they wait while not. */
   tellsPeople?: (orgId: string) => boolean
+  /** EVR-5: whether the app speaks other languages for somebody (`cloud.languages`); everybody gets English without it. */
+  speaks?: Speaks
 }
 
 export interface SendSummary {
@@ -113,7 +116,7 @@ interface OutboxRow {
 }
 
 /** `guest`: the person is not a member but a guest of the organisation (SGN-2): the links are those of their own page. */
-type Check = { ok: true; data: unknown; guest: boolean } | { ok: false; status: 'cancelled'; reason: string }
+type Check = { ok: true; data: unknown; guest: boolean; languages: StoredLanguages | null } | { ok: false; status: 'cancelled'; reason: string }
 
 interface UnsubscribeLinks {
   page: string
@@ -133,7 +136,6 @@ export function retryDelayMs(attempt: number, retryAfterSeconds?: number): numbe
 
 export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendSummary> } {
   const limits: EmailLimits = { ...EMAIL_LIMITS, ...o.limits }
-  const t = emailTranslator()
   const product = nameOf(o.from)
 
   const system = <T>(name: string, fn: (tx: Tx) => Promise<T>) => o.db.system('email.send', fn, { name })
@@ -216,16 +218,18 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     const spec = notificationTypeSpec(type)
     const data = await dataOf(tx, row)
     let guest = false
+    let languages: StoredLanguages | null = null
     if (row.user_id) {
       const may = await mayStillHave(tx, o.authorizer, row.user_id, type, data)
       if (!may.ok && may.reason === 'not_a_member') return { ok: false, status: 'cancelled', reason: may.reason }
-      const [person] = await tx.named('email.person')<{ primary_email: string | null; email_verified: boolean }>`
-        select primary_email::text as primary_email, email_verified from users where id = ${row.user_id} and deleted_at is null and disabled_at is null`
+      const [person] = await tx.named('email.person')<{ primary_email: string | null; email_verified: boolean } & StoredLanguages>`
+        select primary_email::text as primary_email, email_verified, language, browser_language from users where id = ${row.user_id} and deleted_at is null and disabled_at is null`
       if (!person || !person.email_verified || !person.primary_email) return { ok: false, status: 'cancelled', reason: 'address_not_verified' }
       if (person.primary_email.toLowerCase() !== row.to_address.toLowerCase()) return { ok: false, status: 'cancelled', reason: 'address_changed' }
       if (!channelEnabled(type, 'email', tx.orgId, await preferencesFor(tx, [row.user_id], type))) return { ok: false, status: 'cancelled', reason: 'email_turned_off' }
       if (!may.ok) return { ok: false, status: 'cancelled', reason: may.reason }
       guest = may.guest
+      languages = { language: person.language, browser_language: person.browser_language }
     }
     if (type === 'feedback.live') {
       // the theme came back, or the person's address was deleted since
@@ -256,7 +260,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       const stored = new Uint8Array(inv.token_hash)
       if (!hash || hash.length !== stored.length || !timingSafeEqual(hash, stored)) return { ok: false, status: 'cancelled', reason: 'invitation_resent' }
     }
-    return { ok: true, data, guest }
+    return { ok: true, data, guest, languages }
   }
 
   /** A limit that stops this row now: cancel it, or move it (into the next digest, or later). */
@@ -335,9 +339,9 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     const type = row.template
 
     // 1. the suppression list, then the checks of the row in its organisation
-    const suppressed = await system('email.suppression_check', (tx) => suppressionOf(tx, row.to_address))
-    // somebody who wanted no more emails still gets the ones their account needs
-    if (suppressed && !(suppressed === 'unsubscribed_all' && notificationTypeSpec(type).mandatory && !notificationTypeSpec(type).ownStopLink)) {
+    const { suppressed, isFixed } = await system('email.suppression_check', async (tx) => ({ suppressed: await suppressionOf(tx, row.to_address), isFixed: row.user_id !== null && (await isFixedEmail(tx, row.org_id, type)) }))
+    // somebody who wanted no more emails still gets the ones their account needs, and those that their organisation has fixed
+    if (suppressed && !(suppressed === 'unsubscribed_all' && (isFixed || (notificationTypeSpec(type).mandatory && !notificationTypeSpec(type).ownStopLink)))) {
       await finish([row.id], 'suppressed', { lastError: `suppressed: ${suppressed}`, at: now, told: told(type, 'blocked') })
       summary.suppressed++
       count(type, 'suppressed')
@@ -410,13 +414,13 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     // oldest first: the statement that takes them answers in no order (ids are UUIDv7, so in the order they were made)
     items.sort((a, b) => (a.row.id < b.row.id ? -1 : 1))
     const template = items.length > 1 ? 'digest' : type
-    const links = unsubscribeLinks(row, type, items.length > 1, now, leaderCheck.data)
+    const links = unsubscribeLinks(row, type, items.length > 1, isFixed, now, leaderCheck.data)
 
     // 4. render, send, record
     let email: RenderedEmail
     try {
       const ctx: RenderContext = {
-        t,
+        ...inLanguage(languageToWrite(o.speaks, { orgId: row.org_id, userId: row.user_id }, leaderCheck.languages, org.language)),
         publicUrl: o.publicUrl,
         orgName: org.name,
         orgSlug: org.slug,
@@ -426,6 +430,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         // a guest's email names no spec and no project of an organisation that is not theirs
         detail: leaderCheck.guest ? 'minimal' : org.detail,
         guest: leaderCheck.guest,
+        fixed: isFixed && items.length === 1,
         preferencesPath: row.user_id ? PREFERENCES_PATH : null,
         unsubscribeUrl: links?.page ?? null,
         unsubscribeAllUrl: links?.pageAll ?? null,
@@ -473,7 +478,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
    * one https URI, with the token in the query string, and List-Unsubscribe-Post). FDB-3: a message to somebody outside who
    * wrote feedback has one of its own, to be forgotten.
    */
-  function unsubscribeLinks(row: OutboxRow, type: NotificationType, digest: boolean, now: Date, data: unknown): UnsubscribeLinks | null {
+  function unsubscribeLinks(row: OutboxRow, type: NotificationType, digest: boolean, isFixed: boolean, now: Date, data: unknown): UnsubscribeLinks | null {
     if (!o.unsubscribeKey) return null
     const key = o.unsubscribeKey
     if (type === 'feedback.live') {
@@ -481,7 +486,8 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       const own = signUnsubscribeToken(key, { userId: (data as NotificationPayload<'feedback.live'>).toldId, orgId: row.org_id, scope: 'feedback', type: null }, now)
       return linksFor(own, null)
     }
-    if (!row.user_id || notificationTypeSpec(type).mandatory) return null
+    // a link that would change nothing is none
+    if (!row.user_id || notificationTypeSpec(type).mandatory || (isFixed && !digest)) return null
     const token = (scope: UnsubscribeScope) => signUnsubscribeToken(key, { userId: row.user_id as string, orgId: row.org_id, scope, type: scope === 'type' ? type : null }, now)
     return linksFor(token(digest ? 'digest' : 'type'), token('all'))
   }

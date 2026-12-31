@@ -25,18 +25,39 @@ import {
   type RunRecord,
   type RunScope,
 } from '../contracts/index.ts'
-import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { rulesBehind } from '../content-checks/judged/words.ts'
+import { allowedOf, askedRole, type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { withSignsOf } from '../content-checks/opened.ts'
+import { signsIn } from '../content-checks/signs.ts'
+import { foundAgain } from '../interpreter/found-again.ts'
 import type { ShownFile } from './pictures.ts'
+import type { SentList } from './short-lists.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import type { HearsWaits } from './tool-step.ts'
 
 export interface CheckedRequest {
+  /** What stands in the record of the call. */
   request: ModelRequest
+  /** When the package lets its agents read something that a step has opened (STP-1): the model gets that, and everything that is kept has only the signs. */
+  open?: OpenedForModel
   note: ContentNote
   /** Which pages of files it holds as pictures, and the most tokens that one of them counts. */
   shown?: ShownFile[]
+  /** Which lists it holds, and how each of them is written there (STP-4). */
+  lists?: SentList[]
   pictureTokens?: number
 }
+
+export interface OpenedForModel {
+  /** Of what it reads there. In its answer they stand in place of the values again. */
+  signs: string[]
+  /** The words of a value as the model reads them, when the rules of the area hide a part of it: `Write to [email 1 kfzqt] today`. */
+  inPart: Array<{ value: string; sign: string }>
+  /** The same request with the values, as the rules of the area let them go to a model. */
+  read(request: ModelRequest): ModelRequest
+}
+/** What agents may read of the values that a step has opened. */
+const READABLE = ['readable'] as const
 
 /** Who is asked when the area wants a person to decide, and how long each of them has. */
 const ASKED = { role: 'approver', standInRole: 'administrator', hours: 24 }
@@ -50,50 +71,116 @@ export async function checkForModel(
   signal: AbortSignal,
   about?: ContentAbout,
 ): Promise<CheckedRequest> {
+  const { areaId, caseId } = scope
   const texts = request.messages.map(({ text }) => withoutDigits(text))
-  const { value, ...note } = await checks.check(
+  const given: Shown = {
+    instructions: request.instructions,
+    tools: request.tools.map(({ description, input }) => ({ description, input })),
+    messages: request.messages.map((message, index) => ({ text: texts[index]!, ...(message.role === 'assistant' && { inputs: message.toolCalls.map((call) => call.input) }) })),
+  }
+  const signs = readableIn(given)
+  const put = async (value: Json): Promise<Json> => (await checks.reveal({ areaId, caseId, value, kinds: READABLE })).value
+  const looked = { areaId, caseId, place: 'to_model' as const, allowed, ...(request.labels && { modelLabels: request.labels }), about }
+  const { value, daysAreMoved, ...note } = await checks.check(
     {
-      areaId: scope.areaId,
-      caseId: scope.caseId,
-      place: 'to_model',
-      value: {
-        instructions: request.instructions,
-        tools: request.tools.map(({ description, input }) => ({ description, input })),
-        messages: request.messages.map((message, index): JsonObject => ({
-          text: texts[index]!,
-          ...(message.role === 'assistant' && { inputs: message.toolCalls.map((call) => call.input) }),
-        })),
-      },
-      allowed,
-      ...(request.labels && { modelLabels: request.labels }),
+      ...looked,
+      // the rules of the area look at the values themselves: they can hold what goes to no model
+      value: (signs.length === 0 ? given : await put(given as unknown as JsonObject)) as JsonObject,
       // what the package says to its model, such as "answer kindly to threats", hurts nobody
       notForHarm: ['instructions', 'tools'],
-      about,
     },
     signal,
   )
-  const checked = value as {
-    instructions: string
-    tools: Array<{ description: string; input: JsonObject }>
-    messages: Array<{ text: string; inputs?: JsonObject[] }>
-  }
+  const checked = value as unknown as Shown
+  const more = daysAreMoved ? `\n\n${dayRule(JSON.stringify(checked))}` : ''
+  const withTexts = (of: ModelRequest, { instructions, tools, messages }: Shown): ModelRequest => ({
+    ...of,
+    instructions: `${instructions}${more}`,
+    tools: of.tools.map((tool, index) => ({ ...tool, ...tools[index]! })),
+    messages: of.messages.map((message, index) => asChecked(message, texts[index]!, messages[index]!)),
+  })
+  if (signs.length === 0) return { request: withTexts(request, checked), note }
+
+  // What is kept: where a value was put in, the rules look at the same once more with its sign. What only a server of the company hides is known already
+  const lookOnce = async (what: Json[]): Promise<Json[]> => (await checks.check({ ...looked, value: what, isAgain: true }, signal)).value
+  const [parts, seen] = [partsOf(given), partsOf(checked)]
+  const withSigns = parts.map((part) => readableIn(part).length > 0)
+  const kept = await lookOnce(parts.filter((_, index) => withSigns[index]))
+  const known = new Set(signsIn(JSON.stringify([given, kept])).map(({ sign }) => sign))
+  const hidden = await hiddenByServers(checks, scope, [...new Set(signsIn(JSON.stringify(checked)).map(({ sign }) => sign))].filter((sign) => !known.has(sign)))
+  const values = note.found.length === 0 ? [] : hidden(await lookOnce((await put(signs)) as Json[]))
+  let next = 0
   return {
-    request: {
-      ...request,
-      instructions: checked.instructions,
-      tools: request.tools.map((tool, index) => ({ ...tool, ...checked.tools[index]! })),
-      messages: request.messages.map((message, index) => asChecked(message, texts[index]!, checked.messages[index]!)),
-    },
+    request: withTexts(request, fromParts(given, seen.map((part, index) => (withSigns[index] ? hidden(kept[next++]!) : part)))),
     note,
+    open: {
+      signs,
+      inPart: signs.flatMap((sign, index) => {
+        const is = values[index]
+        return typeof is === 'string' && signsIn(is).length > 0 && saysSomethingElse(is) ? [{ sign, value: is }] : []
+      }),
+      // the pictures of a request can have changed since then
+      read: (now) => withTexts({ ...now, messages: now.messages.map((message, index) => ({ ...message, text: request.messages[index]!.text })) }, checked),
+    },
   }
 }
 
-/** What a model wrote, without what the rules of the area keep nowhere: it can make up the number of a card, or read one in a picture. */
-export async function cleanAnswer<Answer extends ModelAnswer>(content: ContentChecks, { areaId, caseId }: RunScope, answer: Answer, signal: AbortSignal, about?: ContentAbout): Promise<Answer> {
-  if (answer.kind !== 'answer' || !content.withoutNotKept) return answer
+/** Behind the instructions of an agent whose days were moved. `text`: what it reads, for the letters of its signs. */
+function dayRule(text: string): string {
+  const letters = signsIn(text).find(({ kind }) => kind === 'date')?.sign.slice(-6, -1) ?? '...'
+  return (
+    `A sign such as "[date 1 ${letters} 12 April 2026]" stands for a day. It is another day than the true one, and all days that you read were moved by the same number of days. ` +
+    'So count with them as they are, and speak of none of this. Where a day of the text belongs, write its whole sign. A day that you work out, or one that a tool wants in another form, ' +
+    `you write as "[date 0 ${letters} 26 April 2026]", with the number 0 and these letters: the true day takes its place.`
+  )
+}
+
+/** The parts of a request that are looked at. */
+interface Shown {
+  instructions: string
+  tools: Array<{ description: string; input: JsonObject }>
+  messages: Array<{ text: string; inputs?: JsonObject[] }>
+}
+const partsOf = ({ instructions, tools, messages }: Shown): Json[] => [instructions, ...tools, ...messages] as unknown as Json[]
+const fromParts = ({ tools }: Shown, [instructions, ...rest]: readonly Json[]): Shown => ({ instructions, tools: rest.slice(0, tools.length), messages: rest.slice(tools.length) }) as unknown as Shown
+
+/** Whether a model reads something that a step has opened, when it gets this. */
+export const holdsReadable = (value: unknown): boolean => readableIn(value).length > 0
+const readableIn = (value: unknown): string[] => [...new Set(signsIn(JSON.stringify(value)).filter(({ kind }) => kind === 'readable').map(({ sign }) => sign))]
+/** Beside the signs in it. */
+const saysSomethingElse = (text: string): boolean => signsIn(text).reduceRight((rest, { start, end }) => rest.slice(0, start) + rest.slice(end), text).trim().length >= 4
+
+const inTexts = (value: Json, change: (text: string, isName?: true) => string): Json => {
+  if (typeof value === 'string') return change(value)
+  if (Array.isArray(value)) return value.map((one) => inTexts(one, change))
+  return typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([name, one]) => [change(name, true), inTexts(one, change)])) : value
+}
+
+const NOT_KEPT = 'This was not kept: a server of the company hides something in it.'
+/** Puts these signs in the place of what they stand for. Of a key, nobody can say what it was, so nothing around it is kept either. */
+async function hiddenByServers(checks: ContentChecks, { areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, signs: readonly string[]): Promise<<T extends Json>(value: T) => T> {
+  if (signs.length === 0) return (value) => value
+  const { value: values, unknown } = await checks.reveal({ areaId, caseId, value: [...signs] as string[] })
+  const again = foundAgain(signs.map((sign, index) => ({ sign, value: String(values[index]) })))
+  return <T extends Json>(value: T) => inTexts(value, (text, isName) => (unknown.length > 0 && !isName ? NOT_KEPT : again.signed(text))) as T
+}
+
+/** What a model wrote, without what the rules of the area keep nowhere: it can make up the number of a card, or read one in a picture. And with the days that it has worked out as signs. */
+export async function cleanAnswer<Answer extends ModelAnswer>(content: ContentChecks, { areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, answer: Answer, signal: AbortSignal, about?: ContentAbout, opened?: Pick<OpenedForModel, 'signs' | 'inPart'>): Promise<Answer> {
+  if (answer.kind !== 'answer' || !(content.withoutNotKept || content.daysInSigns || opened)) return answer
   const { message } = answer
-  const said = { text: message.text, inputs: message.toolCalls.map(({ input }) => input), vendor: message.vendor }
-  const { text, inputs, vendor } = await content.withoutNotKept({ areaId, caseId, ...(about && { about }), value: said }, signal)
+  const of = { areaId, caseId, ...(about && { about }) }
+  const written = { text: message.text, inputs: message.toolCalls.map(({ input }) => input) }
+  const said = { ...((await content.daysInSigns?.({ ...of, value: written })) ?? written), vendor: message.vendor }
+  let cleaned = (await content.withoutNotKept?.({ ...of, value: said }, signal)) ?? said
+  if (opened) {
+    // a value that says something, that is: a model writes `EUR` and `21` by itself
+    const { value: values } = await content.reveal({ areaId, caseId, value: opened.signs, kinds: READABLE })
+    const again = foundAgain(opened.inPart)
+    const signed = withSignsOf(new Map(opened.signs.map((sign, index) => [sign, JSON.stringify(values[index])])), cleaned as unknown as Json, true)
+    cleaned = inTexts(signed, (text) => again.signed(text)) as unknown as typeof cleaned
+  }
+  const { text, inputs, vendor } = cleaned
   // a signed thought with another word in it is none: then the model goes on without it
   const isSame = JSON.stringify(vendor) === JSON.stringify(message.vendor)
   return { ...answer, message: { ...message, text, vendor: isSame ? message.vendor : null, toolCalls: message.toolCalls.map((call, index) => ({ ...call, input: inputs[index]! })) } }
@@ -156,7 +243,7 @@ export function whyAnswerHeld(note: ContentNote, what: 'answer' | 'file' = 'answ
   if (note.verdict === 'pass') return null
   if (note.refusedBy) return note.refusedBy.forPeople ? `The check "${note.refusedBy.name}" does not let this ${what} out.` : `The ${what} does not get out: ${note.refusedBy.reason}`
   const holds = [counted(note, 'refuse'), counted(note, 'ask')].filter((part) => part !== '').join(', ')
-  if (holds !== '') return `The ${what} holds what the area does not let out: ${holds}.`
+  if (holds !== '') return `The ${what} holds what the area does not let out: ${holds}.${rulesBehind(note)}`
   return `The ${what} could not be checked, and the area lets nothing out without that.`
 }
 
@@ -164,7 +251,8 @@ export function whyAnswerHeld(note: ContentNote, what: 'answer' | 'file' = 'answ
 export function whyInputHeld(note: ContentNote): string {
   if (note.refusedBy) return `is not let in by the check "${note.refusedBy.name}": ${note.refusedBy.reason}`
   const what = counted(note, 'refuse')
-  return `has something in it that the rules of the area do not let in${what === '' ? '' : `: ${what}`}.`
+  const sentences = (note.checks ?? []).flatMap(({ says, judged }) => (judged && says === 'refuse' ? [`“${judged.sentence}”`] : []))
+  return `has something in it that the rules of the area do not let in${what === '' ? '' : `: ${what}`}.${sentences.length === 0 ? '' : ` It is this: ${sentences.join(' ')} Say it in another way, or leave it out.`}`
 }
 
 export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentAllowed[] {
@@ -172,7 +260,7 @@ export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentAll
   return [
     ...kinds,
     ...(note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm }): ContentAllowed => `harm:${harm}`),
-    ...(note.checks ?? []).filter(({ says }) => says === rule).map(({ check }): ContentAllowed => `check:${check}`),
+    ...(note.checks ?? []).filter(({ says }) => says === rule).map(allowedOf),
   ]
 }
 
@@ -181,11 +269,12 @@ export const counted = (note: ContentNote, rule: 'ask' | 'refuse'): string =>
   countedIn('en', [
     ...note.found.filter((finding) => finding.rule === rule).map(({ kind, by, count }): Counted => (kind === 'own' ? { kind, name: by!, count } : { kind, count })),
     ...(note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm, level, count }) => ({ kind: 'harm' as const, harm, level, count })),
-    ...(note.checks ?? []).filter(({ says }) => says === rule).map(({ check, isAway }) => ({ kind: 'check' as const, name: check, isAway: isAway === true })),
+    ...(note.checks ?? []).filter(({ says }) => says === rule).map(({ check, isAway, judged }): Counted => (judged ? { kind: 'rule', name: check, severity: judged.severity } : { kind: 'check', name: check, isAway: isAway === true })),
   ])
 
-/** `"Export control" says: It goes to Norway.`, for the person who decides. Null: no check of the company has said anything. */
-export const reasonsOf = (note: Pick<ContentNote, 'checks'>): string | null => (note.checks ?? []).flatMap(({ check, says, reason }) => (says === 'ask' && reason !== null ? [`"${check}" says: ${reason}`] : [])).join('\n') || null
+/** `"Export control" says: It goes to Norway.`, for the person who decides: also the sentence that is against a rule in words, and why. Null: nothing has said anything. */
+export const reasonsOf = (note: Pick<ContentNote, 'checks'>): string | null =>
+  (note.checks ?? []).flatMap(({ check, says, reason, judged }) => (says !== 'ask' ? [] : judged ? [`"${check}": “${judged.sentence}”${reason === null ? '' : ` ${reason}`}`] : reason === null ? [] : [`"${check}" says: ${reason}`])).join('\n') || null
 
 /** An answer as it may get out. `why` not null: it does not, and that says why. */
 export interface CheckedAnswer {
@@ -226,6 +315,7 @@ export async function askPerson(
 ): Promise<boolean> {
   const [what, reasons] = [counted(note, 'ask'), reasonsOf(note)]
   const requestKey = `${key}/content`
+  const role = askedRole(note) ?? ASKED.role
   const now = ctx.now().getTime()
   const asked = await ctx.step(
     requestKey,
@@ -241,8 +331,8 @@ export async function askPerson(
           additionalProperties: false,
         },
         people: {
-          role: ASKED.role,
-          standInRole: ASKED.standInRole,
+          role,
+          standInRole: role === ASKED.standInRole ? null : ASKED.standInRole,
           deadline: new Date(now + ASKED.hours * 3_600_000).toISOString(),
           end: new Date(now + 2 * ASKED.hours * 3_600_000).toISOString(),
         },

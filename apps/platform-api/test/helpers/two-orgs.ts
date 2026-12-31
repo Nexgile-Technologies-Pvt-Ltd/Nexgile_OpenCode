@@ -17,7 +17,7 @@ import { auditSinkHook } from '../../src/audit/route-hook.ts'
 import { createAuditSink } from '../../src/audit/sink.ts'
 import { dbAuthorizer } from '../../src/authz/authorize.ts'
 import { FlagService } from '../../src/flags/flags.ts'
-import { FLAGS } from '../../src/flags/registry.ts'
+import { FLAGS, type FlagKey } from '../../src/flags/registry.ts'
 import { dbFlagSource } from '../../src/flags/store.ts'
 import type { AppDeps } from '../../src/http/deps.ts'
 import { MemoryRateLimitStore } from '../../src/http/middleware/rate-limit.ts'
@@ -29,6 +29,7 @@ import { buildTestApp, type TestApp } from './test-app.ts'
 import { authorizeSpecs, registerSpecsResolvers } from '../../src/specs/authz.ts'
 import { registerCommentResolvers } from '../../src/specs/comments.ts'
 import { registerDepthCheckResolver } from '../../src/specs/depth/check-routes.ts'
+import { registerSeveralAnswersResolver } from '../../src/specs/several-answers/routes.ts'
 import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
 import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
 import { registerAgentChatResolver } from '../../src/specs/agent-chat/handlers.ts'
@@ -56,7 +57,7 @@ import { TestWorkspaces } from './test-workspace-grants.ts'
 export const BASE = 'http://localhost:8080'
 const CLIENT_SECRET = 'orgs-integration-secret'
 /** Off by default until they are finished: a test world has them, because the tests are of what stands behind them. */
-const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' ? { ...flag, defaultOn: true } : flag))
+const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' || flag.key === 'cloud.weakness_search' || flag.key === 'cloud.public_code_check' ? { ...flag, defaultOn: true } : flag))
 
 export interface Answer {
   status: number
@@ -124,7 +125,7 @@ async function firstEvents(res: Response): Promise<string> {
   return text
 }
 
-export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /** Told of every statement: how many a page makes, and how long each takes. */ observer?: DbObserver } = {}): Promise<OrgsWorld> {
+export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /** Told of every statement: how many a page makes, and how long each takes. */ observer?: DbObserver; /** Switches that are off until a test turns them on, also when everybody has them by now. */ closed?: readonly FlagKey[] } = {}): Promise<OrgsWorld> {
   const t = await platformTestDb(options.observer ? { observer: options.observer } : {})
   const clock = { now: Date.now() }
   const oidc = await startFakeOidcServer({ clientId: 'nexgile-web-orgs', clientSecret: CLIENT_SECRET, users: [], license: null, now: () => clock.now })
@@ -152,6 +153,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /**
   // SPC-05: the spec_comment_thread and spec_comment resolvers
   registerCommentResolvers(workspaces.grants)
   registerDepthCheckResolver(workspaces.grants)
+  registerSeveralAnswersResolver(workspaces.grants)
   // SPC-10: the spec_work_item resolver
   registerWorkItemResolver(workspaces.grants)
   // SPC-06: the spec_document_version resolver
@@ -194,9 +196,11 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /**
         now: () => clock.now,
         rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now }),
         // Every switch as it is without a rule, but Studio open with its new parts and the security findings: their flags are off by default (STU-1, plan #1959, SCN-1)
-        flags: new FlagService({ env: 'test', source: dbFlagSource(t.db), logger: auditLog.logger, now: () => clock.now, definitions: OPEN }),
+        flags: new FlagService({ env: 'test', source: dbFlagSource(t.db), logger: auditLog.logger, now: () => clock.now, definitions: OPEN.map((flag) => (options.closed?.includes(flag.key) ? { ...flag, defaultOn: false } : flag)) }),
         // CNX-12: no test asks a host of the internet
         serviceFiles: serviceFilesNetwork(),
+        // AUT-6: nor does the message about an incident leave the test
+        incidentWebhooks: { resolve: async () => Promise.reject(new Error('ENOTFOUND')), fetch: async () => Promise.reject(new Error('no network in a test')) },
         // audit_events rows, as main.ts writes them
         audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), auditLog.logger),
         // SGN-2: guests as the service lets them in, by the switch and with the audit row of what they read
@@ -206,6 +210,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /**
           guestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.guests', { orgId, userId }),
           projectGuestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.project_guests', { orgId, userId }),
           onGuest: guestVisits({ db: t.db, now: () => clock.now, audit: createAuditSink({ db: t.db, env: 'test' }) }),
+          // CTL-4: the addresses from which an organisation is reached (`x-test-ip` says from where a request comes)
+          addresses: { refuses: (...asked) => a.deps.addressLists.refuses(...asked) },
         }),
         ...o.deps,
       },

@@ -1,0 +1,132 @@
+A virtual CPU and the process that it runs stay on one host CPU
+
+Each system call and each page fault of a process in the small machine is a handover between two host threads. On two host
+CPUs every handover wakes an idle CPU, which in a virtual machine costs far more than the switch. Measured in a runner
+with two CPUs: a system call 22 µs before, 3.3 µs after; the start of a process 4.5 ms before, 1.9 ms after.
+
+--- a/arch/um/include/shared/os.h
++++ b/arch/um/include/shared/os.h
+@@ -272,6 +272,7 @@
+ /* time.c */
+ void os_idle_prepare(void);
+ extern void os_idle_sleep(void);
++extern void os_release_host_cpu(void);
+ extern int os_timer_create(void);
+ extern int os_timer_set_interval(int cpu, unsigned long long nsecs);
+ extern int os_timer_one_shot(int cpu, unsigned long long nsecs);
+--- a/arch/um/include/shared/skas/mm_id.h
++++ b/arch/um/include/shared/skas/mm_id.h
+@@ -19,6 +19,9 @@
+ 	int sock;
+ 	int syscall_fd_num;
+ 	int syscall_fd_map[STUB_MAX_FDS];
++
++	/* Host CPU the stub was last bound to, plus one; 0: not yet */
++	int host_cpu;
+ };
+ 
+ struct mutex *__get_turnstile(struct mm_id *mm_id);
+--- a/arch/um/os-Linux/time.c
++++ b/arch/um/os-Linux/time.c
+@@ -149,8 +149,10 @@
+ 	 * Because disabling IRQs does not block SIGALRM, it is also
+ 	 * necessary to check for any pending timer alarms.
+ 	 */
+-	if (!uml_need_resched() && !timer_alarm_pending())
++	if (!uml_need_resched() && !timer_alarm_pending()) {
++		os_release_host_cpu();
+ 		os_poll(1, &wake_signals);
++	}
+ 
+ 	/* Restore the signal mask. */
+ 	sigprocmask(SIG_UNBLOCK, &set, NULL);
+--- a/arch/um/os-Linux/skas/process.c
++++ b/arch/um/os-Linux/skas/process.c
+@@ -147,6 +147,70 @@
+ 	fatal_sigsegv();
+ }
+ 
++/*
++ * A virtual CPU and the stub that it runs take turns: each system call and
++ * page fault is a handover and back. On two host CPUs every handover wakes an
++ * idle CPU, which costs far more than the switch itself, above all in a
++ * virtual machine. So both stay on one host CPU: the one the host's scheduler
++ * chose for the virtual CPU when it had work again after being idle, or a
++ * while ago.
++ */
++#define HOST_CPU_HANDOVERS 20000
++
++static cpu_set_t host_cpus;
++static int host_cpus_read;
++static __thread int host_cpu = -1;
++static __thread int handovers;
++
++/* The C library's functions have the names of functions of this kernel. */
++static long host_affinity(long nr, int pid, size_t size, cpu_set_t *set)
++{
++	return syscall(nr, pid, size, set);
++}
++
++void os_release_host_cpu(void)
++{
++	if (host_cpu < 0)
++		return;
++	host_cpu = -1;
++	host_affinity(__NR_sched_setaffinity, 0, sizeof(host_cpus), &host_cpus);
++}
++
++static void share_host_cpu(struct mm_id *mm_idp)
++{
++	cpu_set_t one;
++
++	if (!host_cpus_read) {
++		if (host_affinity(__NR_sched_getaffinity, 0, sizeof(host_cpus), &host_cpus) < 0)
++			return;
++		host_cpus_read = 1;
++	}
++
++	if (++handovers > HOST_CPU_HANDOVERS) {
++		handovers = 0;
++		os_release_host_cpu();
++	}
++
++	if (host_cpu < 0) {
++		unsigned int cpu;
++
++		if (syscall(__NR_getcpu, &cpu, NULL, NULL) < 0 || cpu >= CPU_SETSIZE)
++			return;
++		CPU_ZERO(&one);
++		CPU_SET(cpu, &one);
++		if (host_affinity(__NR_sched_setaffinity, 0, sizeof(one), &one) < 0)
++			return;
++		host_cpu = cpu;
++	}
++
++	if (mm_idp->host_cpu != host_cpu + 1) {
++		CPU_ZERO(&one);
++		CPU_SET(host_cpu, &one);
++		if (host_affinity(__NR_sched_setaffinity, mm_idp->pid, sizeof(one), &one) == 0)
++			mm_idp->host_cpu = host_cpu + 1;
++	}
++}
++
+ void wait_stub_done_seccomp(struct mm_id *mm_idp, int running, int wait_sigsys)
+ {
+ 	struct stub_data *data = (void *)mm_idp->stack;
+@@ -186,6 +250,8 @@
+ 						&msgh, 0));
+ 			}
+ 
++			share_host_cpu(mm_idp);
++
+ 			data->signal = 0;
+ 			data->futex = FUTEX_IN_CHILD;
+ 			CATCH_EINTR(syscall(__NR_futex, &data->futex,
+@@ -474,6 +540,7 @@
+ 	if (using_seccomp)
+ 		proc_data->futex = FUTEX_IN_CHILD;
+ 
++	mm_id->host_cpu = 0;
+ 	mm_id->pid = clone(userspace_tramp, (void *) sp,
+ 		    CLONE_VFORK | CLONE_VM | SIGCHLD,
+ 		    (void *)&tramp_data);

@@ -18,7 +18,6 @@ import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
-import { newProducts } from '../src/specs/recovery/new-product.ts'
 import { createProject, putMember } from '../src/specs/store.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
@@ -251,7 +250,6 @@ describe('the whole product in one go (WHL-7)', () => {
   }
   const clean = () => w.t.admin`delete from recovery_runs where project_id = ${f.project.id}`
   afterEach(async () => {
-    newProducts.isOn = false
     await setFlag('specs.full_depth', null)
     await clean()
   })
@@ -265,8 +263,8 @@ describe('the whole product in one go (WHL-7)', () => {
         return { at: read.structuredContent.wholeProduct as { url: string; state: string | null } | undefined, text: textOf(read) }
       }
       const saved = (state: object) => call(c, SET, { ...at(), state })
+      await setFlag('specs.full_depth', { enabled: false })
       expect((await saved({ step: 'features', product: 'new' })).structuredContent.wholeProduct).toBeUndefined()
-      newProducts.isOn = true
       expect((await whole()).at).toBeUndefined()
       await setFlag('specs.full_depth', { enabled: true, allowOrgs: [A] })
 
@@ -274,6 +272,20 @@ describe('the whole product in one go (WHL-7)', () => {
       const page = (none.structuredContent.wholeProduct as { url: string }).url
       expect(none.structuredContent.wholeProduct).toEqual({ url: expect.stringMatching(new RegExp(`/specs/${f.project.key}/recovery\\?plan=new$`)), state: null })
       expect(textOf(none)).toContain('You cannot start it: the person does, on this page')
+
+      // WLK-1: whoever just took the product pages over is not sent to accept suggestions that are not there
+      expect(textOf(none)).toContain('No product document holds a suggestion that waits: do not ask the person to accept any there.')
+      const doc = await f.inA((tx) => createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'product', name: 'measures', title: 'Measures of success', markdown: '# Measures of success\n\nBooked in a minute.\n' }), f.people.owner.userId)
+      const wait = (key: string, status: string) => w.t.admin`
+        insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_key, kind, anchor, before_text, after_text, status)
+        values (${Bun.randomUUIDv7()}, ${A}, ${f.project.id}, ${doc.id}, ${f.people.editor.userId}, 'agent', ${key}, 'replace', '{}'::jsonb, 'minute', 'moment', ${status})`
+      await wait('one', 'pending')
+      const once = await whole()
+      expect(once.text).toContain('1 suggestion waits in the product documents: the person accepts those that are right first.')
+      expect(once.at).toEqual({ url: page, state: null })
+      await wait('two', 'pending')
+      expect((await whole()).text).toContain('2 suggestions wait in the product documents')
+      await w.t.admin`delete from spec_documents where id = ${doc.id}`
 
       const id = await wrote('planned')
       const planned = await whole()
@@ -286,8 +298,12 @@ describe('the whole product in one go (WHL-7)', () => {
       await w.t.admin`update recovery_runs set state = 'stopped' where id = ${id}`
       expect((await whole()).at).toEqual({ url: page, state: 'stopped' })
 
-      // a product that exists, or a part of it, has other ways
-      for (const product of ['existing', 'mixed']) expect((await saved({ step: 'features', product, ...(product === 'mixed' ? { areas: [{ name: 'Billing', answer: 'stays' }] } : {}) })).structuredContent.wholeProduct).toBeUndefined()
+      // one that is partly built is asked about area by area
+      expect((await saved({ step: 'features', product: 'mixed', areas: [{ name: 'Billing', answer: 'stays' }] })).structuredContent.wholeProduct).toBeUndefined()
+      // WHL-6: one that exists is read from its code
+      const existing = await saved({ step: 'knowledge', product: 'existing' })
+      expect(existing.structuredContent.wholeProduct).toEqual({ url: page, state: 'stopped' })
+      expect(textOf(existing)).toContain('from the code and the documents')
       await saved({ step: 'features', product: 'new' })
       await setFlag('specs.recovery_runs', { enabled: true, denyOrgs: [A] })
       try {
@@ -295,6 +311,19 @@ describe('the whole product in one go (WHL-7)', () => {
       } finally {
         await setFlag('specs.recovery_runs', null)
       }
+    })
+    // WHL-6: Reverse engineering writes a part, and says where the whole is written while it is at none
+    const other = await turnOf(f.people.editor)
+    await withToken(other.token, async (c) => {
+      const of = { ...at(), workflow: 'reverse_engineering' }
+      const whole = async () => (await call(c, GET, of)).structuredContent.wholeProduct as { url: string; state: string | null } | undefined
+      expect(await whole()).toMatchObject({ state: 'stopped' })
+      expect(textOf(await call(c, GET, of))).toContain('from the code and the documents')
+      expect(codeOf(await call(c, SET, { ...of, state: { step: 'scope', mode: 'cooperative' } }))).toBeNull()
+      expect(await whole()).toBeUndefined()
+      // two that write the same pages at once would only be in each other's way
+      await w.t.admin`update recovery_runs set state = 'running', ended_at = null where project_id = ${f.project.id}`
+      expect(await whole()).toMatchObject({ state: 'running' })
     })
     // who may suggest and not write is not sent to a page on which they can press nothing
     const commenter = await turnOf(f.people.commenter)

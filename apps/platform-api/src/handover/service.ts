@@ -9,9 +9,11 @@
  *   after. `tellLeft` then tells the project's Owners and Admins, once it committed.
  */
 import { createJobQueue, type OrgTx } from '@nexgile/db'
-import { HANDOVER_KINDS, HANDOVER_LIMITS, type HandoverGroup, type HandoverKind, type HandoverPeople, type HandoverRefusal, type HandoverRequest, type HandoverThings, type OrgRole, type PassOnResult } from '@nexgile/platform-client'
+import { canWorkInWorkspaces, HANDOVER_KINDS, HANDOVER_LIMITS, type HandoverGroup, type HandoverKind, type HandoverPeople, type HandoverRefusal, type HandoverRequest, type HandoverThings, isOwner, mayChangeMember, type OrgRole, type PassOnResult, standingOf } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
+import { peopleWho, standingAcross, standingOfRow, type Who } from '../authz/own-roles.ts'
+import { memberAllows, roleAllows, type Standing } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
 import { hasAccount } from '../modules/identity/has-account.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -20,7 +22,7 @@ import type { MemberRemoved } from '../modules/orgs/hooks.ts'
 import type { OrgStore } from '../modules/orgs/store.ts'
 import type { Notifier } from '../notifications/notify.ts'
 import { eventActor, recordSpecsEvent } from '../specs/activity.ts'
-import { combineRoles, type SpecsRole } from '../specs/authz.ts'
+import { combineRoles, ownsProject, roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 import { managersOf } from '../specs/project-requests/people.ts'
 import type { SpecsChangeActor } from '../specs/store.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
@@ -61,9 +63,10 @@ async function projectsOf(tx: OrgTx, things: readonly Thing[]): Promise<Map<stri
   return new Map(rows.map((p) => [p.id, p]))
 }
 
-const memberRole = async (tx: OrgTx, userId: string, lock = false): Promise<OrgRole | null> => {
-  const rows = await tx.named('handover.member')<{ role: OrgRole }>`select m.role from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId}::uuid and ${hasAccount(tx, tx.fragment`m.user_id`)} ${lock ? tx.fragment`for share` : tx.fragment``}`
-  return rows[0]?.role ?? null
+const memberStanding = async (tx: OrgTx, userId: string, lock = false): Promise<Standing | null> => {
+  const rows = await tx.named('handover.member')<{ who: Standing }>`
+    select ${standingOfRow(tx)} as who from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId}::uuid and ${hasAccount(tx, tx.fragment`m.user_id`)} ${lock ? tx.fragment`for share of m` : tx.fragment``}`
+  return rows[0]?.who ?? null
 }
 
 /** Whoever deleted their account is still on the members lists for some days, and can be removed before those are over. */
@@ -103,9 +106,9 @@ async function isOn(tx: OrgTx, userId: string, projectId: string): Promise<boole
 
 /** A member's own things, unless `left` asks for what they left before; nobody else has any but those: who left the organisation, or this project. */
 export async function whose(tx: OrgTx, from: string | null, left: boolean, scope: Scope): Promise<{ of: Omit<Of, 'scope'>; member: boolean; role: OrgRole | null }> {
-  const role = from === null ? null : await memberRole(tx, from)
-  const member = role !== null && (scope.projectId === null || (await isOn(tx, from!, scope.projectId)))
-  return { of: { from, left: left || !member }, member, role }
+  const who = from === null ? null : await memberStanding(tx, from)
+  const member = who !== null && (scope.projectId === null || (await isOn(tx, from!, scope.projectId)))
+  return { of: { from, left: left || !member }, member, role: who && standingOf(who).role }
 }
 
 export async function thingsOf(tx: OrgTx, from: string | null, left: boolean, scope: Scope): Promise<HandoverThings> {
@@ -163,34 +166,34 @@ export async function peopleWhoLeft(tx: OrgTx, scope: Scope): Promise<HandoverPe
 
 // ── passing on ──────────────────────────────────────────────────────────────
 
-const AT_LEAST: Readonly<Record<'commenter' | 'editor', readonly SpecsRole[]>> = { commenter: ['owner', 'admin', 'editor', 'commenter'], editor: ['owner', 'admin', 'editor'] }
-
 /** The person's role on each of these projects; null where they have none. */
 async function rolesOn(tx: OrgTx, userId: string, projectIds: readonly string[]): Promise<Map<string, SpecsRole | null>> {
   if (projectIds.length === 0) return new Map()
-  const rows = await tx.named('handover.roles')<{ id: string; visibility: 'private' | 'organisation'; orgRole: OrgRole | null; projectRole: SpecsRole | null }>`
-    select p.id::text as id, p.visibility, m.role as "orgRole", pm.role as "projectRole" from spec_projects p
+  const rows = await tx.named('handover.roles')<{ id: string; visibility: 'private' | 'organisation'; who: Standing | null; projectRole: SpecsRole | null }>`
+    select p.id::text as id, p.visibility, ${standingAcross(tx)} as who, pm.role as "projectRole" from spec_projects p
     left join memberships m on m.org_id = p.org_id and m.user_id = ${userId}::uuid
     left join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}::uuid
     where p.org_id = ${tx.orgId} and p.id = any(${uuidArray([...new Set(projectIds)])}::uuid[])`
-  return new Map(rows.map((r) => [r.id, combineRoles(r.orgRole, r.projectRole, r.visibility)]))
+  return new Map(rows.map((r) => [r.id, combineRoles(r.who, r.projectRole, r.visibility)]))
 }
+
+/** What the new person needs for one thing of this kind. */
+const needOf = (kind: OwnedKind, thing: Pick<Thing, 'ref'>): Need => (typeof kind.needs === 'function' ? kind.needs(thing) : kind.needs)
 
 /** Whether a role on its project decides who can look after it. */
 const isOfProject = (need: Need): boolean => need === 'role' || need === 'commenter' || need === 'editor'
 
 /** Why a person with these roles cannot look after a thing that needs `need`; null when they can. `none`: it is of no project. */
-export function refusalOf(need: Need, orgRole: OrgRole, projectRole: SpecsRole | 'none' | null): HandoverRefusal | null {
+export function refusalOf(need: Need, who: Who, projectRole: SpecsRole | 'none' | null): HandoverRefusal | null {
+  if (typeof need === 'object') return memberAllows(who, need.may) ? null : roleAllows('editor', need.may) ? 'org_viewer' : 'not_org_admin'
   switch (need) {
     case 'role':
       return projectRole ? null : 'no_role'
     case 'commenter':
     case 'editor':
-      return !projectRole ? 'no_role' : projectRole === 'none' || AT_LEAST[need].includes(projectRole) ? null : 'role_too_low'
-    case 'org_admin':
-      return orgRole === 'owner' || orgRole === 'admin' ? null : 'not_org_admin'
-    case 'org_editor':
-      return orgRole === 'viewer' ? 'org_viewer' : null
+      return !projectRole ? 'no_role' : projectRole === 'none' || roleAllowsSpecs(projectRole, need === 'editor' ? 'document.edit' : 'document.comment') ? null : 'role_too_low'
+    case 'workspace':
+      return canWorkInWorkspaces(standingOf(who)) ? null : 'org_viewer'
     case 'member':
       return null
   }
@@ -204,10 +207,10 @@ export interface PassOnGroup {
 export interface PassOnInput extends Of {
   groups: readonly PassOnGroup[]
   /**
-   * Over the whole organisation: the caller's role in it. `remove` ends the membership too, and the groups given to
+   * Over the whole organisation: who the caller is in it. `remove` ends the membership too, and the groups given to
    * nobody then wait for somebody on the home page.
    */
-  org?: { callerRole: OrgRole; remove: OrgStore | null }
+  org?: { caller: Who; remove: OrgStore | null }
   /** In one project: takes them out of it in the same action. */
   takeOut?: ((userId: string) => Promise<void>) | null
 }
@@ -252,28 +255,30 @@ export async function passOn(tx: OrgTx, c: HandoverContext, actor: SpecsChangeAc
   const { of, member, role } = await whose(tx, input.from, input.left, scope)
   if (remove && !member && !(input.from && (await isLeaving(tx, input.from)))) throw new ApiError('not_found')
   // as they cannot remove an owner or change their role
-  if (role === 'owner' && !of.left && org && org.callerRole !== 'owner')
-    throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can pass on what an owner looks after.', details: { reason: 'owner_protected' }, target: { user_id: of.from! } })
+  if (role && !of.left && org && !mayChangeMember(org.caller, role))
+    throw isOwner(role)
+      ? new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can pass on what an owner looks after.', details: { reason: 'owner_protected' }, target: { user_id: of.from! } })
+      : new AuthzRefusal('member.remove', 'member_protected', 'forbidden', { message: 'Only somebody with the same role or a higher one can do this.', details: { reason: 'member_protected' }, target: { user_id: of.from! } })
   const from: Of = { ...of, scope }
   // of somebody who left, before the rows that name them go with what is given on
   const fromName = !from.from ? null : member ? ((await peopleNames(tx, [from.from])).get(from.from)?.name ?? null) : await leftName(tx, from.from)
   const at = new Date(c.now())
-  const orgRoles = new Map<string, OrgRole>()
+  const people = new Map<string, Standing>()
   for (const [i, g] of input.groups.entries()) {
-    if (!g.to || orgRoles.has(g.to)) continue
-    const role = g.to === from.from && !from.left ? null : await memberRole(tx, g.to, true)
-    if (!role) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.groups.${i}.to`, message: 'is not another member of the organisation' }] })
-    orgRoles.set(g.to, role)
+    if (!g.to || people.has(g.to)) continue
+    const who = g.to === from.from && !from.left ? null : await memberStanding(tx, g.to, true)
+    if (!who) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.groups.${i}.to`, message: 'is not another member of the organisation' }] })
+    people.set(g.to, who)
   }
 
   const tally = new Tally()
   const wanted = HANDOVER_KINDS.flatMap((kind) => input.groups.filter((g) => g.kind === kind))
-  const give = (g: PassOnGroup, whom: Of, isMember: boolean) => giveOne(tx, c, actor, { group: g, of: whom, member: isMember, fromName, orgRole: g.to ? orgRoles.get(g.to)! : null, at, tally })
+  const give = (g: PassOnGroup, whom: Of, isMember: boolean) => giveOne(tx, c, actor, { group: g, of: whom, member: isMember, fromName, who: g.to ? people.get(g.to)! : null, at, tally })
   // a workspace changes hands only once its owner left
   const later = (g: PassOnGroup) => remove && (g.kind === 'workspace' || g.to === null)
   for (const g of wanted) if (!later(g)) await give(g, from, member)
   if (remove && from.from) {
-    if (org?.remove) await org.remove.removeMember(tx, { userId: actor.userId, requestId: actor.meta?.requestId ?? null, ip: actor.meta?.ip ?? null, userAgent: actor.meta?.userAgent ?? null }, org.callerRole, from.from)
+    if (org?.remove) await org.remove.removeMember(tx, { userId: actor.userId, requestId: actor.meta?.requestId ?? null, ip: actor.meta?.ip ?? null, userAgent: actor.meta?.userAgent ?? null }, org.caller, from.from)
     else await input.takeOut!(from.from)
     for (const g of wanted) if (later(g)) await give(g, { ...from, left: true, undecided: true }, false)
   }
@@ -295,12 +300,12 @@ interface OneGroup {
   of: Of
   member: boolean
   fromName: string | null
-  orgRole: OrgRole | null
+  who: Standing | null
   at: Date
   tally: Tally
 }
 
-async function giveOne(tx: OrgTx, c: HandoverContext, actor: SpecsChangeActor, { group, of, member, fromName, orgRole, at, tally }: OneGroup): Promise<void> {
+async function giveOne(tx: OrgTx, c: HandoverContext, actor: SpecsChangeActor, { group, of, member, fromName, who, at, tally }: OneGroup): Promise<void> {
   const kind = kindOf(group.kind)
   const { things, total } = await find(tx, kind, of, HANDOVER_LIMITS.perKind)
   if (things.length === 0) return
@@ -332,7 +337,7 @@ async function giveOne(tx: OrgTx, c: HandoverContext, actor: SpecsChangeActor, {
   // whose Owner somebody is, only an Owner says; the organisation's owners and admins do when nobody else is left to
   const mine = kind.kind === 'project' && of.scope.projectId ? await rolesOn(tx, actor.userId, [of.scope.projectId]) : null
   const may = things.filter((t) => {
-    const reason = mine && mine.get(of.scope.projectId!) !== 'owner' ? 'owners_only' : refusalOf(kind.needs, orgRole!, t.projectId ? (roles.get(t.projectId) ?? null) : 'none')
+    const reason = mine && !ownsProject(mine.get(of.scope.projectId!)) ? 'owners_only' : refusalOf(needOf(kind, t), who!, t.projectId ? (roles.get(t.projectId) ?? null) : 'none')
     if (reason) stay(t, reason)
     return reason === null
   })
@@ -447,12 +452,12 @@ export async function answerRequest(tx: OrgTx, c: HandoverContext, actor: SpecsC
   const kind = kindOf(entry.kind)
   if (accept) {
     // asked while they could, they may have lost the role since
-    const reason = refusalOf(kind.needs, (await memberRole(tx, actor.userId, true)) ?? 'viewer', 'none')
+    const reason = refusalOf(needOf(kind, thing), (await memberStanding(tx, actor.userId, true)) ?? 'viewer', 'none')
     if (reason) throw new ApiError('conflict', 'You can no longer look after this.', { details: { reason } })
     await putEntries(tx, { kind: entry.kind, things: [thing], state: 'kept', from: entry.fromId, fromName: entry.fromName, owner: actor.userId, changedBy: actor.userId, at })
   } else {
     await withdrawAsked(tx, actor.userId, at, id)
-    if (entry.changedBy && (await memberRole(tx, entry.changedBy))) {
+    if (entry.changedBy && (await memberStanding(tx, entry.changedBy))) {
       const actorName = (await peopleNames(tx, [actor.userId])).get(actor.userId)?.name ?? null
       await c.notifier.notify(tx, {
         type: 'handover.passed_on',
@@ -497,14 +502,14 @@ const IN_TX = createJobQueue(
  * guest whose role on that project ended (SGN-10), or a member who was taken out of it (`takeOutOfProject`). What a member still can look
  * after there stays with them: an organisation gives its admins every project, and a project can be open to all (`still`).
  */
-export async function recordDeparture(tx: OrgTx, event: Pick<MemberRemoved, 'userId' | 'name' | 'at'> & { projectId?: string; still?: { orgRole: OrgRole; projectRole: SpecsRole | null } }): Promise<number> {
+export async function recordDeparture(tx: OrgTx, event: Pick<MemberRemoved, 'userId' | 'name' | 'at'> & { projectId?: string; still?: { who: Who; projectRole: SpecsRole | null } }): Promise<number> {
   if (!event.projectId) await withdrawAsked(tx, event.userId, event.at)
   const { still } = event
   // whoever deleted their account left as they did so (`accountDeleted`): when the membership or a guest's role ends days later, that is nothing new
   const known = await leftAsDeleted(tx, event.userId)
   let count = 0
   for (const kind of ALL_KINDS) {
-    if (still && !(isOfProject(kind.needs) && refusalOf(kind.needs, still.orgRole, still.projectRole) !== null)) continue
+    if (still && !(typeof kind.needs !== 'function' && isOfProject(kind.needs) && refusalOf(kind.needs, still.who, still.projectRole) !== null)) continue
     const { things } = await kind.owned(tx, { userId: event.userId, scope: { projectId: event.projectId ?? null }, limit: MOST })
     // somebody was asked already: their answer counts
     const left = things.filter((t) => !(kind.asks === 'here' && t.askedId) && !known.has(`${kind.kind}:${t.id}`))
@@ -555,7 +560,7 @@ export async function tellLeft(tx: OrgTx, notifier: Notifier, at: Date): Promise
   let told = 0
   for (const [l, count] of counted(left, (x) => `${x.projectId}:${x.from}`)) {
     const project = l.projectId ? projects.get(l.projectId) : undefined
-    const recipients = project ? await managersOf(tx, project.id) : await orgManagers(tx)
+    const recipients = project ? await managersOf(tx, project.id) : await peopleWho(tx, 'org.update')
     const sent = await notifier.notify(tx, {
       type: 'handover.left',
       orgId: tx.orgId,
@@ -566,9 +571,4 @@ export async function tellLeft(tx: OrgTx, notifier: Notifier, at: Date): Promise
     told += sent.created
   }
   return told
-}
-
-async function orgManagers(tx: OrgTx): Promise<string[]> {
-  const rows = await tx.named('handover.org_managers')<{ userId: string }>`select user_id::text as "userId" from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') order by user_id`
-  return rows.map((r) => r.userId)
 }

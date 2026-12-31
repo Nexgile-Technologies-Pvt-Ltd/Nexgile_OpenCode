@@ -59,7 +59,8 @@ describe('an entry', () => {
     for (const { from, kind, content } of EXAMPLES) {
       const markup = view(entry({ kind, id: String(content.id), title: String(content.title), content }))
       expect(textOf(markup), from).not.toMatch(RAW)
-      for (const field of Object.keys(content)) if (field !== 'id' && field !== 'title') expect(markup, `${from} ${field}`).toContain(`data-entry-field="${field}"`)
+      // a variant says all of its table in one field, "own" (variants.test.tsx)
+      for (const field of kind === 'variant' ? ['values', 'own', 'owner'] : Object.keys(content)) if (field !== 'id' && field !== 'title') expect(markup, `${from} ${field}`).toContain(`data-entry-field="${field}"`)
     }
     const action = EXAMPLES.find(({ from }) => from === 'refund/book-refund.yaml')!
     const markup = view(entry({ kind: 'action', content: action.content }))
@@ -106,7 +107,8 @@ describe('an entry', () => {
     const table = docs.slice(docs.indexOf('## What is asked'), docs.indexOf('A check that passes can still'))
     const names = [...table.matchAll(/^\|[^|]*\| `([a-z ]+)` \|/gm)].map(([, name]) => name!)
     expect(names.length).toBeGreaterThan(14)
-    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...names, 'source'].toSorted())
+    // one check can have a row for each thing that it asks
+    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source'].toSorted())
   })
 
   test('a rule with a table leads to its table, and nothing else does', () => {
@@ -234,7 +236,8 @@ describe('the decisions', () => {
     for (const { from, kind, content } of EXAMPLES) {
       const markup = html(<ChangeForm entry={entry({ kind, content })} busy={false} onSave={() => {}} onCancel={() => {}} />)
       const fields = [...markup.matchAll(/<(?:input|textarea|select) id="([^"]+)"/g)].map(([, id]) => id)
-      expect(fields.length, from).toBeGreaterThan(3)
+      // a variant has neither a description nor days of its own
+      expect(fields.length, from).toBeGreaterThan(kind === 'variant' ? 1 : 3)
       expect(new Set(fields).size, from).toBe(fields.length)
       for (const id of fields) expect(markup, `${from} ${id}`).toContain(`for="${id}"`)
       expect(fields.join('')).not.toMatch(/\s/)

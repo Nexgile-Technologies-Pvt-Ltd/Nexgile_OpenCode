@@ -6,13 +6,14 @@
 import { SPECS_LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { roleAllows, type PlatformClient, type SpecQualityEntry, type SpecQualityEntryList } from '@nexgile/platform-client'
+import { memberAllows, type PlatformClient, type SpecQualityEntry, type SpecQualityEntryList } from '@nexgile/platform-client'
 import { QUALITY_SYSTEMS, QUALITY_TOPICS, type QualitySystem } from '@nexgile/spec-model/quality-catalogue'
 import { organisationCatalogue, type OrgQualityEntry } from '@nexgile/spec-model/quality-entries'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { formatDate } from '../../settings/format'
+import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { holdsWords } from '../../shell/find-words'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -218,6 +219,7 @@ export default function QualityEntriesPage({ client = platform }: { client?: Cli
   return (
     <SpecsScreen orgSlug={org.slug} title={t('specs.quality.entries.title')} description={t('specs.quality.entries.intro')} data-quality-entries="">
       <p className="sr-only" role="status" data-entries-said="">{said}</p>
+      <KeptInCode page="quality-questions" />
       {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.quality.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={entriesProblem(state.error)} onRetry={() => void load()} />}
       {state.status === 'ready' && (
@@ -225,7 +227,7 @@ export default function QualityEntriesPage({ client = platform }: { client?: Cli
           value={state.value}
           system={system}
           words={words}
-          mayManage={roleAllows(org.role, 'org.update')}
+          mayManage={memberAllows(org, 'org.update')}
           busy={busy}
           problem={problem}
           onSystem={(next) => setLook((now) => ({ ...now, system: next }))}

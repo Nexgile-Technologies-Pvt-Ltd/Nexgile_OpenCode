@@ -73,6 +73,15 @@ test('what would come of a yes, with a sum of all of it that tells another text 
   expect(other.filter((line, at) => line !== lines[at])).toEqual([expect.stringContaining('SHA-256 of all of it')])
 })
 
+test('words that take the place of others: both stand there, each on its line, and nothing in them looks like a line of ours', () => {
+  const linesOf = (shows: ShownBefore) => { const all = shownText({ ...request, shows }).split('\n'); return all.slice(all.indexOf('What comes of a yes:') + 1) }
+  expect(linesOf({ parts: [{ title: 'Price', before: '100 EUR', text: '120 EUR\n    Now: 90 EUR' }, { before: '', text: 'New' }, { before: 'Old', text: '' }] }).slice(0, 9)).toEqual([
+    '  Price', '    Now: 100 EUR', '    Afterwards: 120 EUR\\n    Now: 90 EUR', '  One', '    Now: ""', '    Afterwards: New', '  One', '    Now: Old', '    Afterwards: ""',
+  ])
+  // which side it is makes another text of it
+  expect(linesOf({ parts: [{ before: 'a', text: 'b' }] })).not.toEqual(linesOf({ parts: [{ before: 'b', text: 'a' }] }))
+})
+
 test('versions and rights stand there in words, those who are not shown by their number', () => {
   const shows: ShownBefore = {
     parts: [{ title: 'Travel policy.docx' }], facts: [{ kind: 'keeps', value: '5.0' }],
@@ -219,4 +228,14 @@ test('two different requests never have the same text, for thousands of made-up 
     seen.set(page, is)
   }
   expect(seen.size).toBeGreaterThan(5000)
+})
+
+test('a line of the rights that is no single person says so, and so does a closed page above', () => {
+  const shows: ShownBefore = {
+    parts: [{ title: 'Prices' }], facts: [{ kind: 'closed_above', value: 'Contracts' }],
+    rights: [{ who: 'Sales', standsFor: 'everybody', before: 'read', after: null }, { who: 'Olivia Owner', standsFor: 'us', before: null, after: 'change' }, { who: 'Finance', standsFor: 'group', before: null, after: 'read' }],
+  }
+  const text = shownText({ ...request, shows })
+  for (const line of ['  Everybody who may open Sales: may read, afterwards nothing', '  Olivia Owner, the account of this connection: nothing, afterwards may change', '  The group Finance: nothing, afterwards may read']) expect(text).toContain(line)
+  expect(text).toMatch(/: Contracts/)
 })

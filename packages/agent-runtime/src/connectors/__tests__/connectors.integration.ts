@@ -220,6 +220,14 @@ test('a ready system asks a person first where its catalogue says so, and the ar
   expect(await why('publish-release')).toEqual(['public'])
 })
 
+test('what nobody can ever bring back asks a person first, also where a row of the store says something else', async () => {
+  // the way of the settings refuses it, so this one was written past it
+  await inSales((tx) => putConnection(tx, { name: 'crm', kind: 'app', settings: { app: 'hubspot', sign_in: 'key', asks_nobody: ['forget-person', 'send-marketing-email'] }, by: 'olivia', at }))
+  const crm = (await connectors.of('sales', 'crm'))!
+  expect(crm.asksFirst!({ operation: { app: 'hubspot', action: 'forget-person', version: '1' }, input: { contact: '7' } })).toEqual(['for_good'])
+  expect(crm.asksFirst!({ operation: { app: 'hubspot', action: 'send-marketing-email', version: '1' }, input: { email: '7' } })).toEqual([])
+})
+
 test('the secret of before is shown to a system only where the settings of now let two be right: never as a second password of one account', async () => {
   const shown: string[] = []
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => (shown.push(request.headers.get('authorization') ?? ''), new Response('{}', { status: 401 })) })

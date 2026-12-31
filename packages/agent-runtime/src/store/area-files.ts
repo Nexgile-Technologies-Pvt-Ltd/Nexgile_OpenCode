@@ -7,8 +7,10 @@ import { CONTENT_SHAPES, type ContentKind } from '../contracts/index.ts'
 import { holdConversationOfCase } from './conversations.ts'
 import type { FileGiver, FileState } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { isElsewhere } from './linked-files.ts'
 import type { LegalHold } from './memory-seen.ts'
 import { OUTSIDE } from './outside.ts'
+import { forgetPiecesOfFiles } from './page-pieces.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
 
 /** What somebody looks for. Everything that is not there counts for nothing. */
@@ -56,6 +58,8 @@ export interface AreaFile {
   template: string | null
   /** A picture that a model has made for an agent (FIL-6). */
   isDrawn: boolean
+  /** Its bytes are not here: how people call the system in which it lies. */
+  staysIn: string | null
   runId: string | null
   caseId: string | null
   /** Null: there is no case, or its key is deleted. */
@@ -130,17 +134,18 @@ export async function listAreaFiles(tx: AreaTx, filter: AreaFilesFilter, page: {
   return getAreaFiles(tx, ids)
 }
 
-/** How many files fit, and their bytes. It reads all of them, or their index: so ask once, and not with each page. */
+/** How many files fit, and how much room they take here. It reads all of them, or their index: so ask once, and not with each page. */
 export async function countAreaFiles(tx: AreaTx, filter: AreaFilesFilter): Promise<{ files: number; bytes: number }> {
   const part = partOf(tx)
-  const each = [...waysTo(tx, filter, null, 'files'), ...waysTo(tx, filter, null, 'answers')]
+  const [files, answers] = [waysTo(tx, filter, null, 'files'), waysTo(tx, filter, null, 'answers')]
   const sql = sqlOf(tx)
   if (filter.search === undefined) {
-    const counts = each.map((way) => part`select count(*) as files, sum(f.size) as bytes ${way}`).reduce((left, right) => part`${left} union all ${right}`)
+    // the few that lie elsewhere are taken off afterwards, so that the sum of all needs nothing but an index
+    const counts = [...[...files, ...answers].map((way) => part`select count(*) as files, sum(f.size) as bytes ${way}`), ...files.map((way) => part`select 0 as files, -sum(f.size) as bytes ${way} and ${isElsewhere(tx)}`)].reduce((left, right) => part`${left} union all ${right}`)
     return one(await sql<{ files: number; bytes: number }>`select coalesce(sum(files), 0)::float8 as files, coalesce(sum(bytes), 0)::float8 as bytes from (${counts}) both_tables`)!
   }
   // several ways can find the same file
-  const found = each.map((way) => part`select f.id, f.size ${way}`).reduce((left, right) => part`${left} union ${right}`)
+  const found = [...files.map((way) => part`select f.id, case when ${isElsewhere(tx)} then 0 else f.size end as size ${way}`), ...answers.map((way) => part`select f.id, f.size ${way}`)].reduce((left, right) => part`${left} union ${right}`)
   return one(await sql<{ files: number; bytes: number }>`select count(*)::float8 as files, coalesce(sum(size), 0)::float8 as bytes from (${found}) found`)!
 }
 
@@ -163,7 +168,7 @@ export async function getAreaFiles(tx: AreaTx, ids: readonly string[]): Promise<
       from wanted w join question_files f on f.area_id = ${tx.area} and f.id = w.id join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     )
     select f.id, f.question, f.state, case when f.name <> '[deleted]' or f.state <> 'gone' then f.name end as name, f.type, f.size::float8 as size, f.added_at as "addedAt", f.given_as as "givenAs", f.given_by as giver, f.is_outside as "isOutside",
-      f.field, f.step, f.template, f.is_drawn as "isDrawn", f.run_id as "runId", f.case_id as "caseId", case when c.data_key_destroyed_at is null then c.key end as "caseKey", r.package, r.workflow, coalesce(c.is_try, false) as "isTry", f.base_id as "baseId", b.title as "baseTitle",
+      f.field, f.step, f.template, f.is_drawn as "isDrawn", (select k.title from linked_files k where k.area_id = ${tx.area} and k.file_id = f.id and k.stays) as "staysIn", f.run_id as "runId", f.case_id as "caseId", case when c.data_key_destroyed_at is null then c.key end as "caseKey", r.package, r.workflow, coalesce(c.is_try, false) as "isTry", f.base_id as "baseId", b.title as "baseTitle",
       f.until, ends.at as "endedAt", r.ended_at as "runEndedAt", l.keep_files_days as "packageDays", f.case_id is not null and case_is_held(${tx.area}, f.case_id) as "isHeld", to_jsonb(f.personal)::text as personal, twins.count::int as "sameElsewhere"
     from found f
       left join runs r on r.area_id = ${tx.area} and r.id = f.run_id
@@ -243,6 +248,7 @@ export async function dropFilesOfCase(tx: AreaTx, caseId: string, ids: readonly 
   const gone = [...files, ...answers].sort((a, b) => (a.runId === b.runId ? (a.id < b.id ? -1 : 1) : a.runId < b.runId ? -1 : 1))
   if (gone.length === 0) return []
   await sql`delete from read_pages where area_id = ${tx.area} and file_id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone.map(({ id }) => id))}::text::jsonb)))`
+  await forgetPiecesOfFiles(tx, gone.map(({ id }) => id))
   await sql`delete from file_links where area_id = ${tx.area} and file_id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone.map(({ id }) => id))}::text::jsonb)))`
   // what went to a worker and came back from it stays there for an hour
   await sql`delete from worker_calls where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId}))`

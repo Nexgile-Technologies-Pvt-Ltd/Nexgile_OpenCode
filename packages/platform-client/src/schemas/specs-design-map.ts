@@ -33,11 +33,14 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { CLOUD_RUN_ACTIVE_STATUSES } from './handoff.ts'
 import { LinksElsewhere } from './specs-design-docs.ts'
+import { FeatureOfDesigns } from './specs-feature-designs.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RoomLeft } from './specs-room.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
+import { CLOUD_RUN_ACTIVE_STATUSES, DESIGN_MAP_LIMITS } from './limits-and-names.ts'
+
+export { DESIGN_MAP_LIMITS } from './limits-and-names.ts'
 
 export const DESIGN_MAP_KINDS = ['person', 'application', 'service', 'job', 'store', 'outside', 'piece'] as const
 export type DesignMapKind = (typeof DESIGN_MAP_KINDS)[number]
@@ -66,34 +69,6 @@ export type DesignMapShow = (typeof DESIGN_MAP_SHOWS)[number]
 /** What the map takes from elsewhere, and what may fail without the map. */
 export const DESIGN_MAP_FACTS = ['differences', 'work', 'tests', 'changes'] as const
 export type DesignMapFact = (typeof DESIGN_MAP_FACTS)[number]
-
-export const DESIGN_MAP_LIMITS = {
-  boxes: 1000,
-  arrows: 5000,
-  /** Documents and places in the code of one box. */
-  documents: 10,
-  code: 20,
-  /** Files and lines of one mark. */
-  markPlaces: 10,
-  /** Decisions, marks and designs of features, each. */
-  entries: 1_000,
-  levelChars: 200,
-  /** What a person writes in the forms: a name, the one line of a box, and the words of an arrow. */
-  nameChars: 80,
-  lineChars: 160,
-  wordChars: 80,
-  /** A look at the code that is longer ago does not say that it still matches. */
-  checkedDays: 30,
-  /** Items that a box names; `workCount` counts all of them. */
-  work: 5,
-  /** Differences of one level. */
-  differences: 500,
-  /** What "Update from the code" suggests in one request; `more` says that there is more. */
-  proposed: 40,
-  fromCodePerMinute: 6,
-  /** Build and start files that an answer names since they do not read. */
-  broken: 20,
-} as const
 
 const BoxId = z.string().min(1).max(DESIGN_MAP_LIMITS.levelChars)
 const Boxes = z.array(BoxId).max(DESIGN_MAP_LIMITS.boxes)
@@ -287,6 +262,8 @@ export const DesignMap = z.strictObject({
   room: RoomLeft.optional(),
   /** With `specs.full_depth`, on the system's level, once a long run drew the map (DGN-1). */
   run: DesignMapRun.optional(),
+  /** DGN-5: with `specs.full_depth`, on the system's level: the features in the order of their tree, each with its design or the place of one. */
+  byFeature: z.array(FeatureOfDesigns).optional(),
 })
 export type DesignMap = z.infer<typeof DesignMap>
 

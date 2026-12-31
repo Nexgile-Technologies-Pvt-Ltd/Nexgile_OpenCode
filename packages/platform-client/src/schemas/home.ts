@@ -10,7 +10,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { CLOUD_RUN_STATUSES } from './handoff.ts'
+import { CLOUD_RUN_STATUSES } from './limits-and-names.ts'
 import { SETUP_HANDOVERS_SHOWN, SetupHandover } from './setup-handovers.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
@@ -54,6 +54,8 @@ export const OrgHomeWaiting = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('join_requests'), at: Timestamp, people: z.number().int().min(1), name: Name.nullable(), email: z.string().max(320) }),
   /** Viewers who ask for the role Editor (for whoever may change roles), in the same way. */
   z.strictObject({ kind: z.literal('role_requests'), at: Timestamp, people: z.number().int().min(1), name: Name.nullable(), email: z.string().max(320) }),
+  /** People who ask for more of a budget that they decide about (CTL-2): how many requests, and the one that has waited longest. */
+  z.strictObject({ kind: z.literal('budget_requests'), at: Timestamp, requests: z.number().int().min(1), name: Name.nullable(), amountUsd: z.number().min(0) }),
   /** Somebody answered in a conversation of theirs on a document. */
   z.strictObject({ kind: z.literal('comments'), at: Timestamp, ...ProjectFields, specSlug: z.string().max(200).nullable(), documentKind: SpecDocumentKindSchema, documentName: Name.nullable(), title: Name, threads: z.number().int().min(1), threadId: Id }),
 ])

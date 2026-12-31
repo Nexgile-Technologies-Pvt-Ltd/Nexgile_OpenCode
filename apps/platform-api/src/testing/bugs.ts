@@ -31,6 +31,7 @@ import {
   testBugTitle,
   testCaseKey,
   TEST_BUG_LIMITS,
+  TEST_LIMITS,
   WORK_ITEM_LIMITS,
   type CreateTestBugBody,
   type LinkTestBugWorkItemBody,
@@ -53,14 +54,15 @@ import { enforceText } from '../knowledge/personal-data/texts.ts'
 import { eventActor, onSpecsActivity, recordSpecsEvent, type SpecsActivityEntry, type SpecsEventSource, type SpecsRequestMeta } from '../specs/activity.ts'
 import { attachmentsOfTestExecution } from '../specs/attachments.ts'
 import { effectiveAccess, findLiveProject, specsActionsOf } from '../specs/authz.ts'
-import { findItem } from '../specs/work-items/records.ts'
+import { findItem, type WorkItemRow } from '../specs/work-items/records.ts'
 import { createWorkItem } from '../specs/work-items/service.ts'
 import { mayOnTests } from './authz.ts'
 import { bugLinks, liveBugCount, readBug, type BugRow } from './bug-store.ts'
+import { changeLineTests, linesOf } from './line-tests.ts'
 import { readExecution, readRun, type ExecutionRow } from './run-store.ts'
 import { updateTestExecution, type RunRights } from './runs.ts'
-import { checkTestComment, checkTestMentions, clientRefOf, displayName, NOTIFY_WINDOW_MS, projectKeyOf, type TestsActor, type TestsEnv } from './service.ts'
-import { takeNumber, uuidArray, type CommentRow } from './store.ts'
+import { checkTestComment, checkTestMentions, clientRefOf, displayName, NOTIFY_WINDOW_MS, linksNow, projectKeyOf, type TestsActor, type TestsEnv } from './service.ts'
+import { readCase, takeNumber, uuidArray, type CommentRow } from './store.ts'
 
 const invalid = (field: string, rule: string, extra: Record<string, unknown> = {}) => new ApiError('invalid_test_bug', undefined, { details: { field, rule, ...extra } })
 
@@ -100,8 +102,8 @@ export async function mayWriteWorkItems(tx: OrgTx, principal: Principal, project
   if (!caller) return false
   const project = await findLiveProject(tx, projectId)
   if (!project) return false
-  const { role, orgRole } = await effectiveAccess(tx, caller, project)
-  if (!role || !specsActionsOf(role, orgRole).includes('workItem.write')) return false
+  const { role, who } = await effectiveAccess(tx, caller, project)
+  if (!role || !specsActionsOf(role, who).includes('workItem.write')) return false
   const scopes = scopesOf(principal)
   return !scopes || scopesCover(scopes, 'specs.workItem.write' as Action)
 }
@@ -400,6 +402,19 @@ async function workItemDescription(tx: OrgTx, row: BugRow): Promise<Pick<WorkIte
   return { purpose: cutBytes(parts.join('\n'), WORK_ITEM_LIMITS.sectionBytes), acceptance: [acceptance] }
 }
 
+/**
+ * The case that failed checks the line of the item that asks for it to pass: without the link the item would say of that line that
+ * it has no test. A case that is gone, deprecated or in as many items as it may be stays named by the line's words alone.
+ */
+async function linkFailedCase(tx: OrgTx, env: TestsEnv, actor: TestsActor, row: BugRow, made: WorkItemRow): Promise<void> {
+  const execution = row.executionId ? await readExecution(tx, row.executionId) : null
+  const failed = execution ? await readCase(tx, execution.caseId) : null
+  const text = made.acceptance[0]
+  if (!failed || failed.status === 'deprecated' || !text) return
+  if ((await linksNow(tx, failed.id)).workItems.length >= TEST_LIMITS.workItemsPerCase) return
+  await changeLineTests(tx, env, actor, row.projectId, made.id, async () => linesOf(made), { criterion: null, text }, { add: [failed.id], remove: [] })
+}
+
 /** Unresolved → Planned when the bug gets a work item (other statuses stay). */
 async function setStatus(tx: OrgTx, row: BugRow, to: TestBugStatus, at: Date): Promise<void> {
   await tx.named('tests.bug_status')`
@@ -435,6 +450,7 @@ export async function linkBugWorkItem(tx: OrgTx, env: TestsEnv, actor: TestsActo
     const title = [...`${testBugKey(row.number)}: ${testBugTitle(row)}`].slice(0, WORK_ITEM_LIMITS.titleChars).join('')
     const made = await createWorkItem(tx, env, actor, row.projectId, { title, type: 'bug', description: await workItemDescription(tx, row) }, { sourceRef: `test-bug:${row.id}` })
     item = { id: made.id, number: made.number, origin: 'created' }
+    await linkFailedCase(tx, env, actor, row, made)
   }
 
   const at = new Date(env.now())

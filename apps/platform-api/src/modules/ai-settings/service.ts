@@ -35,11 +35,15 @@ import {
   type AiProviderType,
   type AiWorkspaceScope,
   type CreateAiConnectionBody,
+  type OrgDictation,
   type OrgModelWords,
   type PutAiPolicyBody,
+  type PutOrgDictationBody,
   type PutOrgModelWordsBody,
   type UpdateAiConnectionBody,
+  type ValidationIssue,
 } from '@nexgile/platform-client'
+import { ORG_MAKER_PRESETS } from '@nexgile/shared/config/provider-presets'
 import type { RunnerAiConnection, RunnerAiPolicy, RunnerAiSettingsResponse } from '@nexgile/platform-client/internal'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -51,6 +55,7 @@ import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.t
 import { bytes } from '../keys/crypto.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { textArray } from '../oauth/clients.ts'
+import { dictationConnections, dictationPlaceOf, getDictation } from '../dictation/place.ts'
 import { hostedModelAnswer, hostedModelState, hostedRunnerConnection, isSpecsAgentWorkspace, type HostedModelGate } from './hosted-model.ts'
 import { chosenWords, gone, isSame, offerOf, standing, suggestWords } from './model-words.ts'
 import { connectionIssues, last4, modelDetailsFor, refuseIssues, scopeIssues, uniqueList } from './validate.ts'
@@ -72,6 +77,8 @@ export interface AiSettingsServiceOptions {
   env: NexgileEnv
   /** At most this many connections an organisation (default `AI_CONNECTIONS_PER_ORG`; tests lower it). */
   connectionsPerOrg?: number
+  /** Whether the organisation may choose the makers that only the switch `studio.gaps.mdl` offers (`ORG_MAKER_PRESETS`, BLD-1); absent: never. One that is there stays. */
+  offersMakers?: (orgId: string) => boolean
   /** ACC-5: Nexgile's own model (hosted-model.ts); absent: never offered. */
   hostedModel?: HostedModelGate
 }
@@ -252,6 +259,11 @@ export async function aiSettingsVersion(tx: OrgTx): Promise<number> {
   return Number(rows[0]?.version ?? 0)
 }
 
+/** One change of the organisation's AI settings after the other, until the end of the transaction. */
+export async function lockAiSettings(tx: OrgTx): Promise<void> {
+  await tx.named('ai_settings.lock')`select pg_advisory_xact_lock(hashtextextended(${`ai-settings:${tx.orgId}`}, 0))`
+}
+
 export class AiSettingsService {
   private readonly o: AiSettingsServiceOptions
   readonly connectionsPerOrg: number
@@ -273,6 +285,7 @@ export class AiSettingsService {
   async create(tx: OrgTx, actor: AiSettingsActor, body: CreateAiConnectionBody): Promise<AiConnection> {
     const models = [...new Set(body.models ?? [])]
     const workspaceIds = [...new Set(body.workspaceIds ?? [])]
+    refuseIssues(this.makerIssues(tx, body.presetId))
     refuseIssues([
       ...connectionIssues({ presetId: body.presetId, providerType: body.providerType, baseUrl: body.baseUrl ?? null, models, defaultModel: body.defaultModel ?? null }, this.o.env),
       ...scopeIssues(body.workspaceScope, workspaceIds),
@@ -314,6 +327,12 @@ export class AiSettingsService {
     return connectionOf(row, workspaceIds, true)
   }
 
+  /** With the switch off, the server knows these makers no more than before they were there. */
+  private makerIssues(tx: OrgTx, presetId: string): ValidationIssue[] {
+    const isNew = ORG_MAKER_PRESETS.some(({ key }) => key === presetId)
+    return isNew && !this.o.offersMakers?.(tx.orgId) ? [{ path: 'body.presetId', message: 'cloud.ai.unknownProvider' }] : []
+  }
+
   /** The organisation's first connection answers for the agents, unless the policy names another one or Nexgile's own model does it already. */
   private async takeAsDefault(tx: OrgTx, actor: AiSettingsActor, slug: string, now: Date): Promise<void> {
     if ((await hostedModelState(tx, this.o.hostedModel)).inUse) return
@@ -343,6 +362,7 @@ export class AiSettingsService {
     const scopeChanged = body.workspaceScope !== undefined && body.workspaceScope !== current.workspace_scope
     // The workspaces kept when only the scope's list is left out: a scope that stays `selected` keeps its list.
     const workspaceIds = next.workspaceScope === 'all' ? [] : body.workspaceIds !== undefined ? [...new Set(body.workspaceIds)] : scopeChanged ? [] : before
+    if (next.presetId !== current.preset_id) refuseIssues(this.makerIssues(tx, next.presetId))
     refuseIssues([
       ...connectionIssues({ presetId: next.presetId, providerType: next.providerType, baseUrl: next.baseUrl, models: next.models, defaultModel: next.defaultModel }, this.o.env),
       ...scopeIssues(next.workspaceScope, next.workspaceScope === 'all' ? body.workspaceIds : workspaceIds),
@@ -587,6 +607,31 @@ export class AiSettingsService {
   }
 
   /**
+   * EVR-3: an admin says where speech is turned into text. A connection must be one that can listen now: 400 at `body.place.connection` otherwise.
+   * The workspaces hear of it as of every change of these settings. Audited `ai_dictation.updated` when it changed.
+   */
+  async putDictation(tx: OrgTx, actor: AiSettingsActor, body: PutOrgDictationBody): Promise<OrgDictation> {
+    await this.lock(tx)
+    const current = await dictationPlaceOf(tx)
+    if (current.version !== body.expectedVersion) throw versionConflict(current.version)
+    const { place } = body
+    const named = (one: PutOrgDictationBody['place']) => (one.kind === 'connection' ? one.connection : null)
+    if (place.kind !== current.place.kind || named(place) !== named(current.place)) {
+      if (place.kind === 'connection' && !(await dictationConnections(tx)).some((one) => one.connection === place.connection)) {
+        refuseIssues([{ path: 'body.place.connection', message: 'web.settings.ai.dictation.notOffered' }])
+      }
+      const now = new Date(this.o.now())
+      await tx.named('ai_settings.dictation.put')`
+        insert into org_ai_policies (org_id, dictation, dictation_version, dictation_at, updated_by, updated_at)
+        values (${tx.orgId}, ${place.kind === 'any' ? null : place}::jsonb, 1, ${now}, ${actor.userId}, ${now})
+        on conflict (org_id) do update set dictation = excluded.dictation, dictation_version = org_ai_policies.dictation_version + 1, dictation_at = excluded.dictation_at`
+      await this.bump(tx, now)
+      await this.audit(tx, actor, 'ai_dictation.updated', { type: 'organization', id: tx.orgId }, { place: place.kind, ...(place.kind === 'connection' ? { connection: place.connection } : {}) })
+    }
+    return getDictation(tx, { send: true, change: true })
+  }
+
+  /**
    * PLT-15's `ai-settings` answer for one workspace's runner, in the caller's transaction: the connections whose scope
    * includes the workspace with their keys decrypted, the policy's managed keys, and the version of that moment. A key
    * that fails to decrypt fails the whole answer (`KeyUnavailableError`, 503): never a partial list.
@@ -594,8 +639,8 @@ export class AiSettingsService {
   async forRunner(tx: OrgTx, workspaceId: string): Promise<{ answer: RunnerAiSettingsResponse; connectionIds: string[]; hostedModel: boolean }> {
     const version = await aiSettingsVersion(tx)
     const p = await this.getPolicy(tx)
-    // an organisation without AI: no key leaves the store, and no connection of a member counts either; MCH-3: no agent works in the machine of a build
-    const [build] = await tx.named('ai_settings.is_build')`select 1 from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and kind = 'environment_build'`
+    // an organisation without AI: no key leaves the store, and no connection of a member counts either; no agent works in the machine of a build (MCH-3) or of the code index (WIS-1)
+    const [build] = await tx.named('ai_settings.is_build')`select 1 from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and kind in ('environment_build', 'code_index')`
     if (!p.usesAi || build) return { answer: { version, connections: [], policy: { allowedModels: [], allowWorkspaceConnections: false } }, connectionIds: [], hostedModel: false }
     // BRN-4: an agent workspace of only some people's repositories uses the connections of its project's own
     const scoped = await connectionScopeWorkspace(tx, workspaceId)
@@ -630,6 +675,7 @@ export class AiSettingsService {
     const hostedModel = hosted.inUse && !!this.o.hostedModel?.config && !rows.some((r) => r.slug === HOSTED_CONNECTION_SLUG) && (await isSpecsAgentWorkspace(tx, workspaceId))
     if (hostedModel && this.o.hostedModel?.config) connections.push(hostedRunnerConnection(this.o.hostedModel.config, hosted.models))
     const listed = new Set(rows.map((r) => r.slug))
+    const { place } = await dictationPlaceOf(tx)
     const policy: RunnerAiPolicy = {
       ...(p.allowedModels !== null ? { allowedModels: p.allowedModels } : {}),
       ...(p.allowedMcpServers !== null ? { allowedMcpServers: p.allowedMcpServers } : {}),
@@ -637,14 +683,13 @@ export class AiSettingsService {
       ...(p.allowBypassPermissions ? {} : { allowBypassPermissions: false }),
       allowWorkspaceConnections: p.allowWorkspaceConnections,
       ...(p.defaultConnectionSlug !== null && listed.has(p.defaultConnectionSlug) ? { defaultConnectionSlug: `${ORG_CONNECTION_SLUG_PREFIX}${p.defaultConnectionSlug}` } : {}),
+      ...(place.kind === 'connection' ? { dictation: { kind: place.kind, connection: `${ORG_CONNECTION_SLUG_PREFIX}${place.connection}` } } : place.kind === 'browser' ? { dictation: place } : {}),
     }
     return { answer: { version, connections, policy }, connectionIds: rows.map((r) => r.id), hostedModel }
   }
 
   /** One writer of an organisation's AI settings at a time: the limit, the slugs and the versions stay true until commit. */
-  private async lock(tx: OrgTx): Promise<void> {
-    await tx.named('ai_settings.lock')`select pg_advisory_xact_lock(hashtextextended(${`ai-settings:${tx.orgId}`}, 0))`
-  }
+  private lock = lockAiSettings
 
   private async find(tx: OrgTx, connectionId: string, forUpdate: boolean): Promise<ConnectionRow> {
     const rows = forUpdate

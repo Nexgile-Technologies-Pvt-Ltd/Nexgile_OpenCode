@@ -19,6 +19,7 @@ describe('why it is offered now', () => {
   test('each moment in a sentence of its own', () => {
     expect(words({ kind: 'merge', at: ago(4), repository: 'acme/shop', documents: 3 })).toBe('code was merged in acme/shop 4 minutes ago, and 3 pages name its files.')
     expect(words({ kind: 'merge', at: ago(60 * 24), repository: 'acme/shop', documents: 1 })).toBe('code was merged in acme/shop yesterday, and 1 page names its files.')
+    expect(words({ kind: 'merge', at: ago(0.4), repository: 'acme/shop', documents: 1 })).toStartWith('code was merged in acme/shop a moment ago, and')
     expect(words({ kind: 'requirement', at: ago(5), documentId: 'd', title: 'Refunds <b>' })).toBe('“Refunds <b>” was changed 5 minutes ago, after its design was written.')
     expect(words({ kind: 'feedback', at: ago(0), count: 1200 })).toBe('1,200 messages have arrived, and none is sorted yet.')
     expect(words({ kind: 'again', at: ago(60 * 24 * 14) })).toContain('Not now')

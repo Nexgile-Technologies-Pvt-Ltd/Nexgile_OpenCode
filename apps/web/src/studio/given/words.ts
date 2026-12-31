@@ -7,7 +7,7 @@ import type { FileProblem, Takes } from './given'
 
 const KINDS: Readonly<Record<KindWord, string>> = {
   pdf: 'studio.files.kind.pdf', picture: 'studio.files.kind.picture', word: 'studio.files.kind.word', excel: 'studio.files.kind.excel', powerpoint: 'studio.files.kind.powerpoint', text: 'studio.files.kind.text',
-  csv: 'studio.files.kind.csv', web: 'studio.files.kind.web', zip: 'studio.files.kind.zip', email: 'studio.files.kind.email', sound: 'studio.files.kind.sound', film: 'studio.files.kind.film',
+  csv: 'studio.files.kind.csv', web: 'studio.files.kind.web', json: 'studio.files.kind.json', xml: 'studio.files.kind.xml', zip: 'studio.files.kind.zip', email: 'studio.files.kind.email', sound: 'studio.files.kind.sound', film: 'studio.files.kind.film',
   program: 'studio.files.kind.program', other: 'studio.files.kind.other',
 }
 

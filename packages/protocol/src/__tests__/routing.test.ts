@@ -173,10 +173,10 @@ describe('the Specs agent web channel (AGT-8)', () => {
 
 describe('hosted code index channels (SAG-07)', () => {
   // platform-api's code-index service reaches these on the workspace's runner through PLT-15's callRunner
-  const channels = [RPC_CHANNELS.codebaseIndex.STATUS, RPC_CHANNELS.codebaseIndex.REFRESH, RPC_CHANNELS.codebaseIndex.SEARCH, RPC_CHANNELS.codebaseIndex.API_CALLS, RPC_CHANNELS.codeGraph.USES, RPC_CHANNELS.codeGraph.REACH, RPC_CHANNELS.codeGraph.SETTING_TABLES, RPC_CHANNELS.codeGraph.FLAG_READS, RPC_CHANNELS.codeGraph.UNUSED, RPC_CHANNELS.codeGraph.JOBS]
+  const channels = [RPC_CHANNELS.codebaseIndex.STATUS, RPC_CHANNELS.codebaseIndex.REFRESH, RPC_CHANNELS.codebaseIndex.SEARCH, RPC_CHANNELS.codebaseIndex.API_CALLS, RPC_CHANNELS.codebaseIndex.PACK, RPC_CHANNELS.codebaseIndex.PACK_READ, RPC_CHANNELS.codeGraph.USES, RPC_CHANNELS.codeGraph.REACH, RPC_CHANNELS.codeGraph.SETTING_TABLES, RPC_CHANNELS.codeGraph.FLAG_READS, RPC_CHANNELS.codeGraph.UNUSED, RPC_CHANNELS.codeGraph.JOBS]
 
   test('the channels have the names platform-api calls', () => {
-    expect(channels).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused', 'codeGraph:jobs'])
+    expect(channels).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codebaseIndex:pack', 'codebaseIndex:packRead', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused', 'codeGraph:jobs'])
   })
 
   test('each is remote-eligible and not local-only', () => {
@@ -230,11 +230,11 @@ describe('the channels of the history of lines (DBR-3.2) and of what was merged 
   })
 })
 
-describe('the channels of a thread\'s machine (MCH-1)', () => {
+describe('the channels of a thread\'s machine (MCH-1, MCH-2)', () => {
   test('they are remote-eligible, and the cloud table serves them on the runner to platform services only', () => {
-    const { HOLD, RELEASE, LOAD } = RPC_CHANNELS.machine
-    expect([HOLD, RELEASE, LOAD]).toEqual(['machine:hold', 'machine:release', 'machine:load'])
-    for (const channel of [HOLD, RELEASE, LOAD]) {
+    const { HOLD, RELEASE, LOAD, THREAD, HOME } = RPC_CHANNELS.machine
+    expect([HOLD, RELEASE, LOAD, THREAD, HOME]).toEqual(['machine:hold', 'machine:release', 'machine:load', 'machine:thread', 'machine:home'])
+    for (const channel of [HOLD, RELEASE, LOAD, THREAD, HOME]) {
       expect(isRemoteEligible(channel)).toBe(true)
       expect(isLocalOnly(channel)).toBe(false)
       expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
@@ -277,13 +277,13 @@ describe('the wait of a thread (EVR-1)', () => {
 
 describe('threads from outside the app (DOR-1)', () => {
   // platform-api's cowork-doors service calls them on the workspace's runner, for the person who wrote outside the app
-  const { START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD } = RPC_CHANNELS.threads
+  const { START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK } = RPC_CHANNELS.threads
 
   test('have the names platform-api calls', () => {
-    expect([START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD]).toEqual(['threads:startOutsideThread', 'threads:sendToOutsideThread'])
+    expect([START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK]).toEqual(['threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:answerOutsideAsk'])
   })
 
-  test.each([START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD])('%s is remote-eligible, and the cloud table serves it to platform services only', (channel) => {
+  test.each([START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK])('%s is remote-eligible, and the cloud table serves it to platform services only', (channel) => {
     expect([isRemoteEligible(channel), isLocalOnly(channel)]).toEqual([true, false])
     expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
   })

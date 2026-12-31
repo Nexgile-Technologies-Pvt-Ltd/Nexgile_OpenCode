@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { RPC_CHANNELS, type PushTarget } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
+import type { CodeCompletion } from '@nexgile/server-core/services/code-completion'
 
 const configDir = mkdtempSync(join(tmpdir(), 'nexgile-browser-panel-'))
 const previousConfigDir = process.env.NEXGILE_CONFIG_DIR
@@ -94,6 +95,7 @@ async function setup(answers: Record<string, (...args: unknown[]) => unknown> = 
   const deps = { sessionManager, platform: createHeadlessPlatform(), oauthFlowStore: {} } as unknown as Parameters<typeof handlers.registerRunnerHandlers>[2]
   handlers.registerRunnerHandlers(handlers.createRunnerGuard(false), server, deps, {} as Parameters<typeof handlers.registerRunnerHandlers>[3], {
     testHandlers: false,
+    codeCompletion: { forget: () => {} } as unknown as CodeCompletion,
     browser: fake.host as Parameters<typeof handlers.registerRunnerHandlers>[4]['browser'],
   })
   const call = async (ctx: RequestContext, channel: string, ...args: unknown[]) => {
@@ -227,12 +229,13 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
   })
 
   it(`answers every RUN-14 channel of the table for the owner (A6: ${RUN14_CHANNELS.length} channels)`, async () => {
-    // The desktop's 32 handled channels without sign-in and record, the live view's 5, and sign-in and record (RUN-18)
-    expect(RUN14_CHANNELS.length).toBe(37)
+    // The desktop's 32 handled channels without sign-in and record, the live view's 5, sign-in and record (RUN-18), and the 4 for changes by hand (SHW-5)
+    expect(RUN14_CHANNELS.length).toBe(41)
     const { codeOf } = await setup({
       captureForAnnotate: () => ({ dataUrl: '', width: 1, height: 1 }),
       screenshot: () => ({ imageBuffer: Buffer.from(''), imageFormat: 'png', metadata: {} }),
       handleEmptyStateLaunchFromRenderer: () => ({ ok: true, handled: true }),
+      pageEditor: () => ({ look: async () => null, leave: async () => {}, list: async () => ({ rev: 0, edits: [], states: {} }), set: async () => ({ rev: 1, edits: [], states: {} }), pictures: async () => ({}) }),
     })
     const args: Record<string, unknown[]> = {
       [browserPane.TAKEOVER]: ['browser-1', 'give-back'],
@@ -248,6 +251,8 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
       [browserPane.FRAME_ACK]: ['browser-1', 1],
       [browserPane.SIGN_IN]: ['browser-1', 'save'],
       [browserPane.RECORD]: ['browser-1', 'stop'],
+      [browserPane.LOOK_AT_ELEMENT]: ['browser-1', null],
+      [browserPane.EDIT_PAGE]: ['browser-1', 0, []],
     }
     const refused: string[] = []
     for (const channel of RUN14_CHANNELS) {
@@ -255,6 +260,20 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
       if (code !== null) refused.push(`${channel}: ${code}`)
     }
     expect(refused).toEqual([])
+  })
+
+  it('changes by hand (SHW-5): a viewer reads nothing and changes nothing; the switch off is refused for everybody', async () => {
+    const { setDisabledFeatures } = await import('../disabled-features.ts')
+    const editor = { look: async () => null, leave: async () => {}, list: async () => ({ rev: 0, edits: [], states: {} }), set: async () => ({ rev: 1, edits: [], states: {} }), pictures: async () => ({}) }
+    const { codeOf, calls } = await setup({ pageEditor: () => editor })
+    const all: [string, ...unknown[]][] = [[browserPane.EDIT_PAGE, 'browser-1', 0, []], [browserPane.LOOK_AT_ELEMENT, 'browser-1', null], [browserPane.EDIT_PICTURES, 'browser-1']]
+    for (const [channel, ...args] of all) expect([channel, await codeOf(viewer, channel, ...args)]).toEqual([channel, 'FORBIDDEN_ROLE'])
+    expect(calls.map(call => call.method)).not.toContain('pageEditor')
+    for (const [channel, ...args] of all) expect([channel, await codeOf(memberA, channel, ...args)]).toEqual([channel, null])
+    setDisabledFeatures(['cloud.page_edits'])
+    try {
+      for (const [channel, ...args] of all) expect([channel, await codeOf(owner, channel, ...args)]).toEqual([channel, 'NOT_OFFERED_IN_CLOUD'])
+    } finally { setDisabledFeatures([]) }
   })
 
   it('pushes each frame to the one client that watches, and the state, removal and use to every client', async () => {

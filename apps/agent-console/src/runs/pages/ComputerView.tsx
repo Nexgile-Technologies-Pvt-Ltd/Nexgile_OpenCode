@@ -19,8 +19,9 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
-import { actsOf, actWords, filesOf, type ShownAct } from '../computer.ts'
+import { actsOf, actWords, filesOf, placeOfBrowser, type ShownAct } from '../computer.ts'
 import { amountIn, clockOf, lengthIn } from '../lengths.ts'
+import { placeName } from '../places.ts'
 import type { Tone } from '../sentence.ts'
 import type { Times } from '../times.ts'
 import type { RunEventView } from '../types.ts'
@@ -97,6 +98,7 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
   const state = isHeld && computer.state !== 'over' ? 'held' : computer.state
   const acts = useMemo(() => actsOf(events, step), [events, step])
   const files = useMemo(() => filesOf(events, step), [events, step])
+  const place = useMemo(() => placeOfBrowser(events, step), [events, step])
   /** What the last act of this person has shown, until the page is asked for again. */
   const [own, setOwn] = useState<Seen | null>(null)
   const isMine = state === 'taken' && takenBy?.id === me
@@ -122,6 +124,7 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
       </div>
       <ul aria-label={t('computers.limits')} className="mt-2 flex flex-wrap gap-2 text-label">
         {[
+          ...(place === null ? [] : [t('runs.value.outside', { place: placeName(place) })]),
           t('computers.limit.sites', { sites: sites.join(', ') }), t('computers.limit.time', { clock, most: lengthIn(language, mostMs) }),
           mostUsd === null ? t('computers.cost', { cost: amountIn(language, costUsd) }) : t('computers.limit.cost', { cost: amountIn(language, costUsd), most: amountIn(language, mostUsd) }), t('computers.acts', { count: computer.acts }),
         ].map((chip) => (

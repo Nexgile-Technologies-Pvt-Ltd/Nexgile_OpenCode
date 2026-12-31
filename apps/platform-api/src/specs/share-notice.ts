@@ -24,7 +24,7 @@ export async function tellShared(tx: OrgTx, notifier: SpecsNotifier, actorId: st
     type: 'specs.document.shared',
     orgId: tx.orgId,
     recipients: [userId],
-    payload: { ...link, title, role: access.role && !access.areas ? null : shareRoleOf(access.orgRole ?? 'viewer', role), actorName },
+    payload: { ...link, title, role: access.role && !access.areas ? null : shareRoleOf(access.who ?? 'viewer', role), actorName },
     actorId,
     // whose share was taken away and is given again hears of it again
     dedupeKey: `specs.document.shared:${documentId}:${sharedAt.getTime()}`,

@@ -12,7 +12,7 @@
  */
 import { z } from 'zod'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { fieldProblems, forServer, isProgram, mailboxesOf, type SignInWay, unsaidFor } from '@nexgile/agent-connectors/settings'
+import { fieldProblems, forServer, hostSettings, isProgram, mailboxesOf, type SignInWay, unsaidFor } from '@nexgile/agent-connectors/settings'
 import { type Chosen, missingRights, openIn, rightsIn, rightsNeeded, rightsOutOf, type SignedInAs } from '@nexgile/agent-connectors/rights'
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import { type ActionDescription, type AppDescription, rightsOf, stepsOf, type Words } from '@nexgile/agent-connectors/schema'
@@ -20,7 +20,7 @@ import { durationMs } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
 import type { HttpSettings } from '../http/settings.ts'
 import { type InOwnHeader, type KeyInAddress, type KeyInHeader, type OfInstalledApp, type OfProgram, type OfStatement, USUAL_TOKEN_SECONDS } from '../http/sign-ins/settings.ts'
-import { addressSchema, type AppConsentSignIn, type Elsewhere, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
+import { addressSchema, type AppConsentSignIn, AuthoritySchema, type Elsewhere, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
 
 /** The catalogue: the descriptions by the id of the system. */
 export type Apps = Readonly<Record<string, AppDescription>>
@@ -41,8 +41,8 @@ const list = z.array(line).min(1).max(1_000)
 
 const OwnSchema = z.strictObject({
   app: line.describe('The system, by its id in the catalogue: "todoist".'),
-  sign_in: z.union([z.enum(['key', 'channel']), z.strictObject({ program: client }), z.strictObject({ certificate: certified }), z.strictObject({ area: client }), z.strictObject({ person: client }), z.strictObject({ service_account: z.strictObject({ acts_for: PeopleSchema }) })], {
-    error: 'Say how the Runtime signs in: key, channel as the bot that answers people there, { program: { client_id: ... } } with a secret, { certificate: { client_id: ... } } with a key whose certificate the system knows, { area: { client_id: ... } } when an administrator agrees once for the whole area, { person: { client_id: ... } } when each person uses their own account, or { service_account: { acts_for: [...] } } with the people in whose name it may work.',
+  sign_in: z.union([z.enum(['key', 'channel', 'none']), z.strictObject({ program: client }), z.strictObject({ certificate: certified }), z.strictObject({ area: client }), z.strictObject({ person: client }), z.strictObject({ service_account: z.strictObject({ acts_for: PeopleSchema }) })], {
+    error: 'Say how the Runtime signs in: key, none where the system knows no account, channel as the bot that answers people there, { program: { client_id: ... } } with a secret, { certificate: { client_id: ... } } with a key whose certificate the system knows, { area: { client_id: ... } } when an administrator agrees once for the whole area, { person: { client_id: ... } } when each person uses their own account, or { service_account: { acts_for: [...] } } with the people in whose name it may work.',
   }),
   fields: z.record(z.string(), line).describe('What this system needs to know beside the sign-in, such as the name of the site.').optional(),
   actions: z.array(line).max(1_000).describe('The only actions that this area allows. Without it, all of the catalogue but those that have to be named (`when_named`).').optional(),
@@ -53,6 +53,7 @@ const OwnSchema = z.strictObject({
   per_second: z.int().min(1).max(1_000).describe('Calls that begin within one second.').optional(),
   made_up: addressSchema('http://127.0.0.1:4154').describe('Only for tests: where a made-up copy answers. The host of the system is the first part of the path there.').optional(),
   tls: TlsSchema.optional(),
+  ca: AuthoritySchema.optional(),
 })
 export type AppSettings = z.infer<typeof OwnSchema>
 
@@ -61,11 +62,11 @@ const named = (names: readonly string[]): string => names.map((name) => `"${name
 
 /** The settings as they are written, held against the catalogue. */
 export const appSettingsSchema = (apps: Apps = APPS) =>
-  OwnSchema.superRefine(({ app: id, sign_in, fields = {}, actions = [], starts = [], asks_nobody = [], only = {}, made_up, tls }, ctx) => {
+  OwnSchema.superRefine(({ app: id, sign_in, fields = {}, actions = [], starts = [], asks_nobody = [], only = {}, made_up, tls, ca }, ctx) => {
     const say = (path: PropertyKey[], message: string) => ctx.addIssue({ code: 'custom', path, message })
     const app = own(apps, id)
     if (!app) return say(['app'], `The catalogue here has no system "${id}". There is ${named(Object.keys(apps))}.`)
-    const ways = [...(app.sign_in.key ? ['key'] : []), ...(app.sign_in.channel ? ['channel'] : []), ...(app.sign_in.program ? ['{ program: { client_id: ... } }'] : []), ...(app.sign_in.certificate ? [`{ certificate: { client_id: ...${app.sign_in.certificate.account ? ', user: ...' : ''} } }`] : []), ...(app.sign_in.consent ? ['{ area: { client_id: ... } }', '{ person: { client_id: ... } }'] : []), ...(app.sign_in.service_account ? ['{ service_account: { acts_for: [...] } }'] : [])]
+    const ways = [...(app.sign_in.none ? ['none'] : []), ...(app.sign_in.key ? ['key'] : []), ...(app.sign_in.channel ? ['channel'] : []), ...(app.sign_in.program ? ['{ program: { client_id: ... } }'] : []), ...(app.sign_in.certificate ? [`{ certificate: { client_id: ...${app.sign_in.certificate.account ? ', user: ...' : ''} } }`] : []), ...(app.sign_in.consent ? ['{ area: { client_id: ... } }', '{ person: { client_id: ... } }'] : []), ...(app.sign_in.service_account ? ['{ service_account: { acts_for: [...] } }'] : [])]
     if (waysOf(app, sign_in) === undefined) say(['sign_in'], `${app.name} does not sign in like this. It takes ${ways.join(' or ')}.`)
     else if (typeof sign_in === 'object' && 'certificate' in sign_in) {
       const { account } = app.sign_in.certificate!
@@ -76,12 +77,13 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     const [way, given] = (typeof sign_in === 'object' ? Object.entries(sign_in)[0]! : [sign_in, {}]) as [SignInWay, { acts_for?: string[] }]
     if (way !== 'service_account' && given.acts_for !== undefined && mailboxesOf(app, way) === null) say(['sign_in', way, 'acts_for'], `${app.name} has no mailboxes that somebody could name here.`)
     for (const { field, message } of fieldProblems(app, fields, way)) say(['fields', field], message)
-    for (const [index, action] of actions.entries()) if (!own(app.actions, action)) say(['actions', index], `${app.name} has no action "${action}". There is ${named(Object.keys(app.actions))}.`)
+    for (const [index, action] of actions.entries()) if (!own(app.actions, action)) say(['actions', index], own(app.not_here ?? {}, action) ? `${app.name} does not offer "${action}" to a program. ${own(app.not_here!, action)!.en}` : `${app.name} has no action "${action}". There is ${named(Object.keys(app.actions))}.`)
     for (const [index, start] of starts.entries()) if (!own(app.starts ?? {}, start)) say(['starts', index], app.starts ? `${app.name} has no start "${start}". There is ${named(Object.keys(app.starts))}.` : `Nothing of ${app.name} can start work.`)
     // whoever names an action at another interface of the vendor has to say where that is
     const elsewhere = new Map([...actions.map((id) => [id, own(app.actions, id)] as const), ...starts.map((id) => [id, own(app.starts ?? {}, id)] as const)].flatMap(([id, one]) =>
       (one ? [one.right, ...Object.values(one.right_with ?? {})] : []).flatMap((right) => rightsOf({ right })).flatMap((right) => (ownTokenFor(app, right) ? unsaidFor(app, ownTokenFor(app, right)![0], fields) : [])).map((field) => [field, id] as const)))
     for (const [field, id] of elsewhere) say(['fields', field], `is missing: ${app.settings![field]!.title.en}, such as "${app.settings![field]!.example}". "${id}" needs it.`)
+    for (const [index, action] of asks_nobody.entries()) if (own(app.actions, action)?.asks_first?.some(({ because }) => because === 'for_good')) say(['asks_nobody', index], `Nobody can ever bring back what "${action}" does, so a second person always decides.`)
     for (const [index, action] of asks_nobody.entries()) if (!own(app.actions, action)?.asks_first) say(['asks_nobody', index], own(app.actions, action) ? `Nobody is asked before "${action}" anyway, unless a package says so.` : `${app.name} has no action "${action}".`)
     for (const [action, bounds] of Object.entries(only)) {
       // no start has the id of an action
@@ -91,15 +93,20 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     }
     const problem = made_up === undefined ? null : encryptionProblem(made_up, tls)
     if (problem !== null) say(['made_up'], problem)
+    if (ca !== undefined) {
+      const hosts = hostSettings(app)
+      if (hosts.length === 0) say(['ca'], `${app.name} runs at its maker and not on a server of the company, so there is no certificate of the company to name here.`)
+      else if (hosts.every((field) => (fields[field] ?? '') === '')) say(['ca'], `is for a server of the company, and "fields.${hosts[0]}" names none.`)
+    }
   })
 
 /** The actions for which the area wants nobody asked, whatever the catalogue says. A list that nobody can read lets nothing through. */
 export const asksNobodyIn = ({ asks_nobody }: { asks_nobody?: unknown }, { action }: JsonObject): boolean => Array.isArray(asks_nobody) && asks_nobody.includes(action)
 
-const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'key' ? app.sign_in.key : signIn === 'channel' ? app.sign_in.channel : 'program' in signIn ? app.sign_in.program : 'certificate' in signIn ? app.sign_in.certificate : 'service_account' in signIn ? app.sign_in.service_account : app.sign_in.consent)
+const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'none' ? app.sign_in.none : signIn === 'key' ? app.sign_in.key : signIn === 'channel' ? app.sign_in.channel : 'program' in signIn ? app.sign_in.program : 'certificate' in signIn ? app.sign_in.certificate : 'service_account' in signIn ? app.sign_in.service_account : app.sign_in.consent)
 
 /** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
-export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> {
+export interface OpenApp extends Pick<HttpSettings, 'url' | 'ca' | 'at_once' | 'per_second'> {
   sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp } | { oauth: OfStatement } | { oauth: InOwnHeader | OfProgram } | KeyInHeader | KeyInAddress
   app: AppDescription
   /** By their names in the description. */
@@ -116,6 +123,8 @@ export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_sec
    */
   acts_for?: readonly string[]
   only: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>
+  /** The hosts that a field names, such as a server of the company. The authority in `ca` speaks for these alone. */
+  trusted_at: readonly string[]
   /** Where a made-up copy answers in place of the system. */
   made_up?: string
   /** For each address that takes a token of its own: how the same account signs in there. Null: this way to sign in is refused there. */
@@ -125,7 +134,7 @@ export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_sec
 /** `https://slack.com/api` at a made-up copy: `http://127.0.0.1:4154/slack.com/api`. */
 export const placed = (address: string, madeUp: string | undefined): string => (madeUp === undefined ? address : `${madeUp.replace(/\/+$/, '')}/${address.replace(/^https?:\/\//, '')}`)
 
-function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, only = {}, at_once, per_second, made_up }: AppSettings): OpenApp {
+function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, only = {}, at_once, per_second, made_up, ca }: AppSettings): OpenApp {
   const there = forServer(apps[id]!, fields)
   // the page where rights are given is one of the company's own at some systems
   const app = { ...there, rights_page: withSettings(there.rights_page, fields) }
@@ -133,6 +142,8 @@ function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, on
   const real = Object.entries(addressesOf(app.addresses, fields))
   const addresses = Object.fromEntries(real.map(([name, address]) => [name, placed(address, made_up)]))
   const hosts = Object.fromEntries(real.map(([name, address]) => [name, { real: new URL(address).origin, url: placed(new URL(address).origin, made_up) }]))
+  const named = hostSettings({ addresses: there.addresses })
+  const trusted_at = [...new Set(named.filter((field) => (fields[field] ?? '') !== '').map((field) => new URL(placed(`https://${fields[field]}`, made_up)).hostname))]
   // whoever lists what is allowed means everything else not to be, so no right is asked for a start that they do not name
   const allowed = openIn(app, { actions: actions === undefined ? null : new Set(actions), starts: starts !== undefined ? new Set(starts) : actions === undefined ? null : new Set<string>() })
   const pace = { at_once: at_once ?? app.pace?.at_once, per_second: per_second ?? app.pace?.per_second }
@@ -140,7 +151,7 @@ function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, on
   const [way, given] = (typeof sign_in === 'object' ? Object.entries(sign_in)[0]! : [sign_in, {}]) as [SignInWay, { acts_for?: string[] }]
   const signIn = signInOf(app, sign_in, allowed, at, fields)
   const own_tokens = Object.fromEntries(Object.entries(app.own_tokens ?? {}).filter(([name]) => Object.hasOwn(app.addresses, name)).map(([name, { scope, not_with = [] }]) => [name, (not_with as readonly string[]).includes(way) ? null : signedInFor(signIn, filledLine(scope, { settings: fields }))]))
-  return { app, url: addresses.api!, addresses, hosts, fields, allowed, only, way, ...said, ...(given.acts_for && { acts_for: given.acts_for }), ...(made_up !== undefined && { made_up }), sign_in: signIn, ...(app.own_tokens && { own_tokens }) }
+  return { app, url: addresses.api!, addresses, hosts, fields, allowed, only, way, trusted_at, ...(ca !== undefined && { ca }), ...said, ...(given.acts_for && { acts_for: given.acts_for }), ...(made_up !== undefined && { made_up }), sign_in: signIn, ...(app.own_tokens && { own_tokens }) }
 }
 
 /** The same account with a token for another interface of the vendor. A key or a bot has no such one. */
@@ -155,15 +166,18 @@ function signedInFor(signIn: OpenApp['sign_in'], scope: string): OpenApp['sign_i
 export const signedInAs = ({ way, acts_for }: Pick<OpenApp, 'way' | 'acts_for'>): SignedInAs => ({ isProgram: isProgram(way), hasMailboxes: way !== 'service_account' && acts_for !== undefined })
 
 function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: Chosen, at: (address: string) => string, fields: Readonly<Record<string, string>>): OpenApp['sign_in'] {
+  if (signIn === 'none') return 'none'
   if (typeof signIn === 'string') {
     const { as } = app.sign_in.key!
     if (as === 'user') return 'key_as_user'
     if (typeof as !== 'object') return as
     if ('basic' in as) return { basic: { user: filledLine(as.basic, { settings: fields }) } }
     if ('path' in as) return as
-    if (as.with === undefined && as.in_address === undefined) return { header: as.header }
+    if (as.with === undefined && as.in_address === undefined && as.signs === undefined && as.asks_itself === undefined) return { header: as.header }
     const [before, after] = (as.with ?? '${key}').split('${key}').map((part) => filledLine(part, { settings: fields })) as [string, string]
-    return { header: as.header, around: [before, after], ...(as.in_address && { in_address: { name: as.in_address.name, below: as.in_address.at.map((one) => at(app.addresses[one]!).replace(/\/+$/, '')) } }) }
+    // one that stands on a setting which nobody has filled in is not there
+    const below = (names: readonly string[]): string[] => names.flatMap((one) => (Object.hasOwn(app.addresses, one) ? [at(app.addresses[one]!).replace(/\/+$/, '')] : []))
+    return { header: as.header, around: [before, after], ...(as.in_address && { in_address: { name: as.in_address.name, below: below(as.in_address.at) } }), ...(as.signs && { signs: { below: below(as.signs.at) } }), ...(as.asks_itself !== undefined && { asks_itself: { at: `${below(['api'])[0]}${as.asks_itself}` } }) }
   }
   if ('program' in signIn) {
     const { token_url, client_in, scope: given, asks_rights, audience, in_header, extra = {} } = app.sign_in.program!
@@ -188,12 +202,13 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   }
   // the file with the key says which account it is
   if ('service_account' in signIn) return { oauth: { token_url: at(app.sign_in.service_account!.token_url), client_id: NO_OWNER, signed: { as: 'grant', algorithm: 'RS256' } } }
-  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in, asks_in, asks_rights, pkce, answer_at, renews_itself: own } = app.sign_in.consent!
+  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in, asks_in, asks_rights, optional_as: optionalAs, pkce, answer_at, renews_itself: own } = app.sign_in.consent!
   const { client_id, acts_for } = 'area' in signIn ? signIn.area : signIn.person
   const needed = asks_rights === false ? [] : rightsNeeded(app, allowed, { hasMailboxes: acts_for !== undefined })
   const elsewhere = elsewhereOf(app, needed, fields)
+  const optional = optionalAs === undefined ? [] : needed.filter((right) => app.rights[right]?.larger_plan !== undefined)
   const scope = given === undefined ? [...new Set([...always, ...needed.filter((right) => !isElsewhere(app, right))])].join(between_rights) : filledLine(given, { settings: fields })
-  const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(elsewhere && { elsewhere }), ...(told_in === 'nowhere' && { saysNoRights: true as const, ...(rightsLackingIn({ app, allowed, way: 'area' in signIn ? 'area' : 'person', acts_for }, scope) !== null && { asksOtherwise: true as const }) }), ...(told_in === 'permissions' && { rightsIn: told_in }), ...(asks_in === 'json' && { asksInJson: true as const }), ...(pkce === false && { knowsNoPkce: true as const }), ...(answer_at && { answerAt: stepsOf(answer_at) }), ...(own && { renewsItself: { change: { ...own.change, url: at(own.change.url) }, renew: { ...own.renew, url: at(own.renew.url) }, afterMs: durationMs(own.after)! } }) }
+  const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(optional.length > 0 && { optional: { as: optionalAs!, rights: optional } }), ...(elsewhere && { elsewhere }), ...(told_in === 'nowhere' && { saysNoRights: true as const, ...(rightsLackingIn({ app, allowed, way: 'area' in signIn ? 'area' : 'person', acts_for }, scope) !== null && { asksOtherwise: true as const }) }), ...(told_in === 'permissions' && { rightsIn: told_in }), ...(asks_in === 'json' && { asksInJson: true as const }), ...(pkce === false && { knowsNoPkce: true as const }), ...(answer_at && { answerAt: stepsOf(answer_at) }), ...(own && { renewsItself: { change: { ...own.change, url: at(own.change.url) }, renew: { ...own.renew, url: at(own.renew.url) }, afterMs: durationMs(own.after)! } }) }
   return 'area' in signIn ? { area: consent } : { person: consent }
 }
 

@@ -1,6 +1,7 @@
 /** What an operator has to see and act on, beside the runs (RTM-5): one row for each thing that is wrong. */
+import { SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
 import type { Json } from '../contracts/json.ts'
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { sha256 } from './objects.ts'
 import { madeSaveable } from './saveable.ts'
 
@@ -11,10 +12,13 @@ export interface NewTrouble {
   about: { [name: string]: string }
   message: string
   at: Date
+  /** How bad it is, where a rule says so. */
+  severity?: Severity | undefined
 }
 
-export interface TroubleRow extends Omit<NewTrouble, 'at'> {
+export interface TroubleRow extends Omit<NewTrouble, 'at' | 'severity'> {
   id: string
+  severity: Severity | null
   firstAt: Date
   lastAt: Date
   times: number
@@ -22,16 +26,18 @@ export interface TroubleRow extends Omit<NewTrouble, 'at'> {
   notedAt: Date | null
 }
 
+const SEVERITIES_IN_ORDER = `{${SEVERITIES.join(',')}}`
 const idOf = (code: string, about: { [name: string]: string }): string => sha256(JSON.stringify([code, Object.entries(about).sort(([a], [b]) => (a < b ? -1 : 1))]))
 
-/** Writes a trouble, or counts it once more. One that somebody took note of is new again. */
+/** Writes a trouble, or counts it once more. One that somebody took note of is new again. Until somebody does, it is as bad as the worst time of it. */
 export async function addTrouble(tx: AreaTx, trouble: NewTrouble): Promise<{ id: string; times: number }> {
   const row = one(
     await sqlOf(tx)<{ id: string; times: number }>`
-      insert into troubles (area_id, id, code, about, message, first_at, last_at)
-      values (${tx.area}, ${idOf(trouble.code, trouble.about)}, ${trouble.code}, ${JSON.stringify(trouble.about satisfies Json)}::text::jsonb, ${madeSaveable(trouble.message.slice(0, 2000))}, ${trouble.at}, ${trouble.at})
+      insert into troubles (area_id, id, code, about, severity, message, first_at, last_at)
+      values (${tx.area}, ${idOf(trouble.code, trouble.about)}, ${trouble.code}, ${JSON.stringify(trouble.about satisfies Json)}::text::jsonb, ${trouble.severity ?? null}, ${madeSaveable(trouble.message.slice(0, 2000))}, ${trouble.at}, ${trouble.at})
       on conflict (area_id, id) do update set
-        times = troubles.times + 1, message = excluded.message, last_at = greatest(troubles.last_at, excluded.last_at), noted_by = null, noted_at = null
+        times = troubles.times + 1, message = excluded.message, last_at = greatest(troubles.last_at, excluded.last_at), noted_by = null, noted_at = null,
+        severity = case when troubles.noted_at is null and array_position(${SEVERITIES_IN_ORDER}::text[], troubles.severity) > coalesce(array_position(${SEVERITIES_IN_ORDER}::text[], excluded.severity), 0) then troubles.severity else excluded.severity end
       returning id, times`,
   )
   return row!
@@ -73,11 +79,13 @@ export async function deleteTrouble(tx: AreaTx, { code, about, before }: Pick<Ne
   await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = ${code} and (${about ? idOf(code, about) : null}::text is null or id = ${about ? idOf(code, about) : null}) and (${before ?? null}::timestamptz is null or first_at < ${before ?? null})`
 }
 
-/** Those that nobody took note of, or also the others; the newest first. */
-export async function listTroubles(tx: AreaTx, page: { withNoted?: boolean; limit?: number } = {}): Promise<TroubleRow[]> {
+/** Those that nobody took note of, or also the others; the newest first. `severities`: only those that a rule rates so. `by: 'severity'`: the worst first, and those without one last. */
+export async function listTroubles(tx: AreaTx, page: { withNoted?: boolean; severities?: readonly Severity[] | undefined; by?: 'time' | 'severity' | undefined; limit?: number } = {}): Promise<TroubleRow[]> {
+  const part = partOf(tx)
   const rows = await sqlOf(tx)<Omit<TroubleRow, 'about'> & { about: string }>`
-    select id, code, about::text as about, message, first_at as "firstAt", last_at as "lastAt", times, noted_by as "notedBy", noted_at as "notedAt"
-    from troubles where area_id = ${tx.area} and (${page.withNoted ?? false} or noted_at is null) order by last_at desc, id limit ${pageSize(page.limit)}`
+    select id, code, about::text as about, message, first_at as "firstAt", last_at as "lastAt", times, severity, noted_by as "notedBy", noted_at as "notedAt"
+    from troubles where area_id = ${tx.area} and (${page.withNoted ?? false} or noted_at is null) ${page.severities ? part`and severity = any(${`{${page.severities.join(',')}}`}::text[])` : part``}
+    order by ${page.by === 'severity' ? part`coalesce(array_position(${SEVERITIES_IN_ORDER}::text[], severity), 0) desc,` : part``} last_at desc, id limit ${pageSize(page.limit)}`
   return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as TroubleRow['about'] }))
 }
 

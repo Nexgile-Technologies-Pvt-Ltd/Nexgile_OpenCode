@@ -31,7 +31,7 @@ const SCHEMA: DataSchema = {
 describe('the places of an input that hold a file', () => {
   test('with the rules of each, and with its name as an agent reads it', () => {
     const places = filePlaces(SCHEMA, { note: id(9), count: 3, letter: id(1), papers: [id(2), id(3)], sender: { photo: id(4) }, names: ['a'], more: id(5) })
-    expect(places.map((place) => [fieldOf(place), place.id, place.maxBytes])).toEqual([['letter', id(1), 2048], ['papers.1', id(2), 25 * 1024 * 1024], ['papers.2', id(3), 25 * 1024 * 1024], ['sender.photo', id(4), 25 * 1024 * 1024]])
+    expect(places.map((place) => [fieldOf(place), place.id, place.maxBytes])).toEqual([['letter', id(1), 2048], ['papers.1', id(2), null], ['papers.2', id(3), null], ['sender.photo', id(4), null]])
     expect(places[0]!.types).toEqual(['application/pdf'])
   })
   test('what has another shape than the package says holds none', () => {
@@ -59,8 +59,8 @@ describe('files that come beside the input', () => {
 
 describe('what is wrong with a file in an input', () => {
   const file = (more: Partial<FileRow> = {}): FileRow => ({
-    id: id(1), state: 'ready', name: 'a.pdf', type: 'application/pdf', size: 2048, received: 2048, digest: 'x', hasPassword: false, told: null, parts: [], dataKey: null,
-    givenBy: { kind: 'person', id: 'mia' }, why: null, finding: null, lookedBy: null, addedAt: new Date(0), until: new Date(1), runId: null, caseId: null, field: null, step: null, requestKey: null, newer: null, drawn: null, version: null, template: null, madeFrom: null, holds: null, ...more,
+    id: id(1), state: 'ready', name: 'a.pdf', type: 'application/pdf', size: 2048, received: 2048, digest: 'x', hasPassword: false, link: null, told: null, stated: null, reading: null, parts: [], dataKey: null,
+    givenBy: { kind: 'person', id: 'mia' }, why: null, finding: null, lookedBy: null, addedAt: new Date(0), until: new Date(1), runId: null, caseId: null, field: null, step: null, requestKey: null, newer: null, drawn: null, opened: null, version: null, template: null, madeFrom: null, holds: null, ...more,
   })
   const place: FilePlace = { path: ['letter'], id: id(1), types: ['application/pdf'], maxBytes: 2048 }
   const said = (row: FileRow | null, more: Partial<FilePlace> = {}) => fileProblems([{ ...place, ...more }], new Map(row ? [[id(1), row]] : [])).map(({ path, code, message }) => [path.join('/'), code, message])
@@ -78,6 +78,26 @@ describe('what is wrong with a file in an input', () => {
       [file({ type: 'image/png' }), 'file_kind', 'By its content, this file is "image/png". Only these are taken here: pdf.'], [file({ type: 'application/x-executable' }), 'file_kind', 'This file holds a program', { types: undefined }],
     ]
     for (const [row, code, sentence, more] of cases) expect(said(row, more)).toEqual([['letter', code, expect.stringContaining(sentence)]])
+  })
+  test('the area has the last word on the size, and a field that says nothing takes 25 MB, or as much as an area for large files', () => {
+    const [mb, usual] = [1024 * 1024, { file: 50 * 1024 * 1024, start: null }]
+    const cases: Array<[named: number | null, ofArea: number, most: number]> = [[null, 50, 25], [40, 50, 40], [80, 50, 50], [null, 100, 100], [80, 100, 80], [100, 100, 100], [null, 10, 10], [40, 10, 10], [null, 51, 51]]
+    for (const [named, ofArea, most] of cases) {
+      const at = (size: number) => fileProblems([{ ...place, maxBytes: named === null ? null : named * mb }], new Map([[id(1), file({ size })]]), { ...usual, file: ofArea * mb }).map(({ code, message }) => [code, message])
+      expect([named, ofArea, at(most * mb)]).toEqual([named, ofArea, []])
+      expect([named, ofArea, at(most * mb + 1)]).toEqual([named, ofArea, [['file_too_large', `This file is larger than ${most} MB.`]]])
+    }
+  })
+  test('all files of a start together have a limit where the area says one: the first one behind it is named, and the same file twice counts once', () => {
+    const [mb, sizes] = [1024 * 1024, { file: 100 * 1024 * 1024, start: 200 * 1024 * 1024 }]
+    const [one, two, three] = [file({ id: id(1), size: 100 * mb }), file({ id: id(2), size: 100 * mb }), file({ id: id(3), size: 1 })]
+    const found = new Map([one, two, three].map((row) => [row.id, row]))
+    const at = (...ids: string[]): FilePlace[] => ids.map((own, index) => ({ path: ['papers', index], id: own, types: undefined, maxBytes: null }))
+    expect(fileProblems(at(id(1), id(2), id(1)), found, sizes)).toEqual([])
+    expect(fileProblems(at(id(1), id(2), id(3)), found, sizes)).toEqual([{ path: ['papers', 2], code: 'files_too_large', message: 'With this file, the files of this start have more than 200 MB together, and that is the most.' }])
+    expect(fileProblems(at(id(1), id(2), id(3)), found, { ...sizes, start: null })).toEqual([])
+    // what is wrong with one of them comes first
+    expect(fileProblems(at(id(1), id(2), id(4)), found, sizes).map(({ code }) => code)).toEqual(['file_unknown'])
   })
   test('a look that is not over yet is no mistake: the input waits for it', () => {
     const waiting = (state: FileRow['state']): boolean => isWaiting([{ ...place, id: 'other' }, place], new Map([[id(1), file({ state })]]))

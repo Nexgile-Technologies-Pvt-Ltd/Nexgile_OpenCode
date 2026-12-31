@@ -30,7 +30,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { featurePath, testCasePath, urgentFixesPath, workItemPath } from '../paths'
 import { EditUrgentFixDialog, WithdrawUrgentFixDialog } from './EditUrgentFix'
 import { FinishForm } from './FinishForm'

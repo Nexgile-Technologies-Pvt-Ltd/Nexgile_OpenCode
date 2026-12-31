@@ -34,7 +34,8 @@ import { judgeFiles, releaseSeverities } from '../judges/severity.ts'
 import { findProject, person, readAgentFiles, readFiles, type ProjectRow } from '../projects/store.ts'
 import { noProjectRight, releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
-import { casesAsTests } from '../tests/service.ts'
+import { casesOfRelease, noRoomIn } from '../tests/service.ts'
+import { keepLastTests } from '../tests/store.ts'
 import { changesSinceRelease, type Change } from './editors.ts'
 import { idOf } from '../agents/service.ts'
 import { agentsWithOwner, ownersNeeded } from '../registry/store.ts'
@@ -86,6 +87,15 @@ const publishedUpTo = async (tx: OrgTx, projectId: string, upTo: number, without
 export const writersSinceRelease = async (tx: OrgTx, projectId: string, version: number): Promise<Array<string | null>> =>
   [...new Set((await changesOf(tx, projectId, version, await publishedUpTo(tx, projectId, version))).map(({ userId }) => userId))]
 
+/**
+ * Whose words the versions of a branch after `after`, up to `upTo`, brought in (BLD-9). `joint`: those that only brought other branches in, each with the
+ * people who decided something there. The words of others that came in with one are counted where they were written.
+ */
+export async function writersIn(tx: OrgTx, projectId: string, { after, upTo }: { after: number; upTo: number }, joint: ReadonlyMap<number, ReadonlyArray<string | null>>): Promise<Array<string | null>> {
+  const versions = (await changedBy(tx, projectId, upTo)).map((one) => (joint.has(one.version) ? { ...one, madeBy: 'review' as const, writtenBy: joint.get(one.version)! } : one))
+  return [...new Set(changesSinceRelease(versions, [after], upTo, await cameBack(tx, projectId, upTo)).map(({ userId }) => userId))]
+}
+
 /** Who changed something up to this version since the last release that is still published. `again`: this one is signed once more, so it is since the one before it. */
 async function editorsOf(tx: OrgTx, projectId: string, upTo: number, again: string | null = null): Promise<Editors> {
   const published = await publishedUpTo(tx, projectId, upTo, again)
@@ -117,6 +127,8 @@ interface Situation {
   /** Who may approve it: they have the right, and changed nothing in it. Nobody in a personal space. */
   others: string[]
   unit: UnitSays
+  /** Open cases of test sets for which one run of the tests has no room. Null: nobody has counted them, because there is no report. */
+  noRoom: number | null
   facts: ReleaseFacts
 }
 
@@ -169,9 +181,9 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, { approve
     const approved = await findReport(tx, project.id, approvedReport)
     if (approved) rows.unshift(approved)
   }
-  const locked = newest ? (await casesAsTests(tx, project)).locked : []
+  const outside = newest ? await casesOfRelease(tx, project) : { locked: [], rows: [], noRoom: null }
   const days = await reportDays(tx)
-  const look = (report: Uint8Array | null) => runRelease({ task: 'look', files, digest, report, locked, now: env.now() })
+  const look = (report: Uint8Array | null) => runRelease({ task: 'look', files, digest, report, ...outside, now: env.now() })
   const looks = rows.length === 0 ? [await look(null)] : await Promise.all(rows.map(({ report }) => look(report)))
   const looked = looks.at(-1)!
   // the first report is the one that somebody approved: new tests alone change nothing about it
@@ -189,7 +201,7 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, { approve
   const same = again === null && newest && env.signsAgain(tx.orgId) ? numbers.find((one) => one.isHere && !one.forTests && !one.isTakenBack && one.version === named!.version && one.digest === digest) : undefined
   const branch = await ownBranch(tx, project.id)
   return {
-    project, digest, files, looked, editors, others, unit,
+    project, digest, files, looked, editors, others, unit, noRoom: outside.noRoom,
     report: newest && { row: newest, shown: looked.report && reportJson(newest, looked.report, reasonsWith(looked, days), days), reasons },
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, warnings: looked.warnings, warned: looked.warned, notApproved: looked.notApproved,
@@ -228,6 +240,7 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
   const open = await openReleases(tx, projectId)
   const again = await releasedAs(env, tx, projectId, digest)
   const wrote = again ? await editorsOf(tx, projectId, again.projectVersion, again.id) : editors
+  const noRoom = at.noRoom ?? (await noRoomIn(tx, project))
   const facts = { ...at.facts, isApproved: open.some((row) => row.state === 'approved' && !row.forTests && row.againOf === null && row.digest === digest) }
   return {
     version: project.version,
@@ -238,9 +251,9 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     before: await beforeJson(tx, projectId, editors.before),
     editors: editors.json,
     approvers: facts.isPersonal ? [] : await approversOf(tx, projectId, editors, unit, (facts.severity?.lowered.length ?? 0) > 0),
-    places: await workPlacesOf(env, tx),
+    places: await workPlacesOf(env, tx, projectId),
     report: report?.shown ?? null,
-    tests: { places: await placesOf(env, tx), last: await lastRun(env, tx, projectId) },
+    tests: { places: await placesOf(env, tx), last: await lastRun(env, tx, projectId), ...(noRoom > 0 && { noRoom }) },
     open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest)),
     may: {
       ask: mayEdit(actor), askForTests: mayManage(actor), addReport: mayEdit(actor),
@@ -264,6 +277,17 @@ async function knownRelease(tx: OrgTx, projectId: string, id: string): Promise<R
   return row
 }
 
+/** What the newest tests of the files of this version say, and why they prove nothing now (BLD-9). Null: nobody has run them. */
+export async function testsOfVersion(env: Pick<ReleaseEnv, 'now'>, tx: OrgTx, projectId: string, version: number): Promise<StudioTestReport | null> {
+  const project = { ...(await openProject(tx, projectId)), version }
+  const digest = await digestOf(tx, project)
+  const row = await newestReport(tx, projectId, digest)
+  if (!row) return null
+  const looked = await runRelease({ task: 'look', files: await textsOf(tx, project), digest, report: row.report, ...(await casesOfRelease(tx, project)), now: env.now() })
+  const days = await reportDays(tx)
+  return looked.report && reportJson(row, looked.report, reasonsWith(looked, days), days)
+}
+
 /** One release as the list shows it, for whoever only wants to know how far it is (OPN-1). */
 export async function releaseOf(tx: OrgTx, projectId: string, id: string): Promise<StudioRelease> {
   const project = await openProject(tx, projectId)
@@ -281,7 +305,7 @@ export async function reportOfRun(env: ReleaseEnv, tx: OrgTx, projectId: string,
   if (!row) return null
   const tested = { id: projectId, version: row.projectVersion ?? project.version }
   const looked = await runRelease({
-    task: 'look', files: await textsOf(tx, tested), digest: await digestOf(tx, tested), report: row.report, locked: (await casesAsTests(tx, project)).locked, now: env.now(),
+    task: 'look', files: await textsOf(tx, tested), digest: await digestOf(tx, tested), report: row.report, ...(await casesOfRelease(tx, project)), now: env.now(),
   })
   const days = await reportDays(tx)
   return looked.report && reportJson(row, looked.report, reasonsWith(looked, days), days)
@@ -589,7 +613,7 @@ export async function keepReport(
   const project = order ? { ...newest, version: order.version } : newest
   if (bytes.length > L.reportBytes) throw refuseReport('too_large', `A test report has at most ${L.reportBytes / 1024 / 1024} MB.`)
   const digest = await digestOf(tx, project)
-  const looked = await runRelease({ task: 'look', files: await textsOf(tx, project), digest, report: bytes, locked: (await casesAsTests(tx, project)).locked, now: env.now() })
+  const looked = await runRelease({ task: 'look', files: await textsOf(tx, project), digest, report: bytes, ...(await casesOfRelease(tx, project)), now: env.now() })
   const against = looked.reasons.find(({ code }) => !KEPT.has(code))
   if (against) throw refuseReport(against.code, against.message)
   const shown = looked.report!
@@ -601,6 +625,7 @@ export async function keepReport(
   const row: NewReport = { id: await nextReportId(tx, projectId), projectVersion: project.version, digest, source, orderId: order?.id ?? null, addedBy: actor.userId, tokenId: order ? order.tokenId : tokenIdOf(actor), addedAt: new Date(env.now()), report: bytes }
   await insertReport(tx, projectId, row)
   await insertNumbers(tx, projectId, { ...row, projectVersion: project.version }, looked.kept)
+  await keepLastTests(tx, projectId, { report: row.id, at: new Date(testedAt).toISOString(), version: project.version }, looked.came)
   await record(env, tx, actor, 'studio.test_report.added', projectId, { reportId: row.id, projectVersion: project.version, digest, source, result: shown.result })
   const days = await reportDays(tx)
   return reportJson((await findReport(tx, projectId, row.id))!, shown, reasonsWith(looked, days), days)

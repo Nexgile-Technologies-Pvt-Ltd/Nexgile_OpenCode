@@ -58,7 +58,7 @@ bun run test:e2e:web:dev-runner -- --grep host-methods   # WEB-02's host methods
 bun run test:e2e:web:dev-runner -- --grep frames.e2e     # WEB-13's frames origin
 bun run web:build && bun run perf:bundle:web               # the build against apps/web/quality/budgets.json (WEB-12)
 bun run test:e2e:web -- accessibility.e2e.ts                # every screen under axe, desktop browsers and the two phones
-bun run test:e2e:web -- --project=mobile-webkit             # the phone projects run accessibility.e2e.ts and touch.e2e.ts
+bun run test:e2e:web -- --project=mobile-webkit             # the phone projects run accessibility, touch and cowork-phone.e2e.ts
 ```
 
 The development-runner suite (`e2e/dev-runner/`) runs in Chromium, then Firefox, then WebKit on the
@@ -80,6 +80,7 @@ same files.
 | `NEXGILE_WEB_PUBLIC_RELEASE` | `dev` | The `release` tag of crash reports |
 | `NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN` | `http://127.0.0.1:5181` | The frames origin (no path), e.g. `https://frames.<separate domain>`; `dev` sets it from `NEXGILE_FRAMES_PORT`. An `https:` one makes a production build: HSTS and `upgrade-insecure-requests` (WEB-10) |
 | `NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN` | unset | Object storage's public origin (PLT-17's `OBJECT_STORAGE_PUBLIC_ENDPOINT`): added to the policy's `img-src` and `connect-src` for signed uploads and previews (WEB-14) |
+| `NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS` | unset | The address of the previews, the same as platform-api's `PLATFORM_PREVIEWS_ADDRESS`, such as `https://previews.example.net`: the names below it go into the policy's `frame-src`, so that the [editor in the browser](../../docs/cloud/web-editor.md) (SHW-6) opens inside the app, and may copy, paste and fill the screen. Without it the editor opens in a tab of its own |
 | `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL` | unset | The Nexgile account's registration page; `/sign-up` links to it when set (decision D4) |
 | `NEXGILE_WEB_PUBLIC_ACCOUNT_URL` | unset | The Nexgile account's profile page; `/account` links to it when set (decision D4) |
 | `NEXGILE_WEB_PUBLIC_STATUS_URL` | unset | The status page: the Help menu's "Service status" (OPS-04); unset, no item |
@@ -380,7 +381,7 @@ WEB-07 builds the settings frame and its first pages; other issues add theirs (k
   test builds also keep the reports in `window.__nexgileSettingsReports` for end-to-end tests.
 - **Tests**: `src/settings/__tests__/` (unit, and `platform-calls.test.ts` on the real platform client against a
   recorded `fetch`), and `e2e/org-settings.e2e.ts`, `members.e2e.ts`, `workspace-access.e2e.ts`, `git-settings.e2e.ts`,
-  `secrets.e2e.ts`.
+  `secrets.e2e.ts`, `machines.e2e.ts` (machines that the organisation connects: the real program on this computer).
 
 ## Specs area
 

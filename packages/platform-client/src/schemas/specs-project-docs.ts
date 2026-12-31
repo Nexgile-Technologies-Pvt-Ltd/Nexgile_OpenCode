@@ -133,6 +133,10 @@ export const ListProjectDocsQuery = z.strictObject({
   kind: z.enum(PROJECT_LEVEL_DOC_KINDS).optional(),
   /** IMP-11: with `kind=feature`, the retired features too (each with `retiredAt`); they are left out otherwise. */
   retired: z.literal('include').optional(),
+  /** Only what has this name, or had it before: what a page needs that shows one document. A product can have a thousand. */
+  called: z.string().min(1).max(64).optional(),
+  /** With `called`, the document of this id too, whatever it is called now: a page follows the one that it shows to a new name. */
+  shown: Id.optional(),
 })
 
 export const CreateProjectDocBody = z.discriminatedUnion('kind', [
@@ -205,6 +209,8 @@ export const DeletedDocumentsPage = Page(DeletedDocument)
 export const RestoredDocument = DeletedDocument.omit({ specTitle: true, deletedAt: true, purgeAfter: true, staysStored: true }).extend({
   /** A feature: how many of the sub-features that moved up when it was deleted are below it again. */
   subFeatures: z.number().int().min(0),
+  /** DGN-5: a feature whose design was deleted with it: that is there again too. Absent: it had none, or the switch `specs.full_depth` was off. */
+  withDesign: z.literal(true).optional(),
 })
 
 export const UpdateProjectDocBody = z

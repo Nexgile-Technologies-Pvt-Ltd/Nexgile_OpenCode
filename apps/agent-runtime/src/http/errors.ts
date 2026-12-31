@@ -2,6 +2,8 @@
 import type { BudgetStopTold, OwnBudget } from '@nexgile/agent-runtime/budgets'
 import { CheckAway, MeaningsAway } from '@nexgile/agent-runtime/content-checks'
 import { asStoreError } from '@nexgile/agent-runtime/engine'
+import { LinkedRefused, NotNow } from '@nexgile/agent-runtime/contracts'
+import { FileElsewhereOnly, FileLost, FileNotGiven } from '@nexgile/agent-runtime/files'
 import { keyNotHere } from '@nexgile/agent-runtime/keys'
 import { StoreError } from '@nexgile/agent-runtime/store'
 
@@ -63,6 +65,11 @@ export function httpError(thrown: unknown): HttpError {
     // more than one thing can be written for a request, so this does not say that nothing was
     if (err.code === 'full') return new HttpError('unavailable', `The disk of the ${err.objectStore === undefined ? 'database' : 'object store'} of the Runtime is full, so this was not done, or not to its end. An operator makes room there. Then look at what holds, and do it again.`, { reason: 'disk_full' })
   }
+  if (err instanceof FileElsewhereOnly) return new HttpError('conflict', `${err.message} Open it where it lies.`, { reason: 'file_elsewhere' })
+  if (err instanceof FileNotGiven) return new HttpError('conflict', err.message, { reason: `file_${err.why}` })
+  if (err instanceof LinkedRefused) return new HttpError('unavailable', err.message, { reason: 'link_away', headers: { 'retry-after': String(Math.max(1, Math.ceil((err.waitMs ?? 15_000) / 1000))) } })
+  if (NotNow.is(err) && err.cause instanceof LinkedRefused) return httpError(err.cause)
+  if (err instanceof FileLost) return new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
   if (err instanceof CheckAway) return new HttpError('unavailable', `${err.message} Nothing was done. Try again in a moment.`, { headers: { 'retry-after': '15' }, reason: 'check_away' })
   if (err instanceof MeaningsAway) return new HttpError('unavailable', `${err.message} This area does not take a text that nobody has looked at, so nothing was done. Try again in a moment. If it stays so, an operator gives the Runtime more memory.`, { headers: { 'retry-after': '15' }, reason: 'names_not_possible' })
   const key = keyNotHere(err)

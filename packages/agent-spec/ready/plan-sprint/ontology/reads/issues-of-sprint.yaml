@@ -1,0 +1,23 @@
+id: issues-of-sprint
+title: Read which issues a sprint has
+object: issue
+connection: jira
+call: { action: find-issues-on-board, version: "1", limit: 500, values: { where: sprint } }
+input:
+  type: object
+  properties:
+    board: { type: string, title: Number of the board, maxLength: 255 }
+    sprint: { type: string, title: Number of the sprint, maxLength: 255 }
+  required: [board, sprint]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      issue: { type: string, title: Its key }
+    required: [issue]
+  maxItems: 500
+state: approved
+source: { kind: service, ref: jira, place: find-issues-on-board }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

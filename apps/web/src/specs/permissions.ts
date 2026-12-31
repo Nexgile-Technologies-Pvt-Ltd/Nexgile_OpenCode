@@ -12,7 +12,7 @@
  *   project owner (SPC-01's `owner_role_needs_owner`). The only owner keeps the role (`isOnlyOwner`; the server answers 409 `last_owner`).
  * - "Invite someone": organisation owners and admins (`member.invite`).
  */
-import { roleAllows, SPECS_ROLES, type OrgRole, type SpecProjectDetail, type SpecProjectMember, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
+import { canWorkIn, isOwner, leadsSpecs, memberAllows, roleAllows, SPECS_ROLES, type Member, type MemberStanding, type SpecProjectDetail, type SpecProjectMember, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
 import type { SettingsTab } from './paths'
 
 /** SAG-05: the project roles that triage feedback (the server's `feedback.triage`; `feedback/model.ts` `mayTriage`). */
@@ -24,13 +24,13 @@ export const WORK_ITEM_EDITORS: readonly SpecsRole[] = ['owner', 'admin', 'edito
 /** The role to choose people by for work: an organisation viewer is at most a Viewer here, whatever the project gives. */
 export const roleThatCounts = (member: { role: SpecsRole; countsAs?: SpecsRole }): SpecsRole => member.countsAs ?? member.role
 
-export function canCreateProject(orgRole: OrgRole): boolean {
-  return roleAllows(orgRole, 'specs.project.create')
+export function canCreateProject(who: MemberStanding): boolean {
+  return memberAllows(who, 'specs.project.create')
 }
 
 /** The organisation's Invite (WEB-07's Members page, `#invite`). */
-export function canInviteToOrg(orgRole: OrgRole): boolean {
-  return roleAllows(orgRole, 'member.invite')
+export function canInviteToOrg(who: MemberStanding): boolean {
+  return memberAllows(who, 'member.invite')
 }
 
 export type ProjectRights = Pick<SpecProjectDetail, 'allowed' | 'myRole'>
@@ -138,12 +138,17 @@ export function memberControls(viewer: ProjectRights, member: { role: SpecsRole 
  * deleted does not count, nor does somebody who may only view things in the organisation, beside an Owner who may do more.
  * `members` is everybody in the project.
  */
-export function isOnlyOwner(member: Owner, members: readonly Owner[], orgRoleOf: (userId: string) => OrgRole | undefined): boolean {
+export function isOnlyOwner(member: Owner, members: readonly Owner[], personOf: (userId: string) => InOrg | undefined): boolean {
   if (member.role !== 'owner') return false
-  const onlyViewsHere = (m: Owner) => orgRoleOf(m.userId) === 'viewer'
+  const onlyViewsHere = (m: Owner) => {
+    const person = personOf(m.userId)
+    return person !== undefined && !canWorkIn(person, 'specs')
+  }
   return !members.some(m => m.userId !== member.userId && m.role === 'owner' && !m.accountDeleted && (!onlyViewsHere(m) || onlyViewsHere(member)))
 }
 type Owner = Pick<SpecProjectMember, 'userId' | 'role' | 'accountDeleted'>
+/** What the list of the organisation's members says about what somebody may do in Specs. */
+export type InOrg = Pick<Member, 'role' | 'worksIn'>
 
 /** The roles Add member offers. */
 export function addableRoles(viewer: ProjectRights): readonly SpecsRole[] {
@@ -155,24 +160,17 @@ export function addableRoles(viewer: ProjectRights): readonly SpecsRole[] {
  * How the organisation shapes a person's project role (SPC-01, docs/specs/roles.md): an organisation owner or admin
  * acts as at least Admin on every project, the view-only role as at most Viewer.
  */
-export type OrgRoleNote = 'orgOwner' | 'orgAdmin' | 'orgViewer' | null
+export type OrgRoleNote = 'orgOwner' | 'orgAdmin' | 'orgOwnRole' | 'orgViewer' | null
 
-/** Whether a project role gives more than the organisation's view-only role lets the person use: they only look. */
-export function onlyViews(orgRole: OrgRole | undefined, role: SpecsRole): boolean {
-  return orgRole === 'viewer' && role !== 'viewer'
+/** Whether a project role gives more than the organisation lets the person use, who has its view-only role alone: they only look. */
+export function onlyViews(person: InOrg | undefined, role: SpecsRole): boolean {
+  return person !== undefined && !canWorkIn(person, 'specs') && role !== 'viewer'
 }
 
-export function orgRoleNote(orgRole: OrgRole | undefined): OrgRoleNote {
-  switch (orgRole) {
-    case 'owner':
-      return 'orgOwner'
-    case 'admin':
-      return 'orgAdmin'
-    case 'viewer':
-      return 'orgViewer'
-    default:
-      return null
-  }
+export function orgRoleNote(person: InOrg | undefined): OrgRoleNote {
+  if (!person) return null
+  if (leadsSpecs(person)) return isOwner(person.role) ? 'orgOwner' : roleAllows(person.role, 'specs.manage') ? 'orgAdmin' : 'orgOwnRole'
+  return canWorkIn(person, 'specs') ? null : 'orgViewer'
 }
 
 /** The line under "Members": a programme is a project too, but nobody on its page calls it one. */

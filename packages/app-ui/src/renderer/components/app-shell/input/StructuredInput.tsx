@@ -2,6 +2,7 @@ import type { PermissionRequest as PermissionRequestType, CredentialRequest as C
 import { PermissionRequest } from './structured/PermissionRequest'
 import { SupervisedReviewRequest } from './structured/SupervisedReviewRequest'
 import { SkillCommandsRequest } from './structured/SkillCommandsRequest'
+import { MessageRuleRequest } from './structured/MessageRuleRequest'
 import { CredentialRequest } from './structured/CredentialRequest'
 import { AdminApprovalRequest } from './structured/AdminApprovalRequest'
 import { ElicitationRequest } from './structured/ElicitationRequest'
@@ -9,6 +10,8 @@ import { UserQuestionRequest } from './structured/UserQuestionRequest'
 import type { McpElicitationRequest, UserQuestionRequest as UserQuestionRequestData } from '@nexgile/shared/protocol'
 import type { AnswerSent } from '@/lib/request-answer'
 import type { StructuredInputState, StructuredResponse } from './structured/types'
+import { useRightsAllow } from '@/host'
+import { MayDecideContext } from './structured/DecisionCard'
 
 interface StructuredInputProps {
   state: StructuredInputState
@@ -22,8 +25,28 @@ interface StructuredInputProps {
   keyboardActive?: boolean
 }
 
+/** The call that answers each kind; an admin's approval is a permission too. */
+const ANSWERED_BY: Record<StructuredInputState['type'], string> = {
+  permission: 'sessions:respondToPermission',
+  admin_approval: 'sessions:respondToPermission',
+  credential: 'sessions:respondToCredential',
+  elicitation: 'sessions:respondToElicitation',
+  user_question: 'sessions:respondToUserQuestion',
+}
+
+/** The question of the agent, and its buttons for whoever may answer it (CTL-3): for others its fields are off and its foot says who can. */
+export function StructuredInput(props: StructuredInputProps) {
+  const mayDecide = useRightsAllow(ANSWERED_BY[props.state.type])
+  if (mayDecide) return <StructuredQuestion {...props} />
+  return (
+    <MayDecideContext.Provider value={false}>
+      <fieldset disabled className="contents" data-testid="decision-read-only"><StructuredQuestion {...props} keyboardActive={false} /></fieldset>
+    </MayDecideContext.Provider>
+  )
+}
+
 /**
- * StructuredInput - Router component for structured input UIs
+ * StructuredQuestion - Router component for structured input UIs
  *
  * Routes to the appropriate component based on the input type:
  * - permission: PermissionRequest (bash command approval)
@@ -31,7 +54,7 @@ interface StructuredInputProps {
  * - elicitation: ElicitationRequest (an MCP server asks for input, MCP-07)
  * - user_question: UserQuestionRequest (the agent asks: ask_followup_question / ask_questions)
  */
-export function StructuredInput({ state, onResponse, unstyled = false, onStop, keyboardActive = true }: StructuredInputProps) {
+function StructuredQuestion({ state, onResponse, unstyled = false, onStop, keyboardActive = true }: StructuredInputProps) {
   switch (state.type) {
     case 'permission':
       // Supervised mode (#35): the agent paused for a review of its file edits.
@@ -53,6 +76,10 @@ export function StructuredInput({ state, onResponse, unstyled = false, onStop, k
             unstyled={unstyled}
           />
         )
+      }
+      // A rule of the organisation asks before something goes to a model (CTL-13)
+      if ((state.data as PermissionRequestType).type === 'message_rule') {
+        return <MessageRuleRequest request={state.data as PermissionRequestType} onResponse={onResponse} unstyled={unstyled} />
       }
       return (
         <PermissionRequest

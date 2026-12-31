@@ -430,8 +430,8 @@ test('the built file needs nothing beside it', () => {
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
   // 1.5 MB of it are the engine of Cedar, which reads the policies, 4.2 MB the packages from outside, and 2.4 MB are ours. Beside that
-  // stand the descriptions of the ready connections, with less than 0.1 MB for each on average, and there will be many more
-  expect(statSync(alone).size).toBeLessThan(8_150_000 + 100_000 * SUMMARIES.length)
+  // stand the descriptions of the ready connections, packed, with less than 0.02 MB for each on average, and there will be many more
+  expect(statSync(alone).size).toBeLessThan(8_900_000 + 20_000 * SUMMARIES.length)
 })
 
 test('no new package from outside is in the built file without a word', async () => {
@@ -443,8 +443,8 @@ test('no new package from outside is in the built file without a word', async ()
   }
   // 1.6 MB of them come with the driver for SQL Server: the ways to sign in at Azure, and every character set. 1.4 MB are the drivers for
   // Oracle, MySQL and MariaDB, with which `map` reads what is in such a database (DAT-1), and 0.1 MB reads the Python of a step with
-  // code of its own (SBX-2). The limit is a little above
-  // what there is, so whoever brings something larger decides here that it is worth it
+  // code of its own (SBX-2), and 0.1 MB the Markdown and the HTML of the files that an agent writes from a template, which `check` holds
+  // against its fields. The limit is a little above what there is, so whoever brings something larger decides here that it is worth it
   expect([...outside.keys()]).toContain('tedious')
-  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(4_200_000)
+  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(4_300_000)
 })

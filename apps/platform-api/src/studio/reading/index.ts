@@ -4,10 +4,11 @@
  * comparison, runs in a process of its own (`pool.ts`), so a save never waits for it.
  */
 import type { FileProblem } from '@nexgile/agent-spec/files'
-import type { Conflict, JoinedPackage, TextFiles } from '@nexgile/agent-spec/merge'
+import type { Conflict, Decision, JoinedPackage, Single, TextFiles, Words } from '@nexgile/agent-spec/merge'
 import type { NewlyNamed } from '@nexgile/agent-spec/notes'
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type RunnerWorker } from '../../specs/checks/runner.ts'
+import type { PartSays } from '../agents/parts.ts'
 import type { AgentSays } from '../agents/says.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
@@ -16,8 +17,11 @@ import type { SavedAsFile, SaveAsFileTask } from '../projects/as-file.ts'
 import type { KeepApprovalsTask } from '../programs/keep-approvals.ts'
 import type { Received, ReceiveTask } from '../programs/receive.ts'
 import type { LookedForOthers, LookForOthersTask } from '../given/check.ts'
+import type { ReadValuesTable } from '../registry/values-table.ts'
 import type { Shelved, ShelveTask } from '../store/shelve.ts'
 import type { LetRead, LetReadTask } from '../texts/let-read.ts'
+import type { Differences, DifferencesTask, SaidTask } from '../promotions/said.ts'
+import type { FoundSettings, KeepSinglesTask, KeptSingles, PutSingleTask, SettingsTask, SingleSaid, SinglesTask } from '../ways/reading.ts'
 import { hasPlace, needPlace } from './places.ts'
 import { closePackageProcesses, packageProcesses, type PackageProcesses } from './pool.ts'
 import { runReading, type ReadingResult, type ReadingTask, type Texts } from './tasks.ts'
@@ -46,10 +50,14 @@ export interface PackageReading {
   values(files: ReadonlyArray<{ path: string; content: string }>): Promise<unknown[]>
   /** What the list of agents says about each of these files. Undefined for one that took too long this time. */
   agents(files: ReadonlyArray<{ path: string; content: string }>): Promise<Array<AgentSays | null | undefined>>
+  /** The same of workflows, reads and actions: what they say about agents (BLD-3). */
+  parts(files: ReadonlyArray<{ path: string; content: string }>): Promise<Array<PartSays | null | undefined>>
+  /** The rows of a file with notes about agents, or why there are none (BLD-3). Null when it takes too long. */
+  valuesTable(content: Uint8Array): Promise<ReadValuesTable | null>
   /** What each of these templates of Word, Excel or PowerPoint needs, in words. Null for a file that is none, and for one that took too long. */
   templates(files: ReadonlyArray<{ path: string; content: string }>): Promise<Array<string | null>>
   /** `joinPackages`. Files that take too long to join are places that a person has to decide. */
-  join(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: 'mine' | 'theirs'): Promise<JoinedPackage>
+  join(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: Words | readonly Decision[]): Promise<JoinedPackage>
   /** What is different between two versions, or null when the packages are too large for it. */
   compare(task: ComparisonTask): Promise<Compared | null>
   /** One archive with all files, without a signature. */
@@ -76,6 +84,17 @@ export interface PackageReading {
   takeTable(task: TakeTableTask): Promise<TakenTable | null>
   /** What that would change there. */
   tableEffect(task: TableEffectTask): Promise<FoundEffect | null>
+  /** What stands at these places of each file (BLD-9). Null: there is no single value, or the file takes too long. */
+  singles(task: SinglesTask): Promise<SingleSaid[][]>
+  /** What can be a value of a step. Null when the package is too large for it. */
+  settings(task: SettingsTask): Promise<FoundSettings | null>
+  /** The file with another value at this place. Null when there is none, or the file takes too long. */
+  putSingle(task: PutSingleTask): Promise<string | null>
+  /** Files with the values that others have at some places. */
+  keepSingles(task: KeepSinglesTask): Promise<KeptSingles[]>
+  /** `differencesOf` and `saidIn` of ../promotions/said.ts. Null: it took too long. */
+  differences(task: DifferencesTask): Promise<Differences | null>
+  said(task: SaidTask): Promise<Array<Array<Single | undefined>> | null>
   close(): void
 }
 
@@ -125,6 +144,12 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       const parts = await Promise.all([...partsOf(files)].map(async (part) => (await run({ task: 'agents', files: part }, size(part))) ?? part.map(() => undefined)))
       return parts.flat()
     },
+    async parts(files) {
+      const parts = await Promise.all([...partsOf(files)].map(async (part) => (await run({ task: 'parts', files: part }, size(part))) ?? part.map(() => undefined)))
+      return parts.flat()
+    },
+    // never on the thread of the service, however small it is: nobody knows yet what comes out of a packed file
+    valuesTable: (content) => run({ task: 'valuesTable', content }, READ_AT_ONCE + 1, 'process'),
     async templates(files) {
       const words: Array<string | null> = []
       // each for itself: one that takes too long is not the end of the others
@@ -170,10 +195,10 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       }
       return kept
     },
-    async letRead({ files, skill, always }) {
+    async letRead({ files, skill, always, hasFiles }) {
       const answer: LetRead = { files: [], broken: [], full: [] }
       for (const part of partsOf(files.map(([path, content]) => ({ path, content })))) {
-        const read = (await run({ task: 'letRead', files: part, skill, ...(always && { always }) }, size(part))) ?? { files: [], broken: part.map(([path]) => path), full: [] }
+        const read = (await run({ task: 'letRead', files: part, skill, ...(always && { always }), ...(hasFiles && { hasFiles }) }, size(part))) ?? { files: [], broken: part.map(([path]) => path), full: [] }
         answer.files.push(...read.files)
         answer.broken.push(...read.broken)
         answer.full.push(...read.full)
@@ -184,6 +209,26 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
     takeTable: (task) => run({ task: 'takeTable', ...task }, task.newest.length + (task.here?.length ?? 0) + (task.old?.length ?? 0)),
     // the check of a whole package, two times
     tableEffect: (task) => run({ task: 'tableEffect', ...task }, READ_AT_ONCE + 1, 'process'),
+    async singles({ files }) {
+      const said: SingleSaid[][] = []
+      // each file for itself: one that takes too long is not the end of the others
+      for (const file of files) said.push(...((await run({ task: 'singles', files: [file] }, file.content.length)) ?? [file.places.map(() => null)]))
+      return said
+    },
+    settings: (task) => run({ task: 'settings', ...task }, size(task.files), 'process'),
+    putSingle: (task) => run({ task: 'putSingle', ...task }, task.content.length),
+    async keepSingles({ files }) {
+      const kept: KeptSingles[] = []
+      for (const file of files) {
+        const next = await run({ task: 'keepSingles', files: [file] }, file.theirs.length + file.mine.length + (file.base?.length ?? 0))
+        // without them a value of this step would go in silence
+        if (!next) throw new ApiError('unavailable', `The values of the step in "${file.path}" could not be read just now. Try again in a moment.`, { details: { reason: 'reading_unavailable' } })
+        kept.push(...next)
+      }
+      return kept
+    },
+    differences: (task) => run({ task: 'differences', ...task }, task.after.length + (task.before?.length ?? 0)),
+    said: (task) => run({ task: 'said', ...task }, task.contents.reduce((sum, content) => sum + content.length, 0)),
     close: () => threads.close(),
   }
 }

@@ -14,7 +14,7 @@ export interface ReleaseFacts {
   warned: StudioFinding[]
   /** Errors that only say that the file of an entry does not say `approved`. */
   notApproved: Looked['notApproved']
-  /** The entries of the map by their files: approved in Studio for exactly what the file says, or not. */
+  /** The entries of the map by their files: approved in Studio for exactly what the file says, or not. A variant of a table is `…/refund.yaml#austria`. */
   map: { approved: readonly string[]; notApproved: readonly string[] }
   /** Numbers of the package with a known answer. Null: this organisation has no such numbers. */
   known: KnownAnswers | null
@@ -77,7 +77,7 @@ function branchNeed({ branch }: ReleaseFacts): StudioReleaseNeed[] {
 
 function checkNeed({ errors: own, findings, warnings, warned, notApproved, map }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
   // an entry that nobody approved stands under "map". For tests nobody has to approve one, but no Runtime takes a file that does not say it
-  const waiting = new Set(forTests ? [] : map.notApproved)
+  const waiting = new Set(forTests ? [] : map.notApproved.map((place) => place.split('#')[0]!))
   const more = notApproved.filter(({ file }) => !waiting.has(file)).map(({ finding }) => finding)
   const errors = own + more.length
   const message = errors === 0 ? '' : `The check of the package found ${count(errors, 'error', 'errors')}. Repair ${errors === 1 ? 'it' : 'them'} in the project, on the canvas, in the chat or on the code page.`
@@ -117,7 +117,7 @@ function numberNeed({ package: named, numbers, digest, again, canSignAgain }: Re
   const now = counted[0]
   const elsewhere = now && !now.isOurs ? { version: now.version, project: now.project, ...(now.isShut && { shut: true as const }) } : null
   const need = (problem: 'none' | 'taken' | 'draft' | 'missing', message = '', lowerThan: string | null = null): Extract<StudioReleaseNeed, { code: 'number' }> => ({ code: 'number', ok: problem === 'none', message, problem, lowerThan, elsewhere })
-  if (!named) return need('missing', 'The package does not say its name and its version. Write both into "agent-package.yaml", for example version: "1.0.0".')
+  if (!named) return need('missing', 'The name and the version of the package cannot be read yet. Both stand in "agent-package.yaml", for example version: "1.0.0", and it may have no errors.')
   const { name, version } = named
   if (again !== null) return need('none')
   if (!forTests && !NUMBER.test(version)) return need('draft', `"${version}" is the number of a draft. Write three numbers without a word behind them into "agent-package.yaml", for example "${version.replace(/[-+].*$/, '')}".`)

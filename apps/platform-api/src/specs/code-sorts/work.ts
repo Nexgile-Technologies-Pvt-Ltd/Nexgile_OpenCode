@@ -55,7 +55,7 @@ const SWITCHES = [CODE_SORTS_FLAG, 'specs.agent_drafting'] as const satisfies re
 /** Ends of an agent job that say nothing about the pieces: the sorting pauses until somebody sees to it. */
 const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
 /** Ends that say that the plan has no room for a machine now: that is no failed job. */
-const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit'])
+const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended'])
 /** Ends of a job whose agent had no chance to answer: the pieces were asked about nothing. */
 const NOT_ASKED: ReadonlySet<string> = new Set(['runner_unavailable', 'lost'])
 

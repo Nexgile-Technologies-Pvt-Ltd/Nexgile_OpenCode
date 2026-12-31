@@ -18,25 +18,27 @@ export interface ReportOfHead {
   early: string | null;
   minutes: number | null;
   costUsd: number | null;
-  written: { features: number; designs: number; taken: number };
+  written: { features: number; designs: number; products: number; taken: number };
 }
 
 /** Why the run ended early, what is written, how long it took and what it cost, and that nothing counts yet. */
 export function reportHead(report: ReportOfHead, { t, number, money }: ReportSay): string[] {
-  const { features, designs, taken } = report.written;
+  const { features, designs, products, taken } = report.written;
+  const all = features + designs + products;
   const pages = [
-    ...(features > 0 || designs === 0 ? [t(`${K}.featurePages`, { count: features, formatted: number(features) })] : []),
+    ...(features > 0 || all === 0 ? [t(`${K}.featurePages`, { count: features, formatted: number(features) })] : []),
     ...(designs > 0 ? [t(`${K}.designPages`, { count: designs, formatted: number(designs) })] : []),
-  ].join(` ${t(`${K}.and`)} `);
+    ...(products > 0 ? [t(`${K}.productPages`, { count: products, formatted: number(products) })] : []),
+  ];
   const how = report.minutes === null ? 'plain' : report.costUsd === null ? 'in' : 'inFor';
   return [
     ...(report.early ? [t(`${K}.early.${report.early}`)] : []),
     t(`${K}.written.${how}`, {
-      pages,
+      pages: [pages.slice(0, -1).join(', '), pages.at(-1)!].filter(Boolean).join(` ${t(`${K}.and`)} `),
       minutes: report.minutes === null ? '' : t(`${K}.minutes`, { count: report.minutes, formatted: number(report.minutes) }),
       cost: report.costUsd === null ? '' : money(report.costUsd),
     }),
-    ...(features + designs === 0 ? [] : [taken === 0 ? t(`${K}.nothingCounts`) : taken >= features + designs ? t(`${K}.allTaken`) : t(`${K}.takenOver`, { count: taken, formatted: number(taken) })]),
+    ...(all === 0 ? [] : [taken === 0 ? t(`${K}.nothingCounts`) : taken >= all ? t(`${K}.allTaken`) : t(`${K}.takenOver`, { count: taken, formatted: number(taken) })]),
   ];
 }
 
@@ -50,15 +52,26 @@ export function missingWords(m: { what: string; count: number; names: readonly s
 }
 
 /** What is no part of the documents, and why: "Tools and build scripts: Scripts that build the shop". The number of files is `leftOutFiles`. */
-export const leftOutWords = (l: { why: string; text: string | null }, { t }: ReportSay): string => [t(`${K}.leftOut.why.${l.why}`), l.text].filter(Boolean).join(': ');
+export const leftOutWords = (l: { why: string; text: string | null }, { t }: ReportSay): string => [t(`${K}.leftOut.why.${l.why}`), l.text?.replace(/[\s.。]+$/, '')].filter(Boolean).join(': ');
+
+/** The heading of a part of the report. Of a product that nobody had built only the documents can differ (`newProduct`). */
+export function groupWords(group: 'differs' | 'nobody', o: { newProduct?: boolean; all: number; count: number }, { t, number }: Pick<ReportSay, 't' | 'number'>): string {
+  if (group === 'nobody') return o.all === 0 ? t(`${K}.group.nobodyNone`) : t(`${K}.group.nobody`, { count: o.count, formatted: number(o.count) });
+  if (o.all === 0) return t(o.newProduct ? `${K}.group.differsNewNone` : `${K}.group.differsNone`);
+  return t(o.newProduct ? `${K}.group.differsNew` : `${K}.group.differs`, { count: o.count, formatted: number(o.count) });
+}
 export const leftOutFiles = (files: number, { t, number }: ReportSay): string => t(`${K}.leftOut.files`, { count: files, formatted: number(files) });
 
 /** A kind that a comment, a page and the tree have too is called there and here the same (`specs.pieces.kind`). */
 export const kindWords = (kind: ReportLineKind, { t }: Pick<ReportSay, 't'>): string => t(kind === 'only_on_paper' || kind === 'only_in_code' ? `${K}.kind.${kind}` : `specs.pieces.kind.${kind}`);
 
+type SaidAt = { says?: string | null; places?: readonly { name: string }[] | undefined };
+/** Whether a side only names files: nobody says anything there, it is where to look. */
+export const isOnlyPlaces = ({ says, places }: SaidAt): boolean => places !== undefined && places.length > 0 && says === places.map((p) => p.name).join(', ');
+
 /** Who says something of a line, with the chapter it stands in: "handbook.md, Paying back". */
-export const sideWords = (side: { who: string; name: string | null; headings: readonly string[] }, { t }: Pick<ReportSay, 't'>): string =>
-  [side.name ?? t(`${K}.who.${side.who}`), side.headings.at(-1)].filter(Boolean).join(', ');
+export const sideWords = (side: { who: string; name: string | null; headings: readonly string[] } & SaidAt, { t }: Pick<ReportSay, 't'>): string =>
+  [side.name ?? t(isOnlyPlaces(side) ? `${K}.look` : `${K}.who.${side.who}`), side.headings.at(-1)].filter(Boolean).join(', ');
 
 /** What was decided of a line, in words. Null text: it is not worth a decision, or somebody closed it where it stands and said nothing about the text. */
 export const decidedWords = (d: { choice: string | null; text: string | null }, { t }: Pick<ReportSay, 't'>): string =>
@@ -86,11 +99,11 @@ const STEPS: Readonly<Record<string, string>> = {
 };
 
 /** Which model did which step, one line for each step in the order of the work: "Writing the pages: large (12), small instead of large (3)". */
-export function modelLines(did: ReadonlyArray<{ step: string; model: string; insteadOf: string | null; count: number }>, { t, number }: Pick<ReportSay, 't' | 'number'>): string[] {
+export function modelLines(did: ReadonlyArray<{ step: string; model: string; insteadOf: string | null; count: number }>, { t, number }: Pick<ReportSay, 't' | 'number'>, newProduct = false): string[] {
   const steps = [...new Set(did.map((d) => d.step))].filter((step) => Object.hasOwn(STEPS, step));
   return steps.map((step) =>
     t('specs.recovery.models.didLine', {
-      step: t(STEPS[step]!),
+      step: t(newProduct && step === 'compare' ? 'specs.recovery.models.did.compareNew' : STEPS[step]!),
       models: did
         .filter((d) => d.step === step)
         .map((d) => (d.insteadOf ? t('specs.recovery.models.didInstead', { model: d.model, insteadOf: d.insteadOf, number: number(d.count) }) : t('specs.recovery.models.didOne', { model: d.model, number: number(d.count) })))

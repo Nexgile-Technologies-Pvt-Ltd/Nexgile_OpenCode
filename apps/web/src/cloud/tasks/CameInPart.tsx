@@ -20,6 +20,7 @@ import { NotYet } from './AddressPart'
 import { Problem, StateChip, useChange } from './parts'
 import { useOnce, useTaskPage } from './task-page'
 import { goesByItself, REASONS, stateOf, STATES, taskProblem, WAITS } from './task-words'
+import { whyWords } from './triggers/trigger-words'
 import { useMessages } from './use-messages'
 
 type OpenRun = (run: HostTaskRun) => void
@@ -43,7 +44,7 @@ export function CameInPart({ client, place, store, onOpenRun }: TaskPartProps & 
             {overview.waiting && <Waits waiting={overview.waiting} />}
             {page.error !== null && <div className="px-3.5 pt-3"><Problem problem={taskProblem(page.error)} /></div>}
             {overview.messages.length === 0 ? (
-              <p className="px-3.5 py-3 text-label text-secondary" data-task-messages-none="">{t(overview.address ? 'cloud.taskStarts.cameIn.none' : 'cloud.taskStarts.cameIn.noAddress')}</p>
+              <p className="px-3.5 py-3 text-label text-secondary" data-task-messages-none="">{t(overview.address || overview.triggers.length > 0 ? 'cloud.taskStarts.cameIn.none' : 'cloud.taskStarts.cameIn.noStart')}</p>
             ) : (
               <MessageList messages={overview.messages} onOpen={setOpen} onOpenRun={onOpenRun} />
             )}
@@ -89,6 +90,9 @@ function MessageList({ messages, onOpen, onOpenRun }: { messages: readonly TaskM
 
 const titleOf = (message: TaskMessage, t: (key: string, values?: Record<string, unknown>) => string): string => message.title ?? t('cloud.taskStarts.cameIn.untitled')
 
+/** The words of its trigger name the person who may not write (AUT-3), so the reason is said. */
+const saysWhoMayNot = ({ reason, trigger }: TaskMessage): boolean => reason === 'no_write_access' && trigger?.why.some(({ filter, found }) => filter === 'requireWriteAccess' && found.length > 0) === true
+
 /** What stands under its first words: its number, how often it came, where it was started again from, why it was not taken. */
 function useAbout(message: TaskMessage): string[] {
   const { t } = useTranslation()
@@ -96,7 +100,9 @@ function useAbout(message: TaskMessage): string[] {
     ...(message.number !== null ? [t('cloud.taskStarts.cameIn.number', { number: message.number })] : []),
     ...(message.againOf !== null ? [message.againBy?.name ? t('cloud.taskStarts.cameIn.againBy', { number: message.againOf, name: message.againBy.name }) : t('cloud.taskStarts.cameIn.again', { number: message.againOf })] : []),
     ...(message.times > 1 ? [t('cloud.taskStarts.cameIn.times', { count: message.times })] : []),
-    ...(message.reason ? [message.detail ?? t(REASONS[message.reason])] : []),
+    // which of the task's triggers it came through, and what of it matched (AUT-2)
+    ...(message.trigger ? whyWords(message.trigger, t) : []),
+    ...(message.reason && !saysWhoMayNot(message) ? [message.detail ?? t(REASONS[message.reason])] : []),
   ]
 }
 

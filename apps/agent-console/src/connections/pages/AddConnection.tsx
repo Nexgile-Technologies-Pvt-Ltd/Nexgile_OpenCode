@@ -3,19 +3,17 @@
  * a ready system, and `?from=finance-tests/shop` a copy of a connection of another area, without its secret.
  */
 import type { ReactNode } from 'react'
-import { databasePath } from '../../databases/address.ts'
 import { mayConnect } from '../../http-services/address.ts'
-import { newServerPath } from '../../mcp/address.ts'
-import { agentPath } from '../../other-agents/address.ts'
 import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
-import { cataloguePath } from '../../systems/address.ts'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
-import { addPath, connectionsPath } from '../address.ts'
-import { kindMore, kindName } from '../kinds.ts'
+import { connectionsPath } from '../address.ts'
+import { kindName } from '../kind-names.ts'
+import { kindMore } from '../kinds.ts'
+import { newPath } from '../new-path.ts'
 
 const DATABASE = { path: 'connections/new/database', load: async () => (await import('../../databases/pages/NewDatabase.tsx')).NewDatabase }
 const KIND = { path: 'connections/new/kind', load: async () => (await import('./NewConnection.tsx')).OfKind }
@@ -33,9 +31,11 @@ export function AddConnection({ area, me, rest: [part] }: ConsolePageProps) {
   if (from !== null) return <OpenPage key={from} page={COPY} from={from} {...{ area, me, above }} />
   if (part === 'new-database') return <OpenPage page={DATABASE} {...{ area, me, above }} />
   const kind = part === 'new-http' ? 'http' : query.get('kind')
+  /** What a release calls it. */
+  const wanted = query.get('name')
   if (kind === null) return <Choose area={area} above={above} />
   if (kind === 'document_system') return <OpenPage page={DOCUMENTS} {...{ area, me, above }} />
-  return kind === 'app' ? <OpenPage key={query.get('app')} page={APP} app={query.get('app')} {...{ area, me, above }} /> : <OpenPage key={kind} page={KIND} kind={kind} app={null} {...{ area, me, above }} />
+  return kind === 'app' ? <OpenPage key={query.get('app')} page={APP} app={query.get('app')} wanted={wanted} {...{ area, me, above }} /> : <OpenPage key={kind} page={KIND} kind={kind} app={null} wanted={wanted} {...{ area, me, above }} />
 }
 
 export function BackToAll({ area, find }: { area: string; find?: string }) {
@@ -68,15 +68,13 @@ export function Choose({ area, above }: { area: AreaOfMe; above: ReactNode }) {
   // each of these has a switch of its own
   const isOff = (kind: string): boolean => (kind === 'mcp' || kind === 'a2a' || kind === 'web') && !isHere({ feature: kind }, area)
   const kinds = [...IN_ORDER.filter((kind) => known.has(kind) || kind === 'a2a'), ...[...known].filter((kind) => !IN_ORDER.includes(kind))].filter((kind) => !isOff(kind))
-  const pathOf = (kind: string): string =>
-    kind === 'app' ? cataloguePath(area.id) : kind === 'sql' ? databasePath(area.id, null) : kind === 'mcp' ? newServerPath(area.id) : kind === 'a2a' ? agentPath(area.id, null) : addPath(area.id, { kind })
   return (
     <Page title={t('connect.add')} of={t('connections.title')} above={above} known={forms}>
       <About>{t('connect.add.what')}</About>
       <ul className="grid max-w-5xl grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3">
         {kinds.map((kind) => (
           <li key={kind} className="relative rounded-xl border bg-paper px-4 py-3 hover:bg-fill-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2">
-            <Link to={pathOf(kind)} className="font-semibold break-words after:absolute after:inset-0 focus-visible:outline-none">
+            <Link to={newPath(area.id, { kind })} className="font-semibold break-words after:absolute after:inset-0 focus-visible:outline-none">
               {kind === 'app' ? t('connect.add.app') : kindName(t, kind)}
             </Link>
             {kindMore(kind) && <p className="mt-1 text-label text-secondary">{t(kindMore(kind)!)}</p>}

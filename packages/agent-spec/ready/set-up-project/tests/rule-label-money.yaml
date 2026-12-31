@@ -1,0 +1,5 @@
+id: rule-label-money
+title: A card that costs money
+rule: which-label
+input: { about: money }
+expect: { output: ["contains(${output.labels}, 'Money')"] }

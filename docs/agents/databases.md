@@ -34,6 +34,8 @@ With `features: [connections, settings]` in the area, administrators connect a d
 4. Press **Test now**. The Runtime signs in, counts the tables that the account can read, and tries to make a table with a name of its own. The database has to refuse that. The page shows the answer to each of the five questions ([The test](connections.md#the-test)), so you know where to look when one is wrong. A warehouse that sleeps wakes up first, which takes up to a minute.
 5. Press **Keep it** and write a reason. The button is there only after a test of exactly what stands in the form went well, and the Runtime holds to the same rule for every other program ([connections.md](connections.md#a-database-is-tested-before-it-is-kept)). Then agents can read there within five seconds.
 
+**Check everything** on its page then asks the database step by step: its version, what the login may do, and, in a schema that you make with a script of the page, each type, 100,000 rows and the rows of one person ([Check everything](check-a-connection.md#from-the-page-of-a-database-an-index-a-model-or-a-check-of-texts)).
+
 The [page of the connection](connections.md#the-page) (`…/connections/all/<name>`) shows the same fields. Another limit holds at once. Another machine, database or account, and another way to sign in, wait for a second administrator, and then somebody gives the secret of the new account.
 
 - An address inside of your network is refused until whoever runs the Runtime names its host in `connectionHosts` of the area. The same holds for what the machine itself is: its service account (BigQuery), its role (Redshift, DynamoDB), its identity in Azure and its ticket of a Windows account (SQL Server). A page may use them only for a host that is named there, for BigQuery usually `bigquery.googleapis.com`.
@@ -358,7 +360,7 @@ call:
 - Every digit of a number is kept: 34 of them in MongoDB (`Decimal128`), and 38 in DynamoDB. Give such a field the type text, or `format: decimal` for an amount.
 - `is_empty` finds documents without the field, with `null` in it, with a text without a letter (`""`), or with an empty list.
 - Capital letters matter, also where the collection takes "open" and "Open" for the same.
-- They take no query of your own, and people cannot ask them [questions in plain language](questions.md). Neither of the two knows a person, so `person: row_rules` is refused. Name the field with the person: `person: { column: owner }`.
+- They take no query of your own. People can ask MongoDB [questions in plain language](questions.md#documents-of-mongodb), and DynamoDB not: [why](questions.md#why-dynamodb-takes-no-questions). What is in a database, with a first description of its collections and tables, an administrator sees [in the Console](questions.md#in-the-console). Neither of the two knows a person, so `person: row_rules` is refused. Name the field with the person: `person: { column: owner }`.
 
 ## Prepare MongoDB
 
@@ -384,9 +386,13 @@ For one machine, `host` is its address and `srv` is left out. Without `port` it 
 - With `replica_set: rs0` the Runtime finds the machine of the set that takes the writes, and stays with the set when another one takes over. Without it, only the machine at `host` is asked. When this one is a copy, each answer says that nobody knows how far it is behind.
 - The machines that a set or a cluster names have to be in the domain of `host`, or be the same machine. Else the read is refused, so that no answer of a database leads the password elsewhere.
 - With `sign_in: certificate` the certificate is the account (X.509). Its user is made in the database `$external`, with the subject of the certificate as its name. The secret of the connection is JSON: `{"certificate": "…", "certificate_password": "…"}`, with the certificate and its key as PEM, one below the other.
+- **MongoDB checks rights only when somebody has turned that on** (`security.authorization: enabled`, or `--auth`; Atlas always does). A server without it lets every account change everything, so the test
+  refuses the connection and says why.
 - **MongoDB has no read that would hold back a write**, so an account that can change anything is refused, also in another database, with the right that is too much. The roles `readWrite`, `dbOwner` and `atlasAdmin` have such rights. A role of your own may have `find`, `listCollections`, `listIndexes`, `collStats` and what else only looks.
 - To see only some collections, make a role of your own: `db.createRole({ role: "agents", privileges: [{ resource: { db: "shop", collection: "orders" }, actions: ["find", "listIndexes", "collStats"] }], roles: [] })`.
 - A read without an index goes through the whole collection, and MongoDB ends it after 5 seconds. Make an index for what a read compares and sorts by.
+- For [questions](questions.md#documents-of-mongodb), make an index for the day by which people ask, such as `placed_at`, and one for each field by which another collection finds these documents. The right `collStats` is
+  needed to say what a question would read, and `read` has it.
 - `begins_with` is for texts. For whole numbers and days it means what a person means: "49" finds 4900012, and "2027-07" finds the days of July.
 - A `Date` is a moment, and comes in UTC. A day in a condition begins at midnight in the `time_zone` of the connection. An `ObjectId` and a `UUID` are texts in the output, and such a text finds them.
 - A view is read like a collection. What the database keeps for itself (`system.…`) is not read.
@@ -455,13 +461,15 @@ A [question in plain language](questions.md#how-a-question-runs) is a query that
 and what it would read is compared with `most_megabytes` of the connection:
 
 ```yaml
-kind: postgresql               # also mysql and mariadb, and the warehouses above
+kind: postgresql               # also mysql, mariadb and mongodb, and the warehouses above
 most_megabytes: 500            # without it, 500
 ```
 
 - PostgreSQL, MySQL and MariaDB say how they would go through their tables, and the Runtime makes bytes of it with the sizes of these tables. It is what the planner expects and no
   measurement, and a table that `analyze` never saw is guessed. So the time holds beside it: the database ends a question after five seconds.
-- SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit. MongoDB and DynamoDB take no questions in plain language.
+- MongoDB says whether it has an index for the first step of a question. With one, the documents that fit are counted, up to the limit. Without one it is the whole collection. The Runtime makes bytes
+  of it with the size of the collection (`$collStats`). A view has no size, and there the time alone is the limit.
+- SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit. DynamoDB takes no [questions in plain language](questions.md#why-dynamodb-takes-no-questions).
 - A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small.
 
 ## Reads in the name of a person
@@ -571,6 +579,6 @@ At the first look it already says when a read can never make its output of a col
 
 The name of a table leads the look to the same table as the read: without a schema, to the first one that the account finds. So another name for a table (a synonym), a part of a partitioned table and the table with the old rows of another one can be read and are watched. Of a table in another database of the same SQL Server nobody can tell whether it is as it was, and an operator reads that.
 
-A database of documents has no catalogue of its fields, so there the Runtime looks at up to 200 documents, the oldest and the newest ones of a collection of MongoDB, or some of a table of DynamoDB, and at the rule for documents that MongoDB can have (`$jsonSchema`). A field that none of them has any more can still be in another one, so the owner of the entry is asked, and the entry goes on. It is stopped when the collection or the table is gone.
+A database of documents has no catalogue of its fields, so there the Runtime looks at up to 1,000 documents, the oldest and the newest ones of a collection of MongoDB, or some of a table of DynamoDB, and at the rule for documents that MongoDB can have (`$jsonSchema`). A field that none of them has any more can still be in another one, so the owner of the entry is asked, and the entry goes on. It is stopped when the collection or the table is gone.
 
 When a grant is taken away on PostgreSQL, the Runtime sees that the table is still there, and an operator reads that nobody can tell whether its entries are right. The others hide a table that the account may not read, so there it counts as gone, and its entries are stopped.

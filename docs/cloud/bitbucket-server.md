@@ -89,7 +89,8 @@ Bitbucket:
 3. Choose the events: under **Repository**, **Push**; under **Pull request**, **Opened**, **Source branch updated**, **Modified**,
    **Merged** and **Declined**.
 4. If you use Nexgile's workspaces, choose **Approved**, **Changes requested** and **Comment added** as well: a workspace that waits
-   for a review then goes on at once.
+   for a review then goes on at once, and tasks that wait for one or for a comment start at once. **Comment added** is also what answers `/nexgile fix` at once, if Nexgile reviews your pull
+   requests.
 5. Leave it **Active** and select **Create**. The button **Test connection** is not needed.
 
 With a connection of the whole server, add the webhook with the same URL and secret to each project that you use in Nexgile. Events
@@ -101,6 +102,27 @@ Atlassian describes the form in
 ### When you lose the secret
 
 Choose **Webhook** in Nexgile again and make a new one. The old one stops working at once, so enter the new one in every webhook.
+
+## Commits in the name of people
+
+What agents commit is in the name of Nexgile's bot. Where your organisation has chosen under **Settings**, **Git** that the person's name stands on
+commits and pull requests, people link their own account at Bitbucket. For that Bitbucket has to know Nexgile as an application. An Owner or Admin of Nexgile sees the
+steps under **Sign-in at your other Git servers**, with the address that the application needs. It ends with `/api/v1/git/people/callback`.
+
+1. An administrator of the server opens **Administration**, **Applications**, **Application links**, and selects **Create link**.
+2. Choose **External application** and **Incoming**. Enter the address as **Redirect URL**, and choose the permission **Repositories**: **Write**.
+3. Save it, and copy the **Client ID** and the **Client secret**.
+4. Enter both in Nexgile and select **Check and save**.
+5. Each person opens **Account**, **Git accounts** in Nexgile, and selects **Link** beside your server. The server's own address must be one that
+   their browser reaches.
+
+Bitbucket describes it in
+[Configure an incoming link](https://confluence.atlassian.com/bitbucketserver0811/configure-an-incoming-link-1252006014.html).
+
+Nexgile keeps the application's secret and each person's access encrypted, and no workspace has them. An access can never do more than the person
+may, and it is deleted when they unlink their account. Bitbucket has no way to end it
+there sooner: the last one still lives for two hours at most. Bitbucket tells only its administrators which branches are
+restricted. So nothing is pushed in a person's name to the main branch, the development branch, or a release branch: a pull request is the way there.
 
 ## What works
 
@@ -117,11 +139,19 @@ Everything that works with Bitbucket Cloud, except merging from Nexgile:
 - An urgent fix can be recorded with the address of its pull request, and the spec's draft is written after the merge.
 - A workspace opens these repositories: the agent and the people in it clone, pull, commit and push over HTTPS. The thread opens a
   pull request and shows its state, its builds and its reviews. Merge it in Bitbucket.
+- **Your team's template.** The description of a pull request that Nexgile opens follows your team's template: `.bitbucket/pull_request_template.md` in the repository. The templates of Bitbucket's own settings are not
+  read, so put the same text into that file.
+- When a build failed, the pull request's card names it and links to it. The log stays in the program that ran the build, such as
+  Jenkins: Bitbucket keeps only the build's name, state and address, so Nexgile cannot show the lines that failed.
 - **Work items follow their pull requests.** A pull request that names a work item, such as `SHOP-12`, is linked to it, and the item
   moves with it. With the webhook at once, and without it within an hour.
 - Drift checks compare a pull request with the specs that it is linked to. The result is a build status with the name **Nexgile
   drift check** on the pull request's newest commit, and one comment. They need the webhook. Pull requests from forks are not
   checked.
+- **Automatic review.** Where an Owner or Admin switched it on under **Settings**, **Git**, Nexgile reads each pull request and writes what
+  it finds beside the lines, a summary, and the build status **Nexgile review**. What must be fixed is a task. It never approves and
+  never merges. With the webhook it begins at once, and without it within 5 minutes. This was tried with a made-up Bitbucket, not yet
+  with a real one.
 
 An export never pushes to an existing branch of yours: branch permissions on `main` stay as they are, and a person merges the pull
 request. When a branch permission or a hook covers the names `nexgile/specs/*`, allow the token there.
@@ -141,6 +171,8 @@ workspace the token is never written to a file, and the agent does not see it; G
 | Links to code, the path search, coverage, imports, and workspaces that only read | **Repository read** |
 | Exports, and workspaces that push and open pull requests | **Repository write** |
 | Drift checks on pull requests | **Repository write**, and the webhook |
+| The automatic review of pull requests | **Repository read** |
+| Tasks that wait for what happens in a repository | **Repository read** |
 
 ## What the check does
 

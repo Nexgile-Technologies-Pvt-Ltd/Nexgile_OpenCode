@@ -66,7 +66,7 @@ const DAYS_AFTER = 14
 export const DAYS_LOOKED_AT = DAYS_BEFORE + DAYS_AFTER
 
 export type QualityWarning =
-  /** For `days` days the average is under the limit of the settings. */
+  /** The average of the last `days` days is under the limit of the settings. One of these days can be over it. */
   | { why: 'under'; day: string; version: string; days: number; judged: number; average: number; limit: number }
   /** Since this release, whose first day was `since`, the work is worse than it was. */
   | { why: 'fell'; day: string; version: string; since: string; judged: number; average: number; before: number; beforeVersion: string }
@@ -90,7 +90,7 @@ export function finishedDays<T extends DayOfAgent>(rows: readonly T[]): T[] {
 }
 
 /** Whether the average of the last days is under this limit. The newest days have to be under it by themselves, so that an agent that was repaired is not told of for weeks. */
-export function isUnder(rows: readonly DayOfAgent[], limit: number): QualityWarning | null {
+export function isUnder(rows: readonly DayOfAgent[], limit: number): Extract<QualityWarning, { why: 'under' }> | null {
   const last = rows.findLast(({ judged }) => judged > 0)
   if (!last) return null
   const newest = dayNumber(last.day)

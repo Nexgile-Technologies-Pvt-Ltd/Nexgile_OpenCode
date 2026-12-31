@@ -13,10 +13,12 @@ import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import type { DoneSince } from '@nexgile/agent-runtime/recovery'
 import type { ObjectStore } from '@nexgile/agent-runtime/store'
 import { SQL } from 'bun'
 import { z } from 'zod'
 import { HelpDoors, ToldDoors } from '../help-doors.ts'
+import { MOST_OF_ANY_BODY } from '../http/body.ts'
 import { askThisMachineDirectly } from '../inside.ts'
 import { errorWords, type Log } from '../log.ts'
 import { objectsForCommand } from '../objects-part.ts'
@@ -30,7 +32,7 @@ import { bringFilesBack, LOOK_PARTS, markRestored, nothingTried, type Tried, TRY
 import { BesideObjects, CopiedFiles } from './copies/files.ts'
 import { type CopiesState, Keeper, type KeeperOf } from './copies/keeper.ts'
 import { placeOf } from './copies/place.ts'
-import { type DoneSince, readSince, writeSince } from './copies/since.ts'
+import { readSince, writeSince } from './copies/since.ts'
 import { type Brought, type DatabaseAt, freePort, MachineDatabase, Stuck } from './database.ts'
 import { exportOf, inBucket, inFolder } from './export.ts'
 import { HostedCheck } from './check.ts'
@@ -475,7 +477,7 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
   }
 
   const gate = Bun.serve({
-    hostname: listen.host, port: listen.port, idleTimeout: 0, ...(listen.tls && { tls: listen.tls }),
+    hostname: listen.host, port: listen.port, idleTimeout: 0, maxRequestBodySize: MOST_OF_ANY_BODY, ...(listen.tls && { tls: listen.tls }),
     fetch: createGate({ doorKey: of.door, state, tell, makeExport, makeCopy: (id) => keeper?.at.makeBase(id) ?? false, writeDone, isLook: () => now?.spec.use === 'look', readExport: (id) => fileOf(exportsFolder, id), check: () => (now?.program ? check.ask(now.program) : null), hearHelp, help: helpLooks({ doors, log: 'read' in log ? log : null, state, program: () => now?.program ?? null }), runtime, onProblem: (err) => log.error('hosted_not_answered', errorWords(err)) }),
   })
   const health = healthPort === null ? null : Bun.serve({ hostname: listen.host, port: healthPort, fetch: ({ url }) => (new URL(url).pathname === '/health' ? new Response('ok') : new Response(null, { status: 404 })) })

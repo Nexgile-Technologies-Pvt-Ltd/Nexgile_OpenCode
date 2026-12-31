@@ -1,13 +1,16 @@
 /** A file that the Runtime has written (FIL-4), for whoever may open it (`given-file.ts`): its versions, its lines, what is different between two of them, and who still has to say yes to it. */
+import { allOf } from '@nexgile/agent-runtime/own-process'
 import { readerTypeOf, WHY_UNREADABLE } from '@nexgile/agent-runtime/documents'
 import { type FileRow, listAsksForFiles, listPrintsOf, listWritten } from '@nexgile/agent-runtime/store'
 import { compareLines } from '@nexgile/agent-runtime/written-files'
+import { readableJson } from '@nexgile/agent-spec/json-text'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
-import { bytesOf, fileLost } from './file-pages.ts'
+import { lookedInto } from './file-pages.ts'
+import { kindOfText } from './file-text.ts'
 import { type Found, givenFile } from './given-file.ts'
 
 /** As many as a person reads before they save the file. */
@@ -55,11 +58,20 @@ export async function linesOf(runtime: Runtime, area: string, found: Found, most
   const { file } = found
   const type = found.kind === 'start' && found.file.told !== null ? 'text/plain' : readerTypeOf(file)
   if (type === null) throw new HttpError('not_found', 'This file has no text that somebody could read here.', { reason: 'not_readable' })
-  const bytes = await bytesOf(runtime, area, found)
-  if (bytes === null) throw fileLost()
-  const read = await runtime.files.documents.lines(type, bytes, most, signal)
+  const isJson = type === 'text/plain' && kindOfText(file) === 'json'
+  const { isBegin, ...read } = await lookedInto(runtime, area, found, type.startsWith('text/'), async (bytes, isWhole) => {
+    const inOneLine = isJson ? oneLine(await allOf(bytes), most.letters) : null
+    return { isBegin: !isWhole, ...(inOneLine ? { ok: true as const, ...inOneLine } : await runtime.files.documents.lines(type, bytes, most, signal)) }
+  })
   if (!read.ok) throw new HttpError('not_found', `The text cannot be shown. ${WHY_UNREADABLE[read.why]}`, { reason: 'not_readable' })
-  return { lines: read.lines, isWhole: read.isWhole }
+  return { lines: read.lines, isWhole: read.isWhole && !isBegin }
+}
+/** JSON without any line, as a program likes it: as if each field stood in a line of its own. Null: it has lines. */
+function oneLine(bytes: Uint8Array, letters: number): z.input<typeof LinesView> | null {
+  const end = bytes.indexOf(10)
+  if (end !== -1 && end < bytes.length - 1) return null
+  const isWhole = bytes.length <= letters
+  return { lines: readableJson(new TextDecoder().decode(isWhole ? bytes : bytes.subarray(0, letters))).split('\n'), isWhole }
 }
 export const lookOf = (runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<z.input<typeof LinesView>> => linesOf(runtime, area, found, LOOK, signal)
 

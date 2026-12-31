@@ -1,5 +1,5 @@
 /** Start runs, wait for them, follow them, tell them something, and hand files in and out. */
-import { Agent } from './agents.ts'
+import { Agent, type AgentOptions } from './agents.ts'
 import { type FileInfo, ROUTES, type RunFile, type RunInfo, type RunPage, type RunRow, type Started, type StartRequest, type Starts, type Told } from './api.ts'
 import { FileRefused, NexgileError, NotReached, Refused, RunFailed } from './errors.ts'
 import { Guard, type GuardOptions } from './guard.ts'
@@ -43,6 +43,21 @@ export interface Result<Output> {
   costUsd: string
   /** `shown`, or why there is no output: `hidden`, `other_person`, `conversation`, `deleted`, `too_large`. */
   values: string
+}
+
+/** How far a file is that is being handed in. */
+export interface FileOnItsWay {
+  /** Its number, with which a program goes on that has ended meanwhile (`goesOnWith`). */
+  file: string
+  /** So many bytes the Runtime has, of `size`. */
+  sent: number
+  size: number
+}
+export interface SendFileOptions extends Waiting {
+  /** Called as soon as the Runtime knows the file, and after each piece: for a bar that shows how far it is. */
+  onPiece?: (far: FileOnItsWay) => void
+  /** The number of a file that an earlier program has begun to hand in: it goes on behind what is there. After a day the Runtime has deleted it. */
+  goesOnWith?: string
 }
 
 /** A file that was handed in. It stands in the input of a start as it is. */
@@ -250,13 +265,14 @@ export class Area {
   }
 
   /** Hands in a file in pieces, goes on after a break, and waits until somebody has looked into it. `FileRefused` when nobody gets it. A file of the disk: `await openAsBlob(path)` of `node:fs`. */
-  async sendFile(source: Blob | Uint8Array, name = source instanceof File ? source.name : 'file', { signal, limitMs = 600_000 }: Waiting = {}): Promise<SentFile> {
+  async sendFile(source: Blob | Uint8Array, name = source instanceof File ? source.name : 'file', { signal, limitMs = 600_000, onPiece, goesOnWith }: SendFileOptions = {}): Promise<SentFile> {
     const time = new Time(signal, limitMs)
     const waiting = () => ({ signal, limitMs: time.left() })
     const blob = source instanceof Blob ? source : new Blob([source as Uint8Array<ArrayBuffer>])
-    const digest = await hexDigest(await blob.arrayBuffer())
-    let info = await this.call<FileInfo>('files.begin', { name, size: blob.size, digest }, { ...waiting(), body: new Uint8Array(), headers: { ...BYTES, 'idempotency-key': crypto.randomUUID() } })
+    let info = goesOnWith === undefined ? await this.#begun(name, blob, waiting()) : await this.call<FileInfo>('files.get', { file: goesOnWith }, waiting())
+    if (info.size !== blob.size) throw new TypeError(`The file ${info.id} has ${info.size} bytes, and this one ${blob.size}: it is another one.`)
     const file = info.id
+    onPiece?.({ file, sent: info.received, size: blob.size })
     while (info.state === 'coming' && info.received < blob.size) {
       try {
         info = await this.call('files.go_on', { file, from: info.received }, { ...waiting(), body: blob.slice(info.received, info.received + PIECE), headers: BYTES })
@@ -265,13 +281,35 @@ export class Area {
         if (!(error instanceof Refused) || error.reason !== 'other_place') throw error
         info = await this.call('files.get', { file }, waiting())
       }
+      onPiece?.({ file, sent: info.received, size: blob.size })
     }
+    return await this.#lookedAt(name, info, time, signal)
+  }
+
+  /**
+   * Hands in a file by the way to it in a system that the area knows. `place` is the name that the area has for the system, and `path` is the way to the file below that place, or
+   * its whole address. One that is larger than the area takes stays there, and a run reads only the parts that it needs. While the system is away, it is asked again.
+   */
+  async linkFile(place: string, path: string, { signal, limitMs = 600_000 }: Waiting = {}): Promise<SentFile> {
+    const time = new Time(signal, limitMs)
+    // asked twice, there is one link more, and no run begins with it
+    const info = await this.call<FileInfo>('files.link', {}, { signal, limitMs: time.left(), body: { place, path }, headers: { 'idempotency-key': crypto.randomUUID() } })
+    return await this.#lookedAt(info.name, info, time, signal)
+  }
+
+  async #lookedAt(name: string, info: FileInfo, time: Time, signal: AbortSignal | undefined): Promise<SentFile> {
     while (info.state === 'coming' || info.state === 'waiting') {
       await time.sleep(1000)
-      info = await this.call('files.get', { file }, waiting())
+      info = await this.call('files.get', { file: info.id }, { signal, limitMs: time.left() })
     }
     if (info.state === 'refused') throw new FileRefused(name, info.problem?.code ?? '', info.problem?.message ?? '')
-    return new SentFile(file, info)
+    return new SentFile(info.id, info)
+  }
+
+  /** The Runtime knows of it. With `digest` it sees whether all of it has come as it was. */
+  async #begun(name: string, blob: Blob, waiting: Waiting): Promise<FileInfo> {
+    const digest = await hexDigest(await blob.arrayBuffer())
+    return await this.call('files.begin', { name, size: blob.size, digest }, { ...waiting, body: new Uint8Array(), headers: { ...BYTES, 'idempotency-key': crypto.randomUUID() } })
   }
 
   /** The bytes of a file. */
@@ -292,7 +330,7 @@ export class Area {
   }
 
   /** A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations. */
-  agent = (name: string): Agent => new Agent(this, name)
+  agent = (name: string, options?: AgentOptions): Agent => new Agent(this, name, options)
 
   /** Checks for a program with a model of its own (docs/agents/checks-for-programs.md), by one or several policies of the area: `finance.guard(['shop']).prompt(text)`. */
   guard = (policies: string[], options: GuardOptions = {}): Guard => new Guard(this, policies, options)

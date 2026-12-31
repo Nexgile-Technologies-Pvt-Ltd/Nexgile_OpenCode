@@ -1,6 +1,6 @@
 /**
  * PR watcher tool callbacks — backend implementation of the agent-facing PR tools (pr_status,
- * pr_bind, pr_unbind, pr_set_auto_merge). SessionManager wires one instance per session, bound to the
+ * pr_bind, pr_unbind, pr_set_auto_merge, failed_checks). SessionManager wires one instance per session, bound to the
  * invoking session, into the session-scoped tool callback registry.
  *
  * All orchestration (verify-before-persist, aggregate, auto-merge, cross-session cache) lives in the
@@ -10,9 +10,13 @@
  */
 
 import type { PrWatchToolCallbacks } from '@nexgile/session-tools-core'
+import { prRepoOf } from '@nexgile/shared/threads/pull-requests'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { PrWatchRegistry } from '../services/pr-watch/registry'
 import type { AutoFixMonitor } from './auto-fix'
+import { failedChecksAnswer } from '../threads/failed-checks'
+import { defaultThreadGitHost, type ThreadGitHost } from '../threads/git-host'
+import { putOpenedUnderTemplate } from '../threads/pr-template'
 import { createPrWatchOps } from './operations'
 
 export interface PrWatchToolCallbacksDeps {
@@ -23,9 +27,13 @@ export interface PrWatchToolCallbacksDeps {
   getRegistry: () => PrWatchRegistry | null
   /** The live auto-fix monitor, re-synced when an unbind drops a PR's auto-fix. */
   getAutoFixMonitor?: () => AutoFixMonitor | null
+  /** PRQ-8: where the jobs and logs of the session's pull requests are read; by default as a project's threads read theirs. */
+  gitHost?: ThreadGitHost
 }
 
 export function buildPrWatchToolCallbacks(deps: PrWatchToolCallbacksDeps): PrWatchToolCallbacks {
+  const gitHost = deps.gitHost ?? defaultThreadGitHost()
+
   function ops() {
     const registry = deps.getRegistry()
     if (!registry) throw new Error('PR watcher is not running on this server.')
@@ -34,6 +42,8 @@ export function buildPrWatchToolCallbacks(deps: PrWatchToolCallbacksDeps): PrWat
     })
   }
 
+  const workingDirectory = () => deps.sessionManager.getSessionWorkingDirectory(deps.sessionId) ?? deps.sessionManager.getSessionSnapshot(deps.sessionId)?.workingDirectory
+
   return {
     async status(input) {
       const target = input.sessionId ?? deps.sessionId
@@ -41,13 +51,22 @@ export function buildPrWatchToolCallbacks(deps: PrWatchToolCallbacksDeps): PrWat
       return ops().status(target, { forceFetch: target === deps.sessionId })
     },
     async bind(input) {
-      return ops().bind(deps.sessionId, input.ref, { skipBranchPr: input.skipBranchPr })
+      const bound = await ops().bind(deps.sessionId, input.ref, { skipBranchPr: input.skipBranchPr })
+      const cwd = input.opened ? workingDirectory() : undefined
+      const template = cwd && (await putOpenedUnderTemplate(gitHost, cwd, input.ref).catch(() => undefined))
+      return template ? { ...bound, underTemplate: template } : bound
     },
     async unbind(input) {
       return ops().unbind(deps.sessionId, input.ref)
     },
     async setAutoMerge(input) {
       return ops().setAutoMerge(deps.sessionId, input.ref, input.enabled, input.method)
+    },
+    async failedChecks(input) {
+      const { prs, reason } = await ops().status(deps.sessionId, { forceFetch: true })
+      const cwd = workingDirectory()
+      if (reason && prs.length === 0) throw new Error(`The pull requests of this session cannot be read: ${reason}.`)
+      return { message: await failedChecksAnswer(gitHost, cwd ? prs.map(({ number, url }) => ({ cwd, pr: { number, url, repo: prRepoOf(url) ?? '' } })) : [], input) }
     },
   }
 }

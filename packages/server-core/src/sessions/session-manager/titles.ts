@@ -8,6 +8,7 @@
 import { createBackendFromConnection } from '@nexgile/shared/agent/backend'
 import { getLlmConnection, getPersistedUiLanguage, resolveTitleLanguageName } from '@nexgile/shared/config'
 import { i18n } from '@nexgile/shared/i18n'
+import { withoutSigns } from '@nexgile/shared/message-rules/signs'
 import { selectSpreadMessages } from '@nexgile/shared/utils'
 import { getUtilityModel } from '@nexgile/shared/config'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
@@ -131,7 +132,7 @@ export async function refreshTitle(this: SessionManager, sessionId: string, opti
   this.sendEvent({ type: 'title_regenerating', sessionId, isRegenerating: true }, managed.workspace.id)
 
   try {
-    const title = await agent.regenerateTitle(userMessages, assistantResponse, titleOptions)
+    const title = withoutSigns((await agent.regenerateTitle(userMessages, assistantResponse, titleOptions)) ?? '')
     sessionLog.info(`refreshTitle: regenerateTitle returned: ${title ? `"${title}"` : 'null'}`)
     if (title && options?.onlyIfName !== undefined && managed.name !== options.onlyIfName) {
       sessionLog.info(`refreshTitle: session ${sessionId} was renamed meanwhile, keeping "${managed.name}"`)
@@ -231,7 +232,7 @@ export async function generateTitle(this: SessionManager, managed: ManagedSessio
       resolvedLanguage: i18n.resolvedLanguage ?? null,
       titleLanguage: titleLanguage ?? null,
     })
-    const title = await agent.generateTitle(userMessage, { language: titleLanguage })
+    const title = withoutSigns((await agent.generateTitle(userMessage, { language: titleLanguage })) ?? '')
     if (title && managed.autoTitle !== undefined && managed.name !== managed.autoTitle) {
       // Renamed while the title was generating: the user's (or an external) name wins.
       sessionLog.info(`[generateTitle] Session ${managed.id} was renamed meanwhile, keeping "${managed.name}"`)

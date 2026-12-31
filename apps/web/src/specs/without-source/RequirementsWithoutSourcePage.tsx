@@ -21,8 +21,8 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
-import { isDocumentId, placeHref, projectSettingsPath, requirementsWithoutSourcePath, specPath } from '../paths'
+import { WithProject } from '../pages/WithProject'
+import { isDocumentId, placeHref, requirementsWithoutSourcePath, specPath, templatesPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { placeName, sourceProblem } from '../sources/model'
 import { useLongList } from '../components/use-long-list'
@@ -81,7 +81,7 @@ export function WithoutList({ list, orgSlug, projectKey, mayManage, onMore, onRe
           <p className="max-w-3xl text-foreground/70" data-without-optional="">
             {t('specs.sources.without.optional')}{' '}
             {mayManage && (
-              <ShellLink href={projectSettingsPath(orgSlug, projectKey, 'templates')} className="rounded-sm underline underline-offset-2">
+              <ShellLink href={templatesPath(orgSlug, projectKey, 'change')} className="rounded-sm underline underline-offset-2">
                 {t('specs.sources.without.settings')}
               </ShellLink>
             )}

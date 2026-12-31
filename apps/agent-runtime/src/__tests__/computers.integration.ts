@@ -8,11 +8,11 @@ import { lookAtApproval } from '../inbox/cards/approval.ts'
 import { CardWriter } from '../inbox/cards/values.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { at, buyer, hasBrowser, PortalDesk, portalIn, runsWith } from './portal-desk.ts'
+import { at, buyer, hasBrowser, PortalDesk, portalIn, runsWith, WHERE } from './portal-desk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-describe.skipIf(!hasBrowser)('an agent with a computer', () => {
+for (const where of WHERE) describe.skipIf(!hasBrowser)(`an agent with a computer, ${where}`, () => {
   let desk: PortalDesk
   let t: TestInstallation
   let program: Program
@@ -23,10 +23,11 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
   const runs = runsWith(() => program, () => olga)
 
   beforeAll(async () => {
-    desk = await PortalDesk.open()
+    desk = await PortalDesk.open(where)
     t = await createInstallation(desk.settings())
     t.env.PORTAL_PASSWORD = ACCOUNT.password
-    program = await t.start({ fetch: desk.world.fetch, env: t.env, computers: desk.computers })
+    program = await t.start({ fetch: desk.world.fetch, env: t.env, ...(desk.own && { computers: desk.own }) })
+    await desk.connect(program)
     await portalIn(program)
     olga = await addPerson(program, 'Olga', { finance: ['operator'] })
     paul = await addPerson(program, 'Paul', { finance: ['purchasing', 'approver'] })
@@ -182,14 +183,40 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
     return [...found, ...(JSON.stringify(t.lines).includes(text) ? ['log'] : []), ...(JSON.stringify(desk.world.heard).includes(text) ? ['model'] : [])]
   }
 
+  /** What the person does with the computer of this run. Gives what stands there afterwards. */
+  const hands = (run: string) => async (act: object) => (await runs.post(run, 'hand', { step: 'fetch', act }, paul)).body.seen
+  async function writes(run: string, field: string, text: string): Promise<any> {
+    const hand = hands(run)
+    let seen = await hand({ do: 'key', name: 'Tab' })
+    for (let nth = 0; nth < 8 && seen.focus?.name !== field; nth++) seen = await hand({ do: 'key', name: 'Tab' })
+    expect(seen.focus?.name).toBe(field)
+    return hand({ do: 'type', text })
+  }
+  /** A password of the vault goes into no browser outside of the network, so a person writes it there. */
+  async function signsIn(run: string): Promise<any> {
+    const asked = await runs.question(run, paul)
+    expect(asked).toMatchObject({ title: `Fetch prices from the portal: a sign-in on ${PORTAL}`, text: expect.stringContaining('sign in there with your own hands') })
+    await until('its computer says so', async () => (await runs.computer(run, paul)).question === asked.id)
+    expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).status).toBe(204)
+    await writes(run, 'E-mail', ACCOUNT.name)
+    await writes(run, 'Password', ACCOUNT.password)
+    return hands(run)({ do: 'key', name: 'Enter' })
+  }
+  const givesBack = async (run: string) => expect((await runs.post(run, 'give-back', { step: 'fetch' }, paul)).status).toBe(204)
+
   test('it signs in with the password of the vault, which stands in no text for the model, no record, no answer and no log', async () => {
     desk.portal.isClosed = true
     try {
       const run = await runs.start({ number: 'V-1' })
+      if (where === 'there') {
+        expect(await signsIn(run)).toMatchObject({ title: 'Your account' })
+        await givesBack(run)
+      }
       const { state, output } = await runs.ended(run)
       expect([state, output.prices.length]).toEqual(['done', 40])
       expect(desk.portal.signIns).toEqual([{ host: PORTAL, name: ACCOUNT.name, right: true }])
-      expect((await acts(run)).slice(0, 3)).toEqual([`open ${at('/prices')} done`, `sign_in ${PORTAL} done`, 'press To the prices done'])
+      if (where === 'here') expect((await acts(run)).slice(0, 3)).toEqual([`open ${at('/prices')} done`, `sign_in ${PORTAL} done`, 'press To the prices done'])
+      else expect((await acts(run)).filter((one) => one.startsWith('sign_in'))).toEqual(['sign_in asks', 'sign_in done'])
       expect(await placesOf(ACCOUNT.password)).toEqual([])
       expect(JSON.stringify([await runs.events(run), await runs.computer(run)])).not.toContain(ACCOUNT.password)
     } finally {
@@ -201,12 +228,14 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
     Object.assign(desk.portal, { isClosed: true, asksForCode: true })
     try {
       const run = await runs.start({ number: 'V-2' })
-      const asked = await runs.question(run, paul)
-      expect(asked).toMatchObject({ title: `Fetch prices from the portal: a code for ${PORTAL}`, details: { answer: { options: { done: 'It is done', cannot: 'It cannot be done' } } }, text: expect.stringContaining('asks for a code that only a person gets'), state: 'open' })
-      await until('its computer says so', async () => (await runs.computer(run, paul)).question === asked.id)
-      expect(await runs.computer(run, paul)).toMatchObject({ state: 'asks', questionFor: 'code', mayTake: true, seen: { title: 'Your code' } })
-      expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).status).toBe(204)
-      const hand = async (act: object) => (await runs.post(run, 'hand', { step: 'fetch', act }, paul)).body.seen
+      const hand = hands(run)
+      if (where === 'here') {
+        const asked = await runs.question(run, paul)
+        expect(asked).toMatchObject({ title: `Fetch prices from the portal: a code for ${PORTAL}`, details: { answer: { options: { done: 'It is done', cannot: 'It cannot be done' } } }, text: expect.stringContaining('asks for a code that only a person gets'), state: 'open' })
+        await until('its computer says so', async () => (await runs.computer(run, paul)).question === asked.id)
+        expect(await runs.computer(run, paul)).toMatchObject({ state: 'asks', questionFor: 'code', mayTake: true, seen: { title: 'Your code' } })
+        expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).status).toBe(204)
+      } else expect(await signsIn(run)).toMatchObject({ title: 'Your code' })
       // the field for the code
       let seen = await hand({ do: 'key', name: 'Tab' })
       for (let nth = 0; nth < 8 && seen.focus?.name !== 'Code'; nth++) seen = await hand({ do: 'key', name: 'Tab' })
@@ -216,7 +245,7 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
       expect((await runs.post(run, 'give-back', { step: 'fetch' }, paul)).status).toBe(204)
       const { state, output } = await runs.ended(run)
       expect([state, output.prices.length]).toEqual(['done', 40])
-      expect((await runs.events(run)).find(({ type }) => type === 'computer.taken')).toMatchObject({ person: paul.id, for: 'code' })
+      expect((await runs.events(run)).find(({ type }) => type === 'computer.taken')).toMatchObject({ person: paul.id, for: where === 'here' ? 'code' : 'sign_in' })
       expect(await placesOf(ACCOUNT.code)).toEqual([])
       expect(JSON.stringify([await runs.events(run), await runs.computer(run)])).not.toContain(ACCOUNT.code)
     } finally {
@@ -260,6 +289,10 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
     try {
       const signIns = desk.portal.signIns.length
       const run = await runs.start({ number: 'C-1' })
+      if (where === 'there') {
+        await signsIn(run)
+        await givesBack(run)
+      }
       const { state, output } = await runs.ended(run)
       desk.world.script = buyer
       expect(state).toBe('done')

@@ -1,6 +1,6 @@
 /** What goes wrong and what is proposed for it, as the page has it (QUA-5, docs/agents/improve.md): which group is open, what stands in the table, and what a person may still do. */
 import { type ComparedChange, compareChange, type ImproveState, ImproveStateSchema, type ProposedEdit, type TriedRun, type Way } from '@nexgile/agent-spec/improve'
-import { STUDIO_IMPROVE_LIMITS as L, type StudioImprove, type StudioImproveChange, type StudioImproveChangeLook, type StudioImprovePlace, type StudioWrongGroup, type StudioWrongLook } from '@nexgile/platform-client'
+import { STUDIO_IMPROVE_LIMITS as L, studioBranchesMeet, type StudioBranch, type StudioImprove, type StudioImproveChange, type StudioImproveChangeLook, type StudioImproveDecision, type StudioImprovePlace, type StudioWrongGroup, type StudioWrongLook } from '@nexgile/platform-client'
 import { hunksOf, type Hunk } from '../changes/comparison'
 import { isGroup } from '../unsent'
 
@@ -50,14 +50,14 @@ export function linesOf({ look, changes }: Pick<StudioImprove, 'look' | 'changes
 }
 
 /** A sign beside a group: what came of the change for it. Null: none was tried. */
-export type Came = 'working' | 'proposed' | 'worse' | 'missing' | 'nothing' | 'unfinished' | 'taken' | 'refused'
+export type Came = 'working' | 'proposed' | 'same' | 'worse' | 'missing' | 'nothing' | 'unfinished' | 'taken' | 'refused'
 export function cameOf(change: StudioImproveChange | null): Came | null {
   if (change === null) return null
   if (isOpen(change)) return 'working'
   if (change.decision !== null) return change.decision
   if (change.state !== 'done') return 'unfinished'
   if (change.ended === 'no_way' || change.ended === 'no_model' || change.ended === 'no_cases') return 'nothing'
-  return change.verdict === 'worse' || change.verdict === 'missing' ? change.verdict : 'proposed'
+  return change.verdict === 'worse' || change.verdict === 'missing' || change.verdict === 'same' ? change.verdict : 'proposed'
 }
 
 // ── a change ─────────────────────────────────────────────────────────────────
@@ -116,8 +116,19 @@ export interface May {
 }
 export function mayDo({ change, decision, isOutdated }: StudioImproveChangeLook, way: Way | null, mayEdit: boolean): May {
   const isOver = mayEdit && !isOpen(change)
-  const isUndecided = isOver && decision === null && way !== null
-  return { take: isUndecided && way.edits !== null && !isOutdated, change: isUndecided && way.edits !== null, refuse: isUndecided, again: isOver && decision?.decision !== 'taken' }
+  const said = decision !== null && !isLost(decision) ? decision.decision : null
+  const isUndecided = isOver && said === null && way !== null
+  return { take: isUndecided && way.edits !== null && !isOutdated, change: isUndecided && way.edits !== null, refuse: isUndecided, again: isOver && said !== 'taken' }
+}
+/** It was taken over into a branch, and that one went before it was brought in: nobody has the change, so it is decided again. */
+export const isLost = ({ branch }: Pick<StudioImproveDecision, 'branch'>): boolean => branch !== null && branch.id === null && branch.arrivedIn === null
+
+/** `repair`, or the first of `repair-2`, `repair-3` … that is free. */
+export function newBranchName(branches: readonly Pick<StudioBranch, 'name'>[]): string {
+  for (let number = 1; ; number++) {
+    const name = number === 1 ? 'repair' : `repair-${number}`
+    if (!branches.some((branch) => studioBranchesMeet(branch.name, name))) return name
+  }
 }
 
 // ── what a person writes instead ─────────────────────────────────────────────

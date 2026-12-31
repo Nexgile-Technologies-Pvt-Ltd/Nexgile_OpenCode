@@ -12,6 +12,7 @@ import {
   canInstallApp,
   deleteConfirmed,
   groupWorkspaces,
+  mayInWorkspace,
   newWorkspacePath,
   takeGoneNotice,
   usagePath,
@@ -61,14 +62,14 @@ describe('workspaceActions', () => {
   test('an owner or admin of the organisation keeps Stop, Settings and Delete when they are added as an editor or viewer', () => {
     const viewed = { myAccess: 'viewer' as const, state: 'running' as const, desiredState: 'running' as const }
     for (const role of ['owner', 'admin'] as const) {
-      expect(workspaceActions(viewed, role)).toEqual(['open', 'stop', 'settings', 'delete'])
-      expect(workspaceActions({ ...viewed, myAccess: 'editor' }, role)).toEqual(['open', 'stop', 'settings', 'delete'])
-      expect(workspaceActions({ ...viewed, state: 'stopped', desiredState: 'stopped' }, role)).toEqual(['open', 'start', 'settings', 'delete'])
+      expect(workspaceActions(viewed, { role })).toEqual(['open', 'stop', 'settings', 'delete'])
+      expect(workspaceActions({ ...viewed, myAccess: 'editor' }, { role })).toEqual(['open', 'stop', 'settings', 'delete'])
+      expect(workspaceActions({ ...viewed, state: 'stopped', desiredState: 'stopped' }, { role })).toEqual(['open', 'start', 'settings', 'delete'])
       // One they were not added to: still nothing to open
-      expect(workspaceActions({ ...viewed, myAccess: 'manage' }, role)).toEqual(['stop', 'settings', 'delete'])
+      expect(workspaceActions({ ...viewed, myAccess: 'manage' }, { role })).toEqual(['stop', 'settings', 'delete'])
     }
-    expect(workspaceActions(viewed, 'editor')).toEqual(['open'])
-    expect(workspaceActions({ ...viewed, myAccess: 'editor' }, 'viewer')).toEqual(['open', 'stop'])
+    expect(workspaceActions(viewed, { role: 'editor' })).toEqual(['open'])
+    expect(workspaceActions({ ...viewed, myAccess: 'editor' }, { role: 'viewer' })).toEqual(['open', 'stop'])
   })
 
   test('stopping: no Start and no Stop', () => {
@@ -126,8 +127,8 @@ describe('organisation roles', () => {
   ]
   for (const [role, create, install] of cases) {
     test(`${role}: create ${create}, install ${install}`, () => {
-      expect(canCreateWorkspace(role)).toBe(create)
-      expect(canInstallApp(role)).toBe(install)
+      expect(canCreateWorkspace({ role })).toBe(create)
+      expect(canInstallApp({ role })).toBe(install)
     })
   }
 })
@@ -210,5 +211,22 @@ describe('deleteConfirmed', () => {
     expect(deleteConfirmed('My  Workspace', 'My  Workspace')).toBe(true)
     expect(deleteConfirmed('My Workspace', 'My  Workspace')).toBe(false)
     expect(deleteConfirmed('Équipe 東京', 'Équipe 東京')).toBe(true)
+  })
+})
+
+describe('mayInWorkspace (CTL-3)', () => {
+  test('whoever works there does all of it when no right is named; an own role allows only what it names', () => {
+    expect(mayInWorkspace({ myAccess: 'owner' }, 'cowork.settings')).toBe(true)
+    expect(mayInWorkspace({ myAccess: 'editor' }, 'cowork.merge')).toBe(true)
+    expect(mayInWorkspace({ myAccess: 'editor', myRights: ['cowork.approve'] }, 'cowork.approve')).toBe(true)
+    expect(mayInWorkspace({ myAccess: 'editor', myRights: ['cowork.approve'] }, 'cowork.merge')).toBe(false)
+    expect(mayInWorkspace({ myAccess: 'owner', myRights: [] }, 'cowork.files.change')).toBe(false)
+  })
+
+  test('whoever only looks, or only manages it, does nothing in it, whatever rights are named', () => {
+    expect(mayInWorkspace({ myAccess: 'viewer', myRights: ['cowork.merge'] }, 'cowork.merge')).toBe(false)
+    expect(mayInWorkspace({ myAccess: 'manage' }, 'cowork.merge')).toBe(false)
+    expect(mayInWorkspace(null, 'cowork.merge')).toBe(false)
+    expect(mayInWorkspace(undefined, 'cowork.merge')).toBe(false)
   })
 })

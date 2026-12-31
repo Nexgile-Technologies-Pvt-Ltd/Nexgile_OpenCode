@@ -30,6 +30,7 @@
  *   which the Help menu's "Report a problem" puts in its draft. A 401 keeps none: the session handles it.
  */
 import { createClient, type PlatformClient, type Routes } from '@nexgile/platform-client'
+import { waitingClient } from './before-call'
 import { rememberRequestId } from './last-request-id'
 import { noteDone, noteRefused } from './refused-request'
 import { safeReturnTo } from './return-to'
@@ -114,6 +115,8 @@ export interface WebPlatformClientOptions {
   onSsoRequired?(signInUrl: string): void
   /** Called on every 403 `legal_not_accepted` (OPS-14). */
   onLegalNotAccepted?(): void
+  /** Called on every 403 `address_refused` (CTL-4) with what it says and the address that was asked. */
+  onAddressRefused?(details: unknown, url: string): void
   /** Whether a fresh CSRF token is that of the person whose page this is; by default nobody asks. */
   isSamePerson?(me: unknown): boolean
   /** Tests pass their own. */
@@ -126,7 +129,12 @@ export interface WebPlatformClientOptions {
 const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
 const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
-const ROUTES_OF = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
+const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
+
+/** An area says where its routes are as its code comes (`specs/route-parts.ts`); until then a call of one loads the whole table. */
+export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {
+  Object.assign(ROUTES_OF, parts)
+}
 
 /** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */
 export function createWebPlatformClient(options: WebPlatformClientOptions): PlatformClient {
@@ -137,7 +145,7 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
   let reauth: string | null = null
   return createClient<Routes>({
     routes: SHELL_API_ROUTES,
-    moreRoutes: options.moreRoutes ?? (async () => (await import('@nexgile/platform-client/routes')).ROUTES),
+    moreRoutes: options.moreRoutes ?? (async () => (await import('./all-routes')).allRoutes()),
     ...(!options.moreRoutes && { routesOf: ROUTES_OF }),
     baseUrl: '',
     auth: { type: 'cookie' },
@@ -156,10 +164,11 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
         // so that the notice after the sign-in goes away once the same request went well (`refused-request.ts`)
         if (reauth !== null) noteRefused(init.method, url)
       }
-      else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired || options.onLegalNotAccepted)) {
+      else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired || options.onLegalNotAccepted || options.onAddressRefused)) {
         const error = await errorOf(res)
         if (error?.code === 'org_suspended') options.onOrgSuspended?.()
         else if (error?.code === 'legal_not_accepted') options.onLegalNotAccepted?.()
+        else if (error?.code === 'address_refused') options.onAddressRefused?.(error.details, url)
         else if (error?.code === 'sso_required') {
           const url = ssoSignInUrl(error.details)
           if (url) options.onSsoRequired?.(url)
@@ -179,6 +188,7 @@ let unauthorizedHandler: (reauthUrl: string | null) => void = () => {}
 let orgSuspendedHandler: () => void = () => {}
 let ssoRequiredHandler: (signInUrl: string) => void = () => {}
 let legalNotAcceptedHandler: () => void = () => {}
+let addressRefusedHandler: (details: unknown, url: string) => void = () => {}
 let samePersonHandler: (me: unknown) => boolean = () => true
 
 /** `session.ts` installs what a 401 does (one handler for the tab). */
@@ -201,6 +211,11 @@ export function setLegalNotAcceptedHandler(handler: () => void): void {
   legalNotAcceptedHandler = handler
 }
 
+/** `session.ts` installs what a 403 `address_refused` does (CTL-4). */
+export function setAddressRefusedHandler(handler: (details: unknown, url: string) => void): void {
+  addressRefusedHandler = handler
+}
+
 /** `session.ts` installs whose page this is. */
 export function setSamePersonHandler(handler: (me: unknown) => boolean): void {
   samePersonHandler = handler
@@ -208,16 +223,17 @@ export function setSamePersonHandler(handler: (me: unknown) => boolean): void {
 /** Whether that answer of `GET /api/v1/me` is still that of the person whose page this is, for a client of the tab's own. */
 export const isSamePerson = (me: unknown): boolean => samePersonHandler(me)
 
-const tabClient = askingClient(noticingClient(createWebPlatformClient({
+const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
   onLegalNotAccepted: () => legalNotAcceptedHandler(),
+  onAddressRefused: (details, url) => addressRefusedHandler(details, url),
   isSamePerson,
-})))
+}))))
 let tabToken: string | null = null
 
-/** The tab's client. TRC-9: it asks the person before a text that rests on restricted sources goes on, wherever that is. */
+/** The tab's client. It asks the person before a text that rests on restricted sources goes on (TRC-9), and before a setting that is kept in code is changed by hand (CLI-10), wherever that is. */
 export const platform: PlatformClient = {
   ...tabClient,
   setCsrfToken(token) {

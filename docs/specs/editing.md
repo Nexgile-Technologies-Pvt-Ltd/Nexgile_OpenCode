@@ -20,7 +20,7 @@ editor is SPC-03's (`apps/web/src/specs/editor/`); the service behind it (SPC-02
   `GET …/documents/:id/markdown` read) follows within 2 to 10 seconds. There is nothing to press: Ctrl+S (Cmd+S on macOS) says
   "Saved. What you write is saved by itself, a moment later.", where the browser would offer to store the web page as a file.
   When the server is killed between the two, the next one that opens the document, for a person or for a change by the
-  program, writes the copy.
+  program, writes the copy; when nobody opens it, the worker does within two minutes (`specs.collab.copies`, every minute).
 
 ## The editor
 
@@ -154,6 +154,20 @@ Above the text stands one bar, the same on every document (`editor/DocumentPageB
 - Screen readers hear "<name> is editing <section>" when someone moves to another section, at most once every 10
   seconds.
 
+### When many people are at work
+
+What others change shows without a reload: words and cursors in the document you have open at once, everything else within a second or two.
+With more than five pages of a project open, the pages take turns, because each of them asks the server again after a change:
+
+| What changed | With forty pages open it shows |
+| --- | --- |
+| Something you did yourself | At once |
+| The words and the comments of the document you have open | At once |
+| The document, the feature or the work item you have open, in another way | Within about 10 seconds |
+| Anything else: a page beside it, the numbers in the menu, the numbers of the home | Within about half a minute |
+
+Nothing is left out by this, it only comes a little later, and several changes come together. A reload shows all of it.
+
 ### Markdown as you type
 
 In Editing, Markdown typed at the start of a line becomes what it stands for: `## ` a heading, `- ` or `1. ` a list, `> `
@@ -176,13 +190,14 @@ Backspace in an empty item takes it out of its list, and Backspace once more tak
 below are one list again. At the start of a list that stands right under another of its kind, Backspace puts the two
 together.
 
-**Acceptance criteria keep their numbers.** A criterion's ID is its number as written (`2.3` is number 3 of
-Requirement 2), and designs, tasks and tests name it. So in a requirements document the numbers under Acceptance
-Criteria are shown as they are written, with a gap where one was taken out, and no edit changes the number of a criterion
-that was there. A new one gets the number after the one above it or, between two criteria, the next free number: a
-criterion added behind 2 of 4 is number 5. When Backspace puts two lists together, a criterion of the lower one whose number
-the upper one has too gets a new number. A Word file, a PDF and a page in Confluence have the same numbers. Other
-numbered lists count from their first item.
+**Acceptance criteria keep their numbers.** A criterion's ID is its number as written (`2.3` is number 3 of Requirement
+2), and designs, tasks and tests name it. So in a requirements document the numbers under Acceptance Criteria are shown
+as they are written, with a gap where one was taken out, and no edit changes the number of a criterion that was there. A
+new one gets the number after the one above it or, between two criteria, the next free number: a criterion added behind
+2 of 4 is number 5. If you write a new one in front of the words of another one and then press Enter, the number stays
+with the words that were there. When Backspace puts two lists together, a criterion of the lower one whose number the
+upper one has too gets a new number. A Word file, a PDF and a page in Confluence have the same numbers. Other numbered
+lists count from their first item.
 
 ### Task lists
 
@@ -197,6 +212,9 @@ the box, or Ctrl+Enter (Cmd+Enter on macOS) on the line, moves it on: Not starte
   and Ctrl+Home (Cmd+Up) for one that starts it. A line that blinks shows where the next words go. In every other
   document the two keys go to its last and its first words (below the front matter, if it has some); with Shift they
   select up to there.
+- Ctrl+Up and Ctrl+Down (Option+Up and Option+Down on macOS) go to the beginning and the end of the paragraph, heading
+  or criterion, and pressed there to those of the one before or after; with Shift they select up to there. A comment or
+  a sign such as **No test** in it does not stop them.
 - Enter at the end of a task opens the next one with the next free id (after 2.1 comes 2.2); Tab makes it a sub-task
   of the task above (2.2 becomes 2.1.1) and Shift+Tab moves it back up a level. The `_Depends:_` lines of other tasks that
   name it get its new number, and it waits for its own parent no more.

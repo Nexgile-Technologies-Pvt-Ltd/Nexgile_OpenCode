@@ -14,9 +14,16 @@
  * a secret can never replace the session's AI connection; the builders apply the connection's own
  * variables after these in any case.
  *
- * Only `node:crypto`: options.ts and the Pi subprocess import this file.
+ * CTL-6: a chat gets only those secrets that its rules allow. Code that knows for which chat it asks does so inside `forChat`; everybody
+ * else gets what the rules of the workspace allow. What the rules take away while an agent's process runs, its next command begins without
+ * (`BaseAgent.secretsTakenAway`). AUT-6: a thread that an alarm started gets only the ones that were named for it (`session-limits.ts`).
+ *
+ * Only `node:crypto` and pure code: options.ts and the Pi subprocess import this file.
  */
 import { createHash } from 'node:crypto'
+import { matchesGlob } from '../managed-settings/match.ts'
+import { chatNow, rulesOfSession } from '../rule-sets/in-force.ts'
+import { mayHaveSecret } from './session-limits.ts'
 
 export type ExtraCommandEnvProvider = () => Readonly<Record<string, string>>
 
@@ -38,12 +45,30 @@ export function setPlainCommandEnv(next: ExtraCommandEnvProvider | null): void {
 
 /** A copy of the current extra variables, the secrets among them; `{}` without a provider or when the provider throws. */
 export function getExtraCommandEnv(): Record<string, string> {
-  return { ...read(plainProvider), ...read(provider) }
+  return { ...read(plainProvider), ...getSecretCommandEnv() }
 }
 
 /** Only those that hold secrets. */
 export function getSecretCommandEnv(): Record<string, string> {
-  return read(provider)
+  const all = read(provider)
+  const out = new Set(ruledOutSecrets(Object.keys(all), null))
+  return out.size > 0 ? Object.fromEntries(Object.entries(all).filter(([name]) => !out.has(name))) : all
+}
+
+/** Those of these secrets that a chat may not have: by its rules (CTL-6), or because they were not named for it (AUT-6). */
+export function ruledOutSecrets(names: readonly string[], sessionId: string | null | undefined): string[] {
+  const { secrets } = rulesOfSession(sessionId)
+  const chat = sessionId ?? chatNow()
+  return names.filter((name) => !mayHaveSecret(chat, name) || (secrets !== undefined && !secrets.some((entry) => matchesGlob(entry, name))))
+}
+
+/**
+ * A Bash command that begins without these variables of its process: secrets that a set of rules took away after the process had started. For a program that starts
+ * its commands itself (the Claude CLI); the Pi agent's process leaves them out of the environment that it gives a command.
+ */
+export function withoutVariables(command: string, names: readonly string[]): string {
+  const plain = names.filter((name) => /^[A-Za-z_]\w*$/.test(name))
+  return plain.length > 0 ? `unset -v ${plain.join(' ')}; ${command}` : command
 }
 
 function read(from: ExtraCommandEnvProvider | null): Record<string, string> {

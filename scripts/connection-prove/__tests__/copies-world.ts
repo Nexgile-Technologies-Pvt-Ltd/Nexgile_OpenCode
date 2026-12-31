@@ -1,4 +1,5 @@
 /** A check of a made-up copy, with a clock that only goes on when somebody waits. */
+import { NO_PAUSES } from '../../../packages/agent-runtime/src/connectors/http/__tests__/paces-world.ts'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { Check, type CheckOptions, type CheckReport, type CopyRecord, type Made, Recorder } from '@nexgile/agent-connectors/proof'
 import { ROUNDS } from '@nexgile/agent-connectors/proof/rounds'
@@ -41,9 +42,20 @@ export async function copyWorld() {
         if (of !== system) continue
         world.reset()
         await (await world.check(name, { recorder })).run()
+        await world.again(name, { recorder })
         await world.look(name, { recorder })
+        await world.asItIs(name, { recorder })
       }
       return recorder.record
+    },
+    /** The second check of an account. What the first one took away lies among the deleted things now, such as a folder of mails, and there is more to turn pages for. */
+    async again(one: string, more: MoreOfCheck = {}): Promise<CheckReport> {
+      world.reset()
+      await (await world.check(one)).run()
+      // what the first one has asked counts no more for how much one may ask in a minute
+      world.later(120_000)
+      await apps.settle()
+      return (await (await world.check(one, { number: 4712, ...more })).run()).report
     },
     /** A check that changes nothing, of an account in which everything lies that a round makes. */
     async look(one: string, more: MoreOfCheck = {}): Promise<{ report: CheckReport; hasChanged: boolean }> {
@@ -60,8 +72,14 @@ export async function copyWorld() {
       const before = state()
       return { report: (await run()).report, hasChanged: state() !== before }
     },
+    /** A check that changes nothing, of an account in which nobody has checked anything yet: people have worked there, so an issue has somebody who does it. */
+    async asItIs(one: string, more: MoreOfCheck = {}): Promise<CheckReport> {
+      world.reset()
+      return (await (await world.check(one, { may: { changes: false, lasts: false }, ...more })).run()).report
+    },
     async check(one: string, { recorder = new Recorder(), alters = (_, answer) => answer, around = (go) => go(), without = [], takesMs = 250, ...more }: MoreOfCheck = {}) {
-      const { system = one, fields = {}, sign_in = 'key', given = {}, person, before, finds, token, others } = COPIES[one]!
+      const { system = one, fields = {}, sign_in = 'key', given = {}, only, person, before, finds, token, others, at } = COPIES[one]!
+      if (at !== undefined && time < new Date(at)) time = new Date(at)
       await before?.(apps)
       const secret = (await token?.(apps)) ?? COPIES[one]!.secret
       const isProgram = typeof sign_in === 'object' && ['program', 'certificate', 'service_account'].some((way) => Object.hasOwn(sign_in, way))
@@ -69,7 +87,7 @@ export async function copyWorld() {
       const check = new Check({
         app: APPS[system]!, round: await ROUNDS[system]!(), copy: null, number: 4711, may: { changes: true, lasts: true }, given: { ...given, ...(await finds?.(apps)) }, now: () => time, sleep: async (ms) => world.later(ms),
         doors: connectorDoors({
-          connectionOf: async () => ({ settings: { app: system, sign_in, made_up: apps.url, per_second: 1_000, ...(without.length > 0 && { actions: Object.keys(APPS[system]!.actions).filter((action) => !without.includes(action)) }), ...(Object.keys(fields).length > 0 && { fields }) }, secret, ...(others && { tokenFor: (scope: string) => others(apps, scope) }) }), now: () => time, code: appByTestClock(system, world),
+          connectionOf: async () => ({ settings: { app: system, sign_in, made_up: apps.url, per_second: 1_000, ...(only && { only }), ...(without.length > 0 && { actions: Object.keys(APPS[system]!.actions).filter((action) => !without.includes(action)) }), ...(Object.keys(fields).length > 0 && { fields }) }, secret, ...(others && { tokenFor: (scope: string) => others(apps, scope) }) }), now: () => time, code: { ...appByTestClock(system, world), paces: NO_PAUSES },
           // time goes by with each request, as it does everywhere, and a pause that a function makes moves the clock as well
           fetch: async (url, init) => {
             world.later(takesMs)

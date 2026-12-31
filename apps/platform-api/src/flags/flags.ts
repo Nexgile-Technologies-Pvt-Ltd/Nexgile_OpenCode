@@ -230,6 +230,22 @@ export class FlagService {
     return evaluate(this.definitions.get(key) ?? { key, defaultOn: false }, rules && { ...rules, places: undefined }, this.env, ctx)
   }
 
+  /**
+   * Whether `key` can be on for anybody here: what the service says to everybody, before it knows who asks, names a feature only then (the
+   * scopes of the discovery documents, DOR-3). For whom it is on is `isEnabled`'s to say.
+   */
+  isOpenForAnybody(key: FlagKey): boolean {
+    const def = this.definitions.get(key) ?? flagDefinition(key)
+    if (!def) throw new Error(`Unknown feature flag: ${key}`)
+    this.refreshIfStale()
+    const rules = this.rules.get(key)
+    if (def.needsAi && key !== AI_FLAG && !this.isOpenForAnybody(AI_FLAG)) return false
+    const isChosen = [...(this.choices.get(key)?.values() ?? [])].some((choice) => choice.isOn === true || choice.fromStart)
+    if (!rules) return def.defaultOn || isChosen
+    if (!rules.enabled || (rules.environments && !rules.environments.includes(this.env))) return false
+    return def.defaultOn || isChosen || (rules.percent ?? 0) > 0 || (rules.allowOrgs ?? []).length > 0 || (rules.allowUsers ?? []).length > 0 || Object.keys(rules.places ?? {}).length > 0
+  }
+
   /** What the organisation said about this flag itself. Undefined: nothing, or it is none that an organisation turns. */
   private choiceOf(key: FlagKey, orgId: string | null | undefined): boolean | undefined {
     return (orgId ? this.choices.get(key)?.get(orgId)?.isOn : undefined) ?? undefined

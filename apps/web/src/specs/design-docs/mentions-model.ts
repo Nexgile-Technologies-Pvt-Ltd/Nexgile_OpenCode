@@ -5,7 +5,7 @@
  */
 import type { TFunction } from 'i18next'
 import type { Backlink, DocumentMention, MentionTarget, MentionTargetKind } from '@nexgile/platform-client'
-import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatHeadingSlug } from '@nexgile/shared/specs/heading-slug'
 import { plainHeading } from '@nexgile/spec-model/plain-heading'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { itemMentionHref, mentionLinkText, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'

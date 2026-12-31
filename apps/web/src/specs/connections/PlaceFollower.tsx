@@ -19,7 +19,7 @@ import { reportEditorProblem } from '../editor/report'
 import { platform } from '../../shell/platform'
 import { useSheet } from '../components/sheet-address'
 import { connectionsPlace, documentOfRef, refOfPlace } from './connections-address'
-import { openConnections } from './ConnectionsSheet'
+import { openConnections } from './open-connections'
 import { placeMarkKey, setPlaceMark } from './place-mark'
 import { hasPlaceNumbers, numbersOfPlaces, placeWords, setPlaceNumbers, showsNumbers } from './place-numbers'
 import { offerLinking, offerText, placeWasPressed } from './pressed-place'
@@ -60,7 +60,7 @@ export interface PlaceFollowerProps {
 
 export function PlaceFollower({ editor, ctx, isOpen }: PlaceFollowerProps) {
   const { t, i18n } = useTranslation()
-  // the sheet is there for people of the whole project
+  // the sheet is there for people of the whole project; the others read the numbers, so that everybody means the same by "1.2"
   const isOn = !ctx.shared && !ctx.guest && !ctx.part
   const { orgId, documentId, kind } = ctx
   const hasRequirements = hasPlaceNumbers(kind)
@@ -109,7 +109,7 @@ export function PlaceFollower({ editor, ctx, isOpen }: PlaceFollowerProps) {
   }, [isOpen])
 
   useEffect(() => {
-    if (!isOn || !hasRequirements || !editor || editor.isDestroyed) return
+    if (!hasRequirements || !editor || editor.isDestroyed) return
     let timer: ReturnType<typeof setTimeout> | null = null
     let callOff: (() => void) | null = null
     const open = (anchor: string) => {
@@ -132,7 +132,7 @@ export function PlaceFollower({ editor, ctx, isOpen }: PlaceFollowerProps) {
       if (editor.isDestroyed) return
       try {
         const numbers = numbersOfPlaces(editor.state.doc, placesIn(editor, kind))
-        if (!showsNumbers(editor.state, numbers)) editor.view.dispatch(setPlaceNumbers(editor.state.tr, { numbers, open, label: (number, anchor) => placeWords(number, anchor, t) }))
+        if (!showsNumbers(editor.state, numbers)) editor.view.dispatch(setPlaceNumbers(editor.state.tr, { numbers, open: isOn ? open : null, label: (number, anchor) => placeWords(number, anchor, t) }))
       } catch (error) {
         // a text that cannot be written as Markdown right now keeps the numbers it has
         reportEditorProblem(error, 'sources', documentId)

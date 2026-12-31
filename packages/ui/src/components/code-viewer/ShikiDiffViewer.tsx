@@ -15,7 +15,7 @@ import { parseDiffFromFile, DIFFS_TAG_NAME, type FileContents } from '@pierre/di
 import { cn } from '../../lib/utils'
 import { diffHeaderCss } from './diff-header-css'
 import { getLanguageFromPath } from './language-map'
-import { registerCraftShikiThemes } from './registerShikiThemes'
+import { readableDiffTheme, registerCraftShikiThemes, useLoadedDiffTheme } from './registerShikiThemes'
 
 // Register custom themes once per runtime.
 registerCraftShikiThemes()
@@ -113,8 +113,9 @@ export function ShikiDiffViewer({
   }, [oldFile, newFile])
 
   // Diff options - use the app's Shiki theme if available, otherwise fall back
-  // to craft-dark/craft-light which have transparent bg for CSS variable theming
-  const resolvedThemeName = shikiTheme || (theme === 'dark' ? 'craft-dark' : 'craft-light')
+  // to craft-dark/craft-light which have transparent bg for CSS variable theming. Its colours are made readable on
+  // the tints of added and removed lines
+  const resolvedThemeName = useLoadedDiffTheme(shikiTheme ? readableDiffTheme(shikiTheme) : theme === 'dark' ? 'craft-dark' : 'craft-light')
   // With onFileHeaderClick the header looks clickable
   const unsafeCSS = diffHeaderCss(!!onFileHeaderClick)
 

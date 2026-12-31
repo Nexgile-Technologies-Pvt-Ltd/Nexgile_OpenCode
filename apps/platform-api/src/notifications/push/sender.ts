@@ -14,16 +14,18 @@
  * sends too many of them, so a device gets at most `takenBackADay`.
  */
 import type { Db, JobQueue, OrgTx } from '@nexgile/db'
-import type { PushKind, PushPayload, PushShows } from '@nexgile/platform-client'
+import type { AppLanguageCode, PushKind, PushPayload, PushShows } from '@nexgile/platform-client'
 import type { Authorizer } from '../../authz/authorize.ts'
-import { workspaceWriters } from '../../modules/runners/access.ts'
+import { languageToWrite, type Speaks, type StoredLanguages } from '../../languages/index.ts'
+import { ofThePlatform } from '../../modules/address-lists/came-from.ts'
+import { workspacePeopleWho } from '../../modules/runners/access.ts'
 import { sessionState } from '../../modules/identity/session-expiry.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { RetryJobAt } from '../../jobs/registry.ts'
 import { isNotificationType, type NotificationType } from '../catalogue.ts'
 import { retryDelayMs } from '../email/sender.ts'
 import { threadPath } from '../email/templates/index.ts'
-import { emailTranslator } from '../email/templates/layout.ts'
+import { inLanguage } from '../email/templates/layout.ts'
 import { orgWords, type OrgWords } from '../org-words.ts'
 import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
 import { goneSince, mayStillHave } from '../still.ts'
@@ -65,6 +67,10 @@ export interface PushSenderOptions {
   transport: PushTransport
   authorizer: Authorizer
   isOn(orgId: string, userId?: string): boolean
+  /** EVR-5: whether the app speaks other languages for somebody. */
+  speaks?: Speaks
+  /** Whether the organisation refuses people from somewhere (CTL-4). */
+  isHeld(orgId: string): boolean
   publicUrl: string
   log: Logger
   metrics?: PushMetrics
@@ -211,17 +217,17 @@ export class PushSender {
           select d.device_id::text as "deviceId", count(*)::int as n from push_deliveries d join push_messages m on m.org_id = d.org_id and m.id = d.message_id
           where m.org_id = ${orgId} and m.user_id = ${userId} and m.created_at > ${new Date(now.getTime() - 4 * DAY)} and d.closed_at > ${new Date(now.getTime() - DAY)} group by 1`
         const org = await orgWords(tx)
-        return { left, shown, org, shows: await orgShows(tx), tooMany: new Set(quiet.filter((q) => q.n >= PUSH_SEND.takenBackADay).map((q) => q.deviceId)) }
+        return { left, shown, org, shows: await this.orgShows(tx), tooMany: new Set(quiet.filter((q) => q.n >= PUSH_SEND.takenBackADay).map((q) => q.deviceId)) }
       },
       { name: 'push.refresh' },
     )
     if (!state?.org) return
-    const { settings, devices } = await this.person(userId)
+    const { settings, devices, languages } = await this.person(userId)
     const targets = devices.filter((d) => d.state === 'active' && d.service !== 'apple' && !state.tooMany.has(d.id) && state.shown.some((s) => s.deviceId === d.id))
     const tag = tagOf(userId, orgId, group)
     const payloadFor = (token: string): PushPayload => {
       if (state.left.length === 0) return { v: 1, do: 'close', tag, at: now.getTime() }
-      const words = pushWords(group, state.left.map(itemOf), least(settings.shows, state.shows), this.renderContext(state.org!))
+      const words = pushWords(group, state.left.map(itemOf), least(settings.shows, state.shows), this.renderContext(state.org!, this.speaks(orgId, userId, languages, state.org!.language)))
       return { v: 1, do: 'show', tag, title: words.title, body: words.body, path: words.path, again: false, notes: notesOf(state.left), over: [], user: userId, at: now.getTime(), arrived: token }
     }
     let retryAt: number | null = null
@@ -239,11 +245,11 @@ export class PushSender {
   // ─── A message that only tries a device ───────────────────────────────────
 
   async tryDevice(userId: string, deviceId: string): Promise<'sent' | 'gone' | 'later' | null> {
-    const { devices } = await this.person(userId)
+    const { devices, languages } = await this.person(userId)
     const device = devices.find((d) => d.id === deviceId && d.state === 'active')
     if (!device) return null
     const tag = tagOf(userId, 'try', deviceId)
-    const t = emailTranslator()
+    const { t } = this.speaks(null, userId, languages)
     const r = await this.post(userId, device, null, (token) => ({
       v: 1, do: 'show', tag, title: String(t('web.push.try.title')), body: String(t('web.push.try.body')), path: '/account/notifications', again: true, notes: [], over: [], user: userId, at: this.o.now(), arrived: token,
     }), { ttlSeconds: 300, urgency: 'high', topic: tag })
@@ -264,7 +270,7 @@ export class PushSender {
         const { workspaceId, projectSlug, threadId } = m.payload
         if (typeof workspaceId !== 'string' || typeof projectSlug !== 'string' || typeof threadId !== 'string') return null
         // the right may be gone since the press
-        const may = (await workspaceWriters(tx, workspaceId)).includes(m.userId)
+        const may = (await workspacePeopleWho(tx, workspaceId, 'cowork.approve')).includes(m.userId)
         return { ...m, waitId: m.waitId, answered: m.answered, may, thread: { orgId, workspaceId, projectSlug, threadId, userId: m.userId } }
       },
       { name: 'push.answer' },
@@ -281,14 +287,15 @@ export class PushSender {
     await this.o.db.withOrg(orgId, (tx) => tx.named('push.answer_done')`update push_messages set answer_state = ${result} where org_id = ${orgId} and id = ${messageId} and answer_state = 'sending'`, { name: 'push.answer_done' })
     this.o.metrics?.answers.inc({ result })
     if (result === 'taken') return
-    const { devices } = await this.person(found.userId)
+    const { devices, languages } = await this.person(found.userId)
     const org = await this.o.db.withOrg(orgId, (tx) => orgWords(tx), { name: 'push.org' })
     if (!org) return
-    const t = emailTranslator()
+    const words = this.speaks(orgId, found.userId, languages, org.language)
+    const { t } = words
     const tag = tagOf(found.userId, orgId, found.group)
     const { workspaceId, projectSlug, threadId } = found.thread
     const at = this.o.now()
-    const path = threadPath(this.renderContext(org), workspaceId, projectSlug, threadId)
+    const path = threadPath(this.renderContext(org, words), workspaceId, projectSlug, threadId)
     for (const d of devices.filter((x) => x.state === 'active')) {
       await this.post(found.userId, d, null, (token) => ({
         v: 1, do: 'show', tag, title: String(t(result === 'failed' ? 'web.push.answer.failed' : 'web.push.answer.late')), body: String(t('web.push.open')), path, again: true, notes: [], over: [], user: found.userId, at, arrived: token,
@@ -316,10 +323,10 @@ export class PushSender {
         const settings = settingsOrDefault(await settingsOf(tx, userId))
         const rows = await tx.named('push.devices')<{
           id: string; kid: string; sealed: Uint8Array; service: string; identityProviderId: string | null; sessionId: string | null
-          revokedAt: Date | null; lastSeenAt: Date; idleExpiresAt: Date; absoluteExpiresAt: Date; userDisabledAt: Date | null; userDeletedAt: Date | null; pausedUntil: Date | null
+          revokedAt: Date | null; lastSeenAt: Date; idleExpiresAt: Date; absoluteExpiresAt: Date; userDisabledAt: Date | null; userDeletedAt: Date | null; pausedUntil: Date | null; language: string | null; browser_language: string | null
         }>`
           select d.id::text as id, d.kid, d.sealed, d.service, s.identity_provider_id::text as "identityProviderId", s.id::text as "sessionId", s.revoked_at as "revokedAt", s.last_seen_at as "lastSeenAt",
-            s.idle_expires_at as "idleExpiresAt", s.absolute_expires_at as "absoluteExpiresAt", u.disabled_at as "userDisabledAt", u.deleted_at as "userDeletedAt", d.paused_until as "pausedUntil"
+            s.idle_expires_at as "idleExpiresAt", s.absolute_expires_at as "absoluteExpiresAt", u.disabled_at as "userDisabledAt", u.deleted_at as "userDeletedAt", d.paused_until as "pausedUntil", u.language, u.browser_language
           from push_devices d join users u on u.id = d.user_id left join user_sessions s on s.id = d.session_id and s.user_id = d.user_id
           where d.user_id = ${userId} and d.ended_at is null order by d.id`
         const devices: Device[] = []
@@ -330,7 +337,7 @@ export class PushSender {
           else devices.push({ id: r.id, kid: r.kid, sealed: r.sealed, service: r.service, identityProviderId: r.identityProviderId, sessionId: r.sessionId!, state: state === 'active' ? 'active' : 'expired', isPaused: r.pausedUntil !== null && r.pausedUntil.getTime() > now })
         }
         if (signedOut.length > 0) await tx.named('push.devices_signed_out')`update push_devices set ended_at = ${new Date(now)}, ended_why = 'signed_out', sealed = null where user_id = ${userId} and id = any(${uuidArray(signedOut)}::uuid[])`
-        return { settings, devices }
+        return { settings, devices, languages: rows[0] ?? null }
       },
       { name: 'push.person' },
     )
@@ -387,7 +394,12 @@ export class PushSender {
   }
 
   private async shows(tx: OrgTx, own: PushShows): Promise<PushShows> {
-    return least(own, await orgShows(tx))
+    return least(own, await this.orgShows(tx))
+  }
+
+  /** A phone is anywhere: where an organisation listed its addresses, a message says only that something waits (CTL-4). */
+  private async orgShows(tx: OrgTx): Promise<PushShows> {
+    return this.o.isHeld(tx.orgId) ? 'waits' : orgShows(tx)
   }
 
   /** `carrier`: the message that the devices get, in the name of all of `ids`. */
@@ -401,7 +413,7 @@ export class PushSender {
     const userId = (await tx.named('push.whose')<{ userId: string }>`select user_id::text as "userId" from push_messages where org_id = ${tx.orgId} and id = ${carrier}`)[0]!.userId
     for (const d of devices) {
       // a device shows only what its own sign-in would open: an organisation can ask for a sign-in of its own (PLT-18)
-      const may = await this.o.authorizer.check(tx, { kind: 'user', userId, sessionId: d.sessionId, identityProviderId: d.identityProviderId }, 'org.read', { orgId: tx.orgId })
+      const may = await this.o.authorizer.check(tx, ofThePlatform({ kind: 'user', userId, sessionId: d.sessionId, identityProviderId: d.identityProviderId } as const), 'org.read', { orgId: tx.orgId })
       const refused = !may.allow && (may.reason === 'sso_required' || may.reason === 'suspended')
       await tx.named('push.delivery_add')`
         insert into push_deliveries (org_id, message_id, device_id, status, next_at, last_error)
@@ -429,17 +441,18 @@ export class PushSender {
           select d.message_id::text as "messageId", d.device_id::text as "deviceId", m.group_key as "group" from push_deliveries d join push_messages m on m.org_id = d.org_id and m.id = d.message_id
           where m.org_id = ${orgId} and m.user_id = ${userId} and m.status = 'closed' and m.group_key <> ${group} and d.status = 'sent' and d.closed_at is null and m.created_at > ${new Date(now - 7 * DAY)}
             and not exists (select from push_messages o where o.org_id = m.org_id and o.user_id = m.user_id and o.group_key = m.group_key and o.status in ('pending', 'sent')) order by m.id desc limit 200`
-        return { m, items, due, old, org: await orgWords(tx), shows: await orgShows(tx) }
+        return { m, items, due, old, org: await orgWords(tx), shows: await this.orgShows(tx) }
       },
       { name: 'push.deliver' },
     )
     if (!state?.org) return
     const { m, items, due, old, org } = state
-    const { settings, devices } = await this.person(userId)
+    const { settings, devices, languages } = await this.person(userId)
+    const spoken = this.speaks(orgId, userId, languages, org.language)
+    const { t } = spoken
     const wait = thread.state === 'waits' && !COUNTED.has(m.kind) && group !== QUIET_GROUP ? thread.wait : null
-    const words = pushWords(group, items.map(itemOf), least(settings.shows, state.shows), this.renderContext(org), wait)
+    const words = pushWords(group, items.map(itemOf), least(settings.shows, state.shows), this.renderContext(org, spoken), wait)
     const tag = tagOf(userId, orgId, group)
-    const t = emailTranslator()
     const at = m.createdAt.getTime()
     const isWaiting = items.some((i) => i.kind === 'waits')
     const ttl = PUSH_SEND.ttlMs[isWaiting ? 'waits' : m.kind] - (now - at)
@@ -549,8 +562,12 @@ export class PushSender {
     )
   }
 
-  private renderContext(org: OrgWords) {
-    return { t: emailTranslator(), publicUrl: this.o.publicUrl, orgName: org.name, orgSlug: org.slug, personal: org.personal, usesAi: org.usesAi, detail: org.detail }
+  private speaks(orgId: string | null, userId: string, languages: StoredLanguages | null, standard: AppLanguageCode | null = null) {
+    return inLanguage(languageToWrite(this.o.speaks, { ...(orgId ? { orgId } : {}), userId }, languages, standard))
+  }
+
+  private renderContext(org: OrgWords, language: ReturnType<typeof inLanguage>) {
+    return { ...language, publicUrl: this.o.publicUrl, orgName: org.name, orgSlug: org.slug, personal: org.personal, usesAi: org.usesAi, detail: org.detail }
   }
 }
 

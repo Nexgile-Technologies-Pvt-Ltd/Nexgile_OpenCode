@@ -5,8 +5,8 @@ import { needsLook, shareSure } from '../words.ts'
 /** A page whose lines are these texts. A word that ends with `?` is not sure. */
 function page(...lines: string[]): PageView {
   let number = 0
-  const word = (text: string, x: number, y: number) => ({ number: ++number, text: text.replace(/(?<=.)\?$/, ''), x: 100 + x * 100, y: 100 + y * 50, w: 80, h: 20, isSure: !/.\?$/.test(text), corrected: null })
-  return { page: 1, state: 'read', words: number, unsure: 0, width: 1000, height: 1400, angle: 0, mayCorrect: true, lines: lines.map((line, y) => [line.split(' ').map((text, x) => word(text, x, y))]) }
+  const word = (text: string, x: number, y: number) => ({ number: ++number, text: text.replace(/(?<=.)\?$/, ''), x: 100 + x * 100, y: 100 + y * 50, w: 80, h: 20, isSure: !/.\?$/.test(text), isReplaced: false, corrected: null })
+  return { page: 1, state: 'read', words: number, unsure: 0, width: 1000, height: 1400, angle: 0, mayCorrect: true, found: null, everything: null, text: lines, lines: lines.map((line, y) => [line.split(' ').map((text, x) => word(text, x, y))]) }
 }
 const textsAt = (view: PageView, value: Value['value']): string[] => {
   const words = wordsOf(view)
@@ -137,11 +137,11 @@ describe('where a value stands', () => {
   })
   test('a word that is not sure says so in the value', () => {
     const [one, two] = placesOf(page('88213? 88213', '704,31'), [{ name: 'number', value: '88213' }, { name: 'total', value: 704.31 }])
-    expect([one, two]).toEqual([{ name: 'number', value: '88213', places: [[1], [2]], isSure: false }, { name: 'total', value: 704.31, places: [[3]], isSure: true }])
+    expect([one, two]).toEqual([{ name: 'number', value: '88213', places: [[1], [2]], pieces: [], isSure: false }, { name: 'total', value: 704.31, places: [[3]], pieces: [], isSure: true }])
   })
   test('a value into which a model has copied that a word was not sure is found, also when it is one digit', () => {
     const note = page('Pump 12 3?', 'Hose 3 3')
-    expect(placesOf(note, [{ name: 'came', value: '3 [not sure: 3]' }])).toEqual([{ name: 'came', value: '3 [not sure: 3]', places: [[3]], isSure: false }])
+    expect(placesOf(note, [{ name: 'came', value: '3 [not sure: 3]' }])).toEqual([{ name: 'came', value: '3 [not sure: 3]', places: [[3]], pieces: [], isSure: false }])
     expect(textsAt(page('Order PO-88213?'), 'PO-88213 [not sure: PO-88213]')).toEqual(['PO-88213'])
     // without that mark one digit stands anywhere, and no word is looked for
     expect(placesOf(note, [{ name: 'came', value: '3' }, { name: 'number', value: 3 }])).toEqual([])

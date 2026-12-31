@@ -1,7 +1,7 @@
 /** What a person does with a branch (BLD-8): make one, give it another name, say who changes it and whether it may be released, and delete it. */
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { STUDIO_BRANCH_LIMITS as L, type StudioBranch, type StudioBranches, type StudioBranchOutside } from '@nexgile/platform-client'
+import { type StudioBranch, type StudioBranches, type StudioBranchOutside } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -12,7 +12,8 @@ import { usePress, type ProblemOf } from '../meanwhile'
 import { useOnce } from '../once'
 import { untilGone } from '../studio-errors'
 import { isTyped, keepUnsent, unsentOf } from '../unsent'
-import { branchProblem, nameFault } from './words'
+import { useName } from './use-name'
+import { branchProblem } from './words'
 
 export interface BranchDialogProps {
   client: StudioClient
@@ -25,26 +26,6 @@ export interface BranchDialogProps {
 const problemOf: ProblemOf = (_, error) => branchProblem(error)
 const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const LABEL = 'text-label-sm font-medium'
-
-/** The field of a name, with what is wrong with it. It is looked at when somebody wants to go on, and from then on with each letter. */
-function useName(first: string, others: readonly StudioBranch[], isWrong = false) {
-  const { t } = useTranslation()
-  const [name, setName] = useState(first)
-  const [isTouched, setTouched] = useState(isWrong)
-  const field = useRef<HTMLInputElement>(null)
-  const fault = nameFault(name, others)
-  return {
-    name, setName,
-    /** The name as it is sent, or null, and then the field has the focus. */
-    asked: (): string | null => {
-      setTouched(true)
-      if (fault === null) return name.trim()
-      field.current?.focus()
-      return null
-    },
-    props: { ref: field, value: name, error: isTouched && fault ? t(fault.key, fault.values) : null, dir: 'ltr' as const, autoComplete: 'off', spellCheck: false, autoCapitalize: 'none', maxLength: L.name + 50, className: 'min-w-0 font-mono' },
-  }
-}
 
 export function MakeBranchDialog({ client, params, here, branches, onClose, onDone }: BranchDialogProps & { /** The branch on which the person is. */ here: StudioBranch; branches: readonly StudioBranch[] }) {
   const { t } = useTranslation()

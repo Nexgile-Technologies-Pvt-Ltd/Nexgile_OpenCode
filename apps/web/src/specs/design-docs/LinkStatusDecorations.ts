@@ -17,6 +17,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { isSafeHref, N, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { CODE_REFERENCE_PATTERN } from '@nexgile/spec-model/code-reference'
 import type { DocumentLink } from '@nexgile/platform-client'
+import { passable } from '../editor/edit-mapping'
 import { CODE_OF_TODAY, linkBadge, missingText, MODULES_AND_FILES, type LinkBadge, type LinkCode } from './links-model'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -118,13 +119,12 @@ function badgeElement(badge: Exclude<LinkBadge, null>, link: Pick<DocumentLink, 
     const found = code.release ? t('specs.designDocs.status.okRelease', { release: code.release.name }) : t('specs.designDocs.status.ok')
     el.setAttribute('aria-label', found)
     el.title = found
-    if (link.url) return openElement(el, link.url, link.targetPath ?? '', found, t)
-  } else {
-    if (badge.kind === 'newFile') el.textContent = t('specs.designDocs.status.newFile')
-    else if (badge.kind === 'notConnected') el.textContent = t('specs.designDocs.status.notConnected')
-    else if (badge.kind === 'releaseNotFound') el.textContent = t('specs.designDocs.status.releaseNotFound')
-    else el.textContent = missingText(t, badge.sha, badge.lines ?? false, code)
+    return link.url ? openElement(el, link.url, link.targetPath ?? '', found, t) : passable(el)
   }
+  if (badge.kind === 'newFile') el.textContent = t('specs.designDocs.status.newFile')
+  else if (badge.kind === 'notConnected') el.textContent = t('specs.designDocs.status.notConnected')
+  else if (badge.kind === 'releaseNotFound') el.textContent = t('specs.designDocs.status.releaseNotFound')
+  else el.textContent = missingText(t, badge.sha, badge.lines ?? false, code)
   return el
 }
 

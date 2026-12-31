@@ -14,8 +14,10 @@
  * - Errors are `BitbucketApiError` with Bitbucket's status and words; a missing permission is named.
  * - Each try is one `bitbucket.request` line, counted in `runner_bitbucket_requests_total{op,result}`.
  */
+import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
+import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import type { BitbucketBuild, BitbucketMergeChecks } from '@nexgile/shared/threads/host-checks'
-import { HostRest, HostWaits, retryAfterMs, type HostAnswer, type HostMethod, type HostRestOptions, type HostRules } from '../host-rest.ts'
+import { HostRest, HostWaits, retryAfterMs, type HostAnswer, type HostMethod, type HostRestOptions, type HostRules, type HostStreamed, type HostTextReader } from '../host-rest.ts'
 
 /** What Bitbucket takes at most. */
 export const BITBUCKET_TITLE_MAX = 255
@@ -97,6 +99,8 @@ export interface BitbucketClient {
   pullRequest(r: BitbucketRepoRef, number: number): Promise<BitbucketPr>
   updateDescription(r: BitbucketRepoRef, number: number, description: string): Promise<void>
   builds(r: BitbucketRepoRef, sha: string): Promise<BitbucketBuild[]>
+  /** AUT-7: the build status of this name or key at a commit. */
+  statusAt(r: BitbucketRepoRef, sha: string, name: string): Promise<CheckAt>
   /** Null when Bitbucket does not tell. */
   mergeChecks(r: BitbucketRepoRef, number: number): Promise<BitbucketMergeChecks | null>
   /** The oldest first; not those that are deleted or still being written. */
@@ -106,6 +110,15 @@ export interface BitbucketClient {
   isPrivate(r: BitbucketRepoRef): Promise<boolean>
   /** Whose token it is; null when Bitbucket does not tell. */
   viewer(r: BitbucketRepoRef): Promise<BitbucketPerson | null>
+  /** PRQ-8: Bitbucket Pipelines. Data Center has none: its builds run elsewhere, and only their address is known. */
+  pipelines?: {
+    /** The steps of the newest pipelines of a commit. */
+    jobs(r: BitbucketRepoRef, sha: string): Promise<HostJob[]>
+    /** AUT-7: the step of this name in the newest pipeline that has it. */
+    stepAt(r: BitbucketRepoRef, sha: string, name: string): Promise<CheckAt>
+    log<T extends HostTextReader>(r: BitbucketRepoRef, job: HostJob, open: () => T): Promise<HostStreamed<T>>
+    failedTests(r: BitbucketRepoRef, job: HostJob): Promise<FailedTest[]>
+  }
 }
 
 export class BitbucketApiError extends Error {
@@ -175,12 +188,21 @@ export class BitbucketRest {
   }
 
   /** One call; `path` is below the API's address. `limit`: of a call that Bitbucket counts apart from the others. */
-  async request(op: string, r: BitbucketRepoRef, method: HostMethod, path: string, body?: unknown, limit = ''): Promise<HostAnswer> {
+  request(op: string, r: BitbucketRepoRef, method: HostMethod, path: string, body?: unknown, limit = ''): Promise<HostAnswer> {
+    return this.signedIn(op, r, limit, (headers, hooks) => this.rest.request(op, method, `${r.apiBase}${path}`, headers, body, hooks))
+  }
+
+  /** A text of any length; Bitbucket keeps an older one in a store at another address. */
+  stream<T extends HostTextReader>(op: string, r: BitbucketRepoRef, path: string, open: () => T): Promise<HostStreamed<T>> {
+    return this.signedIn(op, r, '', (headers, hooks) => this.rest.stream(op, `${r.apiBase}${path}`, headers, open, { ...hooks, hasStore: true }))
+  }
+
+  private async signedIn<A>(op: string, r: BitbucketRepoRef, limit: string, call: (headers: Record<string, string>, hooks: { before: () => Promise<void>; answered: (status: number, headers: Headers) => boolean }) => Promise<A>): Promise<A> {
     const token = await this.getToken(r)
     if (!token) throw new BitbucketApiError(op, null, 'Bitbucket access is not available for this repository.', 'no_token')
     const key = `${Bun.hash(token)}:${limit}`
     try {
-      return await this.rest.request(op, method, `${r.apiBase}${path}`, { authorization: `Bearer ${token}`, 'user-agent': 'nexgile-runner' }, body, {
+      return await call({ authorization: `Bearer ${token}`, 'user-agent': 'nexgile-runner' }, {
         before: () => this.waits.waited(op, key),
         answered: (status, headers) => this.waits.hold(key, retryAfterMs(headers.get('retry-after'), this.rest.now(), Number.MAX_SAFE_INTEGER) ?? (status === 429 ? BITBUCKET_PAUSE_MS : null)),
       })

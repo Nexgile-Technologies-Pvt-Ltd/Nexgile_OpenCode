@@ -5,6 +5,8 @@
  * starts. A remote MCP server, an API source or a marketplace on a host that is not listed cannot connect from the
  * cloud, and the Sources screens send people here (`cloud.sources.hostRefused`).
  *
+ * Above it stand the systems of the organisation's own network that a relay offers (`PrivateNetworkCard.tsx`, MCH-12), for those who may open them.
+ *
  * The rules and the words for each wrong entry are in `network-model.ts`; each shows under the list before anything
  * is sent, and a refusal of the server is shown for the entry its `details[].path` names.
  */
@@ -17,6 +19,7 @@ import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
@@ -31,6 +34,8 @@ import {
   hostsOf,
   hostsText,
   BUILD_PRESETS,
+  CONTAINER_PRESETS,
+  EDITOR_PRESET,
   mergeHosts,
   NETWORK_PRESETS,
   networkControls,
@@ -38,11 +43,14 @@ import {
   refusedEntries,
   sameHosts,
 } from './network-model'
+import { PRIVATE_NETWORK_FLAG } from './private-network-model'
+import { PrivateNetworkCard } from './PrivateNetworkCard'
 
 export default function NetworkAccessPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const controls = networkControls(org.role)
+  const controls = networkControls(org)
+  const hasSystems = useFlag(PRIVATE_NETWORK_FLAG, org.orgId) && controls.canEdit
   const [saved, setSaved] = useState<string[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
 
@@ -59,7 +67,8 @@ export default function NetworkAccessPage() {
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.network.title')}>{t('web.settings.network.description')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.network.title')}>{t(hasSystems ? 'web.settings.network.descriptionSystems' : 'web.settings.network.description')}</SettingsPageHeading>
+      {hasSystems && <PrivateNetworkCard key={org.orgId} />}
       <SettingsCard icon={Globe} id="settings-network-allowed" title={t('web.settings.network.allowedTitle')}>
         {loadProblem && <ProblemNotice problem={loadProblem} inline />}
         {!loadProblem && saved === null && <SettingsLoading />}
@@ -93,16 +102,18 @@ function HostsReadOnly({ hosts }: { hosts: string[] }) {
   )
 }
 
-const PRESET_GROUPS = [
+const presetGroups = (hasEditor: boolean, hasContainers: boolean) => [
   { id: 'presets-sources', labelKey: 'web.settings.network.presetsLabel', presets: NETWORK_PRESETS },
-  { id: 'presets-build', labelKey: 'web.settings.network.presetsBuild', presets: BUILD_PRESETS },
-] as const
+  { id: 'presets-build', labelKey: 'web.settings.network.presetsBuild', presets: hasEditor ? [...BUILD_PRESETS, EDITOR_PRESET] : BUILD_PRESETS },
+  ...(hasContainers ? [{ id: 'presets-containers', labelKey: 'web.settings.network.presetsContainers', presets: CONTAINER_PRESETS }] : []),
+]
 
 /** The editable list: one host per line, the presets, each wrong line's words, and Save. */
 function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[]): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
+  const groups = presetGroups(useFlag('cloud.web_editor', org.orgId), useSetFlag('cloud.containers', org.orgId))
   const [text, setText] = useState(() => hostsText(saved))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
@@ -195,7 +206,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
             data-network-hosts=""
           />
           <div className="flex flex-col gap-3 rounded-b-lg border border-t-0 border-border bg-sunken p-3 @min-[27rem]:px-4">
-            {PRESET_GROUPS.map(group => (
+            {groups.map(group => (
               <div key={group.id} className="flex flex-col gap-2 @min-[27rem]:flex-row @min-[27rem]:items-baseline @min-[27rem]:gap-3" role="group" aria-labelledby={`${id}-${group.id}`}>
                 <span className="text-label-sm font-medium @min-[27rem]:w-28 @min-[27rem]:shrink-0" id={`${id}-${group.id}`}>{t(group.labelKey)}</span>
                 <div className="flex flex-wrap gap-2 @max-[18rem]:flex-col">

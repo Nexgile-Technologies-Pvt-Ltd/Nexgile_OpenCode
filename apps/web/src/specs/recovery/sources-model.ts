@@ -16,6 +16,7 @@ export const SOURCES_SHOWN = 8
 export const PROMISES_SHOWN = 10
 
 export const NOT_READ_KEYS = {
+  left_out: 'specs.recovery.sources.why.leftOut',
   waiting: 'specs.recovery.sources.why.waiting',
   replaced: 'specs.recovery.sources.why.replaced',
   withdrawn: 'specs.recovery.sources.why.withdrawn',
@@ -23,6 +24,7 @@ export const NOT_READ_KEYS = {
   not_yet: 'specs.recovery.sources.why.notYet',
   unreadable: 'specs.recovery.sources.why.unreadable',
   in_work: 'specs.recovery.sources.why.inWork',
+  held: 'specs.recovery.sources.why.held',
   not_theirs: 'specs.recovery.sources.why.notTheirs',
   kept: 'specs.recovery.sources.why.kept',
   not_opened: 'specs.recovery.sources.why.notOpened',
@@ -60,16 +62,22 @@ export interface RepositoryRead {
   read: number
 }
 
-/** The code that the run reads, as its areas say: a repository that could not be listed has none. */
+/**
+ * The code that the run reads, as its areas say: a repository that could not be listed has none. A page of the design counts no files of its own:
+ * where a run writes nothing else about a repository, it read all of its code before (a second run over a product whose features are described).
+ */
 export function repositoriesRead(run: Pick<RecoveryRun, 'repositories'>, areas: ReadonlyArray<Pick<RecoveryArea, 'repository' | 'files' | 'state'>>): RepositoryRead[] {
   return run.repositories.flatMap((r) => {
     const own = areas.filter((a) => a.repository.id === r.id && a.state !== 'left_out')
     const sum = (of: typeof own) => of.reduce((n, a) => n + a.files, 0)
-    return own.length === 0 ? [] : [{ id: r.id, name: r.fullName.split('/').at(-1)!, files: sum(own), read: sum(own.filter((a) => a.state === 'done')) }]
+    if (own.length === 0) return []
+    const name = r.fullName.split('/').at(-1)!
+    const files = sum(own)
+    return files === 0 ? [{ id: r.id, name, files: r.files ?? 0, read: r.files ?? 0 }] : [{ id: r.id, name, files, read: sum(own.filter((a) => a.state === 'done')) }]
   })
 }
 
 /** Another one: what was read may be more than was shown. */
 export const sourcesMark = (run: Pick<RecoveryRun, 'areasMark' | 'state' | 'readsRest'>): string => `${run.areasMark} ${run.state} ${run.readsRest === true}`
 
-export const hasNoSources = (s: RecoverySources): boolean => s.files.length + s.moreFiles + s.closed.files + s.tickets.length === 0
+export const hasNoSources = (s: RecoverySources): boolean => s.written.length + s.files.length + s.moreFiles + s.closed.files + s.tickets.length === 0

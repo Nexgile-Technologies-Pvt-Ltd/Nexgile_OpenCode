@@ -17,7 +17,7 @@ import type { Histogram } from '../../observability/metrics.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../collab/materialize.ts'
 import { casesOfImport } from '../../testing/imports/store.ts'
-import { addWrites, indexDocument, indexing, indexOpenPoint, indexSpec, indexTestCase, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
+import { addWrites, indexDocument, indexFeedback, indexing, indexOpenPoint, indexSpec, indexTestCase, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
 
 export const SEARCH_HANDLER = 'search.index'
 /** Imported test cases that one transaction indexes. */
@@ -61,8 +61,12 @@ export const SEARCH_ACTIVITY_VERBS = [
   'specs.open_point.created',
   'specs.open_point.updated',
   'specs.open_point.decided',
+  // EAS-5: messages of Feedback (by key, title and text)
+  'specs.feedback.created',
   // SPC-01: a restored spec comes back without waiting for its next revision
   'specs.spec.restored',
+  // DPH-7: the same, of a spec that was joined with its feature
+  'specs.feature.join_taken_back',
   // a new document has its text from the start (a template's, a file's, the agent's): its first edit may never come
   'specs.spec.created',
   ...DOCUMENT_VERBS,
@@ -224,13 +228,17 @@ export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivity
         objectType = 'open_point'
         objectId = entry.objectId
         write = await indexOpenPoint(tx, objectId)
+      } else if (entry.verb === 'specs.feedback.created') {
+        objectType = 'feedback'
+        objectId = entry.objectId
+        write = await indexFeedback(tx, objectId)
       } else if ((DOCUMENT_VERBS as readonly string[]).includes(entry.verb)) {
         objectType = 'document'
         objectId = entry.objectId
         write = await indexDocument(tx, objectId, contracts)
       } else {
         objectType = 'spec'
-        objectId = entry.objectId
+        objectId = entry.verb === 'specs.feature.join_taken_back' ? String(data.spec_id) : entry.objectId
         write = await indexSpec(tx, objectId, contracts)
       }
       report(env, objectType, objectId, write, entry.at)

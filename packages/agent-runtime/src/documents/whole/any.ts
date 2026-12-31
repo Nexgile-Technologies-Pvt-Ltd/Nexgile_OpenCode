@@ -1,10 +1,12 @@
 /** The files that an area reads: those of before, or every kind where `files` is among its features (FIL-3). For whoever needs the text alone. */
 import { type Cutting, noteOfScans, type ReadFile, type Unreadable, unreadable } from '@nexgile/agent-spec/documents'
-import { kindOfBytes, TYPES } from '@nexgile/agent-spec/file-kinds'
+import { kindOfBytes, kindOfFile, TYPES } from '@nexgile/agent-spec/file-kinds'
+import { type GivenBytes, isAskedFor } from '../../own-process/index.ts'
 import { formOf, type Form } from '../convert.ts'
 import type { DocumentReader } from '../reader.ts'
 import { readerTypeOf } from './kinds.ts'
 import { nameOfPage } from './papers.ts'
+import type { OwnDays } from './own-days.ts'
 import type { WholeFile } from './read-whole.ts'
 import { LEFT_OUT, type NoteCode, sentenceOf } from './said.ts'
 
@@ -27,7 +29,7 @@ export function cannotRead({ name, type }: NamedFile, everyKind: boolean): Unrea
 }
 
 /** With what the readers noticed, in codes for the pages of people. Without them: the file was read as before there were any. */
-export type AnyFile = ReadFile & { noticed?: Array<{ code: NoteCode; count: number }> }
+export type AnyFile = ReadFile & { noticed?: Array<{ code: NoteCode; count: number }>; days?: OwnDays }
 /** The first note of an archive and of an email with files (`read-inside.ts`). */
 const SAYS_WHAT = /^(?:This is an archive with|With the email came) \d/
 /** Whether something of the file is not in the text that an agent gets. */
@@ -46,13 +48,13 @@ export function withoutPictures(whole: WholeFile): AnyFile {
 }
 
 /** Pages that are pictures are named in the notes. */
-export async function readAny(reader: Pick<DocumentReader, 'read' | 'readWhole'>, file: NamedFile & { bytes: Uint8Array }, everyKind: boolean, signal?: AbortSignal, cutting?: Cutting): Promise<AnyFile> {
+export async function readAny(reader: Pick<DocumentReader, 'read' | 'readWhole'>, file: NamedFile & { bytes: GivenBytes }, everyKind: boolean, signal?: AbortSignal, cutting?: Cutting): Promise<AnyFile> {
   const { name, bytes } = file
   if (!everyKind) {
     const why = cannotRead(file, false)
     return why === null ? reader.read((file.type && FORM_BY_TYPE[file.type]) || formOf(name)!, bytes, signal, cutting) : unreadable(why)
   }
-  const type = readerTypeOf({ name, type: file.type ?? (await kindOfBytes(bytes, name)).type })
+  const type = readerTypeOf({ name, type: file.type ?? (await (isAskedFor(bytes) ? kindOfFile(bytes, name) : kindOfBytes(bytes, name))).type })
   if (type === null) return unreadable('other_file')
   return withoutPictures(await reader.readWhole(type, bytes, signal, cutting))
 }

@@ -4,9 +4,13 @@ import { WORK_KINDS, type WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
+import { keyOfRule, nameOfAny, nameOfRule } from '../rules/names.ts'
+import { FOLLOWED } from '../rules/words.ts'
+import { seconds } from '../schedules/clock.ts'
 import { visible } from '../ui/outside.ts'
 import { failedWords, type Failed } from '../tries/why.ts'
 import { shortDayIn } from '../ui/time.ts'
+import { roleTitle } from './shared.ts'
 
 export type AlertsOfArea = Answer<'alerts.list'>
 export type Alert = AlertsOfArea['alerts'][number]
@@ -33,8 +37,10 @@ export interface When {
   role?: string
   runs?: number
   days?: number
-  /** Of what judges find: from this severity on. */
+  /** Of what judges find, and of the rules for texts: from this severity on. */
   from?: Severity
+  /** Of the rules for texts: this one alone, by its id or its name. */
+  rule?: string
   /** Of the scores and of what judges find: of this kind of work alone (EVA-3). */
   work?: WorkKind
 }
@@ -57,12 +63,7 @@ export const ruleOf = ({ rule }: { rule: Record<string, unknown> }): Rule => rul
 /** Here the time says it all, so there is always one. */
 export const TIMED: ReadonlySet<Kind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
 /** Here there is none: it is told at once, or at the hour of the day. */
-export const UNTIMED: ReadonlySet<Kind> = new Set(['ends_soon', 'finding'])
-
-const ROLES: Readonly<Record<string, TextKey>> = { operator: 'role.operator', administrator: 'role.administrator', approver: 'role.approver', builder: 'role.builder', auditor: 'role.auditor' }
-/** Those that every area has, in the order in which a form shows them. */
-export const RUNTIME_ROLES = Object.keys(ROLES)
-export const roleTitle = ({ t }: Pick<Texts, 't'>, role: string): string => (Object.hasOwn(ROLES, role) ? t(ROLES[role]!) : visible(role))
+export const UNTIMED: ReadonlySet<Kind> = new Set(['ends_soon', 'finding', 'rule_found'])
 
 const UNITS = [['day', 86_400], ['hour', 3600], ['minute', 60], ['second', 1]] as const
 /** `10 minutes`, `1 day 2 hours`: the two largest parts, and of two days no minutes. */
@@ -121,6 +122,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'budget': return when.budget === undefined ? t('alerts.when.budget', { percent: when.percent! }) : t('alerts.when.budget.one', { budget: quoted(texts, when.budget), percent: when.percent! })
     case 'score': return t('alerts.when.score', { score: scoreIn(language, when.under!) })
     case 'finding': return t(`alerts.when.finding.${when.from!}`)
+    case 'rule_found': return when.rule === undefined ? t(`alerts.when.rule_found.${when.from!}`) : t('alerts.when.rule_found.one', { rule: quoted(texts, nameOfAny(texts, when.rule)) })
     case 'connection_away': return when.connection === undefined ? t('alerts.when.connection_away') : t('alerts.when.connection_away.one', { connection: visible(when.connection) })
     case 'model_away': return t('alerts.when.model_away')
     case 'approval_waits': return when.role === undefined ? t('alerts.when.approval_waits') : t('alerts.when.approval_waits.one', { role: roleTitle(texts, when.role) })
@@ -129,6 +131,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'ends_soon': return t('alerts.when.ends_soon')
     case 'action_unknown': return t('alerts.when.action_unknown')
     case 'tries_over': return t('alerts.when.tries_over')
+    case 'calls_wrong': return t('alerts.when.calls_wrong')
   }
 }
 
@@ -142,6 +145,7 @@ export function whenMore(texts: Texts, { when, forMinutes, quiet }: Pick<Rule, '
     ...(when.work === undefined ? [] : [workWords(texts, when) ?? '']),
     ...(when.kind === 'runs_failed' ? [t('alerts.within', { time: minutesIn(texts, when.withinMinutes!) }), ...(when.atLeast! > 1 ? [t('alerts.atLeast', { count: when.atLeast! })] : [])] : []),
     ...(when.kind === 'finding' ? [t(when.from === 'critical' ? 'alerts.finding.atOnce' : 'alerts.finding.daily')] : []),
+    ...(when.kind === 'rule_found' ? [...(when.rule !== undefined && when.from !== 'low' ? [t(`alerts.form.from.rule.${when.from!}`)] : []), t('alerts.within', { time: minutesIn(texts, when.withinMinutes!) }), ...(when.atLeast! > 1 ? [t('alerts.atLeast.rule', { count: when.atLeast! })] : [])] : []),
     ...(when.kind === 'ends_soon' ? [t('alerts.before', { time: minutesIn(texts, when.days! * 1440) })] : []),
     ...(when.kind === 'approval_waits' ? [t('alerts.for.approval_waits', { time })] : when.kind === 'schedule_late' ? [t('alerts.for.schedule_late', { time })] : forMinutes > 0 ? [t('alerts.for', { time })] : []),
     ...(quiet?.from !== undefined ? [t('alerts.quiet.between', { from: quiet.from, to: quiet.to! })] : []),
@@ -207,11 +211,18 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       return of === null ? said : t('alerts.found.cost.of', { said, whose: of })
     }
     case 'budget': return t(number('percent') >= 100 && found.subjects === undefined ? 'alerts.found.budget.used_up' : 'alerts.when.budget.one', { budget: quoted(texts, about.budget ?? ''), percent: number('percent') })
-    case 'score': return t('alerts.found.score', { whose: of ?? '', score: scoreIn(language, number('score')) })
+    // the page Quality has that of a week, so this one says of which days it is
+    case 'score': return t(found.days === undefined ? 'alerts.found.score' : 'alerts.found.score.days', { whose: of ?? '', score: scoreIn(language, number('score')), days: number('days') })
     case 'finding': {
       if (!isOfDay(told)) return t('alerts.found.finding.critical', { whose: of ?? '', judge: quoted(texts, String(found.title ?? about.judge)) })
       const some = SEVERITIES.flatMap((word) => (found[word] === undefined ? [] : [t('alerts.found.finding.some', { number: number(word).toLocaleString(language), severity: t(`severity.${word}`) })]))
       const said = t('alerts.found.finding.day', { count: number('findings'), by: new Intl.ListFormat(language).format(some) })
+      return of === null ? said : t('alerts.found.finding.of', { whose: of, said })
+    }
+    case 'rule_found': {
+      const [runs, texts_] = [number('runs'), number('notLetIn')]
+      const where = [...(runs > 0 ? [t('alerts.found.rule.runs', { count: runs })] : []), ...(texts_ > 0 ? [t('alerts.found.rule.texts', { count: texts_ })] : [])]
+      const said = t('alerts.found.rule', { rule: quoted(texts, nameOfRule(texts, { what: about.what ?? '', rule: about.rule ?? '' })), severity: t(`severity.${SEVERITIES.find((one) => one === found.severity) ?? 'high'}`), where: new Intl.ListFormat(language).format(where) })
       return of === null ? said : t('alerts.found.finding.of', { whose: of, said })
     }
     case 'model_away': return t(`alerts.found.model.${MODEL_SAYS.find((one) => one === found.reason) ?? 'away'}`, { model: text('model') })
@@ -233,6 +244,10 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       const run = found.isSchedule === true ? t('alerts.found.tries.of', { title, at: clockIn(texts, String(found.planned), timeZone) }) : t('alerts.found.tries.run', { title })
       if (about.try !== undefined) return t('alerts.found.tries.again', { run })
       return found.state === 'asks' ? t('alerts.found.tries.asks', { run }) : t('alerts.found.tries.over', { run, count: tries.length })
+    }
+    case 'calls_wrong': {
+      const title = quoted(texts, String(found.title))
+      return about.what === 'slow' ? t('alerts.found.calls_slow', { title, time: seconds(texts, number('tookMs')) }) : t('alerts.found.calls_wrong', { title, count: number('times') })
     }
   }
 }
@@ -266,11 +281,16 @@ export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<To
         { name: 'alerts.fact.between', text: t('alerts.fact.between.of', { from: moment('from'), until: moment('until') }) },
       ]
     }
+    case 'rule_found': return [{ name: 'alerts.fact.followed', text: t(FOLLOWED[(Object.keys(FOLLOWED) as Array<keyof typeof FOLLOWED>).find((one) => one === found.follows) ?? 'note']) }, { name: 'alerts.fact.last', text: moment('last') }]
     case 'approval_waits': return [{ name: 'alerts.fact.oldest', text: moment('oldest') }]
     case 'schedule_late': return [{ name: 'alerts.fact.due', text: moment('due') }]
     case 'tries_over': return [
       { name: 'alerts.fact.tries', text: triesIn(found).map((one) => t('alerts.fact.tries.one', { at: whenIn(texts, one.at, now, timeZone), why: failedWords(texts, one) })).join('; ') },
       ...(found.next === undefined ? [] : [{ name: 'alerts.fact.next' as const, text: moment('next') }]),
+    ]
+    case 'calls_wrong': return [
+      { name: 'alerts.fact.answer', text: found.status === undefined ? t('alerts.fact.answer.none') : `HTTP ${Number(found.status)}` },
+      ...(found.tookMs === undefined ? [] : [{ name: 'alerts.fact.took' as const, text: seconds(texts, Number(found.tookMs)) }]),
     ]
     default: return []
   }
@@ -326,7 +346,7 @@ export function stateOfTold(texts: Texts, { about, taken, overAt, overWhy, since
 }
 
 /** Where somebody looks after it: the parts of the page below the area. Null: there is no such page. */
-export function placeOf({ about, asked }: Pick<Told, 'about' | 'asked'>): { parts: string[]; /** What the list there shows. */ query?: string; text: TextKey } | null {
+export function placeOf({ about, asked, found }: Pick<Told, 'about' | 'asked' | 'found'>): { parts: string[]; /** What the list there shows. */ query?: string; text: TextKey } | null {
   const { kind } = asked.when as unknown as When
   const known = about.several === undefined
   switch (kind) {
@@ -340,20 +360,16 @@ export function placeOf({ about, asked }: Pick<Told, 'about' | 'asked'>): { part
       const work = new URLSearchParams({ ...(known && about.work !== undefined && { kind: about.work }), ...(known && about.tool !== undefined && { tool: about.tool }) }).toString()
       return { parts: ['quality', ...(known && about.package && about.agent ? [about.package, about.agent] : [])], ...(work !== '' && { query: work }), text: 'alerts.to.quality' }
     }
+    // texts that were not let in made no run
+    case 'rule_found': return known && about.what !== undefined && about.rule !== undefined && Number(found.runs) > 0 ? { parts: ['runs'], query: new URLSearchParams({ rule: keyOfRule({ what: about.what, rule: about.rule }) }).toString(), text: 'alerts.to.runs.found' } : { parts: ['problems', 'rules'], text: 'alerts.to.rules' }
     case 'connection_away': return { parts: ['connections', ...(known && about.connection ? ['all', about.connection] : [])], text: 'alerts.to.connection' }
     case 'approval_waits':
     case 'action_unknown': return { parts: ['inbox'], text: 'alerts.to.inbox' }
     case 'schedule_late': return { parts: ['starts', 'clock'], text: 'alerts.to.starts' }
+    case 'calls_wrong': return { parts: ['starts', 'clock'], ...(known && about.schedule && { query: new URLSearchParams({ open: about.schedule }).toString() }), text: 'alerts.to.starts' }
     case 'tries_over': return known && about.run ? { parts: ['runs', about.run], text: 'alerts.to.run' } : { parts: ['runs'], query: 'state=failed', text: 'alerts.to.runs.failed' }
     // it stands there with what the vendor has said, and with the way to the page "Models"
     case 'model_away':
     case 'ends_soon': return { parts: ['problems'], text: 'alerts.to.problems' }
   }
-}
-
-/** Why a message did not arrive. The Runtime says one word for it. */
-const WHY = ['answer', 'redirect', 'timeout', 'connection', 'certificate', 'handshake', 'no_such_host', 'host_inside', 'host_never', 'no_secret', 'secret', 'no_mail', 'no_people', 'no_address', 'refused'] as const
-export function whyWords({ t }: Pick<Texts, 't'>, { code, status }: { code: string | null; status: number | null }): string {
-  const known = WHY.find((one) => one === code)
-  return known ? t(`alerts.why.${known}`, { status: status === null ? '' : String(status) }) : t('alerts.why.other', { code: visible(code ?? '') })
 }

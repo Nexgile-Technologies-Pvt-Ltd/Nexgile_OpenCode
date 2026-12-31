@@ -54,6 +54,22 @@ public sealed class NexgileRuntime
 /// <summary>A file that was handed in. It stands in the input of a start as it is.</summary>
 public sealed record SentFile(string Id, Shapes.FileInfo Info);
 
+/// <summary>How far a file is that is being handed in: so many bytes the Runtime has, of <paramref name="Size"/>. With the number <paramref name="File"/> a program goes on that has ended meanwhile.</summary>
+public sealed record FileOnItsWay(string File, long Sent, long Size);
+
+/// <summary>How a file is handed in, when its bytes and its name do not say it all.</summary>
+public sealed class SendingFile
+{
+    /// <summary>Ten minutes when nothing is said.</summary>
+    public TimeSpan? Limit { get; init; }
+
+    /// <summary>Told as soon as the Runtime knows the file, and after each piece: for a bar that shows how far it is.</summary>
+    public IProgress<FileOnItsWay>? Progress { get; init; }
+
+    /// <summary>The number of a file that an earlier program has begun to hand in: it goes on behind what is there. After a day the Runtime has deleted it.</summary>
+    public string? GoesOnWith { get; init; }
+}
+
 /// <summary>One area of a Runtime, for whoever holds a key of it.</summary>
 public sealed partial class Area
 {
@@ -103,10 +119,11 @@ public sealed partial class Area
     /// <summary>
     /// Starts a run. The same <paramref name="key"/> is the same start for 30 days, such as the number of the letter. Without one the library makes one, so
     /// that a line that breaks makes no second run. <paramref name="headers"/> go on to the systems (docs/agents/starts.md).
+    /// <paramref name="connections"/> says which one to work with, where an administrator has set up several under one name: <c>new() { ["supplier"] = "south" }</c>.
     /// </summary>
-    public async Task<Run> StartAsync(string workflow, object? input = null, string? key = null, string? package = null, string? trigger = null, StartRequestWebhook? webhook = null, IReadOnlyDictionary<string, string>? headers = null, CancellationToken cancellationToken = default)
+    public async Task<Run> StartAsync(string workflow, object? input = null, string? key = null, string? package = null, string? trigger = null, StartRequestWebhook? webhook = null, IReadOnlyDictionary<string, string>? headers = null, Dictionary<string, string>? connections = null, CancellationToken cancellationToken = default)
     {
-        var body = new Dictionary<string, object?> { ["input"] = input ?? new { }, ["package"] = package, ["trigger"] = trigger, ["webhook"] = webhook is null ? null : new { address = webhook.Address, events = webhook.Events } };
+        var body = new Dictionary<string, object?> { ["input"] = input ?? new { }, ["package"] = package, ["trigger"] = trigger, ["connections"] = connections, ["webhook"] = webhook is null ? null : new { address = webhook.Address, events = webhook.Events } };
         var all = new Dictionary<string, string>(headers ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase) { ["Idempotency-Key"] = key ?? Guid.NewGuid().ToString() };
         var started = await AskAsync<Started>("runs.start", new() { ["workflow"] = workflow }, new Time(null, cancellationToken), body.Where(one => one.Value is not null).ToDictionary(), all).ConfigureAwait(false);
         return new Run(this, started.RunId, started);
@@ -191,22 +208,39 @@ public sealed partial class Area
 
     // ── files ──
 
-    public async Task<SentFile> SendFileAsync(string path, CancellationToken cancellationToken = default)
+    public Task<SentFile> SendFileAsync(string path, CancellationToken cancellationToken = default) => SendFileAsync(path, new SendingFile(), cancellationToken);
+
+    /// <summary>As <see cref="SendFileAsync(string, CancellationToken)"/>, with a bar, or from where an earlier program has stopped.</summary>
+    public async Task<SentFile> SendFileAsync(string path, SendingFile how, CancellationToken cancellationToken = default)
     {
         var file = File.OpenRead(path);
         await using var _ = file.ConfigureAwait(false);
-        return await SendFileAsync(file, Path.GetFileName(path), null, cancellationToken).ConfigureAwait(false);
+        return await SendFileAsync(file, Path.GetFileName(path), how, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Hands in a file in pieces, goes on after a break, and waits until somebody has looked into it, ten minutes at most. <see cref="FileRefusedException"/> when nobody gets it.</summary>
-    public async Task<SentFile> SendFileAsync(Stream source, string name, TimeSpan? limit = null, CancellationToken cancellationToken = default)
+    public Task<SentFile> SendFileAsync(Stream source, string name, TimeSpan? limit = null, CancellationToken cancellationToken = default) => SendFileAsync(source, name, new SendingFile { Limit = limit }, cancellationToken);
+
+    /// <summary>As <see cref="SendFileAsync(Stream, string, TimeSpan?, CancellationToken)"/>, with a bar, or from where an earlier program has stopped.</summary>
+    public async Task<SentFile> SendFileAsync(Stream source, string name, SendingFile how, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var time = new Time(limit ?? TimeSpan.FromMinutes(10), cancellationToken);
+        ArgumentNullException.ThrowIfNull(how);
+        var time = new Time(how.Limit ?? TimeSpan.FromMinutes(10), cancellationToken);
         var (begins, size) = (source.Position, source.Length - source.Position);
-        var digest = Hex(await SHA256.HashDataAsync(source, cancellationToken).ConfigureAwait(false));
-        var info = await AskAsync<Shapes.FileInfo>("files.begin", new() { ["name"] = name, ["size"] = size, ["digest"] = digest }, time, Array.Empty<byte>(), new Dictionary<string, string> { ["Idempotency-Key"] = Guid.NewGuid().ToString() }).ConfigureAwait(false);
+        Shapes.FileInfo info;
+        if (how.GoesOnWith is null)
+        {
+            var digest = Hex(await SHA256.HashDataAsync(source, cancellationToken).ConfigureAwait(false));
+            info = await AskAsync<Shapes.FileInfo>("files.begin", new() { ["name"] = name, ["size"] = size, ["digest"] = digest }, time, Array.Empty<byte>(), new Dictionary<string, string> { ["Idempotency-Key"] = Guid.NewGuid().ToString() }).ConfigureAwait(false);
+        }
+        else
+        {
+            info = await AskAsync<Shapes.FileInfo>("files.get", new() { ["file"] = how.GoesOnWith }, time).ConfigureAwait(false);
+            if (info.Size != size) throw new ArgumentException($"The file {how.GoesOnWith} has {info.Size} bytes, and this one {size}: it is another one.", nameof(source));
+        }
         var file = info.Id;
+        how.Progress?.Report(new FileOnItsWay(file, info.Received, size));
         while (info.State == "coming" && info.Received < size)
         {
             source.Position = begins + info.Received;
@@ -221,13 +255,29 @@ public sealed partial class Area
                 // more of it is there than we have heard
                 info = await AskAsync<Shapes.FileInfo>("files.get", new() { ["file"] = file }, time).ConfigureAwait(false);
             }
+            how.Progress?.Report(new FileOnItsWay(file, info.Received, size));
         }
+        return await LookedAtAsync(name, info, time).ConfigureAwait(false);
+    }
+
+    /// <summary>Hands in a file by the way to it in a system that the area knows. <paramref name="place"/> is the name that the area has for the system, and <paramref name="path"/> is the way to the file below that place, or its whole address. One that is larger than the area takes stays there, and a run reads only the parts that it needs. While the system is away, it is asked again, ten minutes at most.</summary>
+    public async Task<SentFile> LinkFileAsync(string place, string path, TimeSpan? limit = null, CancellationToken cancellationToken = default)
+    {
+        var time = new Time(limit ?? TimeSpan.FromMinutes(10), cancellationToken);
+        // asked twice, there is one link more, and no run begins with it
+        var once = new Dictionary<string, string> { ["Idempotency-Key"] = Guid.NewGuid().ToString() };
+        var info = await AskAsync<Shapes.FileInfo>("files.link", new(), time, new { place, path }, once).ConfigureAwait(false);
+        return await LookedAtAsync(info.Name, info, time).ConfigureAwait(false);
+    }
+
+    private async Task<SentFile> LookedAtAsync(string name, Shapes.FileInfo info, Time time)
+    {
         while (info.State is "coming" or "waiting")
         {
             await time.SleepAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
-            info = await AskAsync<Shapes.FileInfo>("files.get", new() { ["file"] = file }, time).ConfigureAwait(false);
+            info = await AskAsync<Shapes.FileInfo>("files.get", new() { ["file"] = info.Id }, time).ConfigureAwait(false);
         }
-        return info.State == "refused" ? throw new FileRefusedException(name, info.Problem) : new SentFile(file, info);
+        return info.State == "refused" ? throw new FileRefusedException(name, info.Problem) : new SentFile(info.Id, info);
     }
 
     /// <summary>The bytes of a file.</summary>
@@ -248,7 +298,8 @@ public sealed partial class Area
         });
 
     /// <summary>A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations.</summary>
-    public Agent Agent(string name) => new(this, name);
+    /// <remarks><paramref name="connections"/> holds for everything that is begun with it, as with <see cref="StartAsync"/>.</remarks>
+    public Agent Agent(string name, Dictionary<string, string>? connections = null) => new(this, name, connections);
 
     /// <summary>What agents remember about a customer, a person, a case or the area.</summary>
     public Memory Memory => new(this);

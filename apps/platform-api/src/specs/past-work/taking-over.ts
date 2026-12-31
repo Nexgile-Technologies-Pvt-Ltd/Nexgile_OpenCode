@@ -130,7 +130,7 @@ async function phasesFor(tx: OrgTx, past: PastWorkRow, actor: SpecsChangeActor, 
     select id, name, from_past as "fromPast", start_date::text as "startDate" from spec_project_phases where org_id = ${tx.orgId} and project_id = ${past.projectId} order by position, created_at, id`
   const again = spans.filter((s) => s.madePhaseId !== null)
   const { order, made } = arranged(there, spans.filter((s) => s.madePhaseId === null))
-  if (order.length > VIEW_LIMITS.phasesPerProject) throw limitReached('phases_per_project', VIEW_LIMITS.phasesPerProject)
+  if (there.filter((p) => p.fromPast).length + made.length > VIEW_LIMITS.phasesPerProject) throw limitReached('phases_per_project', VIEW_LIMITS.phasesPerProject)
   if (made.length > 0) {
     await tx.named('specs.past_work.phases_make')`
       insert into spec_project_phases (id, org_id, project_id, name, position, start_date, target_date, from_past, created_by, created_at, updated_at)
@@ -194,7 +194,7 @@ export async function takeOver(tx: OrgTx, c: WorkItemsContext, actor: SpecsChang
   const dayOf = daysIn(tz)
   const items = await tx.named('specs.past_work.items_to_take')<ItemToTake>`
     select v.id, v.title, v.phase_id as "phaseId", v.feature_id as "featureId", v.from_at as "from", v.to_at as "to" from ${SEEN_ITEMS(tx, past.id, visible)} v
-    where not v.taken_out and v.work_item_id is null order by v.from_at, v.id`
+    where not v.taken_out and v.work_item_id is null order by v.to_at, v.id`
   await lockPhases(tx, past.projectId)
   const { of: phaseOf, made } = await phasesFor(tx, past, actor, items, dayOf, at)
   const moved = await intoPhases(tx, past, at)
@@ -205,7 +205,8 @@ export async function takeOver(tx: OrgTx, c: WorkItemsContext, actor: SpecsChang
 
   const [taken] = await tx.named('specs.past_work.numbers_take')<{ next: number }>`
     update spec_projects set next_item_number = next_item_number + ${items.length} where org_id = ${tx.orgId} and id = ${past.projectId} returning next_item_number as next`
-  const [there] = await tx.named('specs.past_work.items_there')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${past.projectId}`
+  // the past has room of its own: it takes none away from the work of today, and today's none from it
+  const [there] = await tx.named('specs.past_work.items_there')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${past.projectId} and from_past`
   const max = c.workItemLimits?.itemsPerProject ?? DEFAULT_WORK_ITEM_LIMITS.itemsPerProject
   if (there!.n + items.length > max) {
     c.onLimit?.('work_items_per_project')
@@ -274,27 +275,47 @@ async function sourcesToLink(tx: OrgTx, itemIds: readonly string[]): Promise<Sou
 
 /** Items that were taken over before the reading had phases go into them now, but for those that somebody changed. */
 async function intoPhases(tx: OrgTx, past: PastWorkRow, at: Date): Promise<number> {
-  const rows = await tx.named('specs.past_work.items_into_phases')<{ id: string }>`
-    update work_items w set phase_id = p.made_phase_id, updated_at = ${at} from past_work_items i join past_work_phases p on p.org_id = i.org_id and p.id = i.phase_id
-    where i.org_id = ${tx.orgId} and i.past_work_id = ${past.id} and i.work_item_id = w.id and w.org_id = i.org_id and w.phase_id is null and w.from_past and w.version = 1 and p.made_phase_id is not null returning w.id`
-  return rows.length
+  // each table is read once and by ids: joined, PostgreSQL looked for each item among all work items of the organisation while it had no numbers of them
+  const taken = await tx.named('specs.past_work.items_in_phases')<{ id: string; phaseId: string }>`
+    select work_item_id as id, phase_id as "phaseId" from past_work_items where org_id = ${tx.orgId} and past_work_id = ${past.id} and work_item_id is not null and phase_id is not null`
+  if (taken.length === 0) return 0
+  const without = await tx.named('specs.past_work.items_without_phase')<{ id: string }>`
+    select id from work_items where org_id = ${tx.orgId} and id = any(${uuidArray(taken.map((i) => i.id))}::uuid[]) and phase_id is null and from_past and version = 1`
+  const wanted = new Set(without.map((i) => i.id))
+  const phases = await tx.named('specs.past_work.phases_that_are_made')<{ id: string; made: string }>`
+    select id, made_phase_id as made from past_work_phases where org_id = ${tx.orgId} and past_work_id = ${past.id} and made_phase_id is not null`
+  let moved = 0
+  for (const phase of phases) {
+    const ids = taken.filter((i) => i.phaseId === phase.id && wanted.has(i.id)).map((i) => i.id)
+    if (ids.length === 0) continue
+    moved += (await tx.named('specs.past_work.items_into_phases')<{ id: string }>`
+      update work_items set phase_id = ${phase.made}, updated_at = ${at} where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and phase_id is null and from_past and version = 1 returning id`).length
+  }
+  return moved
 }
 
 // ---- taking back ----
 
-/** Somebody changed the work item `w`, or wrote on it, or something hangs on it. Links, ticks and phases all leave a row in its history. */
-const CHANGED = (tx: OrgTx) => tx.fragment`
+/** The work items of the past work that the person sees. The ids first: PostgreSQL has no numbers of rows that were just made, and would look for each one in the whole list again. */
+async function workOf(tx: OrgTx, pastWorkId: string, visible: Visible): Promise<string[]> {
+  const rows = await tx.named('specs.past_work.items_that_are_work')<{ id: string }>`select v.work_item_id as id from ${SEEN_ITEMS(tx, pastWorkId, visible)} v where v.work_item_id is not null`
+  return rows.map((r) => r.id)
+}
+/** Somebody changed the work item `w`, one of `ids`, or wrote on it, or something hangs on it. Links, ticks and phases all leave a row in its history. */
+const CHANGED = (tx: OrgTx, ids: readonly string[]) => tx.fragment`
   (w.version > 1 or not w.from_past
    or exists (select 1 from work_item_events e where e.org_id = w.org_id and e.item_id = w.id and e.field <> 'created')
    or exists (select 1 from work_item_comments m where m.org_id = w.org_id and m.item_id = w.id)
-   or exists (select 1 from work_items b where b.org_id = w.org_id and b.parent_id = w.id)
+   or w.id in (select b.parent_id from work_items b where b.org_id = ${tx.orgId} and b.parent_id = any(${uuidArray(ids)}::uuid[]))
    or exists (select 1 from work_item_dependencies d where d.org_id = w.org_id and (d.item_id = w.id or d.waits_for_id = w.id))
    or exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id))`
 
 /** Work items from the past work that somebody changed or wrote on since, of those that the person sees. */
 export async function changedSince(tx: OrgTx, pastWorkId: string, visible: Visible): Promise<number> {
+  const ids = await workOf(tx, pastWorkId, visible)
+  if (ids.length === 0) return 0
   const [row] = await tx.named('specs.past_work.changed_since')<{ n: number }>`
-    select count(*)::int as n from ${SEEN_ITEMS(tx, pastWorkId, visible)} v join work_items w on w.org_id = ${tx.orgId} and w.id = v.work_item_id where ${CHANGED(tx)}`
+    select count(*)::int as n from work_items w where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(ids)}::uuid[]) and ${CHANGED(tx, ids)}`
   return row!.n
 }
 
@@ -306,11 +327,10 @@ export async function takeBack(tx: OrgTx, c: WorkItemsContext, actor: SpecsChang
   if (!(await getProject(tx, past.projectId, { forUpdate: true }))) throw new ApiError('not_found')
   const at = new Date(c.now())
   await lockPhases(tx, past.projectId)
-  // the ids first: PostgreSQL has no numbers of rows that were just made, and would look for each one in the whole list again
-  const made = await tx.named('specs.past_work.items_that_are_work')<{ id: string }>`select v.work_item_id as id from ${SEEN_ITEMS(tx, past.id, visible)} v where v.work_item_id is not null`
+  const made = await workOf(tx, past.id, visible)
   const rows = await tx.named('specs.past_work.items_to_take_back')<{ id: string; fromPast: boolean; changed: boolean }>`
-    select w.id, w.from_past as "fromPast", ${CHANGED(tx)} as changed from work_items w
-    where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(made.map((m) => m.id))}::uuid[]) order by w.id for update of w`
+    select w.id, w.from_past as "fromPast", ${CHANGED(tx, made)} as changed from work_items w
+    where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(made)}::uuid[]) order by w.id for update of w`
   const goes = rows.filter((r) => !r.changed).map((r) => r.id)
   const others = changedToo ? rows.filter((r) => r.changed && r.fromPast).map((r) => r.id) : []
   // before they are deleted: a proposal whose work item somebody else deletes stays out (`taken_over_at` without one)

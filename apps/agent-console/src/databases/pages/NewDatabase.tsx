@@ -1,12 +1,13 @@
 /** `connections/new-database`: a further database that agents may read. The cards say which there are, and the form of the chosen one stands below (docs/agents/databases.md). */
 import { type ReactNode, useMemo } from 'react'
 import type { Answer } from '../../api/client.ts'
-import { useTaken } from '../../connections/names.ts'
+import { freeName, useTaken } from '../../connections/names.ts'
 import { formOf } from '../../http-services/form.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { useSettings } from '../../settings/pages/state.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Page } from '../../ui/Page.tsx'
+import { cameFrom } from '../../connections/address.ts'
 import { databasePath } from '../address.ts'
 import { cardsOf, databasesOf } from '../cards.ts'
 import { Cards } from './Cards.tsx'
@@ -26,10 +27,13 @@ export function NewDatabase({ area, me, above }: Pick<ConsolePageProps, 'area' |
   const titles = useMemo(() => databasesOf(forms.data?.forms ?? []), [forms.data])
   const cards = useMemo(() => cardsOf([...titles.keys()]), [titles])
   const asked = address.query().get('system')
+  /** What a release calls it. */
+  const wanted = address.query().get('name')
+  const back = cameFrom(area.id, address.query())?.back ?? null
   const form = useMemo(() => (forms.data && asked !== null ? formFor(forms.data, asked) : null), [forms.data, asked])
   const { known, settings, proposals } = useSettings(area, me, () => {})
   const taken = useTaken(area.id, settings)
-  const choose = (system: string): void => address.go(databasePath(area.id, null, system), { replace: true })
+  const choose = (system: string): void => address.go(databasePath(area.id, null, system, { name: wanted, back }), { replace: true })
   const card = cards.find(({ systems }) => asked !== null && systems.includes(asked))
   return (
     <Page title={t('database.new')} of={t('connections.title')} above={above} known={forms}>
@@ -48,10 +52,11 @@ export function NewDatabase({ area, me, above }: Pick<ConsolePageProps, 'area' |
             name={null}
             settings={settings}
             taken={taken}
+            {...(wanted !== null && { proposed: freeName(wanted, taken) })}
             proposals={proposals}
             at={known.at}
             refresh={() => void known.refresh()}
-            onSaved={(name) => address.go(databasePath(area.id, name))}
+            onSaved={(name) => address.go(databasePath(area.id, name, null, { back }))}
           />
         )}
       </div>

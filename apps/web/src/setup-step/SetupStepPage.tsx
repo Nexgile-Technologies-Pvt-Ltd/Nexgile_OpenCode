@@ -31,6 +31,7 @@ import { shortName } from '../shell/display'
 import { sessionStore, useSession } from '../shell/session'
 import { ShellLink } from '../shell/ShellLink'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
+import { useTaken } from '../shell/use-taken'
 import { finishedStep, rememberFinished } from './finished'
 import { setupHandovers } from './handovers'
 import { SETUP_STEP_PATH, STEP_PAGES } from './steps'
@@ -50,7 +51,7 @@ const wordsOf = (problem: InviteProblem): string => (problem.kind === 'noLongerV
 export default function SetupStepPage() {
   const { t, i18n } = useTranslation()
   const heading = usePageHeadingFocus()
-  const [{ token, back }, setTaken] = useState(takeToken)
+  const [{ token, back }, setTaken] = useState(useTaken('setupStep', takeToken))
   const { state, session, error, refresh } = useSession()
   const [look, setLook] = useState<Look>({ status: 'loading' })
   const [round, setRound] = useState(0)

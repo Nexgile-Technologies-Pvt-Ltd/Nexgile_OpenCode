@@ -10,6 +10,12 @@ export function stepOf(body: unknown): number {
   return count
 }
 
+/** Whether an answer of a tool in this thread names a pull request: a thread that is spoken to once more begins at step 0 again. */
+export function hasOpenedPull(body: unknown): boolean {
+  const messages = (body as { messages?: Array<{ role?: string; content?: unknown }> })?.messages ?? []
+  return messages.some(m => m.role === 'tool' && /\/pull\/\d+/.test(JSON.stringify(m.content)))
+}
+
 /** The text of the request's first user message (a string, or the text parts of a list). */
 export function firstUserText(body: unknown): string {
   const first = (body as { messages?: Array<{ role: string; content: unknown }> }).messages?.find(m => m.role === 'user')

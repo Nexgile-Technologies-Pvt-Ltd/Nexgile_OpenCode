@@ -7,7 +7,7 @@ import type { Fetch } from '../../../http/index.ts'
 import type { RecordWorld } from '../../../record/__tests__/db.ts'
 import { QuestionVectors } from '../../../search/index.ts'
 import { addSetting, getNewestSetting, holdSettings } from '../../../store/index.ts'
-import { MADE_UP_CLOUD_MEMORIES, madeUpMem0, madeUpVectorModel } from '../../../testing/index.ts'
+import { MADE_UP_CLOUD_MEMORIES, type MadeUpCloudMemory, madeUpMem0, madeUpOwnMemory, type MadeUpOwnOptions, madeUpSupermemory, type MadeUpSupermemoryOptions, madeUpToolsMemory, type MadeUpToolsOptions, madeUpVectorModel } from '../../../testing/index.ts'
 import { type AgentMemoryOptions, beginService, leaveService, MemoryCarrier, MemoryDesk, MemoryReader, type MemoryRules, MemorySearch, MemoryServiceDesk, type MemoryServiceName, MemoryServices, ProgramMemories, ServiceIdentities, ServiceProblem, settingOfService, StoredAgentMemory, takeServiceSettingAway, USUAL_KINDS, USUAL_OWNERS } from '../../index.ts'
 
 export interface ServiceWorldOptions {
@@ -15,9 +15,19 @@ export interface ServiceWorldOptions {
   kind?: MemoryServiceName
   /** A second one, in another cloud, for whoever moves from one to the other. */
   second?: Exclude<MemoryServiceName, 'mem0'>
+  /** What the service of the company's own can. */
+  ownOptions?: Omit<MadeUpOwnOptions, 'now'>
+  /** What Supermemory does otherwise there. */
+  supermemoryOptions?: Omit<MadeUpSupermemoryOptions, 'now'>
+  /** Which tools the MCP server has, and what it does wrong. */
+  toolsOptions?: Omit<MadeUpToolsOptions, 'now'>
+  /** One that runs already, in place of a made-up one of its kind. */
+  stands?: MadeUpCloudMemory
   /** The Runtime signs in as its machine, and nobody has given a key. */
   isMachine?: boolean
   policy?: () => Json
+  /** The runs whose case has a class that keeps its texts to itself (GRD-3). */
+  closed?: () => readonly string[]
   isStopped?: () => boolean
   isOn?: () => boolean
   requestMs?: number
@@ -27,7 +37,7 @@ export interface ServiceWorldOptions {
 
 const RULES: MemoryRules = { owners: USUAL_OWNERS, people: {}, ...USUAL_KINDS, programs: { ask: false, longestMs: 365 * 86_400_000 } }
 
-const CLOUD_OF_HOST: ReadonlyArray<readonly [names: RegExp, kind: MemoryServiceName]> = [[/\.amazonaws\.com$/, 'agentcore'], [/\.googleapis\.com$/, 'vertex'], [/(\.azure\.com|\.microsoftonline\.com)$/, 'azurefoundry']]
+const CLOUD_OF_HOST: ReadonlyArray<readonly [names: RegExp, kind: MemoryServiceName]> = [[/\.amazonaws\.com$/, 'agentcore'], [/\.googleapis\.com$/, 'vertex'], [/(\.azure\.com|\.microsoftonline\.com)$/, 'azurefoundry'], [/^memory\.acme\.example$/, 'own'], [/^tools\.acme\.example$/, 'mcp'], [/\.supermemory\.ai$/, 'supermemory']]
 
 /** A clock that runs so many times as fast as that of the machine, and shows the same in each program that knows its beginning. */
 export function fastClock({ from, times }: { from: number; times: number }): Clock {
@@ -35,16 +45,20 @@ export function fastClock({ from, times }: { from: number; times: number }): Clo
   return { now, waitUntil: (time, signal) => pause(systemClock, Math.max(0, (time.getTime() - now().getTime()) / times), signal) }
 }
 
-export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, isMachine = false, policy = () => ({}), isStopped = () => false, isOn = () => true, requestMs, fetch: own, clock: given }: ServiceWorldOptions = {}) {
+export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, ownOptions = {}, supermemoryOptions = {}, toolsOptions = {}, stands, isMachine = false, policy = () => ({}), isStopped = () => false, isOn = () => true, closed = () => [], requestMs, fetch: own, clock: given }: ServiceWorldOptions = {}) {
   const { store } = w.t
   /** The time of the test, which goes on as that of the machine does. */
   const began = performance.now()
   const now = given ? () => given.now() : () => new Date(w.clock.at + Math.round(performance.now() - began))
   const clock: Clock = given ?? { now, waitUntil: (time: Date, signal?: AbortSignal) => pause(systemClock, Math.max(0, time.getTime() - now().getTime()), signal) }
   const made = madeUpMem0({ now: () => now().getTime() })
-  const cloud = kind === 'mem0' ? null : MADE_UP_CLOUD_MEMORIES[kind]({ now: () => now().getTime() })
+  const cloudOf = (of: Exclude<MemoryServiceName, 'mem0'>): MadeUpCloudMemory => {
+    const time = { now: () => now().getTime() }
+    return of === 'mcp' ? madeUpToolsMemory(Object.assign(toolsOptions, time)) : of === 'own' ? madeUpOwnMemory({ ...ownOptions, ...time }) : of === 'supermemory' ? madeUpSupermemory({ ...supermemoryOptions, ...time }) : MADE_UP_CLOUD_MEMORIES[of](time)
+  }
+  const cloud = kind === 'mem0' ? null : (stands ?? cloudOf(kind))
   const served = cloud ?? made
-  const other = second ? MADE_UP_CLOUD_MEMORIES[second]({ now: () => now().getTime() }) : null
+  const other = second ? cloudOf(second) : null
   await served.service.open()
   await other?.service.open()
   const key = { now: (cloud?.key ?? 'm0-first') as string | null }
@@ -61,7 +75,7 @@ export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, isMa
     return verdict === 'refuse' ? null : (value as string)
   }
   const services: MemoryServices = new MemoryServices({
-    store, clock, keys: w.keys, fetch: own ?? throughCloud, isOn, forOutside, identities: new ServiceIdentities({ fetch: own ?? throughCloud, clock: systemClock, ...(cloud && { env: cloud.env }) }),
+    store, clock, keys: w.keys, fetch: own ?? throughCloud, isOn, forOutside, identities: new ServiceIdentities({ fetch: own ?? throughCloud, clock: kind === 'mcp' ? clock : systemClock, ...(cloud && { env: cloud.env }) }),
     key: async (_area, of) => {
       if (of === second) return other!.key
       if (key.now === null) throw new ServiceProblem('key', 'Nobody has given its key yet.')
@@ -71,7 +85,7 @@ export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, isMa
   })
   /** Another program with the same database. */
   const newCarrier = () => new MemoryCarrier({
-    store, clock, services, areas: () => ['finance'], isStopped: async () => isStopped(), forOutside, onOver: async () => {}, onReplaced: (tx, kinds) => takeServiceSettingAway(tx, { keys: w.keys, clock }, kinds), onError: (_area, error) => void errors.push(error),
+    store, clock, services, classes: { closedRuns: async () => new Set(closed()) }, areas: () => ['finance'], isStopped: async () => isStopped(), forOutside, onOver: async () => {}, onReplaced: (tx, kinds) => takeServiceSettingAway(tx, { keys: w.keys, clock }, kinds), onError: (_area, error) => void errors.push(error),
     onState: (_area, what, details) => states.push(`${what} ${details}`), ...(requestMs !== undefined && { requestMs }),
   })
   const carrier = newCarrier()

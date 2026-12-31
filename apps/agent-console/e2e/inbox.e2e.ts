@@ -712,6 +712,7 @@ test('the answer to several gets lost: the page says of each what became of it, 
 })
 
 test('a question: every kind of field, what does not fit beside its field, a file, and a card number that nobody keeps', async ({ context, bench }) => {
+  await bench.asWritten('finance')
   const role = newRole()
   const form = {
     type: 'object',
@@ -913,7 +914,7 @@ test('a question for the account of a person has a button that leads to the page
     await route.fulfill({ response, json: { ...(await response.json()), connects } })
   })
   await page.reload()
-  await expect(main(page)).toContainText('This is done in your name, so it needs your own account of “hand & <b>book</b>”.')
+  await expect(main(page)).toContainText('This is done in your name, so it needs your own account there.')
   const to = new URL((await link.getAttribute('href'))!, page.url())
   expect([to.pathname, Object.fromEntries(to.searchParams)]).toEqual(['/agents/connect', { area: 'finance', connection: 'hand & <b>book</b>', to: `/areas/finance/inbox/${id}` }])
   await expectAccessible(page)

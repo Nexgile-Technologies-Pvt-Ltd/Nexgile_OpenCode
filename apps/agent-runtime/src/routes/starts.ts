@@ -3,18 +3,20 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { startIn } from '@nexgile/agent-connectors/calls'
 import { MARK_OF_SECRET, openApp } from '@nexgile/agent-runtime/connectors/app'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type FileBeside, type FileRefused, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
+import { type FileBeside, type FileRefused, MOST_WITH_A_START, tooLargeTogether } from '@nexgile/agent-runtime/files'
 import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { tryAgainSchema, type TryAgainSetting } from '@nexgile/agent-runtime/series'
-import { type AreaTx, listConnections, listRunWebhooks, listSecrets, sha256 } from '@nexgile/agent-runtime/store'
+import { type AreaTx, getRun, listConnections, listRunWebhooks, listSecrets, type ProgramGrant, sha256 } from '@nexgile/agent-runtime/store'
 import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
+import { CALL_PACKAGE } from '@nexgile/agent-runtime/schedules'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
+import { INFORMATION_CLASSES, type InformationClass } from '@nexgile/agent-spec/classes'
 import { z } from 'zod'
 import { addressOfEvents } from '../event-secrets.ts'
-import { MAX_BODY } from '../http/body.ts'
+import { MAX_BODY, MOST_OF_ANY_BODY } from '../http/body.ts'
 import { MOST_OF_AN_EVENT, mostOfAnEvent } from '../http/event-size.ts'
-import { actorOf, type Caller, keyCaller } from '../http/caller.ts'
+import { actorOf, type Caller, isProgramKey, keyCaller, notForThisKey } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode, limitHeaders, overBudget } from '../http/errors.ts'
 import { BudgetStop, Id, Time } from '../http/fields.ts'
 import { boundaryOf, type FormPart, partsOfForm } from '../http/multipart.ts'
@@ -23,8 +25,11 @@ import { hasFeature } from '../features.ts'
 import type { Runtime } from '../runtime.ts'
 import { errorWords } from '../log.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
+import { choicesForForm, FormChoices } from './connection-choices.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
 import { giverOf, refusedFile } from './files.ts'
+import { howTaken, HowTaken } from './how-files-are-taken.ts'
+import { classStated, NamedClass, namedClass } from './classes.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_such_workflow: 'not_found',
@@ -34,12 +39,15 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   say_which: 'bad_request',
   release_revoked: 'conflict',
   release_unusable: 'conflict',
+  no_connection: 'conflict',
   input_wrong: 'bad_request',
   no_case_key: 'bad_request',
   case_key_hidden: 'bad_request',
   content_refused: 'bad_request',
   header_wrong: 'bad_request',
   no_json: 'bad_request',
+  choice_wrong: 'bad_request',
+  other_choice: 'conflict',
   other_input: 'conflict',
   busy: 'unavailable',
   files_wait: 'unavailable',
@@ -50,6 +58,9 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
 
 export const refusedStart = ({ reason, message, fields, stop, say }: StartRefused): HttpError =>
   new HttpError(CODES[reason], message, { reason, ...(say !== undefined && { say }), ...(fields ? { fields } : {}), ...(reason === 'files_wait' ? { headers: { 'retry-after': '10' } } : {}), ...(stop && overBudget(stop)) })
+
+/** By the names of the package: the keys of the choices. What is wrong with them says the start, with those that the caller may use. */
+export const Connections = z.record(z.string().min(1).max(100), z.string().min(1).max(100)).refine((all) => Object.keys(all).length <= 100, 'names more than 100 connections')
 
 /** The name that a caller gives to a request, so that it can send it again after an answer that did not arrive. */
 export function idempotencyKey(request: Request): string | undefined {
@@ -67,6 +78,8 @@ const Started = z.object({
   waitsFor: BudgetStop.optional(),
   /** Of a request with a `webhook`: whether this run calls that address. False: the case had its run already, and another start began it. Follow the run by its events. */
   callsWebhook: z.boolean().optional(),
+  /** Only where it is false: the case has a class of information, such as PROTECTED, that whoever starts the run may not see. The run goes on, and people with the right role see it. */
+  isSeen: z.literal(false).optional(),
 })
 /** Which address is called for one run. An administrator allows its host (docs/agents/programs.md). */
 const Webhook = z.strictObject({
@@ -78,7 +91,7 @@ const Webhook = z.strictObject({
 /** Which starts a caller may use. Null: every one. The others are open to a person by a role that the start itself names (`open_to`), never to an access key. */
 function openFor(caller: Caller, area: string): readonly string[] | null {
   const roles = rolesOf(caller, area)
-  if (MAY_START.some((role) => roles.has(role))) return null
+  if (isProgramKey(caller) || MAY_START.some((role) => roles.has(role))) return null
   if (caller.kind !== 'person') throw new HttpError('forbidden', `This needs the role ${MAY_START.join(' or ')} in this area.`)
   return [...roles]
 }
@@ -153,6 +166,8 @@ async function takeAtAddress(runtime: Runtime, { areaId, trigger, headers, query
 type StartContext = Pick<RouteContext<{ workflow: string }>, 'runtime' | 'request' | 'caller' | 'area' | 'params'>
 interface StartFields {
   input: Record<string, unknown>
+  connections?: Record<string, string>
+  class?: InformationClass | undefined
   package?: string
   trigger?: string
   inMyName?: boolean
@@ -161,8 +176,21 @@ interface StartFields {
   tryAgain?: TryAgainSetting
 }
 
-async function startRun({ runtime, request, caller, area, params }: StartContext, { input, package: name, trigger, inMyName, trial, webhook, tryAgain }: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
+/** The package of the workflow that a key which was made for one example may start. Every other one is refused, whether it is there or not. */
+function packageForKey({ program }: { program: ProgramGrant }, { workflow, package: name, trial, tryAgain }: { workflow: string } & Pick<StartFields, 'package' | 'trial' | 'tryAgain'>): string {
+  if (program.kind !== 'workflow' || workflow !== program.name || (name !== undefined && name !== program.package) || trial || tryAgain) throw notForThisKey({ program })
+  return program.package
+}
+
+async function startRun(ctx: StartContext, fields: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
+  const { own, ...started } = await beginRun(ctx, fields, filesBeside)
+  return Response.json(Started.parse(started), { status: started.isNew ? 201 : 200, ...(own && { headers: limitHeaders(own) }) })
+}
+
+/** Begins a run for this caller, by the rules that hold for every start. Throws the answer to whoever may not, or whose input is wrong. */
+export async function beginRun({ runtime, request, caller, area, params }: StartContext, { input, connections, class: stated, package: named, trigger, inMyName, trial, webhook, tryAgain }: StartFields, filesBeside?: readonly FileBeside[]): Promise<z.input<typeof Started> & { own?: Parameters<typeof limitHeaders>[0] }> {
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
+  const name = isProgramKey(caller) ? packageForKey(caller, { workflow: params.workflow, package: named, trial, tryAgain }) : named
   if (inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
   const openTo = openFor(caller, area)
   if (openTo && trial) throw new HttpError('forbidden', `A trial needs the role ${MAY_START.join(' or ')} in this area.`)
@@ -171,13 +199,14 @@ async function startRun({ runtime, request, caller, area, params }: StartContext
   if (at) runtime.recording?.clock?.goOnTo(at)
   const called = webhook && (await calledFor(runtime, area, webhook))
   const result = await runtime.starts.start({
-    areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request), headers: request.headers,
+    areaId: area, workflow: params.workflow, package: name, trigger, input, connections, class: classStated(runtime, area, stated), idempotencyKey: idempotencyKey(request), headers: request.headers,
     by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName || openTo !== null, isTrial: trial,
     ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }), ...(called && { alsoWrite: called.write }), ...(tryAgain && { tryAgain }),
   })
   if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
   const { runId, isNew, waitsFor, own } = result
-  return Response.json(Started.parse({ runId, isNew, waitsFor, ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }) }), { status: isNew ? 201 : 200, ...(own && { headers: limitHeaders(own) }) })
+  const isSeen = !runtime.classes.isOn(area) || (await runtime.store.inArea(area, (tx) => getRun(tx, runId), 'starts.seen')) !== null
+  return { runId, isNew, waitsFor, ...(!isSeen && { isSeen }), ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }), ...(own && { own }) }
 }
 
 /** The address that a start names, looked at before anything begins. */
@@ -195,9 +224,12 @@ async function calledFor(runtime: Runtime, area: string, { address, events }: z.
 }
 
 /** Of a form with files. More comes in parts, with files.begin. The server itself takes no larger request. */
-const MOST_OF_A_FORM = 120 * 1024 * 1024
+const MOST_OF_A_FORM = MOST_OF_ANY_BODY
+/** In an area that has said nothing about the files of one start. */
+const USUAL_MOST_OF_A_FORM = 120 * 1024 * 1024
+
 /** Parts of a form that are no files. */
-const FORM_FIELDS = ['input', 'package', 'trigger'] as const
+const FORM_FIELDS = ['input', 'connections', 'package', 'trigger', 'class'] as const
 type FormField = (typeof FORM_FIELDS)[number]
 
 /** The fields of a form, and `take` gets each of its files on the way. */
@@ -215,20 +247,30 @@ async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | n
     if (texts.has(field)) throw wrong(field, 'is there twice')
     texts.set(field, await textOf(field, bytes))
   }
-  const text = texts.get('input') ?? '{}'
-  let input: unknown
-  try {
-    input = JSON.parse(text)
-  } catch {
-    throw wrong('input', 'is not JSON')
+  const jsonIn = (field: 'input' | 'connections'): unknown => {
+    const text = texts.get(field)
+    if (text === undefined) return undefined
+    try {
+      return JSON.parse(text)
+    } catch {
+      throw wrong(field, 'is not JSON')
+    }
   }
+  const input = jsonIn('input') ?? {}
   if (typeof input !== 'object' || input === null || Array.isArray(input)) throw wrong('input', 'has to be an object, such as {"order": "A-1"}')
   const idIn = (field: 'package' | 'trigger') => {
     const read = Id.optional().safeParse(texts.get(field))
     if (!read.success) throw wrong(field, read.error.issues[0]!.message)
     return read.data
   }
-  return { input: input as Record<string, unknown>, package: idIn('package'), trigger: idIn('trigger') }
+  const classIn = () => {
+    const read = z.enum(INFORMATION_CLASSES).optional().safeParse(texts.get('class'))
+    if (!read.success) throw wrong('class', `has to be one of: ${INFORMATION_CLASSES.join(', ')}`)
+    return read.data
+  }
+  const connections = Connections.optional().safeParse(jsonIn('connections'))
+  if (!connections.success) throw wrong('connections', 'has to be an object with the key of a choice for each connection, such as {"supplier": "south"}')
+  return { input: input as Record<string, unknown>, connections: connections.data, package: idIn('package'), trigger: idIn('trigger'), class: classIn() }
 
   async function textOf(field: string, bytes: AsyncIterable<Uint8Array>): Promise<string> {
     const pieces: Uint8Array[] = []
@@ -314,10 +356,14 @@ const Form = z.object({
   needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })), questions: z.array(z.object({ id: z.string(), title: z.string() })).optional(), named: z.array(z.object({ id: z.string(), title: z.string() })).optional() }).nullable(),
   /** The run works in the name of the caller whether they ask for it or not: the start is open to a role of theirs, and they are no operator and no builder. */
   isInYourName: z.boolean(),
-  /** How a field with `format: file` is filled: with the number of a file that was handed in before (`files.begin`). `most`: the largest one, in bytes, where the field names no limit. `lookedBy`: the program that looks for viruses in it, or null when nobody does. Null: the area takes no files, and such a field is a text like every other. */
-  files: z.object({ most: z.int(), lookedBy: z.string().nullable() }).nullable(),
+  /** How a field with `format: file` is filled: with the number of a file that was handed in before (`files.begin`). `most`: the largest one, in bytes, where the field names no limit. `ofArea`: the largest one that this area takes, whatever a field says. `together`: so many bytes all files of one start may have, or null when nobody counts them. `lookedBy`: the program that looks for viruses in it, or null when nobody does. Null: the area takes no files, and such a field is a text like every other. */
+  files: HowTaken.nullable(),
   /** Inputs to try it with, from the tests of the package. Only a Runtime for trials has them: its made-up systems hold what they need. Elsewhere it is empty. */
   examples: z.array(z.object({ id: z.string(), title: z.string(), input: z.record(z.string(), z.unknown()) })),
+  /** What the start has to choose, where the area has several connections under one name: docs/agents/connection-choices.md. Empty: there is nothing to choose. */
+  connections: z.array(FormChoices),
+  /** The classes of information that `class` of a start can be, from the lowest to the highest. Empty: the area has no rules for them. */
+  classes: z.array(NamedClass),
 })
 
 /** What a start waits for, in words for people and with the address for its events. */
@@ -343,14 +389,14 @@ export const startRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/starts',
     who: { kind: 'any_role' },
-    summary: 'What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them.',
+    summary: 'What starts runs in the area, as its active releases say: people, programs, events and the clock (a schedule that only calls a web address has no release, and stands in `schedules.list`), each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them.',
     answer: z.object({ starts: z.array(Start) }),
     async handle({ runtime, area, caller }) {
       const { origin, path } = runtime.settings.address
       const [seesAll, roles] = [seesAllRuns(caller, area), rolesOf(caller, area)]
       const mayStart = MAY_START.some((role) => roles.has(role))
       const isForYou = ({ kind, openTo }: StartToSee): boolean => (caller.kind === 'person' ? kind === 'manual' && (mayStart || openTo.some((role) => roles.has(role))) : kind === 'api' && mayStart)
-      const starts = (await listStarts(runtime.store, area)).filter((start) => seesAll || isForYou(start))
+      const starts = (await listStarts(runtime.store, area)).filter((start) => start.package !== CALL_PACKAGE && (seesAll || isForYou(start)))
       const titleOf = await workflowTitles(runtime, area)
       const appOf = await appsToSee(runtime, area, starts)
       const isSetUpHere = hasFeature(runtime.settings, area, 'event_addresses') && starts.some(({ kind }) => kind === 'event')
@@ -374,20 +420,24 @@ export const startRoutes = [
     async handle({ runtime, area, caller, params }) {
       const openTo = openFor(caller, area)
       await runtime.areaSettings.look()
-      const found = await runtime.starts.form(area, params.start, openTo ?? undefined)
+      const found = await runtime.starts.form(area, params.start, openTo ?? undefined, { personId: caller.kind === 'person' ? caller.id : null, accessKey: caller.kind === 'access_key' ? caller.id : null })
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
-      return { ...found, input: { ...found.input }, isInYourName: openTo !== null, examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null }
+      return { ...found, input: { ...found.input }, connections: await choicesForForm(runtime, caller, area, found.connections), isInYourName: openTo !== null, classes: runtime.classChanges.choices(area).map(namedClass), examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? howTaken(runtime.files, area) : null }
     },
   }),
   route({
     id: 'runs.start',
     method: 'POST',
     path: '/api/v1/areas/:area/workflows/:workflow/runs',
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['start'] },
     summary: 'Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again.',
     params: z.object({ area: z.string(), workflow: Id }),
     body: z.strictObject({
       input: z.record(z.string(), z.unknown()),
+      /** With which connection of the area the run works, where the area has several under one name: `{ "supplier": "south" }`. The keys are those that `starts.form` names. Never an address: an administrator sets up what can be chosen. */
+      connections: Connections.optional(),
+      /** The class of information that the new case has from the beginning, such as `protected`, where the area has rules for classes. A marking in the input can say a higher one. */
+      class: z.enum(INFORMATION_CLASSES).optional(),
       /** Only needed when two packages have a workflow of this name. */
       package: Id.optional(),
       /** Only needed when the workflow has several starts of this kind. */
@@ -410,7 +460,7 @@ export const startRoutes = [
     id: 'runs.start_with_files',
     method: 'POST',
     path: '/api/v1/areas/:area/workflows/:workflow/runs/with-files',
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['files'] },
     feature: 'files',
     summary: 'The same with the files in the request: a form (multipart/form-data) whose part `input` is the input as JSON, and in which each file has the name of its field. Several files for a list have the same name. For small programs; whoever has large files or a slow line sends them first, with files.begin. A release and a start are named with `package` and `trigger`, as in runs.start.',
     params: z.object({ area: z.string(), workflow: Id }),
@@ -421,6 +471,10 @@ export const startRoutes = [
       const { runtime, area, caller, request, pieces } = ctx
       const by = await giverOf(runtime, caller, area)
       const files: FileBeside[] = []
+      await runtime.areaSettings.look()
+      const { file: most, start } = runtime.files.sizesOf(area)
+      const sizes = { start: start ?? USUAL_MOST_OF_A_FORM }
+      let sum = 0
       const forget = async () => {
         for (const { id } of files) await runtime.files.drop(area, id, by)
       }
@@ -431,12 +485,16 @@ export const startRoutes = [
             return new HttpError(code, message, { ...more, fields: [{ field: name, message, code: refused.reason }] })
           }
           if (files.length === MOST_WITH_A_START) throw new HttpError('bad_request', `One request brings ${MOST_WITH_A_START} files at most.`, { reason: 'too_many_files' })
-          const begun = await runtime.files.begin({ areaId: area, by, name: fileName, type: type ?? undefined, size: MOST_OF_A_FILE })
+          const begun = await runtime.files.begin({ areaId: area, by, name: fileName, type: type ?? undefined, size: most })
           if (begun.kind === 'refused') throw refuse(begun)
           const { id } = begun.file
           files.push({ field: name, id })
           const received = await runtime.files.receive({ areaId: area, id, by, from: 0, bytes, isEnd: true })
-          if (received.kind === 'refused') throw refuse(received.reason === 'more_than_said' ? { ...received, reason: 'file_too_large', message: `This file is larger than ${MOST_OF_A_FILE / 1024 / 1024} MB, and nothing takes such a file here.` } : received)
+          if (received.kind === 'refused') throw refuse(received.reason === 'more_than_said' ? { ...received, reason: 'file_too_large', message: `This file is larger than ${most / 1024 / 1024} MB, and nothing takes such a file here.` } : received)
+          sum += received.file.size
+          const tooMuch = tooLargeTogether([{ path: [name], id }], () => sum, sizes)
+          // those behind it do not come in, only to be thrown away
+          if (tooMuch) throw new HttpError('too_large', tooMuch.message, { reason: tooMuch.code, fields: [{ field: name, message: tooMuch.message, code: tooMuch.code }] })
         })
         const answer = await startRun(ctx, fields, files)
         // they belong to the new run now
@@ -540,7 +598,7 @@ export const startRoutes = [
     async handle({ runtime, request, caller, area, body: { event, key, value } }) {
       // The same name of another caller, or for another event, means something else
       const eventId = sha256(JSON.stringify([actorOf(caller), event, key, idempotencyKey(request) ?? crypto.randomUUID()]))
-      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId })
+      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId, by: actorOf(caller) })
       if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now())
       return { heard }
     },

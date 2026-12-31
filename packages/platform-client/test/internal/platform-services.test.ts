@@ -36,7 +36,7 @@ const claims = {
 }
 
 describe('PLATFORM_SERVICES', () => {
-  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent (AGT-8\'s web reader too), SAG-07\'s code-index, HND-02\'s handoff, DOR-1\'s cowork-doors and SAG-03\'s skills and SHW-1\'s previews and AUT-1\'s task-starts and EVR-1\'s push', () => {
+  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent (AGT-8\'s web reader too), SAG-07\'s code-index, HND-02\'s handoff, DOR-1\'s cowork-doors and SAG-03\'s skills and SHW-1\'s previews and AUT-1\'s task-starts, EVR-1\'s push and SHW-6\'s web-editor', () => {
     expect(PLATFORM_SERVICES).toEqual({
       test: { channels: ['test:echo'], pushes: ['test:tick'] },
       'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
@@ -68,18 +68,26 @@ describe('PLATFORM_SERVICES', () => {
           'codeRelease:compare',
           'codeHistory:lines',
           'codeHistory:merged',
+          'security:surveyRepository',
+          'security:readCode',
         ],
         pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
       },
-      'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused', 'codeGraph:jobs'], pushes: [] },
+      'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codebaseIndex:pack', 'codebaseIndex:packRead', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused', 'codeGraph:jobs'], pushes: [] },
       environments: { channels: ['workspaces:get', 'environmentBuild:start', 'environmentBuild:status', 'environmentBuild:stop'], pushes: [] },
       handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject', 'threads:sendToThread'], pushes: [] },
-      'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+      'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+      'cowork-chat': { channels: ['workspaces:get', 'threads:answerOutsideAsk'], pushes: [] },
       skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
-      'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load'], pushes: [] },
-      previews: { channels: ['previews:describe'], pushes: [] },
+      'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load', 'machine:thread', 'machine:home'], pushes: [] },
+      previews: { channels: ['previews:describe', 'previews:apps', 'previews:start', 'previews:comment', 'previews:link'], pushes: [] },
+      publications: { channels: ['publications:make', 'publications:piece'], pushes: [] },
+      'all-work': { channels: ['allWork:answer'], pushes: [] },
+      'shared-chats': { channels: ['sharedChats:follow', 'sharedChats:look', 'sharedChats:say', 'sharedChats:answer'], pushes: [] },
+      'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop', 'chatMoves:look', 'chatMoves:give', 'chatMoves:gone'], pushes: [] },
       'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
       push: { channels: ['workspaces:get', 'threads:getWait', 'threads:answerWait'], pushes: [] },
+      'web-editor': { channels: ['webEditor:open', 'webEditor:state', 'webEditor:close'], pushes: [] },
     })
   })
 

@@ -20,7 +20,7 @@
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, ModelWord, ProjectModelWords, WorkItemAssumption, WorkItemOddity } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, ModelWord, WorkItemAssumption, WorkItemOddity } from '@nexgile/platform-client'
 import { createProblem as workspaceProblem } from '../../cloud/agents/new-workspace'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -28,7 +28,7 @@ import { serverNow } from '../../server-clock'
 import { navigateShell } from '../../shell/router'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { useModelWords } from '../model-words/use-model-words'
+import { useModelWords, type ModelWordsHere } from '../model-words/use-model-words'
 import { confirmIn, tabStorage, workspaceMaker } from '../new-workspace'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
@@ -94,7 +94,7 @@ export interface RunInCloudFormProps {
   busy: boolean
   /** CWK-7: what the item says, and what stands behind the words; without them no choice is shown. */
   itemModel?: ModelWord
-  modelWords?: ProjectModelWords | null
+  modelWords?: ModelWordsHere | null
   /** REG-4: what the item's requirements rest on that nobody confirmed. */
   assumptions?: readonly WorkItemAssumption[]
   /** IMP-7: what looks wrong in the item's code; the run is told of it. */

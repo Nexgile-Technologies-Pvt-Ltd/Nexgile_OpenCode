@@ -1,0 +1,8 @@
+id: another-one-runs
+title: The sprint was planned already, and another one still runs
+workflow: plan-sprint
+input: { board: payments board, name: sprint 15, goal: Shops pay with an invoice in two countries, points: 20, begins: 2030-04-08, weeks: 2 }
+expect:
+  result: planned
+  output: ["not is_missing(${output.page})", "not is_missing(${output.issues}) and len(${output.issues}) == 1"]
+  actions: [{ action: make-sprint-in-jira, times: 0 }, { action: put-in-sprint, times: 1 }, { action: start-sprint-in-jira, times: 0 }]

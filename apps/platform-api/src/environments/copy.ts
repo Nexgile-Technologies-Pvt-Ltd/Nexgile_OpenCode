@@ -33,7 +33,7 @@ export async function copyDisk(env: EnvironmentsEnv, orgId: string, buildId: str
   }, CLAIM_MS / 4)
   const started = performance.now()
   try {
-    const copy = await machines.copies.begin(build.copyRef, { orgId, workspaceId: build.diskOf })
+    const copy = await machines.copies.begin(build.copyRef, { orgId, workspaceId: build.diskOf, isEnvironment: true })
     await copy.cut()
     await copy.settled()
     signal?.throwIfAborted()
@@ -75,9 +75,10 @@ async function release<T>(env: EnvironmentsEnv, orgId: string, work: (tx: OrgTx,
 const messageOf = (code: string): string =>
   code === 'no_space' ? 'The disk of the build could not be copied: the host of the machines has no room for it.' : code === 'no_source' ? 'The disk of the build was gone before it was copied.' : 'The disk of the build could not be copied.'
 
-/** The newest five good builds keep their copy; the clean-up removes the others (clean.ts). */
+/** The newest five good builds keep their copy, and the pinned one; the clean-up removes the others (clean.ts). The caller has locked the environment's row. */
 export async function letOldCopiesGo(tx: OrgTx, environmentId: string): Promise<void> {
   await tx.named('environments.copies_old')`
     update environment_builds set copy_state = 'going' where org_id = ${tx.orgId} and environment_id = ${environmentId} and state = 'good' and copy_state = 'kept'
+      and number is distinct from (select pinned_number from environments where org_id = ${tx.orgId} and id = ${environmentId})
       and number not in (select number from environment_builds where org_id = ${tx.orgId} and environment_id = ${environmentId} and state = 'good' and copy_state = 'kept' order by number desc limit ${ENVIRONMENTS_LIMITS.keptBuilds})`
 }

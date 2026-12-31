@@ -18,7 +18,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { approvedNotice, chooseMode, focusStep, inDocumentMenu, modesOffered, ownApproval, pressStep, stepsOffered } from './support/document-actions.ts'
 import { clientOf, documentCalled, expect, openInbox, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { commentsBeside, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -61,10 +61,9 @@ async function setUp(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1]): 
   return target
 }
 
-/** Types `text` at the end of the document's last paragraph. */
-async function typeAtEnd(page: Page, text: string): Promise<void> {
-  await editorContent(page).locator('li, p').last().click()
-  await page.keyboard.press('End')
+/** Types `text` at the end of the paragraph with these words. Not with the key "End": that is the end of a line, and how many lines the words take depends on the fonts of the machine. */
+async function typeAfter(page: Page, words: string, text: string): Promise<void> {
+  await caretAtEndOf(page, words)
   await page.keyboard.type(text)
 }
 
@@ -178,7 +177,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
     await expect(page.locator('[data-document-alert="approval-next"]')).toHaveCount(0)
   }
   await chooseMode(editor, 'editing')
-  await typeAtEnd(editor, ' and log it')
+  await typeAfter(editor, 'SHALL refuse it', ' and log it')
   await chooseMode(admin, 'editing')
   await expect(admin.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'editing')
   await untilStored(team, target.documents.requirements!, md => md.includes('SHALL refuse it and log it'), 'the Editor typed after the reopen')

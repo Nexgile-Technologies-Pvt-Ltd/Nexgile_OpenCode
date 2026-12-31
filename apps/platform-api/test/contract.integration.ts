@@ -94,6 +94,9 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.signIn': 'redirect route: test/identity.integration.ts',
   'auth.callback': 'redirect route: test/identity.integration.ts',
   'git.callback': 'redirect route: test/github-install.integration.ts',
+  'git.peopleCallback': 'redirect route: test/person-git-servers.integration.ts',
+  'git.signIns.save': 'asks the Git server, which needs a fake one: test/person-git-servers.integration.ts (every answer checked against its schema)',
+  'git.signing.check': 'pushes to the Git server, which needs a fake one: test/commit-signing.integration.ts (every answer checked against its schema)',
   // PLT-06: they call the Git host, which this process would reach through its own resolver and TLS
   'git.connections.create': 'the fake GitLab and Git servers: test/git-tokens.integration.ts (every answer checked against its schema)',
   'git.connections.rotate': 'the fake GitLab and Git servers: test/git-tokens.integration.ts',
@@ -129,9 +132,18 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'mcp.post': 'MCP over streamable HTTP, which the typed client does not speak: src/mcp/__tests__/route.test.ts (the SDK Client)',
   // AUT-1: the switch cloud.task_starts is off here, and a task comes from a runner
   ...Object.fromEntries(['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again', 'starts.receive', 'runner.tasks'].map((id) => [id, 'src/cowork/task-starts/__tests__ (every answer parsed with its schema)'])),
+  // DOR-2: the switch cloud.start_outside is off here, and a thread needs a runner
+  ...Object.fromEntries(
+    ['threads.list', 'threads.start', 'threads.read', 'threads.messages', 'threads.send', 'threads.changes', 'threads.calls', 'threads.stop', 'orgs.apiTokens.workspaces.read', 'orgs.apiTokens.workspaces.set', 'callbackHosts.list', 'callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove']
+      .map((id) => [id, 'src/cowork/threads/api/__tests__/api.integration.ts (every answer parsed with its schema)']),
+  ),
   // MCH-1: cloud.thread_machines is off by default
   ...Object.fromEntries(
     (['list', 'start', 'get', 'update', 'stop', 'end', 'load'] as const).map((of) => [`threadMachines.${of}`, 'the switch cloud.thread_machines is off here: src/modules/runners/threads/__tests__/threads.integration.ts (every answer parsed with its schema)']),
+  ),
+  // MCH-2: the same switch, and both ends are runners
+  ...Object.fromEntries(
+    (['threadMachines', 'threadMachineStart', 'threadMachineRest', 'threadMachineCall', 'threadHome'] as const).map((of) => [`runner.${of}`, 'src/modules/runners/threads/__tests__/thread-line.integration.ts (two real runner credentials)']),
   ),
   // TIM-4: specs.full_depth is off by default
   'workspaces.line': 'the switch specs.full_depth is off here: src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',
@@ -221,6 +233,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.map.checks': 'src/studio/ontology/__tests__/studio-map-checks.integration.ts',
   'studio.packages.list': 'src/studio/packages/__tests__/studio-packages.integration.ts',
   'studio.packages.get': 'src/studio/packages/__tests__/studio-packages.integration.ts',
+  'studio.protect.try': 'src/studio/protect/__tests__/protect-try.integration.ts',
   'studio.systems.places': 'src/studio/systems/__tests__/studio-systems.integration.ts',
   'studio.systems.ask': 'src/studio/systems/__tests__/studio-systems.integration.ts',
   'studio.systems.work': 'src/studio/systems/__tests__/studio-systems.integration.ts',
@@ -283,10 +296,20 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.contentRules.changeExample': 'src/studio/content-rules/__tests__/examples.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.deleteExample': 'src/studio/content-rules/__tests__/examples.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.runExamples': 'src/studio/content-rules/__tests__/examples.integration.ts (every answer parsed with its schema)',
+  'studio.contentRules.measures': 'src/studio/content-rules/__tests__/measures.integration.ts (every answer parsed with its schema)',
+  'studio.contentRules.compare': 'src/studio/content-rules/__tests__/tries-in-a-runtime.integration.ts (every answer parsed with its schema)',
+  'studio.contentRules.measure': 'src/studio/content-rules/__tests__/measures.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.setsSeen': 'src/studio/content-rules/__tests__/sets.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.setReport': 'src/studio/content-rules/__tests__/sets.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.timeReport': 'src/studio/content-rules/__tests__/period.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.timeFile': 'src/studio/content-rules/__tests__/period.integration.ts (every answer parsed with its schema)',
+  'studio.rulePapers.page': 'src/studio/content-rules/__tests__/papers.integration.ts (every answer parsed with its schema)',
+  'studio.rulePapers.setState': 'src/studio/content-rules/__tests__/papers.integration.ts (every answer parsed with its schema)',
+  'studio.rulePapers.addFile': 'src/studio/content-rules/__tests__/papers.integration.ts (every answer parsed with its schema)',
+  'studio.rulePapers.file': 'src/studio/content-rules/__tests__/papers.integration.ts (every answer parsed with its schema)',
+  'studio.rulePapers.setPoints': 'src/studio/content-rules/__tests__/papers.integration.ts (every answer parsed with its schema)',
+  'studio.rulePapers.delete': 'src/studio/content-rules/__tests__/papers.integration.ts (every answer parsed with its schema)',
+  'studio.rulePapers.archive': 'src/studio/content-rules/__tests__/papers.integration.ts (every answer parsed with its schema)',
   'studio.contentRules.begin': 'src/studio/content-rules/__tests__/examples.integration.ts (every answer parsed with its schema)',
   'studio.releases.page': 'src/studio/releases/__tests__/needs.integration.ts (every answer parsed with its schema)',
   'studio.releases.list': 'src/studio/releases/__tests__/review.integration.ts (every answer parsed with its schema)',
@@ -389,6 +412,9 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'me.push.devices.end': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'me.push.devices.try': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'push.arrived': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
+  'orgs.containers.get': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
+  'orgs.containers.set': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
+  'usage.containers': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
   'orgs.push.get': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'orgs.push.set': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'orgs.pushMessages.answer': 'src/notifications/push/__tests__/messages.integration.ts (every answer parsed with its schema)',

@@ -1,14 +1,17 @@
 /** Files (FIL-1): what people and programs hand in to begin a run with, and every file of a case, to be seen and saved. docs/agents/files.md is the page. */
-import { FileLost, type FileProblem, type FileRefused, MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
+import { type FileProblem, type FileRefused, isGone, MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { type FileGiver, type FileRow, listChatAgents, loadFile } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
+import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
-import type { Caller } from '../http/caller.ts'
+import { type Caller, isProgramKey } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
-import { type Found, GivenFile, givenFile, savedAs, viewOfFile } from '../inbox/given-file.ts'
+import { fileIsShut, type Found, GivenFile, givenFile, isShut, savedAs, viewOfFile } from '../inbox/given-file.ts'
+import { readableFile } from '../inbox/readable-file.ts'
+import { classStated } from './classes.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -29,8 +32,14 @@ const CODES: Record<FileProblem, HttpErrorCode> = {
   other_place: 'conflict',
   more_than_said: 'bad_request',
   file_used: 'conflict',
+  place_unknown: 'bad_request',
+  link_refused: 'unprocessable',
+  link_not_looked_at: 'unprocessable',
+  link_away: 'unavailable',
 }
-export const refusedFile = ({ reason, message }: FileRefused): HttpError => new HttpError(CODES[reason], message, { reason })
+/** Of a link, the reason says what the system said: `link_not_there`. */
+export const refusedFile = ({ reason, message, why }: FileRefused): HttpError =>
+  new HttpError(CODES[reason], message, { reason: reason === 'link_refused' ? `link_${why}` : reason, ...(reason === 'link_away' && { headers: { 'retry-after': '15' } }) })
 
 /** How long the body is that comes with this request, for whoever has not said it. */
 export function lengthOf(request: Request): number {
@@ -47,7 +56,7 @@ const opensToThem = ({ settings, store }: Runtime, area: string, roles: Readonly
 export async function giverOf(runtime: Runtime, caller: Caller, area: string): Promise<FileGiver> {
   const roles = rolesOf(caller, area)
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
-  const may = MAY_START.some((role) => roles.has(role)) || (caller.kind === 'person' && (await opensToThem(runtime, area, roles)))
+  const may = isProgramKey(caller) || MAY_START.some((role) => roles.has(role)) || (caller.kind === 'person' && (await opensToThem(runtime, area, roles)))
   // somebody with a role of a package alone does not hear what else there is in the area
   if (!may && !seesAllRuns(caller, area)) throw new HttpError('not_found', 'There is no start and no agent here that is open to you.')
   if (!may) throw new HttpError('forbidden', `This needs the role ${MAY_START.join(' or ')} in this area.`)
@@ -74,7 +83,7 @@ export const fileRoutes = [
     id: 'files.begin',
     method: 'POST',
     path: FILES,
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['files'] },
     feature: 'files',
     summary: 'Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to or with which an agent talks.',
     query: z.object({
@@ -85,6 +94,8 @@ export const fileRoutes = [
       digest: z.string().regex(/^[0-9a-fA-F]{64}$/, 'is not a SHA-256 in hexadecimal: 64 signs').transform((v) => v.toLowerCase()).optional(),
       /** What the sender thinks it is. The Runtime looks for itself. */
       type: z.string().max(200).optional(),
+      /** The class of its information, such as `protected`, where the area has rules for classes. A marking in the file can say a higher one. */
+      class: z.enum(INFORMATION_CLASSES).optional(),
     }),
     pieces: BYTES,
     answer: GivenFile,
@@ -93,16 +104,44 @@ export const fileRoutes = [
     async handle(ctx) {
       const { runtime, area, caller, request, query } = ctx
       const by = await giverOf(runtime, caller, area)
-      const begun = await runtime.files.begin({ areaId: area, by, ...query, size: query.size ?? lengthOf(request) })
+      // another copy of the Runtime may have changed how large a file can be a moment ago
+      await runtime.areaSettings.look()
+      const begun = await runtime.files.begin({ areaId: area, by, ...query, class: classStated(runtime, area, query.class), size: query.size ?? lengthOf(request) })
       if (begun.kind === 'refused') throw refusedFile(begun)
       return afterBytes(ctx, by, begun.file.id, 0)
+    },
+  }),
+  route({
+    id: 'files.link',
+    method: 'POST',
+    path: `${FILES}/links`,
+    who: { kind: 'any_role', programKey: ['files'] },
+    feature: 'files',
+    summary: 'Takes a file by the way to it in a system that this area knows, such as SharePoint or S3 (`linkPlaces` of the area). One that is no larger than the area takes comes in as a copy. A larger one stays there, and the Runtime reads only the parts that are needed. The answer has the number of the file, which the input of the start names.',
+    body: z.strictObject({
+      /** The name of the place in the settings of the area. The form of a start and the page of an agent say which there are. */
+      place: z.string().min(1).max(64),
+      /** The way to the file below that place, such as `Hall 2/measurements.csv`, or its whole address. */
+      path: z.string().trim().min(1).max(2000),
+      /** The class that whoever hands it in says, such as `protected`. A marking in the file can say a higher one. */
+      class: z.enum(INFORMATION_CLASSES).optional(),
+    }),
+    answer: GivenFile,
+    status: 201,
+    errors: ['too_large', 'too_many', 'conflict', 'unprocessable', 'unavailable'],
+    async handle({ runtime, area, caller, body, request }) {
+      const by = await giverOf(runtime, caller, area)
+      await runtime.areaSettings.look()
+      const linked = await runtime.files.link({ areaId: area, by, place: body.place, at: body.path, class: classStated(runtime, area, body.class), signal: request.signal })
+      if (linked.kind === 'refused') throw refusedFile(linked)
+      return viewOfFile(runtime, area, { kind: 'start', file: await runtime.files.whenLookedAt(area, linked.file, PATIENCE_MS) })
     },
   }),
   route({
     id: 'files.go_on',
     method: 'PATCH',
     path: `${FILES}/:file`,
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['files'] },
     feature: 'files',
     summary: 'Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found.',
     params: FilePath,
@@ -116,7 +155,7 @@ export const fileRoutes = [
     id: 'files.drop',
     method: 'DELETE',
     path: `${FILES}/:file`,
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['files'] },
     feature: 'files',
     summary: 'Deletes a file that the caller has handed in and that no run has begun with.',
     params: FilePath,
@@ -131,22 +170,28 @@ export const fileRoutes = [
     id: 'files.get',
     method: 'GET',
     path: `${FILES}/:file`,
-    who: { kind: 'any_role' },
-    summary: 'What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in.',
+    who: { kind: 'any_role', programKey: ['files', 'start'] },
+    summary: 'What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in. Of a knowledge base, for whoever may read the document that is made of it.',
     params: FilePath,
-    answer: GivenFile,
+    answer: GivenFile.extend({
+      /** A document of a knowledge base is made of it: in which version it is opened there. Null: it is no file of a base. */
+      base: z.object({ id: z.string(), title: z.string(), document: z.object({ name: z.string(), title: z.string(), version: z.int(), /** Whether that version is the one that answers. */ isNow: z.boolean() }) }).nullable(),
+    }),
     async handle(ctx) {
-      const { runtime, area } = ctx
-      const found = await fileOf(ctx, ctx.params.file)
+      const { runtime, area, caller } = ctx
+      const found = await readableFile(runtime, area, caller, ctx.params.file)
+      if (!found) throw new HttpError('not_found', 'This does not exist here, or it is not for you.')
+      const of = found.kind === 'start' ? found.ofBase : undefined
       // whoever asks for a file that waits brings somebody to look into it, also after a stop of the program
-      return viewOfFile(runtime, area, found.kind === 'start' ? { kind: 'start', file: await runtime.files.whenLookedAt(area, found.file, PATIENCE_MS) } : found)
+      const view = await viewOfFile(runtime, area, found.kind === 'start' ? { ...found, file: await runtime.files.whenLookedAt(area, found.file, PATIENCE_MS) } : found)
+      return { ...view, base: of ? { id: of.base, title: of.title, document: { name: of.name, title: of.document, version: of.version, isNow: of.isNow } } : null }
     },
   }),
   route({
     id: 'files.content',
     method: 'GET',
     path: `${FILES}/:file/content`,
-    who: { kind: 'any_role' },
+    who: { kind: 'any_role', programKey: ['files', 'start'] },
     summary: 'The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses.',
     params: FilePath,
     answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
@@ -156,7 +201,9 @@ export const fileRoutes = [
 ]
 
 /** The file itself, for whoever may have it: that is asked before. */
-export async function fileAnswer(runtime: Runtime, area: string, { kind, file }: Found): Promise<Response> {
+export async function fileAnswer(runtime: Runtime, area: string, found: Found): Promise<Response> {
+  const { kind, file } = found
+  if (isShut(found)) throw fileIsShut()
   const body = kind === 'start' ? await contentOf(runtime, area, file) : await loadFile(runtime.store.objects, area, file)
   if (body === null) {
     runtime.log.error('given_file_lost', { area, run: file.runId, file: file.id })
@@ -180,7 +227,7 @@ export async function streamOf(bytes: AsyncIterable<Uint8Array>): Promise<Readab
   try {
     next = await parts.next()
   } catch (err) {
-    if (err instanceof FileLost) return null
+    if (isGone(err)) return null
     throw err
   }
   return new ReadableStream<Uint8Array>({

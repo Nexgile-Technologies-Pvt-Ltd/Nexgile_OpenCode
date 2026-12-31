@@ -24,10 +24,15 @@ import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
 import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
 import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
 import { registerCoworkThreadsExportPart } from '../../cowork/threads/privacy.ts'
+import { registerChatAccountsExportPart } from '../../cowork/chat/privacy.ts'
 import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
+import { registerSourceSignInsExportPart } from '../../modules/person-sources/privacy.ts'
+import { registerAddressListsExportPart } from '../../modules/address-lists/privacy.ts'
+import { registerMessageRulesExportPart } from '../../modules/message-rules/privacy.ts'
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
 import { registerInnerSystemsExportPart } from '../../relay/systems/privacy.ts'
 import { registerThreadMachinesExportPart } from '../../modules/runners/threads/privacy.ts'
+import { registerOwnUseExportPart } from '../../modules/usage/privacy.ts'
 import { registerArrivingMeetingsExportPart } from '../../knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from '../../knowledge/own-words-export.ts'
 import { registerPrivateAreaExportPart } from '../../knowledge/private/export.ts'
@@ -41,10 +46,16 @@ import { registerPlanWordsExportPart } from '../../specs/plan-words-export.ts'
 import { registerProjectWordsExportPart } from '../../specs/project-words-export.ts'
 import { registerQuestionAnswersExportPart } from '../../specs/question-sets/export.ts'
 import { registerSecurityExportParts } from '../../security/findings/privacy.ts'
+import { registerPublicCodeExportPart } from '../../security/public-code/privacy.ts'
+import { registerSearchExportParts } from '../../security/search/privacy.ts'
+import { registerIncidentExportParts } from '../../incidents/privacy.ts'
 import { registerSkillProposalsExportPart } from '../../specs/skill-learning/privacy.ts'
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
+import { registerDataExportParts } from '../../data-connections/privacy.ts'
+import { registerPublishedPagesExportPart } from '../../modules/publications/privacy.ts'
+import { registerPullRequestExportPart } from '../../pull-requests/privacy.ts'
 import { registerWikiExportParts } from '../../wiki/privacy.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
 import { INVENTORY, inExport } from '../../../../../scripts/data-inventory.ts'
@@ -86,14 +97,25 @@ beforeAll(async () => {
   registerCodeWordsExportPart()
   registerProjectWordsExportPart()
   registerSecurityExportParts(null)
+  registerSearchExportParts(null)
+  registerIncidentExportParts(null)
+  registerPublicCodeExportPart(null)
+  registerPublishedPagesExportPart()
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
+  registerPullRequestExportPart()
   registerWikiExportParts(null)
+  registerDataExportParts()
   registerRunChangesExportPart()
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()
   registerTaskAddressesExportPart()
+  registerChatAccountsExportPart()
+  registerSourceSignInsExportPart()
+  registerAddressListsExportPart()
+  registerMessageRulesExportPart()
   registerInnerSystemsExportPart()
   registerThreadMachinesExportPart()
+  registerOwnUseExportPart()
   registerTestsExportPart()
   registerQuestionAnswersExportPart()
   registerPlanWordsExportPart()
@@ -185,9 +207,9 @@ const NOT_ITS_WORDS = new Set([
   // of documents that are never a page of Knowledge
   ...['config_tables', 'cutover_runs', 'expert_questions', 'expert_statements', 'feature_recheck_items', 'feature_retirements', 'feature_rules', 'fork_comparison_items', 'lost_programs', 'lost_program_tries', 'past_work_items'],
   ...['old_spec_decisions', 'old_spec_findings', 'parity_items', 'parity_plans', 'parity_targets', 'rule_checks', 'rule_sample_layers', 'rule_sample_rules', 'rule_verdicts', 'source_questions', 'spec_api_change_plans', 'word_change_texts'],
-  ...['recovery_features', 'value_changes', 'value_change_places'],
+  ...['recovery_documents', 'recovery_features', 'value_changes', 'value_change_places'],
   ...['spec_phase_approvals', 'approval_signatures', 'spec_phase_reopens', 'spec_release_documents', 'document_summaries', 'drift_differences', 'drift_difference_places', 'feedback_themes', 'skill_proposals', 'spec_drawings'],
-  ...['demand_requirements', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_case_lists', 'requirement_case_states', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
+  ...['demand_requirements', 'feature_joins', 'feature_map_places', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_case_lists', 'requirement_case_states', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
 ])
 
 /** What is in an encrypted value once it is opened: an object of some kind, with its word where the export reads it. */
@@ -431,7 +453,8 @@ describe('an organisation with something in every table', () => {
     'a project of Studio that only some people open': {
       on: 'studio_projects',
       closedFiles: [],
-      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? FILE : table === 'studio_projects' ? { id: LOCK, access: 'people', unit_id: null } : null) }),
+      // what a note about an agent was before names the project as its note does, and the database has no key for that
+      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? FILE : table === 'studio_projects' ? { id: LOCK, access: 'people', unit_id: null } : table === 'studio_registry_value_history' ? { project_id: LOCK } : null) }),
     },
     'a list for named people': {
       on: 'demand_lists',
@@ -469,8 +492,17 @@ describe('an organisation with something in every table', () => {
 
 /** What only somebody's private area has in their own export: its tests are in knowledge/private. */
 const OF_A_PRIVATE_AREA = ['knowledge_files.description', 'knowledge_files.name', 'knowledge_folders.name', 'knowledge_versions.content_type', 'spec_documents.markdown']
+/** The settings files in it are opened with the key of the organisation, which this test does not have: test/web-editor.integration.ts follows them. */
+const ENCRYPTED_OF_ONE_S_OWN = ['web_editor_profiles.profile_encrypted']
 
 describe("a person's own export, in an organisation where they made something in every table", () => {
+  test('has every part that the program adds at its start', async () => {
+    const calls = async (path: string) => [...new Set([...(await Bun.file(new URL(path, import.meta.url)).text()).matchAll(/^\s+(register\w*ExportParts?)\(/gm)].map(([, name]) => name!))].sort()
+    // the settings files of the editor are opened with the key of the organisation, as `ENCRYPTED_OF_ONE_S_OWN` says
+    const otherTest = ['registerEditorSettingsExportPart']
+    expect((await calls('../../main.ts')).filter((name) => !otherTest.includes(name))).toEqual(await calls('./every-word.integration.ts'))
+  })
+
   test('the data inventory says of each column what is true', async () => {
     const { filler, stored } = await fill(OPEN)
     const by = count(filler, wordsIn(await zipOf(f.people.commenter.userId, stored, undefined, 'personal')))
@@ -478,7 +510,7 @@ describe("a person's own export, in an organisation where they made something in
     expect({
       inTheZipAndNotSaid: [...by].filter(([name, n]) => n.found > 0 && !saidYes.has(name)).map(([name]) => name),
       saidAndNotInTheZip: [...by].filter(([name, n]) => n.found === 0 && saidYes.has(name)).map(([name]) => name).sort(),
-    }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: OF_A_PRIVATE_AREA })
+    }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: [...OF_A_PRIVATE_AREA, ...ENCRYPTED_OF_ONE_S_OWN] })
   })
 
   test('nothing of it is in the export of a colleague', async () => {

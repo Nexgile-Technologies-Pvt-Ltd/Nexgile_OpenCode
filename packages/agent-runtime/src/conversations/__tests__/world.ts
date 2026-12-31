@@ -4,7 +4,7 @@ import { join, relative, resolve } from 'node:path'
 import { withChats } from '@nexgile/agent-spec/chats'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
-import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, harmDesk, type MeaningFinder, storedHiddenValues } from '../../content-checks/index.ts'
+import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, harmDesk, type MeaningFinder, type OutsideCheck, storedHiddenValues } from '../../content-checks/index.ts'
 import type { ActionGateway, ModelClient } from '../../contracts/index.ts'
 import { type FileRules, Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { cancelRun } from '../../interpreter/index.ts'
@@ -31,7 +31,7 @@ export interface TalkProgram {
 }
 
 const ROSA_ONLY: Pick<MeaningFinder, 'find'> = {
-  find: async (texts) => texts.map((text) => [...text.matchAll(/Rosa Winter/g)].map(({ index }) => ({ kind: 'name', start: index, end: index + 11 }))),
+  find: async (texts) => texts.map((text) => [...text.matchAll(/Rosa Winter/g)].map(({ index }) => ({ kind: 'name', start: index, end: index + 11, sure: 1 }))),
 }
 
 export interface MoreOfMessage {
@@ -62,6 +62,8 @@ export class TalkWorld {
   readonly files: Files
   /** What the agent may read and change. */
   gateway: ActionGateway = new MemoryGateway({})
+  /** Who looks at each text beside the own checks, such as a model that judges it. A test puts them here. */
+  readonly checks: OutsideCheck[] = []
   /** The agent with whom people talk. */
   private agent = 'refunds'
   program: TalkProgram
@@ -71,7 +73,7 @@ export class TalkWorld {
 
   private constructor(readonly w: RunsWorld) {
     w.outside.shownToPeople = this.rules.shownToPeople
-    const content = createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: KEYS }), policyOf: () => this.policy, meanings: this.meanings })
+    const content = createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: KEYS }), policyOf: () => this.policy, meanings: this.meanings, outside: this.checks })
     w.outside.harm = harmDesk(() => this.policy)
     w.outside.content = content.check
     w.outside.reveal = content.reveal
@@ -103,7 +105,7 @@ export class TalkWorld {
     })
     const talks = new Conversations({
       store, budgets, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args), knownIn: () => Promise.resolve([]) }, harm: w.harm, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, messageDays: this.messageDays, summaryDays: this.summaryDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
-      files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args) },
+      files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args), sizesOf: (area) => this.files.sizesOf(area) },
       engine: { forget: (runId) => w.engine.forget(runId) },
       outside: { look: async (...args) => this.elsewhere?.look(...args), whereIs: async (...args) => (await this.elsewhere?.whereIs(...args)) ?? null, serviceOf: async (area) => (await this.elsewhere?.serviceOf(area)) ?? null },
       onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run),

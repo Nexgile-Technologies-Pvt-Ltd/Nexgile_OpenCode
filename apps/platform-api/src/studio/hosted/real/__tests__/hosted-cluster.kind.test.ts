@@ -39,7 +39,11 @@ describe.skipIf(!isHere)('in a cluster', () => {
   beforeAll(async () => {
     world = await clusterWorld(Array.from({ length: 10 }, (_, n) => ({ id: `inv-${n}`, customerId: 'cus-1', total: '600.00', description: 'Made up' })))
   }, 60_000)
-  afterAll(() => world?.close(), 120_000)
+  afterAll(async () => {
+    // also of a run with some of the tests, and of one that failed
+    console.log(Object.entries(times).map(([what, ms]) => `${what}: ${(ms / 1000).toFixed(1)} s`).join('\n'))
+    await world?.close()
+  }, 120_000)
 
   const machineOf = async (id: string) => (await world.w.t.admin`select machine_id as machine, machine_ref as ref, org_id as org from studio_hosted where id = ${id}`)[0] as { machine: string; ref: string; org: string }
   const secretsOf = async (id: string): Promise<HostedSecrets & { door: string }> => {
@@ -197,6 +201,7 @@ describe.skipIf(!isHere)('in a cluster', () => {
     const { kubectl, ok, place } = world
     await untilCopies('a whole copy', async () => (await copies()).whole !== null, 150_000)
     if (GB > 0) await fill(GB)
+    const before = booked()
     const early = await start('inv-3', '10.00')
     await ends(early, 'done')
     await isCopied()
@@ -218,7 +223,7 @@ describe.skipIf(!isHere)('in a cluster', () => {
     await signInAgain()
     expect(await stateOf(early)).toBe('done')
     await opens(ada)
-    expect(booked()).toEqual(['inv-0', 'inv-1', 'inv-2', 'inv-3', 'inv-4'])
+    expect(booked()).toEqual([...before, 'inv-3', 'inv-4'])
   }, 700_000 + GB * 1_200_000)
 
   test('back to a moment: a copy beside it that leads nowhere, and then in its place', async () => {
@@ -469,6 +474,5 @@ describe.skipIf(!isHere)('in a cluster', () => {
     const theirPage = await app.call(c.members.B.owner, 'GET', `/api/v1/orgs/${c.orgB.id}/studio/hosted`)
     expect(theirPage.body.hosted).toMatchObject({ state: 'ready', problem: null })
     expect((await w.t.admin`select count(*)::int as many from studio_hosted where state <> 'ended'`)[0]!.many).toBe(1)
-    console.log(Object.entries(times).map(([what, ms]) => `${what}: ${(ms / 1000).toFixed(1)} s`).join('\n'))
   }, 600_000)
 })

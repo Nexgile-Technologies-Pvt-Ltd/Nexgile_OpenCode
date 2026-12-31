@@ -28,7 +28,7 @@ export type SentExample = z.infer<typeof SentSchema>
 
 const GoodSchema = z.int().min(200).max(299)
 /** 404 for what a function has to know is not there. */
-const AskedSchema = z.strictObject({ request: SentSchema, status: z.union([GoodSchema, z.literal(404)]).optional(), answer: wire.optional() })
+const AskedSchema = z.strictObject({ request: SentSchema, status: z.union([GoodSchema, z.literal(404)]).optional(), headers: z.record(z.string(), z.string()).optional(), answer: wire.optional() })
 
 /** A file whose bytes are this text. */
 const FileSchema = z.strictObject({ type: line, text: z.string().max(20_000) })
@@ -79,7 +79,7 @@ const ActionExampleSchema = z.strictObject({
   limit: z.int().min(1).optional(),
   more: z.literal(true).optional(),
   /** For `repeat: look`: what the system answers when it is asked for our mark. A function in `code` can ask more than once: `then`. */
-  look: z.strictObject({ request: SentSchema, /** 404 for what a deletion took away. */ status: z.union([z.literal(200), z.literal(404)]).optional(), answer: wire.optional(), then: z.array(ExchangeSchema).min(1).optional(), output: JsonSchema }).optional(),
+  look: z.strictObject({ request: SentSchema, /** 404 for what a deletion took away. */ status: z.union([GoodSchema, z.literal(404)]).optional(), answer: wire.optional(), then: z.array(ExchangeSchema).min(1).optional(), /** What the change had written down before its answer was lost, where that is not "known". */ known: values.optional(), output: JsonSchema }).optional(),
 })
 export type ActionExample = z.infer<typeof ActionExampleSchema>
 
@@ -104,12 +104,14 @@ const StartExampleSchema = z.strictObject({
 })
 export type StartExample = z.infer<typeof StartExampleSchema>
 
+const ChoiceSchema = z.strictObject({ value: line, title: line, about: line.optional() })
+
 export const ExamplesSchema = z.strictObject({
   settings: z.record(z.string(), z.string()).optional(),
   /** For `fields_of`: what is asked to find out the kinds of records, and the fields of one kind, and what comes of the answers. */
   fields_of: z
     .strictObject({
-      kinds: z.strictObject({ asks: z.array(AskedSchema).min(1), gives: z.array(z.strictObject({ kind: line, title: line })) }).optional(),
+      kinds: z.strictObject({ asks: z.array(AskedSchema).min(1), gives: z.array(z.strictObject({ kind: line, title: line })), /** What there is all the same when the system answers 403: the kinds that every account has. */ refused: z.array(z.strictObject({ kind: line, title: line })).min(1).optional() }).optional(),
       kind: line,
       asks: z.array(AskedSchema).min(1),
       gives: z.array(z.record(z.string(), wire)).min(1),
@@ -123,10 +125,11 @@ export const ExamplesSchema = z.strictObject({
   choices: z
     .record(
       line,
-      z.array(z.strictObject({ within: z.record(line, line).optional(), asks: z.array(AskedSchema).min(1), gives: z.array(z.strictObject({ value: line, title: line, about: line.optional() })) })).min(1),
+      z.array(z.strictObject({ within: z.record(line, line).optional(), asks: z.array(AskedSchema).min(1), gives: z.array(ChoiceSchema), /** What can be chosen all the same when the system answers 403. */ refused: z.array(ChoiceSchema).min(1).optional() })).min(1),
     )
     .optional(),
-  account: z.strictObject({ request: SentSchema, answer: wire, name: line, id: line }),
+  /** `name` and `id` are not there where nobody signs in. */
+  account: z.strictObject({ request: SentSchema, answer: wire, name: line.optional(), id: line.optional() }),
   actions: z.record(z.string(), z.array(ActionExampleSchema).min(1)),
   starts: z.record(z.string(), z.array(StartExampleSchema).min(1)).optional(),
   /** Tasks as a person would write them, and the action that does each. The test of the search asks them all. */

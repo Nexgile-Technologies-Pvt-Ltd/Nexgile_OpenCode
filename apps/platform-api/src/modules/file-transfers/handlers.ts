@@ -35,14 +35,7 @@
  * `file_transfer_claimed` and `file_transfer_failed` carry ids and reason codes only: never a file name, a path or a
  * signed URL.
  */
-import {
-  FILE_TRANSFERS_IN_FLIGHT_PER_PERSON,
-  FILE_TRANSFERS_PER_WORKSPACE_HOUR,
-  WORKSPACE_DOWNLOAD_MAX_BYTES,
-  WORKSPACE_UPLOAD_MAX_BYTES,
-  type FileTransferState,
-  type ROUTES,
-} from '@nexgile/platform-client'
+import { FILE_TRANSFERS_IN_FLIGHT_PER_PERSON, FILE_TRANSFERS_PER_WORKSPACE_HOUR, type FileTransferState, type ROUTES, WORKSPACE_DOWNLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import {
   CONTENT_SHA256_HEADER,
   TRANSFER_CONTENT_TYPE,
@@ -54,20 +47,22 @@ import {
 } from '@nexgile/platform-client/internal'
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
+import { orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext, RunnerPrincipal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { workspaceRoleFor } from '../runners/access.ts'
+import { placeFor } from '../runners/access.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { getWorkspace } from '../runners/store.ts'
 import { bodyBytesMoved } from '../storage/body-gc.ts'
-import { callerUserId } from '../storage/classes.ts'
+import { callerUserId, registerWorkspaceUploadRights } from '../storage/classes.ts'
 import { MultipartIncompleteError, PartLengthError, sanitizeFileName } from '../storage/object-store.ts'
 import type { ServerUploadRef } from '../storage/objects-service.ts'
+import { uploadLimitBytes } from './limit.ts'
 import { createTransferMetrics } from './metrics.ts'
+import { requireMayAddFiles } from './rights.ts'
 import {
   findTransfer,
   insertTransfer,
@@ -106,6 +101,12 @@ const conflict = (reason: string, message: string, details: Record<string, unkno
 const stateReason = (state: FileTransferState): string =>
   state === 'awaiting_upload' ? 'transfer_not_ready' : state === 'stored' ? 'transfer_stored' : `transfer_${state}`
 
+/** The runner that asks, for its workspace: the files of a thread on a machine of its own come and go through the people of the workspace (MCH-2). */
+const homeOf = (ctx: RequestContext): RunnerPrincipal => {
+  const p = runnerPrincipal(ctx)
+  return { ...p, workspaceId: p.homeWorkspaceId }
+}
+
 export function fileTransferHandlers(deps: AppDeps): {
   'fileTransfers.create': HandlerDef<Routes['fileTransfers.create']>
   'fileTransfers.get': HandlerDef<Routes['fileTransfers.get']>
@@ -116,6 +117,7 @@ export function fileTransferHandlers(deps: AppDeps): {
   'runner.fileTransfers.upload': HandlerDef<Routes['runner.fileTransfers.upload']>
   'runner.fileTransfers.complete': HandlerDef<Routes['runner.fileTransfers.complete']>
 } {
+  registerWorkspaceUploadRights(requireMayAddFiles)
   const metrics = createTransferMetrics(deps.metrics.registry)
   const objects = () => deps.objects
   const now = () => new Date(deps.now())
@@ -142,7 +144,7 @@ export function fileTransferHandlers(deps: AppDeps): {
 
   return {
     'fileTransfers.create': {
-      // Any member reaches the handler; the workspace role (D11) is checked there, on the same transaction.
+      // Any member reaches the handler; the place in the workspace (D11) is checked there, on the same transaction.
       authz: { action: 'workspace.list', orgFrom: 'params.orgId' },
       rateLimit: CREATES_PER_PERSON,
       audit: { none: 'creating a transfer stores nothing yet: the upload is audited as object.uploaded when storage.verify passes it and as workspace.file_uploaded when the runner writes it into the workspace' },
@@ -151,16 +153,13 @@ export function fileTransferHandlers(deps: AppDeps): {
         const userId = callerUserId(ctx)
         if (!userId) throw new ApiError('unauthenticated')
         const tx = orgScope(ctx).tx
-        const target = { workspace_id: params.workspaceId }
         const ws = await getWorkspace(tx, params.workspaceId)
         if (!ws || ws.state === 'deleted' || ws.state === 'deleting' || ws.desiredState === 'deleted') throw new ApiError('not_found')
-        const role = await workspaceRoleFor(tx, params.workspaceId, userId)
-        // Not on the access list (an organisation admin who was not added too): the workspace is not theirs to see.
-        if (!role) throw new AuthzRefusal('workspace.connect', 'not_workspace_member', 'not_found', { target })
-        if (role === 'viewer') throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: 'Viewers cannot add files to this workspace.' })
-        if (body.sizeBytes > WORKSPACE_UPLOAD_MAX_BYTES) {
+        await requireMayAddFiles(tx, params.workspaceId, userId)
+        const maxBytes = await uploadLimitBytes(tx, deps.config.fileTransfers.uploadMaxMb)
+        if (body.sizeBytes > maxBytes) {
           metrics.transfers.inc({ direction: 'upload', outcome: 'refused_too_large' })
-          throw new ApiError('payload_too_large', `A file can be at most ${WORKSPACE_UPLOAD_MAX_BYTES} bytes.`, { details: { maxBytes: WORKSPACE_UPLOAD_MAX_BYTES } })
+          throw new ApiError('payload_too_large', `A file can be at most ${maxBytes} bytes.`, { details: { maxBytes } })
         }
         if (ws.state !== 'running') {
           metrics.transfers.inc({ direction: 'upload', outcome: 'refused_workspace_not_running' })
@@ -251,7 +250,7 @@ export function fileTransferHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx, { params, query }) {
         const started = performance.now()
-        const p = runnerPrincipal(ctx)
+        const p = homeOf(ctx)
         const t = await deps.db.withOrg(p.orgId, (tx) => runnerTransfer(tx, p, params.transferId, 'upload'), { name: 'file_transfers.content' })
         if (t.state !== 'stored' || !t.objectId || !t.sha256) {
           failed(ctx, 'upload', stateReason(t.state), { transfer_id: t.id, workspace_id: p.workspaceId, org_id: p.orgId })
@@ -279,7 +278,7 @@ export function fileTransferHandlers(deps: AppDeps): {
       audit: { none: 'the handler writes workspace.file_uploaded, with the person as the actor, in the transaction that claims the transfer' },
       async handle(ctx, { params, body }) {
         const started = performance.now()
-        const p = runnerPrincipal(ctx)
+        const p = homeOf(ctx)
         const at = now()
         const claimed = await deps.db.withOrg(
           p.orgId,
@@ -327,14 +326,14 @@ export function fileTransferHandlers(deps: AppDeps): {
       rateLimit: RUNNER_CREATES,
       audit: { none: 'creating a download stores nothing yet: it is audited as workspace.file_downloaded once its bytes are stored' },
       async handle(ctx, { body }) {
-        const p = runnerPrincipal(ctx)
+        const p = homeOf(ctx)
         if (body.sizeBytes > WORKSPACE_DOWNLOAD_MAX_BYTES) {
           metrics.transfers.inc({ direction: 'download', outcome: 'refused_too_large' })
           throw new ApiError('payload_too_large', `A download can be at most ${WORKSPACE_DOWNLOAD_MAX_BYTES} bytes.`, { details: { maxBytes: WORKSPACE_DOWNLOAD_MAX_BYTES } })
         }
         const id = Bun.randomUUIDv7()
         // Any D11 role: a viewer may download what they can read.
-        const member = await deps.db.withOrg(p.orgId, (tx) => workspaceRoleFor(tx, p.workspaceId, body.requestedBy), { name: 'file_transfers.create_download_role' })
+        const member = await deps.db.withOrg(p.orgId, (tx) => placeFor(tx, p.workspaceId, body.requestedBy), { name: 'file_transfers.create_download_role' })
         if (!member) throw new ApiError('forbidden', "This person is not on the workspace's access list.")
         const upload = await objects().beginServerUpload({ orgId: p.orgId, class: 'workspace_download', contentType: TRANSFER_CONTENT_TYPE })
         try {
@@ -370,7 +369,7 @@ export function fileTransferHandlers(deps: AppDeps): {
       rateLimit: RUNNER_PIECES,
       audit: { none: 'a part stores nothing visible: the download is audited as workspace.file_downloaded when complete joins its parts' },
       async handle(ctx, { params, bodyStream }) {
-        const p = runnerPrincipal(ctx)
+        const p = homeOf(ctx)
         const t = await deps.db.withOrg(p.orgId, (tx) => runnerTransfer(tx, p, params.transferId, 'download'), { name: 'file_transfers.part_read' })
         if (t.state !== 'awaiting_upload') throw conflict(stateReason(t.state), 'This download already has its bytes.', { state: t.state })
         if (!t.uploadId || !t.uploadObjectId) throw conflict('transfer_completing', 'The parts of this download are being joined.')
@@ -433,7 +432,7 @@ export function fileTransferHandlers(deps: AppDeps): {
       audit: { none: 'the handler writes workspace.file_downloaded, with the person as the actor, in the transaction that adds the object' },
       async handle(ctx, { params, body }) {
         const started = performance.now()
-        const p = runnerPrincipal(ctx)
+        const p = homeOf(ctx)
         const ids = { transfer_id: params.transferId, workspace_id: p.workspaceId, org_id: p.orgId }
         const t = await deps.db.withOrg(p.orgId, (tx) => runnerTransfer(tx, p, params.transferId, 'download'), { name: 'file_transfers.complete_read' })
         // The same complete again (an answer lost on the way back) answers the same.

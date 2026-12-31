@@ -13,6 +13,7 @@ import { currentPhase, isGatedFlow, type SpecWorkflowState } from '@nexgile/spec
 import type { FinishItemStatus } from '@nexgile/spec-model/spec-finish'
 import { compareRuleChanges, RULE_CHANGE_VERDICTS, worstVerdict, type RuleChangeVerdict } from '@nexgile/spec-model/spec-overlaps'
 import { uuidArray } from '../work-items/rules.ts'
+import { ofToday } from '../past-work/today.ts'
 
 const NAMED = OVERLAP_LIMITS.named
 
@@ -36,7 +37,7 @@ export async function openSpecs(tx: OrgTx, ids: readonly string[]): Promise<Map<
   const rows = await tx.named('specs.overlaps.specs')<OpenSpec & { finishCount: number; statuses: FinishItemStatus[] }>`
     select s.id, s.slug, s.title, s.project_id as "projectId", p.key as "projectKey", p.name as "projectName", s.created_by as "createdBy", left(u.display_name, 200) as "createdByName",
            s.workflow, s.finish_count as "finishCount",
-           coalesce((select array_agg(distinct i.status) from work_items i where i.org_id = s.org_id and i.spec_id = s.id), '{}') as statuses
+           coalesce((select array_agg(distinct i.status) from work_items i where i.org_id = s.org_id and i.spec_id = s.id and ${ofToday(tx, 'i')}), '{}') as statuses
     from specs s
     join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null
     left join users u on u.id = s.created_by

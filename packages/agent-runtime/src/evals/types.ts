@@ -4,6 +4,7 @@
  */
 import type { ReadSource } from '@nexgile/agent-spec/claims'
 import type { GroupsOfTest } from '@nexgile/agent-spec/fairness'
+import type { JudgedByProgram, ProgramToJudge } from '../code/index.ts'
 import type { JudgePoint, JudgeResult, ModelJudge, SeenCall, SeenFact, SeenMessage, SeenText } from '@nexgile/agent-spec/judges'
 import type { AgentPackage, Fault, PackageTest, TestFile } from '@nexgile/agent-spec/schema'
 import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem, RequestLevel } from '../contracts/index.ts'
@@ -206,6 +207,8 @@ export interface Room {
   notes?(): readonly string[]
   /** What the reads have given that the agents asked in this run alone, the first one first. A refused one gave nothing. */
   readsOf(runId: string): Promise<Array<{ read: string; output: Json }>>
+  /** A program of the package judges what an agent wrote, in a sealed box of this area (EVA-5). */
+  judgeByProgram(runId: string, asked: ProgramToJudge, signal: AbortSignal): Promise<JudgedByProgram>
   /** The same value with what the area hides in it, for a judge that is a program. */
   reveal(runId: string, value: Json): Promise<Json>
   /** The other way round: the value as a model may read it, by the rules of the area for what goes to a model. */
@@ -214,13 +217,17 @@ export interface Room {
   close(): Promise<void>
 }
 
+/** `bytes`: somebody outside has encrypted or signed it before the test begins (STP-1), so its text is not what stands in it any more. */
+export type GivenFile = TestFile & { bytes?: Uint8Array }
 /** The files of the input of a test, by their numbers. */
-export type GivenFiles = ReadonlyMap<string, TestFile>
+export type GivenFiles = ReadonlyMap<string, GivenFile>
 
 /** Where tests run. */
 export interface Bench {
   /** Whether a connection of the package leads to a system for tests. Null: the bench does not know it. */
   isForTests(connection: string, pkg: AgentPackage): boolean | null
+  /** Why a system that is there for tests cannot be reached all the same, in a whole sentence: nobody has given its key yet. Null: nothing is known. */
+  whyNoWay?(connection: string): string | null
   /** Whether each room has the systems of this package for itself. Without it, cases that share a system run one after the other. */
   hasOwnSystems(pkg: AgentPackage): boolean
   /** `files`: what an agent reads under the numbers that the input of the test names. */
@@ -288,6 +295,19 @@ export interface ActionChanges {
   what: string[]
 }
 
+/** One variant of a decision table in a test that runs over several of them. */
+export interface VariantResult {
+  /** The id of the variant, or "basis". */
+  variant: string
+  /** Null for the basis: each page has its own word for it. */
+  title: string | null
+  result: TestResult['result']
+  failures: Failure[]
+  problem: Problem | null
+  runId: string | null
+  ms: number
+}
+
 export interface TestResult {
   test: string
   title: string
@@ -300,6 +320,8 @@ export interface TestResult {
   judges?: JudgeResult[]
   /** How the groups of people were treated. Only in the first of several runs of the test: they are compared once. */
   alike?: GroupsOfTest
+  /** What came of each variant of the table, in the order of the table. Not there when the test is about one case alone. */
+  each?: VariantResult[]
   /** Why it could not run or be judged, or null. */
   problem: Problem | null
   /** The first step that went wrong. */

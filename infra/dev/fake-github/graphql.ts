@@ -7,9 +7,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildSchema, graphql, type GraphQLError, type GraphQLSchema } from 'graphql'
 import type { FixtureRepository } from './fixtures.ts'
-import { mergeIntoBase } from './git-data.ts'
-import { pullCounts, type Bases } from './rest.ts'
-import { isOutdated, threadsOf } from './reviews.ts'
+import { mergeIntoBase, unverifiedFor } from './git-data.ts'
+import { nodeId, pullCounts, type Bases } from './rest.ts'
+import { isOutdated, lineNow, reactTo, threadsOf } from './reviews.ts'
+import { git } from './repos.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type CommitStatus, type FakeState, type Pull } from './state.ts'
 
 export const SCHEMA_FILE = join(import.meta.dir, 'schema.graphql')
@@ -118,6 +119,17 @@ export async function handleGraphql(
     }
   }
 
+  // PRQ-11: the templates of the default branch, else those of the owner's public repository `.github`
+  // (https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)
+  const templatesOf = (r: FixtureRepository): Record<string, unknown>[] => {
+    const cwd = state.gitDir(r.fullName)
+    const listed = git(['ls-tree', '-r', '--name-only', r.defaultBranch], { cwd })
+    const paths = listed.code === 0 ? listed.stdout.split('\n').filter(path => /^(?:\.github\/|docs\/)?pull_request_template(?:\/[^/]+)?\.(?:md|txt)$/i.test(path)) : []
+    const shared = paths.length ? undefined : state.repo(`${r.fullName.split('/')[0]}/.github`)
+    if (shared && shared !== r && !shared.private) return templatesOf(shared)
+    return paths.map(path => ({ filename: path.split('/').at(-1), body: git(['show', `${r.defaultBranch}:${path}`], { cwd }).stdout, repository: () => repoNode(r) }))
+  }
+
   const repoNode = (r: FixtureRepository): Record<string, unknown> => {
     const [owner, name] = r.fullName.split('/')
     const canPush = state.canWrite(actor, r.fullName)
@@ -129,13 +141,14 @@ export async function handleGraphql(
       __typename: 'Repository', id: `R_fake${r.id}`, databaseId: r.id, name, nameWithOwner: r.fullName, owner: actorNode(owner!),
       description: r.description ?? null, url: `${b.web}/${r.fullName}`, sshUrl: `git@${new URL(b.web).host}:${r.fullName}.git`, homepageUrl: null,
       isPrivate: r.private, isFork: false, isArchived: false, isInOrganization: state.account(owner!)?.type === 'Organization', isTemplate: false,
-      isEmpty: state.branches(r.fullName).length === 0, visibility: r.private ? 'PRIVATE' : 'PUBLIC',
+      isEmpty: () => state.branches(r.fullName).length === 0, visibility: r.private ? 'PRIVATE' : 'PUBLIC',
       hasIssuesEnabled: true, hasWikiEnabled: false, hasProjectsEnabled: false, hasDiscussionsEnabled: false,
       viewerPermission: canPush ? 'WRITE' : 'READ', viewerCanAdminister: false, viewerDefaultMergeMethod: 'MERGE',
       mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true, autoMergeAllowed: true, deleteBranchOnMerge: false,
       defaultBranchRef: () => refNode(r.defaultBranch), parent: null,
       createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', pushedAt: '2026-01-01T00:00:00Z',
       ref: ({ qualifiedName }: Args) => refNode(String(qualifiedName).replace(/^refs\/heads\//, '')),
+      pullRequestTemplates: () => templatesOf(r),
       pullRequest: ({ number }: Args) => { const p = state.pull(r.fullName, Number(number)); return p ? prNode(p) : null },
       pullRequests: (args: Args) => {
         const states = (args.states as string[] | undefined) ?? []
@@ -159,6 +172,7 @@ export async function handleGraphql(
     for (const r of p.reviews) if (r.state !== 'COMMENTED') latest.set(r.author, r.state)
     const states = [...latest.values()]
     if (states.includes('CHANGES_REQUESTED')) return 'CHANGES_REQUESTED'
+    if (states.filter((state) => state === 'APPROVED').length < (p.needs ?? 0)) return 'REVIEW_REQUIRED'
     if (states.includes('APPROVED')) return 'APPROVED'
     return null
   }
@@ -166,7 +180,7 @@ export async function handleGraphql(
   const association = (login: string) => (login.toLowerCase() === state.botLogin.toLowerCase() ? 'NONE' : state.user(login) ? 'MEMBER' : 'NONE')
   const threadNode = (p: Pull, { root, comments }: ReturnType<typeof threadsOf>[number]) => {
     const outdated = isOutdated(state, p, root, b)
-    const line = outdated || root.subject === 'file' ? null : root.line
+    const line = lineNow(state, p, root, b)
     return {
       id: `PRRT_fake${root.id}`, isResolved: root.resolved, resolvedBy: root.resolved && root.resolvedBy ? actorNode(root.resolvedBy) : null, isOutdated: outdated,
       path: root.path, line, originalLine: root.subject === 'file' ? null : root.line, startLine: line === null ? null : (root.startLine ?? null), diffSide: root.side ?? 'RIGHT', subjectType: root.subject === 'file' ? 'FILE' : 'LINE',
@@ -204,7 +218,7 @@ export async function handleGraphql(
       mergeCommit: p.mergeCommitSha ? commitNode(p.repo, p.mergeCommitSha) : null, potentialMergeCommit: null,
       commits: (args: Args) => {
         if (!state.canReadCommits(actor, p.repo)) throw new FakeGitHubError(403, 'Resource not accessible by integration')
-        return connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args)
+        return connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args, { totalCount: pullCounts(state, p, b).commits })
       },
       comments: (args: Args) => connection(p.comments.map(c => ({
         id: `IC_fake${c.id}`, databaseId: c.id, author: actorNode(c.author), authorAssociation: association(c.author), body: c.body, createdAt: c.createdAt,
@@ -214,7 +228,11 @@ export async function handleGraphql(
       reviews: (args: Args) => connection(reviews.filter(r => !(args.states as string[] | undefined)?.length || (args.states as string[]).includes(r.state as string)), args),
       latestReviews: (args: Args) => connection(latestByAuthor(false), args),
       latestOpinionatedReviews: (args: Args) => connection(latestByAuthor(true), args),
-      reviewRequests: empty, reviewThreads: (args: Args) => connection(threads, args), assignees: empty, labels: empty, milestone: null,
+      reviewRequests: (args: Args) => connection((p.asked ?? []).map((who) => ({
+        id: `RR_fake${p.id}_${who}`, asCodeOwner: false,
+        requestedReviewer: who.startsWith('team/') ? { __typename: 'Team', id: `T_fake${who}`, slug: who.slice(5), name: who.slice(5), organization: actorNode(p.repo.split('/')[0]!) } : actorNode(who),
+      })), args),
+      reviewThreads: (args: Args) => connection(threads, args), assignees: empty, labels: empty, milestone: null,
       projectCards: empty, projectItems: empty, closingIssuesReferences: empty, files: empty, reactionGroups: [],
     }
   }
@@ -238,6 +256,14 @@ export async function handleGraphql(
     if (resolved) thread.root.resolvedBy = viewerLogin
     else delete thread.root.resolvedBy
     return { clientMutationId: input.clientMutationId ?? null, thread: threadNode(p, thread) }
+  }
+  /** DOR-9: a sign under a review, for which the REST API has no route (https://docs.github.com/en/graphql/reference/mutations#addreaction). */
+  const react = (input: Args) => {
+    const p = state.pulls.find(x => x.reviews.some(r => nodeId('PRR', r.id) === input.subjectId))
+    if (!p || !state.canRead(actor, p.repo)) throw new FakeGitHubError(404, `Could not resolve to a node with the global id of '${String(input.subjectId)}'`)
+    mustWrite(p)
+    const made = reactTo(state, p.reviews.find(r => nodeId('PRR', r.id) === input.subjectId)!, viewerLogin, String(input.content).toLowerCase())
+    return { clientMutationId: input.clientMutationId ?? null, reaction: { id: nodeId('REA', made.id), content: input.content } }
   }
   const payload = (input: Args, p: Pull) => ({ clientMutationId: input.clientMutationId ?? null, pullRequest: prNode(p) })
 
@@ -281,6 +307,7 @@ export async function handleGraphql(
     mergePullRequest: ({ input }: { input: Args }) => {
       const p = mustPull(input.pullRequestId)
       mustWrite(p)
+      if (unverifiedFor(state, p.repo, p.base, state.headSha(p)).length > 0) throw new FakeGitHubError(405, 'Repository rule violations found\n\nCommits must have verified signatures.\n\n')
       state.mergePull(p, { expectedHeadOid: input.expectedHeadOid as string | undefined, method: input.mergeMethod as string | undefined })
       // As on GitHub, the base holds the merged files afterwards (with a merge commit, whatever the method)
       p.mergeCommitSha = mergeIntoBase(state, p.repo, { ...p, headSha: p.frozenHeadSha! }) ?? p.mergeCommitSha
@@ -301,6 +328,7 @@ export async function handleGraphql(
     },
     resolveReviewThread: ({ input }: { input: Args }) => setResolved(input, true),
     unresolveReviewThread: ({ input }: { input: Args }) => setResolved(input, false),
+    addReaction: ({ input }: { input: Args }) => react(input),
     disablePullRequestAutoMerge: ({ input }: { input: Args }) => { const p = mustPull(input.pullRequestId); mustWrite(p); p.autoMerge = null; p.updatedAt = state.iso(); return payload(input, p) },
   }
 

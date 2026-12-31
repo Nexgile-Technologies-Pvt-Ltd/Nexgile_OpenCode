@@ -284,10 +284,12 @@ function joinTickets(works: readonly JoinableWork[], groups: Groups, leftOut: Ma
       if (takenBack.has(key)) leftOut.set(ticket.id, 'taken_back')
       continue
     }
-    // the ticket goes with the last work that was done for it
-    const last = joined.at(-1)
+    // the ticket goes with the last work that was done for it until it was closed: work that names it a year later is other work, and
+    // together with the ticket it would seem to be as old as that
+    const inTime = (run: readonly JoinableWork[]) => run[0]!.at <= ticket.at + L.ticketPauseDays * DAY
+    const last = joined.filter(inTime).at(-1)
     if (last) groups.join(last[0]!.id, ticket.id)
-    else leftOut.set(ticket.id, 'joins')
+    else if (runs.some(inTime)) leftOut.set(ticket.id, 'joins')
   }
 }
 

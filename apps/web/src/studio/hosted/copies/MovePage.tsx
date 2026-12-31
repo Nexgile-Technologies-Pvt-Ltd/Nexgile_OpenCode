@@ -120,6 +120,7 @@ export function MoveView({ client, orgId, orgSlug, look, copies, error, onRetry,
               <li>{t('studio.hosted.move.bring')}</li>
               <li>{t('studio.hosted.move.signIn')}</li>
               <li>{t('studio.hosted.move.compare')}</li>
+              <li>{t('studio.hosted.move.connect')}</li>
             </ol>
             <a href={MOVE_GUIDE_URL} target="_blank" rel="noopener" className={`${LINK} self-start`}>{t('studio.hosted.move.guide')}<span className="sr-only"> {t('studio.trial.newTab')}</span></a>
           </Step>

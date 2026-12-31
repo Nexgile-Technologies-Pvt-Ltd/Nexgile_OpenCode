@@ -76,22 +76,34 @@ export interface FakeGithubHelpers {
   /** Every file of `owner/repo` on `ref`, path → text, read the same way. */
   readFiles(repo: string, ref: string): Promise<Record<string, string>>
   /** Open and closed pull requests of `owner/repo`. */
-  pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string } }>>
+  pullRequests(repo: string): Promise<Array<{ number: number; title: string; body?: string | null; state: string; head: { ref: string; sha: string }; base: { ref: string } }>>
   /**
    * WEB-05's nightly journey, asked as a client asks GitHub: `GET /repos/:owner/:repo/pulls?head=<owner>:<branch>&state=open`,
    * the open pull requests from one branch.
    */
-  openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string } }>>
+  openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string }; user: { login: string } }>>
+  /** `GET /repos/:owner/:repo/commits?sha=<branch>`: the commits of a branch, newest first. */
+  commits(repo: string, branch: string): Promise<Array<{ sha: string; commit: { message: string; author: { name: string; email: string }; committer: { name: string; email: string }; verification: { verified: boolean; reason: string } } }>>
   /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
   pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
   /** The comments beside the lines of a pull request, and the answers under them (PRQ-1). */
-  reviewComments(repo: string, number: number): Promise<Array<{ id: number; path: string; line: number | null; body: string; in_reply_to_id?: number }>>
+  /** The reviews of a pull request: who approved which commit, and what was dismissed (PRQ-9). */
+  pullRequestReviews(repo: string, number: number): Promise<Array<{ id: number; user: { login: string; type?: string } | null; state: string; commit_id: string | null; body: string }>>
+  reviewComments(repo: string, number: number): Promise<Array<{ id: number; path: string; line: number | null; start_line?: number | null; side?: 'LEFT' | 'RIGHT'; body: string; in_reply_to_id?: number; user: { login: string }; reactions?: { eyes: number } }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
-  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean; labels?: string[] }): Promise<number>
+  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; base?: string; draft?: boolean; labels?: string[]; files?: Record<string, string | null>; author?: string }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
-  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
+  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'needs' | 'answer' | 'beside' | 'resolve' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
   /** SYNC-6's `POST /_dev/repos/:owner/:repo/collaborators`: a person's role on the repository (`none` takes it away). */
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
+  /** QAL-1's `POST /_dev/repos/:owner/:repo/change`: the repository has another name from now on, and its webhook is sent. */
+  renameRepository(repo: string, fullName: string): Promise<void>
+  /** The same address: another branch is the default one from now on, and its webhook is sent. */
+  setDefaultBranch(repo: string, branch: string): Promise<void>
+  /** The id that GitHub gave the repository. */
+  repositoryNumber(repo: string): Promise<number>
+  /** GitHub's `POST /orgs/{org}/repos` with the App's token: a repository without a commit, in the installation of `beside`. Answers its full name. */
+  createEmptyRepository(beside: string, name: string): Promise<string>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
   /** `POST /_dev/pulls/:owner/:repo/:number/revert`: what the Revert button makes of a merged pull request; resolves with the new one's number. */
@@ -101,7 +113,7 @@ export interface FakeGithubHelpers {
   /** The check runs the fake recorded on a commit (`GET /repos/:owner/:repo/commits/:ref/check-runs`). */
   checkRuns(repo: string, ref: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; external_id?: string | null; details_url?: string | null; output?: { title?: string | null; summary?: string | null } | null }>>
   /** A pull request's issue comments (`GET /repos/:owner/:repo/issues/:number/comments`). */
-  issueComments(repo: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string } | null }>>
+  issueComments(repo: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string } | null; reactions?: { eyes: number } }>>
   /**
    * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text;
    * null deletes the file), commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it. With
@@ -313,8 +325,14 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async openPullRequestsFrom(repo, branch) {
       return get(repo, `/pulls?state=open&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
     },
+    async commits(repo, branch) {
+      return get(repo, `/commits?per_page=100&sha=${encodeURIComponent(branch)}`)
+    },
     async pullRequestFiles(repo, number) {
       return get(repo, `/pulls/${number}/files?per_page=100`)
+    },
+    async pullRequestReviews(repo, number) {
+      return get(repo, `/pulls/${number}/reviews?per_page=100`)
     },
     async reviewComments(repo, number) {
       return get(repo, `/pulls/${number}/comments?per_page=100`)
@@ -330,6 +348,20 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async setCollaboratorRole(repo, login, role) {
       const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/collaborators`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login, role }) })
       await json(r, `POST /_dev/repos/${repo}/collaborators`)
+    },
+    async renameRepository(repo, fullName) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ full_name: fullName }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    async setDefaultBranch(repo, branch) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default_branch: branch }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    repositoryNumber: async (repo) => (await get<{ id: number }>(repo, '')).id,
+    async createEmptyRepository(beside, name) {
+      const [account] = beside.split('/')
+      const r = await fetch(`${stack.fakeGithub}/orgs/${account}/repos`, { method: 'POST', headers: { authorization: `token ${await tokenFor(beside)}`, 'content-type': 'application/json' }, body: JSON.stringify({ name, private: true }) })
+      return (await json<{ full_name: string }>(r, `POST /orgs/${account}/repos`)).full_name
     },
     async mergePullRequest(repo, number) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })
@@ -510,10 +542,11 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   orgOwner: ['owner@acme.test', { option: true }],
 
   org: async ({ page, orgOwner }, use, testInfo) => {
-    // Sign in to /account, a page with no organisation in it: the run shares one cached session per person, so "/"
+    // Sign in to a page that asks nothing of any organisation: the run shares one cached session per person, so "/"
     // would open the organisation that session last used, which may be another worker's test organisation; its
-    // polls (the workspace list, the flags) then get 404 when that test deletes it, and fail this test
-    const owner = await signInAs(page, orgOwner, '/account')
+    // polls (the workspace list, the flags) then get 404 when that test deletes it, and fail this test. Neither /account:
+    // it reads the switches of every organisation of the person, those of the other workers' tests with them
+    const owner = await signInAs(page, orgOwner, '/unsubscribe')
     const hex = randomBytes(4).toString('hex')
     const name = `E2E ${testInfo.workerIndex} ${hex}`
     const slug = `e2e-${testInfo.workerIndex}-${hex}`

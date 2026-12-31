@@ -1,5 +1,3 @@
-import type { WayStep } from '@nexgile/agent-ontology/questions'
-
 /** What was sent to the database for a question, for the record. */
 export interface AskedDatabase {
   /** `postgresql`, `snowflake`, … */
@@ -13,3 +11,21 @@ export interface AskedDatabase {
   brief?: string
   way?: WayStep[]
 }
+
+/** A field by the id of its business object and its own name. */
+type FieldOfMap = [table: string, field: string]
+/** `text`: the place of the text among the values of the question. A number and a day stand here as they are. */
+interface WayValue {
+  text?: number
+  value?: string
+}
+/** What a question to documents did, step by step, by the names of the map. `agent-ontology` makes it, where each of these is described. */
+export type WayStep =
+  | { is: 'rows' | 'beside' | 'perhaps_beside'; table: string }
+  | ({ is: 'only'; field: FieldOfMap; how: 'is' | 'is_not' | 'less' | 'at_most' | 'more' | 'at_least' | 'holds' | 'begins' | 'missing' | 'there' | 'yes' | 'no' } & WayValue)
+  | { is: 'one_of'; field: FieldOfMap; values: WayValue[] }
+  | { is: 'times'; field: FieldOfMap; spans: Array<[from: string, to: string]> }
+  | { is: 'conditions'; count: number }
+  | { is: 'lines'; by: Array<{ field: FieldOfMap; part?: string } | { is: 'choice' | 'number' }> }
+  | { is: 'order'; column: number; isDescending: boolean }
+  | { is: 'first'; count: number }

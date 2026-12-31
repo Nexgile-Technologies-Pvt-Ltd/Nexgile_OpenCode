@@ -154,6 +154,8 @@ const IMPLIED: Readonly<Record<string, readonly string[] | undefined>> = {
   'repository:write': ['repository'],
   pullrequest: ['repository'],
   'pullrequest:write': ['pullrequest', 'repository:write', 'repository'],
+  'pipeline:write': ['pipeline'],
+  'pipeline:variable': ['pipeline:write', 'pipeline'],
 }
 
 export class BitbucketApi {

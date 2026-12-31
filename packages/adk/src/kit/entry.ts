@@ -142,7 +142,8 @@ export function said<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T
 }
 
-function sourceOf(source: SourceSpec) {
+/** Where something comes from, in the words of the format. */
+export function sourceOf(source: SourceSpec) {
   only(source, '"source"', SOURCE_FIELDS)
   const { kind, ref, place, quote, digest, readAt, foundBy } = source
   return said({ kind, ref, place, quote, digest, read_at: readAt, found_by: foundBy && said({ ...foundBy }) })
@@ -152,11 +153,14 @@ const SOURCE_FIELDS = ['kind', 'ref', 'place', 'quote', 'digest', 'readAt', 'fou
 /** The first fields of an entry of the map, in the words of the format. */
 export const headOf = (id: string, spec: { title?: string; description?: string }) => said({ id, title: spec.title ?? titleOf(id), description: spec.description })
 
+/** Who approved something, in the words of the format. */
+export const approvedOf = (approved: EntryFields['approved']) => approved && said({ ...approved })
+
 /** The last fields of an entry of the map, in the words of the format. */
 export function fieldsOf(spec: EntryFields) {
   needs(spec, 'state', 'source', 'owner', 'valid')
   const source = Array.isArray(spec.source) ? (spec.source as SourceSpec[]).map(sourceOf) : sourceOf(spec.source as SourceSpec)
-  return said({ state: spec.state, source, owner: spec.owner, valid: spec.valid && { ...spec.valid }, approved: spec.approved && said({ ...spec.approved }) })
+  return said({ state: spec.state, source, owner: spec.owner, valid: spec.valid && { ...spec.valid }, approved: approvedOf(spec.approved) })
 }
 
 /** What to do when a value of another file is not there yet. */

@@ -1,0 +1,24 @@
+id: mentions
+title: Read who names us on X
+object: mention
+connection: x
+call: { action: read-mentions, version: "1", limit: 50 }
+input:
+  type: object
+  properties:
+    since: { type: string, title: Written since, format: date-time }
+  required: [since]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      post: { type: string, title: Number of the post }
+      text: { type: string, title: Text }
+      link: { type: string, title: Address of the post, format: uri }
+    required: [post, text, link]
+  maxItems: 50
+state: approved
+source: { kind: service, ref: x, place: read-mentions }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

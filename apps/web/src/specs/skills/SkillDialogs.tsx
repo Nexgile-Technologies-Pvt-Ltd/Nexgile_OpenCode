@@ -114,7 +114,7 @@ export function NewSkillFields({ values, onChange, errors, busy }: { values: New
           className={`${FIELD} h-9 font-mono ${errors.name ? 'border-destructive' : 'border-border'}`}
           data-new-skill-name=""
         />
-        <p id={`${id}-name-hint`} className="break-all text-label-sm text-foreground/70">{t('specs.skills.new.nameHint', { file: skillFilePath(values.name || 'name') })}</p>
+        <p id={`${id}-name-hint`} className="wrap-anywhere text-label-sm text-foreground/70">{t('specs.skills.new.nameHint', { file: skillFilePath(values.name || 'name') })}</p>
         {errors.name && <p id={`${id}-name-error`} className="text-label-sm text-destructive" data-new-skill-name-error="">{errors.name}</p>}
       </div>
       <CategoryField value={values.category} busy={busy} label={t('specs.skills.fields.category')} onChange={(category) => onChange({ ...values, category })} />
@@ -477,7 +477,7 @@ export function RenameSkillDialog({ orgId, client, skill, onClose, onRenamed }: 
             className={`${FIELD} h-9 font-mono ${nameError ? 'border-destructive' : 'border-border'}`}
             data-rename-skill-name=""
           />
-          <p id={`${id}-name-hint`} className="break-all text-label-sm text-foreground/70">{t('specs.skills.new.nameHint', { file: skillFilePath(name || 'name') })}</p>
+          <p id={`${id}-name-hint`} className="wrap-anywhere text-label-sm text-foreground/70">{t('specs.skills.new.nameHint', { file: skillFilePath(name || 'name') })}</p>
           {nameError && <p id={`${id}-name-error`} className="text-label-sm text-destructive" data-rename-skill-name-error="">{nameError}</p>}
         </div>
       </div>

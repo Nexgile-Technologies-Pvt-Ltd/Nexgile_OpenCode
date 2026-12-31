@@ -29,6 +29,7 @@ import { FitOfStep } from './FitOfStep'
 import { Held } from './Held'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
+import { ListsOfStep } from './ListsOfStep'
 import { Refused, Shown } from './parts'
 import { PlanBox, planLine } from './Plan'
 import { Answers, hasScores, ScoredOutput, scoreLine } from './Scores'
@@ -147,7 +148,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
         const words = wordsOfRule(model, rule.rule)
         return (
           <div key={index} className="flex min-w-0 flex-col gap-1" data-step-rule={rule.rule}>
-            <p dir="auto" className="font-medium wrap-anywhere">{ruleWords(t, words.title, rule)}</p>
+            <p dir="auto" className="font-medium wrap-anywhere">{ruleWords(t, words.title, rule, words.titleOfVariant)}</p>
             {step.kind !== 'rule' && <p dir="auto" className="text-secondary wrap-anywhere">{lineOf(t, rule.output, words.output)}</p>}
           </div>
         )
@@ -166,6 +167,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
         </div>
       )}
       {step.models.length > 0 && <p className="text-secondary" data-step-models={step.models.length}>{modelWords(t, step.models)}{step.models.some(({ failure }) => failure !== null) && ` ${t('studio.try.step.modelFailures', { count: step.models.filter(({ failure }) => failure !== null).length })}`}</p>}
+      {step.lists && <ListsOfStep lists={step.lists} model={model} />}
       <CodeRuns runs={step.code ?? []} />
       <PlanBox step={step} />
       <ComputerBox step={step} title={t('studio.canvas.kind.computer')} />

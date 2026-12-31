@@ -29,10 +29,10 @@ import { uploadFile } from './support/meeting.ts'
 import { handbookAnswer, handbookPdf, pageOf, rulesOf, type HandbookRule } from './support/old-handbook.ts'
 import { POLICY_FILE, POLICY_PROGRAM, sampledSystem, type SampledArea } from './support/rule-samples.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
-import { firstUserText, stepOf } from './support/run-thread.ts'
+import { firstUserText, hasOpenedPull, stepOf } from './support/run-thread.ts'
 import { collabStatus, editorContent, pasteHtml, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, specsPaths, test, testBefore, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -99,6 +99,8 @@ function builds(body: unknown): FakeTurn {
     `printf 'The first reminder goes out after 21 days.\\n\\nCloses ${KEY}-1\\n' | gh pr create --base main --head ${branch} --title '${KEY}-1: First reminder after 21 days' --body-file -`,
   ]
   const step = stepOf(body)
+  // spoken to once more after its work, for instance about the merge, it opens no second pull request from the same branch
+  if (step === 0 && hasOpenedPull(body)) return { content: 'The pull request is there already.' }
   if (step < commands.length) return { toolCalls: [{ name: bash, arguments: { command: commands[step]! } }] }
   if (step === commands.length) return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'The first reminder goes out after 21 days.', did: 'Changed the number, opened the pull request.' } }] }
   return { content: 'Reported.' }
@@ -108,7 +110,7 @@ test.describe('with runner containers', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
   test.skip(({ browserName }) => browserName !== 'chromium', 'the scripted run is Chromium only')
 
-  test('the whole walk: a system that others built, what it does, what is written about it, what is wrong, and one change that is made safely', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
+  testBefore('the whole walk: a system that others built, what it does, what is written about it, what is wrong, and one change that is made safely', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
     test.setTimeout(1_200_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
     const team: SpecsTeam = await specsTeam(browser, [...TEAM])

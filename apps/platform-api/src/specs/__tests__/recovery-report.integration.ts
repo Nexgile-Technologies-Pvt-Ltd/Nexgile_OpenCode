@@ -11,12 +11,15 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
+  PERSONAL_DATA_KINDS,
   RECOVERY_REPORT_COSTS,
   RECOVERY_REPORT_KINDS,
   RECOVERY_REPORT_LIMITS,
   SPECS_OPEN_POINT_ROUTES,
+  SPECS_PAGES_TO_TAKE_ROUTES,
   SPECS_RECOVERY_REPORT_ROUTES,
   SPECS_RECOVERY_ROUTES,
+  SPECS_RECOVERY_TREE_ROUTES,
   type AgentChatQuestion,
   type AskReportLinesBody,
   type DecideReportLineBody,
@@ -34,6 +37,7 @@ import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } fr
 import { addKnowledgeFile, readByOnly } from '../../../test/helpers/knowledge-file.ts'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../test/helpers/scripted-jobs.ts'
+import { madeUpRepository } from '../../../test/helpers/tree-run.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { pdfFile, plainText } from '../../doc-files/__tests__/pdf-files.ts'
 import { wordFile } from '../../doc-files/__tests__/word-files.ts'
@@ -42,6 +46,7 @@ import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { registerAgentJobKind } from '../agent-jobs/service.ts'
 import { MAKE_JOB } from '../doc-files/files.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from '../doc-files/routes.ts'
+import type { ProposalFlag } from '../flags/stored.ts'
 import { placeMarkOf } from '../flags/threads.ts'
 import { useFullDepthSwitch } from '../full-depth.ts'
 import { createProjectDoc } from '../project-docs.ts'
@@ -50,8 +55,10 @@ import { quoteKeyOf } from '../recovery/source-store.ts'
 import { insertAreas, insertRun, readRun, writeRun } from '../recovery/store.ts'
 import { TREE_LIMITS } from '../recovery/tree-service.ts'
 import { writeTree } from '../recovery/tree-store.ts'
-import { weighEnv, weighReport, weighReportKind, WEIGH_REPORT_KIND } from '../recovery/report-weigh.ts'
+import { ENDED_TOLD_MS } from '../recovery/notices.ts'
+import { tellRunEnded, weighEnv, weighReport, weighReportKind, WEIGH_REPORT_KIND } from '../recovery/report-weigh.ts'
 import { RECOVERY_REPORT_JOB } from '../recovery/service.ts'
+import { checkNamedPoint } from '../requirement-sources.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(60_000)
@@ -60,7 +67,7 @@ type Who = 'owner' | 'admin' | 'editor' | 'second' | 'viewer' | 'stranger' | 'ou
 
 let w: OrgsWorld
 let c: TwoOrgContext
-/** The application with `specs.full_depth` on; `w` itself has it off, as it is by default. */
+/** The application with `specs.full_depth` on; `w` itself has it off. */
 let on: WorldApp
 let sctx: SpecsContext
 let ai: SharedAiConnection
@@ -71,7 +78,7 @@ let git = ''
 const P = {} as Record<Who, Person>
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'rep')
   A = c.orgA.id
   P.owner = c.members.A.owner
@@ -129,7 +136,7 @@ beforeEach(async () => {
 
 // ---- helpers ----
 
-const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_REPORT_ROUTES, ...SPECS_OPEN_POINT_ROUTES }
+const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_TREE_ROUTES, ...SPECS_PAGES_TO_TAKE_ROUTES, ...SPECS_RECOVERY_REPORT_ROUTES, ...SPECS_OPEN_POINT_ROUTES }
 type Ids = { projectId: string; runId: string }
 async function call(who: Person | null, name: keyof typeof ROUTES, params: Partial<Ids> & { projectId: string; orgId?: string; number?: string }, body?: unknown, via: WorldApp = on): Promise<Answer> {
   const r = ROUTES[name]
@@ -163,7 +170,7 @@ const pointsIn = async (ids: Ids) => Number(((await w.t.admin`select count(*)::i
 interface Page {
   title: string
   markdown: string
-  kind?: 'feature' | 'system_design'
+  kind?: 'feature' | 'system_design' | 'product'
   /** Somebody took it over. */
   taken?: boolean
   /** Flags that stand at its sentences: comments where somebody took it over, else with the page that waits. */
@@ -178,6 +185,10 @@ interface Flagged {
   /** Words of the handbook, or of another file; null: they rest on none. */
   quote: string | null
   file?: string
+  /** Of a page that waits: the words of its line that it is about, and what can be answered. */
+  about?: string
+  answers?: ProposalFlag['answers']
+  recommended?: number
 }
 interface Promised {
   says: string
@@ -193,6 +204,7 @@ interface Left {
   questions?: AgentChatQuestion[]
   differences?: Array<{ kind: 'contradicts' | 'differs' | 'written_twice' | 'missing' | 'unclear'; short: string; text: string }>
   merges?: Array<[keep: number, drop: number, reason: string]>
+  leftOut?: Parameters<typeof writeTree>[2]['leftOut']
   state?: 'done' | 'stopped' | 'running' | 'paused' | 'planned'
   spentUsd?: number
   minutes?: number
@@ -238,7 +250,7 @@ async function aRun(left: Left = {}, inside?: { projectId: string; handbook: str
     }
     if (left.differences) {
       const features = treeOfDraft([{ name: 'Returns', code: 'RET', files: 8, sentence: 'Send it back', places: [], differences: left.differences }], { newId: () => Bun.randomUUIDv7(), limits: TREE_LIMITS })
-      await writeTree(tx, run, { features, read: [], leftOut: [{ why: 'tools', text: 'Scripts that build the shop', files: 7, places: [] }], shared: [] }, at)
+      await writeTree(tx, run, { features, read: [], leftOut: left.leftOut ?? [{ why: 'tools', text: 'Scripts that build the shop', files: 7, places: [] }], shared: [] }, at)
       await tx.named('specs.test.approve')`update recovery_features set approved_at = ${at} where run_id = ${run.id}`
     }
     return { projectId, runId: run.id, areaId, documents }
@@ -247,14 +259,20 @@ async function aRun(left: Left = {}, inside?: { projectId: string; handbook: str
   const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   const pages = left.pages ?? []
   const otherOf = (f: Flagged) => (f.quote === null ? null : { type: 'file' as const, fileId: f.file ?? handbook, quote: f.quote })
+  const nameOf = (p: Page) => p.title.toLowerCase().replace(/\W+/g, '-')
   const proposals = pages.map((p, i) => ({
     id: `p${i}`,
     kind: 'document',
     documentType: p.kind ?? 'feature',
     title: p.title,
+    name: nameOf(p),
+    specType: null,
+    flow: null,
+    scope: null,
+    summary: 'What it does.',
     applied: null,
     markdown: p.markdown,
-    ...(p.flags && !p.taken ? { flags: p.flags.map((f) => ({ anchor: sourceAnchorsOf(p.markdown, 'feature').find((a) => a.text.includes(f.line))?.id ?? '', anchorText: f.line, quote: null, kind: f.kind ?? 'differs', says: f.says, wrote: f.wrote, question: f.question ?? '', answers: [], recommended: null, other: otherOf(f) })) } : {}),
+    ...(p.flags && !p.taken ? { flags: p.flags.map((f) => ({ anchor: sourceAnchorsOf(p.markdown, 'feature').find((a) => a.text.includes(f.line))?.id ?? '', anchorText: f.line, quote: f.about ?? null, kind: f.kind ?? 'differs', says: f.says, wrote: f.wrote, question: f.question ?? '', answers: f.answers ?? [], recommended: f.recommended ?? null, other: otherOf(f) })) } : {}),
   }))
   const ended = new Date(at.getTime() + (left.minutes ?? 52) * 60_000)
   const sql = w.t.admin
@@ -262,7 +280,7 @@ async function aRun(left: Left = {}, inside?: { projectId: string; handbook: str
   await sql`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, proposals, questions, created_at, finished_at) values (${messageId}, ${A}, ${chatId}, 'agent', 'Written.', 'done', ${proposals}::jsonb, ${left.questions ?? null}::jsonb, ${at}, ${ended})`
   await sql`insert into recovery_jobs (id, org_id, project_id, run_id, kind, area_id, chat_id, message_id, max_cost_usd, state, lease_until, started_at, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${made.projectId}, ${made.runId}, 'area', ${made.areaId}, ${chatId}, ${messageId}, 5, 'done', ${ended}, ${at}, ${ended})`
   for (const [i, p] of pages.entries()) {
-    const name = p.title.toLowerCase().replace(/\W+/g, '-')
+    const name = nameOf(p)
     await sql`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id, document_id, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${made.runId}, ${made.areaId}, ${p.kind ?? 'feature'}, ${name}, ${p.title}, ${p.title.toLowerCase()}, ${messageId}, ${`p${i}`}, ${made.documents[p.title] ?? null}, ${new Date(at.getTime() + i)})`
   }
   for (const p of pages.filter((x) => x.taken)) {
@@ -310,6 +328,35 @@ const FULL: Left = {
 // ---- tests ----
 
 describe('what the report says (WHL-5)', () => {
+  test('WLK-1: the pages about the product are counted beside the features and the designs, so all of them together are the pages that wait and those that were taken over', async () => {
+    const { written } = await get(await aRun({ ...FULL, pages: [...FULL.pages!, { title: 'Goals', markdown: '## Overview\n\nWhy we build it.\n', kind: 'product' }] }))
+    expect(written).toMatchObject({ features: 3, designs: 1, products: 1, requirements: 3, taken: 1, waiting: 4, gone: 0 })
+  })
+
+  test('the start of the next run names the pages that nobody took over: it would write them once more', async () => {
+    const waiting = async (ids: Ids, who = P.editor) => (await ok<{ start: { waiting: unknown } | null }>(await call(who, 'specs.recovery.known', ids))).start?.waiting
+    const first = await aRun(FULL)
+    expect(await waiting(first)).toEqual({ runId: first.runId, pages: (await get(first)).written.waiting })
+    // somebody made one of them by hand meanwhile, under the same name
+    await inOrg((tx) => createProjectDoc(tx, sctx, by(P.editor), first.projectId, { kind: 'feature', name: 'cart', title: 'Cart', markdown: '## Overview\n\nThe same.\n' } as never))
+    expect(await waiting(first)).toEqual({ runId: first.runId, pages: 2 })
+    // the newest run that left some; one that is not over, or whose pages were all taken, has none
+    const second = await aRun({ pages: [{ title: 'Search', markdown: `## Overview\n\nFinds.\n\n${CRITERIA}` }] }, first)
+    expect(await waiting(first)).toEqual({ runId: second.runId, pages: 1 })
+    const third = await aRun({ pages: [{ title: 'Stock', markdown: `## Overview\n\nCounts.\n\n${CRITERIA}`, taken: true }] }, first)
+    const paused = await aRun({ state: 'paused', pages: [{ title: 'Orders', markdown: `## Overview\n\nSends.\n\n${CRITERIA}` }] }, first)
+    expect([third.runId, paused.runId]).not.toContain(second.runId)
+    expect(await waiting(first)).toEqual({ runId: second.runId, pages: 1 })
+    // the pages of a system that is replaced are written by runs of their own
+    const system = Bun.randomUUIDv7()
+    const [code] = await w.t.admin<Array<{ id: string }>>`select id from spec_project_repositories where project_id = ${first.projectId}`
+    await w.t.admin`insert into old_systems (id, org_id, project_id, name, created_by) values (${system}, ${A}, ${first.projectId}, 'Order desk', ${P.owner.userId})`
+    await w.t.admin`insert into old_system_repositories (id, org_id, project_id, system_id, repository_id) values (${Bun.randomUUIDv7()}, ${A}, ${first.projectId}, ${system}, ${code!.id})`
+    await w.t.admin`update recovery_runs set repository_ids = array[${code!.id}::uuid] where project_id = ${first.projectId}`
+    expect(await waiting(first)).toBeNull()
+    expect(await waiting(await aRun({}))).toBeNull()
+  })
+
   test('its lines from everything the run left, its numbers from the pages, with the names of their sources', async () => {
     const ids = await aRun(FULL)
     const report = await get(ids)
@@ -319,7 +366,7 @@ describe('what the report says (WHL-5)', () => {
       early: null,
       minutes: 52,
       costUsd: 7.8,
-      written: { features: 3, designs: 1, requirements: 3, criteria: 9, edges: 6, parts: null, taken: 1, waiting: 3, gone: 0 },
+      written: { features: 3, designs: 1, products: 0, requirements: 3, criteria: 9, edges: 6, parts: null, taken: 1, waiting: 3, gone: 0 },
       checked: null,
       counts: { differs: { open: 5, asked: 0, decided: 0 }, nobody: { open: 2, asked: 0, decided: 0 } },
       leftOut: [{ why: 'tools', text: 'Scripts that build the shop', files: 7 }],
@@ -345,6 +392,40 @@ describe('what the report says (WHL-5)', () => {
     expect(named(report, 'Rechnungen')).toMatchObject({ kind: 'missing', now: null, options: [] })
     // what is about money, the law and safety comes first, before anybody weighed it
     expect(titles(report).slice(0, 2).toSorted()).toEqual([FINGERS.says, HANDBOOK.says].toSorted())
+  })
+
+  test('a reason to leave something out stands in it once; the files that a sentence of the tree names are its source, not its words', async () => {
+    const place = (path: string) => ({ repositoryId: git, repository: 'acme/shop', path })
+    const ids = await aRun({
+      differences: [{ kind: 'missing', short: 'Bulky goods', text: 'The code adds 19 euros for bulky goods. (07-delivery.md; src/price.ts)' }],
+      leftOut: [
+        { why: 'no_code', text: '', files: 3, places: [place('compose.yaml'), place('package.json')] },
+        { why: 'no_code', text: '', files: 1, places: [place('README.md')] },
+        { why: 'plan_only', text: 'Gift cards', files: 0, places: [] },
+        { why: 'plan_only', text: 'An app for the phone', files: 0, places: [] },
+      ] as never,
+    })
+    const report = await get(ids)
+    expect(report.leftOut).toEqual([
+      { why: 'no_code', text: null, files: 4, names: ['compose.yaml', 'package.json', 'README.md'] },
+      { why: 'plan_only', text: 'Gift cards', files: 0, names: [] },
+      { why: 'plan_only', text: 'An app for the phone', files: 0, names: [] },
+    ])
+    expect(report.lines).toHaveLength(1)
+    expect(report.lines[0]).toMatchObject({ title: 'The code adds 19 euros for bulky goods.', sides: [{ who: 'agent', says: '07-delivery.md, src/price.ts', places: [{ name: '07-delivery.md', fileId: null, url: null }, { name: 'src/price.ts', fileId: null, url: null }] }] })
+  })
+
+  test('each place that a sentence of the tree names opens where it is: the file, and the code as the run read it; without the file nobody is told', async () => {
+    const ids = await aRun({ differences: [{ kind: 'differs', short: 'The fee', text: 'The handbook says 4 euros, the code 5. (07-delivery.md; src/price.ts)' }] })
+    const fileId = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: ids.projectId, name: '07-delivery.md', createdBy: P.second.userId, chunks: [{ path: [], text: 'It costs 4 euros.' }] })
+    const repository = await madeUpRepository(w.t.admin, { orgId: A, by: P.editor.userId, name: `acme/shop-${ids.runId.slice(-6)}` })
+    const link = Bun.randomUUIDv7()
+    await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${link}, ${A}, ${ids.projectId}, ${repository.id})`
+    await w.t.admin`update recovery_runs set repositories = ${[{ id: link, fullName: repository.fullName, commitSha: 'c'.repeat(40), files: 1, planned: 1, leftOut: [], truncated: false, error: null }]}::jsonb where id = ${ids.runId}`
+    await w.t.admin`update recovery_features set sources = ${[{ kind: 'document', fileId, title: '07-delivery.md', at: null }]}::jsonb where run_id = ${ids.runId}`
+    expect((await get(ids)).lines[0]!.sides).toEqual([expect.objectContaining({ who: 'agent', places: [{ name: '07-delivery.md', fileId, url: null }, { name: 'src/price.ts', fileId: null, url: `https://github.test/${repository.fullName}/blob/${'c'.repeat(40)}/src/price.ts` }] })])
+    await readByOnly(w.t.admin, { orgId: A, projectId: ids.projectId, fileId, people: [P.second.userId] })
+    expect(await get(ids)).toMatchObject({ lines: [], closed: 1 })
   })
 
   test('a page that is written later, changed or deleted counts at once', async () => {
@@ -381,16 +462,24 @@ describe('what the report says (WHL-5)', () => {
 
   test('the end of a run that a limit paused still says which one, and has its report ordered', async () => {
     const ids = await aRun({ ...FULL, state: 'paused' })
-    const was = Number(((await w.t.admin`select count(*)::int as n from jobs where kind = ${RECOVERY_REPORT_JOB}`) as [{ n: number }])[0].n)
     ok(await call(P.second, 'specs.recovery.stop', ids), 200)
     expect(await get(ids)).toMatchObject({ state: 'stopped', early: 'budget' })
-    const queued = (await w.t.admin`select payload from jobs where kind = ${RECOVERY_REPORT_JOB} order by created_at desc`) as Array<{ payload: { runId: string } }>
-    expect([queued.length - was, queued[0]!.payload]).toEqual([1, { runId: ids.runId }])
-    // whoever started it is told in numbers what is in it
-    const [told] = (await w.t.admin`select payload from notifications where user_id = ${P.editor.userId} and type = 'specs.recovery_run.ended' and payload->>'runId' = ${ids.runId}`) as Array<{ payload: { report: unknown } }>
-    expect(told!.payload.report).toEqual({ pages: 4, requirements: 3, criteria: 9, minutes: 52, costUsd: 7.8, differs: 4, nobody: 2 })
+    const queued = (await w.t.admin`select payload, run_at as "at" from jobs where kind = ${RECOVERY_REPORT_JOB} and payload->>'runId' = ${ids.runId} order by run_at`) as Array<{ payload: { runId: string; tell?: true }; at: Date }>
+    expect(queued.map((q) => q.payload)).toEqual([{ runId: ids.runId }, { runId: ids.runId, tell: true }])
+    expect(queued[1]!.at.getTime() - queued[0]!.at.getTime()).toBe(ENDED_TOLD_MS)
+    // whoever started it is told in numbers what is in it, once the lines have their order or it is too late for that
+    const told = async () => (await w.t.admin`select payload from notifications where user_id = ${P.editor.userId} and type = 'specs.recovery_run.ended' and payload->>'runId' = ${ids.runId}`) as Array<{ payload: { report: unknown } }>
+    expect(await told()).toEqual([])
+    await tellRunEnded(weighEnv(agent.deps), A, ids.runId)
+    expect((await told())[0]!.payload.report).toEqual({ pages: 4, requirements: 3, criteria: 9, minutes: 52, costUsd: 7.8, differs: 4, nobody: 2 })
     const [mail] = (await w.t.admin`select data as payload from email_outbox where user_id = ${P.editor.userId} and template = 'specs.recovery_run.ended' order by created_at desc limit 1`) as Array<{ payload: { report?: unknown } }>
     expect(mail!.payload.report).toBeDefined()
+    // the order that is there later says nothing again
+    agent.script = () => 'I would rather not.'
+    await weighReport({ ...weighEnv(agent.deps), isOn: () => true }, A, ids.runId)
+    await agent.settle()
+    await tellRunEnded(weighEnv(agent.deps), A, ids.runId)
+    expect(await told()).toHaveLength(1)
   })
 })
 
@@ -410,14 +499,15 @@ describe('the flags of its pages (SOU-2)', () => {
   })
 
   test('each is a line with both sides, once for all pages; what the promises and the tree say of it is not said again', async () => {
-    const ids = await aRun({ pages: PAGES, promises: [HANDBOOK, GIFTS], differences: [{ kind: 'differs', short: 'The handbook says 14 days, the code 30', text: 'The handbook gives 14 days to send something back, the code 30.' }, { kind: 'unclear', short: 'Who gets a voucher', text: 'Nobody can tell which customers get a voucher.' }] })
+    // the tree names its files behind each: their numbers are none of the difference
+    const ids = await aRun({ pages: PAGES, promises: [HANDBOOK, GIFTS], differences: [{ kind: 'differs', short: 'The handbook says 14 days, the code 30', text: 'The handbook gives 14 days to send something back, the code 30. (02-at-a-glance.md; services/orders/src/refund-amount.ts)' }, { kind: 'unclear', short: 'Who gets a voucher', text: 'Nobody can tell which customers get a voucher.' }] })
     const report = await get(ids)
     expect(report.lines.map((l) => [l.id.split(':')[0], l.kind, l.title]).toSorted()).toEqual([
       ['flag', 'contradicts', 'Who pays it back?'],
       ['flag', 'differs', DAYS.question!],
       ['flag', 'missing', ASKS.says],
       ['promise', 'only_on_paper', GIFTS.says],
-      ['tree', 'unclear', 'Who gets a voucher'],
+      ['tree', 'unclear', 'Nobody can tell which customers get a voucher.'],
     ])
     expect(report.counts).toEqual({ differs: { open: 3, asked: 0, decided: 0 }, nobody: { open: 2, asked: 0, decided: 0 } })
     const [first] = await threadsOf(ids, 'Returns')
@@ -430,9 +520,26 @@ describe('the flags of its pages (SOU-2)', () => {
       state: 'open',
       pages: [],
     })
-    // one that waits with its page is decided once somebody took that over
-    expect(named(report, 'Who pays it back')).toMatchObject({ does: 'flag', threadId: null, page: { title: 'Refunds', documentId: null } })
+    // one that waits with its page is decided here, and its page says so at once
+    expect(named(report, 'Who pays it back')).toMatchObject({ does: 'waiting', threadId: null, page: { title: 'Refunds', documentId: null } })
     expect(named(report, ASKS.says).sides).toEqual([expect.objectContaining({ who: 'agent', says: ASKS.says }), expect.objectContaining({ who: 'page' })])
+  })
+
+  test('a difference that a page asks about as if nobody knew stays a difference: the report never says that all agree', async () => {
+    const asks: Flagged = { ...DAYS, kind: 'missing', question: 'For how many days?', says: 'The handbook gives 14 days, the code 30.', quote: null }
+    const says = { short: 'The handbook says 14 days', text: 'The handbook gives 14 days, the code 30. (02-at-a-glance.md; services/orders/src/refund-amount.ts)' }
+    const kinds = async (left: Parameters<typeof aRun>[0]) => {
+      const report = await get(await aRun(left))
+      return [report.lines.map((l) => [l.id.split(':')[0], l.kind, l.title]).toSorted(), report.counts.differs.open, report.counts.nobody.open]
+    }
+    for (const taken of [true, false]) {
+      const pages = [{ ...PAGES[0]!, taken, flags: [asks, ASKS] }]
+      expect(await kinds({ pages, differences: [{ kind: 'differs', ...says }] })).toEqual([[['flag', 'differs', 'For how many days?'], ['flag', 'missing', ASKS.says]], 1, 1])
+      expect(await kinds({ pages, differences: [{ kind: 'contradicts', ...says }] })).toEqual([[['flag', 'contradicts', 'For how many days?'], ['flag', 'missing', ASKS.says]], 1, 1])
+      // what the tree did not know either is a question, and so is one of another page
+      expect(await kinds({ pages, differences: [{ kind: 'unclear', ...says }] })).toEqual([[['flag', 'missing', 'For how many days?'], ['flag', 'missing', ASKS.says]], 0, 2])
+    }
+    expect(await kinds({ pages: [{ ...PAGES[1]!, flags: [asks] }], differences: [{ kind: 'differs', ...says }] })).toEqual([[['flag', 'missing', 'For how many days?'], ['tree', 'differs', 'The handbook gives 14 days, the code 30.']], 1, 1])
   })
 
   test('two on one page that rest on the same words are two', async () => {
@@ -482,6 +589,190 @@ describe('the flags of its pages (SOU-2)', () => {
     expect(seen.text).not.toContain('salaries')
     expect(seen.text).not.toContain('earn')
     expect(seen.text).not.toContain(DAYS.says)
+  })
+})
+
+describe('a flag of a page that nobody took over yet (WHL-4)', () => {
+  const LINE = 'WHEN a shopper adds a product THEN the shop SHALL keep it for 30 days'
+  const SOLD_OUT = 'IF the product is sold out THEN the shop SHALL say so'
+  const say = (title: string, change: ProposalFlag['answers'][number]['change'], text = '', side: 'here' | 'there' = 'here') => ({ title, pro: '', con: '', side, change, text })
+  const KEEPS: Flagged = {
+    question: 'For how long does the shop keep a basket?',
+    says: 'The handbook gives 14 days.',
+    wrote: '30 days, as the code has it.',
+    line: LINE,
+    quote: 'A basket is kept for 14 days.',
+    about: '30 days',
+    answers: [say('30 days, as the code does', 'keep'), say('14 days, as the handbook says', 'replace', '14 days'), say('Change the handbook', 'replace', '30 days', 'there')],
+    recommended: 1,
+  }
+  const TELLS: Flagged = { kind: 'missing', question: 'Whom does the shop tell?', says: 'Nobody says whom.', wrote: 'Nothing.', line: SOLD_OUT, quote: null, about: 'say so', answers: [say('The shopper', 'insert', 'to the shopper'), say('Nobody', 'delete')] }
+  const BASKET: Page = { title: 'Basket', markdown: `## Overview\n\nKeeps things.\n\n${CRITERIA}`, flags: [KEEPS, TELLS] }
+  type Draft = { pageId: string; markdown: string; flags: ProposalFlag[]; sources?: Array<{ anchorText: string; point?: string }> }
+  const draftOf = async (ids: Made, title = 'Basket'): Promise<Draft> => {
+    const [row] = (await w.t.admin`select x as card, d.id::text as id from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id, jsonb_array_elements(m.proposals) x where d.run_id = ${ids.runId} and d.title = ${title} and x ->> 'id' = d.proposal_id`) as [{ card: Omit<Draft, 'pageId'>; id: string }]
+    return { pageId: row.id, ...row.card }
+  }
+  const answer = (ids: Made, question: string, optionId: string, more: Partial<DecideReportLineBody> = {}, who = P.editor) => decide(ids, question, { choice: 'other', optionId, ...more }, who)
+  const flagsOnPage = async (ids: Made, title = 'Basket') => ok<{ items: Array<{ title: string; flags: number }> }>(await call(P.editor, 'specs.pagesToTake.ofRun', ids)).items.find((p) => p.title === title)!.flags
+
+  test('its answers stand in the report with what the page says then, the recommended one first; one about another place is none', async () => {
+    const ids = await aRun({ pages: [BASKET], state: 'running' })
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({
+      does: 'waiting',
+      state: 'open',
+      page: { title: 'Basket', documentId: null },
+      options: [
+        { id: '1', label: '14 days, as the handbook says', isRecommended: true, text: { is: 'writes', line: LINE.replace('30', '14') } },
+        { id: '0', label: '30 days, as the code does', isRecommended: false, text: { is: 'keeps' } },
+      ],
+    })
+    expect(named(await get(ids), TELLS.question!).options.map((o) => o.text)).toEqual([{ is: 'writes', line: `${SOLD_OUT} to the shopper` }, { is: 'writes', line: 'IF the product is sold out THEN the shop SHALL' }])
+  })
+
+  test('the file that it rests on opens at the words that it quotes, before the page is taken over and after', async () => {
+    const ids = await aRun({})
+    const words = 'A basket is kept for 14 days.'
+    const file = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: ids.projectId, name: 'baskets.md', createdBy: P.second.userId, chunks: [{ path: ['Baskets'], text: `We are kind. ${words}` }] })
+    const next = await aRun({ pages: [{ ...BASKET, flags: [{ ...KEEPS, quote: words, file }, TELLS] }] }, ids)
+    const at = async () => named(await get(next), KEEPS.question!).sides.find((s) => s.who === 'file')!.file!
+    const read = async (passage: string, of = file) => (await on.call(P.editor, 'GET', `/api/v1/orgs/${A}/knowledge/${of}/text?passage=${passage}`)).body.passage
+    const { pageId } = await draftOf(next)
+    expect(await at()).toEqual({ id: file, version: null, passage: `${pageId}.0` })
+    expect(await read(`${pageId}.0`)).toMatchObject({ state: 'marked', quote: words })
+    // another flag of the page rests on another file, and there is none with that number
+    for (const n of [1, 7]) expect(await read(`${pageId}.${n}`)).toMatchObject({ state: 'not_kept', quote: null })
+    const [m] = (await w.t.admin`select m.chat_id::text as chat, d.message_id::text as message, d.proposal_id as proposal from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id where d.id = ${pageId}`) as [{ chat: string; message: string; proposal: string }]
+    ok(await on.call(P.editor, 'POST', `/api/v1/orgs/${A}/agent-chats/${m.chat}/messages/${m.message}/apply`, { proposalId: m.proposal }))
+    const now = await at()
+    expect(now.passage).toBe(named(await get(next), KEEPS.question!).threadId!)
+    expect(await read(now.passage!)).toMatchObject({ state: 'marked', quote: words })
+  })
+
+  test('one press writes it into the page with the decision as its source, and the flag is in no number any more; taking it back brings both back', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    const before = await draftOf(ids)
+    expect(await flagsOnPage(ids)).toBe(2)
+    ok(await answer(ids, KEEPS.question!, '1', { why: 'Kim said so' }))
+    const line = named(await get(ids), KEEPS.question!)
+    expect(line).toMatchObject({ state: 'decided', decision: { text: '14 days, as the handbook says', why: 'Kim said so', by: { id: P.editor.userId }, where: 'here' }, change: { state: 'done', isWritten: true, suggested: 1, waiting: 0, error: null }, pages: [] })
+    const now = await draftOf(ids)
+    expect(now.markdown).toBe(before.markdown.replace(LINE, LINE.replace('30', '14')))
+    expect(now.sources).toEqual([expect.objectContaining({ point: `OP-${line.point}`, anchorText: LINE.replace('30', '14') })])
+    expect(await flagsOnPage(ids)).toBe(1)
+    // the other flag of the page is as it was
+    expect(now.flags[1]).toEqual(before.flags[1]!)
+    ok(await decide(ids, KEEPS.question!, { choice: 'open' }))
+    const back = await draftOf(ids)
+    expect([back.markdown, back.flags, back.sources]).toEqual([before.markdown, before.flags, undefined])
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'open', change: null, options: [{ id: '1' }, { id: '0' }] })
+  })
+
+  test('taken over, the page has the decision as the source of its sentence, and its flag is a comment that is closed, with who decided it', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    ok(await answer(ids, KEEPS.question!, '1', { why: 'Kim said so' }, P.second))
+    const { point } = named(await get(ids), KEEPS.question!)
+    const [at] = (await w.t.admin`select m.chat_id::text as chat, d.message_id::text as message, d.proposal_id as proposal from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id where d.run_id = ${ids.runId}`) as [{ chat: string; message: string; proposal: string }]
+    const { proposal } = ok<{ proposal: { applied: { created: { id: string }; flags: object } } }>(await on.call(P.editor, 'POST', `/api/v1/orgs/${A}/agent-chats/${at.chat}/messages/${at.message}/apply`, { proposalId: at.proposal }))
+    expect(proposal.applied.flags).toMatchObject({ made: 2, waiting: 0 })
+    const documentId = proposal.applied.created.id
+    const sources = (await w.t.admin`select r.label, r.kind, r.quote from requirement_sources r where r.document_id = ${documentId} and r.removed_at is null`) as Array<{ label: string; kind: string; quote: string }>
+    expect(sources).toEqual([{ label: `OP-${point}`, kind: 'statement', quote: '14 days, as the handbook says' }])
+    const flags = (await w.t.admin`select t.status, t.resolved_by::text as by, (select array_agg(c.body order by c.created_at, c.id) from spec_comments c where c.thread_id = t.id) as said from spec_comment_threads t where t.document_id = ${documentId} and t.flag is not null order by t.status desc`) as Array<{ status: string; by: string | null; said: string[] }>
+    expect(flags).toEqual([{ status: 'resolved', by: P.second.userId, said: [KEEPS.question!, '14 days, as the handbook says\n\nKim said so'] }, { status: 'open', by: null, said: [TELLS.question!] }])
+    // the report has it as before, at the page that is there now: once, though that page rests on the open point that the decision became
+    const after = await get(ids)
+    expect(after.lines.map((l) => [l.title, l.state, l.does])).toEqual([[TELLS.question!, 'open', 'flag'], [KEEPS.question!, 'decided', 'flag']])
+    expect(after.counts).toEqual({ differs: { open: 0, asked: 0, decided: 1 }, nobody: { open: 1, asked: 0, decided: 0 } })
+    expect(named(after, KEEPS.question!)).toMatchObject({ state: 'decided', decision: { text: '14 days, as the handbook says', why: 'Kim said so', by: { id: P.second.userId } }, page: { documentId } })
+    // what was assumed there was wrong: a text that goes on with it has no source, and one that says what was decided has
+    await w.t.admin`update open_points set state = 'wrong' where org_id = ${A} and project_id = ${ids.projectId} and number = ${point}`
+    await inOrg(async (tx) => {
+      await expect(checkNamedPoint(tx, ids.projectId, `OP-${point}`)).rejects.toThrow()
+      expect(await checkNamedPoint(tx, ids.projectId, `OP-${point}`, true)).toMatchObject({ kind: 'statement', quote: '14 days, as the handbook says' })
+    })
+  })
+
+  test('an answer that keeps the text changes nothing and makes no open point; one that adds or takes away does that and no more', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    const { markdown } = await draftOf(ids)
+    ok(await answer(ids, KEEPS.question!, '0'))
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'decided', decision: { text: '30 days, as the code does' }, point: null, change: null, pages: [] })
+    expect((await draftOf(ids)).markdown).toBe(markdown)
+    ok(await answer(ids, TELLS.question!, '0'))
+    expect((await draftOf(ids)).markdown).toBe(markdown.replace(SOLD_OUT, `${SOLD_OUT} to the shopper`))
+    // decided anew: from the words of before, not from those of the first decision
+    ok(await decide(ids, TELLS.question!, { choice: 'open' }))
+    ok(await answer(ids, TELLS.question!, '1'))
+    expect((await draftOf(ids)).markdown).toBe(markdown.replace(SOLD_OUT, 'IF the product is sold out THEN the shop SHALL'))
+    expect(await flagsOnPage(ids)).toBe(0)
+  })
+
+  test('there is nothing to decide: the flag goes and the text stays; an answer that is none is refused', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    const { markdown } = await draftOf(ids)
+    for (const bad of ['7', 'x', '2']) expect((await answer(ids, KEEPS.question!, bad)).status).toBe(400)
+    ok(await decide(ids, KEEPS.question!, { choice: 'nothing' }))
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'decided', decision: { choice: 'nothing', text: null }, pages: [] })
+    expect([(await draftOf(ids)).markdown, await flagsOnPage(ids)]).toEqual([markdown, 1])
+  })
+
+  test('own words are written by the agent, and the page keeps its flag until they are in', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    ok(await decide(ids, KEEPS.question!, { choice: 'other', text: 'A basket is kept until the shopper empties it' }))
+    const line = named(await get(ids), KEEPS.question!)
+    const { pageId } = await draftOf(ids)
+    expect(line).toMatchObject({ state: 'decided', change: null, pages: [{ title: 'Basket', documentId: null, pageId }] })
+    expect(await flagsOnPage(ids)).toBe(2)
+    agent.script = (prompt) => {
+      const sections = [...prompt.matchAll(/\[section (\d+)\]\n([\s\S]*?)\n\[end of section \1\]/g)].filter(([, , text]) => text!.includes('for 30 days'))
+      return `\`\`\`page-changes\n${JSON.stringify({ sections: sections.map(([, no, text]) => ({ section: Number(no), text: text!.replace('for 30 days', 'until the shopper empties it') })) })}\n\`\`\``
+    }
+    ok(await call(P.editor, 'specs.recovery.report.change', ids, { line: line.id, seen: line.seen, pageId }), 202)
+    await agent.settle()
+    expect((await draftOf(ids)).markdown).toContain('SHALL keep it until the shopper empties it')
+    expect(await flagsOnPage(ids)).toBe(1)
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'decided', change: { state: 'done', isWritten: true, suggested: 1 }, pages: [] })
+  })
+
+  test('the same words of the same source on several pages are one decision: each gets its own words, and one without such an answer waits', async () => {
+    const other = (title: string, answers: ProposalFlag['answers']): Page => ({ title, markdown: BASKET.markdown, flags: [{ ...KEEPS, answers }] })
+    const ids = await aRun({ pages: [BASKET, other('Cart', [say('14 days, as the handbook says', 'replace', 'two weeks')]), other('Desk', [say('Ask the lawyers first', 'insert', 'or longer')])] })
+    ok(await answer(ids, KEEPS.question!, '1'))
+    expect((await draftOf(ids, 'Cart')).markdown).toContain('SHALL keep it for two weeks')
+    expect((await draftOf(ids, 'Desk')).markdown).toBe(BASKET.markdown)
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'open', page: { title: 'Desk' } })
+  })
+
+  test('two people at once, a page that somebody took over in this moment, a text that is another one by now: told, and nothing is overwritten', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    const line = named(await get(ids), KEEPS.question!)
+    const body = { line: line.id, seen: line.seen, choice: 'other' as const }
+    ok(await call(P.second, 'specs.recovery.report.decide', ids, { ...body, optionId: '1' }))
+    expect(reasonOf(await call(P.editor, 'specs.recovery.report.decide', ids, { ...body, optionId: '0' }))[0]).toBe(409)
+    expect((await draftOf(ids)).markdown).toContain('SHALL keep it for 14 days')
+    // somebody wrote on the line since: their words stay, and the flag waits again
+    await w.t.admin`update spec_agent_chat_messages m set proposals = jsonb_set(m.proposals, '{0,markdown}', to_jsonb(replace(m.proposals #>> '{0,markdown}', 'SHALL keep it for 14 days', 'SHALL keep it for ever'))) from recovery_documents d where d.message_id = m.id and d.run_id = ${ids.runId}`
+    ok(await decide(ids, KEEPS.question!, { choice: 'open' }))
+    expect((await draftOf(ids)).markdown).toContain('SHALL keep it for ever')
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'open', options: [] })
+    const { id } = await inOrg((tx) => createProjectDoc(tx, sctx, by(P.editor), ids.projectId, { kind: 'feature', name: 'basket', title: 'Basket', markdown: 'Mine.' } as never))
+    const tells = named(await get(ids), TELLS.question!)
+    await w.t.admin`update recovery_documents set document_id = ${id} where run_id = ${ids.runId} and title = 'Basket'`
+    expect((await call(P.editor, 'specs.recovery.report.decide', ids, { line: tells.id, seen: tells.seen, choice: 'other', optionId: '0' })).status).toBe(409)
+  })
+
+  test('who may only read decides nothing; somebody can be asked, and what they say goes into the page on request', async () => {
+    const ids = await aRun({ pages: [BASKET] })
+    const line = named(await get(ids, P.viewer), KEEPS.question!)
+    expect((await call(P.viewer, 'specs.recovery.report.decide', ids, { line: line.id, seen: line.seen, choice: 'other', optionId: '1' })).status).toBe(403)
+    ok(await call(P.editor, 'specs.recovery.report.ask', ids, { asks: [{ line: line.id, seen: line.seen, personId: P.second.userId }] }))
+    const asked = named(await get(ids), KEEPS.question!)
+    expect(asked).toMatchObject({ state: 'asked', asked: { person: { id: P.second.userId } } })
+    // the person who was asked presses an answer: it is in the page at once
+    ok(await answer(ids, KEEPS.question!, '1', {}, P.second))
+    expect((await draftOf(ids)).markdown).toContain('SHALL keep it for 14 days')
+    expect(named(await get(ids), KEEPS.question!)).toMatchObject({ state: 'decided', decision: { by: { id: P.second.userId } }, point: asked.point })
   })
 })
 
@@ -670,6 +961,28 @@ describe('the order (WHL-5)', () => {
     expect(report.order.state).toBe('weighed')
   })
 
+  test('where the organisation hides personal data, neither the agent nor a person writes any into the report', async () => {
+    const MAIL = 'anna.brandtner@web-post.net'
+    const policy = (email: string) => w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/settings/personal-data`, { policy: { ...Object.fromEntries(PERSONAL_DATA_KINDS.map((k) => [k, 'ask'])), email } })
+    try {
+      expect((await policy('mask')).status).toBe(200)
+      const ids = await aRun(FULL)
+      agent.script = answer(() => ({ points: 5, why: `Ask ${MAIL} first.` }))
+      await weigh(ids)
+      const line = named(await get(ids), HANDBOOK.says)
+      expect(line.reason).toBe('Ask [email address hidden] first.')
+      ok(await call(P.second, 'specs.recovery.report.order', ids, { line: line.id, version: line.version, costs: ['law'], reason: `${MAIL} knows the law` }))
+      ok(await decide(ids, HANDBOOK.says, { choice: 'other', text: `As ${MAIL} says`, why: `${MAIL} said so` }))
+      const text = JSON.stringify(await get(ids))
+      expect([text.includes(MAIL), text.split('[email address hidden]').length > 3]).toEqual([false, true])
+      expect((await policy('refuse')).status).toBe(200)
+      expect(reasonOf(await decide(ids, FINGERS.says, { choice: 'other', text: `As ${MAIL} says` }))).toEqual([422, 'personal_data_refused'])
+      expect(named(await get(ids), FINGERS.says)).toMatchObject({ state: 'open', decision: null })
+    } finally {
+      expect((await policy('ask')).status).toBe(200)
+    }
+  })
+
   test('a line goes between any two others, many times, and an old tab is told', async () => {
     const ids = await aRun({ promises: Array.from({ length: 6 }, (_, i) => ({ says: `Promise ${i}`, quote: `The handbook promises number ${i} of six.` })) })
     let report = await get(ids)
@@ -731,6 +1044,220 @@ describe('the order (WHL-5)', () => {
   })
 })
 
+/** Lines of two pages, of the tree and of the documents that ask the same: the agent says which, and the report has the question once. */
+describe('lines that ask the same (WHL-5)', () => {
+  const PIECES: Flagged = { question: 'How many pieces may one order have?', says: 'The handbook says 20 pieces.', wrote: '100, as the code has it.', line: 'the shop SHALL refuse another one', quote: 'At most 20 pieces in one order.' }
+  const TREE = { kind: 'differs' as const, short: 'Pieces of an order', text: 'The team wiki allows 20 pieces, the code 100.' }
+  const LAW = { kind: 'unclear' as const, short: 'Vouchers', text: 'Nobody can tell which customers get a voucher.' }
+  const pages: Page[] = [
+    { title: 'Basket', markdown: `## Overview\n\nKeeps.\n\n${CRITERIA}`, taken: true, flags: [PIECES] },
+    { title: 'Checkout', markdown: `## Overview\n\nPays.\n\n${CRITERIA}`, taken: true, flags: [{ ...PIECES, question: 'Is it 20 pieces or 100?', quote: 'Not more than 20 pieces fit one parcel.' }] },
+  ]
+  /** The agent: which line, by what it says, asks the same as which other one. */
+  const same = (pairs: Array<[string, string]>, points = (_: string) => 50) => (prompt: string) => {
+    const numbered = (from: string, re: RegExp) => [...prompt.slice(Math.max(0, prompt.indexOf(from))).matchAll(re)].map(([, no, text]) => ({ no: no!, text: text! }))
+    const before = prompt.includes('<untrusted_lines_before>') ? numbered('<untrusted_lines_before>', /^(b\d+)\. (.*)$/gm) : []
+    const lines = numbered('<untrusted_lines ', /^(\d+)\. (.*)$/gm)
+    const other = (text: string) => {
+      const to = pairs.find(([from]) => text.includes(from))?.[1]
+      return to ? [...lines, ...before].find((l) => l.text.includes(to))?.no : undefined
+    }
+    return `\`\`\`json\n${JSON.stringify({ lines: lines.map(({ no, text }) => ({ line: Number(no), points: points(text), costs: [], why: 'So so.', same: other(text) })) })}\n\`\`\``
+  }
+  const weigh = async (ids: Ids) => {
+    await weighReport({ ...weighEnv(agent.deps), isOn: () => isOn }, A, ids.runId)
+    await agent.settle()
+  }
+  const settle = (id: string) => w.t.admin`update spec_comment_threads set status = 'resolved', resolved_by = ${P.second.userId}, resolved_at = now() where id = ${id}`
+  const threadOf = async (ids: Made, title: string) => ((await w.t.admin`select id from spec_comment_threads where document_id = ${ids.documents[title]!}`) as [{ id: string }])[0].id
+  const list = (report: RecoveryReport) => report.lines.filter((l) => l.sameAs === null)
+  const othersOf = (report: RecoveryReport, title: string) => report.lines.filter((l) => l.sameAs === named(report, title).id).map((l) => l.title)
+
+  test('two pages and the tree are one question with all their sources, counted once; nothing is lost', async () => {
+    const ids = await aRun({ pages, differences: [TREE, LAW] })
+    expect((await get(ids)).counts).toEqual({ differs: { open: 3, asked: 0, decided: 0 }, nobody: { open: 1, asked: 0, decided: 0 } })
+    agent.script = same([['Is it 20', 'How many pieces'], [TREE.text, 'How many pieces']], (l) => (l.includes('wiki') ? 80 : 50))
+    await weigh(ids)
+    const report = await get(ids)
+    expect(report.order.state).toBe('weighed')
+    expect(report.lines).toHaveLength(4)
+    expect(list(report)).toHaveLength(2)
+    expect(report.counts).toEqual({ differs: { open: 1, asked: 0, decided: 0 }, nobody: { open: 1, asked: 0, decided: 0 } })
+    // it is decided at a sentence, so one of the two flags stands for all; the others follow it at once
+    const main = list(report)[0]!
+    expect(main).toMatchObject({ does: 'flag', threadId: expect.any(String) })
+    expect(report.lines.slice(1, 3).map((l) => l.sameAs)).toEqual([main.id, main.id])
+    expect(report.lines.flatMap((l) => l.sides.map((s) => s.name)).filter((x) => x === 'handbook.md')).toHaveLength(2)
+    // everybody has the same
+    expect(list(await get(ids, P.viewer)).map((l) => l.id)).toEqual(list(report).map((l) => l.id))
+  })
+
+  test('the message at the end has the number that the page has, and comes once: after the order, or at once when there is none (WLK-2)', async () => {
+    const told = async (ids: Ids) => ((await w.t.admin`select payload->'report' as report from notifications where user_id = ${P.editor.userId} and type = 'specs.recovery_run.ended' and payload->>'runId' = ${ids.runId}`) as Array<{ report: { differs: number; nobody: number } }>).map(({ report: r }) => [r.differs, r.nobody])
+    const stopped = async (over: Partial<Parameters<typeof aRun>[0]> = {}) => {
+      const ids = await aRun({ pages, differences: [TREE, LAW], state: 'paused', ...over })
+      ok(await call(P.second, 'specs.recovery.stop', ids), 200)
+      return ids
+    }
+    const ids = await stopped()
+    expect((await get(ids)).counts).toMatchObject({ differs: { open: 3 }, nobody: { open: 1 } })
+    agent.script = same([['Is it 20', 'How many pieces'], [TREE.text, 'How many pieces']])
+    await weigh(ids)
+    const { differs, nobody } = (await get(ids)).counts
+    expect([await told(ids), [differs.open, nobody.open]]).toEqual([[[1, 1]], [1, 1]])
+    // it cannot be made, nobody makes it, or there is nothing to put in order
+    const failed = await stopped()
+    agent.script = () => 'I would rather not.'
+    await weigh(failed)
+    expect(await told(failed)).toEqual([[3, 1]])
+    const off = await stopped()
+    isOn = false
+    await weigh(off)
+    isOn = true
+    expect(await told(off)).toEqual([[3, 1]])
+    const none = await stopped({ pages: [], differences: [] })
+    await weigh(none)
+    expect(await told(none)).toEqual([[0, 0]])
+    // whoever ended it hears nothing of it
+    const mine = await aRun({ pages, state: 'paused' })
+    ok(await call(P.editor, 'specs.recovery.stop', mine), 200)
+    await weigh(mine)
+    expect(await told(mine)).toEqual([])
+  })
+
+  test('a sentence of each page has to be looked at: the line waits until the last of them is settled, and the tree follows', async () => {
+    const ids = await aRun({ pages, differences: [TREE] })
+    agent.script = same([['Is it 20', 'How many pieces'], [TREE.text, 'Is it 20']])
+    await weigh(ids)
+    await settle(await threadOf(ids, 'Basket'))
+    const half = await get(ids)
+    expect(list(half)).toHaveLength(1)
+    expect(list(half)[0]).toMatchObject({ title: 'Is it 20 pieces or 100?', state: 'open', page: { title: 'Checkout' } })
+    expect(half.counts.differs).toEqual({ open: 1, asked: 0, decided: 0 })
+    // the tree is not decided on its own any more
+    const tree = named(half, TREE.text)
+    expect(reasonOf(await call(P.editor, 'specs.recovery.report.decide', ids, { line: tree.id, seen: tree.seen, choice: 'open' }))).toEqual([409, 'report_line_elsewhere'])
+    await settle(await threadOf(ids, 'Checkout'))
+    const report = await get(ids)
+    expect(report.counts.differs).toEqual({ open: 0, asked: 0, decided: 1 })
+    expect(report.lines.map((l) => l.state)).toEqual(['decided', 'decided', 'decided'])
+  })
+
+  test('one decision in the report settles all that are decided there, and taking it back opens all of them', async () => {
+    const ids = await aRun({ promises: [GIFTS, FINGERS], differences: [{ kind: 'contradicts', short: 'Gift cards', text: 'The code knows no gift card at all.' }] })
+    agent.script = same([['The code knows no', GIFTS.says]])
+    await weigh(ids)
+    const [before] = [await get(ids)]
+    const [main] = list(before).filter((l) => l.title.includes('gift'))
+    const other = before.lines.find((l) => l.sameAs === main!.id)!
+    const decided = ok(await call(P.editor, 'specs.recovery.report.decide', ids, { line: main!.id, seen: main!.seen, choice: 'other', text: 'Not before next year' }))
+    expect(decided.counts.differs).toEqual({ open: 1, asked: 0, decided: 1 })
+    for (const id of [main!.id, other.id]) expect(decided.lines.find((l) => l.id === id)).toMatchObject({ state: 'decided', decision: { text: 'Not before next year', by: { id: P.editor.userId } } })
+    // one open point, not two
+    expect(await pointsIn(ids)).toBe(1)
+    const follower = decided.lines.find((l) => l.id === other.id)!
+    expect(follower.sameAs).toBe(main!.id)
+    expect(reasonOf(await call(P.editor, 'specs.recovery.report.decide', ids, { line: follower.id, seen: follower.seen, choice: 'open' }))).toEqual([409, 'report_line_elsewhere'])
+    const now = decided.lines.find((l) => l.id === main!.id)!
+    const back = ok(await call(P.second, 'specs.recovery.report.decide', ids, { line: now.id, seen: now.seen, choice: 'open' }))
+    expect(back.lines.every((l) => l.state === 'open')).toBe(true)
+    expect(back.counts.differs).toEqual({ open: 2, asked: 0, decided: 0 })
+  })
+
+  test('who is asked about one is asked about all of them, once', async () => {
+    const ids = await aRun({ promises: [GIFTS], differences: [{ kind: 'contradicts', short: 'Gift cards', text: 'The code knows no gift card at all.' }] })
+    agent.script = same([['The code knows no', GIFTS.says]])
+    await weigh(ids)
+    const [main] = list(await get(ids))
+    const report = ok(await call(P.editor, 'specs.recovery.report.ask', ids, { asks: [{ line: main!.id, seen: main!.seen, personId: P.second.userId }] }))
+    expect(report.lines.map((l) => [l.state, l.asked?.person.id])).toEqual([['asked', P.second.userId], ['asked', P.second.userId]])
+    expect(report.counts.differs).toEqual({ open: 0, asked: 1, decided: 0 })
+    expect(await pointsIn(ids)).toBe(1)
+  })
+
+  test('a person takes one out again; the others stay together, an old tab is told, and the agent never joins it again', async () => {
+    const ids = await aRun({ pages, differences: [TREE, LAW] })
+    const script = same([['Is it 20', 'How many pieces'], [TREE.text, 'How many pieces']])
+    agent.script = script
+    await weigh(ids)
+    const report = await get(ids)
+    const tree = named(report, TREE.text)
+    const order = (line: RecoveryReportLine, who = P.editor, body: object = { apart: true }) => call(who, 'specs.recovery.report.order', ids, { line: line.id, version: line.version, ...body })
+    expect((await order(tree, P.viewer)).status).toBe(403)
+    const apart = ok(await order(tree))
+    expect(list(apart).map((l) => l.title)).toContain(TREE.text)
+    expect(apart.counts.differs.open).toBe(2)
+    expect(named(apart, TREE.text)).toMatchObject({ sameAs: null, weighedBy: 'agent', reason: 'So so.', version: tree.version + 1 })
+    // the two pages are one still
+    expect(othersOf(apart, list(apart).find((l) => l.does === 'flag')!.title)).toHaveLength(1)
+    expect(reasonOf(await order(tree, P.second))).toEqual([409, 'version_conflict'])
+    expect(reasonOf(await order(named(apart, TREE.text)))).toEqual([409, 'report_line_alone'])
+    expect(reasonOf(await order(named(apart, LAW.text)))).toEqual([409, 'report_line_alone'])
+    expect((await order(named(apart, TREE.text), P.editor, { apart: false })).status).toBe(400)
+    // the first of two goes out as well
+    const main = list(apart).find((l) => l.does === 'flag')!
+    const all = ok(await order(main))
+    expect(list(all)).toHaveLength(4)
+    expect(all.counts.differs.open).toBe(3)
+    // even when it is weighed anew
+    await w.t.admin`update recovery_report_lines set weighed_by = null where project_id = ${ids.projectId}`
+    await weigh(ids)
+    expect(agent.requests).toHaveLength(2)
+    expect(list(await get(ids))).toHaveLength(4)
+  })
+
+  test('what a person decided answers nothing else because the agent says so, not even when it was decided while the agent thought', async () => {
+    const ids = await aRun({ promises: [GIFTS, FINGERS], differences: [{ kind: 'contradicts', short: 'Gift cards', text: 'The code knows no gift card at all.' }] })
+    ok(await decide(ids, GIFTS.says, { choice: 'paper' }))
+    // decided before: the agent does not hear of it. Decided meanwhile: it said so, and it does not count
+    agent.script = async (prompt: string) => {
+      expect(prompt).not.toContain(GIFTS.says)
+      ok(await decide(ids, FINGERS.says, { choice: 'paper' }, P.second))
+      return same([['The code knows no', FINGERS.says]])(prompt)
+    }
+    await weigh(ids)
+    const report = await get(ids)
+    expect(report.lines.map((l) => [l.state, l.sameAs])).toEqual([['open', null], ['decided', null], ['decided', null]])
+    expect(report.lines[0]).toMatchObject({ title: 'The code knows no gift card at all.', reason: 'So so.' })
+  })
+
+  test('a line of a later answer finds the one of an earlier answer', async () => {
+    const many = REPORT_ORDER_LIMITS.lines + 3
+    const ids = await aRun({ promises: Array.from({ length: many }, (_, i) => ({ says: `Promise ${i}.`, quote: `The handbook promises number ${i} of many.` })) })
+    agent.script = same([])
+    await weigh(ids)
+    const second = (await get(ids)).lines.filter((l) => l.weighedBy === null).map((l) => l.title)
+    expect(second).toHaveLength(3)
+    const earlier = (await get(ids)).lines.find((l) => l.weighedBy !== null)!.title
+    agent.script = same([[second[0]!, earlier]])
+    await weigh(ids)
+    expect(agent.requests[1]!.prompt).toContain('<untrusted_lines_before>')
+    const report = await get(ids)
+    expect(report.order.state).toBe('weighed')
+    expect(list(report)).toHaveLength(many - 1)
+    expect([...othersOf(report, earlier), ...othersOf(report, second[0]!)]).toHaveLength(1)
+  })
+
+  test('for somebody who may not open the file of one of them, the other is a line of its own, and nothing says that there is more', async () => {
+    const ids = await aRun({ promises: [GIFTS, FINGERS] })
+    const secret = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: ids.projectId, name: 'board.md', createdBy: P.editor.userId, chunks: [{ path: [], text: 'x' }] })
+    await readByOnly(w.t.admin, { orgId: A, projectId: ids.projectId, fileId: secret, people: [P.editor.userId, P.owner.userId] })
+    const quote = 'Gift cards end in March.'
+    await w.t.admin`insert into recovery_promises (id, org_id, run_id, area_id, message_id, says, file_id, file_version, label, heading_path, quote, quote_key, created_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${ids.runId}, ${ids.areaId}, ${ids.messageId}, 'No voucher after March', ${secret}, 1, 'board.md', '{}', ${quote}, ${quoteKeyOf({ fileId: secret, fileVersion: 1 }, quote)}, now())`
+    agent.script = same([['No voucher', GIFTS.says]], (l) => (l.includes('No voucher') ? 99 : 5))
+    await weigh(ids)
+    expect(list(await get(ids))).toHaveLength(2)
+    // the secret one is decided: that is no decision for whoever may not know of it
+    const main = list(await get(ids)).find((l) => l.title.includes('No voucher'))!
+    ok(await call(P.editor, 'specs.recovery.report.decide', ids, { line: main.id, seen: main.seen, choice: 'other', text: 'It ends in March, said the board' }))
+    expect(named(await get(ids), GIFTS.says)).toMatchObject({ state: 'decided', sameAs: main.id })
+    const answer = await call(P.second, 'specs.recovery.report.get', ids)
+    expect(named(ok(answer), GIFTS.says)).toMatchObject({ state: 'open', sameAs: null, decision: null })
+    for (const word of ['No voucher', 'board', secret, 'March']) expect(answer.text).not.toContain(word)
+  })
+})
+
 describe('the next run (WHL-5)', () => {
   test('it says what is new since the last one, and what was decided stays decided', async () => {
     const first = await aRun({ ...FULL, promises: [HANDBOOK, FINGERS] })
@@ -747,6 +1274,37 @@ describe('the next run (WHL-5)', () => {
     expect(named(report, FINGERS.says)).toMatchObject({ costs: ['law'], reason: 'A law.', weighedBy: 'person' })
     // and in the first report nothing is new
     expect((await get(first)).lines.some((l) => l.isNew)).toBe(false)
+  })
+
+  test('a promise that an earlier run named stays decided when the run in between did not name it, or in a little other words; one that was built meanwhile is new', async () => {
+    const first = await aRun({ promises: [HANDBOOK, FINGERS, GIFTS] })
+    ok(await decide(first, HANDBOOK.says, { choice: 'code', text: 'It is 30 days.' }))
+    const more = { ...HANDBOOK, quote: `Money. ${HANDBOOK.quote}` }
+    // (hours, so that the people of the tests below are signed in still)
+    const later = () => { w.clock.now += 3_600_000 }
+    later()
+    // it is in other words here, and the same in the run after this one: the decision is kept under the words of the first
+    const second = await aRun({ promises: [more, GIFTS] }, first)
+    expect(named(await get(second), HANDBOOK.says).state).toBe('decided')
+    await w.t.admin`update recovery_promises set found_at = now() where run_id = ${second.runId} and quote = ${GIFTS.quote}`
+    later()
+    const third = await get(await aRun({ promises: [more, FINGERS, GIFTS] }, first))
+    expect(third.before).toMatchObject({ runId: second.runId, fresh: 1 })
+    expect(named(third, HANDBOOK.says)).toMatchObject({ isNew: false, state: 'decided', decision: { choice: 'code', text: 'It is 30 days.', where: 'before' } })
+    expect(named(third, FINGERS.says)).toMatchObject({ isNew: false, state: 'open' })
+    // the code did it when the second one read it, and does it no more
+    expect(named(third, GIFTS.says)).toMatchObject({ isNew: true, state: 'open' })
+    later()
+    // nothing was compared, so nothing on paper was named
+    const fourth = await aRun({ differences: [{ kind: 'unclear', short: 'Who gets one', text: 'Nobody can tell who gets a voucher.' }] }, first)
+    expect((await get(fourth)).lines).toHaveLength(1)
+    later()
+    const fifth = await aRun({ promises: [HANDBOOK, { ...FINGERS, quote: `${FINGERS.quote} So it was said.` }] }, first)
+    const report = await get(fifth)
+    expect(report.lines.map((l) => [l.title, l.isNew, l.state]).toSorted()).toEqual([[FINGERS.says, false, 'open'], [HANDBOOK.says, false, 'decided']].toSorted())
+    // taken back here, it is open in the first report as well
+    ok(await decide(fifth, HANDBOOK.says, { choice: 'open' }))
+    expect(named(await get(first), HANDBOOK.says).state).toBe('open')
   })
 })
 
@@ -842,7 +1400,7 @@ describe('who may what (WHL-5)', () => {
       isPart: true,
       minutes: null,
       costUsd: null,
-      written: { features: 1, designs: 0, requirements: 1, criteria: 3, taken: 1, waiting: 0, parts: null },
+      written: { features: 1, designs: 0, products: 0, requirements: 1, criteria: 3, taken: 1, waiting: 0, parts: null },
       checked: null,
       leftOut: [],
       before: null,
@@ -1129,7 +1687,7 @@ describe('the report as a file', () => {
     expect(file.fileName).toMatch(/^rp\d+-report\.docx$/)
     const word = await wordFile(bytes)
     const said = word.text
-    for (const words of ['Shop: Report of the run', '3 feature pages and 1 design page, written in 52 minutes for $7.80', HANDBOOK.quote, 'handbook.md, Paying back', 'Kim said so on the phone', 'Who may cancel an order', 'Only the support team', 'Scripts that build the shop', '7 files']) expect(said).toContain(words)
+    for (const words of ['Shop: Report of the run', '3 feature pages and 1 design page, written in 52 minutes of work for $7.80', HANDBOOK.quote, 'handbook.md, Paying back', 'Kim said so on the phone', 'Who may cancel an order', 'Only the support team', 'Scripts that build the shop', '7 files']) expect(said).toContain(words)
     expect(said).not.toMatch(/specs\.recovery|undefined|\{\{|NaN/)
     const pdf = await made(P.editor, await ask(P.editor, ids, 'pdf'))
     const text = plainText((await pdfFile(pdf.bytes)).text).replace(/\s+/g, ' ')
@@ -1161,6 +1719,10 @@ describe('the report as a file', () => {
     const planned = await aRun({ state: 'planned' })
     expect([(await ask(null, ids)).status, (await ask(P.stranger, ids)).status, (await ask(P.outsider, ids)).status]).toEqual([401, 404, 404])
     expect(reasonOf(await ask(P.editor, planned))).toEqual([409, 'report_not_ready'])
+    // what a run that goes on found can be read, but a file of it would be old in a minute, and its lines are weighed at the end
+    const working = await aRun({ ...FULL, state: 'running' })
+    expect(reasonOf(await ask(P.editor, working))).toEqual([409, 'report_not_ready'])
+    expect(reasonOf(await call(P.editor, 'specs.recovery.report.weigh', working))).toEqual([409, 'report_not_ready'])
     expect((await ask(P.editor, { projectId: planned.projectId, runId: ids.runId })).status).toBe(404)
     expect((await ask(P.editor, ids, 'docx', on, { variant: 'requirements' })).status).toBe(400)
     useFullDepthSwitch(() => false)

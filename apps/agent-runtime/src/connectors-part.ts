@@ -6,6 +6,7 @@ import { needsEventSecret } from '@nexgile/agent-connectors/all'
 import { mirrorSecret, siteSecretName, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
 import { machineNow } from '@nexgile/agent-runtime/clock'
+import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content'
 import type { PackagesFrom } from '@nexgile/agent-spec/schema'
 import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
 import { A2aSettingsSchema } from '@nexgile/agent-runtime/connectors/a2a'
@@ -28,7 +29,8 @@ import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime
 import type { Network, OpenNetwork } from '@nexgile/agent-runtime/http'
 import { connectionsIn, partsToGive } from '@nexgile/agent-runtime/models'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
-import { AreaSecrets, connectionOfModelKey, EVENT_SECRET, eventSecretName, isMemoryServiceKey, keyServices, localSecrets, namedOfRow, nextOfRow, referenceOf, rowOfNamed, SECRET_PLACES, secretPlace, type SecretSettings, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { type CallTrouble, whyNoCall } from '@nexgile/agent-runtime/schedules'
+import { AreaSecrets, type AreaSecretsDeps, connectionOfModelKey, EVENT_SECRET, eventSecretName, isMemoryServiceKey, keyServices, localSecrets, namedOfRow, nextOfRow, referenceOf, rowOfNamed, SECRET_PLACES, secretPlace, type SecretSettings, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, holdSettings, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type SetPlace, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -76,8 +78,9 @@ export const connectionsSchema = z
           // a Neo4j in which the facts of a knowledge base lie, or that is asked together with them (docs/agents/knowledge-facts.md)
           z.strictObject({ kind: z.literal('graph'), settings: FactGraphSchema, secret, test: z.undefined({ error: 'is nothing for a graph: a test of a package says itself what stands in a knowledge base' }).optional() }),
           z.strictObject({ kind: z.literal('http'), settings: HttpSettingsSchema, secret, test: testOrWorlds }),
-          // where the parts of a knowledge base are searched (docs/agents/company-index.md). A test of a package brings its own documents
-          z.strictObject({ kind: z.literal('index'), settings: CompanyIndexSchema, secret, test: z.undefined({ error: 'is nothing for an index: a test of a package says itself what stands in a knowledge base' }).optional() }),
+          // where the parts of a knowledge base are searched (docs/agents/company-index.md). A test of a package brings its own documents, so `test` is for
+          // whoever checks the connection alone: such a check makes an index of its own there (docs/agents/check-a-connection.md)
+          z.strictObject({ kind: z.literal('index'), settings: CompanyIndexSchema, secret, test }),
           z.strictObject({ kind: z.literal('mcp'), settings: McpSettingsSchema, secret, test: testOrWorlds }),
           z.strictObject({ kind: z.literal('servicenow'), settings: ServiceNowSettingsSchema, secret, test: testOrWorlds }),
           // files over SSH, behind the switch "files" (docs/agents/file-places.md#sftp)
@@ -169,6 +172,8 @@ export function checkSwitches({ connections, features }: { connections: readonly
     if (place) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...place], message: 'is a new part of MCP servers, which is off in this area. Write "features: [mcp]" beside "connections" to switch it on', input: undefined })
     const files = features.includes('files') ? null : kind === 'sftp' ? 'kind' : kind === 'sharepoint' && settings.files !== undefined ? 'files' : null
     if (files) ctx.addIssue({ code: 'custom', path: ['connections', name, ...(files === 'kind' ? ['kind'] : ['settings', 'files'])], message: `is about files${files === 'kind' ? ' on a server' : ' in SharePoint'}, and those are off in this area. Write "features: [files]" beside "connections" to switch them on`, input: undefined })
+    const chosen = features.includes('organization_rules') || !Array.isArray(settings.hide) ? -1 : settings.hide.findIndex((one: unknown) => (SHAPES_BY_CHOICE as readonly unknown[]).includes(one))
+    if (chosen !== -1) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'hide', String(chosen)], message: 'is found by a part that is off in this area. Write "features: [organization_rules]" beside "connections" to switch it on', input: undefined })
     if (features.includes('connections')) continue
     if (kind === 'git') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a server of Git repositories, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
@@ -347,6 +352,9 @@ const placeOf = (place: SecretPlace, folder: string): SetPlace => (place === 'st
 /** The headers that the MCP servers of an area get from the start of a run: `pass_on` of their settings. */
 export const headersPassedOn = (now: ConnectionsNow) => (areaId: string): readonly string[] => now.of(areaId).passOn
 
+/** Why a schedule cannot call over a connection of the area by itself now. Null: it can. */
+export const whyNoCallIn = (now: ConnectionsNow) => (areaId: string, connection: string): CallTrouble | null => whyNoCall(now.of(areaId).all.find(({ name }) => name === connection))
+
 /** With which account an agent signs in on a site, as the settings of the connection say, and its password from the vault of the area. Null: there is none. */
 export const signInsOfSites = (now: ConnectionsNow, secrets: Pick<AreaSecrets, 'read'>) => async (areaId: string, connection: string, site: string): Promise<{ name: string; password: string } | null> => {
   const { settings } = now.of(areaId).all.find(({ name, kind }) => kind === 'web' && name === connection) ?? {}
@@ -479,8 +487,8 @@ interface Base {
 export const servicesOf = ({ settings, network, env, clock }: Pick<Base, 'settings' | 'network' | 'env' | 'clock'>): ReturnType<typeof keyServices> =>
   keyServices(settings.secrets, { fetch: network.fetch, own: localSecrets(env, settings.folder), now: () => machineNow(clock), env })
 
-export function createSecrets({ settings, store, network, env, clock, log }: Base): AreaSecrets {
-  return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: servicesOf({ settings, network, env, clock }), log })
+export function createSecrets({ settings, store, network, env, clock, log, isKey }: Base & Pick<AreaSecretsDeps, 'isKey'>): AreaSecrets {
+  return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: servicesOf({ settings, network, env, clock }), log, ...(isKey && { isKey }) })
 }
 
 /** By this address the sign-in services of MCP servers know the program. The document stands there (`oauth_client.document`). */
@@ -529,10 +537,10 @@ export function createPersonAccess({ questions, ...base }: Parameters<typeof con
   return new PersonAccess({ ...consentIn(base), questions, linkTo: (area, connection) => `${origin}${path}${CONNECT_PATH}?${new URLSearchParams({ area, connection })}` })
 }
 
-export type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'git' | 'insteadOf' | 'testIndex' | 'testGraph' | 'botOf' | 'testDocuments' | 'eventsOf'> & { clock: Pick<Clock, 'now'> }
+export type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'git' | 'insteadOf' | 'testIndex' | 'testGraph' | 'botOf' | 'testDocuments' | 'documentSession' | 'eventsOf'> & { clock: Pick<Clock, 'now'> }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ now, botOf, settings, store, network, secrets, worker, people, accounts, basesOf, testIndex, testGraph, testDocuments, eventsOf, log, toolChanged, documentsFetch, web, git, insteadOf, clock, office }: ConnectorsBase): Promise<Connectors> {
+export async function createConnectors({ now, botOf, settings, store, network, secrets, worker, people, accounts, basesOf, testIndex, testGraph, testDocuments, documentSession, eventsOf, log, toolChanged, documentsFetch, web, git, insteadOf, clock, office }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id } of settings.areas) {
     const all = now.of(id).all.flatMap(({ name, secret: place, moreSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...moreSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -550,7 +558,7 @@ export async function createConnectors({ now, botOf, settings, store, network, s
   // the answer of the system counts, also when nobody can write down what it says about the day
   const told = (area: string, connection: string, work: Promise<void>) => work.catch((err: unknown) => log.warn('day_limit_not_told', { area, connection, ...errorWords(err) }))
   const dayLimits: ConnectorsParts['dayLimits'] = { usedUp: (area, connection, system) => told(area, connection, days.usedUp(area, connection, system)), works: (area, connection) => told(area, connection, days.works(area, connection)) }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, ...(git && { git }), ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botOf && { botOf }), others: { worker }, testIndex, testGraph, testDocuments, eventsOf })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, ...(git && { git }), ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botOf && { botOf }), others: { worker }, testIndex, testGraph, testDocuments, documentSession, eventsOf })
 }
 
 /**

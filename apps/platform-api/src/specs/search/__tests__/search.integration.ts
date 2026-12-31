@@ -67,7 +67,8 @@ const secret = (word: string) => {
 const config = (): SpecsCollabConfig => ({ ...app.config.specsCollab, allowedOrigins: [ORIGIN], groupCommitMs: 20, roomUnloadMs: 200 })
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  // the tool answers as the route of this file with the switch off; with it on it finds what the page of all kinds finds (everywhere/__tests__/agent.integration.ts)
+  w = await orgsWorld({ closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'srq')
   A = c.orgA.id
   B = c.orgB.id

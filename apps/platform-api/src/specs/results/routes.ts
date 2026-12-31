@@ -36,7 +36,7 @@ export function resultHandlers(deps: AppDeps): Handlers<typeof SPECS_RESULT_ROUT
   const envOf = (ctx: RequestContext): ResultsEnv => ({ db: deps.db, now: deps.now, logger: ctx.log, oldDocuments: deps.flags.isEnabled(OLD_SPECS_FLAG, { orgId: ctx.org?.orgId, userId: actorOf(ctx).userId }) })
   const roleOf = (ctx: RequestContext) => {
     if (!ctx.org || ctx.org.projectGuest) throw new ApiError('not_found')
-    return ctx.org.role
+    return ctx.org.standing
   }
   /** Null in a personal space: its name is shown nowhere. */
   const orgName = (orgId: string, userId: string) =>

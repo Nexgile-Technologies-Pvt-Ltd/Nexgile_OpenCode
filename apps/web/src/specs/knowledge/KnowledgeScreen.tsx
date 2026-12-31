@@ -37,7 +37,7 @@ import { TABS_WITHOUT_DOCUMENT } from '../editor/document-frame'
 import { uncoverText } from '../editor/document-frame'
 import { useUnsentHold } from '../editor/unsent-hold'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { addingFilesPath, asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, meetingQuestionOf, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { saveDownload } from '../restricted/DownloadLink'
@@ -59,12 +59,13 @@ import { KnowledgeWindows, type KnowledgeWindow } from './KnowledgeWindows'
 import { canManageKnowledge, knowledgeProblem } from './model'
 import { KNOWLEDGE_OWNERS_FLAG } from './owner-model'
 import { PagesBelow } from './PagesBelow'
+import { PlanFromFiles } from './PlanFromFiles'
 import { countOf, countsWords, downloadProblem, standsIn, takesPage, treeProblem, withoutItself, wouldOpen } from './pages-model'
 import { usePrivate } from './private/usePrivate'
 import { canEraseKnowledge } from './removal-model'
 import { useCopies } from './SimilarFiles'
 import { canDecideKnowledge } from './sources-model'
-import { itemOf, keepsSomething, levelKey, ONLY_YOU, openAt, placeHere, placeInTree, refOf, rulesOf, type KnowledgeRow, type NewPlace } from './tree-model'
+import { itemOf, keepsSomething, knowsSomething, levelKey, ONLY_YOU, openAt, placeHere, placeInTree, refOf, rulesOf, type KnowledgeRow, type NewPlace } from './tree-model'
 import { useArrivals } from './use-arrivals'
 import { useCanAskForSources, useCanConnectPlaces } from './use-can-connect'
 import { useFileActions } from './useFileActions'
@@ -106,7 +107,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   // SGN-7: with a role on a part, its files are read; adding and changing them is for people of the whole project
   const isPart = seesLess(project)
   const canManage = canManageKnowledge({ projectRole: project.myRole }) && !isPart
-  const canErase = canEraseKnowledge(org.role)
+  const canErase = canEraseKnowledge(org)
   const canConnect = useCanConnectPlaces(org) && !isPart
   const canAsk = useCanAskForSources(org, project.myRole)
   // the agent compares them
@@ -118,7 +119,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const where: KnowledgeWhere = {
     client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest,
     canDecide: canDecideKnowledge({ projectRole: project.myRole }),
-    canApprove: canConnectPlaces(org.role),
+    canApprove: canConnectPlaces(org),
     headingRef,
   }
 
@@ -793,6 +794,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
                 focusHere()
               }}
             />
+            {(isStart || isListOpen) && knowsSomething(data) && <PlanFromFiles org={org} project={project} client={client} />}
             {movedTo === null && middle()}
           </DocumentFrame>
           {(canManage || mayKeep) && uploads.field}

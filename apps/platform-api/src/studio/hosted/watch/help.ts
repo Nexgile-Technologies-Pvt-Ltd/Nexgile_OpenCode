@@ -15,6 +15,7 @@ import {
   type StudioHostedLookAt,
 } from '@nexgile/platform-client'
 import type { AuditSink } from '../../../audit/sink.ts'
+import { isOwnerRow } from '../../../authz/own-roles.ts'
 import { ApiError } from '../../../http/errors.ts'
 import type { Notifier } from '../../../notifications/notify.ts'
 import type { StudioActor } from '../../projects/service.ts'
@@ -182,7 +183,7 @@ export async function hearDoors(env: Pick<HelpEnv, 'audit' | 'now'>, notifier: N
 /** Whether the person who asked for it is an Owner of now. */
 const isOwner = async (tx: OrgTx, userId: string | null): Promise<boolean> =>
   userId !== null &&
-  (await forNobody(tx, () => tx.named('studio.hosted.is_owner')<{ n: number }>`select 1 as n from memberships where org_id = ${tx.orgId} and user_id = ${userId} and role = 'owner' and (ends_at is null or ends_at > now())`)).length > 0
+  (await forNobody(tx, () => tx.named('studio.hosted.is_owner')<{ n: number }>`select 1 as n from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and ${isOwnerRow(tx)} and (m.ends_at is null or m.ends_at > now())`)).length > 0
 
 /** Why it may not be there any more. Null: it may. */
 async function whyOver(tx: OrgTx, { watch }: Pick<HostedConfig, 'watch'>, door: DoorRow, now: number): Promise<StudioHostedDoorEnd | null> {

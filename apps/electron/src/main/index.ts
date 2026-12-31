@@ -111,7 +111,7 @@ setCrashReportUserSink(id => Sentry.setUser(id ? { id } : null))
 const crashReportPlatform = { edition: NEXGILE_EDITION, arch: process.arch, platform: process.platform, packageType: process.platform === 'linux' ? readLinuxPackageType(process.resourcesPath) : undefined }
 Sentry.setTags(buildCrashReportTags(crashReportPlatform))
 
-import { join, delimiter } from 'path'
+import { join } from 'path'
 import { existsSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
@@ -119,6 +119,7 @@ import { PageThumbnailer } from './page-thumbnailer'
 import { ArtifactThumbnailer } from './artifact-thumbnailer'
 import { ThumbnailQueue } from './thumbnail-queue'
 import { captureHtmlToJpeg } from './thumbnail-capture'
+import { stopMemoryTidy } from '@nexgile/server-core/handlers/rpc/memory-tidy'
 import { notifyArtifactThumbnail, notifyPagePoster, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
@@ -130,7 +131,8 @@ import { releaseLanguageClient, stopAllLanguageServers } from './lsp'
 import type { PlatformServices } from '../runtime/platform'
 import { createElectronPlatform } from './platform'
 import type { HandlerDeps } from './handlers/handler-deps'
-import { bootstrapServer, releaseServerLock } from '@nexgile/server-core/bootstrap'
+import { bootstrapServer, publishEndpoint, releaseServerLock, withdrawEndpoint } from '@nexgile/server-core/bootstrap'
+import { startInPlaceOfTerminalEngine } from './terminal-engine'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { initModelRefreshService, getModelRefreshService, setFetcherPlatform } from '@nexgile/server-core/model-fetchers'
 import { setSearchPlatform, setImageProcessor } from '@nexgile/server-core/services'
@@ -163,11 +165,12 @@ import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logg
 import { setPerfEnabled, enableDebug, mirrorDebugTo } from '@nexgile/shared/utils'
 import { registerPiModelImageInputResolver, registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels, piModelAcceptsImages } from '@nexgile/shared/config'
-import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showNotification, showProjectNotification, updateBadgeCount } from './notifications'
+import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showNotification, showProjectNotification, showTaskNotification, updateBadgeCount } from './notifications'
 import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, setUpdateErrorReporter, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
 import { startOutputLogBroadcast } from './diagnostics'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
 import type { EventSink } from '@nexgile/server-core/transport'
+import { offerShippedTools } from '@nexgile/server-core/runtime/shipped-tools'
 import { stripMarkdown } from '@nexgile/app-ui/shared/plain-text'
 import { validateGitBashPath, checkVCRedistInstalled } from '@nexgile/server-core/services'
 
@@ -217,23 +220,16 @@ if (isDebugMode) {
   const resourcesBase = app.isPackaged
     ? join(process.resourcesPath, 'app')
     : join(__dirname, '..')
-  const platformKey = `${process.platform}-${process.arch}`
-  const uvPlatformDir = join(resourcesBase, 'resources', 'bin', platformKey)
-  const uvBinary = join(uvPlatformDir, process.platform === 'win32' ? 'uv.exe' : 'uv')
-  const binDir = join(resourcesBase, 'resources', 'bin')
   // The document tools are in dist/resources/scripts (copied from packages/agent-resources, FND-05),
   // the same in development and in packaged builds.
   const scriptsDir = join(__dirname, 'resources', 'scripts')
 
-  const bundledUvExists = existsSync(uvBinary)
-  const fallbackUv = bundledUvExists ? null : 'uv'
-
   // Runtime resolver hints for shared session tools
   process.env.NEXGILE_IS_PACKAGED = app.isPackaged ? '1' : '0'
-  process.env.NEXGILE_RESOURCES_BASE = resourcesBase
   process.env.NEXGILE_APP_ROOT = app.isPackaged ? app.getAppPath() : process.cwd()
 
-  process.env.NEXGILE_UV = bundledUvExists ? uvBinary : (fallbackUv ?? uvBinary)
+  // The commands for documents (pdf-tool, docx-tool, …), uv and, in a packaged app, the Bun that ships with it
+  const hasUv = offerShippedTools({ base: resourcesBase, scripts: scriptsDir })
 
   // PowerShell started by the agent or a terminal must not write its module analysis cache into
   // the project when Windows can't resolve LocalApplicationData (QA 2026-11-10 item 17).
@@ -242,13 +238,6 @@ if (isDebugMode) {
     if (psCache) process.env.PSModuleAnalysisCachePath = psCache
   }
 
-  // Bun runtime (packaged builds should prefer bundled runtime over PATH)
-  const bunBinary = join(resourcesBase, 'vendor', 'bun', process.platform === 'win32' ? 'bun.exe' : 'bun')
-  if (existsSync(bunBinary)) {
-    process.env.NEXGILE_BUN = bunBinary
-  }
-
-  process.env.NEXGILE_SCRIPTS = scriptsDir
   process.env.NEXGILE_COMMANDS_ENTRY = app.isPackaged
     ? join(app.getAppPath(), 'packages', 'craft-agents-commands', 'src', 'main.ts')
     : join(process.cwd(), 'packages', 'craft-agents-commands', 'src', 'main.ts')
@@ -260,20 +249,11 @@ if (isDebugMode) {
     : join(process.cwd(), 'packages', 'agent-resources', 'resources', 'docs', 'craft-cli.md')
   process.env.NEXGILE_CLI_DOC_PATH = process.env.NEXGILE_COMMANDS_DOC_PATH
   process.env.NEXGILE_AGENT_VERSION = app.getVersion()
-  // Prepend both generic wrappers dir and platform uv dir:
-  // - binDir exposes wrapper commands (pdf-tool, docx-tool, ...)
-  // - uvPlatformDir exposes raw `uv` for direct shell usage / debugging
-  process.env.PATH = `${binDir}${delimiter}${uvPlatformDir}${delimiter}${process.env.PATH}`
 
-  if (!bundledUvExists) {
-    mainLog.warn('Bundled uv binary missing, CLI document tools may fail unless uv is available on PATH.', {
-      expectedUvPath: uvBinary,
-      usingCraftUv: process.env.NEXGILE_UV,
-    })
-  }
+  if (!hasUv) mainLog.warn('Bundled uv binary missing, CLI document tools may fail unless uv is available on PATH.', { expectedBelow: resourcesBase })
 
   if (isDebugMode) {
-    mainLog.info('CLI tools configured:', { uvBinary: process.env.NEXGILE_UV, binDir, scriptsDir, bundledUvExists })
+    mainLog.info('CLI tools configured:', { uvBinary: process.env.NEXGILE_UV, path: process.env.NEXGILE_TOOLS_PATH, scriptsDir })
   }
 }
 
@@ -749,7 +729,7 @@ app.whenReady().then(async () => {
         : 0
 
       // Bootstrap the WS RPC server via shared bootstrap function.
-      const instance = await bootstrapServer<SessionManager, HandlerDeps>({
+      const instance = await startInPlaceOfTerminalEngine(() => bootstrapServer<SessionManager, HandlerDeps>({
         serverToken,
         rpcHost,
         rpcPort,
@@ -786,6 +766,14 @@ app.whenReady().then(async () => {
                 showProjectNotification(notification.title, notification.body, notification.workspaceId, notification.projectSlug)
               } catch (err) {
                 mainLog.warn('[notifications] Could not show a project notification:', err instanceof Error ? err.message : err)
+              }
+            },
+            // AUT-5: a task that a limit holds back, or that switched itself off
+            taskLimitReached: (notice) => {
+              try {
+                showTaskNotification(notice)
+              } catch (err) {
+                mainLog.warn('[notifications] Could not show the notification of a task:', err instanceof Error ? err.message : err)
               }
             },
             threadsFocus: () => {
@@ -874,6 +862,7 @@ app.whenReady().then(async () => {
             browserPaneManager: browserPaneManager ?? undefined,
             oauthFlowStore: ofs,
             coworkSpecs: 'account',
+            chatsToCloud: 'account',
           }
         },
         registerAllRpcHandlers,
@@ -913,7 +902,7 @@ app.whenReady().then(async () => {
           cleanupRpcClientResources(clientId)
           releaseLanguageClient(clientId)
         },
-      })
+      }))
 
       // Capture module-level references for before-quit cleanup and deep-link handlers
       sessionManager = instance.sessionManager
@@ -925,6 +914,13 @@ app.whenReady().then(async () => {
         setArtifactWebHost({ server: instance.wsServer, windowManager })
       }
       moduleClientResolver = resolveClientId
+
+      // The program for the terminal works with this engine while the app runs (CLI-1)
+      try {
+        publishEndpoint({ kind: 'desktop', url: `ws://${instance.host}:${instance.port}`, token: instance.token, version: app.getVersion() })
+      } catch (error) {
+        mainLog.warn('[bootstrap] The program for the terminal will not find this app:', error instanceof Error ? error.message : error)
+      }
 
       // IPC handlers — preload uses sendSync to get WS connection details
 
@@ -1307,6 +1303,9 @@ async function performQuitCleanup(): Promise<void> {
   // End a code graph that is being built (its work folder in the repository goes with it), at most 2.5 seconds
   await Promise.race([stopCodeGraphs().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
 
+  // A look through the notes of a memory, and its question to a model
+  await Promise.race([stopMemoryTidy().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
+
   // Clean up OAuth flow store (stop periodic cleanup timer)
   if (oauthFlowStore) {
     oauthFlowStore.dispose()
@@ -1327,6 +1326,7 @@ async function performQuitCleanup(): Promise<void> {
   destroyAppTray()
 
   // Release the server lock file so the next launch doesn't see a stale PID.
+  withdrawEndpoint()
   releaseServerLock()
 }
 

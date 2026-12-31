@@ -1,0 +1,24 @@
+id: a-shoe-with-three-pictures
+title: The shop lead wants another price, and the page, the data and the feed have it
+workflow: publish-product
+input:
+  sku: S-0815
+  name: Trail shoe Fjord
+  facts: Light, firm on wet stone, made of recycled yarn.
+  price: "89.90"
+  new: true
+  front: { name: front.png }
+  side: { name: side.png }
+  sole: { name: sole.png }
+  sizes:
+    - { size: "42", pieces: 3 }
+    - { size: "43", pieces: 0 }
+answers:
+  - { step: look, by: role:shop-lead, value: { answer: price, price: "79.90" } }
+  - { step: look, by: role:shop-lead, value: { answer: right } }
+expect:
+  output:
+    - ${output.version} == 2
+    - not is_missing(${output.page}) and not is_missing(${output.data}) and not is_missing(${output.lines}) and not is_missing(${output.feed})
+  kept:
+    - { name: price, key: "${run.caseId}", is: "79.90" }

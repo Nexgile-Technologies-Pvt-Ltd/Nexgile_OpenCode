@@ -72,6 +72,7 @@ export type TestFact = z.infer<typeof TestFactSchema>
  * itself, a run keeps the one with which it began, and its owner approves a version as a whole: in a test they have.
  */
 export const TestBaseDocumentSchema = TestDocumentSchema.pick({ title: true, text: true, changed_at: true, seen_by: true }).extend({
+  made_at: MomentSchema.describe('When it was made first, for a read whose "age" goes by that day.').optional(),
   base: IdSchema.describe('For a connection that searches several knowledge bases as one: in which of them it stands. In the first one when nothing is written, or in one that is called like the label.').optional(),
   key: text({ max: 500, lines: 'one' }).describe('Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it.').optional(),
   fields: DocumentFieldsSchema.describe('What is known about it beside its text, for a read with "where": "country: [DE, AT]".').optional(),

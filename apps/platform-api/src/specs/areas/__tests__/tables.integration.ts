@@ -31,8 +31,10 @@ const WITHOUT: Record<string, string> = {
   git_token_credentials: 'the organisation\'s connections to a Git host; Owners and Admins',
   knowledge_never_copied: 'keys of files that must not come back from a source; read by jobs',
   library_skill_versions: 'skills of the organisation\'s library',
+  feature_join_rows: 'ids, numbers and the words of links to headings (DPH-7): no answer holds a row of it, only the join and its taking back read it',
   meeting_arrivals: 'the meetings of one person, which nobody else reads (KNW-6): the policy own_rows',
   meeting_choices: 'the same: which of their meetings a person lets into a project',
+  org_rule_set_places: 'where a rule set of Cowork holds (CTL-6), by id: the name of an automation comes from `automations`, which has the filter',
   org_word_templates: 'the organisation\'s Word template',
   published_page_edits: 'ids and sums of changes on published pages (SRC-18): written and read by the job that publishes, and counted together with `published_pages`, which has the filter',
   requirement_case_lists: 'the cases that every requirement of the project goes through (DPH-3), which each page of theirs shows; no word of a document',
@@ -44,6 +46,8 @@ const WITHOUT: Record<string, string> = {
   studio_files: 'a project of Studio, which is no project of Specs and has no parts: whoever may see the project sees all of it (studio/access/)',
   studio_project_people: 'who may see a project of Studio, which each of them sees',
   studio_judge_measurements: 'which project of Studio measured a judge of the organisation (QUA-1): whoever does not see the project gets no number of it (studio/judges/store.ts)',
+  studio_judge_tries: 'on which runs of a project of Studio somebody tried a judge that is a program, and what it said (EVA-5): the same as the project',
+  studio_judged_runs: 'what judges could look at in the last tests of the project (EVA-5): the same',
   studio_project_locks: 'what is locked in a project of Studio, by whom and why (ORG-4): the same as the project',
   studio_unlock_asks: 'who asks to unlock it: whoever may unlock sees all of them, and the others their own (studio/locks/service.ts)',
   studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',
@@ -52,14 +56,22 @@ const WITHOUT: Record<string, string> = {
   studio_wrong_looks: 'the same: what goes wrong most in the work of its agents (QUA-5)',
   studio_improvements: 'the same: a change for it that a Runtime tries (QUA-5)',
   studio_improve_decisions: 'the same: what people said to these changes (QUA-5)',
+  studio_model_tries: 'the same: which models its agents were tried with, and what the tests said of them (BLD-2)',
   studio_agent_watches: 'the same: how often the work of its agents is looked at by itself (EVA-7)',
   studio_watch_months: 'the same: what that has cost in a month (EVA-7)',
+  studio_try_days: 'the same: how many tries and tests a person had on a day, and what they cost (SEE-4)',
   studio_findings: 'the same: a mistake that comes again and again in the work of its agents (EVA-7)',
+  studio_finding_sends: 'the same: what is on its way to a chat about such mistakes: numbers and names of agents (EVA-8)',
+  studio_look_costs: 'the same: what the looks that people began have cost in a month (EVA-8)',
   studio_finding_days: 'the same: how often on each day (EVA-7)',
   studio_finding_runs: 'the same: how many runs an agent of it had on each day (EVA-7)',
   studio_finding_events: 'the same: what became of such a mistake, and what people said (EVA-7)',
   studio_try_pins: 'answers of its tries that somebody keeps for the next ones (FLW-10): the same, and one that is somebody\'s own is told to them alone (studio/tries/pins.ts)',
   studio_branches: 'the same: what a branch of it is called after, and what may be done with it (BLD-8)',
+  studio_promotions: 'the same: which branch of it goes into which, with what people wrote about it (BLD-9)',
+  studio_promotion_answers: 'the same: who said yes or no to that',
+  studio_project_ways: 'the same: which way of the organisation it goes (BLD-9)',
+  studio_step_values: 'the same: which places of its files belong to a step of that way, without what stands there (BLD-9)',
   studio_answer_marks: 'the same: whether an answer of its tries was right (DAT-6)',
   studio_versions: 'the same',
   studio_class_cases: 'the same: a case of a step whose right class people say (FLW-6)',
@@ -73,6 +85,7 @@ const WITHOUT: Record<string, string> = {
   studio_maps: 'the same',
   studio_map_entries: 'the same; the words of a document in it are left out for who cannot open the document (studio/ontology/view.ts)',
   studio_map_decisions: 'the same',
+  studio_tool_text_rounds: 'the same: a round of better texts for the calls of one service in its map (TOL-3)',
   studio_test_sets: 'the same',
   studio_test_cases: 'the same; a locked case is read by Owners and Admins only (studio/tests/service.ts)',
   studio_test_reports: 'the same; a report names no locked case (docs/agents/test-report.md)',
@@ -83,8 +96,23 @@ const WITHOUT: Record<string, string> = {
   studio_text_uses: 'the same',
   studio_text_shares: 'the same',
   studio_registry_notes: 'the same',
+  studio_registry_values: 'the same',
+  studio_registry_value_history: 'the same',
+  chat_moves: 'a chat that one person brings into a workspace or takes to their own computer (CLI-5): only this person reads and moves it (modules/chat-moves/service.ts)',
+  publication_versions: 'a version of a page that somebody made in a Cowork workspace and published (SHW-3), for whom they chose; it belongs to no project of Specs (modules/publications/service.ts)',
+  shared_chat_files: 'a file of a chat of a Cowork workspace that somebody has shared (SHW-4): whoever the chat is shared with reads it, and it belongs to no project of Specs (cowork/shares)',
   cowork_tasks: 'a scheduled task of a Cowork workspace (AUT-1); its project is a folder of the workspace and no project of Specs, and only the people of the workspace see it',
   cowork_task_messages: 'the same: what came in for such a task',
+  ticket_agent_projects: 'which tickets of a tracker start work (DOR-7), without a word of a ticket; its page is no route in AREA_ROUTES',
+  ticket_agent_news: 'what a webhook said of a ticket, by ids (DOR-7): read by the job that looks at the ticket',
+  ticket_agent_runs: 'which thread of Cowork works on a ticket (DOR-7): read by the jobs that start it and write into the ticket, and by the question whether a proposal may be taken back',
+  ticket_agent_comments: 'what the agent wrote into a ticket (DOR-7): read by the same jobs, and by the page of a ticket only to leave these comments out',
+  security_source_pages: 'what another scanner answered, until it is read (SCN-3); its project is one of that scanner and no project of Specs, and no route of the findings is in AREA_ROUTES',
+  security_source_entries: 'which finding each entry of the scanner became: the same',
+  incidents: 'alarms of a project that an agent of Cowork looks into (AUT-6): only who sees the whole project reads one (`viewable` in incidents/view.ts), and no such route is in AREA_ROUTES',
+  incident_alarms: 'which alarms such an incident is about: read together with it',
+  hosted_code_files: 'the sealed index of the code of a connected repository (WIS-1): `object_id` is the stored file; it names nothing of a project, and no route in AREA_ROUTES reads it',
+  settings_marks: 'which setting of the organisation a token keeps in code (CLI-10): read by its settings alone; `item_id` is the id of a setting and names nothing of a project',
   workspace_line: 'which work waits for a workspace or runs in one, by ids (TIM-4): the line shows the name of a project only to whoever may open it (modules/runners/line/)',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
 }
@@ -118,7 +146,9 @@ const AS_OWNER: Record<string, string> = {
   knowledge_search: 'an older form of the search, called by no code',
   knowledge_search_languages: 'asks `hidden_knowledge_files()`',
   knowledge_search_meaning: 'asks `hidden_knowledge_files()`',
+  knowledge_search_places: 'the same with a tab for each kind (EAS-5): asks `hidden_knowledge_files()`',
   spec_search: 'an older form of the search, called by no code',
+  spec_search_everywhere: 'the same with a tab for each kind (EAS-5): asks the functions above for each hit',
   spec_search_languages: 'asks the functions above for each hit',
   // called only from routes and jobs that are not for people with a part
   demand_list_heads: 'lists of demands: no route of them is in AREA_ROUTES',
@@ -134,6 +164,8 @@ const AS_OWNER: Record<string, string> = {
   attached_in_labels: 'the files attached to one with such a label, by id, for the same policy',
   kept_file: 'whether a label keeps a file from a model, asked with an id by the same policy on the tables that quote files',
   knowledge_list_people: 'how many people may read a file, asked for a file that the route read first as the person',
+  count_knowledge_principals: 'lets PostgreSQL count the table of readers while a large group is stored (SRC-7): takes nothing and answers nothing',
+  count_knowledge_principal_members: 'the same for who is in these groups',
   shared_requirement_places: 'counts the places that use a shared requirement, by project, for the publishing project (SGN-6): no route of it is in AREA_ROUTES',
   // the area only for one person (KNW-3)
   private_area_shut: 'whether a project is the private area of somebody else, by its id: yes or no, for the searches that read as their owner',
@@ -153,6 +185,7 @@ const AS_OWNER: Record<string, string> = {
   guest_role_projects: 'their names, for the guest who asks',
   guest_role_document: 'whether a document is of such a project, for the guest who asks',
   guest_own_projects: 'the decision itself, for the guest of the transaction',
+  guest_requirement_cases: 'the cases of the requirements of one document that was given to the guest who asks (DPH-2), without a reason and without a name',
   guest_open: 'whether the transaction is one of a guest with a role on a project',
   guest_project_people: 'whose names a guest sees: the people of their projects',
   guests_of_project: 'the guests of one project, asked for a project that the route read first as the person',
@@ -177,11 +210,18 @@ const AS_OWNER: Record<string, string> = {
   studio_main_project: 'to which project of the own organisation a branch belongs, by its id (BLD-8)',
   studio_project_grant: 'the decision for one project with whether it stands in a unit, for the check before each request (ORG-3)',
   studio_releases_shut: 'the digests and names of packages of which only projects have a release that are shut to the reader: what a Runtime says of them is left out',
+  own_right_held: 'yes or no: whether a person has a right through an own role of the organisation (CTL-3)',
+  own_rights: 'the names of the rights that a person has through own roles, names of the code (CTL-3)',
+  own_roles_of: 'ids of the own roles that a person has, by themselves or through a group (CTL-3)',
+  own_token_rights: 'the names of the rights of a service token\'s own roles (CTL-3)',
+  people_with_own_right: 'ids of the people who have a right through an own role (CTL-3)',
   org_unit_rights: 'the decision itself: which units of an organisation a person sees, and what they may do there, by id (ORG-3)',
   org_unit_reached_by: 'who may at least do something in a unit, by id, for the list of those who can approve a release',
   org_units_shut: 'the ids of the units that are shut to the reader, for the policies `unit_access`, which only take away',
   org_units_open: 'whether the organisation has a unit that is shut to the reader: yes or no, for the same policies',
+  studio_keep_tries: 'adds up what is thrown away of the tries of one Runtime (SEE-4): it answers nothing',
   // a step of an organisation's setup, which is nothing of a project
+  push_people: 'which of these people have a device that gets messages (EVR-1), by id: it reads nothing of a project',
   my_setup_handovers: 'the steps of a setup handed to the signed-in person, with the name of the organisation: it reads nothing of a project',
   // Studio, which has no parts
   studio_trials_open: 'how many trials there are in the whole installation: a number',
@@ -224,10 +264,10 @@ describe('the filter for people with a role on a part of a project', () => {
   test('the newest form of each search asks what the person may see', async () => {
     const rows = (await w.t.admin`
       select p.proname as name, p.pronargs as args, pg_get_functiondef(p.oid) as text from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
-      where p.proname in ('knowledge_search_languages', 'knowledge_search_meaning', 'spec_search_languages')`) as Array<{ name: string; args: number; text: string }>
+      where p.proname in ('knowledge_search_languages', 'knowledge_search_meaning', 'knowledge_search_places', 'spec_search_everywhere', 'spec_search_languages')`) as Array<{ name: string; args: number; text: string }>
     const newest = (name: string) => rows.filter((r) => r.name === name).sort((a, b) => b.args - a.args)[0]!.text
-    for (const name of ['knowledge_search_languages', 'knowledge_search_meaning']) expect({ name, asks: newest(name).includes('hidden_knowledge_files()') }).toEqual({ name, asks: true })
-    expect(newest('spec_search_languages')).toContain('area_')
+    for (const name of ['knowledge_search_languages', 'knowledge_search_meaning', 'knowledge_search_places']) expect({ name, asks: newest(name).includes('hidden_knowledge_files()') }).toEqual({ name, asks: true })
+    for (const name of ['spec_search_languages', 'spec_search_everywhere']) expect({ name, asks: newest(name).includes('area_') }).toEqual({ name, asks: true })
     expect(((await w.t.admin`select pg_get_functiondef('hidden_knowledge_files()'::regprocedure) as text`) as [{ text: string }])[0].text).toContain('area_hidden_files_of(')
   })
 })

@@ -13,6 +13,8 @@ const WORDS: Readonly<Record<string, readonly [words: TextKey, hasMore: boolean]
   no_value: ['secrets.refused.noValue', true],
   no_place: ['secrets.refused.noPlace', false],
   own: ['secrets.refused.own', false],
+  not_the_key: ['secrets.refused.notTheKey', true],
+  too_many_kept: ['secrets.refused.tooManyKept', false],
   wrong_value: ['secrets.refused.wrongValue', true],
   second_first: ['secrets.refused.secondFirst', false],
   only_read: ['secrets.refused.onlyRead', false],
@@ -27,7 +29,7 @@ export function Refused({ failure, isValue = false }: { failure: Pick<Failure, '
   const { t } = useTexts()
   const { error } = failure
   const reason = error?.reason ?? ''
-  if (error && isValue && (reason === 'not_usable' || error.code === 'too_large' || error.code === 'bad_request')) return <WithMore title={t('secrets.refused.wrongValue')} more={error.fields[0]?.message ?? error.message} />
+  if (error && isValue && (reason === 'not_usable' || reason === 'not_the_key' || error.code === 'too_large' || error.code === 'bad_request')) return <WithMore title={t('secrets.refused.wrongValue')} more={error.fields[0]?.message ?? error.message} />
   if (error && isValue && reason === 'waits_already') return <Notice kind="bad">{t('secrets.refused.waitsAlready')}</Notice>
   const known = WORDS[reason]
   if (!error || !known) return <ChangeRefused failure={failure} />

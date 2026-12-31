@@ -7,6 +7,7 @@ import { buildReplyRef } from "@nexgile/shared/sessions/reply-to"
 import { getModelById } from "@config/models"
 import { stripPiPrefixForDisplay } from "../input/model-picker-helpers"
 import { cn } from "@/lib/utils"
+import { messageFromOutside } from "@/lib/from-outside"
 import { otherAuthor } from "@/lib/message-author"
 import { useMemberId } from "@/host"
 import { IconButton } from "@/components/ui/button"
@@ -89,18 +90,21 @@ export function MessageBubble({
     const reactionTarget = onToggleReaction && !message.isPending ? (message.serverId ?? message.id) : undefined
     const addReaction = (emoji: string) =>
       (reactionTarget && !personGave(message.reactions, emoji, memberId) ? onToggleReaction!(reactionTarget, emoji) : undefined)
+    // One from outside the app says so, also to the person who wrote it
+    const fromOutside = message.outside ? messageFromOutside(message.outside, message.author) : undefined
     const bubble = (
       <UserMessageBubble
         content={message.content}
         attachments={message.attachments}
         badges={message.badges}
+        underRules={message.underRules}
         isPending={message.isPending}
         isQueued={message.isQueued}
         onUrlClick={onOpenUrl}
         onFileClick={onOpenFile}
         compactMode={compactMode}
         timestamp={message.timestamp}
-        author={otherAuthor(message.author, memberId)}
+        author={fromOutside ? t(fromOutside.key, fromOutside.values) : otherAuthor(message.author, memberId)}
         edit={edit}
         leadingActions={reactionTarget && !compactMode ? <ReactButton onPick={addReaction} align="end" /> : undefined}
         reactions={message.reactions?.length ? (
@@ -301,6 +305,7 @@ export function messageBubblePropsEqual(prev: MemoProps, next: MemoProps): boole
     prev.onToggleReaction === next.onToggleReaction &&
     prev.message.replyTo === next.message.replyTo &&
     prev.message.author?.id === next.message.author?.id &&
+    prev.message.outside?.door === next.message.outside?.door &&
     prev.message.isQueued === next.message.isQueued &&
     prev.message.isPending === next.message.isPending &&
     prev.sessionId === next.sessionId &&

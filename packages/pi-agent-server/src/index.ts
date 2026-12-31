@@ -119,6 +119,7 @@ import { createWebFetchTool } from './tools/web-fetch.ts';
 import { createUpdateTodoListTool } from './tools/todo/update-todo-list.ts';
 import { createLiveSearchProvider } from './tools/search/resolve-provider.ts';
 import { createSearchTool } from './tools/search/create-search-tool.ts';
+import { searchCostUsd } from './tools/search/use.ts';
 import { allowCraftMetadataProperties, stripCraftMetadata } from './craft-metadata-schema.ts';
 import {
   createCraftResourceLoader,
@@ -143,15 +144,18 @@ import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/a
 import type { PiCredential } from './adapt-credential.ts';
 import { resolveCraftAgentDir } from './agent-dir.ts';
 import { createSandboxedBashOperations } from './sandboxed-bash.ts';
+import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './chat-rules.ts';
 import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
-import { answersWithFileText, createSecretMask, maskTexts, namedSecrets, SECRET_ENV_NAMES_ENV } from '../../shared/src/agent/secret-output.ts';
+import { answersWithFileText, maskTexts, SECRET_ENV_NAMES_ENV, sessionSecretMask } from '../../shared/src/agent/secret-output.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
+import type { ProcessRules } from '../../shared/src/rule-sets/in-force.ts';
 import { regionalProviderBaseUrl, toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
 import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpoint-env.ts';
 import { createMistakeLimitGate } from './mistake-limit-gate.ts';
+import { createStepLimitGate } from './step-limit-gate.ts';
 import { customEndpointApiKey, customEndpointProviderConfig } from './provider-runtime.ts';
 
 // ============================================================
@@ -225,11 +229,14 @@ type ProxyToolExecResult = {
 
 type InboundMessage =
   | InitMessage
-  | { type: 'prompt'; id: string; message: string; systemPrompt: string; images?: Array<{ type: 'image'; data: string; mimeType: string }> }
+  /** `steps`: how often the model may be asked in this run at most. */
+  | { type: 'prompt'; id: string; message: string; systemPrompt: string; images?: Array<{ type: 'image'; data: string; mimeType: string }>; steps?: number }
   /** The whole proxy tool set: it replaces the previous one. */
   | { type: 'register_tools'; tools: ProxyToolDef[]; disabledTools?: string[] }
   | { type: 'tool_execute_response'; requestId: string; result: ProxyToolExecResult }
-  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean }
+  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean; looksAtResults?: boolean }
+  /** What the answer of a tool is under the organisation's rules for messages (CTL-13); `error`: nobody could say it. */
+  | { type: 'look_at_result_response'; requestId: string; value?: unknown; error?: string }
   /** Post Tool Use hooks' output for a call (E7-2), appended to its result. */
   | { type: 'post_tool_use_response'; requestId: string; context?: string }
   | PiLargeResultGateResponse
@@ -242,6 +249,8 @@ type InboundMessage =
   | { type: 'set_thinking_level'; level: string }
   /** Multi-root (E2-10): the session's extra folders changed */
   | { type: 'set_additional_directories'; dirs: string[] }
+  /** CTL-6: what this process holds itself of the sets of rules of its chat */
+  | { type: 'set_rules'; rules: ProcessRules }
   | { type: 'compact'; id: string; customInstructions?: string }
   | { type: 'set_auto_compaction'; id: string; enabled: boolean }
   | RuntimeConfigUpdateMessage
@@ -295,6 +304,8 @@ interface OutboundPostToolUseReq {
   output: string;
   isError: boolean;
 }
+/** After a call whose pre_tool_use_response asked for it (`looksAtResults`): what of the answer goes on (CTL-13). */
+interface OutboundLookAtResultReq { type: 'look_at_result_request'; requestId: string; toolName: string; toolCallId: string; input: Record<string, unknown>; value: unknown }
 interface OutboundToolExecReq { type: 'tool_execute_request'; requestId: string; toolName: string; toolCallId?: string; args: Record<string, unknown> }
 interface OutboundSessionToolCompleted { type: 'session_tool_completed'; toolName: string; args: Record<string, unknown>; isError: boolean }
 interface OutboundMiniResult { type: 'mini_completion_result'; id: string; text: string | null }
@@ -343,6 +354,7 @@ type OutboundMessage =
   | OutboundEvent
   | OutboundPreToolUseReq
   | OutboundPostToolUseReq
+  | OutboundLookAtResultReq
   | OutboundToolExecReq
   | OutboundSessionToolCompleted
   | OutboundMiniResult
@@ -409,9 +421,10 @@ let initConfig: Extract<InboundMessage, { type: 'init' }> | null = null;
 let currentUserMessage = '';
 
 // Pending promises for async handshakes
-type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean };
+type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter } & ToolHooks;
 const pendingPreToolUse = new Map<string, { resolve: (response: PreToolUseResponse) => void }>();
 const pendingPostToolUse = new Map<string, { resolve: (context: string | undefined) => void }>();
+const pendingLooks = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 const pendingToolExecutions = new Map<string, { resolve: (result: ProxyToolExecResult) => void }>();
 
 // Pending session MCP tool calls for completion detection
@@ -715,6 +728,7 @@ function getSessionSandbox(): SessionSandbox {
     // Multi-root (E2-10): file tools take absolute paths anywhere (the main process's
     // pre-tool-use checks confine them); bash in the sandbox may write in these folders too.
     additionalDirectories: () => initConfig?.additionalDirectories ?? [],
+    rulesOf: chatRules,
     log: debugLog,
   });
   return sessionSandbox;
@@ -760,13 +774,19 @@ async function createMainSession(): Promise<AgentSession> {
   // (piAuth), set_model (the model the ChatGPT backend searches with, instead of a
   // hardcoded one, craft-agents-oss#1023) and update_runtime_config (baseUrl; it
   // replaces initConfig) take effect without recreating the session.
-  const searchTool = createSearchTool(createLiveSearchProvider(() => initConfig));
+  // What a search at the model's provider used is in no turn's usage: it is told like the other requests beside the turns
+  const searchTool = createSearchTool(createLiveSearchProvider(() => initConfig, use => {
+    const provider = initConfig && connectionPiProvider(initConfig);
+    const prices = provider ? modelRegistry.find(provider, use.model)?.cost : undefined;
+    send({ type: 'side_usage', model: use.model, tokens: use.tokens, costUsd: searchCostUsd(use, prices) });
+  }));
   const webFetchTool = createWebFetchTool(() =>
-    initConfig ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId) : null
+    initConfig ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId) : null,
+    refusedAddress,
   );
   const webTools = [searchTool, webFetchTool];
   // Variables the session's hooks keep for the agent's commands (CLAUDE_ENV_FILE)
-  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(operations, () =>
+  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(withoutTakenAway(operations), () =>
     initConfig?.workspaceRootPath && initConfig.sessionId
       ? hookEnvDir(getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId))
       : undefined,
@@ -933,7 +953,7 @@ async function createMainSession(): Promise<AgentSession> {
     systemPromptOverride,
     // LM Studio speculative decoding and other per-connection body fields (PRV-01)
     extraExtensions: [
-      createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter, () => chatMistakeGate.wait()),
+      createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter, () => chatMistakeGate.wait().then(() => chatStepGate.wait())),
       createProviderWaitExtension((event) => send({ type: 'event', event }), NEXGILE_PI_RETRY_SETTINGS.provider),
       ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createSizedToolSearchExtension()] : []),
     ],
@@ -982,7 +1002,7 @@ async function requestPreToolUseApproval(
   input: Record<string, unknown>,
   toolCallId?: string,
   onIgnoreFilter?: (filter: PiIgnoreResultFilter) => void,
-  onHooks?: (hooks: { hookContext?: string; postToolHooks?: boolean }) => void,
+  onHooks?: (hooks: ToolHooks) => void,
 ): Promise<Record<string, unknown>> {
   const requestId = `pi-ptu-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -1002,8 +1022,8 @@ async function requestPreToolUseApproval(
     throw new Error(response.reason || `Tool "${sdkToolName}" is not allowed`);
   }
   if (response.ignoreFilter) onIgnoreFilter?.(response.ignoreFilter);
-  if (response.hookContext || response.postToolHooks) {
-    onHooks?.({ hookContext: response.hookContext, postToolHooks: response.postToolHooks });
+  if (response.hookContext || response.postToolHooks || response.looksAtResults) {
+    onHooks?.({ hookContext: response.hookContext, postToolHooks: response.postToolHooks, looksAtResults: response.looksAtResults });
   }
 
   return response.action === 'modify' && response.input ? response.input : input;
@@ -1033,9 +1053,25 @@ async function requestPostToolUseHooks(
   return response;
 }
 
+interface ToolHooks {
+  hookContext?: string;
+  postToolHooks?: boolean;
+  looksAtResults?: boolean;
+}
+
+/** The answer of a tool under the organisation's rules for messages (CTL-13), as the main process knows them. Throws when nobody could look at it. */
+function underMessageRules<T>(toolName: string, input: Record<string, unknown>, toolCallId: string, value: T): Promise<T> {
+  const requestId = `pi-look-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const looked = new Promise<unknown>((resolve, reject) => {
+    pendingLooks.set(requestId, { resolve, reject });
+  });
+  send({ type: 'look_at_result_request', requestId, toolName, toolCallId, input, value });
+  return looked as Promise<T>;
+}
+
 /** Hook output (E7-2) added after a tool's result: a Pre Tool Use hook's, then the Post Tool Use hooks'. */
 async function toolHookText(
-  hooks: { hookContext?: string; postToolHooks?: boolean } | undefined,
+  hooks: ToolHooks | undefined,
   sdkToolName: string,
   input: Record<string, unknown>,
   output: string,
@@ -1051,12 +1087,13 @@ async function toolHookText(
       debugLog(`Post Tool Use hooks failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  const text = [hooks.hookContext, postContext].filter(Boolean).join('\n');
+  let text = [hooks.hookContext, postContext].filter(Boolean).join('\n');
+  if (text && hooks.looksAtResults && toolCallId) text = await underMessageRules(sdkToolName, input, toolCallId, text);
   return text ? `\n\n<tool_hooks>\n${text}\n</tool_hooks>` : null;
 }
 
 /** Keeps the values of the workspace's and the project's secrets out of the tools' answers; null when there are none. */
-const secretMask = createSecretMask(namedSecrets(process.env));
+const secretMask = sessionSecretMask(process.env);
 delete process.env[SECRET_ENV_NAMES_ENV];
 
 function wrapToolsWithHooks(tools: ToolDefinition<any, any>[]): ToolDefinition<any, any>[] {
@@ -1088,7 +1125,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
 
     // Send to main process for permission checking + transforms
     let ignoreFilter: PiIgnoreResultFilter | undefined;
-    let toolHooks: { hookContext?: string; postToolHooks?: boolean } | undefined;
+    let toolHooks: ToolHooks | undefined;
     inputObj = await requestPreToolUseApproval(
       sdkToolName,
       inputObj,
@@ -1107,12 +1144,17 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     // fails the call with "Command timed out after N seconds"; add which setting that was.
     const appliedTimeout = appliedCommandTimeout(sdkToolName, params as Record<string, unknown>, inputObj);
     const mask = answersWithFileText(sdkToolName) ? null : secretMask;
+    const looks = toolHooks?.looksAtResults === true;
     let rawResult: Awaited<ReturnType<typeof originalExecute>>;
+    // What a call printed so far is shown only where its result has no text, so that is soon enough to look at it (CTL-13)
+    let latest: typeof rawResult | undefined;
+    const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : mask ? partial => onUpdate(maskTexts(partial, mask)) : onUpdate);
     try {
-      rawResult = await originalExecute(toolCallId, inputObj, signal, mask && onUpdate ? partial => onUpdate(maskTexts(partial, mask)) : onUpdate, ctx);
+      rawResult = await originalExecute(toolCallId, inputObj, signal, update, ctx);
       if (mask) rawResult = maskTexts(rawResult, mask);
     } catch (error) {
       if (mask && error instanceof Error) error.message = mask(error.message);
+      if (looks && error instanceof Error) error.message = await underMessageRules(sdkToolName, inputObj, toolCallId, error.message);
       const failure = addCommandTimeoutNote(error, appliedTimeout);
       // Post Tool Use hooks (E7-2) also run on a failed call; their output joins the error.
       const hookText = await toolHookText(toolHooks, sdkToolName, inputObj, failure instanceof Error ? failure.message : String(failure), true, toolCallId);
@@ -1120,7 +1162,13 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
       throw failure;
     }
     // Search / list results: drop paths excluded by the agent ignore files (E6-4)
-    const filteredResult = ignoreFilter ? applyIgnoreResultFilter(rawResult, ignoreFilter) : rawResult;
+    let filteredResult = ignoreFilter ? applyIgnoreResultFilter(rawResult, ignoreFilter) : rawResult;
+    if (looks) {
+      filteredResult = { ...filteredResult, ...await underMessageRules(sdkToolName, inputObj, toolCallId, filteredResult) };
+      if (latest && onUpdate && !filteredResult.content.some(part => part.type === 'text' && part.text)) {
+        onUpdate(await underMessageRules(sdkToolName, inputObj, toolCallId, mask ? maskTexts(latest, mask) : latest));
+      }
+    }
 
     // Hook output (E7-2): the model reads it right after the tool's result.
     const hookText = toolHooks
@@ -1366,6 +1414,7 @@ async function queryLlm(
       sessionManager: PiSessionManager.inMemory(),
       settingsManager: ephemeralSettings,
       model: piModel,
+      ...(request.thinking === 'off' ? { thinkingLevel: 'off' as const } : {}),
       resourceLoader: await createCraftResourceLoader({
         cwd: resolvedCwd(),
         agentDir: ephemeralAgentDir,
@@ -1670,6 +1719,7 @@ function handleSessionEvent(event: AgentSessionEvent): void {
     }
   }
 
+  if (event.type === 'turn_start') chatStepGate.note();
   if (event.type === 'tool_execution_end') {
     chatMistakeGate.note(!!event.isError);
     const pending = pendingSessionToolCalls.get(event.toolCallId);
@@ -1757,6 +1807,8 @@ function mainRequestBodyContext(): RequestBodyContext {
 const chatRateLimiter = createRequestRateLimiter(() => initConfig?.modelSettings?.rateLimitSeconds);
 /** The profile's error limit (PRV-04): the next request waits for the host's stop at the limit. */
 const chatMistakeGate = createMistakeLimitGate(() => initConfig?.modelSettings?.consecutiveMistakeLimit);
+/** The run's limit of steps: the request past it waits for the host's stop and is not sent. */
+const chatStepGate = createStepLimitGate();
 
 /** The model with the profile's custom model info (context window, max tokens, images; PRV-04). */
 function withProfileModelInfo<T extends { contextWindow: number; maxTokens: number; input?: string[] }>(model: T): T;
@@ -1843,6 +1895,7 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
     }
   }
   chatMistakeGate.reset();
+  chatStepGate.begin(msg.steps);
   currentUserMessage = msg.message;
 
   try {
@@ -1965,11 +2018,18 @@ function handlePostToolUseResponse(msg: Extract<InboundMessage, { type: 'post_to
   }
 }
 
+function handleLookAtResultResponse({ requestId, value, error }: Extract<InboundMessage, { type: 'look_at_result_response' }>): void {
+  const pending = pendingLooks.get(requestId);
+  pendingLooks.delete(requestId);
+  if (error !== undefined) pending?.reject(new Error(error));
+  else pending?.resolve(value);
+}
+
 function handlePreToolUseResponse(msg: Extract<InboundMessage, { type: 'pre_tool_use_response' }>): void {
   const pending = pendingPreToolUse.get(msg.requestId);
   if (pending) {
     pendingPreToolUse.delete(msg.requestId);
-    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter, hookContext: msg.hookContext, postToolHooks: msg.postToolHooks });
+    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter, hookContext: msg.hookContext, postToolHooks: msg.postToolHooks, looksAtResults: msg.looksAtResults });
   } else {
     debugLog(`No pending pre_tool_use for requestId: ${msg.requestId}`);
   }
@@ -2010,8 +2070,12 @@ async function endAbortedRun(): Promise<void> {
   pendingPreToolUse.clear();
   for (const [, pending] of pendingPostToolUse) pending.resolve(undefined);
   pendingPostToolUse.clear();
+  // nobody looks at them any more
+  for (const [, pending] of pendingLooks) pending.reject(new Error('The turn was stopped before the answer of this tool was looked at.'));
+  pendingLooks.clear();
   for (const [, pending] of pendingToolExecutions) pending.resolve({ content: 'Aborted', isError: true });
   pendingToolExecutions.clear();
+  chatStepGate.letGo();
 
   // Clear speculative prefetch cache — in-flight prefetches will resolve but never be consumed
   prefetchCache.clear();
@@ -2308,6 +2372,9 @@ function handleShutdown(): void {
   pendingPreToolUse.clear();
   for (const [, pending] of pendingPostToolUse) pending.resolve(undefined);
   pendingPostToolUse.clear();
+  // nobody looks at them any more
+  for (const [, pending] of pendingLooks) pending.reject(new Error('The turn was stopped before the answer of this tool was looked at.'));
+  pendingLooks.clear();
 
   for (const [, pending] of pendingToolExecutions) {
     pending.resolve({ content: 'Server shutting down', isError: true });
@@ -2347,6 +2414,10 @@ async function processMessage(msg: InboundMessage): Promise<void> {
       handlePostToolUseResponse(msg);
       break;
 
+    case 'look_at_result_response':
+      handleLookAtResultResponse(msg);
+      break;
+
     case 'large_result_gate_response':
       largeResultGate.handleResponse(msg.requestId, msg.excerpt);
       break;
@@ -2384,6 +2455,10 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'set_additional_directories':
       if (initConfig) initConfig.additionalDirectories = Array.isArray(msg.dirs) ? msg.dirs.filter(d => typeof d === 'string') : [];
+      break;
+
+    case 'set_rules':
+      setChatRules(msg.rules);
       break;
 
     case 'compact':

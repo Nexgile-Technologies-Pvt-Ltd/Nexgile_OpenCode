@@ -15,7 +15,7 @@ import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { PrivilegedExecutionBroker } from '@nexgile/server-core/services'
 import { InitGate } from '@nexgile/server-core/domain'
 import type { LlmConnection, Workspace, WorkspaceInfo } from '@nexgile/shared/config'
-import type { ActiveSessionInfo } from '@nexgile/core/types'
+import type { ActiveSessionInfo, ChatMoveMark } from '@nexgile/core/types'
 import type {
   SessionBundle,
   DispatchMode,
@@ -46,7 +46,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
 
-import type { HookConfirmState, Message, MessageAuthor, SkillProposalCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
+import type { BudgetEndNotice, HookConfirmState, Message, MessageAuthor, SkillProposalCard, SourceSignInCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import type { SkillProposalAction, SkillProposalReview, SkillProposalScope } from '@nexgile/shared/skills/proposals/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
@@ -68,16 +68,26 @@ import * as miniCompletion from './session-manager/mini-completion'
 import * as reactions from './session-manager/reactions'
 import * as coworkSpecs from './session-manager/cowork-specs'
 import * as personGit from './session-manager/person-git'
+import * as ownSignIns from './session-manager/own-sign-ins'
+import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
+import { lookForDatabases, type DatabasesHost } from './session-manager/databases'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
-import { actsForOf } from './session-manager/turn-persons'
+import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
+import { actsForOf, alsoFrom, comesFrom, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import type { PersonGitHost } from '@nexgile/shared/git/person-git'
+import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
+import type { CloudSignInHost } from '@nexgile/shared/sandbox'
+import * as cloudSignIn from './session-manager/cloud-sign-in'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
+import * as shellEnv from './session-manager/shell-env'
 import * as automations from './session-manager/automations'
+import * as taskLimits from './session-manager/task-limits'
+import * as chatCostLimit from './session-manager/chat-cost-limit'
 import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
+import { announceManagedSettings } from '@nexgile/shared/managed-settings'
 import * as permissions from './session-manager/permissions'
 import * as configWatcher from './session-manager/config-watcher'
 import * as projectMcp from './session-manager/project-mcp'
@@ -112,7 +122,13 @@ import * as eventStream from './session-manager/event-stream'
 import { costWithSubtasks, modelsUsedBy, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
 import * as transfer from './session-manager/transfer'
+import * as moves from './session-manager/moves'
+import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
+import * as allWork from './session-manager/all-work'
+import * as sharedChats from './session-manager/shared-chats'
+import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
+import * as messageRules from './session-manager/message-rules'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
 import { onComputerUseAllowedAppsRemoved, setComputerUsePlace, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
@@ -170,6 +186,8 @@ export class SessionManager implements ISessionManager {
   configWatchers: Map<string, ConfigWatcher> = new Map()
   // Automation systems for workspace event automations - one per workspace (includes scheduler, diffing, and handlers)
   automationSystems: Map<string, AutomationSystem> = new Map()
+  /** AUT-5: what the tasks of each workspace used, by its folder. */
+  taskLimitsOf: Map<string, taskLimits.WorkspaceLimits> = new Map()
   /** Ends following the organization's policy on permission levels (set by `initialize`). */
   stopWatchingPolicy?: () => void
   // File hooks (E7-3): File Create / Save / Delete hook files, per watched project root
@@ -198,7 +216,7 @@ export class SessionManager implements ISessionManager {
     /** Full displayed prompt, populated only once it is ready to show. */
     request?: import('@nexgile/shared/protocol').PermissionRequest
     sessionId: string
-    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands'
+    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands' | 'message_rule'
     commandHash?: string
     /** For the tool_decision telemetry event (#80) */
     toolName?: string
@@ -213,7 +231,7 @@ export class SessionManager implements ISessionManager {
     description?: string
     arguments?: import('@nexgile/core/types').PermissionArgument[]
     change?: import('@nexgile/core/types').PermissionFileChange
-    alwaysAsk?: 'deletion' | 'protected_path'
+    alwaysAsk?: 'deletion' | 'protected_path' | 'own_rights' | 'rules'
     at?: string
   }> = new Map()
   // Privileged approval binding + audit logger
@@ -283,12 +301,22 @@ export class SessionManager implements ISessionManager {
   /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
   personGitHost: PersonGitHost | null = null
   private stopPersonGit: (() => void) | null = null
+  /** Which cloud accounts of the organisation the commands are signed in to (MCH-13): the cloud runner sets it. */
+  cloudSignInHost: CloudSignInHost | null = null
+  /** The sources that each person signs in to with their own account (CTL-7): the cloud runner sets it. */
+  ownSignInsHost: OwnSignInsHost | null = null
+  private stopOwnSignIns: (() => void) | null = null
+  readonly noticeTakers = new Set<ownSignIns.NoticeTaker>()
   /** Where the wikis of a Cowork workspace's repositories come from (WIS-3): the cloud runner sets it. */
   repositoryWikiHost: RepositoryWikiHost | null = null
+  /** Where the databases of the organisation are asked (WIS-4): the cloud runner sets it. */
+  databasesHost: DatabasesHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
   /** Open computer-use prompts, keyed by permission request id. */
+  /** CTL-13: the open cards of rules that ask before something goes to a model. */
+  textAsks = new Map<string, { sessionId: string; close: (isYes: boolean) => void }>()
   pendingComputerUsePrompts = new Map<string, computerUse.PendingComputerUsePrompt>()
   /** The session using the computer right now (one at a time). */
   computerUseClaim: computerUse.ComputerUseClaim | null = null
@@ -314,6 +342,8 @@ export class SessionManager implements ISessionManager {
   readonly sessionActivityListeners = new Map<string, Set<(event?: SessionActivityEvent) => void>>()
   readonly turnCompleteListeners = new Set<(sessionId: string) => void>()
   readonly turnUsageListeners = new Set<TurnUsageListener>()
+  /** CLI-8: something of a chat may have changed. Nobody listens where the list of all work is off. */
+  readonly chatEventListeners = new Set<() => void>()
 
   applyAutoLabelMatches(managed: ManagedSession, matches: AutoLabelMatch[], labelTree: LabelConfig[]): void {
     return decisionLayer.applyAutoLabelMatches.call(this, managed, matches, labelTree)
@@ -500,6 +530,37 @@ export class SessionManager implements ISessionManager {
     this.stopPersonGit = host?.onAsk((ask, state) => personGit.onGitAccount.call(this, ask, state)) ?? null
   }
 
+  setCloudSignInHost(host: CloudSignInHost | null): void {
+    this.cloudSignInHost = host
+  }
+
+  /** What a session works at now, for `CloudSignInHost`; null for one that is not here. */
+  signInWork(sessionId: string): { chat: string; folder: string | undefined; from: string[] } | null {
+    return cloudSignIn.signInWorkOf.call(this, sessionId)
+  }
+
+  setOwnSignInsHost(host: OwnSignInsHost | null): void {
+    this.stopOwnSignIns?.()
+    this.ownSignInsHost = host
+    setOwnSignIns(host)
+    setOwnSignInAsker(host && ((sessionId, rule) => ownSignIns.askInSession.call(this, sessionId, rule)))
+    const stops = host && [
+      host.onThere((wait, how) => ownSignIns.onSignedIn.call(this, wait, how)),
+      host.onChanged(slugs => void ownSignIns.ownSignInsChanged.call(this, slugs)),
+    ]
+    this.stopOwnSignIns = stops && (() => stops.forEach(stop => stop()))
+  }
+
+  /** Whoever takes up the work of a chat that waited, in place of the chat itself. */
+  onNotice(taker: ownSignIns.NoticeTaker): () => void {
+    this.noticeTakers.add(taker)
+    return () => this.noticeTakers.delete(taker)
+  }
+
+  answerSourceSignIn(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard> {
+    return ownSignIns.answerSourceSignIn.call(this, sessionId, messageId, answer, by)
+  }
+
   mayHaveCoworkSpecs(sessionId: string): boolean {
     const managed = this.sessions.get(sessionId)
     return !managed || coworkSpecs.mayHaveCoworkSpecs(managed)
@@ -508,6 +569,72 @@ export class SessionManager implements ISessionManager {
   personsOf(sessionId: string): readonly string[] {
     const managed = this.sessions.get(sessionId)
     return managed ? actsForOf(managed) : []
+  }
+
+  pullRequestName(by: OpenedFor, pull: { url: string; head: string; isBots?: boolean }): PullRequestName | undefined {
+    return this.personGitHost?.openedAs(by, pull) ?? undefined
+  }
+
+  /** A turn of this session asked for a model, and a budget in money is used up (CTL-1). */
+  stopTurnAtBudget(sessionId: string, end: BudgetEndNotice): Promise<void> {
+    return stopTurnAtBudget.call(this, sessionId, end)
+  }
+
+  /** Goes on with the chats that waited for money; `isAll`: a budget was changed. */
+  goOnAfterBudget(isAll = false): Promise<number> {
+    return goOnAfterBudget.call(this, isAll)
+  }
+
+  /** Goes on with one session that waits for money. */
+  goOnWith(sessionId: string, isAsked?: boolean): Promise<WentOn> {
+    return goOnWith.call(this, sessionId, isAsked)
+  }
+
+  /** It does not go on by itself any more. */
+  leaveBudgetWait(sessionId: string): void {
+    leaveBudgetWait.call(this, sessionId)
+  }
+
+  /** When the first of the chats that wait for money goes on. */
+  nextBudgetWait(): number | null {
+    return nextBudgetWait(this.sessions.values())
+  }
+
+  setWork(sessionId: string, work: SessionWork): void {
+    const managed = this.sessions.get(sessionId)
+    if (managed) setWorksFor(managed, managed.worksFor, work)
+  }
+
+  /** What a session's work comes from now, for the sets of rules that hold for it (CTL-6); none for a session that is not here. */
+  comesFrom(sessionId: string): string[] {
+    const managed = this.sessions.get(sessionId)
+    return managed ? comesFrom(managed) : []
+  }
+
+  /**
+   * The sets of rules say something else now (CTL-6): the permission levels are held at once, the processes of the agents hear which addresses their commands reach
+   * from now on, and what runs with a model that is not allowed any more stops.
+   */
+  async rulesChanged(): Promise<void> {
+    announceManagedSettings()
+    permissions.applyPermissionPolicy.call(this)
+    for (const { agent } of this.sessions.values()) agent?.rulesChanged?.()
+    await turnLifecycle.stopTurnsNotAllowed.call(this)
+  }
+
+  modelNotAllowedNow(sessionId: string): turnLifecycle.ModelNotAllowed | null {
+    return turnLifecycle.modelNotAllowedNow.call(this, sessionId)
+  }
+
+  alsoFrom(sessionId: string, from: readonly string[]): void {
+    const managed = this.sessions.get(sessionId)
+    if (managed) alsoFrom(managed, from, this.spendingOf(sessionId).work)
+  }
+
+  /** Whose budget a session's work counts for, and as what (CTL-1). */
+  spendingOf(sessionId: string): { payer: string | null; work: SessionWorkKind } {
+    const managed = this.sessions.get(sessionId)
+    return managed ? spendingOf(managed, id => this.sessions.get(id)) : { payer: null, work: 'chat' }
   }
 
   connectCoworkSpecs(managed: ManagedSession): Promise<void> {
@@ -525,6 +652,15 @@ export class SessionManager implements ISessionManager {
 
   lookForRepositoryWiki(managed: ManagedSession): Promise<void> {
     return lookForRepositoryWiki(this.repositoryWikiHost, managed)
+  }
+
+  /** The databases that the people of this Cowork workspace may ask (WIS-4). */
+  setDatabasesHost(host: DatabasesHost | null): void {
+    this.databasesHost = host
+  }
+
+  lookForDatabases(managed: ManagedSession): Promise<void> {
+    return lookForDatabases(this.databasesHost, managed)
   }
 
   takeRepositoryWikiNote(managed: ManagedSession, authRetry?: boolean): Promise<string | null> {
@@ -576,8 +712,8 @@ export class SessionManager implements ISessionManager {
     return userQuestions.askUserQuestion.call(this, managed, question)
   }
 
-  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer): boolean {
-    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer)
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string): boolean {
+    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer, note)
   }
 
   cancelPendingUserQuestions(sessionId: string): void {
@@ -906,12 +1042,41 @@ export class SessionManager implements ISessionManager {
     return queries.getSessions.call(this, workspaceId)
   }
 
+  /** CLI-8: every chat of a workspace as the list of all work reads it. */
+  chatsNow(workspaceId: string): allWork.ChatNow[] {
+    return allWork.chatsNow.call(this, workspaceId)
+  }
+
+  /** SHW-4: a chat that is shared alone, and what its readers answer. */
+  chatToShare(workspaceId: string, sessionId: string): ReturnType<typeof sharedChats.chatToShare> {
+    return sharedChats.chatToShare.call(this, workspaceId, sessionId)
+  }
+  lastTurnOfReader(sessionId: string): { mayChange: boolean } | null {
+    return sharedChats.lastTurnOfReader.call(this, sessionId)
+  }
+  answerOfReader(sessionId: string, requestId: string, answer: Parameters<typeof sharedChats.answerOfReader>[2], by: sharedChats.ChatReader): boolean {
+    return sharedChats.answerOfReader.call(this, sessionId, requestId, answer, by)
+  }
+
+  onChatEvent(listener: () => void): () => void {
+    this.chatEventListeners.add(listener)
+    return () => this.chatEventListeners.delete(listener)
+  }
+
   getUnreadSummary(): UnreadSummary {
     return queries.getUnreadSummary.call(this)
   }
 
   refreshBadge(): void {
     return queries.refreshBadge.call(this)
+  }
+
+  /** What the list of all work counts (CLI-8); null where nobody has that list. */
+  waitingEverywhere: number | null = null
+
+  countOnIcon(waiting: number | null): void {
+    this.waitingEverywhere = waiting
+    this.refreshBadge()
   }
 
   emitUnreadSummaryChanged(): void {
@@ -942,7 +1107,7 @@ export class SessionManager implements ISessionManager {
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
     // caller, which adds the session from the return value. `startedBy` is the RPC caller's
     // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
-    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode },
+    internal?: { id?: string; emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }
@@ -974,8 +1139,8 @@ export class SessionManager implements ISessionManager {
   }
 
   /** Whether the runner has the memory for one more turn, which then counts as begun (idle-agents.ts). */
-  bookTurn(): boolean {
-    return idleAgents.bookTurn.call(this)
+  bookTurn(options?: idleAgents.BookTurnOptions): boolean {
+    return idleAgents.bookTurn.call(this, options)
   }
 
   tryRefreshAgentRuntime(managed: ManagedSession, reason: string): Promise<void> {
@@ -1009,8 +1174,20 @@ export class SessionManager implements ISessionManager {
     return connectionRecovery.recoverMissingSessionConnection.call(this, sessionId)
   }
 
-  getOrCreateAgent(managed: ManagedSession): Promise<AgentInstance> {
-    return agentFactory.getOrCreateAgent.call(this, managed)
+  async getOrCreateAgent(managed: ManagedSession): Promise<AgentInstance> {
+    // One after the other: a second call while the agent is made (`warmAgent`) would make a second one
+    while (managed.agentInMaking) await managed.agentInMaking.catch(() => undefined)
+    const making = agentFactory.getOrCreateAgent.call(this, managed)
+    managed.agentInMaking = making
+    try {
+      return await making
+    } finally {
+      managed.agentInMaking = undefined
+    }
+  }
+
+  warmAgent(sessionId: string): Promise<void> {
+    return sendMessageModule.warmAgent.call(this, sessionId)
   }
 
   flagSession(sessionId: string): Promise<void> {
@@ -1360,6 +1537,10 @@ export class SessionManager implements ISessionManager {
     return asks
   }
 
+  askAboutText(sessionId: string, ask: import('@nexgile/shared/message-rules').AskAboutText, signal?: AbortSignal): Promise<boolean> {
+    return messageRules.askAboutText.call(this, sessionId, ask, signal)
+  }
+
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {
     return turnLifecycle.onSessionActivity.call(this, sessionId, listener)
   }
@@ -1452,6 +1633,7 @@ export class SessionManager implements ISessionManager {
   ): boolean {
     // Computer use asks per app from the session layer, not the agent: its answers end here.
     if (computerUse.resolveComputerUsePermission.call(this, requestId, allowed, alwaysAllow)) return true
+    if (messageRules.answerTextAsk.call(this, requestId, allowed)) return true
     return permissions.respondToPermission.call(this, sessionId, requestId, allowed, alwaysAllow, options)
   }
 
@@ -1535,6 +1717,18 @@ export class SessionManager implements ISessionManager {
 
   setSessionCostLimit(sessionId: string, usd: number | null): void {
     return sessionState.setSessionCostLimit.call(this, sessionId, usd)
+  }
+
+  setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean {
+    return shellEnv.setSessionShellEnv.call(this, sessionId, env)
+  }
+
+  setStepLimit(sessionId: string, steps: number | null): boolean {
+    return chatCostLimit.setStepLimit.call(this, sessionId, steps)
+  }
+
+  isAboveTaskLimit(sessionId: string, usd: number | null): boolean {
+    return taskLimits.isAboveTaskLimit.call(this, sessionId, usd)
   }
 
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
@@ -1643,8 +1837,9 @@ export class SessionManager implements ISessionManager {
   runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
     sessionId: string,
     request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+    by?: string,
   ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]> {
-    return editorCommands.runEditorCommand.call(this, sessionId, request) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
+    return editorCommands.runEditorCommand.call(this, sessionId, request, by) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   }
 
   /** `/goal` set from outside the chat (a goal thread, or /goal typed in a thread's pane) */
@@ -1739,8 +1934,54 @@ export class SessionManager implements ISessionManager {
   }
 
   /** AUT-1: what the platform received for tasks of the workspace starts their runs, each start once. */
-  startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartResult[]> {
+  startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartsAnswer> {
     return taskStarts.startTasks.call(this, workspaceId, starts)
+  }
+
+  /** AUT-5: automations.json changed, or the workspace was opened. */
+  syncTaskLimits(workspace: { id: string; rootPath: string }): Promise<void> {
+    return taskLimits.syncTaskLimits.call(this, workspace)
+  }
+
+  getTaskLimits(workspaceId: string, taskId: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView | null> {
+    return taskLimits.getTaskLimits.call(this, workspaceId, taskId)
+  }
+
+  setTaskLimits(workspaceId: string, taskId: unknown, limits: unknown, from: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView> {
+    return taskLimits.setTaskLimits.call(this, workspaceId, taskId, limits, from)
+  }
+
+  raiseTaskLimits(workspaceId: string, taskId: unknown, raised: unknown, by?: string): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView> {
+    return taskLimits.raiseTaskLimits.call(this, workspaceId, taskId, raised, by)
+  }
+
+  admitTaskTest(workspaceId: string, taskId: string): Promise<import('@nexgile/shared/automations/task-ledger').Admission | null> {
+    return taskLimits.admitTaskTest.call(this, workspaceId, taskId)
+  }
+
+  /** AUT-5: for the platform: the tasks that a limit holds back now, what it says of them, and when one of them is due again. */
+  fullTasks(workspaceId: string): import('@nexgile/shared/automations/task-limits').FullTask[] | null {
+    return taskLimits.fullTasks.call(this, workspaceId)
+  }
+
+  heardOfTaskStarts(workspaceId: string, told: { addresses: readonly string[]; skipped: ReadonlyArray<{ taskId: string; total: number; by?: string | undefined }> }): Promise<void> {
+    return taskLimits.heardOfTaskStarts.call(this, workspaceId, told)
+  }
+
+  heardOfSkips(workspaceId: string, taskId: string, skipped: { total: number; by?: string }): Promise<void> {
+    return taskLimits.heardOfSkips.call(this, workspaceId, taskId, skipped)
+  }
+
+  nextTaskLimitAt(from: number): number | null {
+    return taskLimits.nextTaskLimitAt.call(this, from)
+  }
+
+  threadsOfTasksChanged(workspaceId: string, projectId: string): void {
+    taskLimits.threadsOfTasksChanged.call(this, workspaceId, projectId)
+  }
+
+  broadcastTaskLimitsChanged(workspaceId: string, taskId: string): void {
+    configWatcher.broadcastTaskLimitsChanged.call(this, workspaceId, taskId)
   }
 
   /** AUT-1: the platform asks how the runs of these starts stand; each is told through `taskRunChanged`. */
@@ -1785,8 +2026,83 @@ export class SessionManager implements ISessionManager {
     return transfer.importRemoteSessionTransfer.call(this, workspaceId, payload)
   }
 
+  chatToMove(sessionId: string, workspaceId: string, options?: { isLook?: boolean }): Promise<moves.ChatToMove | null> {
+    return moves.chatToMove.call(this, sessionId, workspaceId, options)
+  }
+
+  endStep(sessionId: string, how: 'after_step' | 'now' | null): Promise<boolean> {
+    return moves.endStep.call(this, sessionId, how)
+  }
+
+  foldersOfChat(sessionId: string, workspaceId: string): string[] | null {
+    return moves.foldersOfChat.call(this, sessionId, workspaceId)
+  }
+
+  makeMovedChat(workspaceId: string, chat: NewChat, personId?: string): Promise<void> {
+    return moves.makeMovedChat.call(this, workspaceId, chat, personId)
+  }
+
+  hasMovedChat(sessionId: string, moveId: string): boolean {
+    return moves.hasMovedChat.call(this, sessionId, moveId)
+  }
+
+  partnerOfMoves(workspaceId: string, of: Parameters<typeof moves.partnerOfMoves>[1]): Promise<Partner | null> {
+    return moves.partnerOfMoves.call(this, workspaceId, of)
+  }
+
+  joinMovedChat(workspaceId: string, chat: MoreOfChat): Promise<void> {
+    return moves.joinMovedChat.call(this, workspaceId, chat)
+  }
+
+  forgetMove(sessionId: string, moveId: string): Promise<void> {
+    return moves.forgetMove.call(this, sessionId, moveId)
+  }
+
+  tellBeside(sessionId: string, mark: ChatMoveMark): Promise<void> {
+    return moves.tellBeside.call(this, sessionId, mark)
+  }
+
+  markChatMoved(sessionId: string, moveId: string, mark: ChatMoveMark | null): Promise<void> {
+    return moves.markChatMoved.call(this, sessionId, moveId, mark)
+  }
+
   exportSession(sessionId: string, workspaceId: string): Promise<SessionBundle | null> {
     return transfer.exportSession.call(this, sessionId, workspaceId)
+  }
+
+  sessionIdsOf(workspaceId: string): string[] {
+    return farSessions.sessionIdsOf.call(this, workspaceId)
+  }
+
+  sessionPicture(sessionId: string): ReturnType<typeof farSessions.sessionPicture> {
+    return farSessions.sessionPicture.call(this, sessionId)
+  }
+
+  takeFarSession(workspaceId: string, news: farSessions.FarSessionNews): boolean {
+    return farSessions.takeFarSession.call(this, workspaceId, news)
+  }
+
+  /** MCH-2: who hands on what is sent to a chat on the machine of its thread. */
+  farSender: farSessions.FarSender | null = null
+
+  showWaitingInFarSession(sessionId: string, messages: readonly Message[]): void {
+    farSessions.showWaitingInFarSession.call(this, sessionId, messages)
+  }
+
+  restFarSession(sessionId: string): void {
+    return farSessions.restFarSession.call(this, sessionId)
+  }
+
+  keepFarSession(sessionId: string): Promise<void> {
+    return farSessions.keepFarSession.call(this, sessionId)
+  }
+
+  farThreadOf(sessionId: string): string | undefined {
+    return farSessions.farThreadOf.call(this, sessionId)
+  }
+
+  pendingSessionInputs(sessionId: string): ReturnType<typeof queries.pendingSessionInputs> {
+    return queries.pendingSessionInputs.call(this, sessionId)
   }
 
   importSession(
@@ -1833,6 +2149,10 @@ export class SessionManager implements ISessionManager {
       }
     }
     this.automationSystems.clear()
+
+    // A message to the owner of a task that waits for its minute goes now
+    for (const limits of this.taskLimitsOf.values()) limits.close()
+    this.taskLimitsOf.clear()
 
     // Clear all pending delta flush timers
     for (const [sessionId, timer] of this.deltaFlushTimers) {

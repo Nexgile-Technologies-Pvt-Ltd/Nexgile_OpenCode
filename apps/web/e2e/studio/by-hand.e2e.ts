@@ -135,6 +135,7 @@ test('with the keyboard, the focus stays at the place of a change', async ({ pag
   await page.keyboard.press('Enter')
   await field('tools.1').locator('select').selectOption('read:get-refund')
   await lengthOf('tools').toHaveAttribute('data-list', '2')
+  await expect(page.locator('[data-edit-said]'), 'the change is said about the list, not about the words on its button').toHaveText(/^Changed “[^“”]+” of “[^“”]+”\.$/)
   await expect(addTool, 'the next one can be added at once').toBeFocused()
   await tools.locator('[data-entry-take]').last().press('Enter')
   await lengthOf('tools').toHaveAttribute('data-list', '1')
@@ -194,7 +195,10 @@ test('with the keyboard, the focus stays at the place of a change', async ({ pag
  * empty group.
  */
 const everything = packageOf(example('everything').map(({ path, content }) => ({
-  path, content: content.replace('object: person,', 'object: order,').replace('kind: workflow, workflow: everything,', 'kind: workflow, workflow: about-a-person,').replace('field: type, equals: 1 ', 'field: open, equals: true ').replace(', customer.country]', ']').replace(' after: [],', '').replace(', output: { type: object, properties: {} } }', ' }'),
+  path, content: content.replace('object: person,', 'object: order,').replace('kind: workflow, workflow: everything,', 'kind: workflow, workflow: about-a-person,')
+    // a step offers the connections that the workflow it starts works with
+    .replace('  - { id: over, title: Over, kind: end, result: closed, message: Your order is closed. }', (over) => `  - { id: look, title: Look, kind: read, read: one-order, with: { orderId: a } }\n${over}`)
+    .replace('field: type, equals: 1 ', 'field: open, equals: true ').replace(', customer.country]', ']').replace(' after: [],', '').replace(', output: { type: object, properties: {} } }', ' }'),
 })))
 const parcels = packageOf(example('parcels'))
 const entriesOf = (part: 'connections' | 'models') => Object.keys((says(everything, filePath(part)) as Record<string, object>)[part]!)

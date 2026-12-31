@@ -4,8 +4,11 @@
  * lets an installation of chosen repositories see it when asked, and refuses as GitHub does.
  */
 import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { signAppJwt } from '../keys.ts'
-import { git } from '../repos.ts'
+import { git, gitEnv } from '../repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../server.ts'
 
 setDefaultTimeout(30_000)
@@ -15,9 +18,12 @@ let gh: FakeGitHub
 
 const dev = (path: string, body: unknown) => fetch(`${gh.apiUrl}/_dev/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 const create = (fields: Record<string, string>) => fetch(`${gh.webUrl}/new`, { method: 'POST', body: new URLSearchParams(fields) })
-async function repository(name: string) {
+async function installationToken() {
   const jwt = signAppJwt(gh.privateKeyPem, { iss: gh.appId }, Math.floor(Date.now() / 1000))
-  const token = (await (await fetch(`${gh.apiUrl}/app/installations/1001/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}`, accept: 'application/vnd.github+json' } })).json()) as { token: string }
+  return (await (await fetch(`${gh.apiUrl}/app/installations/1001/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}`, accept: 'application/vnd.github+json' } })).json()) as { token: string }
+}
+async function repository(name: string) {
+  const token = await installationToken()
   const get = async (path: string) => {
     const res = await fetch(`${gh.apiUrl}/repos/${name}${path}`, { headers: { authorization: `token ${token.token}`, accept: 'application/vnd.github+json' } })
     return { status: res.status, body: (await res.json()) as any }
@@ -82,5 +88,31 @@ describe('the development routes', () => {
     expect((await dev(`repos/${TEMPLATE}/template`, { template: 'yes' })).status).toBe(400)
     expect((await dev('repos/acme-dev/not-there/template', { template: true })).status).toBe(404)
     expect((await dev('accounts/acme-dev/repository-creation', {})).status).toBe(400)
+  })
+
+  it('nothing is pushed to a protected branch, and any other branch takes it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fake-github-protected-'))
+    try {
+      const url = new URL(`/${TEMPLATE}.git`, gh.webUrl)
+      Object.assign(url, { username: 'x-access-token', password: (await installationToken()).token })
+      // the server runs in this process: a push that waits for its end would never have an answer
+      const inClone = async (...args: string[]) => {
+        const run = Bun.spawn(['git', '-c', 'user.name=Ann', '-c', 'user.email=ann@example.test', ...args], { cwd: dir, env: gitEnv(), stdout: 'pipe', stderr: 'pipe' })
+        const said = await new Response(run.stderr).text()
+        return { code: await run.exited, said }
+      }
+      expect((await inClone('clone', '-q', url.href, '.')).code).toBe(0)
+      expect((await inClone('commit', '-q', '--allow-empty', '-m', 'More')).code).toBe(0)
+      expect((await dev(`repos/${TEMPLATE}/protected-branches`, { branches: ['main', 'release/1'] })).status).toBe(200)
+      for (const to of ['main', 'release/1']) {
+        const { code, said } = await inClone('push', 'origin', `HEAD:refs/heads/${to}`)
+        expect([code, said]).toEqual([1, expect.stringContaining(`GH006: Protected branch update failed for refs/heads/${to}.`)])
+      }
+      for (const to of ['main-2', 'release']) expect((await inClone('push', 'origin', `HEAD:refs/heads/${to}`)).code).toBe(0)
+      expect((await dev(`repos/${TEMPLATE}/protected-branches`, { branches: [] })).status).toBe(200)
+      expect((await inClone('push', 'origin', 'HEAD:main')).code).toBe(0)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

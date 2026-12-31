@@ -8,6 +8,11 @@
  * warning to allow only a sign-in you started; the person's email; what each scope lets the app do. Then Cancel,
  * **Allow read only** (when the app asks to read and change) and Allow, in that Tab order.
  *
+ * A tool that asks to work with threads of Cowork (DOR-3) is asked about on a card of its own (`ToolConsent.tsx`), which has all of this too.
+ *
+ * A program that shows a code (CLI-1, `/oauth/device`) is asked about on this page too, with what is known of whoever began it, and always: it is
+ * never allowed without asking.
+ *
  * A decision sends the tab to the app's redirect URI with the code (or `access_denied`), `state` and `iss`. Nexgile's
  * own app with a grant that already covers the request is allowed without asking. An expired, decided or another
  * person's request is "gone".
@@ -20,10 +25,12 @@ import { nameProps } from '../shell/display'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
+import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { useSession } from '../shell/session'
 import { useEverySpaceWording } from '../shell/space-wording'
 import { consentProblem, consentRequestId, CONSENT_PROBLEM_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, type ConsentProblem } from './consent'
+import { AboutApp, ToolConsent } from './ToolConsent'
 
 type State =
   | { status: 'loading' }
@@ -41,11 +48,15 @@ export default function ConsentPage(_props: ShellPageProps) {
   const [busy, setBusy] = useState(false)
 
   const decide = useCallback(
-    async (allow: boolean, scopes?: OAuthScope[]) => {
+    async (allow: boolean, scopes?: OAuthScope[], isDevice = false) => {
       if (!requestId) return
       setBusy(true)
       try {
         const { redirectTo } = await platform.call('oauth.requests.decide', { params: { requestId }, body: scopes ? { allow, scopes } : { allow } })
+        if (isDevice) {
+          const to = new URL(redirectTo, window.location.href)
+          return navigateShell(`${to.pathname}${to.search}`)
+        }
         setState({ status: 'leaving', allowed: allow })
         window.location.assign(redirectTo)
       } catch (error) {
@@ -98,23 +109,19 @@ export default function ConsentPage(_props: ShellPageProps) {
   }
 
   const r = state.request
+  if (r.coworkIn) return <ToolConsent request={r} coworkIn={r.coworkIn} email={session?.user.email} busy={busy} heading={heading} onDecide={(allow, some) => void decide(allow, some)} />
   const scopes = orderedScopes(r.scopes)
   const readOnly = readOnlyScopes(scopes.map((s) => s.scope))
   const name = nameProps(r.client.name)
+  const isDevice = r.device !== undefined
   return (
     <PageColumn>
       <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none" data-oauth-client-name="">
-        {t('web.oauth.consent.title', { client: name.children })}
+        {isDevice ? t('web.oauth.device.consentTitle') : t('web.oauth.consent.title', { client: name.children })}
       </h1>
       <section aria-labelledby="oauth-consent-app" className="flex flex-col gap-2 rounded-md border border-border p-4 text-label-sm" data-oauth-consent="">
         <h2 id="oauth-consent-app" className="sr-only">{t('web.oauth.consent.aboutApp')}</h2>
-        <p className="font-medium" data-oauth-client-verified={r.client.verified ? 'true' : 'false'}>
-          {t(r.client.verified ? 'web.oauth.consent.verified' : 'web.oauth.consent.unverified')}
-        </p>
-        {r.client.host && <p data-oauth-client-host="">{t('web.oauth.consent.clientHost', { host: r.client.host })}</p>}
-        <p data-oauth-redirect-host="">{t('web.oauth.consent.redirectHost', { host: r.redirectHost })}</p>
-        {r.loopbackOnly && <Notice tone="info">{t('web.oauth.consent.loopbackWarning')}</Notice>}
-        {session?.user.email && <p className="text-foreground/70" data-oauth-email="">{t('web.oauth.consent.signedInAs', { email: session.user.email })}</p>}
+        <AboutApp request={r} email={session?.user.email} />
       </section>
       <section aria-labelledby="oauth-consent-scopes" className="flex flex-col gap-2 text-label-sm">
         <h2 id="oauth-consent-scopes" className="font-medium">{t('web.oauth.consent.scopesHeading')}</h2>
@@ -128,15 +135,15 @@ export default function ConsentPage(_props: ShellPageProps) {
         </ul>
       </section>
       <div className="flex flex-wrap justify-end gap-2" data-oauth-actions="">
-        <SecondaryButton onClick={() => void decide(false)} disabled={busy} data-oauth-cancel="">
+        <SecondaryButton onClick={() => void decide(false, undefined, isDevice)} disabled={busy} data-oauth-cancel="">
           {t('web.oauth.consent.cancel')}
         </SecondaryButton>
         {readOnly && (
-          <SecondaryButton onClick={() => void decide(true, readOnly)} disabled={busy} data-oauth-allow-read-only="">
+          <SecondaryButton onClick={() => void decide(true, readOnly, isDevice)} disabled={busy} data-oauth-allow-read-only="">
             {t('web.oauth.consent.allowReadOnly')}
           </SecondaryButton>
         )}
-        <PrimaryButton onClick={() => void decide(true)} disabled={busy} data-oauth-allow="">
+        <PrimaryButton onClick={() => void decide(true, undefined, isDevice)} disabled={busy} data-oauth-allow="">
           {t('web.oauth.consent.allow')}
         </PrimaryButton>
       </div>

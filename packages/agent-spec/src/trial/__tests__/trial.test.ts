@@ -11,21 +11,28 @@ function read(files: PackageFiles) {
 }
 const changed = (files: PackageFiles, path: string, change: (text: string) => string): PackageFiles => new Map([...files, [path, new TextEncoder().encode(change(new TextDecoder().decode(files.get(path))))]])
 
-/** LinkedIn is asked in the name of somebody who agrees in a browser, and nobody does in a trial. The project says that the page of the company is optional. */
-const LEFT_OUT: Partial<Record<ReadyId, string[]>> = { 'prepare-visit': ['linkedin'] }
+/** What stands in their systems when a trial begins says each made-up copy itself: their tests give the answers and no records. */
+const OWN_DATA: readonly ReadyId[] = ['prepare-visit', 'answer-comments', 'plan-sprint', 'set-up-project']
+/** An agent at a shell needs the sealed box of a Runtime, and a trial has none. */
+const NEEDS_A_BOX: ReadyId[] = ['repair-mistake']
 
 describe('the ready projects', () => {
-  test.each([...READY_IDS])('%s can be active in a trial, and somebody can start it by hand with an example, or talk with it', async (id) => {
+  test.each(READY_IDS.filter((id) => !NEEDS_A_BOX.includes(id)))('%s can be active in a trial, and somebody can start it by hand with an example, or talk with it', async (id) => {
     const pkg = read(await filesOfReady(id))
     const { systems, obstacles, starts, chats } = trialOf(pkg)
     expect(obstacles).toEqual([])
-    expect(systems.filter(({ madeUp }) => madeUp === null).map(({ name }) => name)).toEqual(LEFT_OUT[id] ?? [])
+    expect(systems.filter(({ madeUp }) => madeUp === null).map(({ name }) => name)).toEqual([])
     const { start, examples } = examplesOf(pkg)
-    if (starts.length > 0) expect(starts[0]!.example).not.toBeNull()
+    // what people start first is the normal case, also where another workflow has a name that comes earlier
+    if (starts.length > 0) expect([starts[0]!.workflow, starts[0]!.example?.id]).toEqual([examples[0]!.workflow, examples[0]!.id])
     else expect(chats).not.toEqual([])
-    // a knowledge base begins with the documents of the package, and the systems of a visit with the companies that they have
-    expect(Object.keys(start)).toEqual(id === 'prepare-visit' ? [] : systems.filter(({ madeUp }) => madeUp !== 'knowledge').map(({ name }) => name))
+    // a knowledge base begins with the documents of the package, and a system of the catalogue with what stands there already
+    expect(Object.keys(start)).toEqual(OWN_DATA.includes(id) ? [] : systems.filter(({ madeUp }) => madeUp !== 'knowledge').map(({ name }) => name))
     for (const { id: of, workflow, input } of examples) expect(pkg.tests[of]).toMatchObject({ workflow, input })
+  })
+
+  test.each(NEEDS_A_BOX)('%s works at a shell, and Studio says before a trial that it cannot be tried there', async (id) => {
+    expect(trialOf(read(await filesOfReady(id))).obstacles).toEqual(['code'])
   })
 })
 
@@ -55,6 +62,8 @@ test('what no trial can have is said', async () => {
   }
   const withCode = { ...read(files), python: { sum: {} } } as unknown as Parameters<typeof trialOf>[0]
   expect(trialOf(withCode).obstacles).toEqual(['code'])
+  // a program that only judges holds up nobody: there it says that no box is here
+  expect(trialOf(fixture('bills')).obstacles).toEqual([])
   // a flow of another package, which nobody sent there
   expect(trialOf(fixture('new-offer')).obstacles).toEqual(['other_packages'])
 })

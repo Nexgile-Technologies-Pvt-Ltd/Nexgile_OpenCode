@@ -35,8 +35,8 @@ export interface MapBarProps {
   isUpdating: boolean
   /** Null when there is no picture. */
   onPicture: (() => void) | null
-  /** Of the whole system: that a run made this map, with the way to it (DGN-1). */
-  made: { words: string; href: string } | null
+  /** Of the whole system: that a run made this map, with the way to it (DGN-1), and how many features stand on it (DGN-4). */
+  made: { words: string; href: string | null } | null
 }
 
 export function MapBar({ heading, part, view, onView, onUpdate, isUpdating, onPicture, made }: MapBarProps) {
@@ -79,7 +79,7 @@ export function MapBar({ heading, part, view, onView, onUpdate, isUpdating, onPi
         </>
       )}
       <h1 ref={heading} tabIndex={-1} dir="auto" title={part?.name} data-names-page="">{part?.name ?? t('specs.designMap.whole')}</h1>
-      {made && room >= ROOM.made && <ShellLink href={made.href} className="map-made" title={made.words} data-map-made="">{made.words}</ShellLink>}
+      {made && room >= ROOM.made && (made.href === null ? <span className="map-made" title={made.words} data-map-made="">{made.words}</span> : <ShellLink href={made.href} className="map-made" title={made.words} data-map-made="">{made.words}</ShellLink>)}
       {word && <WordTipButton tip={word.tip} question={word.words.question} inBar="map-bar-button map-bar-word" />}
       <div className="map-bar-end" data-print-hide="">
         {hasSwitch && (

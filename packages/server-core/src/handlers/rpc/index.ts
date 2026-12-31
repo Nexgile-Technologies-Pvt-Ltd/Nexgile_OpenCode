@@ -21,6 +21,7 @@ import { registerServerHandlers } from './server'
 import type { ServerHandlerContext } from '../../bootstrap/headless-start'
 export type { ServerHandlerContext } from '../../bootstrap/headless-start'
 export { getHealthCheck } from './server'
+import { registerMemoryTidyHandlers } from './memory-tidy'
 import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
 import { registerThreadsHandlers, releaseThreadsClient } from './threads'
@@ -35,9 +36,11 @@ import { registerCatalogHandlers } from './catalog'
 import { registerMcpConfigHandlers } from './mcp-config'
 import { registerMcpServersHandlers } from './mcp-servers'
 import { registerSpecsHandlers } from './specs'
+import { registerRepositorySurveyHandlers } from './repository-survey'
 import { registerSpecAgentJobHandlers } from './spec-agent-jobs'
 import { registerSpecAgentChatHandlers } from './spec-agent-chat'
 import { registerSpecTestExecutionHandlers } from './spec-test-execution'
+import { registerSetupImportHandlers } from './setup-import'
 import { registerSteeringHandlers } from './steering'
 import { registerClaudeCodeSyncHandlers } from './claude-code-sync'
 import { registerCustomAgentsHandlers } from './custom-agents'
@@ -61,8 +64,10 @@ import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './wor
 import { cleanupWorkbenchSearchForClient, registerWorkbenchSearchHandlers } from './workbench-search'
 import { detachTerminalClient } from './terminal'
 import { detachLspClient } from './lsp'
+import { cleanupCodeCompletionForClient } from './code-completion'
 import { detachDebugClient } from './debug'
 import { registerChatContextHandlers } from './chat-context'
+import { endRunsOfClient, registerTerminalProgramHandlers } from './terminal-program'
 
 export function registerCoreRpcHandlers(
   server: RpcServer,
@@ -83,6 +88,7 @@ export function registerCoreRpcHandlers(
   registerSessionsHandlers(server, deps)
   if (serverCtx) registerServerHandlers(server, deps, serverCtx)
   registerSettingsHandlers(server, deps)
+  registerMemoryTidyHandlers(server, deps)
   registerProjectsHandlers(server, deps)
   registerThreadsHandlers(server, deps)
   registerThreadsWorkItemHandlers(server, deps)
@@ -100,8 +106,10 @@ export function registerCoreRpcHandlers(
   registerMcpServersHandlers(server, deps)
   registerSpecsHandlers(server, deps)
   registerSpecAgentJobHandlers(server, deps)
+  registerRepositorySurveyHandlers(server, deps)
   registerSpecAgentChatHandlers(server, deps)
   registerSpecTestExecutionHandlers(server, deps)
+  registerSetupImportHandlers(server, deps)
   registerSteeringHandlers(server, deps)
   registerClaudeCodeSyncHandlers(server, deps)
   registerCustomAgentsHandlers(server, deps)
@@ -124,6 +132,7 @@ export function registerCoreRpcHandlers(
   registerWorkbenchHandlers(server, deps)
   registerWorkbenchSearchHandlers(server, deps)
   registerChatContextHandlers(server, deps)
+  registerTerminalProgramHandlers(server, deps)
 }
 
 /** Per-client server state to drop when a client disconnects (session file watches, PR watches, terminal output). */
@@ -137,8 +146,11 @@ export function cleanupRpcClientResources(clientId: string): void {
   cleanupPrWatchForClient(clientId)
   cleanupWorkbenchWatchForClient(clientId)
   cleanupWorkbenchSearchForClient(clientId)
+  cleanupCodeCompletionForClient(clientId)
   // THR-23: the projects this window ran are free for the next window that opens them.
   releaseThreadsClient(clientId)
+  // CLI-1: what a program of the terminal started with `-p` ends with it.
+  endRunsOfClient(clientId)
   // RUN-11 step 7: a client that leaves has its GitHub Copilot device flow cancelled.
   cancelCopilotOAuthForClient(clientId)
 }

@@ -18,7 +18,7 @@ export function startProduct(slug: string, product: HomeProduct, draft: HomeDraf
   if (product === 'agents' && (draft.text.trim() || draft.files?.length || draft.repository || draft.isWhereAsked)) {
     const org = orgBySlug(slug)
     const userId = sessionStore.snapshot().session?.user.id
-    if (userId && org && !org.suspended && canCreateWorkspace(org.role)) {
+    if (userId && org && !org.suspended && canCreateWorkspace(org)) {
       // Failure to carry a draft across a document switch must never silently
       // change a direct conversation into a paid workspace task.
       if (flagsStore.readOffByDefault(org.orgId, 'cloud.cowork.direct') !== 'off') {

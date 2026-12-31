@@ -4,7 +4,7 @@
  */
 import { fileURLToPath } from 'node:url'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
-import { type GivenBytes, type OwnProcess, ownProcess, type OwnProcessAnswer, type WorksOnBytes } from '../own-process/index.ts'
+import { allOf, behind, type GivenBytes, type OwnProcess, ownProcess, type OwnProcessAnswer, type WorksOnBytes } from '../own-process/index.ts'
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import { type Cutting, noteOfScans, type ReadFile, unreadable, WHY_UNREADABLE } from '@nexgile/agent-spec/documents'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
@@ -13,7 +13,7 @@ import type { WholeType } from './whole/kinds.ts'
 import type { Paper } from './whole/papers.ts'
 import { filesInside, papersIn, readInside } from './whole/read-inside.ts'
 import type { WholeFile } from './whole/read-whole.ts'
-import { notRead, type RowsOrder } from './whole/table.ts'
+import { notRead, type RowsAsked, type RowsOrder } from './whole/table.ts'
 import type { LinesOfFile, LinesOrder } from './whole/lines.ts'
 import type { TableBegin, TableBeginOrder } from './whole/table-begin.ts'
 import type { TablesOfFile, TablesOrder } from './whole/tables.ts'
@@ -39,35 +39,29 @@ export interface DocumentReaderOptions {
   office?: OpensOldFiles | null
 }
 
-/** Whether one process reads the whole of such a file. Another program, or several processes one after the other, need all of its bytes at hand. */
-export const isReadOnce = (type: WholeType): boolean => type !== TYPES.zip && !isMessageType(type) && !isOldOfficeType(type)
-
 export interface DocumentReader {
   /** The text of a file, in parts: of the usual length, or as `cutting` says. Pages that are pictures are named in its notes. Rejects only when the signal ends it. */
-  read(form: Form, bytes: Uint8Array, signal?: AbortSignal, cutting?: Cutting): Promise<ReadFile>
+  read(form: Form, bytes: GivenBytes, signal?: AbortSignal, cutting?: Cutting): Promise<ReadFile>
   /**
    * The text of any kind of file (`readerTypeOf`), with what is in it and what was not read. Pages that are pictures are in `scans` only, and those
-   * of an archive or an email in `papers`. A file that is read once (`isReadOnce`) can come piece by piece.
+   * of an archive or an email in `papers`.
    */
   readWhole(type: WholeType, bytes: GivenBytes, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile>
+  /** What stands around the text of the file: the head and the foot of a page, its properties, the head of an email. Null: nobody can read it. */
+  edges(type: string, bytes: GivenBytes, signal?: AbortSignal): Promise<string[] | null>
   /** The files in an archive or on an email of which somebody can see the pages. None: nothing of it may be opened. */
-  papers(type: string, bytes: Uint8Array, signal?: AbortSignal): Promise<Paper[]>
+  papers(type: string, bytes: GivenBytes, signal?: AbortSignal): Promise<Paper[]>
   /** The rows of a table as data, or which cell is not what its column says. `type` is one with tables (`isTable`). */
-  rows(type: string, bytes: Uint8Array, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead>
+  rows(type: string, bytes: GivenBytes, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead>
   /** All tables of a file, with what their columns are found to hold. `type` is one with tables (`isTable`). */
-  tables(type: string, bytes: Uint8Array, order: TablesOrder, signal?: AbortSignal): Promise<TablesOfFile>
+  tables(type: string, bytes: GivenBytes, order: TablesOrder, signal?: AbortSignal): Promise<TablesOfFile>
   /** The first rows of a table, as they are shown to a person who opens the file. `type` is one with tables (`isTable`). */
-  begin(type: string, bytes: Uint8Array, order: TableBeginOrder, signal?: AbortSignal): Promise<TableBegin>
+  begin(type: string, bytes: GivenBytes, order: TableBeginOrder, signal?: AbortSignal): Promise<TableBegin>
   /** The lines of a file as a person reads them. Not of an archive, an email or a file of an old Office program: those have a text for an agent only. */
-  lines(type: WholeType, bytes: Uint8Array, order: LinesOrder, signal?: AbortSignal): Promise<LinesOfFile>
+  lines(type: WholeType, bytes: GivenBytes, order: LinesOrder, signal?: AbortSignal): Promise<LinesOfFile>
 }
 
 const wholeOf = (answer: OwnProcessAnswer): WholeFile => (answer.ok ? (JSON.parse(answer.said) as WholeFile) : { ...unreadable(answer.why === 'broken' ? 'damaged' : 'too_much'), about: { holds: {}, noticed: [] } })
-async function allOf(pieces: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
-  const all: Uint8Array[] = []
-  for await (const piece of pieces) all.push(piece)
-  return new Uint8Array(Buffer.concat(all))
-}
 const lengthsOf = (cutting: Cutting | undefined): string[] => (cutting ? [String(cutting.length), String(cutting.shared)] : [])
 
 /** Reads what needs LibreOffice beside everything else: for the service whose image has it, and for a machine of a developer. */
@@ -78,7 +72,7 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
   const readers = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? MOST_MS, mostMemory: mostMemory ?? MOST_MEMORY })
   const here = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
   /** Everything but the simple kinds. Another program is started only for what an old Office program has written. */
-  const ofAll: OwnProcess = { run: (bytes, options) => (options?.startsOthers && office && typeof bytes !== 'function' ? office.run(bytes, options) : here.run(bytes, options)) }
+  const ofAll: OwnProcess = { run: async (bytes, options) => (options?.startsOthers && office ? office.run(await allOf(bytes), options) : here.run(bytes, options)) }
   return {
     async read(form, bytes, signal, cutting) {
       const answer = await readers.run(bytes, { args: [form, ...lengthsOf(cutting)], ...(signal && { signal }) })
@@ -87,20 +81,23 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
       const { scans, ...read } = JSON.parse(answer.said) as ReadFile
       return scans && read.kind === 'text' ? { ...read, notes: [noteOfScans(scans), ...read.notes] } : read
     },
-    async readWhole(type, given, signal, cutting) {
-      const run = (bytes: GivenBytes) => ofAll.run(bytes, { args: ['whole', type, ...lengthsOf(cutting)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
-      if (isReadOnce(type)) return wholeOf(await run(given))
-      const bytes = typeof given === 'function' ? await allOf(given()) : given
+    async readWhole(type, bytes, signal, cutting) {
       if (type === TYPES.zip) return readInside(ofAll, type, bytes, null, signal, cutting)
-      const read = wholeOf(await run(bytes))
+      const read = wholeOf(await ofAll.run(bytes, { args: ['whole', type, ...lengthsOf(cutting)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) }))
       return isMessageType(type) && (read.about.holds.files ?? 0) > 0 ? readInside(ofAll, type, bytes, read, signal, cutting) : read
+    },
+    async edges(type, bytes, signal) {
+      const answer = await readers.run(bytes, { args: ['edges', type], ...(signal && { signal }) })
+      return answer.ok ? (JSON.parse(answer.said) as string[]) : null
     },
     async papers(type, bytes, signal) {
       const inside = await filesInside(ofAll, type, bytes, signal)
       return inside === null || 'refused' in inside ? [] : papersIn(type, inside.files)
     },
-    async rows(type, bytes, order, signal) {
-      const answer = await ofAll.run(bytes, { args: ['rows', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+    async rows(type, bytes, { only, ...order }, signal) {
+      const head = only && new TextEncoder().encode(JSON.stringify(only))
+      const asked: RowsAsked = { ...order, ...(head && { before: head.length }) }
+      const answer = await ofAll.run(head ? behind(head, bytes) : bytes, { args: ['rows', type, JSON.stringify(asked)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
       return answer.ok ? (JSON.parse(answer.said) as RowsRead) : notRead(answer.why === 'broken' ? 'damaged' : 'too_much')
     },
     async tables(type, bytes, order, signal) {

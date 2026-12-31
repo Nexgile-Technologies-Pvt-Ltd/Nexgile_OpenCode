@@ -235,7 +235,8 @@ test('what the pages offer a guest Editor is done to its end, and what only memb
     await expect(inOneFile).toHaveCount(0)
     await page.goto(`${base}/design?view=list`)
     await page.getByRole('button', { name: en('specs.designMap.view.text'), exact: true }).click()
-    await expect(page.locator(`main a[href="${base}/design/overview"]`).first()).toBeVisible()
+    // on a slow machine the folded tree beside the page knows the document too, and it comes first
+    await expect(page.locator(`main a[href="${base}/design/overview"]`).filter({ visible: true }).first()).toBeVisible()
     await expect(inOneFile).toHaveCount(0)
     await page.locator('[data-new-design-doc]').first().click()
     const form = dialog(page, 'new-design-doc')

@@ -33,7 +33,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Columns2,
   Copy,
   FileCode,
   FileDown,
@@ -41,16 +40,25 @@ import {
   Flag,
   FlagOff,
   FolderOpen,
+  Globe,
   Info,
   MailOpen,
   MessageSquare,
   Pencil,
   RefreshCw,
+  ArrowDownToLine,
+  ArrowUpToLine,
   Send,
+  SquareCode,
+  SquareTerminal,
   Tag,
   Trash2,
+  UserPlus,
 } from 'lucide-react'
 
+import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
+import { useCanShareChat, useOpenChatShare } from '@/hooks/useChatShare'
+import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { cn } from '@/lib/utils'
 import {
   Drawer,
@@ -77,7 +85,7 @@ import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/sessio
 import { showFileLabel } from '@/lib/file-place'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useWebEditor } from '@/host'
 
 type View = 'root' | 'status' | 'labels'
 
@@ -105,6 +113,9 @@ export interface CompactSessionMenuProps {
   onDelete: () => void
   /** Adds a "Session info" row (the chat header moves its Info button in here on phones). */
   onShowInfo?: () => void
+  /** Adds "Browser" and "Terminal", which a wide window has in its title bar (EVR-2). */
+  onShowBrowser?: () => void
+  onShowTerminal?: () => void
 
   // ---------------------------------------------------------------------------
   // Controlled-component shim — used by SessionItem and the chat header so a
@@ -143,6 +154,8 @@ export function CompactSessionMenu({
   onSendToWorkspace,
   onDelete,
   onShowInfo,
+  onShowBrowser,
+  onShowTerminal,
   open: controlledOpen,
   onOpenChange,
   initialView = 'root',
@@ -150,6 +163,12 @@ export function CompactSessionMenu({
   trigger,
 }: CompactSessionMenuProps) {
   const { t } = useTranslation()
+  const canGoToCloud = useCanGoToCloud(item)
+  const openToCloud = useOpenChatToCloud()
+  const toComputer = useAskedToComputer(item)
+  const askToComputer = useAskToComputer()
+  const canShare = useCanShareChat(item)
+  const openShare = useOpenChatShare()
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
@@ -184,6 +203,7 @@ export function CompactSessionMenu({
   const _hasUnread = hasUnreadMeta(item)
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
+  const webEditor = useWebEditor()
 
   const flatLabelItems = React.useMemo(
     (): LabelMenuItem[] => createLabelMenuItems(labels),
@@ -250,7 +270,12 @@ export function CompactSessionMenu({
               hasUnread={_hasUnread}
               hasTransferTargets={hasTransferTargets}
               onShowInfo={closeAfter(onShowInfo)}
+              onShowBrowser={closeAfter(onShowBrowser)}
+              onShowTerminal={closeAfter(onShowTerminal)}
               onSendToWorkspace={closeAfter(onSendToWorkspace)}
+              onGoToCloud={canGoToCloud ? closeAfter(() => openToCloud(item.id)) : undefined}
+              onGoToComputer={toComputer ? closeAfter(() => askToComputer(toComputer)) : undefined}
+              onShare={canShare ? closeAfter(() => openShare(item.id)) : undefined}
               onOpenStatusSub={() => setView('status')}
               onOpenLabelsSub={() => setView('labels')}
               memoryEnabled={actions.memoryEnabled}
@@ -262,8 +287,8 @@ export function CompactSessionMenu({
               onMarkUnread={closeAfter(onMarkUnread)}
               onRename={closeAfter(onRename)}
               onRefreshTitle={closeAfter(actions.refreshTitle)}
-              onOpenInNewPanel={closeAfter(actions.openInNewPanel)}
               onOpenInNewWindow={closeAfter(onOpenInNewWindow)}
+              onOpenInVsCode={webEditor && item.workingDirectory ? closeAfter(() => webEditor.open({ folder: item.workingDirectory })) : undefined}
               onShowInFinder={closeAfter(actions.showInFinder)}
               onCopyPath={closeAfter(actions.copyPath)}
               onExportMarkdown={closeAfter(actions.exportMarkdown)}
@@ -312,7 +337,12 @@ interface RootPaneProps {
   hasUnread: boolean
   hasTransferTargets?: boolean
   onShowInfo?: () => void
+  onShowBrowser?: () => void
+  onShowTerminal?: () => void
   onSendToWorkspace?: () => void
+  onGoToCloud?: () => void
+  onGoToComputer?: () => void
+  onShare?: () => void
   onOpenStatusSub: () => void
   onOpenLabelsSub: () => void
   memoryEnabled: boolean
@@ -324,8 +354,8 @@ interface RootPaneProps {
   onMarkUnread?: () => void
   onRename?: () => void
   onRefreshTitle?: () => void
-  onOpenInNewPanel?: () => void
   onOpenInNewWindow?: () => void
+  onOpenInVsCode?: () => void
   onShowInFinder?: () => void
   onCopyPath?: () => void
   onExportMarkdown?: () => void
@@ -345,7 +375,12 @@ function RootPane({
   hasUnread,
   hasTransferTargets,
   onShowInfo,
+  onShowBrowser,
+  onShowTerminal,
   onSendToWorkspace,
+  onGoToCloud,
+  onGoToComputer,
+  onShare,
   onOpenStatusSub,
   onOpenLabelsSub,
   memoryEnabled,
@@ -357,8 +392,8 @@ function RootPane({
   onMarkUnread,
   onRename,
   onRefreshTitle,
-  onOpenInNewPanel,
   onOpenInNewWindow,
+  onOpenInVsCode,
   onShowInFinder,
   onCopyPath,
   onExportMarkdown,
@@ -381,10 +416,15 @@ function RootPane({
   return (
     <div className="flex flex-col">
       <Row icon={<Info className="h-4 w-4" />} label={t('chat.sessionInfo')} onTap={onShowInfo} />
+      <Row icon={<Globe className="h-4 w-4" />} label={t('browser.togglePane')} onTap={onShowBrowser} />
+      <Row icon={<SquareTerminal className="h-4 w-4" />} label={t('terminal.title')} onTap={onShowTerminal} />
 
       {hasTransferTargets && onSendToWorkspace && (
         <Row icon={<Send className="h-4 w-4" />} label={t('sessionMenu.sendToWorkspace')} onTap={onSendToWorkspace} />
       )}
+      {onGoToCloud && <Row icon={<ArrowUpToLine className="h-4 w-4" />} label={t('chat.toCloud.title')} onTap={onGoToCloud} />}
+      {onGoToComputer && <Row icon={<ArrowDownToLine className="h-4 w-4" />} label={t('chat.toComputer.title')} onTap={onGoToComputer} />}
+      {onShare && <Row icon={<UserPlus className="h-4 w-4" />} label={t('chat.share.title')} onTap={onShare} />}
 
       <Separator />
 
@@ -435,10 +475,11 @@ function RootPane({
 
       <Separator />
 
-      <Row icon={<Columns2 className="h-4 w-4" />} label={t('sessionMenu.openInNewPanel')} onTap={onOpenInNewPanel} />
+      {/* No "Open in New Panel": a phone shows one panel at a time */}
       {onOpenInNewWindow && (
         <Row icon={<AppWindow className="h-4 w-4" />} label={t('sessionMenu.openInNewWindow')} onTap={onOpenInNewWindow} />
       )}
+      {onOpenInVsCode && <Row icon={<SquareCode className="h-4 w-4" />} label={t('workbench.vsCode.openIn')} onTap={onOpenInVsCode} />}
       <Row
         icon={<FolderOpen className="h-4 w-4" />}
         label={showFileLabel(t)}

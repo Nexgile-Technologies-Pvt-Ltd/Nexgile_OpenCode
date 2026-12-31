@@ -1,14 +1,18 @@
 /** One case from its start to its result. */
+import type { JudgedRun } from '@nexgile/agent-spec/judges'
+import { overVariants } from '@nexgile/agent-spec/make-tests'
 import { type AgentPackage, byPlace, durationMs, type EventInTest, modelLabelsOf, type PackageTest, readPart, testedBy, type TestFile, TestFileSchema, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { AgentStepFailure } from '../agent-step/index.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import { isAway, storeError } from '../store/errors.ts'
 import { changesBetween, type Change } from './changes.ts'
+import { couldNotBe, ofAllVariants } from './each-variant.ts'
 import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
 import { askedKept, checkKept } from './kept.ts'
-import { judgeRun } from './judges.ts'
+import { judgedRun, judgeRun } from './judges.ts'
 import { sayingWhatIsMissing } from './no-answer.ts'
+import { protectInput } from './protect-input.ts'
 import { recordedConnections } from './recorded.ts'
 import { outputOfTalk, talk } from './talks.ts'
 import type { Bench, Evidence, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
@@ -26,6 +30,8 @@ export interface CaseAtEnd {
   /** The step of every question to a person, also of those that nobody answered. */
   asked: readonly string[]
   evidence(): Promise<Evidence>
+  /** What a judge could look at here, whatever it asks for. Null: no agent has worked. */
+  judged(): Promise<JudgedRun | null>
 }
 
 const LONGEST_MS = 5 * 60_000
@@ -34,19 +40,35 @@ const LOOK_MS = [2, 5, 10, 20, 50] as const
 
 type Answer = NonNullable<PackageTest['answers']>[number]
 
-export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal, atEnd }: RunTestOptions = {}): Promise<TestResult> {
+/** A test of a decision table over several of its variants is a case for each of them, one after the other. */
+export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest, options: RunTestOptions = {}): Promise<TestResult> {
+  const rule = test.rule === undefined ? undefined : pkg.rules[test.rule]
+  const each = rule ? overVariants(rule, test) : null
+  if (!each) return await runCase(bench, pkg, test, options)
+  const all: Array<{ in: (typeof each)[number]; result: TestResult }> = []
+  for (const one of each) {
+    options.signal?.throwIfAborted()
+    all.push({ in: one, result: typeof one.test === 'string' ? couldNotBe({ test: test.id, title: test.title, must: test.must ?? true }, one.test) : await runCase(bench, pkg, one.test, options) })
+  }
+  return ofAllVariants(all)
+}
+
+async function runCase(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal, atEnd }: RunTestOptions = {}): Promise<TestResult> {
   const began = performance.now()
-  const { test, files } = withNumbers(pkg, written)
+  let { test, files } = withNumbers(pkg, written)
   const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), changed: [], runId: null, areaId: null, costUsd: '0', ms: 0 }
   if (test.expect.alike) result.notes.push('This run compares no groups of people: that takes the other cases too.')
   const over = AbortSignal.any([AbortSignal.timeout(longestMs), ...(signal ? [signal] : [])])
   let room: Room | null = null
   try {
+    ;({ test, files } = await protectInput(test, files, test.at === undefined ? new Date() : new Date(test.at)))
     const checked = new CheckedTest(pkg, test)
     const recorded = new Set(recordedConnections(pkg, test))
     for (const connection of connectionsOf(pkg, test)) {
       // what the test answers itself is not there for anybody
       if (recorded.has(connection)) continue
+      const noWay = bench.whyNoWay?.(connection) ?? null
+      if (noWay !== null) throw new CannotTest('no_way', noWay)
       const isForTests = bench.isForTests(connection, pkg)
       if (isForTests !== true) throw new CannotTest('not_for_tests', `The connection "${connection}" is ${isForTests === null ? 'not set up here' : 'not marked as test'}. A test never touches it.`)
     }
@@ -85,7 +107,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     const labels = modelLabelsOf(Object.values(pkg.agents))
     for (const { message, toJudge, name } of talked?.turns ?? []) await askJudge(result, message.answer?.judge, toJudge, judge, labels, over, `The answer to ${name}: `)
     await askJudge(result, test.expect.judge, facts.shown, judge, labels, over)
-    const judged = await judgeRun(pkg, test, files, room, result.runId, facts, judge, over)
+    const judged = await judgeRun(pkg, test, readable(files), room, result.runId, facts, judge, over)
     if (judged) {
       if (judged.results.length > 0) result.judges = judged.results
       result.failures.push(...judged.failures)
@@ -93,7 +115,8 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
       result.notes.push(...judged.notes)
       result.costUsd = sum([result.costUsd, judged.costUsd])
     }
-    if (atEnd) await atEnd({ facts, asked: people.asked, evidence: () => room!.evidence(result.runId!) })
+    const evidence = () => room!.evidence(result.runId!)
+    if (atEnd) await atEnd({ facts, asked: people.asked, evidence, judged: async () => judgedRun(pkg, test, readable(files), room!, result.runId!, facts, await evidence()) })
     result.result = result.failures.length > 0 ? 'failed' : result.problem ? 'could_not_run' : 'passed'
     result.step = result.failures.length === 0 ? null : (facts.failedSteps[0]?.step ?? result.failures.find(({ step }) => step !== null)?.step ?? null)
   } catch (error) {
@@ -160,6 +183,9 @@ function withNumbers(pkg: AgentPackage, test: PackageTest): { test: PackageTest;
   })
   return { test: { ...test, input: input as PackageTest['input'] }, files }
 }
+
+/** Nobody reads what is encrypted, and a judge is nobody else. */
+const readable = (files: GivenFiles): GivenFiles => new Map([...files].map(([id, file]) => [id, file.bytes ? { name: file.name } : file]))
 
 /** Failures of an agent that come from the vendor or the settings, and never from the package. */
 export const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown', 'not_for_agent'])

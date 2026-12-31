@@ -7,14 +7,14 @@
  *   nothing is paid for twice.
  * - What the reading costs and how long it takes counts in the limits of the answer. Stop ends it as it ends the answer.
  */
-import { throughOutage, type OrgTx } from '@nexgile/db'
+import type { OrgTx } from '@nexgile/db'
 import type { Find } from '@nexgile/agent-ontology/entry'
 import { draftFromDocuments, emptyDocumentProgress, estimateDocuments, TooMuchText, type DocumentDrafts, type DocumentProgress, type WrittenDocument } from '@nexgile/agent-ontology/from-documents'
-import type { RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { listDocuments, readDocumentTexts, type DocumentRow } from './documents.ts'
-import { ReadingEnded, runnerModel } from './runner-model.ts'
+import { ReadingEnded } from './runner-model.ts'
 import type { AssistantEnv, AssistantTurn, TurnEnd } from './service.ts'
-import { isStreaming, keepReadingCost, setReading } from './store.ts'
+import { setReading } from './store.ts'
+import { AT_ONCE, inOrgOf, modelOfTurn, type ReadingRunner } from './turn-model.ts'
 import type { AssistantTurnsDeps } from './turns.ts'
 
 /** What was found in the documents of a chat. */
@@ -54,14 +54,6 @@ async function writeAnswer(tx: OrgTx, chatId: string, question: string, answer: 
     values (${tx.orgId}, ${chatId}, ${question}, ${answer?.text ?? null}, ${answer ? answer.model.slice(0, 200) : null}, ${at}) on conflict do nothing`
 }
 
-/** Questions to the model side by side. */
-const AT_ONCE = 4
-
-export interface ReadingRunner {
-  target: RunnerCallTarget
-  workspace: string
-}
-
 export interface ReadingResult {
   /** What the documents cost this answer. */
   costUsd: number
@@ -73,10 +65,7 @@ export interface ReadingResult {
 /** Reads what the chat has of new documents. Nothing is done when there is none. */
 export async function readTheDocuments(env: AssistantEnv, deps: AssistantTurnsDeps, turn: AssistantTurn, runner: ReadingRunner, { signal, deadline }: { signal: AbortSignal; deadline: number }): Promise<ReadingResult> {
   const ids = { org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId }
-  const inOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>) =>
-    throughOutage(() => env.db.withOrg(turn.orgId, work, { userId: turn.userId, name: `studio.assistant.${name}` }), {
-      onAway: ({ reason }) => env.logger.warn('Studio assistant: the database did not answer while documents were read; it is asked again', { event: 'studio.assistant.db_away', ...ids, reason }),
-    })
+  const inOrg = inOrgOf(env, turn)
   const given = await inOrg('reading_begin', async (tx) => {
     const rows = await listDocuments(tx, turn.chatId)
     if (rows.length === 0 || (await readFound(tx, turn.chatId, rows))) return null
@@ -86,37 +75,7 @@ export async function readTheDocuments(env: AssistantEnv, deps: AssistantTurnsDe
   if (!given) return { costUsd: 0, tookMs: 0, end: null }
 
   const began = Date.now()
-  let costUsd = 0
-  const model = runnerModel({
-    runnerCalls: deps.runnerCalls, ...runner, userId: turn.userId, deadline, atOnce: AT_ONCE,
-    leftUsd: () => turn.maxCostUsd - costUsd,
-    async spent(more) {
-      costUsd += more
-      const all = costUsd
-      await inOrg('reading_cost', (tx) => keepReadingCost(tx, turn.messageId, all))
-    },
-  })
-  const isLost = () => model.end(new ReadingEnded('lost'))
-  if (signal.aborted) isLost()
-  signal.addEventListener('abort', isLost)
-
-  // the answer can be ended by another instance, by its time, or by Studio being turned off
-  let isOver = false
-  const watch = async () => {
-    let flagAt = Date.now()
-    for (;;) {
-      await Bun.sleep(Math.max(0, Math.min(deps.statusPollMs ?? 2_000, deadline - Date.now())))
-      if (isOver) return
-      const now = Date.now()
-      if (now >= deadline) return model.end(new ReadingEnded('timeout'))
-      if (now - flagAt >= (deps.flagPollMs ?? 10_000)) {
-        flagAt = now
-        if (!deps.enabled(turn.orgId, turn.userId)) return model.end(new ReadingEnded('feature_disabled'))
-      }
-      if (!(await inOrg('reading_status', (tx) => isStreaming(tx, turn.messageId)).catch(() => true))) return isLost()
-    }
-  }
-  void watch()
+  const { model, isLost, costUsd, close } = modelOfTurn(env, deps, turn, runner, { signal, deadline })
 
   // how far it is, written one after the other
   const of = { read: 0, compare: 0 }
@@ -149,17 +108,15 @@ export async function readTheDocuments(env: AssistantEnv, deps: AssistantTurnsDe
     })
     await inOrg('found', (tx) => writeFound(tx, turn.chatId, given.rows, foundOf(drafts)))
     tell(drafts.rules.length)
-    env.logger.info('Studio assistant: the documents of a chat are read', { event: 'studio.assistant.read', ...ids, rules: drafts.rules.length, finds: drafts.finds.length, unread: drafts.unread.length, not_compared: drafts.notCompared, questions: drafts.usage.questions, cost_usd: costUsd })
-    return { costUsd, tookMs: Date.now() - began, end: null }
+    env.logger.info('Studio assistant: the documents of a chat are read', { event: 'studio.assistant.read', ...ids, rules: drafts.rules.length, finds: drafts.finds.length, unread: drafts.unread.length, not_compared: drafts.notCompared, questions: drafts.usage.questions, cost_usd: costUsd() })
+    return { costUsd: costUsd(), tookMs: Date.now() - began, end: null }
   } catch (error) {
     if (!(error instanceof ReadingEnded) && !(error instanceof TooMuchText)) throw error
     const code = error instanceof ReadingEnded ? error.code : 'context_full'
-    env.logger.info('Studio assistant: the documents of a chat were not read to the end', { event: 'studio.assistant.reading_ended', ...ids, error_code: code, answered: known.size, cost_usd: costUsd })
-    return { costUsd, tookMs: Date.now() - began, end: { status: code === 'feature_disabled' ? 'canceled' : 'failed', errorCode: code } }
+    env.logger.info('Studio assistant: the documents of a chat were not read to the end', { event: 'studio.assistant.reading_ended', ...ids, error_code: code, answered: known.size, cost_usd: costUsd() })
+    return { costUsd: costUsd(), tookMs: Date.now() - began, end: { status: code === 'feature_disabled' ? 'canceled' : 'failed', errorCode: code } }
   } finally {
-    isOver = true
-    signal.removeEventListener('abort', isLost)
-    await model.close()
+    await close()
     await told
   }
 }

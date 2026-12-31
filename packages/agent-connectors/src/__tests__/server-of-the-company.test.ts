@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readApp } from '../../scripts/read.ts'
 import { inPlaceOf, part, questionFor } from '../run/github/server.ts'
-import { fieldProblems, forServer, isOwnServer, setUpPage } from '../settings/index.ts'
+import { fieldProblems, forServer, hostSettings, isOwnServer, setUpPage } from '../settings/index.ts'
 
 const github = readApp('github')
 const OWN = { host: 'github.acme.example', storage: 'storage.acme.example:9000' }
@@ -43,6 +43,12 @@ describe('the settings', () => {
       expect([way, setUpPage(github, way, OWN).address]).toEqual([way, expect.stringMatching(/^https:\/\/github\.acme\.example\/settings\//) as unknown as string])
       expect([way, setUpPage(github, way).address]).toEqual([way, expect.stringMatching(way === 'key' ? /^https:\/\/docs\.github\.com\/en\/authentication\// : /^https:\/\/github\.com\/settings\//) as unknown as string])
     }
+  })
+})
+
+test('the fields that are a whole host are those behind which a server of the company can stand', () => {
+  expect(Object.fromEntries(['n8n', 'github', 'jira-data-center', 'algolia', 'salesforce', 'todoist'].map((id) => [id, hostSettings(readApp(id))]))).toEqual({
+    n8n: ['host', 'webhooks'], github: ['host', 'storage'], 'jira-data-center': ['host'], algolia: [], salesforce: [], todoist: [],
   })
 })
 

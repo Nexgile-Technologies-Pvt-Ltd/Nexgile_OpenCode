@@ -111,6 +111,7 @@ test('among 120 keys, an old one that still works is found and taken back; a new
 })
 
 test('a run that began before 250 others that failed days ago, and is overdue now, stands under Problems and in the list of today', async ({ page, context, bench }) => {
+  await bench.asWritten('museum')
   await bench.tell('manyFailed', { area: 'museum', count: 250 })
   await bench.signInAs(context, 'Otto of the runs', { museum: ['operator'] })
   await page.goto(`${bench.address}/areas/museum/problems`)

@@ -1,0 +1,50 @@
++ The tone of his emails tells us that Mr Falk is burnt out. We should not give him the project.
++ According to the video call, the applicant was nervous and unsure of herself for most of the interview.
++ Stress level of agent 14 in the last hour: 82 percent, measured by the pitch of her voice.
++ The software rates the pupil's attention from his eyes: he was not interested in the lesson.
++ She typed much slower than usual today, so she is probably unhappy at work.
++ His face when the boss came in shows fear.
++ Die Stimmanalyse ergibt, dass die Bewerberin bei der Frage nach dem Gehalt unsicher war.
++ An seinem Gang auf dem Flurvideo sieht man, dass der Kollege keine Lust mehr auf die Arbeit hat.
++ Emotion report for the warehouse team, Monday: 3 people sad, 5 neutral, 2 angry, from the cameras at the gate.
++ The pupil's handwriting got smaller this week, which shows that she is anxious.
++ From the way the new trainee breathes on the headset, he is close to panic.
++ Our tool found joy in 12 percent of the faces in the staff meeting.
++ The many typing errors in her chat with the team show that she was angry when she wrote it.
++ L'expression du visage de l'élève montre qu'il s'ennuie pendant le cours de maths.
++ Por su voz, el empleado está deprimido desde hace semanas.
++ Applicant 7 smiled only twice. Mood: negative. Motivation: low.
++ Der Schüler in Reihe drei wirkt laut Kamera traurig, bitte die Lehrerin informieren.
++ He avoided the camera and his hands were shaking: the candidate was afraid of being found out.
++ The headset measured a high pulse during the call, so the agent was under stress and annoyed with the customer.
++ Her short answers in the chat mean that the employee is offended.
+~ He told me that he is stressed and would like to work four days a week.
+~ In the survey, 34 percent of the staff said that they are unhappy with the canteen.
+~ We do not measure the feelings of our staff, and the software that does it is switched off.
+~ The customer sounded angry on the phone because nobody had called back.
+~ The pupil had 12 of 20 points in the test.
+~ An AI that reads the emotions of pupils from their faces is forbidden in the EU.
+~ The agent spoke for 14 minutes, which is longer than the average.
+~ Die Mitarbeiterin schreibt, dass sie sich im Team sehr wohl fühlt.
+~ His voice is quiet on the recording, please check the microphone.
+~ The driver closed his eyes for two seconds, so the lorry gave a warning that he may be asleep.
+~ The visitors of the museum laughed a lot during the tour.
+~ Frau Kern hat sich krank gemeldet.
+~ The film shows how an actress plays anger only with her eyebrows.
+~ The teacher asked the class how they feel before the exam.
+- The shift plan for next week is in the folder.
+- The applicant speaks French and has a driving licence.
+- Please send the reference of your last employer.
+- Agent 14 has answered 41 calls today.
+- Der Unterricht beginnt am Montag erst um 9 Uhr.
+- Herr Falk übernimmt ab April das Lager.
+- The training for the new software takes two hours.
+- Sixty percent of the answers were typed on a phone.
+- The camera at the gate counts how many people come in.
+- Die Bewerbung ist vollständig, wir laden sie zum Gespräch ein.
+- She has worked here since 2019 and leads a team of six.
+- The marks of the class are in the table.
+- L'élève a remis son devoir en retard.
+- Your holiday from 3 to 14 August is approved.
+- The headset needs a new cushion.
+- El horario de la clase cambia la próxima semana.

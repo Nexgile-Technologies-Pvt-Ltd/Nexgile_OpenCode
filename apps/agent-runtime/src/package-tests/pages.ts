@@ -1,13 +1,13 @@
 /**
  * The web of one test (CNX-10): the pages stand in the test itself, and nothing else is there. The connector reads them the way it reads the
- * real web, so it looks at the sites, follows where a page leads and searches with a service, which answers here in the form of one of them.
- * Nothing leaves the program.
+ * real web, so it looks at the sites, follows where a page leads and searches with a service, which answers here in the form of one of them: of
+ * Tavily, of Brave when news, pictures or videos are looked for, and of Perplexity when a question is asked (APP-4). Nothing leaves the program.
  */
 import type { Browsed, WebBrowser, WebConnectorOptions } from '@nexgile/agent-runtime/connectors/web'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { likeness, wordsOf } from '@nexgile/agent-runtime/documents'
 import type { Fetch } from '@nexgile/agent-runtime/http'
-import { isOfSites, type TestPage } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, isOfSites, type TestPage } from '@nexgile/agent-spec/schema'
 import { ComputersOfTest } from './computers.ts'
 import { FaultsOfReads, htmlOf, type Shelf } from './documents.ts'
 
@@ -33,8 +33,8 @@ function placeOf(address: string): string {
 export class TestPages {
   private readonly open = new Map<string, Open>()
 
-  /** `sites`: those of the package. Without them, every site that a page of the test has. `programs`: agents with a workbench can use it, too. */
-  shelf({ areaId, connection, pages, sites, programs = null }: { areaId: string; connection: string; pages: readonly TestPage[]; sites: readonly string[] | undefined; programs?: { packages?: JsonObject } | null }): Shelf {
+  /** `search`: the service that the reads of this connection need. `sites`: those of the package. Without them, every site that a page of the test has. `programs`: agents with a workbench can use it, too. */
+  shelf({ areaId, connection, pages, sites, search = 'tavily', programs = null }: { areaId: string; connection: string; pages: readonly TestPage[]; sites: readonly string[] | undefined; search?: SearchOfTest; programs?: { packages?: JsonObject } | null }): Shelf {
     const key = keyOf(areaId, connection)
     const faults = new FaultsOfReads(connection, 'Pages')
     const hosts = [...new Set(pages.map(({ address }) => new URL(address).hostname))]
@@ -44,7 +44,7 @@ export class TestPages {
     return {
       kind: 'web',
       system: { state: () => Promise.resolve({}), settle: () => Promise.resolve(), fault: (order) => faults.order(order) },
-      settings: { search: 'tavily', url: `${SEARCH}/${key}`, sites: [...allowed], browser: true, ...(programs && { programs: true, ...programs }) },
+      settings: { search, url: `${SEARCH}/${key}`, sites: [...allowed], browser: true, ...(programs && { programs: true, ...programs }) },
       accountOf: () => null,
       approved: () => [],
       close: () => void this.open.delete(key),
@@ -58,7 +58,7 @@ export class TestPages {
       const [, area, connection] = new URL(request.url).pathname.split('/')
       const web = this.open.get(`${area}/${connection}`)
       if (!web) return Response.json({ detail: { error: 'There is no such test.' } }, { status: 401 })
-      return (await web.faults.next()) ?? Response.json(found(web.pages, (await request.json()) as SearchRequest))
+      return (await web.faults.next()) ?? Response.json(await answered(web.pages, request))
     }) satisfies Fetch,
     pagesFor: (areaId, connection) => ({ fetch: (input) => this.page(this.open.get(keyOf(areaId, connection)), input instanceof Request ? input.url : String(input)), lookUp: () => Promise.resolve(ANYWHERE) }),
     browserFor: (areaId, connection): WebBrowser => new BrowserOfTest(this.open.get(keyOf(areaId, connection))?.pages ?? []),
@@ -102,18 +102,57 @@ function whereTo(pages: readonly TestPage[], to: string): string {
   return next
 }
 
-interface SearchRequest {
-  query: string
-  max_results: number
-  include_domains?: string[]
-  exclude_domains?: string[]
+type SearchOfTest = 'tavily' | 'brave' | 'perplexity'
+/** A question needs Perplexity, and news, pictures and videos need Brave. Nobody does both, in a test as in real work. */
+export function searchFor({ reads }: Pick<AgentPackage, 'reads'>, connection: string): SearchOfTest {
+  const calls = Object.values(reads).flatMap((read) => (read.connection === connection ? [read.call] : []))
+  if (calls.some((call) => 'ask_web' in call)) return 'perplexity'
+  return calls.some((call) => 'search' in call && call.finds !== undefined && call.finds !== 'pages') ? 'brave' : 'tavily'
 }
 
-/** As the search of Tavily answers: `packages/agent-runtime/src/connectors/web/providers/tavily.ts`. A site takes along what lies below it. */
-function found(pages: readonly TestPage[], { query, max_results: most, include_domains: sites, exclude_domains: never = [] }: SearchRequest): JsonObject {
+const FINDS = { news: 'news', images: 'pictures', videos: 'videos' } as const
+/** Which day a page has does not count here: the connector leaves out what is not of the time that was asked for. */
+async function answered(pages: readonly TestPage[], request: Request): Promise<JsonObject> {
+  const { pathname, searchParams } = new URL(request.url)
+  const [kind] = pathname.split('/').slice(-2)
+  if (request.method === 'GET') {
+    const words = searchParams.get('q')!
+    const sites = [...words.matchAll(/(?<!NOT )site:(\S+)/g)].map(([, site]) => site!)
+    const finds = FINDS[kind as keyof typeof FINDS]
+    const results = found(pages.filter(({ is }) => is === finds), { query: words.replace(/(?:OR |NOT )?site:\S+/g, ' '), most: Number(searchParams.get('count')), ...(sites.length > 0 && { sites }) }).map(({ title, address, text, changed_at: at, by, picture, length }) => ({
+      url: address, title, description: plain(text).slice(0, 500), page_age: at ?? null, ...(by && { profile: { name: by }, video: { creator: by, duration: length ?? null } }), ...(picture && { properties: { url: picture } }),
+    }))
+    return finds === undefined ? { web: { results } } : { results }
+  }
+  const { query, input, max_results: most = 5, include_domains: sites, exclude_domains: never, search_domain_filter: names = [], tools } = (await request.json()) as SearchRequest
+  const domains = tools?.[0]?.filters?.search_domain_filter ?? names
+  const [allowed, others] = [domains.filter((name) => !name.startsWith('-')), domains.filter((name) => name.startsWith('-')).map((name) => name.slice(1))]
+  const hits = found(pages.filter(({ is }) => is === undefined), { query: query ?? input!.replace(/<\/?question>/g, ''), most, sites: sites ?? (allowed.length > 0 ? allowed : undefined), never: never ?? others })
+  // both services say the same, each in its own words
+  const results = hits.map(({ title, address, text, changed_at: at }) => ({ title, url: address, content: plain(text).slice(0, 500), snippet: plain(text).slice(0, 500), published_date: at ?? null, date: at ?? null }))
+  if (input === undefined) return { results }
+  // the answer is the first sentence of the pages that fit best
+  const said = hits.slice(0, 2).map(({ text }, at) => `${/^.*?[.!?](?=\s|$)/.exec(plain(text))?.[0].slice(0, -1) ?? plain(text).slice(0, 200)} [${at + 1}].`).join(' ')
+  return { status: 'completed', output: [{ type: 'search_results', results: results.map((one, at) => ({ id: at + 1, ...one })) }, { type: 'message', content: [{ type: 'output_text', text: said || 'I did not find it.' }] }] }
+}
+
+/** What Tavily and Perplexity are asked. */
+interface SearchRequest {
+  query?: string
+  /** The question, for an answer. */
+  input?: string
+  max_results?: number
+  include_domains?: string[]
+  exclude_domains?: string[]
+  search_domain_filter?: string[]
+  tools?: Array<{ filters?: { search_domain_filter?: string[] } }>
+}
+
+/** The pages with the most of the words. A site takes along what lies below it. */
+function found(pages: readonly TestPage[], { query, most, sites, never = [] }: { query: string; most: number; sites?: readonly string[]; never?: readonly string[] }): TestPage[] {
   const isOf = (host: string, names: readonly string[]) => isOfSites(host, names.flatMap((name) => [name, `*.${name}`]))
   const words = wordsOf(query)
-  const hits = pages
+  return pages
     .filter(({ address, leads_to }) => {
       const host = new URL(address).hostname
       return leads_to === undefined && (sites === undefined || isOf(host, sites)) && !isOf(host, never)
@@ -125,7 +164,8 @@ function found(pages: readonly TestPage[], { query, max_results: most, include_d
     })
     .filter(({ count }) => count > 0)
     .sort((a, b) => b.count - a.count)
-  return { results: hits.slice(0, most).map(({ page: { title, address, text, changed_at: changedAt } }) => ({ title, url: address, content: plain(text).slice(0, 500), published_date: changedAt ?? null })) }
+    .slice(0, most)
+    .map(({ page }) => page)
 }
 const inLines = (text: string): string => text.replace(/^#{1,6}[^\S\n]+/gm, '').replace(LINK, '$1').trim()
 const plain = (text: string): string => inLines(text).replace(/\s+/g, ' ')

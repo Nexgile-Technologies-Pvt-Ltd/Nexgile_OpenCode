@@ -5,8 +5,9 @@
 import type { AskCard, AskedHere, AskNow, AskTaken } from '@nexgile/agent-runtime/channels'
 import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getPersonInArea } from '@nexgile/agent-runtime/store'
-import { isMay } from '@nexgile/agent-spec/shown-before'
-import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
+import { isMay, isShownMoment } from '@nexgile/agent-spec/shown-before'
+import { nameOfRuleIn } from '@nexgile/agent-spec/content-rules'
+import { SEVERITY_WORDS, titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { calculate, insideOf, nameOf, NO_FIELDS, type Fields, wayOf } from '@nexgile/agent-spec/values'
 import { written } from '@nexgile/agent-spec/signs'
 import type { Runtime } from '../../runtime.ts'
@@ -36,7 +37,7 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   const person = looksAgain && view.you.may ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
   const now = person && (await whatIsNow(runtime, areaId, { id, runId: view.run.id }, person, { keepsSigns: true }))
   const { card, fits } = cardThatFits(view, now, writer, personId)
-  const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.shows, view.questions, view.changes, view.run.caseKey, view.run.subject, now?.changes])
+  const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.shows, view.questions, view.checks.map(({ judged }) => judged?.sentence ?? null), view.changes, view.run.caseKey, view.run.subject, now?.changes])
   const mayAnswer = fits && hidden === null && view.you.may
   const notes = [...card.notes, ...(hidden === null ? [] : [writer.say('hidden', { sign: hidden })]), ...(fits ? [] : [writer.say('too_much')])]
   const whole: AskCard = { ...card, notes, fields: mayAnswer ? [{ name: WHY, kind: 'text', label: writer.say('why'), longest: LONGEST_REASON, isLong: true }] : [] }
@@ -77,30 +78,31 @@ function cardThatFits(view: ApprovalView, now: Now | null, writer: CardWriter, p
 /** What would come of a yes. A text is in rows of its own, because a row of a card is short. */
 function comesOfIt({ as, parts, others, people, records, leftOut, facts, rights, versions = [] }: NonNullable<ApprovalView['shows']>, writer: CardWriter): AskCard['rows'] {
   const say = writer.say.bind(writer)
+  const side = (of: 'shows_now' | 'shows_then', words: string) => inRows(words === '' ? say('shows_nothing') : writer.text(words)).map((value, index) => ({ name: index === 0 ? say(of) : '', value }))
   const may = (right: string | null): string => (right === null ? say('shows_may_nothing') : isMay(right) ? say(`shows_may_${right}`) : writer.text(right))
   // a card is short, so only those stand there for whom something changes
   const changes = rights?.rows.filter(({ before, after }) => before !== after) ?? []
   const same = rights ? rights.rows.length - changes.length + rights.more - rights.moreChanges : 0
-  const isTime = (kind: string, value: string) => (kind === 'at' || kind === 'until') && !Number.isNaN(Date.parse(value))
   return [
     ...(as ? [{ name: say('shows_as'), value: writer.text(as.handle === null ? as.name : `${as.name}, ${as.handle}`) }] : []),
-    ...parts.flatMap(({ to, title, text, described = [] }) => [
-      { name: to === null ? say('shows_text') : writer.text(to), value: title === null ? '' : writer.text(title) },
-      ...(text === null ? [] : inRows(writer.text(text)).map((value) => ({ name: '', value }))),
+    ...parts.flatMap(({ to, title, text, before, described = [] }) => [
+      { name: to === null ? say(before === undefined ? 'shows_text' : 'shows_change') : writer.text(to), value: title === null ? '' : writer.text(title) },
+      ...(before === undefined ? [] : side('shows_now', before)),
+      ...(text === null ? [] : before === undefined ? inRows(writer.text(text)).map((value) => ({ name: '', value })) : side('shows_then', text)),
       ...described.map((words, index) => ({ name: say('shows_described', { number: String(index + 1) }), value: words === null ? say('shows_not_described') : writer.text(words) })),
     ]),
     ...versions.map(({ version, by, at, comment, isNow }) => ({
       name: say(isNow ? 'shows_version_now' : 'shows_version', { version: writer.text(version) }),
-      value: [by === null ? null : writer.text(by), at === null ? null : isTime('at', at) ? writer.moment(at) : writer.text(at), comment === null ? null : writer.text(comment)].filter((one) => one !== null).join(', '),
+      value: [by === null ? null : writer.text(by), at === null ? null : isShownMoment('at', at) ? writer.moment(at) : writer.text(at), comment === null ? null : writer.text(comment)].filter((one) => one !== null).join(', '),
     })),
-    ...changes.map(({ who, before, after }) => ({ name: writer.text(who), value: say('from_to', { before: may(before), now: may(after) }) })),
+    ...changes.map(({ who, standsFor, before, after }) => ({ name: standsFor === undefined ? writer.text(who) : say(`shows_for_${standsFor}`, { who: writer.text(who) }), value: say('from_to', { before: may(before), now: may(after) }) })),
     ...(rights && rights.moreChanges > 0 ? [{ name: `+ ${rights.moreChanges}`, value: say('shows_rights_more') }] : []),
     ...(same > 0 ? [{ name: say('shows_rights_same'), value: String(same) }] : []),
     ...(others.length > 0 ? [{ name: `+ ${others.length}`, value: writer.list(others.map((name) => writer.text(name))) }] : []),
     ...(people === null ? [] : [{ name: say('shows_people'), value: say(people === 1 ? 'shows_person_one' : 'shows_person_other', { count: String(people) }) }]),
     ...(records === null ? [] : [{ name: say('shows_records'), value: String(records) }]),
     ...(leftOut.length === 0 ? [] : [{ name: say('shows_left_out'), value: writer.list(leftOut.map(({ name, why }) => say(`shows_why_${why}`, { name: writer.text(name) }))) }]),
-    ...facts.map(({ kind, value }) => ({ name: say(`shows_${kind}`), value: isTime(kind, value) ? writer.moment(value) : writer.text(value) })),
+    ...facts.map(({ kind, value }) => ({ name: say(`shows_${kind}`), value: isShownMoment(kind, value) ? writer.moment(value) : writer.text(value) })),
   ].filter(({ name, value }) => name !== '' || value !== '')
 }
 /** Cut between two words where there is one. */
@@ -160,13 +162,19 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.isMarked ? [say('marked')] : []),
       ...(view.hasOpenDocuments ? [say('documents')] : []),
       ...view.inFiles.map(({ name, isUnread }) => say(isUnread ? 'file_unread' : 'file_holds', { name: name === null ? say('some_file') : written(name) })),
-      ...view.checks.flatMap(({ name, reason, isAway }) => (reason !== null ? [say('check_says', { name: written(name), reason: writer.text(reason) })] : isAway ? [say('check_away', { name: written(name) })] : [])),
+      ...view.checks.flatMap(({ name, reason, isAway, judged }) => (judged !== null ? againstRule(name, reason, judged, writer) : reason !== null ? [say('check_says', { name: written(name), reason: writer.text(reason) })] : isAway ? [say('check_away', { name: written(name) })] : [])),
       ...(view.files.length > 0 ? [say('files', { names: writer.list(view.files.map(({ name }) => written(name))) })] : []),
       ...(view.run.isTest ? [say('test')] : []),
     ],
     fields: [],
   }
 }
+
+/** The sentence that is against a rule in words, and why a model thinks so: the one who decides has to read the sentence, not only the name of the rule. */
+const againstRule = (name: string, reason: string | null, { question, severity, sentence }: NonNullable<ApprovalView['checks'][number]['judged']>, writer: CardWriter): string[] => [
+  writer.say('rule_says', { name: written(question === null ? name : nameOfRuleIn(name, writer.language)), severity: SEVERITY_WORDS[writer.language][severity], sentence: writer.text(sentence ?? '') }),
+  ...(reason === null ? [] : [writer.say('rule_why', { reason: writer.text(reason) })]),
+]
 
 /** Once it is over, only what it was about and who has answered stay there. */
 function over(view: ApprovalView, writer: CardWriter, link: string): AskNow {

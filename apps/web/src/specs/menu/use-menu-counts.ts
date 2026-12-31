@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ProjectMenuCounts } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { platform } from '../../shell/platform'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { isOnlySums, type SpecsClient, useProjectEvents } from '../hooks/useSpecsProject'
 
 const REFRESH_MS = 60_000
 /** While somebody writes there is an event every second: the numbers are not read more often than this. */
@@ -64,7 +64,7 @@ export function useMenuCounts(orgId: string, projectId: string | null, page: str
   const ask = useCallback(() => reader.current?.ask(), [])
   // also the first time: declared after the effect that makes the reader
   useEffect(ask, [ask, projectId, page])
-  useProjectEvents(orgId, projectId, ask)
+  useProjectEvents(orgId, projectId, ask, undefined, undefined, isOnlySums)
   usePeriodicRefresh(ask, REFRESH_MS)
   return answer !== null && answer.projectId === projectId ? answer.counts : null
 }

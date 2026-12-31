@@ -20,6 +20,7 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { expectStatus, listed, openFile, panel, searchFor, showFacts } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -201,6 +202,36 @@ test('a recording is written down with who speaks and when, then it is deleted; 
   await expect(theirs.locator('[data-knowledge-recording="written"]')).toContainText('Eddie Editor said that everyone in the recording agreed')
   await expect(theirs.locator('[data-knowledge-speakers], [data-knowledge-recording-delete]')).toHaveCount(0)
   await expectNoSeriousViolations(viewer)
+})
+
+test('the connection goes away while a recording goes up: it goes on by itself, once, with the word that everyone in it agreed', async ({ browser, specsTeam }) => {
+  test.skip(!HAS_MODELS, 'needs the speech models: bun run models:fetch-speech')
+  test.setTimeout(180_000)
+  const { team, project, editor, path } = await teamOf(browser, specsTeam)
+  team.people[EDITOR]!.consoleGuard.allow(/ERR_CONNECTION_RESET|ERR_NETWORK/)
+  team.people[EDITOR]!.consoleGuard.allow(OFFLINE_ERRORS)
+  await switchOn(team)
+  await openShown(editor, team, path, panel(editor))
+  let tries = 0
+  await editor.route((url) => url.searchParams.has('X-Amz-Signature'), async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    if (++tries > 1) return route.continue()
+    // in the middle of the first try
+    await editor.context().setOffline(true)
+    await route.abort('connectionreset')
+  })
+  await pick(editor, recording('kickoff.mp3'))
+  await agree(editor)
+  await expect(panel(editor)).toContainText(en('specs.knowledge.adding.away'), { timeout: 20_000 })
+  await expect(question(editor)).toHaveCount(0)
+  await editor.context().setOffline(false)
+
+  const file = await openFile(editor, 'kickoff.mp3')
+  await expect(file.locator('[data-knowledge-recording]')).toContainText('Eddie Editor said that everyone in the recording agreed')
+  await expect(question(editor)).toHaveCount(0)
+  const { items } = await clientOf(team).call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })
+  expect(items.map((f) => [f.name, f.currentVersion])).toEqual([['kickoff.mp3', 1]])
+  expect(tries).toBe(2)
 })
 
 test('the organisation keeps its recordings: a Viewer downloads one, an Editor deletes it, and its text stays', async ({ page, browser, specsTeam }) => {

@@ -72,7 +72,12 @@ export const NotificationPreference = z.strictObject({
 })
 export type NotificationPreference = z.infer<typeof NotificationPreference>
 
-export const NotificationPreferences = z.strictObject({ items: z.array(NotificationPreference).max(1000) })
+export const NotificationPreferences = z.strictObject({
+  items: z.array(NotificationPreference).max(1000),
+  /** What organisations of the person have fixed for everybody: it is sent, whatever the switch says (EVA-8). */
+  fixed: z.array(z.strictObject({ orgId: Id, type: NotificationTypeName, channel: NotificationChannelSchema })).max(1000).optional(),
+})
+export type NotificationPreferences = z.infer<typeof NotificationPreferences>
 
 /** A token of an unsubscribe link (opaque to clients). */
 export const UnsubscribeToken = z.string().min(1).max(600)

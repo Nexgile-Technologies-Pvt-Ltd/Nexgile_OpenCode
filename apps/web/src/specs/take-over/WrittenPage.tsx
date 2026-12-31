@@ -8,11 +8,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PageFlag, PageToTakeSource } from '@nexgile/platform-client'
 import { serializeSpecDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { formatNumber } from '../../format'
 import { platform } from '../../shell/platform'
+import { codeReferenceNamesPlugin } from '../design-docs/CodeReferenceNames'
 import { pressLink } from '../design-docs/link-opening'
 import { waitAfter } from '../editor/edit-mapping'
 import { withNodeViews } from '../editor/extensions'
 import { ALONE_PAGE, aloneExtensions, pageOf } from '../editor/page-alone'
+import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { placeName, SOURCE_KIND_KEYS } from '../sources/model'
 import { FOLLOW_DEBOUNCE_MS, placesIn } from '../sources/useRequirementSources'
 import { langOf } from '../text-lang'
@@ -21,7 +24,8 @@ import { flagWords } from './model'
 import { CHOICE, drawPageMarks, pageMarksPlugin, showPageMarks, type MarkWords } from './page-marks'
 import './written-page.css'
 
-const Marks = Extension.create({ name: 'writtenPageMarks', addProseMirrorPlugins: () => [pageMarksPlugin()] })
+/** A page of a design names its code behind each statement and starts with lines for agents: it reads here as it will in the project. */
+const Marks = Extension.create({ name: 'writtenPageMarks', addProseMirrorPlugins: () => [pageMarksPlugin(), codeReferenceNamesPlugin(), frontMatterGuardPlugin(() => undefined)] })
 
 export interface WrittenPageProps {
   orgId: string
@@ -101,6 +105,8 @@ export function WrittenPage({ orgId, projectId, kind, markdown, flags, sources, 
       sources: (count, place) => t('specs.sources.mark', { count, place: placeName(place, t) }),
       concluded: t('specs.takeOver.concluded'),
       concludedOf: (place) => t('specs.takeOver.concludedOf', { place: placeName(place, t) }),
+      beside: (count) => t('specs.takeOver.concludedBeside', { n: formatNumber(count) }),
+      besideOf: (count, place) => t('specs.takeOver.concludedBesideOf', { count, n: formatNumber(count), place: placeName(place, t) }),
       sourceKind: (source) => t(SOURCE_KIND_KEYS[source.kind]),
     }),
     [t],

@@ -108,7 +108,7 @@ export function createX(around: Around): AppService {
   const signIn = new DeskSignIn(now, { system: 'x', title: 'X', clientId: DEV_X.clientId, clientSecret: DEV_X.clientSecret, scopes: X_SCOPES, between: ' ', lasts: 7_200, replacesRefresh: true, needsChallenge: true, itself: null })
   let [posts, media, messages, lists]: [Post[], Media[], Message[], List[]] = [[], [], [], []]
   let keys = new Map<string, { body: string; answer: Answer; at: number }>()
-  let [count, credits, isWriteOnly, forgetsKeys, behind, worksFor]: [number, number | null, boolean, boolean, number, number] = [0, null, false, false, 0, 0]
+  let [count, credits, isWriteOnly, forgetsKeys, takesNobody, behind, worksFor]: [number, number | null, boolean, boolean, boolean, number, number] = [0, null, false, false, false, 0, 0]
 
   /** Numbers grow with the time, as at X: https://docs.x.com/fundamentals/x-ids */
   const nextId = (when = now().getTime()): string => String(((BigInt(when) - 1_288_834_974_657n) << 22n) + BigInt(count++ % 4_096))
@@ -126,7 +126,7 @@ export function createX(around: Around): AppService {
     signIn.reset()
     names.clear()
     ;[posts, media, messages, lists, keys] = [[], [], [], [], new Map()]
-    ;[count, credits, isWriteOnly, forgetsKeys, behind, worksFor] = [0, null, false, false, 0, 0]
+    ;[count, credits, isWriteOnly, forgetsKeys, takesNobody, behind, worksFor] = [0, null, false, false, false, 0, 0]
     const start = now().getTime()
     const [ours, help, kim, una, north, percy, victor] = ['fabrikam', 'fabrikam_help', 'kim_kunde', 'una_oneill', 'northwind_lamps', 'percy_100', 'victor_views'].map(xAccount) as [string, string, string, string, string, string, string]
     add(ours, 'Old news of last summer #lamps', start - 60 * DAY, { seen: { views: 900, likes: 12, saved: 1, links: 0, profile: 0 } })
@@ -547,6 +547,7 @@ export function createX(around: Around): AppService {
       if (accountOf(person) === undefined) throw badRequest('$.user_id: there is no such user', { '$.user_id': [person] })
       if (accountOf(person)!.hasBlocked) throw forbidden("You aren't allowed to add members to this list.")
       pay(1)
+      if (takesNobody) return { status: 200, body: { data: { is_member: false } } }
       if (!members.includes(person)) members.push(person)
       return { status: 200, body: { data: { is_member: true } } }
     }
@@ -754,6 +755,7 @@ export function createX(around: Around): AppService {
       },
       only_writes: { takes: '{ "on": true } the program may write and delete, and read nothing but its own account', run: (input: Input) => { onlyFields(input, 'on'); isWriteOnly = input.on === true } },
       forgets_keys: { takes: '{ "on": true } X takes keys against repeats and does not look at them ("best effort")', run: (input: Input) => { onlyFields(input, 'on'); forgetsKeys = input.on === true } },
+      lists_take_nobody: { takes: '{ "on": true } X answers a new name for a list without an error, and says that it is not on it', run: (input: Input) => { onlyFields(input, 'on'); takesNobody = input.on === true } },
       lists_are_behind: { takes: '{ "seconds": 20 } so long a new post is not in any list', run: (input: Input) => { behind = seconds(input) } },
       works_on_videos_for: { takes: '{ "seconds": 30 } so long X works on a video before a post can have it', run: (input: Input) => { worksFor = seconds(input) } },
       ...signIn.commands,

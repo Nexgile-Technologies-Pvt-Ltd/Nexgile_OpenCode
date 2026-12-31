@@ -38,6 +38,18 @@
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
+    <policy name="HighestPermissionMode" class="Both" displayName="$(string.HighestPermissionMode)" explainText="$(string.HighestPermissionMode_Explain)" presentation="$(presentation.HighestPermissionMode)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
+      <parentCategory ref="NexgileCode" />
+      <supportedOn ref="SUPPORTED_NexgileCode_1" />
+      <elements>
+        <enum id="HighestPermissionMode" valueName="HighestPermissionMode" required="true">
+          <item displayName="$(string.Mode_Explore)"><value><string>safe</string></value></item>
+          <item displayName="$(string.Mode_Ask)"><value><string>ask</string></value></item>
+          <item displayName="$(string.Mode_EditAutomatically)"><value><string>accept-edits</string></value></item>
+          <item displayName="$(string.Mode_Auto)"><value><string>guarded</string></value></item>
+        </enum>
+      </elements>
+    </policy>
     <policy name="AllowedModels" class="Both" displayName="$(string.AllowedModels)" explainText="$(string.AllowedModels_Explain)" presentation="$(presentation.AllowedModels)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
       <parentCategory ref="NexgileCode" />
       <supportedOn ref="SUPPORTED_NexgileCode_1" />

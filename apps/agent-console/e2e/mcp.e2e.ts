@@ -1,7 +1,7 @@
 /** The pages about MCP servers (CNX-11, #2019): an administrator looks at a server, chooses what of it agents may use, and saves it. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
@@ -20,6 +20,8 @@ const button = (page: Page, name: string | RegExp) => main(page).getByRole('butt
 const turn = (page: Page, name: string) => main(page).getByRole('switch', { name })
 const way = (page: Page, name: string) => signIn(page).getByRole('radio', { name, exact: true })
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
+/** What the page of the connections is called: with systems of other kinds beside them, the servers are one of its lists. */
+const LIST = ALL_ON ? 'Connections' : 'MCP servers'
 const dialog = (page: Page) => page.getByRole('dialog')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
 
@@ -46,6 +48,7 @@ async function save(page: Page, name: string, reason = 'The shop needs parts'): 
 }
 
 test('an administrator adds a server by its address, which finds out how to sign in, and allows tools and a text, with the keyboard alone', async ({ context, bench }) => {
+  await bench.asWritten('smithy')
   const { page, urls, one } = await open(bench, context, 'smithy', 'overview')
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' }).press('Enter')
   await expect(heading(page, 'MCP servers')).toBeFocused()
@@ -257,7 +260,7 @@ test('another address needs a second administrator, until then everything stays,
   await expect(dialog(page)).toContainText('Its key is deleted.')
   await dialog(page).getByLabel(REASON).fill('Nobody needs it')
   await dialog(page).getByRole('button', { name: 'Take it away' }).click()
-  await expect(heading(page, 'MCP servers')).toBeVisible()
+  await expect(heading(page, LIST)).toBeVisible()
   await hears(page, '“texts” is taken away.')
   expect((await list()).map(({ name }) => name)).toEqual([])
   await page.goto(`${bench.address}/areas/smokery/connections/texts`)
@@ -327,6 +330,7 @@ test('a server with odd tools: an order to the model, signs that nobody sees, a 
 })
 
 test('who sees what: an auditor and an operator read, others and other areas find nothing, and the route refuses what the page does not offer', async ({ context, bench }) => {
+  await bench.asWritten('finance', 'saddlery')
   const made = await open(bench, context, 'saddlery')
   await lookAt(made.page, made.urls.handbook!)
   await expect(tools(made.page).getByRole('heading')).toHaveText('Tools: 1 found')
@@ -356,6 +360,7 @@ test('who sees what: an auditor and an operator read, others and other areas fin
 })
 
 test('where the part is off, nothing of it is there: no page, no way to it, no answer', async ({ context, bench }) => {
+  await bench.asWritten('finance')
   const { page } = await open(bench, context, 'finance', 'overview')
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Changed tools' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' })).toHaveCount(0)
@@ -393,6 +398,7 @@ test('in an area that also has connections of other kinds, every list stands on 
 })
 
 test('the list of well-known servers by what they are for, narrowed by the area, and a page that says when only the file names connections', async ({ context, bench }) => {
+  await bench.asWritten('joinery')
   const { page, urls } = await open(bench, context, 'smithy')
   // nobody of the outside is asked in a test
   const asked: string[] = []
@@ -469,6 +475,7 @@ test('an answer that takes long is waited for, one that never comes can be asked
 })
 
 test('500 tools of one server: each key takes less than 200 ms, and 1,000 connections are there within a second', async ({ context, bench }) => {
+  await bench.asWritten('tannery')
   const { page, urls } = await open(bench, context, 'tannery')
   await lookAt(page, urls.many!)
   await way(page, 'Header').check()

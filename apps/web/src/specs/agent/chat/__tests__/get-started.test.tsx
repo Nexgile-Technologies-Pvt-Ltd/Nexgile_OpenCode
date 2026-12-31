@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { AgentChatMessageContext, SpecWorkflowView } from '@nexgile/platform-client'
 import { GET_STARTED_STEPS, type GetStartedStep } from '@nexgile/platform-client/schemas/specs-workflows'
 import { GET_STARTED_SOURCE as CATALOGUE_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
-import { en, render, textOf } from '../../../__tests__/fixtures'
+import { ALLOWED, en, render, textOf } from '../../../__tests__/fixtures'
 import type { DrawerCloseWatch } from '../../../tests/draft-with-agent'
 import {
   GET_STARTED_SOURCE,
@@ -26,7 +26,8 @@ import {
   stripOf,
   type GetStartedChat,
 } from '../get-started'
-import { createWorkflowViewStore, GetStartedBlock, GetStartedStrip, resetWorkflowViews, workflowViewStoreFor } from '../GetStarted'
+import { WritesIn } from '../WritesIn'
+import { createWorkflowViewStore, GetStartedBlock, GetStartedStrip, goesOn, GoOnWithPlan, resetWorkflowViews, workflowViewStoreFor } from '../GetStarted'
 import { chatSkillOf, type ChatSkill } from '../skill-menu'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
@@ -93,6 +94,19 @@ describe('the strip', () => {
 })
 
 describe('the button', () => {
+  test('WLK-1: when what was added is in another language than the pages will be, it says so; whoever runs the project changes it with one press', () => {
+    const writes = (allowed: readonly string[], language: { sources: 'de' | 'fr' | 'en'; documents: 'de' | 'fr' | 'en' } | undefined) =>
+      render(<WritesIn client={{} as never} orgId={ORG} project={{ id: aProject(), allowed } as never} language={language} onChanged={async () => undefined} />)
+    const german = { sources: 'de', documents: 'en' } as const
+    const [mayChange, mayNot] = [writes(ALLOWED.admin, german), writes(ALLOWED.editor, german)]
+    expect(textOf(mayChange)).toContain('What you added is in German, but the agent will write in English, the language of this project.')
+    expect(mayChange).toMatch(/data-writes-in-change="">Write in German</)
+    expect(textOf(mayNot)).toContain('Whoever runs the project can change it in the settings.')
+    expect(mayNot).not.toContain('data-writes-in-change')
+    expect(textOf(writes(ALLOWED.admin, undefined))).toBe('')
+    expect(render(<GetStartedBlock view={{ run: null, offer: true }} onStart={() => Promise.resolve()} note={<b>note</b>} />)).toContain('<b>note</b>')
+  })
+
   test("shows only when the route offers it; says so when a run is under way", () => {
     const noop = async () => {}
     expect(render(<GetStartedBlock view={null} onStart={noop} />)).toBe('')
@@ -112,7 +126,15 @@ describe('the button', () => {
     expect(html).not.toContain('Get started')
     const resumes = render(<GetStartedBlock view={{ run: run('product'), offer: true }} onStart={noop} />)
     expect(textOf(resumes)).toContain('The plan is under way in this project')
+    // WLK-1: it is no second start
+    expect(resumes).toMatch(/<button[^>]*data-get-started=""[^>]*>Go on with the plan<\/button>/)
     expect(resumes).not.toContain('Get started')
+  })
+
+  test('where the pages of a plan were taken over it goes on, while one is under way and offered to the person (WLK-1)', () => {
+    expect([null, { run: null, offer: true }, { run: run('features'), offer: false }, { run: run('done'), offer: true }].map(goesOn)).toEqual([false, false, false, false])
+    expect((['knowledge', 'product', 'areas', 'features', 'design'] as const).map((step) => goesOn({ run: run(step), offer: true }))).toEqual([true, true, true, true, true])
+    expect(render(<GoOnWithPlan onStart={async () => {}} />)).toMatch(/<button[^>]*data-plan-goes-on=""[^>]*>Go on with the plan<\/button>/)
   })
 
   test("the project's copy of the skill is found by its catalogue source (a team may rename it)", () => {
@@ -207,6 +229,18 @@ describe('a press', () => {
     expect(sent()).toEqual(CONTEXT)
   })
 
+  test('WLK-1: the agent of the plan waits for an answer in a chat: that one opens, and nothing is sent or written into the box', async () => {
+    const { chat, log } = fakeChat({ draft: 'mine' })
+    const opened: string[] = []
+    const press = (watch: DrawerCloseWatch) => startGetStarted({ orgId: ORG, projectId: aProject(), words: WORDS, chat, skills: fakeSkills([GET_STARTED]).source, watch, openDrawer: () => opened.push('drawer'), asks: 'chat-1' })
+    expect(await press(watchOpen())).toBe('opened')
+    expect([log, opened]).toEqual([['open:chat-1'], ['drawer']])
+    const closed = watchOpen()
+    const going = press(closed)
+    closed.close()
+    expect([await going, opened]).toEqual(['closed', ['drawer']])
+  })
+
   test('no copy of the skill, or the skills could not be read: the words wait in the box, nothing is sent', async () => {
     for (const list of [[skill(6, 'get-started', null)], 'failed' as const]) {
       const { chat, log } = fakeChat()
@@ -233,6 +267,23 @@ describe('a press', () => {
     const skills = { load: async () => void chat.setDraft(`${WORDS}\n`), snapshot: () => ({ status: 'ready' as const, skills: [GET_STARTED] }) }
     expect(await startGetStarted({ orgId: ORG, projectId: aProject(), words: WORDS, chat, skills, watch: watchOpen(), openDrawer: () => {} })).toBe('sent')
     expect(log.slice(-2)).toEqual([`draft:${WORDS}`, 'send'])
+  })
+
+  test('while the skills are read the box does not have the words yet, so a second Enter that reaches it sends nothing without the skill', async () => {
+    const { chat, log } = fakeChat()
+    const seen: string[] = []
+    const skills = {
+      load: async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+        seen.push(chat.state().draft)
+      },
+      snapshot: () => ({ status: 'ready' as const, skills: [GET_STARTED] }),
+    }
+    const opened: string[] = []
+    expect(await startGetStarted({ orgId: ORG, projectId: aProject(), words: WORDS, chat, skills, watch: watchOpen(), openDrawer: () => opened.push(chat.state().draft) })).toBe('sent')
+    expect([seen, opened]).toEqual([[''], ['']])
+    expect(log).toEqual(['open:null', `draft:${WORDS}`, 'skill:get-started', 'send'])
   })
 
   test('a refused send leaves the words in the box (the drawer says why)', async () => {
@@ -300,6 +351,13 @@ describe('the view the home and the drawer share', () => {
     answers.push(Object.assign(new Error('off'), { status: 404 }))
     await home.refresh()
     expect(home.snapshot()).toBeNull()
+    // whoever waits to know whether there is a plan hears the end of the first read, also when it failed
+    const broken = createWorkflowViewStore({ call: async () => { throw new Error('offline') } } as unknown as Parameters<typeof workflowViewStoreFor>[0], ORG, aProject())
+    const told: boolean[] = []
+    broken.subscribe(() => told.push(broken.isRead()))
+    expect(broken.isRead()).toBe(false)
+    await broken.refresh()
+    expect([told, broken.snapshot()]).toEqual([[true], null])
     // two reads at once: the later one wins even when the earlier answers last
     const pending: Array<(v: SpecWorkflowView) => void> = []
     const slow = { call: () => new Promise<SpecWorkflowView>((resolve) => pending.push(resolve)) } as unknown as Parameters<typeof workflowViewStoreFor>[0]

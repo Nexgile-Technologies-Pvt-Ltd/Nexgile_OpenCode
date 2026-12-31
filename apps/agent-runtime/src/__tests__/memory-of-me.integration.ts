@@ -277,7 +277,7 @@ describe('the memory of the area', () => {
 test('an area without this part: its pages are what they were, and the people hear of nothing', async () => {
   const number = staff()
   const me = await mia(number)
-  const before = await t.start({ parts: () => [] }, t.settings((text) => text.replace(/^ {4}(?:features|memory): .*\n/gm, '')))
+  const before = await t.start({ parts: () => [] }, t.settings((text) => text.replace(/^ {4}(?:features|memory): .*\n/gm, ''), ['memory']))
   await keep(number, ['Paper.'])
   expect((await call(before, me, 'GET', '/api/v1/my-memory')).body).toEqual({ areas: [] })
   for (const path of ['my-memory', 'memory-growth', 'memory-unused']) expect((await call(before, olga, 'GET', `${FINANCE}/${path}`)).body.error).toMatchObject({ code: 'not_found', message: 'There is nothing at this address.' })

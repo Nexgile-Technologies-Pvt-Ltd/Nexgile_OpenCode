@@ -31,6 +31,7 @@ from nexgile_adk import (
     all_rows,
     approval,
     ask_tables,
+    blocks,
     build,
     business_object,
     calculate,
@@ -40,6 +41,7 @@ from nexgile_adk import (
     computing,
     connection,
     data,
+    decide,
     expr,
     form,
     helper,
@@ -75,7 +77,7 @@ from nexgile_adk import (
 )  # fmt: skip
 from nexgile_adk import number as a_number
 from nexgile_adk._yaml import block
-from nexgile_adk.expr import is_missing, length, lower, parse_json, where
+from nexgile_adk.expr import is_missing, length, lower, parse_json, pick, where
 from nexgile_adk.keeping import Kept
 from nexgile_adk.part import duration_text, json_of
 
@@ -362,7 +364,7 @@ def test_the_rows_of_a_file() -> None:
             header=3,
             language="de",
         )
-        order.rows("prices", "${input.file}", {"part": column()}, sheet=2)
+        order.rows("prices", "${input.file}", {"part": column()}, sheet=2, where={"part": pick(lines, "part")})
         order.result("count", length(lines))
 
     [order] = steps_of(describe)
@@ -378,7 +380,12 @@ def test_the_rows_of_a_file() -> None:
                 "price": {"column": "AB", "type": "decimal"},
             },
         },
-        "prices": {"rows_of": "${input.file}", "sheet": 2, "columns": {"part": {}}},
+        "prices": {
+            "rows_of": "${input.file}",
+            "sheet": 2,
+            "columns": {"part": {}},
+            "where": {"part": 'pick(${steps.order.output.lines}, "part")'},
+        },
         "count": "len(${steps.order.output.lines})",
     }
 
@@ -536,6 +543,34 @@ def test_a_document_that_is_kept_in_a_knowledge_base() -> None:
     assert "Here are `text` and `look`." in both
     no_list = says(lambda: keeping(lambda w: _no(w.keep_in_knowledge("a", solutions, key=lambda c: c.item, look=True))))
     assert "`items` names no list: items=w.input.topics." in no_list
+
+
+def test_steps_with_a_key_of_the_area() -> None:
+    def written(describe: Callable[[Steps], None]) -> list[dict[str, Any]]:
+        fields = {"letter": data.text(), "paper": data.file(), "rows": data.list(data.object({"iban": data.text()}))}
+        given = workflow("work", time_zone="UTC", case_key="${run.id}", input=fields, deadline="1d")
+        return cast(list[dict[str, Any]], given(describe).value["steps"])
+
+    def describe(w: Steps) -> None:
+        lock = w.encrypt("lock", w.input.rows, fields=["iban"], way="aes-256-gcm", key="k", bound_to=w.input.letter, on_failure="continue")
+        w.encrypt("paper", w.input.paper, way="openpgp", key="k", more_keys=["l"], sign_with="m", file_name=f"{w.input.letter}.pgp")
+        w.decrypt("open", lock.output.value, fields=["iban"], way="aes-256-gcm", key="k", agents_may_read=["iban"], after=[lock])
+        w.decrypt("read", w.input.letter, way="rsa-oaep-256", key="k", output={"a": data.integer()}, agents_may_read=True)
+        w.sign("sign", w.input.letter, way="ed25519", key="k", layout={"as": "hex"})
+        w.check_signature("look", "${input.paper}", signature="${input.letter}", way="openpgp", key="k", more_keys=["l"])
+
+    lock, paper, opened, read_, signed, looked = written(describe)
+    assert list(lock) == ["id", "title", "kind", "do", "way", "key", "value", "fields", "bound_to", "on_failure"]
+    assert (lock["kind"], lock["do"], lock["value"], lock["bound_to"]) == ("protect", "encrypt", "${input.rows}", "${input.letter}")
+    assert (paper["more_keys"], paper["sign_with"], paper["file_name"]) == (["l"], "m", "${input.letter}.pgp")
+    assert (opened["do"], opened["agents_may_read"], opened["after"]) == ("decrypt", ["iban"], ["lock"])
+    assert (read_["agents_may_read"], read_["output"]["properties"]) == (True, {"a": {"type": "integer"}})
+    assert (signed["do"], signed["layout"]) == ("sign", {"as": "hex"})
+    assert (looked["do"], looked["value"], looked["signature"]) == ("check", "${input.paper}", "${input.letter}")
+
+    given = testing.signed("signature", "hmac-sha256", "k", of="letter")
+    assert given.value == {"at": "signature", "do": "sign", "of": "letter", "way": "hmac-sha256", "key": "k"}
+    assert testing.encrypted("rows", "openpgp", "k", fields=["iban"]).value["do"] == "encrypt"
 
 
 def _no(step: object) -> None:
@@ -1143,15 +1178,21 @@ def test_a_file_that_cannot_be_written_is_said_with_how_it_is_right() -> None:
 
         return says(lambda: steps_of(describe))
 
-    assert wrong() == 'The step "letter" writes a file in one way: `template`, `content` or `rows`. None is there.'
+    assert wrong() == 'The step "letter" writes a file in one way: `template`, `content`, `blocks`, `rows` or `value`. None is there.'
     assert wrong(content="a", rows="${input.id}") == (
-        'The step "letter" writes a file in one way: `template`, `content` or `rows`. Here are `content` and `rows`.'
+        'The step "letter" writes a file in one way: `template`, `content`, `blocks`, `rows` or `value`. Here are `content` and `rows`.'
     )
+    assert wrong(value="${input.id}").startswith(
+        'The step "letter" writes a value for another program, so `shape` says what that one expects'
+    )
+    assert wrong(blocks=[{"heading": "Order"}]).startswith('The blocks of the step "letter" come from the module `blocks`')
+    assert "The figures of a block stand by their names" in says(partial(blocks.figures, cast(dict[str, str], ["Price"])))
+    assert says(partial(blocks.table, "lines", "part")).startswith('`columns` of the table "lines" are the fields in their order')
     assert wrong(rows="${input.id}", columns="part").startswith(
         '`columns` of the step "letter" are the fields in their order: {"part": "Part number"}'
     )
     for name in ("claim.doc", "claim", "claim.DOCX", 5):
-        assert 'Its name ends with ".docx", ".xlsx" or ".pptx"' in says(partial(template, cast(str, name), b"PK"))
+        assert 'Its name ends with ".docx", ".xlsx", ".pptx", ".html" or ".xml"' in says(partial(template, cast(str, name), b"PK"))
     assert "cannot be the id of a template" in says(partial(template, "../claim.docx", b"PK"))
     assert 'The template "claim.docx" is a file: Path("claim.docx")' in says(partial(template, "claim.docx", cast(bytes, "claim.docx")))
 
@@ -1321,3 +1362,56 @@ def test_a_step_at_a_workbench() -> None:
     assert says(lambda: computing.workbench("python", keep="1d", packages={"npm": ["prettier"]})).startswith(
         "`network` of a workbench is missing:"
     )
+
+
+def test_a_variant_says_only_what_is_different() -> None:
+    assert decide.variant("austria", values=["AT"]).value == {"id": "austria", "title": "Austria", "values": ["AT"], "state": "draft"}
+    # nothing about "otherwise" is something else than having none
+    assert decide.variant("austria", values=["AT"], otherwise=None).value["otherwise"] is None
+    different = decide.changed(
+        when={"amount": None, "reason": "broken"},
+        then={"who": None, "days": 2},
+        basis=decide.was(when={"amount": decide.range_of(at_most="500.00"), "reason": None}, then={"days": 5}),
+    )
+    one = decide.variant(
+        "gold", title="Gold", values=["gold", 7, True], cells={"small": different}, without=["large"], otherwise=decide.changed(then={"days": 1}),
+        rows=[decide.row("own", when={}, then={"days": 3}, before="small")], owner=role("head"),
+    )  # fmt: skip
+    assert decide.variants("customer.plan", [one], when_none="refuse").value == {
+        "by": "customer.plan",
+        "when_none": "refuse",
+        "of": [
+            {
+                "id": "gold", "title": "Gold", "values": ["gold", 7, True],
+                "cells": {
+                    "small": {
+                        "when": {"amount": None, "reason": "broken"}, "then": {"who": None, "days": 2},
+                        "basis": {"when": {"amount": {"at_most": "500.00"}, "reason": None}, "then": {"days": 5}},
+                    }
+                },
+                "rows": [{"id": "own", "when": {}, "then": {"days": 3}, "before": "small"}],
+                "without": ["large"], "otherwise": {"then": {"days": 1}}, "owner": "role:head", "state": "draft",
+            }
+        ],
+    }  # fmt: skip
+
+
+def test_only_the_test_of_a_rule_runs_over_variants() -> None:
+    made = testing.in_variants(["basis", "gold"], but={"gold": testing.in_variant(state="failed")})
+    assert made.value == {"in": ["basis", "gold"], "but": {"gold": {"state": "failed"}}}
+    with pytest.raises(WrongPackage, match='Take "variants" out of the test "one"'):
+        testing.package_test("one", a_desk(), input={}, expect=testing.expect(state="done"), variants=made)
+
+
+def test_the_age_of_a_document_has_words_or_numbers_and_a_share_is_a_number() -> None:
+    assert call.age("much", field="valid from").value == {"counts": "much", "field": "valid from"}
+    assert call.age(half_after_days=90, never_below=0.2).value == {"half_after_days": 90, "never_below": 0.2}
+    assert call.search("lamp", age=call.age(half_after_days=90, never_below=0.2, day="made")).value["age"] == {
+        "half_after_days": 90,
+        "never_below": 0.2,
+        "day": "made",
+    }
+    for wrong in ("0.3", True):
+        assert says(lambda wrong=wrong: call.age(half_after_days=90, never_below=wrong)) == (  # type: ignore[misc]
+            f"{wrong!r} is no share. Write a number, such as never_below=0.3."
+        )

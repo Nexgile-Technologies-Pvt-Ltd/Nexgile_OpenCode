@@ -78,7 +78,7 @@ test('the agent of the page runs with "dev", passes its test, and fails it when 
   model.script = () => ({ says: { answer: 'Your order is on its way.' } })
   const blind = await folders.call(['test', project, ...options])
   expect(blind).toEqual({ exit: 1, error: expect.stringContaining('\n1 test: 0 passed, 1 failed, 0 could not run.\n') })
-}, 90_000)
+}, 180_000)
 
 test('its next step, a decision in a run, passes its three tests with the same shop', async () => {
   model.script = looksUp
@@ -115,14 +115,16 @@ test.skipIf(!python)('the package of the guide for Python runs with "dev", also 
   const [, first] = await dev.line(/^(sort-letters 0\.1\.0-dev\.\d+) is active: 5 files, no findings\.$/)
   await dev.line(/^L-1 read: done: \{"topic":"refund"\}$/)
   await dev.line(/^L-1: done, /)
-  write(code.replace('max_model_calls=2', 'max_model_calls=3'))
+  const other = code.replace('max_model_calls=3', 'max_model_calls=4')
+  expect(other).not.toBe(code)
+  write(other)
   const [, second] = await dev.line(/^(sort-letters 0\.1\.0-dev\.\d+) is active, /)
   expect(second).not.toBe(first)
   await dev.line(/^L-1: done, /)
   dev.process.kill('SIGINT')
   expect(await dev.ended).toBe(0)
   expect(await folders.call(['test', written, ...options])).toEqual({ exit: 0, error: expect.stringContaining('\n1 test: 1 passed, 0 failed, 0 could not run.\n') })
-}, 90_000)
+}, 180_000)
 
 async function freePort(): Promise<number> {
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })

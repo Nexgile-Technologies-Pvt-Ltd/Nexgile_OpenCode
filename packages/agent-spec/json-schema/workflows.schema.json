@@ -41,6 +41,27 @@
               "type": "string",
               "pattern": "^([1-9][0-9]{0,6})([smhd])$",
               "description": "For this time, the same key gives the run that is there. 30 days when nothing is written."
+            },
+            "class": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "unofficial",
+                    "official",
+                    "official-sensitive",
+                    "protected",
+                    "secret",
+                    "top-secret"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                }
+              ],
+              "description": "The class of its information, for the rules of the organisation: one that every case has, such as \"protected\", or the field that says it, such as \"${input.class}\". A marking in the texts of the case counts too: the higher one holds. What is no class counts as the highest that a rule names."
             }
           },
           "required": [
@@ -777,8 +798,8 @@
             "max_bytes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 52428800,
-              "description": "The largest file, in bytes."
+              "maximum": 104857600,
+              "description": "The largest file, in bytes, up to 104857600 (100 MB). An area takes 50 MB until its administrator changes that."
             },
             "types": {
               "minItems": 1,
@@ -789,6 +810,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [
@@ -3053,13 +3083,17 @@
             "template": {
               "type": "string",
               "maxLength": 69,
-              "description": "A file in templates/: \"claim.docx\", \"differences.xlsx\" or \"report.pptx\". Its places, such as {{invoice.number}}, are filled from \"with\"."
+              "description": "A file in templates/: \"claim.docx\", \"differences.xlsx\", \"report.pptx\", \"product.html\" or \"order.xml\". Its places, such as {{invoice.number}}, are filled from \"with\"."
             },
             "content": {
               "type": "string",
               "minLength": 1,
               "maxLength": 100000,
               "description": "In place of a template: the document itself, as Markdown. It has the same places as a template."
+            },
+            "blocks": {
+              "description": "In place of a template: the document as a list of blocks: headings, texts, figures, tables and pictures. Their words have the same places as a template.",
+              "$ref": "#/$defs/WrittenBlocks"
             },
             "rows": {
               "type": "string",
@@ -3094,6 +3128,29 @@
               },
               "description": "Of \"rows\": which fields of an entry are written, in this order. Without it, all of them."
             },
+            "value": {
+              "description": "In place of a template: what stands in a file of JSON, \"${steps.sum.output}\" or an object with such values."
+            },
+            "shape": {
+              "description": "Of \"value\": the shape that the next program expects. Its fields come in this order, and what it does not name is left out. A value that does not fit is not written.",
+              "$ref": "#/$defs/Data"
+            },
+            "amounts": {
+              "type": "string",
+              "enum": [
+                "text",
+                "number"
+              ],
+              "description": "How exact amounts stand there: \"text\" for \"1234.50\", which keeps every digit in every program, or \"number\" for 1234.50. \"text\" when nothing is written."
+            },
+            "layout": {
+              "type": "string",
+              "enum": [
+                "readable",
+                "compact"
+              ],
+              "description": "\"readable\" for each field in a line of its own, \"compact\" for everything in one line without a space. \"readable\" when nothing is written."
+            },
             "with": {
               "type": "object",
               "propertyNames": {
@@ -3113,9 +3170,35 @@
                 "pdf",
                 "md",
                 "txt",
-                "csv"
+                "csv",
+                "html",
+                "json",
+                "jsonl",
+                "xml"
               ],
-              "description": "The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, and a list one of Excel. With \"pdf\" there is a PDF, and the file that it was made of."
+              "description": "The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, blocks a page of HTML, a list a file of Excel, and a value JSON. \"jsonl\" is JSON with one entry of a list in each line. With \"pdf\" there is a PDF, and the file that it was made of."
+            },
+            "html": {
+              "type": "object",
+              "properties": {
+                "scripts": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "The scripts that stand in the template stay in the file. Whoever says yes to a version of the package says yes to them. Without it, they are taken out."
+                },
+                "pictures_from": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\\d{1,5})?$"
+                  },
+                  "description": "Servers whose pictures can stand in the page with their address. Whoever opens the file asks them for the pictures. Without it, only pictures of the case are there, inside the file."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Of a page of HTML: what it may have beside its words."
             },
             "language": {
               "type": "string",
@@ -5194,7 +5277,17 @@
                   "bank_code",
                   "ip_address",
                   "mac_address",
-                  "location"
+                  "location",
+                  "link",
+                  "date",
+                  "time",
+                  "age",
+                  "device_number",
+                  "town",
+                  "country",
+                  "region",
+                  "organisation",
+                  "job"
                 ]
               },
               "description": "What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file."
@@ -5284,6 +5377,233 @@
             },
             "kind": {
               "type": "string",
+              "const": "protect"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "do": {
+              "type": "string",
+              "enum": [
+                "encrypt",
+                "decrypt",
+                "sign",
+                "check"
+              ],
+              "description": "What it does: \"encrypt\", \"decrypt\", \"sign\", or \"check\" a signature."
+            },
+            "way": {
+              "type": "string",
+              "enum": [
+                "aes-256-gcm",
+                "rsa-oaep-256",
+                "openpgp",
+                "hmac-sha256",
+                "rsa-sha256",
+                "rsa-pss-sha256",
+                "ed25519"
+              ],
+              "description": "With what. To encrypt: \"aes-256-gcm\" (both sides have the same key), \"rsa-oaep-256\" (a public key) or \"openpgp\" (the usual form for files). To sign: \"hmac-sha256\", \"rsa-sha256\", \"rsa-pss-sha256\", \"ed25519\" or \"openpgp\"."
+            },
+            "key": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "description": "The key: the name of a secret of the area, such as \"north-pgp\". An administrator gives it, with the purpose \"lock\" or \"sign\". The package never holds it."
+            },
+            "more_keys": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+              },
+              "description": "Only for \"openpgp\": more keys. Each of them can open what is encrypted, signs too, or has to have signed too."
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it works on: a text, a number, an object, a list or a file: \"${input.salaries}\"."
+            },
+            "fields": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*){0,7}$"
+              },
+              "description": "Only these fields of the object, or of each item of the list: [iban]. One that is missing somewhere is left out there."
+            },
+            "signature": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "Only for \"check\": the signature that stands beside the value, a text or a file. Items of a list have it in their field \"signature\"."
+            },
+            "sign_with": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "description": "Only for \"encrypt\" with \"openpgp\": the key that signs it too."
+            },
+            "signed_by": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "description": "Only for \"decrypt\" with \"openpgp\": the key that has to have signed it. Without a right signature nothing is given out."
+            },
+            "layout": {
+              "type": "object",
+              "properties": {
+                "as": {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "base64url",
+                    "hex",
+                    "jws"
+                  ],
+                  "description": "How the bytes are written: \"base64\" (when nothing is written), \"base64url\" or \"hex\". A signature can be \"jws\" too."
+                },
+                "order": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "nonce",
+                      "text",
+                      "tag"
+                    ]
+                  },
+                  "description": "Only for \"aes-256-gcm\": what stands behind what. [nonce, text, tag] when nothing is written."
+                }
+              },
+              "additionalProperties": false,
+              "description": "A layout of the partner. Without it, the usual form, which says with which key it was locked."
+            },
+            "bound_to": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What it belongs to, such as \"contract ${input.number}\". It opens only when the same is said again, so nobody can put it into another place."
+            },
+            "output": {
+              "description": "Only for \"decrypt\": the shape of what was in the text, when it is JSON. Without it, it is a text.",
+              "$ref": "#/$defs/Data"
+            },
+            "agents_may_read": {
+              "anyOf": [
+                {
+                  "type": "boolean",
+                  "const": true
+                },
+                {
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                }
+              ],
+              "description": "Only for \"decrypt\": what agents may read of it: true, or fields such as [number, until]; of a file, its columns. They read a sign in place of everything else."
+            },
+            "file_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "How the new file is called. Without it, the name of the file with another ending."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "do",
+            "way",
+            "key",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
               "const": "workflow"
             },
             "after": {
@@ -5340,6 +5660,20 @@
               ],
               "additionalProperties": false,
               "description": "Only for one of another package: what this package relies on. The check of this package knows it from here, and the Runtime compares it with the release."
+            },
+            "connections": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "Which of several connections of the area the other run works with, where it has more than one under a name of the package: { supplier: south }. Without it, those of this run, and of another package the usual ones."
             },
             "with": {
               "type": "object",
@@ -5720,6 +6054,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [
@@ -5894,6 +6237,22 @@
               "minProperties": 1,
               "maxProperties": 100,
               "description": "The columns that are needed. Each one becomes a field of the item."
+            },
+            "where": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "minProperties": 1,
+              "maxProperties": 100,
+              "description": "Only the rows in which each of these fields has this value, or one of this list: { part: \"pick(${steps.order.output.lines}, \\\"part\\\")\" }. The others are passed over while the file is read, so it can be much longer than the list that comes out."
             }
           },
           "required": [
@@ -5903,6 +6262,168 @@
           "additionalProperties": false
         }
       ]
+    },
+    "WrittenBlocks": {
+      "minItems": 1,
+      "maxItems": 500,
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "heading": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "A heading. It can have places: \"{{product.name}}\"."
+              },
+              "level": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 1
+                  },
+                  {
+                    "type": "number",
+                    "const": 2
+                  },
+                  {
+                    "type": "number",
+                    "const": 3
+                  },
+                  {
+                    "type": "number",
+                    "const": 4
+                  }
+                ],
+                "description": "How deep it stands: 1 for the title of the document. Without it, the first block is 1 and every other one 2."
+              }
+            },
+            "required": [
+              "heading"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100000,
+                "description": "Paragraphs, lists and links, as Markdown with places."
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "figures": {
+                "minItems": 1,
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "What the figure is: \"Price\"."
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500,
+                      "description": "The figure, with places: \"{{price}} EUR\"."
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "A few figures beside each other, each with its name."
+              }
+            },
+            "required": [
+              "figures"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "table": {
+                "type": "string",
+                "maxLength": 1000,
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)*$",
+                "description": "The name of a list in \"with\". It becomes a table with a row for each entry."
+              },
+              "columns": {
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64,
+                      "description": "A field of an entry."
+                    },
+                    "heading": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "description": "What stands above the column. The name of the field when nothing is written."
+                    }
+                  },
+                  "required": [
+                    "field"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Which fields of an entry are written, in this order."
+              }
+            },
+            "required": [
+              "table",
+              "columns"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "picture": {
+                "type": "string",
+                "maxLength": 1000,
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)*$",
+                "description": "The name of a file in \"with\": a picture of the case. It stands in a page of HTML. In every other kind, its words stand there."
+              },
+              "alt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "What is on the picture, for whoever cannot see it: \"{{product.name}}, from the front\"."
+              }
+            },
+            "required": [
+              "picture",
+              "alt"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
     },
     "ScoredBy": {
       "anyOf": [

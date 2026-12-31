@@ -15,7 +15,7 @@
  * | `documents` | search, or the facts about a thing | not possible |
  * | `tables` | the tables about which an agent may ask questions | not possible |
  * | `knowledge` | search | not possible |
- * | `web` | search, the address of one page, or an address with the steps of a browser | not possible |
+ * | `web` | search, a question that is answered with sources, the address of one page, or an address with the steps of a browser | not possible |
  * | `app` | an action of the ready connection that changes nothing | one that changes something |
  *
  * No address and no secret stands here: they are in the settings of the area.
@@ -29,7 +29,7 @@ import { DurationSchema, ExpressionSchema, JsonSchema, Sha256Schema, TemplateSch
 import { ColumnNameSchema, FetchFileCallSchema, FilesReadCallSchema, MakeFolderCallSchema, PutFileCallSchema, RemoveFileCallSchema } from './file-calls.ts'
 import { GitActionCallSchema, GitReadCallSchema } from './git-calls.ts'
 import { checkSentFiles, SentAsSchema } from './sent-files.ts'
-import { BrowseReadCallSchema, PageReadCallSchema } from './web.ts'
+import { AskWebReadCallSchema, BrowseReadCallSchema, PageReadCallSchema, WEB_FINDS, WEB_SEARCH_FIELDS } from './web.ts'
 import { ActionAnswerSchema, checkForms, ReadAnswerSchema, SoapSchema, XmlSchema } from './xml.ts'
 
 const name = text({ max: PACKAGE_LIMITS.value, lines: 'one' })
@@ -248,7 +248,7 @@ export const QuestionReadCallSchema = z.strictObject({
     .describe('The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables".'),
   given_tables: z
     .literal(true)
-    .describe('The tables of the CSV and Excel files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables".')
+    .describe('The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables".')
     .optional(),
   person: row_rules.describe('The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person.').optional(),
   limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most lines of an answer.'),
@@ -289,6 +289,24 @@ export const DocumentConditionSchema = z
 export type DocumentCondition = z.infer<typeof DocumentConditionSchema>
 const isInOrder = (value: unknown): boolean => typeof value === 'number' || (typeof value === 'string' && /^\s*(-?\d{1,30}(\.\d{1,30})?|\d{4}-\d{2}-\d{2}([T ].*)?)\s*$/i.test(value))
 
+/** How much the age of a document counts in one search of a knowledge base (docs/agents/knowledge-bases.md). */
+export const SearchAgeSchema = z
+  .strictObject({
+    counts: z.enum(['not_at_all', 'a_little', 'much'], { error: 'Write "not_at_all", "a_little" or "much".' }).describe('"a_little": of two parts that fit alike, the one of the newer document comes first; what is new counts up to a tenth more. "much": after two years a document counts half as much, but never less than 0.3. "not_at_all": also when the settings of the knowledge base say something else.').optional(),
+    half_after_days: z.int().min(1).max(36_500).describe('In place of "counts": after so many days, a document counts half as much.').optional(),
+    never_below: z.number().min(0.05).max(0.95).describe('Only beside "half_after_days": however old a document is, it counts at least so much. 0.3 when nothing is written.').optional(),
+    day: z.enum(['changed', 'made'], { error: 'Write "changed" or "made". A day that stands in a field of the documents is named with "field".' }).describe('Which day counts: when the document was changed, or when it was made. Without this and without "field", what the settings of the knowledge base say, and else "changed".').optional(),
+    field: text({ max: 60, lines: 'one' }).describe('In place of "day": a field of the documents that holds a day, such as "valid from". Before that day has come, a document counts as an old one.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.counts === undefined && value.half_after_days === undefined) ctx.addIssue({ code: 'custom', message: 'Say how much the age counts: "counts" or "half_after_days".', path: ['counts'] })
+    if (value.counts !== undefined && value.half_after_days !== undefined) ctx.addIssue({ code: 'custom', message: 'The age counts in one way. Take "counts" or "half_after_days" out.', path: ['half_after_days'] })
+    if (value.never_below !== undefined && value.half_after_days === undefined) ctx.addIssue({ code: 'custom', message: '"never_below" stands beside "half_after_days". Take it out.', path: ['never_below'] })
+    if (value.day !== undefined && value.field !== undefined) ctx.addIssue({ code: 'custom', message: 'One day counts. Take "day" or "field" out.', path: ['field'] })
+    for (const name of ['day', 'field'] as const) if (value.counts === 'not_at_all' && value[name] !== undefined) ctx.addIssue({ code: 'custom', message: `When the age does not count, no day does. Take "${name}" out.`, path: [name] })
+  })
+export type SearchAge = z.infer<typeof SearchAgeSchema>
+
 export const SearchReadCallSchema = z.strictObject({
   search: TemplateSchema.describe('What is searched: "${input.question}".'),
   by: z
@@ -296,7 +314,10 @@ export const SearchReadCallSchema = z.strictObject({
     .describe('What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. Left out for a knowledge base with settings of its own, these say it.')
     .optional(),
   where: z.array(DocumentConditionSchema).min(1).max(PACKAGE_LIMITS.conditions).describe('Only for a connection of the kind "knowledge": only the documents for which all of these are true. The model hears that others are left out, and cannot ask for them.').optional(),
+  age: SearchAgeSchema.describe('Only for a connection of the kind "knowledge": how much newer documents count more in this search. Left out, the settings of the knowledge base say it.').optional(),
   limit: z.int().min(1).max(100).describe('The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it.').optional(),
+  finds: z.enum(WEB_FINDS).describe('Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos".').optional(),
+  ...WEB_SEARCH_FIELDS,
 })
 
 /** What the approved facts of the documents of this package say about a thing, or how two things belong together. */
@@ -344,8 +365,8 @@ export const AppReadCallSchema = z.strictObject({
 export const AppActionCallSchema = z.strictObject(appCall)
 
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, AskFactsReadCallSchema, PageReadCallSchema, BrowseReadCallSchema, FunctionCallSchema, AppReadCallSchema, FilesReadCallSchema, FetchFileCallSchema, GitReadCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "ask_facts", "page" or "browse" of the web, "function" and "version", "action" and "version" of a ready connection, "files_in" or "fetch" for files, or "git" for a repository.',
+  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, AskFactsReadCallSchema, AskWebReadCallSchema, PageReadCallSchema, BrowseReadCallSchema, FunctionCallSchema, AppReadCallSchema, FilesReadCallSchema, FetchFileCallSchema, GitReadCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "ask_facts", "ask_web", "page" or "browse" of the web, "function" and "version", "action" and "version" of a ready connection, "files_in" or "fetch" for files, or "git" for a repository.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>

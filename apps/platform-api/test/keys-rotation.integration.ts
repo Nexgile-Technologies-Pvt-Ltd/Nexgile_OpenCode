@@ -25,7 +25,7 @@ import { TEST_MASTER_KEY, testConfig } from '../src/config.ts'
 import { orgKeyAad } from '../src/modules/keys/crypto.ts'
 import { createKeyServices, type KeyServices } from '../src/modules/keys/index.ts'
 import { kekIdOf, LocalKeyProvider } from '../src/modules/keys/provider.ts'
-import { SIGNING_OVERLAP_MS, SIGNING_PUBLISH_AHEAD_MS, SigningKeys } from '../src/modules/keys/signing.ts'
+import { CloudKeys, IDENTITY_PUBLISH_AHEAD_MS, SIGNING_OVERLAP_MS, SIGNING_PUBLISH_AHEAD_MS, SigningKeys } from '../src/modules/keys/signing.ts'
 import { PushKeys } from '../src/notifications/push/keys.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { APP_DIR, baseEnv, spawnPlatform, type PlatformProcess } from './helpers/process.ts'
@@ -381,6 +381,36 @@ describe('signing key rotation', () => {
     expect(audit).toHaveLength(2)
     expect(audit[1]?.details).toMatchObject({ immediate: true, retiring: expect.any(Number) })
     expect(JSON.stringify(audit)).not.toContain('[REDACTED]')
+  })
+
+  test('rotate-signing --identity changes the key that the clouds of customers check, three days ahead, and leaves the runners\' alone; the other way round, too', async () => {
+    const env = { PLATFORM_MASTER_KEY: NEW_B64 }
+    const provider = new LocalKeyProvider(NEW)
+    const kids = async (which: SigningKeys | CloudKeys) => (await which.jwks()).keys.map(({ kid }) => kid).sort()
+    const runners = () => kids(new SigningKeys({ db: t.db, provider, refreshMs: 0 }))
+    const clouds = () => kids(new CloudKeys({ db: t.db, provider, refreshMs: 0 }))
+    const before = await runners()
+    expect(await clouds()).toEqual([])
+    const now = Date.now()
+    const r = await keys(['rotate-signing', '--identity'], env)
+    expect(r).toMatchObject({ code: 0 })
+    const [, kid, from] = /^rotate-signing: new key (\S+) signs from (\S+); it is in the JWKS now$/.exec(r.out[0]!)!
+    expect(Math.abs(Date.parse(from!) - (now + IDENTITY_PUBLISH_AHEAD_MS))).toBeLessThan(30_000)
+    // the first one signs until then
+    const two = await clouds()
+    expect(two).toHaveLength(2)
+    expect(two).toContain(kid!)
+    expect((await keys(['rotate-signing', '--immediate'], env)).code).toBe(0)
+    expect(await clouds()).toEqual(two)
+    const others = await runners()
+    expect(others).not.toEqual(before)
+    // a suspected leak: at once, and the ones before are taken nowhere any more
+    expect((await keys(['rotate-signing', '--immediate', '--identity'], env)).out[0]).toContain('(now); the old keys left the JWKS')
+    const last = await clouds()
+    expect(last).toHaveLength(1)
+    expect(two).not.toContain(last[0]!)
+    expect(await runners()).toEqual(others)
+    for (const command of [['rotate-push'], ['verify'], ['rotate-master']]) expect((await keys([...command, '--identity'], env)).code).toBe(2)
   })
 
   test('rotate-push makes a new key; the one before serves its devices until --leaked ends them', async () => {

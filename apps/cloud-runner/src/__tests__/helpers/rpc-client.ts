@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import http from 'node:http'
 import { PROTOCOL_VERSION } from '@nexgile/shared/protocol'
 
-export type Envelope = Record<string, unknown> & { type: string; id?: string; channel?: string; args?: unknown[]; result?: unknown; error?: { code: string; message: string } }
+export type Envelope = Record<string, unknown> & { type: string; id?: string; channel?: string; args?: unknown[]; result?: unknown; error?: { code: string; message: string }; /** An event: when it came here. */ receivedAt?: number }
 
 export class HandshakeRefused extends Error {
   constructor(readonly closeCode: number, readonly closeReason: string, readonly errorCode: string | undefined) {
@@ -128,7 +128,7 @@ export function connectRpc(url: string, token: string, opts: ConnectOptions = {}
         return
       }
       if (env.type === 'event') {
-        events.push(env)
+        events.push(Object.assign(env, { receivedAt: Date.now() }))
         for (let i = eventWaiters.length - 1; i >= 0; i--) {
           if (eventWaiters[i]!.channel === env.channel) {
             eventWaiters[i]!.resolve(env)

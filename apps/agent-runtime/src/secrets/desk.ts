@@ -11,11 +11,14 @@ import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { type ConnectionSettings as ModelConnection, problemOfKey } from '@nexgile/agent-runtime/models'
 import { addAreaEvent, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import {
-  type AreaSecrets, EVENT_SECRET, forgetNamedSecret, isWritable, lookAtEventSecret, type Looks, type ModelKeys, nameOfSecretActor, type NamedRefused, type NamedSecrets, type NamedValue, namedOfRow, nextOfRow, openSecret, type OutsideLook, type PlaceOfNamed, SECRET_NAME, secretNameOf, secretOfMemoryService, secretRows, type SecretSetting, SecretUnreadable, usableAsNamed, withoutSecret, writeSecret,
+  type AreaSecrets, EVENT_SECRET, fitsPurposes, forgetNamedSecret, isAKey, type KeptKey, isWritable, lookAtEventSecret, type Looks, type ModelKeys, nameOfSecretActor, type NamedRefused, type NamedSecrets, type NamedValue, namedOfRow, nextOfRow, openSecret, type OutsideLook, type PlaceOfNamed, SECRET_NAME, secretNameOf, secretOfMemoryService, secretRows, type SecretSetting, SecretUnreadable, usableAsNamed, withoutSecret, writeSecret,
 } from '@nexgile/agent-runtime/secrets'
 import { type AreaActor, type AreaTx, type ConnectionEventRow, getChannelSecret, getConnection, getSecret, listChannelSecrets, listNewestSettings, listSecretEvents, listSecrets, type Store } from '@nexgile/agent-runtime/store'
 import type { SecretPart } from '@nexgile/agent-connectors/secrets'
+import { type KeyInPackage, keysOfPackage } from '@nexgile/agent-spec/schema'
+import { type AboutKey, aboutKey, type NewKeyKind, newKeyText, ProtectProblem } from '@nexgile/protect'
 import type { AreaSettingsNow } from '../area-settings/kinds.ts'
+import type { ActiveReleases } from '../area-settings/model-users.ts'
 import { type SecretUse, type SecretUses, withSecretAt } from '../area-settings/secret-uses.ts'
 import { programOf } from '../channel-programs.ts'
 import type { ConnectionsNow } from '../connectors-part.ts'
@@ -63,6 +66,24 @@ export type SecretMade = { kind: 'made'; name: string; /** Another administrator
 /** `proposal`: another administrator has to agree before the place takes it. */
 export type PlaceChanged = { kind: 'changed'; proposal: string | null } | AnyRefused
 
+/** A key that the Runtime makes. `user`, `until`: of one of OpenPGP. */
+export interface KeyToMake {
+  kind: NewKeyKind
+  user?: string | undefined
+  until?: Date | undefined
+}
+export interface KeyToSee {
+  /** Null: nobody has given one yet, or it cannot be read, and `problem` says why. */
+  key: AboutKey | null
+  problem: string | null
+  /** The new one that waits. */
+  next: AboutKey | null
+  /** Those of before that still open what was encrypted with them. */
+  old: KeptKey[]
+  /** The steps of the active releases that name it. */
+  steps: Array<KeyInPackage & { package: string }>
+}
+
 export interface SecretDeskOptions {
   store: Pick<Store, 'inArea'>
   areaSettings: Pick<AreaSettingsNow, 'look' | 'of' | 'stored'>
@@ -72,6 +93,7 @@ export interface SecretDeskOptions {
   named: NamedSecrets
   secrets: Pick<AreaSecrets, 'lookAtNamedOne' | 'lookOutside'>
   uses: SecretUses
+  activeReleases: ActiveReleases
   tests: Pick<SecretTests, 'lookAt'>
   /** The same with one setting as somebody wants it, which does not hold yet. */
   testsAsIf(areaId: string, setting: string, value: JsonObject): Pick<SecretTests, 'lookAt'>
@@ -152,7 +174,15 @@ export class SecretDesk {
 
   // --- Making and changing one -----------------------------------------------------------------------------------------------------------------
 
-  async make(areaId: string, { name: wanted, setting, value, reason }: SecretToMake, actor: AreaActor): Promise<SecretMade> {
+  async make(areaId: string, { newKey, ...given }: SecretToMake & { /** In place of a value: the Runtime makes a key, and nobody ever sees it. */ newKey?: KeyToMake | undefined }, actor: AreaActor): Promise<SecretMade> {
+    if (!newKey) return this.makeWith(areaId, given, actor)
+    if (!given.setting.purposes) return no('wrong_value', 'Only a key for steps that encrypt and sign is made here. Say what it is for.', 'purposes')
+    const made = await this.newKeyText(newKey)
+    if (typeof made !== 'string') return made
+    return this.makeWith(areaId, { ...given, value: made }, actor)
+  }
+
+  private async makeWith(areaId: string, { name: wanted, setting, value, reason }: SecretToMake, actor: AreaActor): Promise<SecretMade> {
     const { areaSettings, desk, named, isInFile, secrets } = this.options
     const name = this.nameFor(wanted, setting)
     if (typeof name !== 'string') return name
@@ -169,7 +199,7 @@ export class SecretDesk {
     }
     const answer = await this.orNotKept(() => desk.change(areaId, { name: settingOf(name), value: written, replaces: last?.row.number ?? null, reason, by }, async (tx) => {
       if (value === null) return
-      const refused = await named.putFirst(tx, areaId, name, value, actor)
+      const refused = (await fitsPurposes(value, setting.purposes)) ?? (await named.putFirst(tx, areaId, name, value, actor))
       if (refused) throw new NotKept(refused)
     }))
     return answer.kind === 'refused' ? answer : { kind: 'made', name, proposal: answer.kind === 'waits' ? answer.proposal : null }
@@ -220,12 +250,68 @@ export class SecretDesk {
 
   /** A new value stands beside the one that holds until somebody takes it. `given`: one text, or what stands in the fields of `fieldsOf`. */
   async putNew(areaId: string, name: string, given: string | Readonly<Record<string, string>>, { keepHours, replaces }: { keepHours?: number | undefined; replaces: string | null }, actor: AreaActor): Promise<{ kind: 'waits'; id: string } | { kind: 'holds' } | SecretRefused | NamedRefused> {
-    const place = await this.placeOf(areaId, name)
-    if (place === null) return GONE
+    const setting = await this.lookUp(areaId, name)
+    if (setting === null) return GONE
+    const { place, purposes } = setting
     const text = typeof given === 'string' ? { text: given } : this.textOf(areaId, name, given)
     if ('kind' in text) return text
-    return this.options.named.putNext(areaId, name, place, text.text, { ...(keepHours !== undefined && { keepHours }), replaces }, actor)
+    return this.options.named.putNext(areaId, name, place, text.text, { ...(keepHours !== undefined && { keepHours }), replaces, purposes }, actor)
   }
+
+  // --- A key for steps that encrypt and sign (STP-1) ------------------------------------------------------------------------------------------------
+
+  /** A new key that the Runtime makes stands beside the one that holds until somebody takes it. Nobody ever sees its secret half. */
+  async putNewKey(areaId: string, name: string, key: KeyToMake, about: { keepHours?: number | undefined; replaces: string | null }, actor: AreaActor): Promise<Awaited<ReturnType<SecretDesk['putNew']>>> {
+    const setting = await this.lookUp(areaId, name)
+    if (setting === null) return GONE
+    if (!setting.purposes) return no('wrong_value', 'This secret is no key for steps that encrypt and sign.', 'kind')
+    const made = await this.newKeyText(key)
+    return typeof made === 'string' ? this.putNew(areaId, name, made, about, actor) : made
+  }
+
+  private async newKeyText({ kind, user, until }: KeyToMake): Promise<string | SecretRefused> {
+    try {
+      return await newKeyText(kind, { user, at: this.options.clock.now(), until: until ?? null })
+    } catch (error) {
+      if (error instanceof ProtectProblem) return no('wrong_value', error.message, 'user')
+      throw error
+    }
+  }
+
+  /** What is told of a key: which one it is and the half that a partner gets, of the one that holds and of the one that waits. Null: the secret is no key. */
+  async keyOf(areaId: string, name: string): Promise<KeyToSee | null> {
+    const { named, secrets, activeReleases } = this.options
+    if (!(await this.lookUp(areaId, name))?.purposes) return null
+    const told = async (read: () => Promise<string | null>): Promise<{ key: AboutKey | null; problem: string | null }> => {
+      try {
+        const value = await read()
+        return { key: value === null ? null : await aboutKey(value), problem: null }
+      } catch (error) {
+        if (error instanceof ProtectProblem || (error instanceof SecretUnreadable && error.code !== 'not_there')) return { key: null, problem: error.message }
+        if (error instanceof SecretUnreadable) return { key: null, problem: null }
+        throw error
+      }
+    }
+    const [holds, next, old, releases] = await Promise.all([
+      told(async () => (await secrets.lookAtNamedOne(areaId, name)).value),
+      told(async () => {
+        const { id, value } = await named.toTry(areaId, name)
+        return id === null ? null : value
+      }),
+      named.keptKeys(areaId, name), activeReleases(areaId),
+    ])
+    const steps = releases.flatMap(({ pkg }) => keysOfPackage(pkg).filter((one) => one.key === name).map((one) => ({ ...one, package: pkg.manifest.name })))
+    return { ...holds, next: next.key, old, steps }
+  }
+
+  async addOldKey(areaId: string, name: string, text: string, actor: AreaActor): Promise<{ kind: 'kept'; id: string } | AnyRefused> {
+    const setting = await this.lookUp(areaId, name)
+    if (setting === null) return GONE
+    if (!setting.purposes?.includes('lock')) return no('wrong_value', 'Only a key that encrypts has old ones, which still open what was encrypted with them.', 'value')
+    return this.options.named.addKept(areaId, name, setting.place, text, actor)
+  }
+
+  dropOldKey = (areaId: string, name: string, id: string, actor: AreaActor): Promise<boolean> => this.options.named.dropKept(areaId, name, id, actor)
 
   private textOf(areaId: string, name: string, given: Readonly<Record<string, string>>): { text: string } | SecretRefused {
     const connection = this.connectionWithParts(areaId, this.usesOf(areaId, name))
@@ -237,7 +323,7 @@ export class SecretDesk {
   /** Every place that uses the secret says what it says to the new value, or to the one that holds when none waits. */
   async test(areaId: string, name: string, actor: AreaActor): Promise<Looks & { /** Of the new one. */ isNew: boolean } | SecretRefused | NamedRefused> {
     const { clock, named, tests } = this.options
-    if ((await this.placeOf(areaId, name)) === null) return GONE
+    if ((await this.lookUp(areaId, name)) === null) return GONE
     let tried: { id: string | null; value: string }
     try {
       tried = await named.toTry(areaId, name)
@@ -253,10 +339,11 @@ export class SecretDesk {
   }
 
   async take(areaId: string, name: string, { id, anyway }: { id: string; anyway: string | null }, actor: AreaActor): Promise<{ kind: 'renewed'; oldUntil: Date | null } | NamedRefused> {
-    const place = await this.placeOf(areaId, name)
-    if (place === null) return GONE
+    const setting = await this.lookUp(areaId, name)
+    if (setting === null) return GONE
+    const { place, purposes } = setting
     const usedNow = async (tx: AreaTx): Promise<string[]> => this.options.uses.of(areaId, await listNewestSettings(tx)).flatMap((use) => (use.secret === name ? [use.id] : []))
-    return this.options.named.take(areaId, name, place, { id, anyway, usedNow }, actor)
+    return this.options.named.take(areaId, name, place, { id, anyway, usedNow, purposes }, actor)
   }
 
   drop = (areaId: string, name: string, actor: AreaActor): Promise<boolean> => this.options.named.dropNext(areaId, name, actor)
@@ -270,7 +357,9 @@ export class SecretDesk {
     await areaSettings.look()
     const found = this.valueAt(areaId, place, secret)
     if ('kind' in found) return found
-    if (!this.settingNow(areaId, secret)) return no('no_place', `The area has no secret "${secret}".`, 'secret')
+    const wanted = this.settingNow(areaId, secret)
+    if (!wanted) return no('no_place', `The area has no secret "${secret}".`, 'secret')
+    if (wanted.purposes) return no('wrong_value', isAKey(secret), 'secret')
     let value: string
     try {
       value = (await secrets.lookAtNamedOne(areaId, secret)).value
@@ -297,6 +386,7 @@ export class SecretDesk {
     const { areaSettings, desk, isInFile, named } = this.options
     const name = this.nameFor(wanted, setting)
     if (typeof name !== 'string') return name
+    if (setting.purposes) return no('wrong_value', 'A key for steps that encrypt and sign is made for them alone. What a place signs in with is none.', 'purposes')
     if (setting.place !== 'stored') return no('wrong_value', 'A secret that was given here stays here. It can move to another place later.', 'place')
     await areaSettings.look()
     const found = this.valueAt(areaId, place, name)
@@ -357,7 +447,7 @@ export class SecretDesk {
         const problem = connection && problemOfKey(connection, part!, { [part!]: value }, clock.now())
         return problem ? `It ${problem}.` : null
       }
-      case 'memory': return null
+      case 'memory': case 'outside_place': case 'page_service': return null
       case 'report': return keyOfSecret(value) === null ? 'Whoever sees one call could find it out by trying: it needs at least 24 bytes.' : null
       default: {
         const connection = now.of(areaId).all.find((one) => one.name === name)
@@ -421,9 +511,9 @@ export class SecretDesk {
     const all = this.options.areaSettings.of(areaId, 'secrets')
     return Object.hasOwn(all, name) ? all[name]! : null
   }
-  private async placeOf(areaId: string, name: string): Promise<PlaceOfNamed | null> {
+  private async lookUp(areaId: string, name: string): Promise<SecretSetting | null> {
     await this.options.areaSettings.look()
-    return this.settingNow(areaId, name)?.place ?? null
+    return this.settingNow(areaId, name)
   }
   private usesOf(areaId: string, name?: string): SecretUse[] {
     const newest = [...this.options.areaSettings.stored(areaId)].map(([setting, { row }]) => ({ name: setting, value: row.value }))

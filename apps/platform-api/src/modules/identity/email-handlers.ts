@@ -32,11 +32,12 @@
  */
 import { EMAIL_SIGN_IN_CODE_LENGTH, type EmailSignInRefusal, type ROUTES } from '@nexgile/platform-client'
 import { randomInt } from 'node:crypto'
-import { betaSignupGate } from '../../beta/allowlist.ts'
+import { signupGateFor } from '../../beta/allowlist.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { LANGUAGES_FLAG } from '../../languages/index.ts'
 import { EmailPermanentError, errorText } from '../../notifications/email/provider.ts'
 import { suppressionOf } from '../../notifications/email/suppressions.ts'
 import { isExpected } from '../company/store.ts'
@@ -95,7 +96,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
 } {
   const { config, metrics } = deps
   const names = cookieNames(config)
-  const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger, deps.auditSink, betaSignupGate(deps.flags))
+  const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger, deps.auditSink, signupGateFor(deps.flags, config.singleOrg))
   const allowedOrigins = new Set(config.allowedOrigins)
 
   /** 404 while PLATFORM_EMAIL_SIGNIN is off, as for a route that does not exist. */
@@ -136,7 +137,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { email: config.identity.emailSignIn, account: deps.identityProvider !== null }
+        return { email: config.identity.emailSignIn, account: deps.identityProvider !== null, ...(deps.flags.isEnabled(LANGUAGES_FLAG, {}) && { languages: true as const }) }
       },
     },
 
@@ -196,7 +197,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
         await store.createEmailCode({ id, email, binding, code, returnTo, ip: ctx.clientIp })
         try {
           await deps.emailProvider.send(
-            signInCodeMessage({ to: email, code, from: config.email.from, replyTo: config.email.replyTo, publicUrl: config.publicUrl, idempotencyKey: id }),
+            signInCodeMessage({ to: email, code, language: body.language, from: config.email.from, replyTo: config.email.replyTo, publicUrl: config.publicUrl, idempotencyKey: id }),
             AbortSignal.timeout(EMAIL_CODE_SEND_TIMEOUT_MS),
           )
         } catch (err) {

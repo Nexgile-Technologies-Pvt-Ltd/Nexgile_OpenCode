@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { PENDING_INVITATION_KEY } from '../../shell/invite-token'
 import { offlineDatabaseName } from '@nexgile/spec-editor'
 import { recentKey } from '../../specs/home/recent'
-import { clearWorkspaceDataFromBrowser, COMMENT_DRAFT_PREFIX, KEPT_CHAT_KEY, KEPT_TYPING_PREFIX, OFFLINE_PERSON_KEY, STUDIO_DRAFTS_DATABASE, STUDIO_UNSENT_PREFIX } from '../clear-browser-data'
+import { clearWorkspaceDataFromBrowser, COMMENT_DRAFT_PREFIX, KEPT_ANSWERS_PREFIX, KEPT_CHAT_KEY, KEPT_TYPING_PREFIX, OFFLINE_PERSON_KEY, STUDIO_DRAFTS_DATABASE, STUDIO_UNSENT_PREFIX, UPLOADS_DATABASE } from '../clear-browser-data'
 
 /** A Map behind the Storage interface. */
 function storage(entries: Record<string, string>, options: { refuse?: boolean } = {}) {
@@ -50,6 +50,15 @@ describe('clearWorkspaceDataFromBrowser', () => {
     expect(cleared).toEqual({ localKeys: 4, sessionKeys: 0, caches: 0 })
   })
 
+  test('local: answers to an agent\'s questions that were not sent go when the person signs out, not when a session ends', async () => {
+    const key = `${KEPT_ANSWERS_PREFIX}u1`
+    const ended = storage({ [key]: '{}' })
+    await clearWorkspaceDataFromBrowser({ local: ended, session: null, caches: null, keepsUnsent: true })
+    expect([...ended.map.keys()]).toEqual([key])
+    await clearWorkspaceDataFromBrowser({ local: ended, session: null, caches: null })
+    expect([...ended.map.keys()]).toEqual([])
+  })
+
   test('session: everything but a pending invitation', async () => {
     const session = storage({ [PENDING_INVITATION_KEY]: '{"token":"t","savedAt":1}', 'artifacts-gallery:ws1': '{}', other: 'x' })
     const cleared = await clearWorkspaceDataFromBrowser({ local: null, session: session, caches: null })
@@ -57,7 +66,7 @@ describe('clearWorkspaceDataFromBrowser', () => {
     expect(cleared.sessionKeys).toBe(2)
   })
 
-  test("IndexedDB: only what Studio's code editor kept, and nobody waits for another tab that still has it open", async () => {
+  test("IndexedDB: only what Studio's code editor kept and the files that are on their way, and nobody waits for another tab that still has it open", async () => {
     const asked: string[] = []
     const databases = (answer: 'onsuccess' | 'onblocked' | 'onerror') => ({
       deleteDatabase(name: string) {
@@ -68,7 +77,7 @@ describe('clearWorkspaceDataFromBrowser', () => {
       },
     })
     for (const answer of ['onsuccess', 'onblocked', 'onerror'] as const) await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: databases(answer) })
-    expect(asked).toEqual([STUDIO_DRAFTS_DATABASE, STUDIO_DRAFTS_DATABASE, STUDIO_DRAFTS_DATABASE])
+    expect(asked).toEqual([1, 2, 3].flatMap(() => [STUDIO_DRAFTS_DATABASE, UPLOADS_DATABASE]))
     await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: { deleteDatabase: () => { throw new DOMException('denied', 'SecurityError') } } })
   })
 
@@ -91,7 +100,7 @@ describe('clearWorkspaceDataFromBrowser', () => {
     const asked: string[] = []
     const refusing = { ...databases, databases: async () => { throw new DOMException('denied', 'SecurityError') }, deleteDatabase: (name: string) => { asked.push(name); return databases.deleteDatabase(name) } }
     await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: refusing })
-    expect(asked).toEqual([STUDIO_DRAFTS_DATABASE])
+    expect(asked).toEqual([STUDIO_DRAFTS_DATABASE, UPLOADS_DATABASE])
   })
 
   test('local: the titles of what somebody opened last go when they sign out, and stay when the session ended by itself', async () => {

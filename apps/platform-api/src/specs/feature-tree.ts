@@ -35,6 +35,7 @@ import { pendingSuggestions } from './pending-suggestions.ts'
 import { retiringFeatures } from './retirement/store.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { uuidArray } from './work-items/rules.ts'
+import { ofToday } from './past-work/today.ts'
 
 export { keysBetween, SPREAD_AFTER_CHARS }
 
@@ -109,7 +110,7 @@ export function arrangeFeatures(rows: readonly TreeFeatureRow[]): ArrangedFeatur
     for (const c of children.get(r.id) ?? []) walk(c, r.id, level + 1)
   }
   for (const r of children.get(null) ?? []) walk(r, null, 1)
-  for (const r of [...rows].sort(compareSiblings)) if (!seen.has(r.id)) walk(r, null, 1)
+  if (seen.size < ids.size) for (const r of [...rows].sort(compareSiblings)) if (!seen.has(r.id)) walk(r, null, 1)
   return out
 }
 
@@ -159,7 +160,7 @@ export async function linkedSpecs(tx: OrgTx, projectId: string): Promise<LinkedS
            coalesce(w.statuses, '{}') as statuses
     from spec_feature_links l
     join specs s on s.org_id = l.org_id and s.id = l.spec_id and s.deleted_at is null
-    left join lateral (select array_agg(distinct i.status) as statuses from work_items i where i.org_id = s.org_id and i.spec_id = s.id) w on true
+    left join lateral (select array_agg(distinct i.status) as statuses from work_items i where i.org_id = s.org_id and i.spec_id = s.id and ${ofToday(tx, 'i')}) w on true
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId}`
 }
 

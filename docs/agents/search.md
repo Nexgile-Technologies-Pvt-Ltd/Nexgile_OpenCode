@@ -168,6 +168,8 @@ On a machine in the cloud with four virtual processors (Intel Xeon, 2.1 GHz), 16
 
 No question was worse off with `both` than with words. Of 20 questions that the documents do not answer, 15 found nothing by meaning.
 
+**And in another store?** The same 60 questions, with the vectors in each [vector store of your company](knowledge-bases.md): 58 in every one in which the Runtime keeps the index. In an index that a company fills itself, where the store looks for the words in its own way, 55 or 56. Vertex AI RAG Engine and Neptune Database compare no vectors of ours in an index that a company fills. What these two find by themselves is not measured, because the made-up services know only words. All stores but the databases in PostgreSQL were made-up services here (`own-index-everywhere.integration.ts`). In 10,292 tries, nobody found a part that was not for them.
+
 **What do the settings of a knowledge base change?** The same 60 questions, and 20 that no document answers:
 
 | Settings | Right part among the first five | Right part first | Nothing found for the 20 |
@@ -231,9 +233,57 @@ With 128 MB of memory, all of it was used after 66,000 vectors. From there on, P
 ```sh
 bun run models:fetch && bun run models:fetch sorting
 TEST_DATABASE_URL=postgres://… bun test ./packages/agent-runtime/src/search/__tests__/questions.integration.ts
+TEST_DATABASE_URL=postgres://… bun test ./packages/agent-runtime/src/knowledge-bases/group/__tests__/questions.integration.ts
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts [--parts 100000] [--without-pgvector]
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts --read docs --pages 1000
 ```
+
+### Newer documents first
+
+[Newer documents count more](knowledge-bases.md#newer-documents-count-more) in a base that says so. 40 pairs of an old and a new text about the same thing, five to ten years apart, and a question to each (`scripts/knowledge-search-eval/newest.json`). How often is the new one the first part that is found? And for how many of the 60 questions above does the right part stand lower than before, when their documents have made-up days of the last ten years that say nothing about what is right?
+
+| Setting | The new one stands first, of 40 | Of 60 other questions are worse off |
+| --- | --- | --- |
+| Not at all | 1 | 0 |
+| `a_little` (730 days, never below 0.9) | 11 | **0** |
+| 90 days, never below 0.3 | 13 | 3 |
+| 400 days, never below 0.3 | 30 | 16 |
+| `much` (730 days, never below 0.3) | **38 (95 %)** | 22 |
+
+A short time is no stronger setting: after 90 days, a text of one year and one of three have both reached the floor, and nothing tells them apart but the last look at two that fit alike.
+
+**What it costs.** In 100,000 parts of 1,000 documents a search took 85 to 89 ms in the middle without the age and 86 to 90 ms with it: between 1.3 and 1.6 ms more. `apps/agent-runtime/scripts/measure-search.ts` measures it too, and fails at 5 ms.
+
+### Several bases as one
+
+[Several knowledge bases](knowledge-bases.md#several-bases-as-one) that are searched as one: 14 made-up bases of one company in German and English, whose subjects overlap on purpose, and 400 questions that each have their answer in one of them (`packages/agent-runtime/src/knowledge-bases/group/__tests__/fourteen-bases.ts`). For each question, eight of the fourteen are asked. How often is the right one of them, and how often is the right part among the first five?
+
+| Questions | Right base asked | Right part, all as one | The same, sorted again | Right part, in the right base alone |
+| --- | --- | --- | --- | --- |
+| The first 100. With these and the next 200 it was settled how bases are chosen and joined | 99 | 97 | 97 | 99 |
+| The second 100 | 99 | 89 | 92 | 94 |
+| The third 100 | 99 | 94 | 94 | 98 |
+| The last 100, written when everything was settled | **96** | **92** | **95** | **99** |
+| **All 400** | **393** | **372** | **378** | **390** |
+
+- Only the last 100 say how it goes with questions that nobody has seen before. The first try with new questions was worse: with five bases in place of eight, the right one was asked for 94 of the second 100, and the right part was found for 86. That is why more are asked now, and why it counts how well a base fits.
+- With the [model that sorts](#the-model-that-sorts), four right parts of the last 100 are lost by not knowing the base, and seven without it. An area that has many bases as one does well to have it.
+- The right part is the first one for 78 of the last 100, for 81 when it is sorted again, and for 87 in the right base alone.
+- What was not found are questions that say little ("The customer needs it tomorrow morning"), and those whose words belong to another base ("How much money can a school in our town get from us?" is one for the press, and not for the discounts of schools). An example question in the right base helps with the second kind.
+
+**How long does it take?** 95 of 100 searches with new questions, in one base and in the fourteen as one, on the machine above with one process for the vectors and one that sorts:
+
+| People who search at the same time | One base | Fourteen as one | One base, sorted again | Fourteen, sorted again |
+| --- | --- | --- | --- | --- |
+| 1 | 64 ms | 77 ms | 138 ms | 181 ms |
+| 4 | 165 ms | 185 ms | 402 ms | 651 ms |
+| 16 | 634 ms | 655 ms | 1,496 ms | 2,389 ms |
+
+The vector of the question is made once for all bases, and takes the most of it. To sort again takes longer over the fourteen, because these bases are small: one alone has often fewer than the ten parts that the model reads.
+
+**A small base beside a very large one.** Three of the bases, with eight or nine parts each, were searched as one with a fourth of 100,000 documents, made of the same words and with vectors near to theirs. For the 80 questions of the three, the right part was among the first five 79 times without the large base, and 73 times beside it. 95 of 100 searches took 200 ms, and one in the large base alone 121 ms.
+
+**What does the agent read?** One tool over 14 bases is 395 letters for a model, a tool for each of them 4,787, and those of two bases 685.
 
 ## What stays open
 

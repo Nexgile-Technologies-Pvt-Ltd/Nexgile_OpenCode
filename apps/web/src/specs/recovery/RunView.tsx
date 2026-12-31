@@ -13,8 +13,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { formatNumber } from '../../format'
-import { DangerButton, Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { formatDateTime, formatNumber } from '../../format'
+import { DangerButton, Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ProjectWorkInLine } from '../../cloud/line/JobInLine'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag, useSetFlag } from '../../shell/flags'
@@ -30,6 +30,7 @@ import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { FirstWeekSaid, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { isOutOfReach, useComesBack } from '../hooks/use-comes-back'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { askPath, designDocPath, designPath, featuresPath, runReportPath, takeOverPath, unusedCodePath } from '../paths'
 import { projectAllows } from '../permissions'
@@ -37,7 +38,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, ModelDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, FEWER_KEYS, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, endedWithoutReason, FEWER_KEYS, fewerAtOnce, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, moneyOfPause, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, readProgress, recoveryProblem, REPOSITORY_ERROR_KEYS, stopWords, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
@@ -47,6 +48,7 @@ import { RunSources } from './SourcesRead'
 import { TreeApproval } from './TreeApproval'
 import { ModelFact, ModelsAway, ModelsDid } from './WorkModel'
 import { WritingBoard } from './WritingBoard'
+import { runWords, useRunWords } from './tree-words'
 
 /** How often a run is read again while the agent works, and otherwise. */
 export const WORKING_REFRESH_MS = 5_000
@@ -143,36 +145,53 @@ function useCheckText(userId: string) {
   }
 }
 
-/** What the run is doing, or waits for, in a sentence or two; the person it works for is told what it is ready with. */
-export function useStateText(userId: string) {
-  const { t } = useTranslation()
+/**
+ * What the run is doing, or waits for, in a sentence or two; the person it works for is told what it is ready with. `hasReport`: false where the
+ * switch is off by now, so that nobody is sent to a report that does not open.
+ */
+export function useStateText(userId: string, hasReport = true) {
+  const { t: words } = useTranslation()
   const checkText = useCheckText(userId)
+  const pauseText = (run: RecoveryRun): string => {
+    const t = runWords(words, run.way)
+    const money = moneyOfPause(run)
+    if (money === 'raised') return t('specs.recovery.pause.budgetRaised')
+    if (money === 'lacks' && run.allowed.includes('budget')) return t('specs.recovery.pause.budgetYours', { least: usd(run.leastBudgetUsd!) })
+    return t(PAUSE_KEYS[run.pause ?? 'person'])
+  }
   return (run: RecoveryRun): string => {
     if (isCheckRun(run)) return checkText(run)
+    const t = runWords(words, run.way)
     const { state, areas, allowed, pages } = run
-    // WHL-7: a product without code; while it is planned only the missing repositories say it
-    const isNew = run.isNew === true || run.repositories.length === 0
+    // WHL-7: a product without code
+    const isNew = run.isNew === true
     if (state === 'planning') return t(run.way !== 'tree' ? 'specs.recovery.now.planning' : isNew ? 'specs.recovery.now.planningNew' : 'specs.recovery.now.planningTree')
-    if (state === 'reading') return [t(run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : isNew ? 'specs.recovery.now.readingNew' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
+    // nobody reads, because the last tries failed or no machine is free: that comes before what is being done
+    if (state === 'reading' && run.restsUntil) return t('specs.recovery.now.rests', { time: formatDateTime(run.restsUntil) })
+    if (state === 'reading' && run.noMachine) return t('specs.recovery.now.noMachine')
+    if (state === 'reading') return [t(run.reading?.compared ? (isNew ? 'specs.recovery.now.comparingTreeNew' : 'specs.recovery.now.comparingTree') : run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : isNew ? 'specs.recovery.now.readingNew' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
     if (state === 'paused' && run.reading && run.pause === 'budget' && run.budgetUsd === null) return t('specs.recovery.pause.readingBudget')
     if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
-    if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(pages && pages.running > 0 ? [t('specs.recovery.pages.finishing', { count: pages.running, number: formatNumber(pages.running) })] : []), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
+    if (state === 'paused') return [pauseText(run), ...(pages && pages.running > 0 ? [t('specs.recovery.pages.finishing', { count: pages.running, number: formatNumber(pages.running) })] : []), ...(areas.running > 0 ? [t(run.way === 'tree' ? 'specs.recovery.now.finishingTree' : 'specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
+    if (run.restsUntil) return [t('specs.recovery.now.rests', { time: formatDateTime(run.restsUntil) }), ...(areas.failed > 0 && allowed.includes('plan') ? [t('specs.recovery.now.restsAgain')] : [])].join(' ')
     if (isDrawingMap(run) && !run.noMachine) return [t(run.map!.state === 'drawing' ? 'specs.recovery.map.drawing' : 'specs.recovery.map.looking'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (isWritingPages(run) && pages!.running > 0) return [t('specs.recovery.now.areasOver'), t('specs.recovery.pages.writing', { count: pages!.running, number: formatNumber(pages!.running) }), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (isCheckingRules(run)) return [t('specs.recovery.now.areasOver'), t('specs.recovery.now.checking', { count: run.rules!.open, number: formatNumber(run.rules!.open) })].join(' ')
     if (state === 'running') return isComparing(run) && !run.noMachine ? t(run.readsRest ? 'specs.recovery.now.readsRest' : 'specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t(run.noMachine ? 'specs.recovery.now.noMachine' : isWritingPages(run) ? 'specs.recovery.pages.next' : 'specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
-    if (state === 'done') return t(wroteNothing(run) ? 'specs.recovery.now.doneNothing' : 'specs.recovery.now.done')
+    if (state === 'done') return t(wroteNothing(run) ? 'specs.recovery.now.doneNothing' : run.way === 'tree' && hasReport ? 'specs.recovery.now.doneTree' : 'specs.recovery.now.done')
     if (state === 'stopped') return t(wasDiscarded(run) ? 'specs.recovery.now.discarded' : 'specs.recovery.now.stopped')
     return t(REPOSITORY_ERROR_KEYS[run.error ?? 'internal'])
   }
 }
 
-export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pagesHref = null, model = null, onReview }: { /** TIM-3: how strong its models are. */ model?: ReactNode;  run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** BIG-2: where the pages that it wrote are read and taken over. */ pagesHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
-  const { t } = useTranslation()
+export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pagesHref = null, hasReport = true, model = null, onReview }: { /** False where the switch is off by now: the questions are not looked for in a report that does not open. */ hasReport?: boolean;  /** TIM-3: how strong its models are. */ model?: ReactNode;  run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** BIG-2: where the pages that it wrote are read and taken over. */ pagesHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
+  const t = useRunWords(run.way)
   const person = usePersonName()
   const { estimate, timeLeft, toReview } = run
   const hasNoPrice = withoutPrice(run) || (isUnpriced && run.spentUsd === 0)
   const over = isOver(run)
+  // WLK-1: before there is a tree nothing is left to guess from: "$0.01 to $0.01" of a run without files is what it cost so far, said twice
+  const knowsNothing = !over && estimate?.basis === 'assumed' && estimate.lowUsd === estimate.highUsd
   const isCheck = isCheckRun(run)
   const worked = run.startedAt !== null
   const took = run.startedAt && run.endedAt ? tookWords(run.startedAt, run.endedAt) : null
@@ -184,7 +203,7 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
         {withoutPrice(run) ? t('specs.agent.price.notKnown') : run.budgetUsd === null ? t('specs.recovery.facts.spent', { spent: usd(run.spentUsd) }) : t('specs.recovery.facts.spentOf', { spent: usd(run.spentUsd), budget: usd(run.budgetUsd) })}
         {hasNoPrice && <span className="block" data-recovery-no-price=""><WithoutPrice of="run" /></span>}
       </Fact>
-      {estimate && !hasNoPrice && (
+      {estimate && !hasNoPrice && !knowsNothing && (
         <Fact label={t('specs.recovery.facts.estimate')} data-recovery-estimate={estimate.basis}>
           {t('specs.recovery.facts.range', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
           <span className="block">{isCheck ? t(estimate.basis === 'measured' ? 'specs.recovery.check.measured' : 'specs.recovery.check.assumed') : estimate.basis === 'measured' ? t('specs.recovery.facts.measured', { count: estimate.areas, areas: formatNumber(estimate.areas) }) : t('specs.recovery.facts.assumed')}</span>
@@ -214,7 +233,7 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
           {mapHref !== null && ((run.map.state === 'drawn' && run.map.parts > 0) || run.map.state === 'failed') && <ShellLink href={mapHref} className="underline underline-offset-2 hover:text-accent" data-recovery-map-open="">{t('specs.recovery.map.open')}</ShellLink>}
         </Fact>
       )}
-      {run.questions > 0 && <Fact label={t('specs.recovery.facts.questions')} data-recovery-questions={run.questions}>{t('specs.recovery.facts.asked', { count: run.questions, questions: formatNumber(run.questions) })}</Fact>}
+      {run.questions > 0 && <Fact label={t('specs.recovery.facts.questions')} data-recovery-questions={run.questions}>{t(run.way === 'tree' && hasReport ? 'specs.recovery.facts.askedTree' : 'specs.recovery.facts.asked', { count: run.questions, questions: formatNumber(run.questions) })}</Fact>}
       {changed > 0 && <Fact label={t('specs.recovery.facts.changed')} data-recovery-changed={changed}>{t('specs.recovery.facts.changedFiles', { count: changed, files: formatNumber(changed) })}</Fact>}
     </dl>
   )
@@ -237,9 +256,9 @@ export function NoRoom({ room, featuresHref }: { room: NonNullable<RecoveryRun['
   )
 }
 
-/** DGN-2: how many pages of the system's design are written; before the run starts, how many it will write. */
-export function PagesProgress({ pages, isStarted }: { pages: NonNullable<RecoveryRun['pages']>; isStarted: boolean }) {
-  const { t } = useTranslation()
+/** DGN-2: how many steps of the design are done (an overview, one part, or the designs of all features of a family); before the run starts, how many it will write. */
+export function PagesProgress({ pages, isStarted, way }: { pages: NonNullable<RecoveryRun['pages']>; isStarted: boolean; way?: RecoveryRun['way'] }) {
+  const t = useRunWords(way)
   const { total, ended } = pagesOf({ pages })
   if (!isStarted) return <p className="text-label-sm" data-recovery-pages-progress={`0/${total}`}>{t('specs.recovery.pages.planned', { count: total, number: formatNumber(total) })}</p>
   const text = t('specs.recovery.pages.progress', { count: total, done: formatNumber(ended), number: formatNumber(total) })
@@ -272,7 +291,7 @@ export function GonePages({ pages, href }: { pages: NonNullable<RecoveryRun['map
  * named, with the page on which a person puts them back (`unusedHref`; null while that is turned off).
  */
 export function LeftOut({ repositories, unusedHref = null, tree = false }: { repositories: readonly RecoveryRepository[]; unusedHref?: ((repositoryId: string) => string) | null; tree?: boolean }) {
-  const { t } = useTranslation()
+  const t = useRunWords(tree ? 'tree' : undefined)
   if (repositories.length === 0) return null
   return (
     <details className="min-w-0 text-label-sm" data-recovery-left-out="">
@@ -356,16 +375,19 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const params: RunParams = useMemo(() => ({ orgId: org.orgId, projectId: project.id, runId }), [org.orgId, project.id, runId])
   const isUnpriced = useWithoutPrice(project.id)
   // TIM-3: how strong the models are
-  const words = useModelWords(client, org.orgId, treeOn ? project.id : null)
+  const words = useModelWords(client, org.orgId, treeOn ? project.id : null, 'agent')
   const { run, areas, problem, read, show } = useRun(client, params)
   const readAgain = useCallback(() => void read(), [read])
+  // while it is written the page says itself that nobody answers, and since when: one thing is said once
+  const isSaidBelow = treeOn && isBeingWritten(run) && isOutOfReach(problem)
+  useComesBack(isSaidBelow ? problem : null, read)
   const { busy, problem: refused, send } = useSend(readAgain)
   const [open, setOpen] = useState<Open | null>(null)
   /** SWI-1: what came of the automations that were ticked when the run was approved. */
   const [firstWeek, setFirstWeek] = useState<{ of: string; answers: readonly FirstWeekAnswer[] } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const stateText = useStateText(userId)
+  const stateText = useStateText(userId, treeOn)
   const runName = useRunName()
   const state = run?.state
 
@@ -383,6 +405,14 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
     }
     was.current = state
   }, [state, onChanged])
+
+  // Pause and Continue take turns in one place: whoever pressed one with a key stands on the other
+  const turned = useRef(false)
+  useEffect(() => {
+    if (!turned.current || busy) return
+    turned.current = false
+    if (isFocusLost() || document.activeElement === heading.current) document.querySelector<HTMLElement>('[data-recovery-press="pause"], [data-recovery-press="continue"], [data-recovery-press="raise"]')?.focus({ preventScroll: true })
+  }, [busy, state])
 
   // A button of an area can be gone with what it did: then the caret goes on from the area, or from the list without it
   const pressed = useRef<string | null>(null)
@@ -425,17 +455,22 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
     setOpen(null)
     show(now)
   }
-  const press = (route: 'specs.recovery.pause' | 'specs.recovery.continue') => void send(async () => show(await client.call(route, { params })))
+  const press = (route: 'specs.recovery.pause' | 'specs.recovery.continue') => {
+    turned.current = true
+    void send(async () => show(await client.call(route, { params })))
+  }
   const isCheck = isCheckRun(run)
   const { rules, pages } = run
   const changesModel = run.model !== undefined && may('model') && mayChooseModel(words)
   const total = areasOf(run)
   const design = pagesOf(run)
   const ended = run.areas.done + run.areas.failed
-  const progress = t('specs.recovery.progress', { count: total, done: formatNumber(ended), areas: formatNumber(total) })
-  const readProgress = run.reading ? t('specs.recovery.readProgress', { count: run.reading.parts, read: formatNumber(run.reading.read), parts: formatNumber(run.reading.parts) }) : ''
+  const say = runWords(t, run.way)
+  const progress = say('specs.recovery.progress', { count: total, done: formatNumber(ended), areas: formatNumber(total) })
+  const reading = run.reading ? readProgress(run.reading) : null
+  const readText = reading ? t(reading.text, { count: reading.of, read: formatNumber(reading.done), parts: formatNumber(reading.of) }) : ''
   const common = { client, params, run, onClose: () => setOpen(null), onStale: readAgain, onSaved: saved }
-  const stopped = lastStopped(areas ?? [])
+  const stopped = endedWithoutReason(run, areas ?? [])
   // the dialog has the area as it is now: after somebody else changed it, the next press sends the new version
   const asked = open?.dialog === 'area' ? (areas?.find((a) => a.id === open.area.id) ?? open.area) : null
   // WHL-2: the tree of the product comes before everything else that a run has
@@ -451,24 +486,28 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       {open?.dialog === 'stop' && <StepDialog {...common} step="stop" />}
     </>
   )
+  // to go on without more money would only pause it again
+  const lacksMoney = moneyOfPause(run) === 'lacks'
   const buttons = (
     <>
-      {treeOn && withReport([run]).length > 0 && <ShellLink href={runReportPath(org.slug, project.key, runId)} className={PRIMARY_BUTTON_CLASS} data-recovery-report="">{t('specs.recovery.report.open')}</ShellLink>}
+      {treeOn && withReport([run]).length > 0 && <ShellLink href={runReportPath(org.slug, project.key, runId)} className={isOver(run) ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} data-recovery-report="">{t('specs.recovery.report.open')}</ShellLink>}
       {mayStart && <PrimaryButton onClick={() => setOpen({ dialog: 'start' })} disabled={busy} data-recovery-press="start">{t('specs.recovery.start.save')}</PrimaryButton>}
-      {may('continue') && <PrimaryButton onClick={() => (run.startedBy?.id === userId ? press('specs.recovery.continue') : setOpen({ dialog: 'continue' }))} disabled={busy} data-recovery-press="continue">{t('specs.recovery.continue.save')}</PrimaryButton>}
-      {may('budget') && run.state !== 'planning' && <SecondaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="budget">{t(run.budgetUsd === null ? 'specs.recovery.budget.button' : 'specs.recovery.budget.change')}</SecondaryButton>}
+      {lacksMoney && may('budget') && <PrimaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="raise">{t('specs.recovery.budget.raise')}</PrimaryButton>}
+      {may('continue') && !lacksMoney && <PrimaryButton onClick={() => (run.startedBy?.id === userId ? press('specs.recovery.continue') : setOpen({ dialog: 'continue' }))} disabled={busy} data-recovery-press="continue">{t('specs.recovery.continue.save')}</PrimaryButton>}
+      {may('budget') && run.state !== 'planning' && !lacksMoney && <SecondaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="budget">{t(run.budgetUsd === null ? 'specs.recovery.budget.button' : 'specs.recovery.budget.change')}</SecondaryButton>}
       {may('pause') && <SecondaryButton onClick={() => press('specs.recovery.pause')} disabled={busy} data-recovery-press="pause">{t('specs.recovery.pauseButton')}</SecondaryButton>}
-      {may('stop') && <DangerButton onClick={() => setOpen({ dialog: 'stop' })} disabled={busy} data-recovery-press="stop">{t(run.startedAt === null ? 'specs.recovery.stop.discard' : 'specs.recovery.stop.save')}</DangerButton>}
+      {may('stop') && <DangerButton onClick={() => setOpen({ dialog: 'stop' })} disabled={busy} data-recovery-press="stop">{t(stopWords(run).save)}</DangerButton>}
     </>
   )
-  const fewer = run.state === 'running' && run.atOnce?.why && <p className="max-w-3xl text-label-sm text-foreground/80 wrap-anywhere" data-recovery-at-once={`${run.atOnce.now}/${run.atOnce.most}`}>{t(FEWER_KEYS[run.atOnce.why], { count: run.atOnce.now, number: formatNumber(run.atOnce.now), most: formatNumber(run.atOnce.most) })}</p>
+  const why = fewerAtOnce(run)
+  const fewer = why && run.atOnce && <p className="max-w-3xl text-label-sm text-foreground/80 wrap-anywhere" data-recovery-at-once={`${run.atOnce.now}/${run.atOnce.most}`}>{t(FEWER_KEYS[why], { count: run.atOnce.now, number: formatNumber(run.atOnce.now), most: formatNumber(run.atOnce.most) })}</p>
   // TIM-4: Pause stands above
   const inLine = run.state === 'running' && <ProjectWorkInLine client={client} projectId={projectId} work={{ type: 'recovery', projectId, runId, messageId: runId }} often="seldom" canStop={false} />
   const trouble = (
     <>
       {run.model && <ModelsAway model={run.model} state={run.state} />}
-      {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.lastError} at={stopped.startedAt} />}
-      <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
+      {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.errorCode} at={stopped.at} />}
+      <SpecsProblemNotice problem={refused ?? (isSaidBelow ? null : problem)} onRetry={refused ? undefined : readAgain} />
     </>
   )
   const room = run.room && !isOver(run) && <NoRoom room={run.room} featuresHref={featuresPath(org.slug, project.key)} />
@@ -476,20 +515,21 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
     <>
       {run.state !== 'planning' && total > 0 && (
         <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) }), ...(run.areas.failed > 0 ? [t('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>
-          <ProgressBar done={ended} of={total} label={t('specs.recovery.progressLabel')} text={progress} />
+          <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, ...(run.files > 0 ? [t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) })] : []), ...(run.areas.failed > 0 ? [say('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>
+          <ProgressBar done={ended} of={total} label={say('specs.recovery.progressLabel')} text={progress} />
         </div>
       )}
-      {pages && design.total > 0 && !isBeforePlan(run) && <PagesProgress pages={pages} isStarted={run.startedAt !== null} />}
+      {pages && design.total > 0 && !isBeforePlan(run) && <PagesProgress pages={pages} isStarted={run.startedAt !== null} way={run.way} />}
       {run.map && run.map.gone.length > 0 && <GonePages pages={run.map.gone} href={(name) => designDocPath(org.slug, project.key, name)} />}
       {run.state !== 'planning' && (run.state !== 'failed' || run.spentUsd > 0) && (
         <RunFacts
           run={run}
           isUnpriced={isUnpriced}
           areas={areas}
-          model={run.model && (run.model.word !== null || changesModel) && (mayChooseModel(words) || run.model.did.length > 0) ? <ModelFact model={run.model} words={words} onChange={changesModel ? () => setOpen({ dialog: 'model' }) : null} /> : null}
+          model={run.model && (run.model.word !== null || changesModel) && (mayChooseModel(words) || run.model.did.length > 0) ? <ModelFact model={run.model} onChange={changesModel ? () => setOpen({ dialog: 'model' }) : null} /> : null}
           mapHref={designPath(org.slug, project.key)}
           pagesHref={treeOn ? takeOverPath(org.slug, project.key, { run: runId }) : null}
+          hasReport={treeOn}
           onReview={() => {
             onQuery({ show: 'review' })
             list.current?.focus({ preventScroll: true })
@@ -497,7 +537,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
           }}
         />
       )}
-      {run.model && <ModelsDid did={run.model.did} />}
+      {run.model && <ModelsDid did={run.model.did} newProduct={run.isNew} />}
       {run.state !== 'planning' && !isCheck && <LeftOut tree={run.way === 'tree'} repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
     </>
   )
@@ -510,12 +550,12 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       {hasTree && !asksTree && <ApprovedTree {...tree} />}
       <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
       <RunOwners state={owners} run={atWork} />
-      {!isBeforePlan(run) && run.state !== 'failed' && !isCheck && (run.way !== 'tree' || total > 0) && (
+      {!isBeforePlan(run) && run.state !== 'failed' && !isCheck && (run.way !== 'tree' || total + design.total > 0) && (
         <div ref={list} tabIndex={-1} className="min-w-0 outline-none">
           {areas ? (
             <AreaList run={run} areas={areas} owners={owned} peopleOf={peopleOf} query={query} userId={userId} mayCreate={projectAllows(project, 'document.edit')} chatHref={(chatId) => askPath(org.slug, project.key, chatId)} designHref={(name) => designDocPath(org.slug, project.key, name)} onQuery={onQuery} onAsk={onAsk} />
           ) : (
-            !problem && <SkeletonRows rows={4} label={t('specs.recovery.areas.loading')} />
+            !problem && <SkeletonRows rows={4} label={say('specs.recovery.areas.loading')} />
           )}
         </div>
       )}
@@ -523,7 +563,17 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   )
   const dialogs = (
     <>
-      {open?.dialog === 'budget' && <BudgetDialog {...common} />}
+      {open?.dialog === 'budget' && (
+        <BudgetDialog
+          {...common}
+          goesOn={lacksMoney && may('continue') && run.startedBy?.id === userId}
+          onSaved={(now) => {
+            saved(now)
+            // who raises it for the run of somebody else is told first that it works for them from now on
+            if (lacksMoney && moneyOfPause(now) === 'raised' && now.allowed.includes('continue') && now.startedBy?.id !== userId) setOpen({ dialog: 'continue' })
+          }}
+        />
+      )}
       {open?.dialog === 'model' && run.model && mayChooseModel(words) && <ModelDialog {...common} run={{ spentUsd: run.spentUsd, model: run.model }} words={words} isUnpriced={isUnpriced} />}
       {(open?.dialog === 'start' || open?.dialog === 'continue' || open?.dialog === 'stop') && <StepDialog {...common} step={open.dialog} onFirstWeek={(answers) => setFirstWeek({ of: runId, answers })} />}
       {open?.dialog === 'area' && asked && open.what === 'create' && <CreateAreaDialog client={client} params={params} area={asked} userId={userId} seq={seq} readHref={treeOn ? (page) => takeOverPath(org.slug, project.key, { run: runId }, page) : null} onClose={() => setOpen(null)} onChanged={readAgain} />}
@@ -548,7 +598,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const notices = (
     <>
       {!run.enabled && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
-      {(run.state === 'paused' || run.noMachine) && <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>}
+      {(run.state === 'paused' || run.noMachine || run.restsUntil) && <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>}
       {fewer}
       {inLine}
       {trouble}
@@ -586,10 +636,10 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         {fewer}
         {inLine}
         {trouble}
-        {run.reading && run.reading.parts > 0 && (
+        {reading && reading.of > 0 && (
           <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-label-sm" data-recovery-read={`${run.reading.read}/${run.reading.parts}`}>{readProgress}</p>
-            <ProgressBar done={run.reading.read} of={run.reading.parts} label={t('specs.recovery.readProgressLabel')} text={readProgress} />
+            <p className="text-label-sm" data-recovery-read={`${reading.done}/${reading.of}`}>{readText}</p>
+            <ProgressBar done={reading.done} of={reading.of} label={t(reading.label)} text={readText} />
           </div>
         )}
         {run.state === 'failed' && run.error === 'no_code' && (

@@ -293,7 +293,7 @@ describe('the app build', () => {
 
   it('copies the files taken from node_modules into dist/resources/artifact-kit, checked against the manifest', () => {
     const copy = fs.readFileSync(path.join(REPO, 'apps', 'electron', 'scripts', 'copy-assets.ts'), 'utf8')
-    expect(copy).toContain("const kitDir = join('dist', 'resources', 'artifact-kit');")
+    expect(copy).toContain("const kitDir = join(RESOURCES, 'artifact-kit');")
     expect(copy).toContain('process.exit(1);')
   })
 

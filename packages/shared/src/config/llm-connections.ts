@@ -19,12 +19,13 @@ import {
 import { toPiProviderId } from './pi-provider-ids.ts';
 import { PI_PREFERRED_DEFAULTS } from './preferred-models.ts';
 import type { CredentialManager } from '../credentials/manager.ts';
+import type { TokenPrices } from './model-prices.ts';
 import type { ProfileModelSettings } from './profile-settings.ts';
 import type { ProviderOptions } from './provider-options.ts';
 import { VERTEX_DEFAULT_REGION, type FoundryConnectionConfig, type VertexConnectionConfig } from './provider-catalog.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { getAgentKeyBroker } from '../agent/key-broker.ts';
-import { isModelAllowed } from '../managed-settings/match.ts';
+import { allowedModelOf, isModelAllowed } from '../managed-settings/match.ts';
 import {
   CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
   CLAUDE_FOUNDRY_ENV_KEYS,
@@ -290,6 +291,12 @@ export interface LlmConnection {
   modelSettings?: ProfileModelSettings;
 
   /**
+   * What the organisation's contract with the provider says that its models cost (CTL-1), by the provider's name of the
+   * model. Set by the cloud runner on connections that the organisation shares; it replaces the provider's list.
+   */
+  modelPrices?: Record<string, TokenPrices>;
+
+  /**
    * Slug of the profile whose sign-in this one uses. Set by "Add Profile", which
    * copies a profile without copying its secrets: the credential manager reads and
    * writes that profile's API key / OAuth tokens instead (one refresh token, so
@@ -415,8 +422,9 @@ export function getMiniModel(
 export function getUtilityModel(
   connection: Pick<LlmConnection, 'models' | 'providerType' | 'piAuthProvider' | 'defaultModel'>,
   sessionModel?: string | null,
+  sessionId?: string,
 ): string | undefined {
-  const managed = getRuntimeManagedSettings();
+  const managed = getRuntimeManagedSettings(sessionId);
   const mini = getMiniModel(connection);
   if (!managed.allowedModels) return mini ?? connection.defaultModel;
   return [mini, connection.defaultModel, sessionModel ?? undefined]
@@ -431,11 +439,9 @@ export function getUtilityModel(
  */
 export function getAllowedConnectionModel(
   connection: Pick<LlmConnection, 'models' | 'defaultModel'>,
+  sessionId?: string,
 ): string | undefined {
-  const managed = getRuntimeManagedSettings();
-  if (connection.defaultModel && isModelAllowed(managed, connection.defaultModel)) return connection.defaultModel;
-  const first = (connection.models ?? []).map(m => typeof m === 'string' ? m : m.id).find(id => isModelAllowed(managed, id));
-  return first;
+  return allowedModelOf(getRuntimeManagedSettings(sessionId), connection);
 }
 
 /**

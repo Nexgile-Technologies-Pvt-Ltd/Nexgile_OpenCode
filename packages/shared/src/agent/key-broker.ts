@@ -61,6 +61,8 @@ export interface AgentKeyGrant {
    * text for that answer, so the Claude backend names the reason from here.
    */
   refusal?(): string | null
+  /** CTL-13: why the rules of the organisation for messages held this grant's last request back, or null when it went. */
+  heldBack?(): string | null
   revoke(): void
 }
 
@@ -71,6 +73,8 @@ export interface AgentKeyBroker {
    * requests with): such a connection is not used in the cloud.
    */
   grant(req: AgentKeyGrantRequest): Promise<AgentKeyGrant | null>
+  /** Whether an endpoint without a key is asked for too: its requests are counted for budgets in money (CTL-1), and looked at for the rules for messages (CTL-13). */
+  keyless?(): boolean
 }
 
 /** A connection the cloud does not use, because its credential would have to be in the agent process. */
@@ -256,7 +260,7 @@ export async function proxyClaudeConnectionEnv(
   }
   if (env.CLAUDE_CODE_OAUTH_TOKEN) return proxyClaudeSignInEnv(env, req, keyBroker, held)
   const carrier = env.ANTHROPIC_AUTH_TOKEN ? 'ANTHROPIC_AUTH_TOKEN' : 'ANTHROPIC_API_KEY'
-  if (isNoCredential(env[carrier] ?? '')) {
+  if (isNoCredential(env[carrier] ?? '') && !keyBroker.keyless?.()) {
     held?.grant.revoke()
     return null
   }

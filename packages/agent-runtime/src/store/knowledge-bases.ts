@@ -7,7 +7,8 @@
  * How a base is searched is a part of its version (KBS-4). Another length of the parts needs other documents: they come to the same shelf, beside those
  * that answer and in no edition, and one step opens all of them as the next version.
  */
-import type { ConditionKind, SearchWay } from '@nexgile/agent-spec/schema'
+import type { AgeSetting } from '@nexgile/agent-spec/documents'
+import type { ConditionKind, ReadingLevel, SearchWay } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { forgetMarksOf } from './known-questions.ts'
@@ -16,6 +17,7 @@ import { type BroughtBy, listDocumentsOfCase, settleSteps, stepIsRead, stepsAreG
 import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
 import { ownIndexesAreBehind } from './outside-indexes.ts'
+import { forgetPiecesOfFiles } from './page-pieces.ts'
 import { isSeenBy } from './source-readers.ts'
 import { cutName, deleteDocuments, partsAreOfNow, READING, takeShelf } from './search.ts'
 
@@ -49,6 +51,8 @@ export interface SearchSettings {
   draft: boolean
   /** US dollars for the drafts of one day. */
   draftUsd: number
+  /** Newer documents count more. Null: the age of a document does not count. */
+  age: AgeSetting | null
   where: BaseCondition[]
   /** Letters of a part, at the most. */
   length: number
@@ -85,6 +89,8 @@ export interface BaseRow {
   labels: string[]
   /** What people ask that this base answers: beside `about`, they say for which questions it is chosen out of a group. */
   examples: string[]
+  /** How much is read on the pages of its documents that are pictures. Null: as the area says. */
+  reading: ReadingLevel | null
   shelf: string
   /** The last version of a base that had this name before and was deleted. 0: there was none. The numbers go on after it. */
   startsAfter: number
@@ -116,20 +122,21 @@ interface RawBase extends Omit<BaseRow, 'editors' | 'searchers' | 'agents' | 'wr
   maker: string
 }
 const settingsJson = (settings: SearchSettings | null): string | null => (settings === null ? null : saveableJson(settings))
-const settingsFrom = (json: string | null): SearchSettings | null => (json === null ? null : (JSON.parse(json) as SearchSettings))
+/** The ones from before the age of a document could count say nothing of it. */
+export const settingsFrom = (json: string | null): SearchSettings | null => (json === null ? null : { age: null, ...(JSON.parse(json) as Omit<SearchSettings, 'age'>) })
 const toBase = ({ editors, searchers, agents, writers, labels, examples, madeAs, maker, settings, ...row }: RawBase): BaseRow => ({
   ...row, settings: settingsFrom(settings), editors: JSON.parse(editors) as string[], searchers: JSON.parse(searchers) as string[], agents: JSON.parse(agents) as string[], writers: JSON.parse(writers) as string[],
   labels: JSON.parse(labels) as string[], examples: JSON.parse(examples) as string[], madeBy: { kind: madeAs, id: maker },
 })
 const baseColumns = (tx: AreaTx) => partOf(tx)`
-  b.id, b.title, b.about, b.owner, to_jsonb(b.editors)::text as editors, to_jsonb(b.searchers)::text as searchers, to_jsonb(b.agents)::text as agents, to_jsonb(b.writers)::text as writers, to_jsonb(b.labels)::text as labels, to_jsonb(b.examples)::text as examples, b.needs_approval as "needsApproval", b.for_tests as "forTests",
+  b.id, b.title, b.about, b.owner, to_jsonb(b.editors)::text as editors, to_jsonb(b.searchers)::text as searchers, to_jsonb(b.agents)::text as agents, to_jsonb(b.writers)::text as writers, to_jsonb(b.labels)::text as labels, to_jsonb(b.examples)::text as examples, b.needs_approval as "needsApproval", b.for_tests as "forTests", b.reading,
   b.keep_days as "keepDays", b.shelf_id::text as shelf, b.starts_after as "startsAfter", b.latest, b.in_use as "inUse", b.made_as as "madeAs", b.made_by as maker, b.made_at as "madeAt", b.changed_at as "changedAt", b.told, b.message_id as "messageId", b.settings::text as settings`
 const ids = (tx: AreaTx, list: readonly string[]) => partOf(tx)`array(select jsonb_array_elements_text(${JSON.stringify(list)}::text::jsonb)::uuid)`
 
-export type BaseSettings = Pick<BaseRow, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'writers' | 'needsApproval' | 'forTests' | 'keepDays' | 'labels' | 'examples'>
+export type BaseSettings = Pick<BaseRow, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'writers' | 'needsApproval' | 'forTests' | 'keepDays' | 'labels' | 'examples' | 'reading'>
 
 /** No package writes into a new one, and it is in no group, unless somebody says so. */
-export type NewBaseSettings = Omit<BaseSettings, 'writers' | 'labels' | 'examples'> & Partial<Pick<BaseSettings, 'writers' | 'labels' | 'examples'>>
+export type NewBaseSettings = Omit<BaseSettings, 'writers' | 'labels' | 'examples' | 'reading'> & Partial<Pick<BaseSettings, 'writers' | 'labels' | 'examples' | 'reading'>>
 
 /** False: there is one with this name. */
 export async function addBase(tx: AreaTx, base: NewBaseSettings & { id: string; madeBy: MadeBy; /** Null: it is searched as a base was before there were any. */ settings: SearchSettings | null }, at: Date): Promise<boolean> {
@@ -140,9 +147,9 @@ export async function addBase(tx: AreaTx, base: NewBaseSettings & { id: string; 
     select coalesce(max((details->>'version')::int), 0) as last from area_events where area_id = ${tx.area} and type = 'base.deleted' and details->>'base' = ${base.id}`
   const last = before?.last ?? 0
   const made = await sql`
-    insert into knowledge_bases (area_id, id, title, about, owner, editors, searchers, agents, writers, needs_approval, for_tests, keep_days, shelf_id, starts_after, latest, in_use, made_as, made_by, made_at, changed_at, settings, labels, examples)
+    insert into knowledge_bases (area_id, id, title, about, owner, editors, searchers, agents, writers, needs_approval, for_tests, keep_days, shelf_id, starts_after, latest, in_use, made_as, made_by, made_at, changed_at, settings, labels, examples, reading)
     values (${tx.area}, ${base.id}, ${base.title}, ${base.about}, ${base.owner}, ${words(tx, base.editors)}, ${words(tx, base.searchers)}, ${words(tx, base.agents)}, ${words(tx, base.writers ?? [])}, ${base.needsApproval}, ${base.forTests}, ${base.keepDays},
-      ${shelf.id}::uuid, ${last}, ${last}, ${last}, ${base.madeBy.kind}, ${base.madeBy.id}, ${at}, ${at}, ${settingsJson(base.settings)}::text::jsonb, ${words(tx, base.labels ?? [])}, ${words(tx, base.examples ?? [])})
+      ${shelf.id}::uuid, ${last}, ${last}, ${last}, ${base.madeBy.kind}, ${base.madeBy.id}, ${at}, ${at}, ${settingsJson(base.settings)}::text::jsonb, ${words(tx, base.labels ?? [])}, ${words(tx, base.examples ?? [])}, ${base.reading ?? null})
     on conflict (area_id, id) do nothing returning id`
   return made.length > 0
 }
@@ -215,7 +222,7 @@ export async function hasBaseFor(tx: AreaTx, roles: readonly string[]): Promise<
 export async function setBase(tx: AreaTx, id: string, base: BaseSettings, at: Date): Promise<void> {
   await sqlOf(tx)`
     update knowledge_bases set title = ${base.title}, about = ${base.about}, owner = ${base.owner}, editors = ${words(tx, base.editors)}, searchers = ${words(tx, base.searchers)}, agents = ${words(tx, base.agents)}, writers = ${words(tx, base.writers)},
-      needs_approval = ${base.needsApproval}, for_tests = ${base.forTests}, keep_days = ${base.keepDays}, labels = ${words(tx, base.labels)}, examples = ${words(tx, base.examples)}, changed_at = ${at}
+      needs_approval = ${base.needsApproval}, for_tests = ${base.forTests}, keep_days = ${base.keepDays}, labels = ${words(tx, base.labels)}, examples = ${words(tx, base.examples)}, reading = ${base.reading}, changed_at = ${at}
     where area_id = ${tx.area} and id = ${id}`
 }
 
@@ -244,6 +251,7 @@ const letFilesGo = async (tx: AreaTx, which: ReturnType<ReturnType<typeof partOf
   const gone = all(await sqlOf(tx)<{ id: string }>`
     update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and state <> 'gone' and ${which} returning id`)
   if (gone.length > 0) await sqlOf(tx)`delete from read_pages where area_id = ${tx.area} and file_id = any(${words(tx, gone.map(({ id }) => id))})`
+  if (gone.length > 0) await forgetPiecesOfFiles(tx, gone.map(({ id }) => id))
   return gone.length
 }
 
@@ -458,6 +466,10 @@ export type NewItem =
       title: string | null
       address: string | null
       changedOn: Date | null
+      /** The day on which it was made where it comes from. Left out: what its file says of itself, else as it was. */
+      madeOn?: Date | null
+      /** When its file was last changed on the computer that it comes from. It counts when nothing else says when the document was changed. */
+      fileChangedOn?: Date | null
       /** Of what keeps it up to date by itself. */
       source: string | null
       /** What that knows about it beside its file. */
@@ -501,6 +513,9 @@ export interface LastSaid {
   file: string | null
   /** When it was changed where it comes from, and what keeps it up to date by itself. */
   changedOn: Date | null
+  madeOn: Date | null
+  /** Only while the file was not read yet: then it is in `changedOn`, or something else said it better. */
+  fileChangedOn: Date | null
   source: string | null
   /** What that knows about it beside its file. */
   about: SourceAbout | null
@@ -514,22 +529,22 @@ export interface LastSaid {
  */
 export async function lastOf(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf'>, names: readonly string[], before: number | null = null): Promise<Map<string, LastSaid>> {
   if (names.length === 0) return new Map()
-  const rows = all(await sqlOf(tx)<Omit<LastSaid, 'fields' | 'changedOn' | 'about' | 'kept'> & { name: string; fields: string | null; changedOn: string | null; about: string | null; kept: string | null }>`
+  const rows = all(await sqlOf(tx)<Omit<LastSaid, 'fields' | 'changedOn' | 'madeOn' | 'fileChangedOn' | 'about' | 'kept'> & { name: string; fields: string | null; changedOn: string | null; madeOn: string | null; fileChangedOn: string | null; about: string | null; kept: string | null }>`
     select n.name, coalesce(i.title, d.title) as title, case when i.change is null then d.address else i.address end as address, coalesce(i.fields, d.fields)::text as fields, coalesce(f.file, d.file) as file,
-      coalesce(to_jsonb(f.changed_on)#>>'{}', case when f.file is null then d.changed end) as "changedOn", coalesce(f.source, case when f.file is null then d.source end) as source,
+      coalesce(to_jsonb(f.changed_on)#>>'{}', case when f.file is null then d.changed end) as "changedOn", coalesce(to_jsonb(f.made_on)#>>'{}', d.made) as "madeOn", to_jsonb(f.file_changed_on)#>>'{}' as "fileChangedOn", coalesce(f.source, case when f.file is null then d.source end) as source,
       (case when f.file is null then d.page else f.about end)::text as about, (case when f.file is null then d.kept else f.kept end)::text as kept
     from jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb) n (name)
     left join lateral (
       select i.change, i.title, i.address, i.fields from knowledge_items i
       where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.name = n.name and i.what = 'put' and (${before}::int is null or i.change < ${before}::int) order by i.change desc limit 1) i on true
     left join lateral (
-      select i.file_id as file, i.changed_on, i.source, i.about, i.kept from knowledge_items i
+      select i.file_id as file, i.changed_on, i.made_on, i.file_changed_on, i.source, i.about, i.kept from knowledge_items i
       where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.name = n.name and i.state in ('waiting', 'read') and (${before}::int is null or i.change < ${before}::int) order by i.change desc limit 1) f on true
     left join lateral (
-      select d.title, d.about->>'address' as address, d.about->'set' as fields, d.about->>'file' as file, d.about->>'changedAt' as changed, d.about->>'source' as source, d.about->'page' as page, d.about->'kept' as kept from search_documents d
+      select d.title, d.about->>'address' as address, d.about->'set' as fields, d.about->>'file' as file, d.about->>'changedAt' as changed, d.about->>'madeAt' as made, d.about->>'source' as source, d.about->'page' as page, d.about->'kept' as kept from search_documents d
       where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.name = n.name and not isempty(d.editions) order by upper_inf(d.editions) desc, d.id desc limit 1) d on true
     where i.change is not null or d.title is not null`)
-  return new Map(rows.map(({ name, fields, changedOn, about, kept, ...said }) => [name, { ...said, about: about === null ? null : (JSON.parse(about) as SourceAbout), kept: kept === null ? null : (JSON.parse(kept) as BroughtBy), changedOn: changedOn === null ? null : new Date(changedOn), fields: fields === null ? {} : (JSON.parse(fields) as WrittenFields) }]))
+  return new Map(rows.map(({ name, fields, changedOn, madeOn, fileChangedOn, about, kept, ...said }) => [name, { ...said, fileChangedOn: fileChangedOn === null ? null : new Date(fileChangedOn), about: about === null ? null : (JSON.parse(about) as SourceAbout), kept: kept === null ? null : (JSON.parse(kept) as BroughtBy), changedOn: changedOn === null ? null : new Date(changedOn), madeOn: madeOn === null ? null : new Date(madeOn), fields: fields === null ? {} : (JSON.parse(fields) as WrittenFields) }]))
 }
 
 const FILES_AT_ONCE = 5_000
@@ -552,13 +567,13 @@ export async function addChange(tx: AreaTx, base: string, madeBy: MadeBy, items:
   const rows = items.map((item) => {
     const row = { id: Bun.randomUUIDv7(), name: item.name, what: item.what, state: item.what === 'put' ? 'waiting' : 'remove' }
     if (item.what === 'remove') return row
-    const { title, address, source, file, readers, changedOn, fields, about = null, kept = null } = item
-    return { ...row, title, address, source, file, fields, about, kept, changed: changedOn?.toISOString() ?? null, says: readers !== null, readers: readers === 'all' ? null : readers }
+    const { title, address, source, file, readers, changedOn, madeOn = null, fileChangedOn = null, fields, about = null, kept = null } = item
+    return { ...row, title, address, source, file, fields, about, kept, changed: changedOn?.toISOString() ?? null, made: madeOn?.toISOString() ?? null, ofFile: fileChangedOn?.toISOString() ?? null, says: readers !== null, readers: readers === 'all' ? null : readers }
   })
   await sql`
-    insert into knowledge_items (area_id, id, base_id, change, name, what, title, address, changed_on, source, readers, says_readers, file_id, state, beside, added_at, fields, about, kept)
-    select ${tx.area}, r.id, ${base}, ${number}, r.name, r.what, r.title, r.address, r.changed, r.source, case when jsonb_typeof(r.readers) = 'array' then array(select jsonb_array_elements_text(r.readers)) end, coalesce(r.says, false), r.file, r.state, ${items.length}, ${at}, r.fields, r.about, r.kept
-    from jsonb_to_recordset(${saveableJson(rows)}::text::jsonb) as r (fields jsonb, about jsonb, kept jsonb, id uuid, name text, what text, state text, title text, address text, source text, file text, changed timestamptz, says boolean, readers jsonb)`
+    insert into knowledge_items (area_id, id, base_id, change, name, what, title, address, changed_on, made_on, file_changed_on, source, readers, says_readers, file_id, state, beside, added_at, fields, about, kept)
+    select ${tx.area}, r.id, ${base}, ${number}, r.name, r.what, r.title, r.address, r.changed, r.made, r."ofFile", r.source, case when jsonb_typeof(r.readers) = 'array' then array(select jsonb_array_elements_text(r.readers)) end, coalesce(r.says, false), r.file, r.state, ${items.length}, ${at}, r.fields, r.about, r.kept
+    from jsonb_to_recordset(${saveableJson(rows)}::text::jsonb) as r (fields jsonb, about jsonb, kept jsonb, id uuid, name text, what text, state text, title text, address text, source text, file text, changed timestamptz, made timestamptz, "ofFile" timestamptz, says boolean, readers jsonb)`
   return number
 }
 
@@ -591,6 +606,8 @@ export interface ItemRow {
   title: string | null
   address: string | null
   changedOn: Date | null
+  madeOn: Date | null
+  fileChangedOn: Date | null
   source: string | null
   readers: string[] | null
   /** Null: from before documents had fields. */
@@ -606,7 +623,7 @@ export interface ItemRow {
 type RawItem = Omit<ItemRow, 'readers' | 'fields' | 'about' | 'kept'> & { readers: string | null; fields: string | null; about: string | null; kept: string | null }
 const toItem = ({ readers, fields, about, kept, ...row }: RawItem): ItemRow => ({ ...row, about: about === null ? null : (JSON.parse(about) as SourceAbout), kept: kept === null ? null : (JSON.parse(kept) as BroughtBy), fields: fields === null ? null : (JSON.parse(fields) as WrittenFields), readers: readers === null ? null : (JSON.parse(readers) as string[]) })
 const itemColumns = (tx: AreaTx) => partOf(tx)`
-  i.id::text as id, i.base_id as base, i.change, i.name, i.title, i.address, i.changed_on as "changedOn", i.source, to_jsonb(i.readers)::text as readers, i.fields::text as fields, i.about::text as about, i.kept::text as kept, i.file_id as file, i.tries, i.pictures`
+  i.id::text as id, i.base_id as base, i.change, i.name, i.title, i.address, i.changed_on as "changedOn", i.made_on as "madeOn", i.file_changed_on as "fileChangedOn", i.source, to_jsonb(i.readers)::text as readers, i.fields::text as fields, i.about::text as about, i.kept::text as kept, i.file_id as file, i.tries, i.pictures`
 
 /**
  * The next document that nobody has read, for `holder` until `until`: those of a small change first. What a program held when it ended comes again after that.
@@ -639,6 +656,19 @@ export async function itemHasPictures(tx: AreaTx, id: string, holder: string): P
     update knowledge_items set pictures = true, held_by = null, held_until = null, tries = greatest(0, tries - 1) where area_id = ${tx.area} and id = ${id}::uuid and held_by = ${holder} and state = 'waiting'`
 }
 
+/**
+ * Nobody can read it before more is found on its pages, which can take until the next day. So it goes on in a change of its own, and the others of its change
+ * answer without it. One that a run has brought stays with the others of its step, because the step has one result.
+ */
+export async function itemWaitsBehind(tx: AreaTx, { id, base, change, name, source, kept }: Pick<ItemRow, 'id' | 'base' | 'change' | 'name' | 'source' | 'kept'>, holder: string, until: Date, at: Date): Promise<void> {
+  const sql = sqlOf(tx)
+  const isAlone = one(await sql`select 1 from knowledge_items where area_id = ${tx.area} and base_id = ${base} and change = ${change} and id <> ${id}::uuid limit 1`) === null
+  const own = isAlone || kept !== null ? null : await beginChange(tx, base, (await getChange(tx, base, change))!.madeBy, at)
+  const moved = await sql`
+    update knowledge_items set change = ${own ?? change}, behind = true, held_by = null, held_until = ${until}, tries = greatest(0, tries - 1) where area_id = ${tx.area} and id = ${id}::uuid and held_by = ${holder} and state = 'waiting' returning id`
+  if (moved.length > 0 && own !== null && source !== null) await sql`update knowledge_source_pages set change = ${own} where area_id = ${tx.area} and source_id::text = ${source} and address = ${name} and change = ${change}`
+}
+
 /** A page of it is recognised and kept, so the attempts begin anew. False: another program has it now, or it was taken out. */
 export async function itemWentOn(tx: AreaTx, id: string, holder: string): Promise<boolean> {
   return (await sqlOf(tx)`update knowledge_items set tries = 1 where area_id = ${tx.area} and id = ${id}::uuid and held_by = ${holder} and state = 'waiting' returning id`).length > 0
@@ -669,7 +699,7 @@ async function nextToFinish(tx: AreaTx, base: string): Promise<RawChange | null>
       and not exists (select 1 from knowledge_items i where i.area_id = c.area_id and i.base_id = c.base_id and i.change = c.number and i.state = 'waiting')
       -- from each document of the older ones by the index of the names: right after thousands came, PostgreSQL would compare all with all
       and not exists (
-        select 1 from knowledge_changes b cross join lateral (select o.name from knowledge_items o where o.area_id = b.area_id and o.base_id = b.base_id and o.change = b.number offset 0) o
+        select 1 from knowledge_changes b cross join lateral (select o.name from knowledge_items o where o.area_id = b.area_id and o.base_id = b.base_id and o.change = b.number and not o.behind offset 0) o
           cross join lateral (select 1 from knowledge_items i where i.area_id = b.area_id and i.base_id = b.base_id and i.name = o.name and i.change = c.number limit 1) i
         where b.area_id = c.area_id and b.base_id = c.base_id and b.number < c.number and b.ended_at is null)
     order by c.number limit 1`)
@@ -710,12 +740,12 @@ export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise
   // each document is looked up by itself: right after thousands came, PostgreSQL believes that the shelf is empty, and would go through all of it for each one
   const items = all(await sql<ItemOnShelf>`
     select i.name, i.state, i.why, i.says_readers as "saysReaders", to_jsonb(i.readers)::text as readers, i.file_id as file, n.id::text as document, o.id::text as before,
-      coalesce(o.digest = n.digest and o.title = n.title and o.said is not distinct from n.said and o.cut = n.cut, false) as "isSame",
+      coalesce(o.digest = n.digest and o.title = n.title and o.said is not distinct from n.said and o.cut = n.cut and (i.made_on is null or o.made is not distinct from i.made_on), false) as "isSame",
       coalesce(o.reading < n.reading and n.reading = ${READING}, false) as "isBehind"
     from knowledge_items i
     left join lateral (select d.id, d.digest, d.title, d.cut, d.reading, ${aboutIt} as said from search_documents d where d.area_id = i.area_id and d.id = i.document_id limit 1) n on i.state = 'read'
     left join lateral (
-      select d.id, d.digest, d.title, d.cut, d.reading, ${aboutIt} as said from search_documents d
+      select d.id, d.digest, d.title, d.cut, d.reading, (d.about->>'madeAt')::timestamptz as made, ${aboutIt} as said from search_documents d
       where d.area_id = i.area_id and d.shelf_id = ${base.shelf}::uuid and d.name = i.name and d.editions @> ${base.latest}::int limit 1) o on true
     where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.change = ${change.number}`)
   const read = items.flatMap(({ document, ...item }) => (item.state === 'read' && document !== null ? [{ ...item, document }] : []))
@@ -753,13 +783,13 @@ export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise
       same = ${same.length}, removed = ${version?.removed ?? 0}
     where area_id = ${tx.area} and base_id = ${base.id} and number = ${change.number}`
   // one that nobody could read stands in the list until it comes again or is taken out. The older ones are found by the index of the names, one after another
-  await sql`
+  const older = all(await sql<{ name: string; file: string | null }>`
     delete from knowledge_items where area_id = ${tx.area} and id = any(array(
       select o.id from knowledge_items i
         cross join lateral (select o.id from knowledge_items o where o.area_id = i.area_id and o.base_id = i.base_id and o.name = i.name and o.change < i.change offset 0) o
-      where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.change = ${change.number}))`
+      where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.change = ${change.number})) returning name, case when state = 'waiting' then file_id end as file`)
   await sql`delete from knowledge_items where area_id = ${tx.area} and base_id = ${base.id} and change = ${change.number} and state <> 'unreadable'`
-  await forgetFiles(tx, base, same)
+  await forgetFiles(tx, base, [...same, ...older])
   await stepIsRead(tx, base.id, change.number, { version: version?.number ?? null, unreadable: items.flatMap(({ name, state, why }) => (state === 'unreadable' ? [{ name, why: why! }] : [])) })
   await settleSteps(tx, base.id, at)
   return { change: (await getChange(tx, base.id, change.number))!, version }
@@ -819,6 +849,8 @@ export async function forgetUnreadable(tx: AreaTx, base: string, name: string | 
 
 /** What an answer names of a document of a base, as it lies beside its parts (`search_documents.about`). */
 export type AboutBaseDocument = SaidOfDocument & {
+  /** When it was made where it comes from. Left out: nobody has said it, and neither has its file. */
+  madeAt?: string
   /** Of what keeps it up to date by itself. Left out: a person or a program has brought it. */
   page?: SourceAbout
   /** The workflow that has brought this text. Left out: a person, a program or a source has. */
@@ -882,6 +914,20 @@ export async function getBaseDocument(tx: AreaTx, shelf: string, { name, edition
     select ${documentColumns(tx)} from search_documents d
     where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.name = ${name} and d.editions @> ${edition}::int and (${reader === null} or d.readers is null or d.readers && ${words(tx, reader ?? [])})`)
   return row && toDocument(row)
+}
+
+/**
+ * The document of a base that is made of this file, and in which version somebody opens it: in the one that answers, or else in the newest of the others.
+ * `mayChange`: also in one that has never answered. `name`: as it was found before; without it, all documents of the base are looked through. Null: it is in none.
+ */
+export async function documentOfFile(
+  tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf' | 'inUse' | 'startsAfter'>, file: string, { name = null, mayChange }: { name?: string | null; mayChange: boolean },
+): Promise<{ name: string; edition: number } | null> {
+  return one(await sqlOf(tx)<{ name: string; edition: number }>`
+    select d.name, v.number as edition from search_documents d
+    join knowledge_versions v on v.area_id = d.area_id and v.base_id = ${base.id} and d.editions @> v.number and v.number > ${base.startsAfter} and not v.is_gone and (${mayChange}::boolean or v.answers_from is not null)
+    where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and (${name}::text is null or d.name = ${name}::text) and d.about->>'file' = ${file}
+    order by v.number = ${base.inUse} desc, v.number desc limit 1`)
 }
 
 /** Who may read this document from now on, in every version. False: there is none with this name. */

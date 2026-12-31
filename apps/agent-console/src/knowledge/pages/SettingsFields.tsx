@@ -1,18 +1,18 @@
 /** The fields of a knowledge base: its name, who answers for it, and who may do what. For a new one and for one that is there. */
 import { useId, useState, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
-import type { TextKey } from '../../i18n/index.ts'
+import type { TextKey, Texts } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { Switch } from '../../ui/Switch.tsx'
-import { isRole, type Written, type Wrong } from '../settings.ts'
+import { isRole, labelsIn, LONGEST_EXAMPLE, MOST_EXAMPLES, MOST_LABELS, type Written, type Wrong } from '../settings.ts'
 
 type Choice = Answer<'knowledge_bases.choices'>
-const WRONG: Record<NonNullable<Wrong[keyof Wrong]>, TextKey> = { missing: 'bases.form.missing', role: 'bases.form.badRole', days: 'bases.form.badDays', id: 'bases.form.badId', taken: 'bases.form.taken' }
-export const wrongText = (t: ReturnType<typeof useTexts>['t'], wrong: Wrong[keyof Wrong]): string | null => (wrong ? t(WRONG[wrong]) : null)
+const WRONG: Record<NonNullable<Wrong[keyof Wrong]>, TextKey> = { missing: 'bases.form.missing', role: 'bases.form.badRole', days: 'bases.form.badDays', id: 'bases.form.badId', taken: 'bases.form.taken', label: 'bases.form.labels.bad', labels: 'bases.form.labels.many', examples: 'bases.form.examples.bad' }
+export const wrongText = (t: ReturnType<typeof useTexts>['t'], wrong: Wrong[keyof Wrong]): string | null => (wrong ? t(WRONG[wrong], { most: wrong === 'labels' ? MOST_LABELS : MOST_EXAMPLES, longest: LONGEST_EXAMPLE }) : null)
 
 /** What somebody chooses from. Nothing of it is needed: a role can be written too. */
 export const useChoices = (area: string): Choice => useAnswer('knowledge_bases.choices', { params: { area } }).data ?? { roles: [], packages: [] }
@@ -38,8 +38,45 @@ export function NameFields({ written: { title, about }, wrong, onChange }: Setti
   )
 }
 
+/** By these, agents search it as one with others, and the ones that fit a question are chosen. */
+export function AsOneFields({ area, written: { labels, examples }, wrong, onChange }: SettingsFieldsProps & { area: string }) {
+  const { t } = useTexts()
+  const { data } = useAnswer('knowledge_groups.list', { params: { area } })
+  const known = (data?.groups ?? []).flatMap(({ label }) => label ?? [])
+  const chosen = labelsIn(labels)
+  return (
+    <>
+      <Field field="labels" label={t('bases.form.labels')} hint={t('bases.form.labels.more')} error={wrongText(t, wrong.labels)}>
+        {(shared) => (
+          <>
+            <input {...shared} value={labels} maxLength={800} spellCheck={false} autoCapitalize="none" onChange={(event) => onChange({ labels: event.target.value })} />
+            {known.length > 0 && (
+              <ul aria-label={t('bases.form.labels.known')} className="mt-2 flex flex-wrap gap-2">
+                {known.map((label) => (
+                  <li key={label}>
+                    <Button aria-pressed={chosen.includes(label)} onClick={() => onChange({ labels: (chosen.includes(label) ? chosen.filter((one) => one !== label) : [...chosen, label]).join(', ') })}>
+                      {chosen.includes(label) && <span aria-hidden>✓ </span>}
+                      {label}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </Field>
+      <Field field="examples" label={t('bases.form.examples')} hint={t('bases.form.examples.more', { most: MOST_EXAMPLES })} error={wrongText(t, wrong.examples)}>
+        {(shared) => <textarea {...shared} rows={3} value={examples} maxLength={MOST_EXAMPLES * (LONGEST_EXAMPLE + 20)} onChange={(event) => onChange({ examples: event.target.value })} />}
+      </Field>
+    </>
+  )
+}
+
 /** On the last line of the list of roles. No role is called like this. */
 const OTHER = '+'
+
+/** `people` null: not heard yet. */
+const roleWords = (t: Texts['t'], role: string, people: number | null): string => (people === null ? role : people === 0 ? t('bases.form.role.nobody', { role }) : t('bases.form.role', { role, count: people }))
 
 export function OwnerField({ written: { owner }, wrong, choices: { roles }, onChange, hint, isOff = false }: SettingsFieldsProps & { hint?: string; isOff?: boolean }) {
   const { t } = useTexts()
@@ -62,7 +99,7 @@ export function OwnerField({ written: { owner }, wrong, choices: { roles }, onCh
             {owner === '' && !isOther && <option value="">{t('bases.form.choose')}</option>}
             {known.map(({ role, people }) => (
               <option key={role} value={role}>
-                {people === null ? role : t('bases.form.role', { role, count: people })}
+                {roleWords(t, role, people)}
               </option>
             ))}
             <option value={OTHER}>{t('bases.form.otherRole')}</option>
@@ -104,7 +141,7 @@ export function RolesField({ field, label, hint, chosen, without, choices: { rol
             <li key={role}>
               <label className={LINE}>
                 <input type="checkbox" checked={chosen.includes(role)} onChange={({ target: { checked } }) => onChoose(checked ? [...chosen, role] : chosen.filter((one) => one !== role))} className="size-4 shrink-0" />
-                <span className="min-w-0 wrap-anywhere">{people === null ? role : t('bases.form.role', { role, count: people })}</span>
+                <span className="min-w-0 wrap-anywhere">{roleWords(t, role, people)}</span>
               </label>
             </li>
           ))}

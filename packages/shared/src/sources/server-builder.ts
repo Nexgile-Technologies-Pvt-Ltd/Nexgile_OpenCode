@@ -11,8 +11,10 @@
  * - SourceServerBuilder: handles server configuration
  */
 
+import { basename } from 'node:path';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { mcpServerNotAllowedMessage } from '../managed-settings/match.ts';
+import { forChat } from '../rule-sets/in-force.ts';
 import { isProductMcpServer } from '../managed-settings/own-servers.ts';
 import { mcpSourceIdentity } from './managed-mcp.ts';
 import type { LoadedSource, ApiConfig } from './types.ts';
@@ -23,6 +25,8 @@ import { createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk';
 import { debug } from '../utils/debug.ts';
 import { expandSourceMcpEnv } from './mcp-env.ts';
 import { describeMcpEnvIssues, type McpEnvIssue } from '../config/mcp-env-expansion.ts';
+import type { SdkMcpServerConfig } from '../agent/backend/types.ts';
+import { ownApiSend, ownMcpServer, type OwnSignIn, type OwnSignInRule, type SourceTurn } from './own-sign-ins.ts';
 
 /**
  * Standard error messages for server build failures.
@@ -39,7 +43,7 @@ export const SERVER_BUILD_ERRORS = {
  * Supports HTTP/SSE (remote) and stdio (local subprocess) transports.
  */
 export type McpServerConfig =
-  | { type: 'http' | 'sse'; url: string; headers?: Record<string, string> }
+  | Extract<SdkMcpServerConfig, { url: string }>
   | { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string>; cwd?: string };
 
 /**
@@ -50,6 +54,8 @@ export interface SourceWithCredential {
   /** Token for MCP sources, or ApiCredential for API sources */
   token?: string | null;
   credential?: ApiCredential | null;
+  /** People sign in to it with their own account (CTL-7): what holds for the turn that the servers are built for. */
+  own?: { rule: OwnSignInRule; signIn: OwnSignIn; turn: SourceTurn };
 }
 
 /**
@@ -58,8 +64,8 @@ export interface SourceWithCredential {
 export interface BuiltServers {
   /** MCP server configs keyed by source slug */
   mcpServers: Record<string, McpServerConfig>;
-  /** In-process API servers keyed by source slug */
-  apiServers: Record<string, ReturnType<typeof createSdkMcpServer>>;
+  /** In-process API servers keyed by source slug. `key`: with another one it takes the place of the one before. */
+  apiServers: Record<string, ReturnType<typeof createSdkMcpServer> & { key?: string }>;
   /** Sources that failed to build (missing auth, etc.) */
   errors: Array<{ sourceSlug: string; error: string }>;
   /**
@@ -171,6 +177,13 @@ export class SourceServerBuilder {
     }
 
     return config;
+  }
+
+  /** The server of a source that people sign in to themselves. `forAll`: as it is with the sign-in of the workspace, or null. */
+  private buildOwnMcpServer(source: LoadedSource, { rule, signIn, turn }: NonNullable<SourceWithCredential['own']>, forAll: McpServerConfig | null): { config: McpServerConfig } | { why: string } {
+    const mcp = expandSourceMcpEnv(source.config.slug, source.config.mcp!, { log: false }).config;
+    const plain = { type: 'http' as const, url: normalizeMcpUrl(mcp.url ?? ''), ...(mcp.headers ? { headers: mcp.headers } : {}) };
+    return ownMcpServer(rule, signIn, turn, plain, source.config.isAuthenticated && forAll && forAll.type !== 'stdio' ? forAll : null, source.config.mcpSettings?.timeoutSeconds);
   }
 
   /**
@@ -342,11 +355,11 @@ export class SourceServerBuilder {
     getCredentialForSource?: (source: LoadedSource) => (() => Promise<ApiCredential | null>) | undefined
   ): Promise<BuiltServers> {
     const mcpServers: Record<string, McpServerConfig> = {};
-    const apiServers: Record<string, ReturnType<typeof createSdkMcpServer>> = {};
+    const apiServers: BuiltServers['apiServers'] = {};
     const errors: BuiltServers['errors'] = [];
     const warnings: NonNullable<BuiltServers['warnings']> = [];
 
-    for (const { source, token, credential } of sourcesWithCredentials) {
+    for (const { source, token, credential, own } of sourcesWithCredentials) {
       if (!isSourceUsable(source)) continue;
 
       try {
@@ -360,7 +373,16 @@ export class SourceServerBuilder {
             continue;
           }
           const envIssues: McpEnvIssue[] = [];
-          const config = this.buildMcpServer(source, token ?? null, credential, envIssues);
+          // A session's folder has its name (CTL-6: which secrets this chat may have)
+          let config = forChat(sessionPath && basename(sessionPath), () => this.buildMcpServer(source, token ?? null, credential, envIssues));
+          if (own) {
+            const chosen = this.buildOwnMcpServer(source, own, config);
+            if ('why' in chosen) {
+              errors.push({ sourceSlug: source.config.slug, error: chosen.why });
+              continue;
+            }
+            config = chosen.config;
+          }
           if (envIssues.length > 0) {
             warnings.push({
               sourceSlug: source.config.slug,
@@ -383,6 +405,14 @@ export class SourceServerBuilder {
         } else if (source.config.type === 'api') {
           const getToken = getTokenForSource?.(source);
           const getCredential = getCredentialForSource?.(source);
+          if (own) {
+            const { rule, turn } = own;
+            const hasOneForAll = source.config.isAuthenticated === true;
+            const forAll = hasOneForAll ? getToken ?? getCredential ?? credential ?? '' : '';
+            const server = createApiServer(this.buildApiConfig(source), forAll, sessionPath, summarize, ownApiSend(rule, turn, () => hasOneForAll));
+            apiServers[source.config.slug] = { ...server, key: `${rule.id}:${rule.mode}:${rule.address}:${hasOneForAll}` };
+            continue;
+          }
           const server = await this.buildApiServer(
             source,
             credential ?? null,

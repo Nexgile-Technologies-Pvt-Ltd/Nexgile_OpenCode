@@ -1,4 +1,5 @@
 /** The steps of the kind `code` (ADK-4): functions of the customer that read or calculate, each one a call of an action worker. */
+import type { RunConnections } from '../connection-choices/index.ts'
 import { type JsonObject, NotNow, type Stops } from '../contracts/index.ts'
 import { onlyReads, roomFor } from '../engine/large.ts'
 import type { FunctionCall, FunctionResult, Functions } from '../interpreter/index.ts'
@@ -12,7 +13,11 @@ export const WAIT_HERE_MS = 30_000
 export interface WorkerFunctionsDeps {
   exchange: Pick<WorkerExchange, 'ask' | 'isThere' | 'wait' | 'sleep'>
   /** Which connections of the area a workflow may use: `GatewayFacts.accounts`. */
-  facts: { accounts(areaId: string, packageName: string, who: { kind: 'workflow'; id: string }): Promise<{ own: ReadonlyMap<string, string> }> }
+  facts: {
+    accounts(areaId: string, packageName: string, who: { kind: 'workflow'; id: string }, chosen: RunConnections | null): Promise<{ own: ReadonlyMap<string, string> }>
+    /** With which of several connections under one name the run works. */
+    connectionsOf(areaId: string, runId: string): Promise<RunConnections | null>
+  }
   stops: Stops
   /** Every run is a test, and somebody waits for its result: a connection that the settings lack is a failure at once. */
   isTest?: boolean
@@ -28,7 +33,7 @@ export class WorkerFunctions implements Functions {
     const { exchange, facts, stops } = this.deps
     const { scope, requestKey, retries, workflow, timeoutMs } = call
     const { areaId, runId } = scope
-    const connection = (await facts.accounts(areaId, call.package, { kind: 'workflow', id: workflow })).own.get(call.connection)
+    const connection = (await facts.accounts(areaId, call.package, { kind: 'workflow', id: workflow }, await facts.connectionsOf(areaId, runId))).own.get(call.connection)
     if (connection === undefined) return { kind: 'failed', code: 'no_access', message: `This workflow may not use the connection "${call.connection}" in this area.`, again: false }
     const asked: AskedCall = {
       scope, question: retries === 0 ? requestKey : `${requestKey}@${retries}`, step: requestKey, connection,

@@ -6,14 +6,15 @@
  * `ZipParts` reads the files of an office, which are archives too, and refuses what no office writes. This one goes on where it can.
  */
 import { Inflate } from 'fflate'
+import { type FileBytes, viewOf } from './bytes.ts'
 import { numberedName } from './names.ts'
 
 /** Everything that comes out of one file from outside, together with the archives in it. */
 export const ARCHIVE_LIMITS = {
   /** Lines of the list, folders too. */
   lines: 10_000,
-  /** All files together, unpacked. */
-  allBytes: 500 * 1024 * 1024,
+  /** So much more than the archive itself all files together may have when they are unpacked. A film or a photo is hardly smaller in an archive, and 50 GB in one of 100 MB are there to do harm. */
+  allBytes: 1024 * 1024 * 1024,
   /** One of them. A larger one is named, and the others are read. */
   fileBytes: 100 * 1024 * 1024,
   /** An archive in an archive is taken, and no third one in it. */
@@ -57,6 +58,8 @@ const MORE_64 = 0x0001
 const NAME_IN_UNICODE = 0x7075
 const [STORED, DEFLATED] = [0, 8]
 const MOST_NAME = 300
+/** A comment of 65,535 bytes, the end, and what can stand before it. */
+const MOST_BEHIND = 65_535 + 22 + 20 + 56
 /** The signs from 128 on in the names of archives that do not say how they are written: the code page of the first PCs. */
 const OLD_SIGNS = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0'
 /** What a Mac or Windows puts beside the files of a person. */
@@ -64,7 +67,6 @@ const OF_THE_SYSTEM = /(?:^|\/)(?:__MACOSX\/|\.DS_Store$|\._[^/]*$|Thumbs\.db$|d
 /** Bytes that are given to the unpacker at a time: they become a thousand times as many at most. */
 const STEP = 16 * 1024
 
-const viewOf = (bytes: Uint8Array): DataView => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 const damaged = (): Error => new TypeError('not a readable zip file')
 
 interface ListPlace {
@@ -75,17 +77,20 @@ interface ListPlace {
   before: number
 }
 
-function listOf(bytes: Uint8Array): ListPlace {
-  const view = viewOf(bytes)
-  let at = bytes.byteLength - 22
+function listOf(bytes: FileBytes): ListPlace {
+  // before the end can stand the way to the one for large archives, and that one itself
+  const last = Math.max(0, bytes.length - MOST_BEHIND)
+  const view = viewOf(bytes.subarray(last, bytes.length))
+  let at = view.byteLength - 22
   const lowest = Math.max(0, at - 65_535)
   while (at >= lowest && view.getUint32(at, true) !== END) at--
   if (at < lowest) throw damaged()
-  let [count, size, start, end] = [view.getUint16(at + 10, true), view.getUint32(at + 12, true), view.getUint32(at + 16, true), at]
+  let [count, size, start, end] = [view.getUint16(at + 10, true), view.getUint32(at + 12, true), view.getUint32(at + 16, true), last + at]
   if (at >= 20 && view.getUint32(at - 20, true) === END_64_PLACE && (count === 0xffff || size === 0xffffffff || start === 0xffffffff)) {
-    end = at - 20 - 56
-    if (end < 0 || view.getUint32(end, true) !== END_64) throw damaged()
-    ;[count, size, start] = [Number(view.getBigUint64(end + 32, true)), Number(view.getBigUint64(end + 40, true)), Number(view.getBigUint64(end + 48, true))]
+    const large = at - 20 - 56
+    if (large < 0 || view.getUint32(large, true) !== END_64) throw damaged()
+    end = last + large
+    ;[count, size, start] = [Number(view.getBigUint64(large + 32, true)), Number(view.getBigUint64(large + 40, true)), Number(view.getBigUint64(large + 48, true))]
   }
   const before = end - size - start
   if (before < 0) throw damaged()
@@ -93,19 +98,21 @@ function listOf(bytes: Uint8Array): ListPlace {
 }
 
 /** The files in the archive, in the order of its list. Throws `ArchiveRefused`, or another error when it is damaged. `left`: bytes that may still come out. */
-export function filesOfArchive(bytes: Uint8Array, left: number = ARCHIVE_LIMITS.allBytes): ArchiveFile[] {
-  const view = viewOf(bytes)
-  const { count, start, end, before } = listOf(bytes)
+export function filesOfArchive(bytes: FileBytes, left: number = bytes.length + ARCHIVE_LIMITS.allBytes): ArchiveFile[] {
+  const { count, start, end: behind, before } = listOf(bytes)
   if (count > ARCHIVE_LIMITS.lines) throw new ArchiveRefused('archive_size')
+  const lines = bytes.subarray(start, behind)
+  const view = viewOf(lines)
+  const end = lines.length
   const files: ArchiveFile[] = []
   const names = new Set<string>()
   let all = 0
-  for (let at = start, line = 0; line < count; line++) {
+  for (let at = 0, line = 0; line < count; line++) {
     if (at + 46 > end || view.getUint32(at, true) !== LINE) throw damaged()
     const [flags, nameBytes, moreBytes, remarkBytes] = [view.getUint16(at + 8, true), view.getUint16(at + 28, true), view.getUint16(at + 30, true), view.getUint16(at + 32, true)]
-    const more = moreOf(bytes.subarray(at + 46 + nameBytes, Math.min(end, at + 46 + nameBytes + moreBytes)))
+    const more = moreOf(lines.subarray(at + 46 + nameBytes, Math.min(end, at + 46 + nameBytes + moreBytes)))
     const large = largeNumbers(more.get(MORE_64), [view.getUint32(at + 24, true), view.getUint32(at + 20, true), view.getUint32(at + 42, true)])
-    const name = nameOf(bytes.subarray(at + 46, at + 46 + nameBytes), (flags & 0x800) !== 0, more.get(NAME_IN_UNICODE))
+    const name = nameOf(lines.subarray(at + 46, at + 46 + nameBytes), (flags & 0x800) !== 0, more.get(NAME_IN_UNICODE))
     const [size, packed, local] = large
     all += size
     if (all > left) throw new ArchiveRefused('archive_size')
@@ -121,14 +128,14 @@ export function filesOfArchive(bytes: Uint8Array, left: number = ARCHIVE_LIMITS.
 }
 
 /** One of the files. Throws when it is damaged: what comes out is not what the list says. */
-export function unpacked(bytes: Uint8Array, { local, packed, size, method, crc }: ArchiveFile): Uint8Array {
-  const view = viewOf(bytes)
-  if (local + 30 > bytes.byteLength) throw damaged()
-  const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
+export function unpacked(bytes: FileBytes, { local, packed, size, method, crc }: ArchiveFile): Uint8Array {
+  if (local + 30 > bytes.length) throw damaged()
+  const head = viewOf(bytes.subarray(local, local + 30))
+  const start = local + 30 + head.getUint16(26, true) + head.getUint16(28, true)
   const end = start + packed
-  if (end > bytes.byteLength) throw damaged()
+  if (end > bytes.length) throw damaged()
   let out: Uint8Array
-  if (method === STORED) out = bytes.slice(start, end)
+  if (method === STORED) out = bytes.subarray(start, end).slice()
   else {
     out = new Uint8Array(size)
     let length = 0

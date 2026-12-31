@@ -8,7 +8,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
-import { asHtml, isText } from '../common.ts'
+import { asHtml, inAnswer, isText } from '../common.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
@@ -65,13 +65,13 @@ export const OF_OUTLOOK = ['inbox', 'drafts', 'sentitems', 'deleteditems', 'arch
 const MOST_FOLDERS = 500
 
 /** All of them with their whole names, "Invoices/2026". */
-export async function foldersOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box): Promise<Array<Folder & { path: string }>> {
-  const all: Array<Folder & { path: string }> = []
+export async function foldersOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box): Promise<Array<Folder & { path: string | null }>> {
+  const all: Array<Folder & { path: string | null }> = []
   const query = { $select: 'id,displayName,childFolderCount,totalItemCount,unreadItemCount' }
-  const below: Array<Folder & { path: string }> = []
-  const take = (found: readonly Folder[], path: string): void => {
+  const below: Array<Folder & { path: string | null }> = []
+  const take = (found: readonly Folder[], path: string | null): void => {
     for (const one of found) {
-      const folder = { ...one, path: path + one.displayName }
+      const folder = { ...one, path: path === null || !isText(one.displayName) ? null : path + one.displayName }
       all.push(folder)
       if ((one.childFolderCount ?? 0) > 0) below.push(folder)
     }
@@ -82,7 +82,7 @@ export async function foldersOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box:
       parts.note(`This mailbox has more folders than these ${MOST_FOLDERS}.`)
       break
     }
-    take((await listed<Folder>(parts, `${box.path}/mailFolders/{folder}/childFolders`, MOST_FOLDERS - all.length, { values: { ...box.values, folder: folder.id }, query })).all, `${folder.path}/`)
+    take((await listed<Folder>(parts, `${box.path}/mailFolders/{folder}/childFolders`, MOST_FOLDERS - all.length, { values: { ...box.values, folder: inAnswer(folder.id, 'the number of a folder') }, query })).all, folder.path === null ? null : `${folder.path}/`)
   }
   return all
 }
@@ -94,10 +94,10 @@ export async function folderNamed(parts: Pick<FunctionParts, 'ask' | 'note'>, bo
   const known = name.toLowerCase().replace(/ /g, '')
   if (OF_OUTLOOK.includes(known)) return known
   const all = await foldersOf(parts, box)
-  const found = all.filter((one) => one.id === name || sameName(one.path, name))
-  if (found.length === 0) found.push(...all.filter((one) => sameName(one.displayName, name)))
-  if (found.length === 1) return found[0]!.id
-  const names = (found.length === 0 ? all : found).slice(0, 50).map(({ path }) => `"${path}"`).join(', ')
+  const found = all.filter((one) => one.id === name || sameName(one.path ?? '', name))
+  if (found.length === 0) found.push(...all.filter((one) => sameName(one.displayName ?? '', name)))
+  if (found.length === 1) return inAnswer(found[0]!.id, 'the number of the folder')
+  const names = (found.length === 0 ? all : found).slice(0, 50).flatMap(({ path }) => (path === null ? [] : [`"${path}"`])).join(', ')
   throw new BadInput(found.length === 0 ? `This mailbox has no folder "${name.slice(0, 100)}". It has ${names}.` : `This mailbox has more than one folder "${name.slice(0, 100)}": ${names}. Say the whole name, or its number.`)
 }
 
@@ -159,11 +159,11 @@ const typeOf = (one: Attached): string => (one['@odata.type'] ?? '').replace(/^#
 /** What lies beside the text of a mail, without the pictures in it. */
 export async function attachedTo(parts: Asks, box: Box, mail: Mail): Promise<Attached[]> {
   if (mail.hasAttachments !== true) return []
-  const all = mail.attachments ?? (await listed<Attached>(parts, `${box.path}/messages/{mail}/attachments`, 1_000, { values: { ...box.values, mail: mail.id }, query: { $select: ATTACHED }, page: null })).all
+  const all = mail.attachments ?? (await listed<Attached>(parts, `${box.path}/messages/{mail}/attachments`, 1_000, { values: { ...box.values, mail: inAnswer(mail.id, 'the number of the mail') }, query: { $select: ATTACHED }, page: null })).all
   return all.filter((one) => one.isInline !== true)
 }
 async function bytesOf({ ask }: Asks, box: Box, mail: string, file: string, most: number): Promise<Uint8Array> {
-  return (await ask({ method: 'GET', path: `${box.path}/messages/{mail}/attachments/{file}/$value` }, { ...box.values, mail, file }, { asFile: most })).file!.bytes
+  return (await ask({ method: 'GET', path: `${box.path}/messages/{mail}/attachments/{file}/$value` }, { ...box.values, mail, file: inAnswer(file, 'the number of a file at the mail') }, { asFile: most })).file!.bytes
 }
 
 const plain = (text: string): string => text.replace(/\r\n?/g, '\n').trim()
@@ -334,7 +334,7 @@ const thrownAway = (parts: Asks, box: Box, draft: string): Promise<unknown> => s
 async function cleared(parts: FunctionParts, box: Box): Promise<void> {
   const filter = `singleValueExtendedProperties/Any(ep: ep/id eq ${quoted(MARK)} and ep/value eq ${quoted(parts.run.uuid!)})`
   const { all } = await listed<Mail>(parts, `${box.path}/mailFolders/drafts/messages`, 10, { values: box.values, query: { $select: 'id,isDraft', $filter: filter } })
-  for (const { id } of all) await thrownAway(parts, box, id)
+  for (const { id } of all) await thrownAway(parts, box, inAnswer(id, 'the number of the draft of before'))
 }
 
 /** The draft of this call, whole and with its files. It is made once, however often the call runs. */
@@ -370,7 +370,8 @@ const deleteDraft: AppFunction = async (parts) => {
   if (known === null) await writeDown({ begun: true, folder: mail!.parentFolderId ?? '' })
   // the first try has thrown it away already, so it lies in another folder now
   else if (mail === null || mail.parentFolderId !== known.folder) return {}
-  await sent(parts, 'DELETE', `${box.path}/messages/{draft}`, { values: { ...box.values, draft }, how: { mayRepeat: true, takes: [404] } })
+  // Once in one try: a draft keeps its number among the deleted mails, and the second one would delete it there for good
+  await sent(parts, 'DELETE', `${box.path}/messages/{draft}`, { values: { ...box.values, draft }, how: { takes: [404] } })
   return {}
 }
 

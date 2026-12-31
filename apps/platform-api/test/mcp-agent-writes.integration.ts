@@ -55,6 +55,7 @@ import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work
 import { addKnowledgeFile } from './helpers/knowledge-file.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
+import { readRulesOf } from './helpers/skills-read.ts'
 
 setDefaultTimeout(30_000)
 
@@ -180,11 +181,7 @@ async function turnOf(who: { userId: string }, opts: { projectId?: string; scope
  * that this file's writes are not held by the writing rules (test/skill-rules.integration.ts tests those).
  */
 async function readRules(projectId: string, messageId: string): Promise<void> {
-  await w.t.admin`
-    update spec_agent_chat_messages set skill_reads = (
-      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
-      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null)
-    where id = ${messageId}`
+  await readRulesOf(w.t, messageId)
 }
 
 async function connect(token: string, via: Pick<WorldApp, 'fetch'> = app): Promise<Client> {
@@ -238,8 +235,12 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
   await flags.refresh()
 }
 
-/** LRN-4's tool is a run's of Improve our skills; DPH-6's waits for `specs.full_depth` (`mcp-requirement-cases.integration.ts`). */
-const NOT_IN_THIS_CHAT = new Set(['read_learning_places', 'record_requirement_cases'])
+/**
+ * LRN-4's tool is a run's of Improve our skills; DPH-6's (`FULL_DEPTH_ONLY`) is there while `specs.full_depth` is on (`mcp-requirement-cases.integration.ts`); WHL-3's is a branch's
+ * of a long recovery run (`recovery/__tests__/run-branches.integration.ts`); WIS-3's is every client's but the product's own two chats.
+ */
+const NOT_IN_THIS_CHAT = new Set(['read_learning_places', 'read_run_page', 'read_repository_wiki'])
+const FULL_DEPTH_ONLY = 'record_requirement_cases'
 /** DBR-10: a tool that only a session about a lost program lists and calls. */
 const programOnly = (tool: string): boolean => ([...SPECS_MCP_PROGRAM_ONLY_TOOLS, ...SPECS_MCP_STUDIO_ONLY_TOOLS] as readonly string[]).includes(tool)
 
@@ -247,10 +248,11 @@ const programOnly = (tool: string): boolean => ([...SPECS_MCP_PROGRAM_ONLY_TOOLS
 
 describe('the tools of a turn', () => {
   test("a turn's token lists the read tools, the three suggestions-only write tools, the proposal tools, GRN-1.1's workflow progress, TST-5's file_bug and FB-3's three feedback writes (proposals too); never a tool that decides", async () => {
+    const isInDepth = flags.isEnabled('specs.full_depth', { orgId: A })
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
       expect(names).toEqual(
-        [...new Set([...SPECS_MCP_READ_TOOLS.filter((t) => !programOnly(t)), 'add_comment', 'comment_on_document', 'report_difference', 'file_bug', 'read_ticket_file', 'suggest_spec_change', 'set_workflow_state', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].filter((t) => !NOT_IN_THIS_CHAT.has(t)).sort(),
+        [...new Set([...SPECS_MCP_READ_TOOLS.filter((t) => !programOnly(t)), 'add_comment', 'comment_on_document', 'report_difference', 'file_bug', 'read_ticket_file', 'suggest_spec_change', 'set_workflow_state', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].filter((t) => !NOT_IN_THIS_CHAT.has(t) && (t !== FULL_DEPTH_ONLY || isInDepth)).sort(),
       )
       // GRN-2's Questions card is the chat's own too, and AGT-8's web search
       expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'check_platform_upgrade', 'list_demands', 'list_topics', 'propose_closing', 'propose_contract', 'propose_cutover', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_difference_reasons', 'propose_document', 'propose_drawing', 'propose_goal_links', 'propose_merge', 'propose_move', 'propose_open_point', 'propose_parity', 'propose_question_sets', 'propose_rename', 'propose_structure', 'propose_summary', 'propose_terms', 'propose_test_cases', 'propose_test_data', 'propose_test_links', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_demand_section', 'read_drawing', 'read_parity_folder', 'read_web_page', 'read_what_waits', 'record_requirement_cases', 'record_topics', 'search_web', 'suggest_from_copy', 'suggest_measured_targets', 'suggest_quality_targets'])
@@ -277,7 +279,7 @@ describe('the tools of a turn', () => {
     const c = await connect(grant.accessToken)
     try {
       // the read tools but the turn's own: the Questions card (GRN-2) and the code opened for a turn (RPO-5, RPO-10)
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !OPENED_FOR_A_TURN.has(t) && !NOT_IN_THIS_CHAT.has(t) && !programOnly(t)).sort())
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !OPENED_FOR_A_TURN.has(t) && !NOT_IN_THIS_CHAT.has(t) && t !== FULL_DEPTH_ONLY && !programOnly(t)).sort())
       expect(codeOf(await call(c, 'suggest_spec_change', suggestArgs(requirementsId)))).toBe('forbidden')
       expect(codeOf(await call(c, 'comment_on_document', { document: requirementsId, body: 'From no turn' }))).toBe('forbidden')
       expect(codeOf(await call(c, 'add_comment', { item: items.keys[0]!, body: 'From no turn' }))).toBe('forbidden')
@@ -409,6 +411,24 @@ describe('what a turn writes', () => {
       expect(sg).toEqual({ before: 'User Story: As a person,', after: 'User Story: As a team member,' })
       // still not there without the marks: the client's own quote is named
       expect(codeOf(await call(c, 'comment_on_document', { document: requirementsId, quote: { exact: '### Requirement 9: Nothing' }, body: 'x' }))).toBe('anchor_not_found')
+    })
+  })
+
+  test('WLK-1: a passage with a link is found as read_spec_document shows it, and the link of its new words is one too', async () => {
+    const design = f.documents.find((d) => d.kind === 'design')!.id
+    const line = 'The caretaker gives each PIN in [Sign in with a PIN](https://x.test/sign-in) at the door.'
+    await applyServerChange(A, design, { kind: 'api', actorUserId: f.people.owner.userId, ref: 'wlk-1-test' }, ({ doc: live, adapter, kind }) => adapter.applyMarkdown(live, `# Design\n\n## Overview\n\n${line}\n`, kind, 'wlk-1-test'))
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      const comment = await call(c, 'comment_on_document', { document: design, quote: { exact: line }, body: 'At which door?' })
+      expect(comment.isError ? comment.structuredContent : null).toBeNull()
+      const made = await call(c, 'suggest_spec_change', suggestArgs(design, { quote: { exact: line }, text: line.replace('at the door', 'by letter') }))
+      expect(made.isError ? made.structuredContent : null).toBeNull()
+      const [sg] = (await w.t.admin`select before_text as before, after_text as after from spec_suggestions where id = ${made.structuredContent.suggestion.id}`) as Array<{ before: string; after: string }>
+      expect(sg).toEqual({ before: 'The caretaker gives each PIN in Sign in with a PIN at the door.', after: 'The caretaker gives each PIN in Sign in with a PIN by letter.' })
+      // taken by a person, the address is still there
+      await decideSuggestion(suggestionsEnv(w.deps), { userId: f.people.owner.userId, source: 'person' }, A, made.structuredContent.suggestion.id, 'accept')
+      const [doc] = (await w.t.admin`select markdown from spec_documents where id = ${design}`) as Array<{ markdown: string }>
+      expect(doc!.markdown).toContain(line.replace('at the door', 'by letter'))
     })
   })
 
@@ -3105,7 +3125,7 @@ describe('WI-2: propose_work_item_changes and the plan list_work_items reads', (
     const K = plan.keys
     await withTurn(turn, async (c) => {
       const tries: Array<[Array<Record<string, unknown>>, string, string | RegExp]> = [
-        [[{ item: K.streaks, reason: 'r' }], 'invalid_input', 'changes[0]: give the phase it goes in, or cancel: true.'],
+        [[{ item: K.streaks, reason: 'r' }], 'invalid_input', 'changes[0]: give the phase it goes in, cancel: true, or the lines to add to its Done when (addDoneWhen).'],
         [[{ item: K.streaks, phase: 'Launch', cancel: true, reason: 'r' }], 'invalid_input', 'changes[0]: give phase or cancel, not both: a canceled item is in no plan.'],
         [[{ item: K.streaks, phase: 'Launch', duplicateOf: K.badges, reason: 'r' }], 'invalid_input', 'changes[0].duplicateOf: only with cancel: true (the duplicate is canceled and merged into the item kept).'],
         [[{ item: other.itemKey, phase: 'Launch', reason: 'r' }], 'not_found', /was not found in the project of this chat/],
@@ -3143,6 +3163,43 @@ describe('WI-2: propose_work_item_changes and the plan list_work_items reads', (
       expect(ok.isError).toBeUndefined()
     })
     expect((await proposalsOf(turn.messageId)).map((p) => p.kind)).toEqual(['work_item_changes'])
+  })
+
+  test('WLK-6: lines for the Done when of an item are proposed as they will be written; a line that is there, too many and lines beside a phase are refused', async () => {
+    const lined = await planItem('criteria')
+    const version = async () => versionOf('criteria')
+    const there = ['The page opens in two seconds.', 'An empty basket says so.']
+    const stands = async () => ((await w.t.admin`select acceptance from work_items where id = ${plan.ids.criteria!}`) as Array<{ acceptance: string[] }>)[0]!.acceptance
+    await w.t.admin`update work_items set acceptance = ${JSON.stringify(there)}::text::jsonb where id = ${plan.ids.criteria!}`
+    const turn = await planTurn()
+    await withTurn(turn, async (c) => {
+      const one = (change: Record<string, unknown>) => call(c, 'propose_work_item_changes', { changes: [{ item: lined, reason: 'It has too few.', ...change }], summary: 'More criteria' })
+      const again = `${lined} has this line already, or it is given twice. Leave it out.`
+      for (const [change, message] of [
+        [{ addDoneWhen: ['A discount shows its name.', 'an EMPTY  basket says so'] }, `changes[0].addDoneWhen[1]: ${again}`],
+        [{ addDoneWhen: ['A discount shows its name.', 'A discount shows its name'] }, `changes[0].addDoneWhen[1]: ${again}`],
+        [{ addDoneWhen: ['One more.'], phase: 'Launch' }, 'changes[0]: give addDoneWhen alone, without phase or cancel.'],
+        [{ addDoneWhen: ['One more.'], cancel: true }, 'changes[0]: give addDoneWhen alone, without phase or cancel.'],
+        [{ addDoneWhen: [] }, /addDoneWhen/],
+        [{ addDoneWhen: Array.from({ length: 11 }, (_, i) => `Line ${i}`) }, /addDoneWhen/],
+        [{ addDoneWhen: ['two\nlines'] }, /addDoneWhen/],
+        [{ addDoneWhen: ['x'.repeat(301)] }, /addDoneWhen/],
+      ] as const) {
+        const res = await one(change)
+        expect([codeOf(res), messageOf(res)]).toEqual(['invalid_input', typeof message === 'string' ? message : expect.stringMatching(message)])
+      }
+      // it holds a hundred lines, whoever wrote them
+      await w.t.admin`update work_items set acceptance = ${JSON.stringify(Array.from({ length: 99 }, (_, i) => `Line ${i}`))}::text::jsonb where id = ${plan.ids.criteria!}`
+      expect(messageOf(await one({ addDoneWhen: ['One.', 'Two.'] }))).toBe(`changes[0].addDoneWhen: with these lines the Done when of ${lined} would have more than 100 lines. Propose fewer lines, or say in your answer that the item is too large.`)
+      await w.t.admin`update work_items set acceptance = ${JSON.stringify(there)}::text::jsonb where id = ${plan.ids.criteria!}`
+      const ok = await one({ addDoneWhen: ['A discount shows its name.', '折扣显示名称 🏷️'] })
+      expect(ok.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'work_item_changes' } })
+    })
+    expect((await proposalsOf(turn.messageId))[0]).toMatchObject({
+      changes: [{ item: { id: plan.ids.criteria, key: lined, title: 'Plan criteria' }, version: await version(), addDoneWhen: ['A discount shows its name.', '折扣显示名称 🏷️'], reason: 'It has too few.' }],
+      applied: null,
+    })
+    expect(await stands()).toEqual(there)
   })
 
   test('a project without phases says so; a Viewer is refused; a requestId retried proposes once', async () => {

@@ -77,6 +77,7 @@ export async function nearest({ fewTogether, place }: Dialect, line: SqlLine, { 
 export const overPostgres = (dialect: Dialect, own: OwnIndex<SqlLine>): IndexStore<SqlLine> => ({
   title: dialect.title,
   can: (place) => ({ words: wordsField(place) ? 'ranked' : null, meaning: vectorField(place) !== null, write: true }),
+  ...(dialect.version && { version: dialect.version }),
   async look(line, index, signal) {
     await dialect.check?.(line, signal)
     const table = tableOf(index)

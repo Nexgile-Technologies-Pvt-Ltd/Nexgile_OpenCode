@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import http from 'node:http'
-import type { AppFunction } from '@nexgile/agent-connectors/run'
+import { type AppFunction, NotInAnswer } from '@nexgile/agent-connectors/run'
 import type { JsonObject, SentFile, ToolCall } from '../../../contracts/index.ts'
 import { FileLost } from '../../../files/parts.ts'
 import { MOST_IN_ONE_REQUEST } from '../body.ts'
@@ -63,7 +63,7 @@ describe('nothing leaves', () => {
   test('when it is more than a request holds, and its bytes are not even read', async () => {
     let isRead = false
     const half = (id: string) => fileOf(new Uint8Array(), { id, size: MOST_IN_ONE_REQUEST / 2 + 1, async *read() { isRead = true } })
-    expect(await write('attach-papers', { papers: ['f-1', 'f-2'] }, { files: filesOf(half('f-1'), half('f-2')) })).toMatchObject({ kind: 'not_sent', code: 'bad_input', message: '"plan.pdf", "plan.pdf": more than 32 MB cannot go there at once.' })
+    expect(await write('attach-papers', { papers: ['f-1', 'f-2'] }, { files: filesOf(half('f-1'), half('f-2')) })).toMatchObject({ kind: 'not_sent', code: 'bad_input', message: '"plan.pdf", "plan.pdf": more than 100 MB cannot go there at once.' })
     expect([isRead, got]).toEqual([false, []])
   })
   test('and the gateway knows before which files an input names', () => {
@@ -152,6 +152,20 @@ describe('a function of the catalogue', () => {
     expect(got).toEqual([])
     const reads: AppFunction = async ({ ask }) => { const { value } = await ask(change); return { id: (value as { a: { b: { c: string } } }).a.b.c } }
     expect(await run(reads)).toMatchObject({ kind: 'not_known', code: 'bad_answer' })
+  })
+  test('that misses something in an answer says what, and never the words of the language', async () => {
+    const saying = async (work: AppFunction): Promise<string> => {
+      const said = await run(work)
+      expect(said).toMatchObject({ kind: 'not_known', code: 'bad_answer' })
+      return (said as { message: string }).message
+    }
+    expect(await saying(async ({ ask }) => { await ask(change); throw new NotInAnswer('the number of the draft') })).toMatch(/ The answer comes without the number of the draft\.$/)
+    // a time that is none, which the language calls a wrong range, and a field of something that is not there
+    const others: AppFunction[] = [
+      async ({ ask }) => { await ask(change); return { id: new Date('never').toISOString() } },
+      async ({ ask }) => { await ask(change); return { id: (undefined as unknown as { id: string }).id } },
+    ]
+    for (const work of others) expect(await saying(work)).toMatch(/^The system gave an answer that "[\w-]+" of the catalogue does not expect for [^:]+\.$/)
   })
   test('says what the person has to know', async () => {
     expect(await run(async ({ note }) => { note('Two of them have the same name.'); return { id: 'x' } })).toMatchObject({ kind: 'done', output: { id: 'x' }, notes: ['Two of them have the same name.'] })

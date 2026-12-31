@@ -41,22 +41,25 @@ function DisabledForNow({ flag }: { flag: FlagKey }) {
       {org && flag.startsWith(NEW_PARTS) && (
         <>
           <p className="text-label">{t('web.flags.newPart')}</p>
-          <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/new-parts`} className="text-label font-medium text-accent underline underline-offset-2">{t('web.flags.newPartLook')}</ShellLink>
+          <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/new-parts`} className="inline-flex items-center text-label pointer-coarse:min-h-11 font-medium text-accent underline underline-offset-2">{t('web.flags.newPartLook')}</ShellLink>
         </>
       )}
     </div>
   )
 }
 
-export function FlagGate({ flag, offByDefault = false, children }: { flag: FlagKey; offByDefault?: boolean; children: ReactNode }) {
-  return offByDefault ? <OffByDefaultGate flag={flag}>{children}</OffByDefaultGate> : <OnByDefaultGate flag={flag}>{children}</OnByDefaultGate>
+/** `or`: a flag of a part of the page, also off by default. The page shows as soon as one of the two is on. */
+export function FlagGate({ flag, offByDefault = false, or, children }: { flag: FlagKey; offByDefault?: boolean; or?: FlagKey | undefined; children: ReactNode }) {
+  return offByDefault ? <OffByDefaultGate flag={flag} or={or}>{children}</OffByDefaultGate> : <OnByDefaultGate flag={flag}>{children}</OnByDefaultGate>
 }
 
-function OffByDefaultGate({ flag, children }: { flag: FlagKey; children: ReactNode }) {
+function OffByDefaultGate({ flag, or, children }: { flag: FlagKey; or: FlagKey | undefined; children: ReactNode }) {
   const org = useOptionalCurrentOrg()
-  const state = useFlagOffByDefault(flag, org?.orgId ?? null)
-  if (state === 'wait') return <LoadingScreen />
-  return state === 'on' ? <>{children}</> : <FeatureDisabledPage flag={flag} />
+  const orgId = org?.orgId ?? null
+  const states = [useFlagOffByDefault(flag, orgId), useFlagOffByDefault(or ?? flag, orgId)]
+  const isOn = states.includes('on')
+  if (!isOn && states.includes('wait')) return <LoadingScreen />
+  return isOn ? <>{children}</> : <FeatureDisabledPage flag={flag} />
 }
 
 function OnByDefaultGate({ flag, children }: { flag: FlagKey; children: ReactNode }) {

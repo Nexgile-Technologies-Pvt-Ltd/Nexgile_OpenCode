@@ -8,9 +8,9 @@
  * - `loopbackOnly`: a client that is not first-party and whose redirect URIs are all loopback; the page warns that the
  *   approval goes to an app on this computer.
  * - `covered`: a first-party client whose live grant already covers every requested scope and resource; the page then
- *   allows it without asking.
+ *   allows it without asking. Never for a sign-in with a code (`device`, CLI-1): whoever began it is not in this browser.
  */
-import type { OAuthClientKind, OAuthConsentRequest } from '@nexgile/platform-client'
+import { COWORK_IN_MAX, isCoworkOAuthScope, type OAuthClientKind, type OAuthConsentRequest, type OAuthScope } from '@nexgile/platform-client'
 import { allLoopback } from './redirects.ts'
 import type { ConsentRequest } from './store.ts'
 
@@ -22,6 +22,14 @@ function hostOf(uri: string | null): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * DOR-3: the scopes of Cowork count in organisations that have it on. Of a person without one nothing is asked that they cannot give: these
+ * scopes are left out, and they allow the rest as ever. When there is no rest, the request stays as it is, and the page says why it can only be refused.
+ */
+export function leftOutScopes(requested: readonly OAuthScope[], hasCowork: boolean): OAuthScope[] {
+  return hasCowork || requested.every(isCoworkOAuthScope) ? [] : requested.filter(isCoworkOAuthScope)
 }
 
 /** The host an app comes from: its metadata document's URL, else its `client_uri`; null when there is neither. */
@@ -39,11 +47,15 @@ export function redirectHostOf(uri: string): string {
   }
 }
 
-export function consentView(r: ConsentRequest): OAuthConsentRequest {
+/** `organisations`: the names of those of the person in which other tools may start work in Cowork (DOR-3). */
+export function consentView(request: ConsentRequest, organisations: readonly string[] = [], device: OAuthConsentRequest['device'] | null = null): OAuthConsentRequest {
+  const asksCowork = request.scopes.some(isCoworkOAuthScope)
+  const left = leftOutScopes(request.scopes, organisations.length > 0)
+  const r = { ...request, scopes: request.scopes.filter((scope) => !left.includes(scope)) }
   const firstParty = r.clientKind === 'first_party'
   const grantScopes: readonly string[] = r.grant?.scopes ?? []
   const grantResources: readonly string[] = r.grant?.resources ?? []
-  const covered = firstParty && r.grant !== null && r.scopes.every((s) => grantScopes.includes(s)) && r.resources.every((x) => grantResources.includes(x))
+  const covered = !device && firstParty && r.grant !== null && r.scopes.every((s) => grantScopes.includes(s)) && r.resources.every((x) => grantResources.includes(x))
   return {
     id: r.id,
     client: {
@@ -53,10 +65,12 @@ export function consentView(r: ConsentRequest): OAuthConsentRequest {
       host: clientHostOf(r.clientKind, r.clientId, r.clientUri),
       verified: firstParty,
     },
-    redirectHost: redirectHostOf(r.redirectUri),
+    redirectHost: device ? '' : redirectHostOf(r.redirectUri),
     loopbackOnly: !firstParty && allLoopback(r.clientRedirectUris),
     scopes: r.scopes.map((scope) => ({ scope, granted: grantScopes.includes(scope) })),
+    ...(asksCowork && left.length === 0 ? { coworkIn: organisations.slice(0, COWORK_IN_MAX) } : {}),
     resources: [...r.resources],
+    ...(device ? { device } : {}),
     covered,
     expiresAt: r.expiresAt.toISOString(),
   }

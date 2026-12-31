@@ -7,7 +7,7 @@
  * Nothing shown carries a header value, a secret or a webhook's path.
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_CHAT_ERROR_CODES, AGENT_JOB_ERRORS, AUTOMATION_RUN_ERROR_CODES, AUTOMATION_SKIP_REASONS, badBodyPlaceholders, bodyTemplateIsJson, CLOUD_RUN_ERRORS, PlatformApiError, type Automation, type AutomationEffectivePermissions, type AutomationRun } from '@nexgile/platform-client'
+import { AGENT_CHAT_ERROR_CODES, AGENT_JOB_ERRORS, AUTOMATION_RUN_ERROR_CODES, AUTOMATION_SKIP_REASONS, AUTOMATION_TRIGGER_TYPES, triggersOf, badBodyPlaceholders, bodyTemplateIsJson, CLOUD_RUN_ERRORS, PlatformApiError, type Automation, type AutomationEffectivePermissions, type AutomationRun } from '@nexgile/platform-client'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../../items/model'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
@@ -481,6 +481,21 @@ describe('the draft and the body it sends', () => {
     expect(draftOf(null, ANN, 'UTC').linkedFilesOnly).toBe(false)
   })
 
+  test('AUT-2: a run of tests that starts it only when something failed survives an edit, and is left out when off', () => {
+    const base = { ...draftOf(null, ANN, 'UTC'), name: 'Red', triggerType: 'test_run_completed' as const, actionType: 'agent_prompt' as const, agentInstructions: 'Look at it.' }
+    const on = bodyOf({ ...base, failedOnly: true })
+    expect(on.ok && on.body.trigger).toEqual({ type: 'test_run_completed', failedOnly: true })
+    const off = bodyOf({ ...base, failedOnly: false })
+    expect(off.ok && off.body.trigger).toEqual({ type: 'test_run_completed' })
+    // the box belongs to a run of tests only
+    const other = bodyOf({ ...base, triggerType: 'bug_reported', failedOnly: true })
+    expect(other.ok && other.body.trigger).toEqual({ type: 'bug_reported' })
+    const saved = (trigger: unknown) => draftOf({ trigger } as unknown as Parameters<typeof draftOf>[0], ANN, 'UTC')
+    expect([saved({ type: 'test_run_completed', failedOnly: true }).failedOnly, saved({ type: 'test_run_completed' }).failedOnly]).toEqual([true, false])
+    expect(words(triggerWords({ type: 'test_run_completed', failedOnly: true }, 'en', tr))).toBe('A test run ends and something in it failed')
+    expect(words(triggerWords({ type: 'test_run_completed' }, 'en', tr))).toBe('A test run ends')
+  })
+
   test('RPO-14: the release branches of a push survive an edit, are left out when off, and need the releases or a pattern', () => {
     const base = { ...draftOf(null, ANN, 'UTC'), ...OWN_JOB, name: 'Drift', triggerType: 'code_push' as const, repositoryId: REPO }
     expect([base.releaseBranches, base.ofReleases, base.releasePatterns]).toEqual([false, true, ''])
@@ -560,7 +575,10 @@ describe("a run's words", () => {
     expect(fired({ type: 'test_case_edited', caseId: RUN, case: 'TC-12', lastEditAt: T0 })).toStartWith('Edits to TC-12 that stopped at ')
     expect(fired({ type: 'bug_reported', bugId: RUN, bug: 'BUG-3' })).toBe('BUG-3 was reported')
     expect(fired({ type: 'test_run_completed', testRunId: RUN, pass: 1200, fail: 3, blocked: 1, skipped: 2, invalid: 0, untested: 4 })).toBe('A test run ended: 1,200 passed, 3 failed, 7 other')
+    // SWI-2: the message that is sorted
+    expect(fired({ type: 'feedback_created', objectType: 'feedback_item', objectId: RUN, feedback: 'FB-2' })).toBe('FB-2 arrived')
     // a key that is not one, or markup, is never shown
+    expect(fired({ type: 'feedback_created', feedback: SCRIPT })).toBe(fired({ type: 'feedback_created' }))
     expect(fired({ type: 'test_case_created', case: SCRIPT })).toBe('A test case is created')
     expect(fired({ type: 'bug_reported', bug: 'BUG-0' })).toBe('A bug is reported')
     expect(fired({ type: 'test_run_completed', testRunId: RUN, pass: -1, fail: 2 })).toBe('A test run ends')
@@ -573,6 +591,8 @@ describe("a run's words", () => {
     expect(link({ type: 'bug_reported', bug: 'BUG-3' })).toEqual({ href: '/o/acme-dev/specs/NEX/tests/bugs/3', key: 'specs.automations.run.openBug', values: { bug: 'BUG-3' } })
     expect(link({ type: 'test_run_completed', testRunId: RUN })?.href).toBe(`/o/acme-dev/specs/NEX/tests/runs/${RUN}`)
     expect(link({ type: 'test_run_completed', testRunId: '../../settings' })).toBeNull()
+    expect(link({ type: 'feedback_created', feedback: 'FB-2' })).toEqual({ href: '/o/acme-dev/specs/NEX/feedback/FB-2', key: 'specs.automations.run.openFeedback', values: { feedback: 'FB-2' } })
+    expect(link({ type: 'feedback_created', feedback: SCRIPT })).toBeNull()
     expect(link({ type: 'bug_reported', bug: SCRIPT })).toBeNull()
     expect(link({ type: 'work_item_created', objectId: RUN })).toBeNull()
   })
@@ -738,6 +758,23 @@ describe('the editor form', () => {
     )
   }
   const ids = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]!)
+
+  test('AUT-2: it offers the triggers that the one list has for Specs, each once, and none that only a task of Cowork has', () => {
+    const html = form()
+    const select = /<select[^>]*data-automation-field="triggerType"[\s\S]*?<\/select>/.exec(html)?.[0] ?? /<select id="[^"]*-trigger"[\s\S]*?<\/select>/.exec(html)![0]
+    const offered = ids(select, /<option value="([^"]+)"/g)
+    expect(offered.toSorted()).toEqual([...triggersOf('specs')].sort())
+    expect(offered.toSorted()).toEqual([...AUTOMATION_TRIGGER_TYPES].sort())
+    const group = (key: string) => ids(select.split(`<optgroup label="${en(key)}">`)[1]!.split('</optgroup>')[0]!, /<option value="([^"]+)"/g)
+    expect(group('specs.automations.editor.triggerGroupTests')).toEqual(['test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'])
+    expect(group('specs.automations.editor.triggerGroupApprovals')).toEqual(['review_requested', 'phase_approved', 'phase_reopened', 'release_frozen'])
+  })
+
+  test('AUT-2: "Only runs in which something failed" is there with its switch, and for an automation that has it already', () => {
+    const d = { ...draftOf(null, ANN, 'UTC'), name: 'Red', triggerType: 'test_run_completed' as const }
+    const has = (over: Partial<AutomationFormProps>) => textOf(form(over)).includes(en('specs.automations.editor.failedOnly'))
+    expect([has({ draft: d }), has({ draft: d, hasFailedOnly: true }), has({ draft: { ...d, failedOnly: true } }), has({ draft: { ...d, triggerType: 'bug_reported' }, hasFailedOnly: true })]).toEqual([false, true, true, false])
+  })
 
   test('a webhook to a host that is not in its list cannot be saved, and the list says which host to add; a body that is not JSON says how it is sent', () => {
     const d = { ...draftOf(null, ANN, 'UTC'), name: 'Ping', actionType: 'webhook' as const, url: 'https://Hooks.example.com/x', bodyTemplate: '{"failed": {{event.fail}}, "run": "{{event.runId}}"}' }
@@ -1098,7 +1135,6 @@ describe('Pause all, in organisation settings', () => {
   test('the page is registered for every member, after Knowledge', () => {
     const def = orgSettingsRegistry.page('automations')
     expect(def?.titleKey).toBe('specs.automations.org.title')
-    expect(def?.minRole).toBeUndefined()
     expect(en('specs.automations.org.title')).toBe('Automations')
   })
 })

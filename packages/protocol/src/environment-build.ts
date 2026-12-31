@@ -27,6 +27,9 @@ export const ENVIRONMENT_BUILD_LIMITS = Object.freeze({
   descriptionBytes: 64 * 1024,
   /** A secret with fewer characters cannot be searched for: it would be found in every file. */
   secretChars: 8,
+  /** Packages that a good build names, and the characters that they take together. */
+  packages: 30_000,
+  packagesChars: 2_000_000,
 })
 
 /**
@@ -72,6 +75,11 @@ export interface EnvironmentBuildRequest {
   repositories: Array<{ id: string; fullName: string }>
   /** The text of an organisation's description. Without it the first repository describes itself. */
   description?: string
+  /**
+   * A text that is tried (MCH-4, "Write it for me"): it counts as if it stood in `.nexgile/environment.yaml` of the described folder, whatever stands
+   * there. The file in `reading` says `proposed` then; from a runner that does not know this field it does not.
+   */
+  proposed?: string
 }
 
 export interface EnvironmentBuildStep {
@@ -90,7 +98,7 @@ export interface EnvironmentBuildStep {
 export interface EnvironmentBuildReading {
   name?: string
   /** `text`: as the file stands in the repository at the commit, with every secret of the build masked. */
-  files: Array<{ repository: string; path: string; text?: string }>
+  files: Array<{ repository: string; path: string; text?: string; proposed?: true }>
   notes: EnvironmentNote[]
   problems: EnvironmentProblem[]
   packages: string[]
@@ -118,6 +126,9 @@ export interface EnvironmentBuildError {
   step?: number
 }
 
+/** A package that a build holds: its ecosystem as in `@nexgile/shared/lock-packages`, its name, its version, and 1 when the project itself asks for it. */
+export type EnvironmentBuildPackage = [ecosystem: string, name: string, version: string, isDirect: 0 | 1]
+
 export interface EnvironmentBuildStatus {
   buildId: string
   phase: EnvironmentBuildPhase
@@ -134,6 +145,8 @@ export interface EnvironmentBuildStatus {
   lines: EnvironmentLogLine[]
   /** More lines wait: ask again at once. */
   more: boolean
+  /** Of a good build, with the last of its lines: what it holds (MCH-4). */
+  packages?: EnvironmentBuildPackage[]
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -157,7 +170,8 @@ export function checkEnvironmentBuildRequest(raw: unknown): EnvironmentBuildRequ
   })
   if (new Set(repositories.map((x) => x.id)).size !== repositories.length) return refuse('A repository is named twice.')
   if (r.description !== undefined && (typeof r.description !== 'string' || r.description.length > ENVIRONMENT_BUILD_LIMITS.descriptionBytes)) return refuse('description is not a text of at most 64 KB.')
-  return { buildId, number: r.number as number, folder: r.folder, repositories, ...(r.description === undefined ? {} : { description: r.description }) }
+  if (r.proposed !== undefined && (typeof r.proposed !== 'string' || r.proposed.length > ENVIRONMENT_BUILD_LIMITS.descriptionBytes || r.description !== undefined)) return refuse('proposed is not a text of at most 64 KB beside no description.')
+  return { buildId, number: r.number as number, folder: r.folder, repositories, ...(r.description === undefined ? {} : { description: r.description }), ...(r.proposed === undefined ? {} : { proposed: r.proposed as string }) }
 }
 
 export function checkEnvironmentBuildStatusRequest(raw: unknown): { buildId: string; after: number } {

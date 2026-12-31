@@ -127,7 +127,7 @@ export function ServerDirectoryBrowser({
 
     // Client-side rejection of wrong-platform paths (avoids round-trip)
     if (isWrongPlatformPath(trimmed, serverHomePath)) {
-      setError('This looks like a path from a different OS. Enter a path that exists on the server.')
+      setError(t('serverFolders.thisLooksLikeAPathFrom'))
       return
     }
 
@@ -188,7 +188,7 @@ export function ServerDirectoryBrowser({
           className="flex-1 font-mono md:text-mono-ui"
         />
         <Button variant="secondary" size="lg" onClick={handlePathSubmit} disabled={loading}>
-          Go
+          {t('serverFolders.go')}
         </Button>
       </div>
 
@@ -216,7 +216,7 @@ export function ServerDirectoryBrowser({
           {loading && (
             <div className="flex items-center justify-center gap-2 py-8 text-label text-secondary">
               <Spinner className="text-label" />
-              Loading...
+              {t('serverFolders.loading')}
             </div>
           )}
 
@@ -228,7 +228,7 @@ export function ServerDirectoryBrowser({
 
           {!loading && !error && listing?.truncated && (
             <div className="border-b border-subtle px-3 py-2 text-label-sm text-tertiary">
-              Showing the first {listing.entries.length} folders out of {listing.totalEntries}. Narrow the path if the folder you want is missing.
+              {t('serverFolders.first', { shown: listing.entries.length, all: listing.totalEntries })}
             </div>
           )}
 
@@ -240,7 +240,7 @@ export function ServerDirectoryBrowser({
 
           {!loading && !error && listing && listing.entries.length === 0 && (
             <div className="px-3 py-4 text-label text-secondary">
-              No subdirectories. Use the path input above to navigate.
+              {t('serverFolders.noSubdirectoriesUseThePathInput')}
             </div>
           )}
 
@@ -260,7 +260,7 @@ export function ServerDirectoryBrowser({
               }
               <span className="truncate">{entry.name}</span>
               {entry.isSymlink && (
-                <span className="text-label-sm text-tertiary shrink-0">symlink</span>
+                <span className="text-label-sm text-tertiary shrink-0">{t('serverFolders.symlink')}</span>
               )}
             </button>
           ))}
@@ -273,7 +273,7 @@ export function ServerDirectoryBrowser({
   const renderManualMode = () => (
     <>
       <p className="text-label text-secondary">
-        Enter the full path on the server:
+        {t('serverFolders.enterTheFullPathOnThe')}
       </p>
       <Input
         ref={inputRef}
@@ -303,14 +303,14 @@ export function ServerDirectoryBrowser({
 
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             variant="primary"
             onClick={handleSelect}
             disabled={mode === 'manual' ? !pathInput.trim() : !wanted}
           >
-            Select
+            {t('serverFolders.select')}
           </Button>
         </DialogFooter>
       </DialogContent>

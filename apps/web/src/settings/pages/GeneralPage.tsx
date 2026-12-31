@@ -11,7 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { Building2, CheckCircle2, LogOut, Shield, Trash2, UserRound, UserRoundCog } from 'lucide-react'
-import { roleAllows, type Member } from '@nexgile/platform-client'
+import { memberAllows, type Member } from '@nexgile/platform-client'
 import { ORG_NAME_MAX } from '../../pages/create-org'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -55,7 +55,7 @@ export default function GeneralPage() {
   const org = useCurrentOrg()
   const roleLabel = useRoleLabel()
   const { session } = useSession()
-  const controls = generalControls(org.role, org.personal)
+  const controls = generalControls(org, org.personal)
   const [dialog, setDialog] = useState<'leave' | 'delete' | null>(null)
   // Kept here: after a transfer the person is an admin and the Transfer section is gone
   const [transferredTo, setTransferredTo] = useState<string | null>(null)
@@ -97,8 +97,8 @@ export default function GeneralPage() {
           {controls.canEdit ? <DetailsForm key={`${org.orgId}:${org.name}:${org.slug}`} saved={saved} onSaved={setSaved} /> : <DetailsReadOnly />}
         </SettingsCard>
       )}
-      <OrgTimeZonePanel key={org.orgId} canEdit={roleAllows(org.role, 'org.update')} />
-      <OrgPushPanel key={`${org.orgId}:push`} canEdit={roleAllows(org.role, 'org.update')} />
+      <OrgTimeZonePanel key={org.orgId} canEdit={memberAllows(org, 'org.update')} />
+      <OrgPushPanel key={`${org.orgId}:push`} canEdit={memberAllows(org, 'org.update')} />
       {transferredTo && <Notice tone="info">{t('web.settings.general.transferred', { name: transferredTo })}</Notice>}
       {controls.canTransfer && (
         <SettingsCard id="settings-general-transfer" icon={UserRoundCog} title={t('web.settings.general.transferTitle')}>

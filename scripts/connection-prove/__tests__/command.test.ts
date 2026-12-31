@@ -67,6 +67,13 @@ describe('it begins', () => {
     expect(one.read()).toContain(words)
     expect(way.count).toBe(0)
   })
+  test('a system that knows no accounts is asked at once: nobody has to say whose it is, and nothing is made there', async () => {
+    const one = its.start(['hacker-news', ...toCopy()])
+    expect(await one.ended).toBe(0)
+    expect(one.read()).toContain('Hacker News knows no accounts, and the check only reads there.')
+    expect(one.read()).toContain('It made nothing.')
+    expect(one.read()).not.toMatch(/type its name|makes things in it/)
+  }, 60_000)
   test('it begins only with the name of the account, typed by somebody', async () => {
     const before = JSON.stringify(apps.state('todoist'))
     const one = todoist()
@@ -108,7 +115,8 @@ describe('each way to sign in', () => {
     for (const place of [one.read(), listed, during, filesOf(its.folder)]) expect(place.includes(key)).toBe(false)
     expect(one.read()).toContain('(not shown)')
     expect([marksIn(apps, 'todoist'), its.journals()]).toEqual([[], []])
-    expect(its.files('.md')).toHaveLength(1)
+    // whoever reads the report in an issue must not take it for a real account
+    expect(its.files('.md')).toEqual([expect.stringMatching(/^# Todoist, checked with a made-up copy\n\nIt says nothing about the real system\.\n/)])
   }, 30_000)
 
   test('the browser: somebody agrees on the page of the service, and the check goes on by itself', async () => {

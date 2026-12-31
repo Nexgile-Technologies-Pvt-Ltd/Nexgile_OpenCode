@@ -1,6 +1,8 @@
 /** `releases/<release>`: who signed it, whether it can work here, what its tests say, and what it does that the active one does not. */
 import { useEffect, useState } from 'react'
 import { onePath } from '../../connections/address.ts'
+import { newPath } from '../../connections/new-path.ts'
+import { mayConnect } from '../../http-services/address.ts'
 import { accessPath, nameOf } from '../../identities/address.ts'
 import { mayGiveAccess } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
@@ -144,7 +146,8 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
   const list = (names: readonly string[]): string => new Intl.ListFormat(language).format(names.map(visible))
   const { missingBases = [], missingPackages = [] } = release
   const unapproved = missingBases.filter(({ why }) => why === 'not_approved')
-  const closed = missingBases.flatMap(({ base, why, roles }) => (why === 'not_for_them' && roles ? [{ base, roles }] : []))
+  const closedAs = (as: 'not_for_them' | 'not_in_all') => missingBases.flatMap(({ base, why, roles }) => (why === as && roles ? [{ base, roles }] : []))
+  const [closed, partly] = [closedAs('not_for_them'), closedAs('not_in_all')]
   // it stops nobody who knows it, and then the steps that bring a document there fail
   const takesNothing = missingBases.filter(({ why }) => why === 'takes_nothing')
   const reasons = release.isActive ? [] : (release.tests?.reasons ?? [])
@@ -153,6 +156,7 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
     ...(release.missingConnections.length > 0 ? [t('agents.release.missing.connections', { names: list(release.missingConnections) })] : []),
     ...(release.missingModels.length > 0 ? [t('agents.release.missing.models', { names: list(release.missingModels) })] : []),
     ...(release.missingLabels ?? []).map(({ role, agent, labels }) => t('agents.release.missing.labels', { role: visible(role), agent: visible(agent), names: list(labels) })),
+    ...(release.missingTools ?? []).map(({ role, agent, model }) => t('agents.release.missing.tools', { role: visible(role), agent: visible(agent), model: visible(model) })),
     ...missingBases.flatMap(({ base, why }) => (why === 'not_there' || why === 'not_open' || why === 'no_label' ? [t(`agents.release.missing.base.${why}`, { base: visible(base) })] : [])),
     ...(release.missingFeatures ? [t('agents.release.missing.features', { names: list(release.missingFeatures) })] : []),
     ...missingPackages.flatMap(({ why, package: other, called, message }) => (isLater(why) ? [] : [`${t(`agents.release.missing.package.${why}`, { package: visible(other), name: visible(called?.id ?? '') })} ${visible(message)}`])),
@@ -167,16 +171,30 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
               <li key={text}>{text}</li>
             ))}
           </ul>
+          {mayConnect(area) &&
+            (release.missingSystems ?? []).map(({ connection, ...system }) => (
+              <p key={connection}>
+                <Link to={newPath(area.id, { ...system, name: connection, back: `releases/${release.id}` })} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">
+                  {t('agents.release.missing.connection.add', { name: visible(connection) })}
+                </Link>
+              </p>
+            ))}
+          {mayConnect(area) && release.missingConnections.length > 0 && (
+            <p>
+              <Link to={`${areaPath(area.id, 'connections')}?list=choices`} className="font-medium underline underline-offset-2">{t('agents.release.missing.connection.choices')}</Link>
+            </p>
+          )}
           {area.roles.some((role) => role === 'administrator' || role === 'builder') &&
             missingBases.filter(({ why }) => why === 'not_there').map(({ base, roles }) => (
               <p key={base}>
-                <Link to={newBasePath(area.id, base, roles)} className="font-medium underline underline-offset-2">
+                <Link to={newBasePath(area.id, base, roles)} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">
                   {t('agents.release.missing.base.make', { base: visible(base) })}
                 </Link>
               </p>
             ))}
         </Notice>
       )}
+      {release.missingKeys && <Notice>{t('agents.release.missing.keys', { names: list(release.missingKeys) })}</Notice>}
       {release.missingReserves.length > 0 && <Notice>{t('agents.release.missing.reserves', { names: list(release.missingReserves) })}</Notice>}
       {unapproved.length > 0 && (
         <Notice kind={release.isActive ? 'bad' : 'info'} title={t('agents.release.bases')}>
@@ -205,6 +223,11 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
       {closed.length > 0 && (
         <Notice kind={release.isActive ? 'bad' : 'info'} title={t('agents.forThem.title')}>
           <ClosedBases area={area} bases={closed} />
+        </Notice>
+      )}
+      {partly.length > 0 && (
+        <Notice title={t('agents.forThem.partly.title')}>
+          <ClosedBases area={area} bases={partly} isPartly />
         </Notice>
       )}
     </>

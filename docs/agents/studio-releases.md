@@ -57,7 +57,7 @@ The same answer has two lists for whoever asks:
   number of `versions` since the last release that they changed. Whoever has 0 can approve it. The page lists the others too, with a lock and the reason, so that nobody waits for somebody who may not decide. It is empty in a
   personal space, where nobody approves.
 - `places`: the areas of the connected Runtimes that can take the release for the real work. Without one, somebody can still ask, and the
-  page says that a release would wait.
+  page says that a release would wait. When the branch is a step of the [way of the organisation](ways.md#where-the-releases-go) with areas of its own, only those count, and the release keeps them.
 
 **Ask everybody who can approve, or one person by name.** `POST …/releases` takes `to`, the id of one of the `approvers` with 0 versions.
 Then only this person gets the notice. Everybody else who can approve it still sees the request on the page and can decide, because the
@@ -249,7 +249,7 @@ The last 20 reports of a project stay, and those of a release as long as the rel
 ### Started from here
 
 `POST …/projects/:projectId/test-runs` with a version, a Runtime and an area starts the tests there. The Runtime gets the files of the
-version, the locked cases, and the release that the new one is compared with ([the messages](connect-studio.md#for-developers)). It runs every case
+version, the locked cases, the [real runs that were taken in as rows](test-sets.md#sets-of-real-runs), the open cases of the [sets of which all cases run](test-sets.md#what-runs-where), and the release that the new one is compared with ([the messages](connect-studio.md#for-developers)). It runs every case
 three times and sends its report.
 
 - **Where:** only in an area for tests of a connected Runtime whose [settings](connect-studio.md#the-tests-of-a-draft) take `tests`. The page names those Runtimes, and says of one

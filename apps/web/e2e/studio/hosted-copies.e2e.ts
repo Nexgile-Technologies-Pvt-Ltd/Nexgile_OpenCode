@@ -34,7 +34,13 @@ const press = (page: Page, action: string) => page.locator(`[data-hosted-action=
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="hosted-${name}"]`)
 const restore = (page: Page, state: string) => page.locator(`[data-hosted-restore="${state}"]`)
 const comeBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('focus')))
-const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
+/** The whole page: what scrolls is a part of it, so the window is made as high as that. */
+async function shot(page: Page, name: string): Promise<void> {
+  const size = page.viewportSize()!
+  await page.setViewportSize({ ...size, height: 1_400 })
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+  await page.setViewportSize(size)
+}
 
 async function answered(page: Page, org: StudioOrg, first: Partial<AnsweredCopies> = {}, may = LOOK.may) {
   await page.route(`**/api/v1/orgs/${org.id}/studio/hosted`, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { ...LOOK, may } }) : route.fallback()))

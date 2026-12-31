@@ -1,0 +1,32 @@
+id: add-work-in-asana
+title: Add a piece of work in Asana
+description: What only this order needs. It goes away with its project.
+object: task
+connection: asana
+call: { action: make-task, version: "1" }
+input:
+  type: object
+  properties:
+    project: { type: string, title: Number of the project, minLength: 1, maxLength: 300 }
+    section: { type: string, title: Number of the part, maxLength: 300 }
+    title: { type: string, title: What to do, minLength: 1, maxLength: 200 }
+    text: { type: string, title: What the order says about it, maxLength: 1000 }
+    due: { type: string, title: By which day, format: date }
+  required: [project, section, title, due]
+output:
+  type: object
+  properties:
+    task: { type: string, title: Its number }
+    link: { type: string, title: Its address, format: uri }
+  required: [task, link]
+effect: reversible
+undo: delete-work-in-asana
+key_sent_as: connection
+key: ["${input.project}", "${input.title}"]
+check: { read: work-in-asana, with: { project: "${input.project}" }, expect: 'len(where(${output}, "title", "==", ${input.title})) > 0', times: 'len(where(${output}, "title", "==", ${input.title}))' }
+limit: { count_of: actions, max: 1000, per: day, for: workflow }
+approval: { when: never, reason: "It only adds work to a project that nobody else sees yet." }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: What stands in it, quote: "Work that only this order needs is added to it." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

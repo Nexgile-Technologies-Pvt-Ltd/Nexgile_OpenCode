@@ -76,6 +76,16 @@ describe.skipIf(typeof browser === 'string')('the focus after an answer', () => 
     expect(await focusedAfter(`${late} setTimeout(() => document.getElementById('search').focus(), 60)`)).toBe('search')
   }, 60_000)
 
+  test('what got it and is drawn away a moment later gives it to what stands there then, unless the person went on', async () => {
+    // the button of the old drawing is still there when the answer comes, and gone with the next one
+    const old = `outcome.hidden = false; save.blur(); focusSoon(() => (isFocusLost() ? (document.getElementById('save') ?? outcome) : null)); setTimeout(() => save.remove(), 200);`
+    expect(await focusedAfter(old)).toBe('outcome')
+    expect(await focusedAfter(old, page => page.keyboard.press('Shift+Tab'))).toBe('search')
+    expect(await focusedAfter(old, page => page.mouse.click(300, 400))).toBe('BODY')
+    // nor does it come back to what somebody left without a key: another part of the page took it
+    expect(await focusedAfter(`${old} setTimeout(() => { document.getElementById('search').focus() }, 100)`)).toBe('search')
+  }, 60_000)
+
   test('gives up when it does not come', async () => {
     expect(await focusedAfter(`focusSoon(() => outcome); const now = performance.now.bind(performance); setTimeout(() => { performance.now = () => now() + 6_000 }, 60); setTimeout(() => { outcome.hidden = false }, 200)`)).toBe('save')
   }, 60_000)

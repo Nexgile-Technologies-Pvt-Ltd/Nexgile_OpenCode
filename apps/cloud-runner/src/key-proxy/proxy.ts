@@ -36,10 +36,20 @@
  * a credential loads again: the Claude CLI wraps the reason in its own advice and Pi's ChatGPT client keeps only the
  * message, so their backends read it there.
  *
+ * CTL-1: with `spending`, a request that asks a model waits until a budget has room for it, and what the answer says that
+ * it used is read as it passes. At the end of a budget it is answered 403 `budget_ended`. A connection without a key has
+ * a grant for this too (`none`): the token is taken away and nothing put in its place.
+ *
+ * CTL-13: with `look`, every text of a request is looked at first (`message-rules/gate.ts`): it goes on as it came, with other words in it, or not at all
+ * (403 `message_rules`, with the sentence that the agent shows).
+ *
  * Nothing of a request is logged but its outcome (`onOutcome`): never the token, the key, a header, the path or a body.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import type { LookPass } from '../message-rules/gate.ts'
+import { LEFT_OUT } from '../message-rules/says.ts'
+import { readUsage, type Reader, type UsedTokens } from '../spending/measure.ts'
 import { awsRegionOfHost, sigV4AccessKeyId, signAwsRequest, SIGV4_REQUEST_HEADERS, type AwsCredentials } from './sigv4.ts'
 import { CredentialRefused } from './token-sources.ts'
 
@@ -64,6 +74,8 @@ export type KeyProxyResult =
   | 'no_key'
   | 'credential_refused'
   | 'upstream_error'
+  | 'budget_ended'
+  | 'message_rules'
   | 'bad_request'
 
 export interface KeyProxyOutcome {
@@ -73,6 +85,8 @@ export interface KeyProxyOutcome {
   /** For `forwarded`: the upstream's status, and the time the proxy added before the request left (ms). */
   status?: number
   addedMs?: number
+  /** For `forwarded`: how long its texts were looked at (ms). */
+  lookedMs?: number
 }
 
 /** Where a grant's host is reached: its origin (`https://api.deepseek.com`) and the path prefixes a request may use. */
@@ -96,9 +110,29 @@ export type GrantCredential =
   | { kind: 'bearer'; load: () => Promise<string | null>; rejected?: (token: string) => void }
   /** AWS access keys: the request is signed again for `service`, in the target host's region or else `region`. */
   | { kind: 'sigv4'; load: () => Promise<AwsCredentials | null>; service: string; region: string }
+  /** The connection has no key (CTL-1): its requests come this way only to be counted. */
+  | { kind: 'none' }
+
+/** What a request may cost, asked before it leaves (CTL-1, `spending/spending.ts`). */
+export interface AskedRequest {
+  sessionId: string
+  connectionSlug: string | undefined
+  method: string
+  path: string
+  body: ArrayBuffer | undefined
+  /** How the body is packed (`Content-Encoding`). */
+  encoding: string | null
+}
+/** Null: the request asks no model, or nobody counts. */
+export type SpendPass =
+  | null
+  | { state: 'go'; inputTokens: number; done: (used: UsedTokens | null) => void }
+  | { state: 'refused'; status: 403 | 503; message: string }
 
 export interface KeyGrantInput {
   sessionId: string
+  /** The connection whose requests these are, for what its models cost (CTL-1). */
+  connectionSlug?: string
   /** Hosts (`name` or `name:port`, lower case) this grant may reach. */
   targets: ReadonlyMap<string, KeyGrantTarget>
   /** The real key, read when a request comes (null: the connection has none now). Shorthand for a `key` credential. */
@@ -118,6 +152,8 @@ export interface KeyGrant {
   readonly hosts: readonly string[]
   /** The reason of the last `credential_refused` answer for this grant, or null (none yet, or a credential loaded since). */
   refusal(): string | null
+  /** What the last request of this grant was told when the rules for messages held it back (CTL-13), or null when it went. */
+  heldBack(): string | null
   revoke(): void
 }
 
@@ -127,6 +163,7 @@ interface Grant {
   input: KeyGrantInput
   credential: GrantCredential
   refusal: string | null
+  heldBack: string | null
 }
 
 /** Which process a loopback connection from `peerPort` comes from: its environment, or null when none is found. */
@@ -134,6 +171,10 @@ export type PeerEnviron = (peerPort: number, serverPort: number, hint: number | 
 
 export interface KeyProxyOptions {
   onOutcome?: (outcome: KeyProxyOutcome) => void
+  /** Budgets in money (CTL-1). */
+  spending?: (request: AskedRequest, signal: AbortSignal) => Promise<SpendPass>
+  /** The rules for messages (CTL-13). */
+  look?: (request: AskedRequest, signal: AbortSignal) => Promise<LookPass>
   /** For tests: the fetch that reaches the upstream. */
   fetch?: typeof fetch
   /**
@@ -288,6 +329,42 @@ export function pathAllowed(path: string, prefixes: readonly string[]): boolean 
   return prefixes.some(prefix => path === prefix || path.startsWith(`${prefix}/`))
 }
 
+/** What an answer is charged that broke off or never said what it used: what was sent, and what came back until then. */
+const estimateOf = (inputTokens: number, reader: Reader): UsedTokens => ({ input: inputTokens, output: reader.roughOutput(), cacheRead: 0, cacheWrite: 0 })
+
+/** The answer as it came, read on its way. `done` hears once what it used, however it ends. */
+function counted(body: ReadableStream<Uint8Array>, contentType: string | null, pass: Extract<SpendPass, { state: 'go' }>): ReadableStream<Uint8Array> {
+  const reader = readUsage(contentType)
+  const source = body.getReader()
+  let isOver = false
+  const finish = () => {
+    if (isOver) return
+    isOver = true
+    pass.done(reader.end() ?? estimateOf(pass.inputTokens, reader))
+  }
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await source.read()
+        if (done) {
+          finish()
+          controller.close()
+          return
+        }
+        reader.push(value)
+        controller.enqueue(value)
+      } catch (error) {
+        finish()
+        controller.error(error)
+      }
+    },
+    async cancel(reason) {
+      finish()
+      await source.cancel(reason).catch(() => {})
+    },
+  })
+}
+
 export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProxy> {
   const grants = new Map<string, Grant>()
   const upstreamFetch = opts.fetch ?? fetch
@@ -346,20 +423,10 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
         }
       }
       const { credential } = grant
+      // Whoever holds no key says so with the token all the same, or its use is counted for nobody
+      if (!found && credential.kind === 'none' && req.method === 'POST') return deny(401, 'bad_token', sessionId)
       // A key has nowhere to go in an AWS signature: only a `sigv4` grant takes one
       if (found?.carrier === 'sigv4' && credential.kind !== 'sigv4') return deny(400, 'bad_request', sessionId)
-      let secret: string | AwsCredentials | null = null
-      if (found) {
-        try {
-          secret = await credential.load()
-        } catch (error) {
-          if (error instanceof CredentialRefused) return refused(grant, error)
-          secret = null
-        }
-        if (!secret) return deny(502, 'no_key', sessionId)
-        grant.refusal = null
-      }
-
       let body: ArrayBuffer | undefined
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         try {
@@ -369,13 +436,66 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
         }
       }
 
+      let encoding = req.headers.get('content-encoding')
+      const request = () => ({ sessionId, connectionSlug: grant.input.connectionSlug, method: req.method, path, body, encoding })
+      const lookedFrom = performance.now()
+      if (opts.look) {
+        // Whatever goes wrong here, nothing leaves that nobody looked at
+        const looked = await opts.look(request(), req.signal).catch((): LookPass => ({ state: 'refused', status: 403, message: LEFT_OUT.failed }))
+        if (looked?.state === 'refused') {
+          outcome({ result: 'message_rules', sessionId })
+          grant.heldBack = looked.message
+          return Response.json({ type: 'error', error: { type: 'key_proxy', code: 'message_rules', message: looked.message } }, { status: looked.status })
+        }
+        grant.heldBack = null
+        if (looked) {
+          body = looked.body.buffer
+          encoding = null
+        }
+      }
+      const lookedMs = performance.now() - lookedFrom
+
+      // Before the key is read: a request can wait for minutes until a budget has room, and a sign-in runs out meanwhile
+      const asked = performance.now()
+      const pass = opts.spending ? await opts.spending(request(), req.signal) : null
+      const waitedMs = performance.now() - asked
+      if (pass?.state === 'refused') {
+        outcome({ result: 'budget_ended', sessionId })
+        return Response.json({ type: 'error', error: { type: 'key_proxy', code: 'budget_ended', message: pass.message } }, { status: pass.status })
+      }
+      // Until the request has left, whatever goes wrong here costs nothing
+      const denyFree = (status: number, result: KeyProxyResult) => {
+        pass?.done(null)
+        return deny(status, result, sessionId)
+      }
+      const refusedFree = (error: CredentialRefused) => {
+        pass?.done(null)
+        return refused(grant, error)
+      }
+
+      let secret: string | AwsCredentials | null = null
+      if (found && credential.kind !== 'none') {
+        try {
+          secret = await credential.load()
+        } catch (error) {
+          if (error instanceof CredentialRefused) return refusedFree(error)
+          secret = null
+        }
+        if (!secret) return denyFree(502, 'no_key')
+        grant.refusal = null
+      }
+
       let headers = new Headers()
       for (const [name, value] of req.headers) {
         if (!HOP_BY_HOP.has(name.toLowerCase())) headers.set(name, value)
       }
+      if (encoding === null) headers.delete('content-encoding')
       const upstreamUrl = new URL(`${target.origin}${path}`)
       for (const [name, value] of url.searchParams) upstreamUrl.searchParams.append(name, value)
-      if (found && secret) {
+      if (found && credential.kind === 'none') {
+        if (found.carrier === 'query:key') upstreamUrl.searchParams.delete('key')
+        else headers.delete(found.carrier)
+      } else if (found && secret) {
         if (credential.kind === 'key' && typeof secret === 'string') {
           if (found.carrier === 'query:key') upstreamUrl.searchParams.set('key', secret)
           else headers.set(found.carrier, found.carrier === 'authorization' ? `Bearer ${secret}` : secret)
@@ -394,18 +514,20 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
               service: credential.service,
             })
           } catch {
-            return deny(502, 'no_key', sessionId)
+            return denyFree(502, 'no_key')
           }
         } else {
-          return deny(502, 'no_key', sessionId)
+          return denyFree(502, 'no_key')
         }
       }
-      const addedMs = performance.now() - arrived
+      const addedMs = performance.now() - arrived - waitedMs - lookedMs
       let upstream: Response
       try {
         upstream = await upstreamFetch(upstreamUrl, { method: req.method, headers, ...(body ? { body } : {}), redirect: 'manual', signal: req.signal })
       } catch {
-        return deny(502, 'upstream_error', sessionId)
+        // Broken off after it left: the model may have read it
+        if (req.signal.aborted) pass?.done({ input: pass.inputTokens, output: 0, cacheRead: 0, cacheWrite: 0 })
+        return denyFree(502, 'upstream_error')
       }
       if (found && upstream.status === 401 && credential.kind === 'bearer' && typeof secret === 'string' && credential.rejected) {
         // The provider refused the minted token: mint once more, so a revoked credential is named in this answer, and
@@ -417,7 +539,7 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
         } catch (error) {
           if (error instanceof CredentialRefused) {
             await upstream.body?.cancel().catch(() => {})
-            return refused(grant, error)
+            return refusedFree(error)
           }
         }
         if (next && next !== secret) {
@@ -426,18 +548,22 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
           try {
             upstream = await upstreamFetch(upstreamUrl, { method: req.method, headers, ...(body ? { body } : {}), redirect: 'manual', signal: req.signal })
           } catch {
-            return deny(502, 'upstream_error', sessionId)
+            return denyFree(502, 'upstream_error')
           }
         }
       }
-      outcome({ result: found ? 'forwarded' : 'forwarded_anonymous', sessionId, status: upstream.status, addedMs })
+      outcome({ result: found ? 'forwarded' : 'forwarded_anonymous', sessionId, status: upstream.status, addedMs, ...(opts.look && { lookedMs }) })
       const out = new Headers()
       // Bun's fetch has already decoded the body: its length and encoding no longer hold
       for (const [name, value] of upstream.headers) {
         const lower = name.toLowerCase()
         if (!HOP_BY_HOP.has(lower) && lower !== 'content-encoding') out.append(name, value)
       }
-      return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out })
+      let answer = upstream.body
+      // An error costs nothing; an answer without a body says nothing of what it used
+      if (pass && (upstream.status >= 400 || !answer)) pass.done(upstream.status >= 400 ? null : { input: pass.inputTokens, output: 0, cacheRead: 0, cacheWrite: 0 })
+      else if (pass && answer) answer = counted(answer, upstream.headers.get('content-type'), pass)
+      return new Response(answer, { status: upstream.status, statusText: upstream.statusText, headers: out })
     },
     error() {
       return Response.json({ error: { type: 'key_proxy', code: 'bad_request' } }, { status: 500 })
@@ -452,13 +578,14 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
       if (!credential) throw new Error('A key proxy grant needs a credential (loadKey or credential).')
       const route = randomBytes(16).toString('hex')
       const token = `nxkp_${randomBytes(32).toString('base64url')}`
-      const grant: Grant = { route, digest: digestOf(token), input, credential, refusal: null }
+      const grant: Grant = { route, digest: digestOf(token), input, credential, refusal: null, heldBack: null }
       grants.set(route, grant)
       return {
         token,
         baseUrl: `http://127.0.0.1:${port}/k/${route}`,
         hosts: [...input.targets.keys()],
         refusal: () => grant.refusal,
+        heldBack: () => grant.heldBack,
         revoke: () => { grants.delete(route) },
       }
     },

@@ -10,8 +10,8 @@
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { NO_ANSWER_WITHIN_LIMIT, SIDE_REQUEST_MAX_TOKENS, type LLMQueryOptions } from '@nexgile/shared/agent'
 import { modelBeside, withoutAutoModel } from '@nexgile/shared/agent/model-router'
-import { getActiveWorkspace, getDefaultModelsForConnection, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces, type LlmConnection } from '@nexgile/shared/config'
-import { priceBilledTokens, profileModelPrices } from '@nexgile/shared/config/profile-settings'
+import { getActiveWorkspace, getAllowedConnectionModel, getDefaultModelsForConnection, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces, type LlmConnection } from '@nexgile/shared/config'
+import { modelPricesOf, priceBilledTokens } from '@nexgile/shared/config/profile-settings'
 import type { HookProfileRequest } from '@nexgile/shared/hooks/profile-asker'
 import type { RunModel } from '@nexgile/shared/threads/run-models'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
@@ -106,18 +106,24 @@ export interface SessionModelRequest extends AskOptions {
   onCost?: (usd: number, model?: string) => void
 }
 
-/** The model that a session works with now: with "Auto", the one that its turn was given. */
+/** The model that a session works with now: with "Auto", the one that its turn was given; where nobody chose one, the one that its agent has. */
 export function sessionModelNow(managed: ManagedSession): string | undefined {
-  const model = managed.turnModelRoute?.model ?? withoutAutoModel(managed.model) ?? connectionOf(managed)?.defaultModel
+  const model = managed.turnModelRoute?.model ?? withoutAutoModel(managed.model) ?? managed.agent?.getModel() ?? defaultModelOf(managed)
   return model?.startsWith('pi/') ? model.slice(3) : model
+}
+
+/** What a chat where nobody chose a model gets: the default of its connection, or one that the rules allow (CTL-6). */
+function defaultModelOf(managed: ManagedSession): string | undefined {
+  const connection = connectionOf(managed)
+  return connection ? getAllowedConnectionModel(connection, managed.id) ?? connection.defaultModel : undefined
 }
 
 const connectionOf = (managed: ManagedSession) => resolveSessionConnection(managed.llmConnection, loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.defaultLlmConnection)
 
 type Answered = Awaited<ReturnType<AgentInstance['queryLlm']>>
 /** What an answer cost: by the prices of its connection where it has some. */
-function costOf(result: Answered, connection: Pick<LlmConnection, 'modelSettings'> | null | undefined): number {
-  const prices = profileModelPrices(connection?.modelSettings)
+function costOf(result: Answered, connection: LlmConnection | null | undefined, model: string | undefined): number {
+  const prices = modelPricesOf(connection, model)
   return prices ? priceBilledTokens({ input: result.inputTokens ?? 0, output: result.outputTokens ?? 0, cacheRead: 0, cacheWrite: 0 }, prices) : result.costUsd ?? 0
 }
 
@@ -130,7 +136,7 @@ async function askNamedModel(managed: ManagedSession, request: SessionModelReque
     if (!target) throw new Error(`The connection "${which.connection}" no longer exists`)
     sessionLog.info(`[${purpose}] Session ${managed.id}: asks ${which.model} of ${which.connection}`)
     const result = await askOnConnection(target, which.model, { ...request, purpose, workspace: managed.workspace })
-    request.onCost?.(costOf(result, target), which.model)
+    request.onCost?.(costOf(result, target, which.model), which.model)
     return result.text
   }
   const mini = await acquireSessionMiniAgent(managed, purpose)
@@ -140,7 +146,7 @@ async function askNamedModel(managed: ManagedSession, request: SessionModelReque
     const other = typeof which === 'object'
       ? which.model
       : which === 'other' && connection
-        ? modelBeside(connection.models?.length ? connection : { ...connection, models: getDefaultModelsForConnection(connection.providerType, connection.piAuthProvider) }, own)
+        ? modelBeside(connection.models?.length ? connection : { ...connection, models: getDefaultModelsForConnection(connection.providerType, connection.piAuthProvider) }, own, managed.id)
         : undefined
     const model = other ?? own
     sessionLog.info(`[${purpose}] Session ${managed.id}: asks ${model ?? 'the default model'}${other ? ` beside ${own ?? 'the default model'}` : ''}`)
@@ -148,7 +154,7 @@ async function askNamedModel(managed: ManagedSession, request: SessionModelReque
       { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens ?? SIDE_REQUEST_MAX_TOKENS },
       queryOptions(request),
     )
-    request.onCost?.(costOf(result, connection), model)
+    request.onCost?.(costOf(result, connection, model), model)
     return result.text
   } finally {
     mini.release()

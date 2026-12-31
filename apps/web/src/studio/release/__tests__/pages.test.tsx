@@ -46,7 +46,7 @@ describe('the next release', () => {
   test('nothing is missing: one form asks for it, and each condition says that it is there', () => {
     const shown = show()
     contains(shown, [
-      'Next release: refund 1.4.0, from version 7 of the project', 'The last release for the real work is 1.3.0, made from version 4 of the project.', 'The check found no errors.', 'All 5 entries are approved.',
+      'Next release: refund 1.4.0, from version 7 of the project. The last release for the real work is 1.3.0, made from version 4 of the project.', 'The check found no errors.', 'All 5 entries are approved.',
       'The test report for exactly these files passes all rules.', 'The number 1.4.0 is free.', '2 people can approve it.', 'There is a key to sign with.', 'A place to run finance in Plant one', 'What should Olivia Owner know?', 'Ask Olivia Owner', 'There is no release yet.',
     ])
     expect(shown).toContain('data-ask-form="real"')
@@ -124,9 +124,11 @@ describe('the next release', () => {
       }),
     })
     contains(shown, [
-      'The check found 30 errors. Repair them first.', 'There is no tool "x".', 'These are the first 1 of 30 errors.', 'One of 5 entries isn’t approved yet.', 'One number no longer gives its known answer.', 'Turnover <b>', 'It gives 5.', 'The report for these files isn’t enough:', 'A rule of the tests is broken: must_pass.',
+      'The check found 30 errors. Repair them first.', 'There is no tool "x".', 'These are the first 1 of 30 errors.', 'One of 5 entries isn’t approved yet.', 'One number no longer gives its known answer.', 'Turnover <b>', 'It gives 5.', 'The report for these files isn’t enough:', 'The tests don’t allow a release yet. The test report on this page says which rule isn’t kept, and what didn’t pass.',
       'There is a release 1.4.0 already, with other files. Write a higher number into agent-package.yaml. It is lower than 1.10.0, the last release.', 'Nobody answers for 2 of 3 agents: booker and reader.', 'Every Owner and Admin changed something in it', 'There is no key to sign with yet.', '7 things are missing.',
     ])
+    // the report on the same page names each rule and case, so its long sentence does not stand here too (#2211)
+    expect(shown).not.toContain('is broken: must_pass')
     expect(missing(shown)).toEqual(['check', 'map', 'known_answers', 'tests', 'number', 'owners', 'second_person', 'key'])
     expect(shown).not.toContain('data-ask-form="real"')
     // each leads to where it is done
@@ -170,7 +172,7 @@ describe('the next release', () => {
   })
   test('other numbers and words of the conditions', () => {
     contains(show({ needs: needs({ number: { problem: 'draft' }, tests: { reasons: [] } }), package: { name: 'refund', version: '1.4.0-draft.2+b1' }, before: null }), ['The number 1.4.0-draft.2+b1 is a draft. Write 1.4.0 into agent-package.yaml', 'There is no test report for these files yet.'])
-    contains(show({ needs: needs({ number: { problem: 'missing' } }), package: null, report: null }), ['Next release, from version 7 of the project', 'The package has no name or no number yet.', 'There is no report for these files yet.'])
+    contains(show({ needs: needs({ number: { problem: 'missing' } }), package: null, report: null }), ['Next release, from version 7 of the project.', 'The name and the number of the package cannot be read yet.', 'There is no report for these files yet.'])
     contains(show({ needs: needs().map((need) => (need.code === 'map' ? { ...need, total: 0 } : need)) }), ['This package has no rules of its own'])
     contains(show({ needs: needs() }), ['Somebody answers for each of its 2 agents.', '3 numbers gave their known answer on '])
     const known = (more: object) => show({ needs: needs().map((need) => (need.code === 'known_answers' ? { ...need, ...more } : need)) })
@@ -287,6 +289,23 @@ describe('the test report', () => {
     expect(shown.match(/<details open=""><summary[^>]*>What came out/g)).toHaveLength(1)
     expect(show()).not.toContain('data-report-groups')
   })
+  test('a test over the variants of a table (STP-2): one table with those in which it went wrong, and why', () => {
+    const wrong = [{ id: 'austria', title: 'Austria <b>', passed: 1, runs: 3, why: 'The amount is <i>wrong</i>.' }, { id: 'basis', title: null, passed: 0, runs: 3, why: null }, { id: 'gone', title: null, passed: 0, runs: 3, why: 'There is no such variant.' }]
+    const one = { id: 'everywhere', title: 'In every country', must: true, locked: false, passed: 1, runs: 3, why: 'In the variant "Austria": The amount is wrong.' }
+    const shown = show(report({ notPassed: [{ ...one, variants: { all: 42, wrong } }] }))
+    contains(shown, ['Went wrong in 3 of 42 variants', 'Austria <b>', '1 of 3 runs', 'The amount is <i>wrong</i>.', 'Basis', 'gone', 'There is no such variant.'])
+    // the reason stands in the table, and not once more above it
+    expect(shown).not.toContain('In the variant &quot;Austria&quot;')
+    expect(show(report({ notPassed: [one] }))).toContain('In the variant &quot;Austria&quot;')
+    expect(shown).toContain('aria-label="The variants in which “In every country” went wrong"')
+  })
+  test('real runs of a test set (EVA-6): how many, and the way to one that did not pass', () => {
+    const row = { setId: IDS.beta, caseId: 'c000000000000005' }
+    const shown = show(report({ counts: { cases: 5, must: 0, locked: 1, runs: 5, rows: 3 }, notPassed: [{ id: '4', title: 'A refund of 105 euros', must: false, locked: false, passed: 0, runs: 1, why: 'It ended with another result.', row }] }))
+    contains(shown, ['One of the cases is locked.', '3 of the cases are open ones of test sets.', 'A refund of 105 euros (passed 0 of 1 runs)', 'Open the run', 'It ended with another result.'])
+    expect(shown).toMatch(new RegExp(`href="[^"]*/tests\\?set=${row.setId}&amp;cases=ready&amp;search=${row.caseId}"`))
+    expect(show()).not.toContain('data-report-rows')
+  })
   test('that failed: which cases, a locked one only by its number, and an exception only where one can be given', () => {
     const shown = show(BROKEN)
     contains(shown, ['All cases that have to pass passed: no', 'Nothing got worse since the last release: not checked', '2 cases that didn’t pass every time', 'A refund <script>after</script> a year (passed 2 of 5 runs) It has to pass.', 'It said yes.', 'Locked case 3 (passed 0 of 5 runs)', 'Allow an exception from a rule'])
@@ -380,6 +399,10 @@ describe('one release', () => {
     contains(shown, ['refund 1.4.0', 'asked for it on', 'The limit is lower now.', 'can’t approve this one: Eddie <b>Editor</b>.', 'Compared with release 1.3.0, the last one for the real work.', 'What do you say to it?', 'Approve', 'Refuse', 'Withdraw the request'])
     expect(shown).not.toContain('type="checkbox"')
     expect(shown).not.toMatch(/disabled=""[^>]*data-approve/)
+  })
+  test('one from a branch that is a step of the way (BLD-9): the areas that get it, also when the Runtime of one is gone', () => {
+    contains(show({ places: [{ runtime: 'Plant one', area: 'finance' }, { runtime: null, area: 'try-out' }] }), ['The step of its branch sends it to these areas alone: finance in Plant one and try-out'])
+    expect(show()).not.toContain('data-release-goes-to')
   })
   test('the decision comes when all above it is read: nothing pushes its buttons away; whoever may not decide reads that at once', () => {
     const early = show({}, {}, false)

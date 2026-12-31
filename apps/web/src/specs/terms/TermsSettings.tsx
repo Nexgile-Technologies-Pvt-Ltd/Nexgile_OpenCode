@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookA } from 'lucide-react'
-import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecProjectDetail, type SpecProjectMember, type SpecTerm, type SpecTermList } from '@nexgile/platform-client'
+import { type CreateSpecTermBody, memberAllows, type MemberStanding, SPEC_TERM_LIMITS, type SpecProjectDetail, type SpecProjectMember, type SpecTerm, type SpecTermList } from '@nexgile/platform-client'
 import { compareWords } from '@nexgile/spec-model/terms'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -72,8 +72,8 @@ type RowAction = 'agree' | 'edit'
 const buttonOf = (action: RowAction, term: SpecTerm) => `[data-term-id="${term.id}"] [data-term-${action}]`
 
 /** Whether the person may change the terms of a scope. */
-export function canEditTerms(scope: TermsScope, org: Pick<CurrentOrg, 'role'>, project: Pick<SpecProjectDetail, 'allowed'>): boolean {
-  return scope === 'organisation' ? org.role === 'owner' || org.role === 'admin' : projectAllows(project, 'document.edit')
+export function canEditTerms(scope: TermsScope, org: MemberStanding, project: Pick<SpecProjectDetail, 'allowed'>): boolean {
+  return scope === 'organisation' ? memberAllows(org, 'specs.manage') : projectAllows(project, 'document.edit')
 }
 
 export function TermsSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {

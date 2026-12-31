@@ -163,6 +163,7 @@ function fields(name: string): string {
     'search-call': format.SearchReadCallSchema,
     'facts-call': format.FactsReadCallSchema,
     'ask-facts-call': format.AskFactsReadCallSchema,
+    'ask-web-call': format.AskWebReadCallSchema,
     'record-call': format.RecordActionCallSchema,
     'function-call': format.FunctionCallSchema,
     'files-call': format.FilesReadCallSchema,

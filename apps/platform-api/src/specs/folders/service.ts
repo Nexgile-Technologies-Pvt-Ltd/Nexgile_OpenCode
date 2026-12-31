@@ -303,24 +303,35 @@ export async function placeNew(tx: OrgTx, projectId: string, entry: ContentsEntr
 }
 
 /**
- * The folders of a project in the one that **Copy project** just made from it (project-copy.ts), with the copies of its documents in them;
- * how many folders. No event of its own: the copy has one.
+ * The folders of a project in the one that **Copy project** made from it (project-copy.ts), with the copies of its documents in them;
+ * how many folders, and how many were there: people may have worked in the copy before its folders came (#2408). A folder of the same name
+ * in the same place is used, and what somebody put into a folder stays there. No event of its own: the copy has one.
  */
-export async function copyContents(tx: OrgTx, from: string, to: string, by: string, at: Date): Promise<number> {
+export async function copyContents(tx: OrgTx, from: string, to: string, by: string, at: Date): Promise<{ copied: number; skipped: number }> {
   await lockProject(tx, to)
+  const there = await readFolders(tx, to)
   // from the top down: a folder names the one above it
   const folders = arrangeContents(await readFolders(tx, from), []).map((row) => ({ ...row.folder!, parentId: row.parentId }))
-  const ids = new Map(folders.map((f) => [f.id, Bun.randomUUIDv7()]))
-  for (const f of folders) await insertFolder(tx, to, { ...f, id: ids.get(f.id)!, parentId: f.parentId === null ? null : ids.get(f.parentId)! }, by, at)
+  const ids = new Map<string, string>()
+  let copied = 0
+  for (const f of folders) {
+    const parentId = f.parentId === null ? null : ids.get(f.parentId)!
+    const same = there.find((t) => t.parentId === parentId && sameFolderName(t.name, f.name))
+    ids.set(f.id, same?.id ?? Bun.randomUUIDv7())
+    if (same) continue
+    await insertFolder(tx, to, { ...f, id: ids.get(f.id)!, parentId }, by, at)
+    copied++
+  }
   const copies = await copiedDocuments(tx, from, to)
+  const placed = new Set((await readItems(tx, to)).flatMap((item) => (item.folderId === null ? [] : [item.id])))
   const items = new Map<string, { folderId: string; position: string }>()
   for (const item of await readItems(tx, from)) {
     const id = item.kind === 'document' && item.live ? copies.get(item.id) : undefined
     const folderId = item.folderId === null ? undefined : ids.get(item.folderId)
-    if (id && folderId && item.position !== null) items.set(contentsKey({ kind: 'document', id }), { folderId, position: item.position })
+    if (id && !placed.has(id) && folderId && item.position !== null) items.set(contentsKey({ kind: 'document', id }), { folderId, position: item.position })
   }
   await writeChanges(tx, to, { folders: new Map(), items })
-  return folders.length
+  return { copied, skipped: folders.length - copied }
 }
 
 /** A folder of an imported file, with what it holds in its order (repo-sync/contents-file.ts). */

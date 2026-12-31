@@ -1,6 +1,6 @@
 /** What the run did before it asked: the last lines of its story, and all of them on request. */
 import { useMemo, useState } from 'react'
-import { StoryView } from '../../runs/pages/StoryView.tsx'
+import { Story } from '../../runs/pages/Story.tsx'
 import { storyOf, type StoryItem } from '../../runs/story.ts'
 import type { Times } from '../../runs/times.ts'
 import type { RunEventView, RunNames } from '../../runs/types.ts'
@@ -47,7 +47,7 @@ export function Before({ place, view, times }: BeforeProps) {
           </Button>
         )}
         {isWhole && told?.hasEarlier && <p className="mb-2 text-label text-secondary">{t('inbox.before.cut')}</p>}
-        <StoryView items={items.slice(left)} times={times} isWhole={false} />
+        <Story items={items.slice(left)} times={times} isWhole={false} />
       </KnownPart>
     </Section>
   )

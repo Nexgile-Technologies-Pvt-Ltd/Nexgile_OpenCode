@@ -14,6 +14,7 @@ import { isEmptyConflictMarkerResult, isEmptySearchResult } from '@nexgile/core/
 export { storedToMessage }
 import type { ActivityItem, ActivityStatus, ActivityType, ResponseContent, TodoItem } from './TurnCard'
 import { answeredQuestions } from './turn/answered-questions'
+import i18n from 'i18next'
 
 // Re-export ActivityItem for consumers
 export type { ActivityItem }
@@ -343,6 +344,7 @@ function messageToActivity(message: Message, existingActivities: ActivityItem[] 
     intent: message.toolIntent,
     displayName: message.toolDisplayName,  // LLM-generated human-friendly name
     ...(message.toolDiffStats ? { diffStats: message.toolDiffStats } : {}),
+    ...(message.underRules ? { underRules: message.underRules } : {}),
     ...(message.artifact ? { artifact: message.artifact } : {}),
     toolDisplayMeta: message.toolDisplayMeta,  // Embedded metadata with base64 icon for viewer
     timestamp: message.timestamp,
@@ -763,8 +765,8 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
     if (message.role === 'error' || message.role === 'info' || message.role === 'warning') {
       // Flush current turn first (mark as interrupted if info message)
       // An Agent Stop hook's confirm card comes after a finished turn (E7-5)
-      // A skill suggestion's card too (SKL-08)
-      const isInterruption = message.role === 'info' && !message.hookConfirm && !message.skillProposal && !message.gitAccount
+      // A skill suggestion's card too (SKL-08), and the end of a budget, unless it stopped a turn under way (CTL-1)
+      const isInterruption = message.role === 'info' && !message.hookConfirm && !message.skillProposal && !message.gitAccount && !message.sourceSignIn && (!message.budgetEnd || !!message.budgetEnd.isCut)
       // For error/warning (not info), the previous turn is complete
       if (currentTurn && !isInterruption) currentTurn.isComplete = true
       flushCurrentTurn(isInterruption)
@@ -991,7 +993,7 @@ export function getActivitySummary(turn: AssistantTurn): string {
   if (completed > 0) parts.push(`${completed} completed`)
   if (errors > 0) parts.push(`${errors} failed`)
 
-  return parts.join(', ') || 'No activities'
+  return parts.join(', ') || i18n.t('turnCard.state.noActivities')
 }
 
 /**
@@ -1011,7 +1013,7 @@ export function formatTurnAsMarkdown(turn: AssistantTurn): string {
 
   // Summary
   const summary = getActivitySummary(turn)
-  lines.push(`**Status:** ${turn.isComplete ? 'Complete' : 'In Progress'} · ${summary}`)
+  lines.push(`**Status:** ${turn.isComplete ? i18n.t('turnCard.state.complete') : i18n.t('turnCard.state.inProgress')} · ${summary}`)
   lines.push('')
 
   // Activities section

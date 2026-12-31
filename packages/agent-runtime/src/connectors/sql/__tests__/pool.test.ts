@@ -11,6 +11,7 @@ class Double implements Session {
   catalog = () => Promise.reject(new Error('not used'))
   describe = () => Promise.reject(new Error('not used'))
   tryToWrite = () => Promise.reject(new Error('not used'))
+  change = () => Promise.reject(new Error('not used'))
   destroy(): void {
     this.destroyed++
     this.usable = false

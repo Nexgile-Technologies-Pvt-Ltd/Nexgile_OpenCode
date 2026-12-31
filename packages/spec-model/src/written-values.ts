@@ -119,6 +119,8 @@ const BEHIND: ReadonlyMap<string, Unit> = new Map([
   ...units('AUD', 1, 'aud'),
   ...units('CAD', 1, 'cad'),
 ]);
+/** The words and signs of a unit behind a number, with how many of its smallest unit each has: "week" 604800. */
+export const unitNames = (kind: string): Array<{ name: string; times: number }> => [...BEHIND].filter(([, u]) => u.kind === kind).map(([name, u]) => ({ name, times: u.times }));
 const CURRENCIES: ReadonlySet<string> = new Set(['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CNY', 'INR', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK', 'AUD', 'CAD']);
 export const isMoney = (unit: string): boolean => CURRENCIES.has(unit);
 
@@ -228,6 +230,8 @@ const NO_VALUES: readonly RegExp[] = [
 ];
 /** A word that a number names, and does not count: Phase 2, Table 14, Release 12, since 2026. */
 const LABEL = /(?<![\p{L}\p{N}])(?:phase|step|stage|sprint|release|version|section|chapter|paragraph|clause|article|figure|fig\.|table|page|appendix|annex|line|row|level|tier|part|no\.|nr\.|number|port|error|http|status|code|schritt|kapitel|abschnitt|absatz|artikel|abbildung|abb\.|tabelle|seite|anhang|zeile|stufe|teil|nummer|étape|chapitre|figure|tableau|annexe|ligne|niveau|partie|numéro|n°)\s$/iu;
+/** The same where nothing is counted behind the number: open point 3, but "at this point 3 members wait". */
+const LABEL_ALONE = /(?<![\p{L}\p{N}_-])(?:point|question|decision|requirement|criterion|criteria|decisions|(?:open|offenen?|offener?) (?:points|questions|punkten?|fragen?)|punkt|frage|entscheidung(?:en)?|anforderung|kriterium|kriterien|(?:points?|questions?) ouverte?s?|décisions?|exigence|critères?)\s$/iu;
 const BEFORE_YEAR = /(?<![\p{L}\p{N}])(?:in|since|from|until|till|by|of|year|im|seit|ab|bis|von|jahr|en|depuis|de|année|©|\(c\))\s$/iu;
 /** Between two numbers of one list or range: the unit of the one is the unit of the other. */
 const JOINS = /^\s?(?:,|;|[-–—/~〜～]|(?:,\s)?(?:and|or|to|up to|but|und|oder|bis|bis zu|et|ou|à|jusqu['’]à|から|または|和|至|到)(?:\s(?:up to|below|above|under|over|at most|bis zu|unter|über|höchstens|jusqu['’]à))?)\s?$/iu;
@@ -348,6 +352,8 @@ export function valuesIn(given: string): WrittenValue[] {
   for (const m of text.matchAll(FRENCH_HUNDRED)) words(m.index, m.index + m[0].length, 100, 'fr');
   for (const m of text.matchAll(GERMAN_JOINED)) words(m.index, m.index + m[0].length, SMALL.get(m[1]!.toLowerCase())?.value ?? 1, 'de');
 
+  /** The end of the last number that is a name: "open points 1, 2 and 3" names three of them. */
+  let named = -1;
   for (const a of amounts.toSorted((x, y) => x.from - y.from)) {
     let { from, to, value, form } = a;
     const before = MONEY_BEFORE.exec(text.slice(Math.max(0, from - 8), from));
@@ -382,7 +388,10 @@ export function valuesIn(given: string): WrittenValue[] {
     if (!unit && form.as === 'digits' && /^[\p{L}_]/u.test(rest) && !/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(rest)) continue;
     if (!unit) {
       const head = text.slice(Math.max(0, from - 14), from);
-      if (LABEL.test(head)) continue;
+      if (LABEL.test(head) || (countedBehind(rest).length === 0 && (LABEL_ALONE.test(text.slice(Math.max(0, from - 24), from)) || (named !== -1 && JOINS.test(text.slice(named, from)))))) {
+        named = to;
+        continue;
+      }
       if (form.as === 'digits' && form.thousands === '' && value >= 1900 && value < 2100 && (BEFORE_YEAR.test(head) || countedBehind(rest).length === 0) && !/[=:|]\s?$/.test(head)) continue;
     }
     // a minus sign, not the dash of a range

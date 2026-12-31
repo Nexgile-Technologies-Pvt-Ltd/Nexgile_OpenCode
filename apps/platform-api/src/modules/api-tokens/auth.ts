@@ -22,7 +22,7 @@
  *
  * `last_used_at` and `last_used_ip` are written at most once every 5 minutes per token.
  */
-import type { Db } from '@nexgile/db'
+import { ownRolesOn, type Db } from '@nexgile/db'
 import { DIRECTORY_SCOPE } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { hashApiToken, parseApiToken } from '../../auth/api-token-format.ts'
@@ -32,7 +32,7 @@ import { bearerToken, type Authenticator } from '../../http/middleware/authentic
 import { failedTokens, type RateLimitResult, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, MetricsRegistry } from '../../observability/metrics.ts'
-import { lookupToken, touchToken, TOUCH_EVERY_MS } from './store.ts'
+import { lookupToken, rightsOfToken, touchToken, TOUCH_EVERY_MS } from './store.ts'
 
 export type ApiTokenFailure = 'malformed' | 'unknown' | 'expired' | 'revoked'
 export type ApiTokenCheck = { ok: true; principal: ApiTokenPrincipal } | { ok: false; reason: ApiTokenFailure; tokenId?: string }
@@ -107,6 +107,7 @@ export function createApiTokenAuth(deps: ApiTokenAuthDeps): ApiTokenAuth {
           deps.log.warn('API token last-use update failed', { event: 'api_token_touch_failed', token_id: row.id, err }),
         )
       }
+      const serviceRights = kind === 'service' && ownRolesOn(row.orgId) ? await rightsOfToken(deps.db, row.orgId, row.id) : []
       return {
         ok: true,
         principal: {
@@ -117,6 +118,7 @@ export function createApiTokenAuth(deps: ApiTokenAuthDeps): ApiTokenAuth {
           userId: kind === 'personal' ? (row.userId as string) : row.createdBy,
           scopes: Object.freeze([...row.scopes]),
           serviceRole: kind === 'service' ? row.serviceRole : null,
+          ...(serviceRights.length > 0 && { serviceRights }),
         },
       }
     },

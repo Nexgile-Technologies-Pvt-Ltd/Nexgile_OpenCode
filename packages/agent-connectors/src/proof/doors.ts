@@ -9,8 +9,8 @@ import type { AppDescription } from '../schema/index.ts'
 export type Outcome =
   | { kind: 'done'; output: Json; files?: ReadonlyArray<{ bytes: Uint8Array }> }
   | { kind: 'refused' | 'not_sent' | 'not_known'; code: string; message: string }
-/** `times` above 1: the system did it more than once. */
-export type Seen = { kind: 'found'; times: number; output: Json } | { kind: 'not_found' } | { kind: 'not_known'; code: string }
+/** `times` above 1: the system did it more than once. `goesOn`: a part of it may be there, and the same order goes on where the one before it ended. */
+export type Seen = { kind: 'found'; times: number; output: Json } | { kind: 'not_found'; goesOn?: true } | { kind: 'not_known'; code: string }
 /** Whose account it is. */
 export type Account = { ok: true; name: string; id: string } | { ok: false; code: string; message: string }
 /** One answer of the system, and to which request of the description. */
@@ -77,6 +77,8 @@ export interface Doors {
 export interface DoorNeeds {
   /** With what the round needs to take things away again, beside the actions of the catalogue. */
   app: AppDescription
+  /** The names of those that only the check has. No settings can name them, so whoever allows some actions by name has not left them out. */
+  own: readonly string[]
   files: ReadonlyMap<string, OwnFile>
   hears(heard: Heard): void
   /** So long one request took. */

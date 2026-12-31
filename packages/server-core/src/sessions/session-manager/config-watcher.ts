@@ -22,6 +22,7 @@ import { AutomationSystem } from '@nexgile/shared/automations'
 import { createHookClaim } from '@nexgile/shared/hooks'
 import { sessionLog } from './runtime'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
+import { sourceTurnOf } from './own-sign-ins'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { sourcesOnForSession } from './project-tools'
@@ -194,6 +195,7 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
           sessionLog.info(`Reloaded ${result.automationCount} automations for workspace ${workspaceId}`)
         }
       }
+      void this.syncTaskLimits({ id: workspaceId, rootPath: workspaceRootPath })
       // Notify renderer to re-read automations.json
       this.broadcastAutomationsChanged(workspaceId)
     },
@@ -309,6 +311,7 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
     })
     this.automationSystems.set(workspaceRootPath, automationSystem)
     sessionLog.info(`Initialized AutomationSystem for workspace ${workspaceId}`)
+    void this.syncTaskLimits({ id: workspaceId, rootPath: workspaceRootPath })
   }
 }
 
@@ -337,6 +340,7 @@ export async function reloadSourcesForWorkspace(this: SessionManager, workspaceR
 }
 
 export function broadcastSourcesChanged(this: SessionManager, workspaceId: string, sources: LoadedSource[]): void {
+  this.ownSignInsHost?.sourcesChanged()
   if (!this.eventSink) return
   this.eventSink(RPC_CHANNELS.sources.CHANGED, { to: 'workspace', workspaceId }, workspaceId, sources)
 }
@@ -357,6 +361,11 @@ export function broadcastAutomationsChanged(this: SessionManager, workspaceId: s
   if (!this.eventSink) return
   sessionLog.info(`Broadcasting automations changed for ${workspaceId}`)
   this.eventSink(RPC_CHANNELS.automations.CHANGED, { to: 'workspace', workspaceId }, workspaceId)
+}
+
+/** AUT-5: what a task used, or whether it is full, changed. */
+export function broadcastTaskLimitsChanged(this: SessionManager, workspaceId: string, taskId: string): void {
+  this.eventSink?.(RPC_CHANNELS.automations.LIMITS_CHANGED, { to: 'workspace', workspaceId }, workspaceId, taskId)
 }
 
 export function broadcastAppThemeChanged(this: SessionManager, theme: import('@nexgile/shared/config').ThemeOverrides | null): void {
@@ -427,7 +436,7 @@ export async function reloadSessionSources(this: SessionManager, managed: Manage
   const enabledSources = sourcesForSession(managed, allSources.filter(s => enabledSlugs.includes(s.config.slug))).filter(isSourceUsable)
   // Pass session path so large API responses can be saved to session folder
   const sessionPath = getSessionStoragePath(workspaceRootPath, managed.id)
-  const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback())
+  const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback(), sourceTurnOf.call(this, managed))
   const intendedSlugs = enabledSources.map(s => s.config.slug)
 
   await managed.agent.setSourceServers(mcpServers, apiServers, intendedSlugs)

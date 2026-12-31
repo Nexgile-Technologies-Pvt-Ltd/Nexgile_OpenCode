@@ -29,7 +29,7 @@
 import { storageDocument } from './confluence-storage.ts'
 import type { LinkedPage } from './confluence-pages.ts'
 import { listOf, momentOf, namedFile, recordOf, textOf, type ConnectionReader, type Json } from './calls.ts'
-import { ConnectorError, type CallOptions, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type WentAway } from './connector.ts'
+import { ConnectorError, type CallOptions, type ListOptions, type ShortQuestion, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type WentAway } from './connector.ts'
 import { ConfluenceReaders } from './confluence-readers.ts'
 import type { ConfluenceSettings } from './confluence-settings.ts'
 import type { ReadersAsked, ReadersFound, ReadersKnown } from './readers.ts'
@@ -67,6 +67,7 @@ interface PageBody {
   storage: string
   version: string | null
   modifiedAt: Date | null
+  createdAt: Date | null
   /** REG-3: its status (Cloud) or its labels (Data Center); absent when the account may not see that. */
   stateWords?: string[]
   /** SRC-15: Data Center: its labels. */
@@ -97,10 +98,26 @@ interface Product {
   addressOf(spaceKey: string, title: string): Promise<string | null>
   /** TRC-5: whose account it is; undefined: we may not ask. Absent where the lists have the name already. */
   person?(ref: string): Promise<{ name: string | null; address: string | null } | null | undefined>
+  /**
+   * KNW-7: what was changed last in the space, as a word that is another one after the next change. `files`: the attached files that were changed last, the newest first, where one
+   * question does not cover them. That is so in the cloud for a token without the right to search. `null`: nobody has asked for them (`asksFiles`).
+   */
+  newest(asksFiles: boolean): Promise<{ page: string | null; files: Array<{ pageId: string; word: string }> | null }>
   /** TRC-3: the status of a page or an attached file, also of one that is not current; null when it is not there, or closed to us. */
   statusOf(id: string, kind: 'page' | 'file'): Promise<string | null>
 }
 type Get = (path: string) => Promise<Json | null>
+
+/** The attached files of the whole site stand in one list, so some of the newest can be of other spaces. */
+const NEWEST_FILES = 50
+/** Where the files take a question of their own, the one of a source that is asked every five minutes comes once an hour. */
+const [HOUR_MS, FILES_WITHIN_MS] = [3_600_000, 5 * 60_000]
+/** `id:version`: a change makes a new version. */
+const newestWord = (found: Json | undefined): string | null => (found && textOf(found.id) !== null ? `${textOf(found.id)}:${textOf(recordOf(found.version).number)}` : null)
+const newestFile = (file: Json, pageId: string | null) => ((word) => (word !== null && pageId !== null ? [{ pageId, word }] : []))(newestWord(file))
+
+/** The page or attached file of a space that was changed last. https://developer.atlassian.com/cloud/confluence/advanced-searching-using-cql/ */
+const newestIn = (key: string): string => `/rest/api/content/search?cql=${encodeURIComponent(`space = "${key.replace(/["\\]/g, '')}" and type in (page, attachment) order by lastmodified desc`)}&limit=1&expand=version`
 
 async function eachOf<T, R>(items: readonly T[], run: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length)
@@ -181,6 +198,15 @@ function confluenceCloud(connection: ConnectionReader, settings: ConfluenceSetti
 
   return {
     readsSpace: async () => (await get(`/api/v2/spaces/${spaceId}`)) !== null,
+    async newest(asksFiles) {
+      const both = await connection.getIfAllowed(newestIn(settings.space.key), opts)
+      if (both) return { page: newestWord(listOf(both.results)[0]), files: null }
+      const answer = await get(`/api/v2/spaces/${spaceId}/pages?status=current&sort=-modified-date&limit=1`)
+      if (!answer) throw new ConnectorError('unauthorized')
+      if (!asksFiles) return { page: newestWord(listOf(answer.results)[0]), files: null }
+      const files = recordOf(await get(`/api/v2/attachments?status=current&sort=-modified-date&limit=${NEWEST_FILES}`))
+      return { page: newestWord(listOf(answer.results)[0]), files: listOf(files.results).flatMap((file) => newestFile(file, textOf(file.pageId))) }
+    },
     async pages(next, listing) {
       const answer = await get(next ?? `/api/v2/spaces/${spaceId}/pages?status=current&limit=250`)
       if (!answer) throw new ConnectorError('unauthorized')
@@ -243,7 +269,7 @@ function confluenceCloud(connection: ConnectionReader, settings: ConfluenceSetti
       if (!p || p.status !== 'current') return null
       const version = recordOf(p.version)
       const status = await statusOf(id)
-      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.createdAt), ...(status ? { stateWords: status } : {}) }
+      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.createdAt, p.createdAt), ...(status ? { stateWords: status } : {}) }
     },
     async file(id, pageId, version) {
       // the only documented way to an attachment's bytes for a token with scopes; it leads to Atlassian's host for files
@@ -268,10 +294,10 @@ function confluenceCloud(connection: ConnectionReader, settings: ConfluenceSetti
   }
 }
 
-function bodyOf(title: unknown, storage: unknown, version: unknown, modifiedAt: unknown): PageBody {
+function bodyOf(title: unknown, storage: unknown, version: unknown, modifiedAt: unknown, createdAt: unknown): PageBody {
   // a page without a body in storage format is not an empty one: it is left out, and says so
   if (typeof storage !== 'string') throw new ConnectorError('unsupported_type')
-  return { title: textOf(title) ?? '', storage, version: textOf(version), modifiedAt: momentOf(modifiedAt) }
+  return { title: textOf(title) ?? '', storage, version: textOf(version), modifiedAt: momentOf(modifiedAt), createdAt: momentOf(createdAt) }
 }
 
 // ── Confluence Data Center ───────────────────────────────────────────────────
@@ -322,6 +348,7 @@ function confluenceDataCenter(connection: ConnectionReader, settings: Confluence
 
   return {
     readsSpace: async () => (await get(`/rest/api/space/${encodeURIComponent(key)}`)) !== null,
+    newest: async () => ({ page: newestWord(listOf(recordOf(await get(newestIn(key))).results)[0]), files: null }),
     async pages(next) {
       const answer = await get(next ?? `/rest/api/content/scan?spaceKey=${encodeURIComponent(key)}&type=page&status=current&limit=100&expand=version,history,ancestors,metadata.labels,children.attachment.version`)
       if (!answer) throw new ConnectorError('unauthorized')
@@ -347,18 +374,18 @@ function confluenceDataCenter(connection: ConnectionReader, settings: Confluence
       return { nodes: nodes.flat(), next: nextV1(answer) }
     },
     async page(id) {
-      const p = await get(`/rest/api/content/${encodeURIComponent(id)}?status=current&expand=body.storage,version,metadata.labels`)
+      const p = await get(`/rest/api/content/${encodeURIComponent(id)}?status=current&expand=body.storage,version,history,metadata.labels`)
       if (!p || p.status !== 'current') return null
       const version = recordOf(p.version)
-      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.when), stateWords: labelsOf(p), labels: labelsOf(p) }
+      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.when, recordOf(p.history).createdDate), stateWords: labelsOf(p), labels: labelsOf(p) }
     },
     async file(id) {
       // the address of its bytes, which has its version in it
-      const a = await get(`/rest/api/content/${encodeURIComponent(id)}?expand=version`)
+      const a = await get(`/rest/api/content/${encodeURIComponent(id)}?expand=version,history`)
       const download = textOf(recordOf(a?._links).download)
       if (!a || !download?.startsWith('/')) throw new ConnectorError('not_found')
       const version = recordOf(a.version)
-      return { body: await connection.download(download, { ...opts, maxRedirects: 1 }), version: textOf(version.number), modifiedAt: momentOf(version.when) }
+      return { body: await connection.download(download, { ...opts, maxRedirects: 1 }), version: textOf(version.number), modifiedAt: momentOf(version.when), createdAt: momentOf(recordOf(a.history).createdDate) }
     },
     async addressOf(spaceKey, title) {
       const [page] = listOf(recordOf(await get(`/rest/api/content?type=page&status=current&limit=1&spaceKey=${encodeURIComponent(spaceKey)}&title=${encodeURIComponent(title)}`)).results)
@@ -420,6 +447,22 @@ export class ConfluenceReader implements SourceReader {
 
   private product(opts: CallOptions, counts: Counts = null): Product {
     return this.kind === 'confluence_cloud' ? confluenceCloud(this.connection, this.settings, (listing, ids) => this.place.nodes.known(listing, ids), opts) : confluenceDataCenter(this.connection, this.settings, counts, opts)
+  }
+
+  /** The newest page and file: Confluence has no list of changes, and a page that was deleted, or that others may read now, is not among the newest. */
+  readonly short: ShortQuestion = {
+    mark: async (opts) => JSON.stringify(await this.newest(opts, true)),
+    isNewer: async (mark, opts) => {
+      const [before, now] = [recordOf(JSON.parse(mark)), await this.newest(opts, this.place.now() % HOUR_MS < FILES_WITHIN_MS)]
+      // none of ours is among the newest files: those of other spaces were changed meanwhile
+      return now.page !== before.page || (now.file !== null && now.file !== before.file)
+    },
+  }
+  private async newest(opts: CallOptions, asksFiles: boolean): Promise<{ page: string | null; file: string | null }> {
+    const { page, files } = await this.product(opts).newest(asksFiles)
+    if (files === null) return { page, file: null }
+    const ours = files.length === 0 ? new Set() : await this.place.nodes.chosenAmong([...new Set(files.map(({ pageId }) => pageId))])
+    return { page, file: files.find(({ pageId }) => ours.has(pageId))?.word ?? null }
   }
 
   async changes(marker: string | null, opts: ListOptions): Promise<SourcePage> {
@@ -491,7 +534,7 @@ export class ConfluenceReader implements SourceReader {
     if (!page) throw new ConnectorError('not_found')
     const { links } = this.place
     const storage = links ? links.into(page.storage, await this.addresses(links, page.storage, product)) : page.storage
-    return { body: new Blob([storageDocument(page.title, storage)]).stream(), version: page.version, modifiedAt: page.modifiedAt, ...(page.stateWords ? { stateWords: page.stateWords } : {}), ...(page.labels ? { labels: labelled(page.labels) } : {}) }
+    return { body: new Blob([storageDocument(page.title, storage)]).stream(), version: page.version, modifiedAt: page.modifiedAt, createdAt: page.createdAt, ...(page.stateWords ? { stateWords: page.stateWords } : {}), ...(page.labels ? { labels: labelled(page.labels) } : {}) }
   }
 
   /**

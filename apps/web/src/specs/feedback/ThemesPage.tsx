@@ -43,7 +43,7 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { compareCasesPath, themePath } from '../paths'
 import {
   feedbackProblem,

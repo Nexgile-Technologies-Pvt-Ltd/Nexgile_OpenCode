@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { claimsOf, codeNameIn, countByRules, runKeys } from '../specs-depth/count.ts'
+import { claimsOf, concludedOn, codeNameIn, countByRules, pagesWithClaims, runKeys } from '../specs-depth/count.ts'
 import { speaksToJudge } from '../specs-depth/orders.ts'
 import { openMarksOf, requirementsOf, statementsOf } from '../specs-depth/read-page.ts'
 import { parseExport, parseSheet, readExport, readSheet, ShapeError, type RunExport } from '../specs-depth/shape.ts'
@@ -135,6 +135,32 @@ describe('questions, comments, sources, names, requests', () => {
     expect(claimsOf(read!).map((s) => s.text)).toEqual(['THE system SHALL wait for 6 minutes.'])
   })
 
+  test('#2287: under "Not part of this" a sentence that only names the page where something stands is no claim, when the page is there', () => {
+    const names = ['Payments', 'Access, language and devices']
+    const markdown = (heading: string, lines: string[]) => `# Checking\n\n## Overview\nAn invoice that waits is shown in Payments.\n\n## ${heading}\n${lines.map((l) => `- ${l}`).join('\n')}\n\n## Rules\n- What was paid is in Payments.\n`
+    const left = (heading: string, lines: string[], others = names) => {
+      const { pages } = run({ pages: [{ id: 'c', name: 'Checking', kind: 'feature', markdown: markdown(heading, lines) }, ...others.map((name, i) => ({ id: `p${i}`, name, kind: 'feature', markdown: `# ${name}\n` }))] })
+      return claimsOf(pages[0]!, pages).map((s) => s.text).filter((text) => lines.includes(text) || !text.includes('Payments.'))
+    }
+    const pointers = ['Paying an invoice is in Payments.', 'Reminders and approval (see Payments).', 'Signing in is under Access, language and devices.', 'Wie bezahlt wird: siehe Payments.', 'Le paiement est dans Payments.', 'Paying an invoice is in [[Payments]].']
+    for (const heading of ['Not part of this', 'Gehört nicht dazu', "Ce qui n'en fait pas partie"]) expect(left(heading, pointers)).toEqual([])
+    // nobody wrote that page, or the sentence decides something, or says something behind the name, or the name is a part of a word
+    expect(left('Not part of this', pointers, ['Approvals'])).toHaveLength(6)
+    const claims = ['No message goes out for Payments.', 'Whoever has to pay in payments.', 'An invoice from outside the country is never paid.', 'Payments above 500 euros are made by hand.', 'Money that was sent back through Repayments.', 'Checking an invoice is in Checking.']
+    expect(left('Not part of this', claims)).toEqual(claims)
+    // everywhere else such a sentence says what the product does
+    const { pages } = run({ pages: [{ id: 'c', name: 'Checking', kind: 'feature', markdown: markdown('Not part of this', pointers) }, { id: 'p', name: 'Payments', kind: 'feature', markdown: '# Payments\n' }] })
+    expect(claimsOf(pages[0]!, pages).map((s) => s.line)).toEqual([4, 9, 15])
+  })
+
+  test('DPH-4: a mark "concluded" is no source either, and what it marks stays a claim', () => {
+    const markdown = '## Requirements\n### REQ-A-001: A\n#### Acceptance Criteria\n1. THE system SHALL wait for 5 minutes.\n2. THE system SHALL wait for 6 minutes.\n\n## Rules\n- THE system SHALL keep it for 7 years.\n'
+    const sources = [{ place: 'AC-A-001.1', kind: 'conclusion', words: 'The agent named no source for it.' }, { place: 'AC-A-001.2', kind: 'knowledge', name: 'brief.md' }, { place: 'THE system SHALL keep it for 7 years.', kind: 'conclusion' }]
+    const [read] = run({ pages: [{ id: 'p', name: 'P', kind: 'feature', markdown, sources }] }).pages
+    expect(countByRules([run({ pages: [read!] })]).numbers.criteriaWithSource).toMatchObject({ n: 1, of: 3 })
+    expect(claimsOf(read!).map((s) => [s.text, concludedOn(read!)(s)])).toEqual([['THE system SHALL wait for 5 minutes.', true], ['THE system SHALL wait for 6 minutes.', false], ['THE system SHALL keep it for 7 years.', true]])
+  })
+
   test('pages with the same name, and a change with three tabs is one page', () => {
     const pages = [
       { id: 'a', name: 'Matching', kind: 'requirements', of: 's1' },
@@ -245,6 +271,53 @@ describe('the sentences that a source has to support', () => {
       { text: 'A second letter costs 8 euros.', line: 10 },
       { text: 'Austria | 14 days', line: 14 },
     ])
+  })
+})
+
+describe('what is no statement about the sources', () => {
+  test('a question, and what the page says that nobody knows', () => {
+    const markdown = [
+      '## Decisions',
+      '',
+      '- Letters wait in the table `messages` for 14 days. Reason not known.',
+      '- One account for each address. Why they are kept for ten years is not said.',
+      '- The cookie is signed. Reason not known; it came with the first commit.',
+      '',
+      '**Who decides that a letter is signed?** Finance signs every letter.',
+      '',
+      '## Not known',
+      '',
+      '- Whether compose is meant to start the shop first. The person who keeps the file may know.',
+      '',
+      '### About the letters',
+      '',
+      'Nobody says why there are two of them.',
+      '',
+      '## Running it',
+      '',
+      'It starts with one command.',
+    ].join('\n')
+    expect(statementsOf(markdown).map((s) => s.text)).toEqual(['Letters wait in the table messages for 14 days.', 'One account for each address.', 'The cookie is signed.', 'Finance signs every letter.', 'It starts with one command.'])
+  })
+
+  test.each([['## Nicht bekannt', 'Warum es zwei Briefe gibt, sagt niemand.'], ['## Pas connu', 'Personne ne dit pourquoi il y a deux lettres.']])('below "%s" too', (heading, words) => {
+    expect(statementsOf(`Ein Satz über die Rechnung.\n\n${heading}\n\n${words}`).map((s) => s.text)).toEqual(['Ein Satz über die Rechnung.'])
+  })
+
+  test('a story among the criteria, without the words "User Story", is neither a statement nor a criterion', () => {
+    const story = "As the ledger's keeper, I want the file to hold each invoice once, so that the ledger can book it."
+    const markdown = `## Requirements\n### REQ-A-001: Send\n#### Acceptance Criteria\n1. WHEN an invoice is approved THEN THE system SHALL send it.\n2. ${story}\n`
+    expect(statementsOf(markdown).map((s) => s.line)).toEqual([4])
+    expect(requirementsOf({ kind: 'feature', markdown }).map((r) => r.criteria.length)).toEqual([1])
+    // a sentence that only begins like one stays
+    expect(statementsOf('As a rule, a letter goes out within two days.')).toHaveLength(1)
+  })
+
+  test('the design of something that is not built yet decides, and a design beside code says what is there', () => {
+    const pages = [{ kind: 'feature' }, { kind: 'system_design' }, { kind: 'design' }, { kind: 'product' }]
+    const kinds = (names: string[]) => pagesWithClaims({ pages, material: names.map((name) => ({ name })) }).map((p) => p.kind)
+    expect(kinds(['brief.md', 'limits.xlsx', 'meeting-10-december.vtt', 'what the person answered'])).toEqual(['feature', 'product'])
+    expect(kinds(['handbook/01-welcome.md', 'services/basket/src/limits.ts'])).toEqual(['feature', 'system_design', 'product'])
   })
 })
 

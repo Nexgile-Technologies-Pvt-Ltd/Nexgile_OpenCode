@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { RELAY_VERSION, type KnowledgeSource } from '@nexgile/platform-client'
+import { addMember } from '../../../test/helpers/two-orgs.ts'
 import { A, B, log, P, w } from '../../knowledge/__tests__/sync-world.ts'
 import { ConnectorError } from '../../knowledge/connectors/connector.ts'
 import { watchRelays } from '../jobs.ts'
@@ -93,6 +94,16 @@ describe('pairing', () => {
     const next = await codeOf(id)
     w.clock.now += 15 * MINUTE - 1000
     expect((await new MadeUpRelay(app, w.clock).pair(next)).status).toBe(200)
+  })
+
+  test('a code of somebody who left the organisation does not work (LST-5)', async () => {
+    const leaver = await w.signIn(`leaver-${crypto.randomUUID().slice(0, 8)}@relay.test`)
+    await addMember(w, A, leaver, 'admin')
+    const { id } = await create()
+    const { code } = ok(await call('POST', `/knowledge-connections/${id}/pairing-code`, undefined, leaver))
+    ok(await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/members/${leaver.userId}`), 204)
+    expect(reasonOf(await new MadeUpRelay(app, w.clock).pair(code))).toEqual([400, 'code_invalid'])
+    expect((await new MadeUpRelay(app, w.clock).pair(await codeOf(id))).status).toBe(200)
   })
 
   test('only the last code works, and a code of a removed connection does not', async () => {

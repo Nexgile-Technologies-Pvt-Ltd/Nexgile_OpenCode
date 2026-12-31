@@ -1,5 +1,6 @@
 /** SRC-18 (#921): the rows of `published_page_edits`, in the organisation's transaction. */
 import type { OrgTx } from '@nexgile/db'
+import { isOwnerRow, memberMay } from '../../authz/own-roles.ts'
 import { maySuggest } from '../../drift/settings.ts'
 
 export interface EditRow {
@@ -67,7 +68,7 @@ export async function suggestionsThere(tx: OrgTx, ids: readonly string[]): Promi
 
 /**
  * Whom the suggestions and comments stand under, because each has a person: who chose where the project publishes, or who made the
- * project, if they may still suggest there; else an Owner or Admin of the organisation, who may always. What people see of it is
+ * project, if they may still suggest there; else somebody who looks after all projects of the organisation, who may always. What people see of it is
  * "Someone in Confluence".
  */
 export async function standsFor(tx: OrgTx, projectId: string): Promise<string> {
@@ -75,7 +76,7 @@ export async function standsFor(tx: OrgTx, projectId: string): Promise<string> {
     select x.id, x.always from (
       select set_by as id, 0 as rank, false as always from publish_projects where org_id = ${tx.orgId} and project_id = ${projectId}
       union all select created_by, 1, false from spec_projects where org_id = ${tx.orgId} and id = ${projectId}
-      union all (select user_id, case role when 'owner' then 2 else 3 end, true from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') order by role desc, user_id limit 1)
+      union all (select m.user_id, 2, true from memberships m where m.org_id = ${tx.orgId} and ${memberMay(tx, 'specs.manage')} order by ${isOwnerRow(tx)} desc, m.user_id limit 1)
     ) x where x.id is not null order by x.rank`
   for (const { id, always } of rows) if (always || (await maySuggest(tx, projectId, id))) return id
   throw new Error('nobody of the organisation may suggest in the project')

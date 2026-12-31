@@ -2,9 +2,12 @@
  * From a PDF to text, page by page, with PDFium as WebAssembly: a file that was made to do harm stays inside its memory. A page that is a
  * picture of text is told and not read. How that is found (`picturesOn`) is taken over from `packages/file-readers/src/pdf-scans.ts`.
  */
-import { PDFiumLibrary } from '@hyzyla/pdfium'
+import type { PDFiumLibrary, PDFiumPage as Page } from '@hyzyla/pdfium'
 import { Blocks, type Converted, pagesOf, plainWords, unreadable } from '@nexgile/agent-spec/documents'
+import type { FileBytes } from '@nexgile/file-readers/bytes'
 import { mended } from './broken-words.ts'
+import { PdfFile, PdfNotOpened } from './open-pdf.ts'
+import { type OwnDays, ownDays, timeInPdf } from './whole/own-days.ts'
 import { hasRightToLeft, type LettersOfPage, readRightToLeft } from './right-to-left.ts'
 import { closeLetters, hasSpacedLetters } from './spaced-letters.ts'
 
@@ -19,9 +22,6 @@ const DEPTH = 5
 /** After that, the pages that are left are not read. */
 const MOST_MS = 8_000
 
-type Library = Awaited<ReturnType<typeof PDFiumLibrary.init>>
-type Page = ReturnType<Awaited<ReturnType<Library['loadDocument']>>['getPage']>
-
 /** What is used of PDFium beyond the types of the package: an object is a number, a box four floats of its memory. */
 interface Pdfium extends LettersOfPage {
   _FPDFPage_GetObject(page: number, index: number): number
@@ -29,40 +29,42 @@ interface Pdfium extends LettersOfPage {
   _FPDFPageObj_GetBounds(object: number, left: number, bottom: number, right: number, top: number): number
   _FPDFFormObj_CountObjects(form: number): number
   _FPDFFormObj_GetObject(form: number, index: number): number
-  _FPDF_GetLastError(): number
   _FPDFImageObj_GetImageDataRaw(picture: number, buffer: number, length: number): number
 }
-const insideOf = (library: Library) => library['module'] as unknown as Pdfium
+const insideOf = (library: PDFiumLibrary) => library['module'] as unknown as Pdfium
 
-/** "Password required or incorrect password" and "Unsupported security scheme" in PDFium's `fpdfview.h`. */
-const NEEDS_PASSWORD = [4, 5]
+export interface PdfReading {
+  now?: () => number
+  /** After that, the pages that are left are not read. */
+  mostMs?: number
+}
 
-export async function convertPdf(bytes: Uint8Array, { now = () => performance.now() } = {}): Promise<Converted> {
-  return (await countPdf(bytes, { now })).read
+export async function convertPdf(bytes: FileBytes, options?: PdfReading): Promise<Converted> {
+  return (await countPdf(bytes, options)).read
 }
 
 /** The same with how many pages it has, and the page of each picture that stands beside a text. */
-export async function countPdf(bytes: Uint8Array, { now = () => performance.now() } = {}): Promise<{ read: Converted; pages: number; pictures: number[] }> {
-  const library = await PDFiumLibrary.init()
-  const pdfium = insideOf(library)
-  let document: Awaited<ReturnType<Library['loadDocument']>>
+export async function countPdf(bytes: FileBytes, { now = () => performance.now(), mostMs = MOST_MS }: PdfReading = {}): Promise<{ read: Converted; pages: number; pictures: number[]; days?: OwnDays }> {
+  let document: PdfFile
   try {
-    document = await library.loadDocument(bytes)
-  } catch {
-    return { read: unreadable(NEEDS_PASSWORD.includes(pdfium._FPDF_GetLastError()) ? 'password' : 'damaged'), pages: 0, pictures: [] }
+    document = await PdfFile.open(bytes)
+  } catch (error) {
+    if (error instanceof PdfNotOpened) return { read: unreadable(error.why), pages: 0, pictures: [] }
+    throw error
   }
+  const pdfium = insideOf(document.library)
   const blocks = new Blocks()
   const pictures: number[] = []
   const broken: number[] = []
   /** Those that stand on pages with a text, each once: a logo on every page is one. */
   const seen = new Map<string, number>()
-  const count = document.getPageCount()
-  const end = now() + MOST_MS
+  const count = document.pages
+  const end = now() + mostMs
   let read = 0
   for (; read < count && !blocks.isFull && now() < end; read++) {
     const number = read + 1
     try {
-      const page = document.getPage(read)
+      const page = document.page(read)
       const text = textOf(pdfium, page)
       if (isPicture(pdfium, page, text.match(/[\p{L}\p{N}]/gu)?.length ?? 0)) pictures.push(number)
       else for (const picture of picturesOn(pdfium, page)) if (!seen.has(picture)) seen.set(picture, number)
@@ -72,10 +74,11 @@ export async function countPdf(bytes: Uint8Array, { now = () => performance.now(
       broken.push(number)
     }
   }
-  document.destroy()
+  const days = ownDays({ made: timeInPdf(document.property('CreationDate')), changed: timeInPdf(document.property('ModDate')) })
+  document.close()
   // the words of all pages say how a word is written that a line has broken
   for (const [at, text] of mended(blocks.all.map((block) => block.text)).entries()) blocks.all[at]!.text = text
-  const all = (read: Converted) => ({ read, pages: count, pictures: [...seen.values()] })
+  const all = (read: Converted) => ({ read, pages: count, pictures: [...seen.values()], days })
   const scans = pictures.length > 0 ? { pages: pictures, of: count } : undefined
   if (blocks.all.length === 0 && scans) return all({ ...unreadable('scan'), scans })
   if (blocks.all.length === 0 && broken.length > 0) return all(unreadable('damaged'))
@@ -86,15 +89,14 @@ export async function countPdf(bytes: Uint8Array, { now = () => performance.now(
 }
 
 /** How many pages it has. None: it cannot be opened. */
-export async function pagesOfPdf(bytes: Uint8Array): Promise<number> {
-  const library = await PDFiumLibrary.init()
+export async function pagesOfPdf(bytes: FileBytes): Promise<number> {
   try {
-    const document = await library.loadDocument(bytes)
-    const count = document.getPageCount()
-    document.destroy()
-    return count
-  } catch {
-    return 0
+    const document = await PdfFile.open(bytes)
+    document.close()
+    return document.pages
+  } catch (error) {
+    if (error instanceof PdfNotOpened) return 0
+    throw error
   }
 }
 

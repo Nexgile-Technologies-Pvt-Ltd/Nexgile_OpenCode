@@ -1,0 +1,155 @@
+# The settings of an organisation as files (CLI-11, docs/cloud/settings-as-code.md): the provider for Terraform and OpenTofu in integrations/terraform-provider-nexgile.
+# It runs when the provider, the settings API that it asks, or what that API is made of has changed. Nothing is published here: the zips of the last job are kept for
+# two weeks, and how a version gets into the registries stands in the README of the provider.
+name: Settings as code
+
+on:
+  pull_request:
+    paths: &paths
+      - "integrations/terraform-provider-nexgile/**"
+      - "apps/platform-api/src/modules/settings-api/**"
+      - "apps/platform-api/scripts/settings-provider.ts"
+      - "packages/platform-client/src/schemas/settings-*.ts"
+      - ".github/workflows/settings-as-code.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: settings-as-code-${{ github.ref }}
+  # on main the newest push waits for the run before it: with many pushes a day, none would come to its end otherwise
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Go comes with the machines of GitHub, and fetches the version that go.mod names
+  GOTOOLCHAIN: auto
+
+jobs:
+  without-a-platform:
+    name: Provider, tests without a platform (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: integrations/terraform-provider-nexgile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Format and vet
+        run: |
+          test -z "$(gofmt -l . | tee /dev/stderr)"
+          go vet ./...
+
+      - name: Tests
+        run: go test ./...
+
+  with-a-platform:
+    name: Provider, each kind of setting (${{ matrix.tool }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tool: tofu
+            url: https://github.com/opentofu/opentofu/releases/download/v1.13.10/tofu_1.13.10_linux_amd64.zip
+            sha256: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+            registry: registry.opentofu.org
+          - tool: terraform
+            url: https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip
+            sha256: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+            registry: registry.terraform.io
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        # The image infra/compose.yaml pins
+        image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_USER: nexgile
+          POSTGRES_PASSWORD: nexgile-dev
+          POSTGRES_DB: nexgile
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexgile -d nexgile"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Install ${{ matrix.tool }}
+        env:
+          TOOL: ${{ matrix.tool }}
+          URL: ${{ matrix.url }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tool.zip" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/tool.zip" | sha256sum --check --strict
+          unzip -q -o "$RUNNER_TEMP/tool.zip" "$TOOL" -d "$RUNNER_TEMP/tool"
+          echo "TF_ACC_TERRAFORM_PATH=$RUNNER_TEMP/tool/$TOOL" >> "$GITHUB_ENV"
+
+      - name: The examples are formatted
+        run: '"$TF_ACC_TERRAFORM_PATH" fmt -check -recursive -diff integrations/terraform-provider-nexgile/examples'
+
+      # one of each kind of setting is made, changed, imported and deleted, and every example runs
+      - name: The provider against the platform
+        env:
+          TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
+          TF_ACC_PROVIDER_HOST: ${{ matrix.registry }}
+        run: bun test ./apps/platform-api/src/modules/settings-api/__tests__/provider.acceptance.ts
+
+      - name: Terraform and OpenTofu install a version out of a folder
+        working-directory: integrations/terraform-provider-nexgile
+        run: go test -run TestRelease -v ./cmd/release
+
+  files:
+    name: Provider, the files of a version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build each system
+        working-directory: integrations/terraform-provider-nexgile
+        run: go run ./cmd/release --version "0.0.0-main.$GITHUB_RUN_NUMBER" --out "$RUNNER_TEMP/files"
+
+      - name: Keep the files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terraform-provider-nexgile
+          path: ${{ runner.temp }}/files
+          if-no-files-found: error
+          retention-days: 14

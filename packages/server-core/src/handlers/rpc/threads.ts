@@ -8,17 +8,26 @@
 
 import { parseReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { mayRaiseTaskLimits } from '../task-limit-rights'
 import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces, isPathInside, normalizeFolderPath } from '@nexgile/shared/config'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { expandPath } from '@nexgile/shared/utils'
+import { GOAL_ACTIONS, goalInputSchema } from '@nexgile/shared/threads/goals'
+import { threadWorksOnSchema } from '@nexgile/shared/threads/machines'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
 import type { CardAction } from '@nexgile/shared/threads/cards'
 import { THREAD_ASK_ANSWERS, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import { isTheirWorkspace } from '@nexgile/shared/protocol/cloud-rights'
 import type { HandlerDeps } from '../handler-deps'
+import { fromPerson } from '../../sessions/session-manager/turn-persons'
 import { authorOf, personBehind } from '../message-author'
+import { readCardJob, readCardPr } from '../../threads/failed-checks'
+import { aboutRulesOf, isRuledOut, lookAtWords, lookAtWordsIn } from '../../message-rules/words'
+import { workstreamChat } from '@nexgile/shared/message-rules'
+import { goalSources } from '../../threads/goal-source'
 import { configureThreadsService, getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { sessionRuntimeHooks, setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { setThreadSessionTools } from '../../sessions/session-manager/project-tools'
@@ -58,11 +67,19 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.GET_THREAD_STEP,
   RPC_CHANNELS.threads.SEND_TO_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
+  RPC_CHANNELS.threads.SET_THREAD_MACHINE,
+  RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE,
+  RPC_CHANNELS.threads.GET_GOAL,
+  RPC_CHANNELS.threads.SET_GOAL,
+  RPC_CHANNELS.threads.ACT_ON_GOAL,
+  RPC_CHANNELS.threads.TRY_GOAL,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
+  RPC_CHANNELS.threads.GET_PR_JOB_LOG,
+  RPC_CHANNELS.threads.GET_PR_TEXT,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
   RPC_CHANNELS.threads.ANSWER_BUDGET,
   RPC_CHANNELS.threads.ANSWER_ASK,
@@ -255,6 +272,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     get taskRunChanged() {
       return sessionRuntimeHooks.taskRunChanged
     },
+    // AUT-5: a run may have ended or cost more: its task may have room again
+    tasksChanged: (workspaceId, projectId) => deps.sessionManager.threadsOfTasksChanged?.(workspaceId, projectId),
     // DOR-1: the changes of a thread from outside the app, for the platform, and whether such work is switched off there
     get outsideChanged() {
       return sessionRuntimeHooks.outsideThreadChanged
@@ -276,6 +295,11 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     ...(deps.threads?.apps ? { apps: { ...deps.threads.apps } } : {}),
     // CWK-4: only a host whose browser keeps such a session to the application
     ...(deps.threads?.triesOut ? { tryOutBrowser: () => deps.browserPaneManager ?? null } : {}),
+    // AUT-7: goals that are a number, where the host has them (the cloud runner, which installs them before the service is made)
+    ...(sessionRuntimeHooks.workstreamGoals ? { goals: { ...sessionRuntimeHooks.workstreamGoals, askSource: goalSources({ log }) } } : {}),
+    // MCH-2: threads on machines of their own, or the machine of one
+    ...(deps.threads?.far ? { far: deps.threads.far } : {}),
+    ...(deps.threads?.guest ? { guest: deps.threads.guest } : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
   }))
 
@@ -283,15 +307,26 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   setSessionRuntimeHooks({
     startScheduledThread: async (input) => {
       if (!getThreadsSettings().enabled) return null
+      // CTL-13: before a thread keeps it. Nobody is there to ask, so what a rule asks about stays hidden
+      const { prompt, scriptText, event, start } = input
+      let words = { prompt, scriptText, event, start }
+      try {
+        words = await lookAtWordsIn(words, { chat: workstreamChat(input.projectId), work: [`task:${input.taskId}`, ...(start ? ['door:address'] : [])] })
+      } catch (error) {
+        if (isRuledOut(error)) return { skipped: error.message }
+        throw error
+      }
       return getThreadsService().startScheduledRun(input.workspaceId, input.projectId, {
         taskId: input.taskId,
         name: input.name,
-        prompt: input.prompt,
+        prompt: words.prompt,
         trigger: input.trigger ?? 'schedule',
-        ...(input.scriptText ? { scriptText: input.scriptText } : {}),
-        ...(input.event ? { event: input.event } : {}),
-        ...(input.start ? { start: input.start } : {}),
+        ...(words.scriptText ? { scriptText: words.scriptText } : {}),
+        ...(words.event ? { event: words.event } : {}),
+        ...(words.start ? { start: words.start } : {}),
         ...(input.runMode ? { runMode: input.runMode } : {}),
+        ...(input.runUsd !== undefined ? { runUsd: input.runUsd } : {}),
+        ...(input.waited ? { waited: input.waited } : {}),
       })
     },
     // AUT-1: the thread that a start from outside has already, and whether that thread has it for good.
@@ -343,7 +378,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const service = getThreadsService()
-    const state = service.getProjectState(workspace.id, projectIdOrSlug)
+    const machines = await service.machinesOffer()
+    const state = { ...service.getProjectState(workspace.id, projectIdOrSlug), ...(machines ? { machines } : {}) }
     return service.claimProject(workspace.id, state.projectId, ctx.clientId) ? state : { ...state, runningElsewhere: true }
   })
 
@@ -366,13 +402,16 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   // the coordinator answers in the background (its reply and thread cards arrive as threads:changed).
   // THR-03: with **Attach files**, the files the person picked (absolute paths of files that exist).
   // THR-23: refused in a window that shows the project read-only.
-  server.handle(RPC_CHANNELS.threads.SEND_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, text: string, files?: unknown, replyTo?: unknown) => {
+  server.handle(RPC_CHANNELS.threads.SEND_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, text: string, files?: unknown, replyTo?: unknown, said?: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof text !== 'string') throw new Error('The message is empty')
     getThreadsService().refuseElsewhere(workspace.id, projectIdOrSlug, ctx.clientId)
     const { attachedFilesOf } = await import('../../threads/attached-files')
-    return getThreadsService().coordinator.postMessage(workspace.id, projectIdOrSlug, text, attachedFilesOf(files), replyTo, authorOf(ctx.principal))
+    const author = authorOf(ctx.principal)
+    // CTL-13: before the chat keeps it; where a rule asks, the person says so in the same call once more
+    const words = await lookAtWords([text], { chat: workstreamChat(getThreadsService().project(workspace.id, projectIdOrSlug).config.id), ...(author && { work: [`person:${author.id}`] }), canSay: true, said: aboutRulesOf(said) })
+    return getThreadsService().coordinator.postMessage(workspace.id, projectIdOrSlug, words.texts[0]!, attachedFilesOf(files), replyTo, author, words)
   })
 
   // THR-03: a project page opened. A project made while Threads was on takes its first look once.
@@ -415,13 +454,14 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
 
   // THR-08: the person's action on a card in the project chat. Only the page sends these: a card's
   // decision is the person's, never the coordinator's.
-  server.handle(RPC_CHANNELS.threads.CARD_ACTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, cardId: string, action: CardAction) => {
+  server.handle(RPC_CHANNELS.threads.CARD_ACTION, async (ctx, workspaceId: string, projectIdOrSlug: string, cardId: string, action: CardAction) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (!action || typeof action !== 'object' || typeof action.action !== 'string') throw new Error('Nothing to do')
+    const from = fromPerson(personBehind(ctx.principal))
     // THR-24: Update setup applies a Setup recommendations card's rows (some of them async).
-    if (action.action === 'update_setup') return getThreadsService().coordinator.updateSetupCard(workspace.id, projectIdOrSlug, cardId, action.selected)
-    return getThreadsService().coordinator.cardAction(workspace.id, projectIdOrSlug, cardId, action)
+    if (action.action === 'update_setup') return getThreadsService().coordinator.updateSetupCard(workspace.id, projectIdOrSlug, cardId, action.selected, from)
+    return getThreadsService().coordinator.cardAction(workspace.id, projectIdOrSlug, cardId, action, from)
   })
 
   // THR-04: Stop on a thread's card. A Working thread is interrupted; a Queued one leaves the queue.
@@ -441,10 +481,11 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   })
 
   // THR-06: Edit / Add on a thread's card: its "Done when" lines, one per line.
-  server.handle(RPC_CHANNELS.threads.SET_DONE_WHEN, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, text: string) => {
+  server.handle(RPC_CHANNELS.threads.SET_DONE_WHEN, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, text: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    return getThreadsService().setDoneWhen(workspace.id, projectIdOrSlug, threadId, text)
+    const threads = getThreadsService()
+    return threads.setDoneWhen(workspace.id, projectIdOrSlug, threadId, typeof text === 'string' ? await threads.keepable(workspace.id, projectIdOrSlug, text, authorOf(ctx.principal)?.id) : text)
   })
 
   // THR-07: the thread pane and What went wrong?.
@@ -509,6 +550,56 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { id, threads } = service(workspaceId)
     return threads.setThreadProfile(id, projectIdOrSlug, threadId, profile as never)
   })
+  // MCH-2: **Works on** of a thread that did not start; null: as its workstream says
+  server.handle(RPC_CHANNELS.threads.SET_THREAD_MACHINE, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, worksOn: unknown) => {
+    const { id, threads } = service(workspaceId)
+    threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
+    const choice = worksOn == null ? null : threadWorksOnSchema.safeParse(worksOn)
+    if (choice && !choice.success) throw new Error('Unknown machine')
+    return threads.setThreadMachine(id, projectIdOrSlug, threadId, choice?.data ?? null)
+  })
+  server.handle(RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, noteId: string, isKept: unknown) => {
+    const { id, threads } = service(workspaceId)
+    threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
+    return threads.answerMemoryNote(id, projectIdOrSlug, threadId, noteId, isKept === true)
+  })
+  // AUT-7: the goal of a workstream that is a number
+  const goalsOf = (workspaceId: string, projectIdOrSlug: string, ctx: Parameters<Parameters<RpcServer['handle']>[1]>[0]) => {
+    const { id, threads } = service(workspaceId)
+    threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
+    if (!threads.goals?.isOn()) throw new Error('Workstreams have no goals here.')
+    const personId = personBehind(ctx.principal)
+    return { id, goals: threads.goals, by: personId ? { id: personId, name: authorOf(ctx.principal)?.name ?? '' } : undefined }
+  }
+  const goalWords = (input: unknown) => {
+    const read = goalInputSchema.safeParse(input)
+    if (!read.success) throw new Error(`This goal is not complete: ${read.error.issues[0]?.path.join('.') || 'its shape'}: ${read.error.issues[0]?.message ?? ''}`)
+    return read.data
+  }
+  server.handle(RPC_CHANNELS.threads.GET_GOAL, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.goals?.isOn() ? threads.goals.view(id, projectIdOrSlug) : null
+  })
+  server.handle(RPC_CHANNELS.threads.SET_GOAL, async (ctx, workspaceId: string, projectIdOrSlug: string, input: unknown, version: unknown) => {
+    const { id, goals, by } = goalsOf(workspaceId, projectIdOrSlug, ctx)
+    const goal = goalWords(input)
+    // CTL-13: the coordinator reads these in each round
+    const { texts } = await lookAtWords([goal.title, goal.unit, ...goal.guards.map(({ name }) => name)], { chat: workstreamChat(getThreadsService().project(id, projectIdOrSlug).config.id), ...(by && { work: [`person:${by.id}`] }) })
+    const [title, unit, ...names] = texts
+    goals.set(id, projectIdOrSlug, goalWords({ ...goal, title, unit, guards: goal.guards.map((guard, i) => ({ ...guard, name: names[i] })) }), typeof version === 'number' ? version : null, by)
+    return goals.view(id, projectIdOrSlug)
+  })
+  server.handle(RPC_CHANNELS.threads.ACT_ON_GOAL, async (ctx, workspaceId: string, projectIdOrSlug: string, action: unknown, version: unknown) => {
+    const { id, goals, by } = goalsOf(workspaceId, projectIdOrSlug, ctx)
+    const act = GOAL_ACTIONS.find(one => one === action)
+    if (!act || typeof version !== 'number') throw new Error('Unknown action')
+    goals.act(id, projectIdOrSlug, act, version, by)
+    return goals.view(id, projectIdOrSlug)
+  })
+  server.handle(RPC_CHANNELS.threads.TRY_GOAL, async (ctx, workspaceId: string, projectIdOrSlug: string, input: unknown) => {
+    const { id, goals, by } = goalsOf(workspaceId, projectIdOrSlug, ctx)
+    return goals.tryMeasure(id, projectIdOrSlug, goalWords(input), new AbortController().signal, by)
+  })
   server.handle(RPC_CHANNELS.threads.RUN_INSIGHTS, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
     const { id, threads } = service(workspaceId)
     return threads.runInsights(id, projectIdOrSlug, threadId)
@@ -555,28 +646,44 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (!isThreadPrButton(action)) throw new Error(`Not a pull request button: ${String(action)}`)
-    return getThreadsService().runner.prAction(workspace.id, projectIdOrSlug, threadId, action, personBehind(ctx.principal))
+    return getThreadsService().runner.prAction(workspace.id, projectIdOrSlug, threadId, action, personBehind(ctx.principal), authorOf(ctx.principal))
   })
 
   // THR-16: a PR card's switch. Only the page sends these: Merge when ready is the person's choice.
-  server.handle(RPC_CHANNELS.threads.SET_PR_SWITCH, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, name: unknown, on: unknown) => {
+  server.handle(RPC_CHANNELS.threads.SET_PR_SWITCH, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, name: unknown, on: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (typeof on !== 'boolean') throw new Error('A switch is on or off')
     const watcher = getThreadsService().prWatcher
     if (name === 'watch') return watcher.setWatching(workspace.id, projectIdOrSlug, threadId, on)
-    if (name === 'mergeWhenReady') return watcher.setMergeWhenReady(workspace.id, projectIdOrSlug, threadId, on)
+    if (name === 'mergeWhenReady') return watcher.setMergeWhenReady(workspace.id, projectIdOrSlug, threadId, on, personBehind(ctx.principal))
     throw new Error(`Not a pull request switch: ${String(name)}`)
   })
 
-  // THR-10: only the person's answer moves a budget.
-  server.handle(RPC_CHANNELS.threads.ANSWER_BUDGET, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, approve: unknown) => {
+  // PRQ-8: the lines around the failure of a job that a pull request's card names.
+  server.handle(RPC_CHANNELS.threads.GET_PR_JOB_LOG, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, job: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
+    return getThreadsService().runner.prJobLog(workspace.id, projectIdOrSlug, threadId, readCardJob(job))
+  })
+
+  // PRQ-11: what the pull request on a card says.
+  server.handle(RPC_CHANNELS.threads.GET_PR_TEXT, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, pr: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
+    return getThreadsService().runner.prText(workspace.id, projectIdOrSlug, threadId, readCardPr(pr))
+  })
+
+  // THR-10: only the person's answer moves a budget. AUT-5: that of a task's run is one of the task's limits.
+  server.handle(RPC_CHANNELS.threads.ANSWER_BUDGET, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, approve: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (typeof approve !== 'boolean') throw new Error('Approve or Deny')
-    return getThreadsService().runner.answerBudget(workspace.id, projectIdOrSlug, threadId, approve)
+    return getThreadsService().runner.answerBudget(workspace.id, projectIdOrSlug, threadId, approve, { mayRaiseTaskLimits: mayRaiseTaskLimits(ctx) })
   })
   // THR-22: only the person answers what a thread asks (no tool reaches this).
   server.handle(RPC_CHANNELS.threads.ANSWER_ASK, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, askId: unknown, answer: unknown) => {
@@ -712,7 +819,8 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
       folder = { path, isGit, ...(branches ? { branches } : {}) }
     }
     const issueThreadsProblem = getThreadsService().issues.problem(project)
-    return { keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}) }
+    const machines = await getThreadsService().machinesOffer()
+    return { ...(machines ? { machines } : {}), keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}) }
   })
 
   // Restart coordinator: the reply it is writing is lost; threads are not affected.
@@ -738,16 +846,18 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
   })
 
   // THR-09: Edit and Delete of the person's own messages; nothing is rewound.
-  server.handle(RPC_CHANNELS.threads.EDIT_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: unknown) => {
+  server.handle(RPC_CHANNELS.threads.EDIT_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: unknown, said?: unknown) => {
     const workspace = workspaceOf(workspaceId)
     if (typeof text !== 'string') throw new Error('An edit needs the message\'s words')
+    const by = authorOf(ctx.principal)?.id
+    const words = await lookAtWords([text], { chat: workstreamChat(getThreadsService().project(workspace.id, projectIdOrSlug).config.id), ...(by && { work: [`person:${by}`] }), canSay: true, said: aboutRulesOf(said) })
     const kept = Array.isArray(files) ? files.filter((f): f is string => typeof f === 'string') : undefined
-    return getThreadsService().coordinator.editMessage(workspace.id, projectIdOrSlug, entryId, text, kept, authorOf(ctx.principal)?.id)
+    return getThreadsService().coordinator.editMessage(workspace.id, projectIdOrSlug, entryId, words.texts[0]!, kept, by, words)
   })
   server.handle(RPC_CHANNELS.threads.DELETE_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, entryId: string) => {
     const workspace = workspaceOf(workspaceId)
     // The workspace's owner may take out anybody's message (a password somebody pasted, say)
-    const by = ctx.principal?.role === 'owner' ? undefined : authorOf(ctx.principal)?.id
+    const by = ctx.principal && isTheirWorkspace(ctx.principal) ? undefined : authorOf(ctx.principal)?.id
     getThreadsService().coordinator.deleteMessage(workspace.id, projectIdOrSlug, entryId, by)
   })
   // Emoji reactions in the project chat: the person's own, added or taken back.
@@ -762,10 +872,10 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
     getThreadsService().coordinator.retry(workspace.id, projectIdOrSlug)
   })
   // THR-09: /btw side questions about the project, in the side pane; they change nothing.
-  server.handle(RPC_CHANNELS.threads.ASK_SIDE_QUESTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, question: string, exchangeId: string) => {
+  server.handle(RPC_CHANNELS.threads.ASK_SIDE_QUESTION, async (ctx, workspaceId: string, projectIdOrSlug: string, question: string, exchangeId: string) => {
     const workspace = workspaceOf(workspaceId)
     if (typeof question !== 'string' || typeof exchangeId !== 'string' || !exchangeId) throw new Error('A side question needs its words and an id')
-    return getThreadsService().askSideQuestion(workspace.id, projectIdOrSlug, question, exchangeId)
+    return getThreadsService().askSideQuestion(workspace.id, projectIdOrSlug, question, exchangeId, authorOf(ctx.principal)?.id)
   })
   server.handle(RPC_CHANNELS.threads.STOP_SIDE_QUESTION, async (_ctx, workspaceId: string, _projectIdOrSlug: string, exchangeId: string) => {
     workspaceOf(workspaceId)

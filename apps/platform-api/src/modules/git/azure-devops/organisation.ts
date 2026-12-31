@@ -184,6 +184,29 @@ export interface AzureOrganisationInfo {
   canPush: boolean
 }
 
+/** What the check found out besides: `code:read` always, and `build:read` when it may read builds; empty when Azure DevOps did not say. */
+export interface CheckedAzureOrganisation extends AzureOrganisationInfo {
+  scopes: string[]
+}
+
+/**
+ * Whether the credential may read builds (PRQ-8: why a check failed), by the first of its projects: a personal token needs the scope
+ * "Build (Read)", and everybody the permission "View builds". https://learn.microsoft.com/rest/api/azure/devops/build/builds/list
+ */
+async function buildScopes(api: AzureDevOpsApi, repositories: readonly AzureRepository[]): Promise<string[]> {
+  const first = repositories.find((r) => !r.disabled) ?? repositories[0]
+  if (!first) return []
+  try {
+    const res = await api.request(`/${first.projectId}/_apis/build/builds?$top=1`)
+    return res.status === 200 ? ['code:read', 'build:read'] : res.status === 403 ? ['code:read'] : []
+  } catch (err) {
+    if (err instanceof AzureRefusedError) return ['code:read']
+    // everything else works without it, and the next check asks again
+    if (err instanceof HostUnavailableError) return []
+    throw err
+  }
+}
+
 /** The repositories with their push rights: the sync, and the end of the check. `keep`: see `listAzureRepositories`. */
 export async function readRepositories(api: AzureDevOpsApi, keep?: ReadonlySet<string>): Promise<AzureOrganisationInfo> {
   const list = await listAzureRepositories(api, keep ? { keep } : {})
@@ -193,7 +216,7 @@ export async function readRepositories(api: AzureDevOpsApi, keep?: ReadonlySet<s
 }
 
 /** The whole check of a credential against its organisation (see above); throws what is missing. */
-export async function inspectOrganisation(api: AzureDevOpsApi, credential: AzureCredential, keep?: ReadonlySet<string>): Promise<AzureOrganisationInfo> {
+export async function inspectOrganisation(api: AzureDevOpsApi, credential: AzureCredential, keep?: ReadonlySet<string>): Promise<CheckedAzureOrganisation> {
   await api.signIn()
   const identity = await identityOf(api, credential)
   const level = identity === null ? null : await accessLevelOf(api, credential, identity)
@@ -211,7 +234,7 @@ export async function inspectOrganisation(api: AzureDevOpsApi, credential: Azure
     const also = level === null ? ', and check that its access level is Basic, not Stakeholder' : ''
     throw new AzureOrganisationError('no_project', identityPath(credential), `${who(credential)} can read no repository of the organisation ${api.organisation}. Add it to a project, for example to the project's group Contributors${also}.`)
   }
-  return info
+  return { ...info, scopes: await buildScopes(api, info.repositories) }
 }
 
 /** The branches of a repository, at most 10,000; none when the credential does not see it. */

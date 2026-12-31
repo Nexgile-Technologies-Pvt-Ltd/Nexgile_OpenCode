@@ -18,12 +18,16 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, type OrgRole, type PersonalDataPolicy } from '@nexgile/platform-client'
+import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type MemberCreatedAccess, type OrgFileLimit, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, type SetOrgFileLimitBody, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
+import { acrossTheirOrganisations, isOwnerRow, standingAcross, type Who } from '../../authz/own-roles.ts'
+import type { Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireUnchanged } from '../../http/unchanged.ts'
+import { knownLanguage } from '../../languages/index.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
+import { acceptsOneByOne } from '../../specs/page-takes/one-by-one.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
 import { tellOpenPages } from '../../notifications/open-pages.ts'
 import { realTestDataAllowed } from '../../testing/test-data/store.ts'
@@ -31,6 +35,7 @@ import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { helpersSetOf } from '../../specs/agent-chat/limits.ts'
 import { isSwitchedOff } from '../directory/store.ts'
+import { chosenFileLimit } from '../file-transfers/limit.ts'
 import { MEMBERSHIP_ENDS, runMemberLeavingHooks, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull, type MemberRemoved } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
@@ -132,6 +137,10 @@ export interface MembershipRow {
   studioApprover?: true
   /** The person reads the audit log, whatever their role (`memberAllows`). */
   auditor?: true
+  /** The rights of the own roles that count for the person (CTL-3). */
+  rights?: RightId[]
+  /** EVR-5: the language that it starts its people with. Only `meOrganisations` reads it. */
+  language?: AppLanguageCode | null
 }
 
 export const ORG_ON_DELETED = 'org.on_deleted'
@@ -175,10 +184,28 @@ const personalSpaceRefusal = (action: string) =>
   new AuthzRefusal(action, 'personal_space', 'forbidden', { message: 'A personal space keeps its name and address.', details: { reason: 'personal_space' } })
 const accountDeleted = () => new ApiError('conflict', 'This person deleted their account.', { details: { reason: 'account_deleted' } })
 const lastOwner = () => new ApiError('conflict', 'An organisation needs at least one owner.', { details: { reason: 'last_owner' } })
+/** Nobody changes or takes out somebody who has a power that only a built-in role gives and that they lack themselves (`mayChangeMember`). */
+const protectedMember = (action: 'member.role.update' | 'member.remove', theirs: OrgRole, targetId: string): AuthzRefusal =>
+  isOwner(theirs)
+    ? new AuthzRefusal(action, 'owner_protected', 'forbidden', { message: action === 'member.remove' ? 'Only an owner can remove an owner.' : 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
+    : new AuthzRefusal(action, 'member_protected', 'forbidden', { message: 'Only somebody with the same role or a higher one can do this.', details: { reason: 'member_protected' }, target: { user_id: targetId } })
+/** Nobody gives a built-in role that opens more than they may do themselves (`mayGiveRole`). */
+export const notTheirsToGive = (action: string, role: OrgRole, targetId?: string): AuthzRefusal =>
+  isOwner(role)
+    ? new AuthzRefusal(action, 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, ...(targetId && { target: { user_id: targetId } }) })
+    : new AuthzRefusal(action, 'right_missing', 'forbidden', { message: 'You cannot give a role that opens more than you may do yourself.', details: { reason: 'right_missing', role }, ...(targetId && { target: { user_id: targetId } }) })
+/** The same for what a member of any role can have besides: approving in Studio, reading the audit log. */
+const mustDo = (caller: Who, actions: readonly string[], targetId: string): void => {
+  if (!actions.every((action) => memberAllows(standingOf(caller), action))) throw new AuthzRefusal('member.role.update', 'right_missing', 'forbidden', { message: 'You cannot give a right that you do not have yourself.', details: { reason: 'right_missing' }, target: { user_id: targetId } })
+}
 const membersFull = (max: number) => new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: { limit: 'members', max } })
 
 /** The marks that people and keyboards write for an apostrophe. */
-const APOSTROPHES = "['’‘ʼʹʻ`´′]"
+/** Whoever acts, as the audit log names them. */
+export const auditedAs = (actor: Actor): Pick<AuditEventInput<AuditAction>, 'actor' | 'requestId' | 'ip' | 'userAgent'> => ({
+  actor: actor.auditActor ?? (actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId }), requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent,
+})
+export const APOSTROPHES = "['’‘ʼʹʻ`´′]"
 
 /** Text as the member search compares it: without accents, apostrophes and case ("Élodie" is "elodie", "O’Connor" is "oconnor"), as `listMembers` does in SQL. */
 export function foldedName(text: string): string {
@@ -215,13 +242,10 @@ export class OrgStore {
     return this.audit.record(
       {
         orgId: tx.orgId,
-        actor: actor.auditActor ?? (actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId }),
+        ...auditedAs(actor),
         action,
         target,
         outcome: 'success',
-        requestId: actor.requestId,
-        ip: actor.ip,
-        userAgent: actor.userAgent,
         details,
       },
       tx,
@@ -388,8 +412,9 @@ export class OrgStore {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; created_at: Date; suspended: boolean; personal: boolean }>`
-          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, o.created_at, o.suspended_at is not null as suspended, o.personal
+        await acrossTheirOrganisations(tx, userId)
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; who: Standing; created_at: Date; suspended: boolean; personal: boolean; language: string | null }>`
+          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, ${standingAcross(tx)} as who, o.created_at, o.suspended_at is not null as suspended, o.personal, o.settings->>'language' as language
           from memberships m join organizations o on o.id = m.org_id
           where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
@@ -405,6 +430,8 @@ export class OrgStore {
           ...(r.personal ? { personal: true as const } : {}),
           ...(r.studio_approver ? { studioApprover: true as const } : {}),
           ...(r.auditor ? { auditor: true as const } : {}),
+          ...(r.who.rights ? { rights: r.who.rights.filter(isRight) } : {}),
+          language: knownLanguage(r.language),
         }))
         const current = session[0]?.current_org_id ?? null
         return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
@@ -620,6 +647,38 @@ export class OrgStore {
     return timeZone
   }
 
+  /** EVR-5: the language in which the app starts for whoever chose none (`settings.language`); null: that of their browser. */
+  async language(tx: OrgTx): Promise<AppLanguageCode | null> {
+    const [row] = await tx.named('orgs.language')<{ language: string | null }>`select settings->>'language' as language from organizations where id = ${tx.orgId} and deleted_at is null`
+    if (!row) throw new ApiError('not_found')
+    return knownLanguage(row.language)
+  }
+
+  /** EVR-5: change it; `org.language_changed` when it changed. `was`: what they saw; somebody else was faster when it is another one now. */
+  async setLanguage(tx: OrgTx, actor: Actor, language: AppLanguageCode | null, was?: AppLanguageCode | null): Promise<AppLanguageCode | null> {
+    await tx.named('orgs.language_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    const now = await this.language(tx)
+    if (now === language) return language
+    if (was !== undefined && was !== now) throw new ApiError('conflict', undefined, { details: { reason: 'version_conflict' } })
+    await tx.named('orgs.language_set')`
+      update organizations set settings = case when ${language}::text is null then settings - 'language' else jsonb_set(settings, '{language}', to_jsonb(${language}::text), true) end where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.language_changed', { type: 'organization', id: tx.orgId }, { language })
+    return language
+  }
+
+  /** SHW-8: change the largest file for a workspace, when it is still what the person saw; `org.file_limit_changed` when it changed. */
+  async setFileLimit(tx: OrgTx, actor: Actor, { mb, was }: SetOrgFileLimitBody, mostMb: number): Promise<OrgFileLimit> {
+    if (mb !== null && mb > mostMb) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.mb', message: `must be at most ${mostMb}, which this installation allows` }] })
+    await tx.named('orgs.file_limit_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    const now = await chosenFileLimit(tx)
+    if (now === mb) return { mb, mostMb }
+    if (now !== was) throw new ApiError('conflict', 'Somebody else changed the limit in the meantime.', { details: { reason: 'changed_elsewhere', mb: now } })
+    await tx.named('orgs.file_limit_set')`
+      update organizations set settings = case when ${mb}::int is null then settings - 'fileLimitMb' else jsonb_set(settings, '{fileLimitMb}', to_jsonb(${mb}::int), true) end where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.file_limit_changed', { type: 'organization', id: tx.orgId }, { mb, was_mb: now })
+    return { mb, mostMb }
+  }
+
   /** DRD-9: whether a knowledge file with a secret is refused (`settings.specs.refuseSecretFiles`; absent: no, its line is hidden). */
   async refuseSecretFiles(tx: OrgTx): Promise<boolean> {
     return refusesSecretFiles(tx)
@@ -635,6 +694,24 @@ export class OrgStore {
       set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('refuseSecretFiles', ${enabled}::boolean), true)
       where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.refuse_secret_files_changed', { type: 'organization', id: tx.orgId }, { enabled })
+    return enabled
+  }
+
+  /** BIG-3: whether the pages of a spec are accepted one by one (`settings.specs.acceptOneByOne`; absent: no). */
+  async acceptOneByOne(tx: OrgTx): Promise<boolean> {
+    return acceptsOneByOne(tx)
+  }
+
+  /** BIG-3: ask for that or not; a press that works on many pages at that moment hears of it at its next page. `org.accept_one_by_one_changed` when it changed. */
+  async setAcceptOneByOne(tx: OrgTx, actor: Actor, enabled: boolean): Promise<boolean> {
+    const rows = await tx.named('orgs.accept_one_by_one_lock')<{ id: string }>`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    if ((await acceptsOneByOne(tx)) === enabled) return enabled
+    await tx.named('orgs.accept_one_by_one_set')`
+      update organizations
+      set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('acceptOneByOne', ${enabled}::boolean), true)
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.accept_one_by_one_changed', { type: 'organization', id: tx.orgId }, { enabled })
     return enabled
   }
 
@@ -673,7 +750,7 @@ export class OrgStore {
   async domainJoinRole(tx: OrgTx): Promise<DomainJoinRoleName | null> {
     const rows = await tx.named('orgs.domain_join')<{ role: string | null }>`select settings->>'joinByDomain' as role from organizations where id = ${tx.orgId} and deleted_at is null`
     const role = rows[0]?.role
-    return role === 'editor' || role === 'viewer' ? role : null
+    return DomainJoinRole.safeParse(role).data ?? null
   }
 
   /** Let people of the confirmed domains join by themselves with this role, or nobody (null). `org.domain_join_changed` when it changed. */
@@ -776,8 +853,21 @@ export class OrgStore {
   private async lockOwners(tx: OrgTx): Promise<string[]> {
     const owners = await tx.named('orgs.owners_lock')<{ user_id: string; gone: boolean }>`
       select m.user_id, exists (select 1 from users u where u.id = m.user_id and u.deleted_at is not null) as gone
-      from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner' order by m.user_id for update of m`
+      from memberships m where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)} order by m.user_id for update of m`
     return owners.filter((o) => !o.gone).map((o) => o.user_id)
+  }
+
+  /** The owners who can come. */
+  async ownersNow(tx: OrgTx): Promise<string[]> {
+    return (await tx.named('orgs.owners_now')<{ id: string }>`
+      select m.user_id::text as id from memberships m join users u on u.id = m.user_id and u.deleted_at is null where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)}`).map(({ id }) => id)
+  }
+
+  /** These members stay as they are until the end of the transaction, and so do the owners, who come first as everywhere (`lockOwners`). */
+  async holdMembers(tx: OrgTx, ids: readonly string[]): Promise<void> {
+    await this.lockOwners(tx)
+    await tx.named('orgs.members_lock')`
+      select 1 from memberships where org_id = ${tx.orgId} and user_id = any(array(select jsonb_array_elements_text((${{ ids }}::jsonb)->'ids')::uuid)) order by user_id for update`
   }
 
   /** `gone`: they deleted their account. */
@@ -833,18 +923,17 @@ export class OrgStore {
    * rows are locked first, so two owners demoting each other at once end with one owner (the second waits, then
    * answers 409).
    */
-  async updateRole(tx: OrgTx, actor: Actor, callerRole: OrgRole, targetId: string, role: OrgRole): Promise<void> {
+  async updateRole(tx: OrgTx, actor: Actor, caller: Who, targetId: string, role: OrgRole): Promise<void> {
     const owners = await this.lockOwners(tx)
     const target = await this.memberForUpdate(tx, targetId)
     if (!target) throw new ApiError('not_found')
-    if (callerRole !== 'owner' && (target.role === 'owner' || role === 'owner')) {
-      throw new AuthzRefusal('member.role.update', 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
-    }
+    if (!mayChangeMember(caller, target.role)) throw protectedMember('member.role.update', target.role, targetId)
     if (target.role === role) return
-    if (target.role === 'owner' && !owners.some((id) => id !== targetId)) throw lastOwner()
-    if (role === 'owner' && target.gone) throw accountDeleted()
+    if (!mayGiveRole(caller, role, target.role)) throw notTheirsToGive('member.role.update', role, targetId)
+    if (isOwner(target.role) && !owners.some((id) => id !== targetId)) throw lastOwner()
+    if (isOwner(role) && target.gone) throw accountDeleted()
     // an owner has no last day: the organisation keeps one
-    if (role === 'owner') await this.setEnd(tx, actor, callerRole, targetId, null)
+    if (isOwner(role)) await this.setEnd(tx, actor, caller, targetId, null)
     await tx.named('orgs.member_role')`update memberships set role = ${role}, role_group = null where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, 'member.role_changed', { type: 'user', id: targetId }, { from: target.role, to: role })
     await notifyMembershipChanged(tx, targetId)
@@ -856,12 +945,13 @@ export class OrgStore {
    * removed the member (`ending.ts`). Never an owner's (409 `owner_stays`), and as for a role an admin does not decide about an
    * owner. Whoever sets it is asked before the end: extend, or let it end.
    */
-  async setEnd(tx: OrgTx, actor: Actor, callerRole: OrgRole, targetId: string, endsAt: Date | null): Promise<void> {
+  async setEnd(tx: OrgTx, actor: Actor, caller: Who, targetId: string, endsAt: Date | null): Promise<void> {
     const target = await this.memberForUpdate(tx, targetId)
     if (!target) throw new ApiError('not_found')
-    if (target.role === 'owner') {
+    if (!isOwner(target.role) && !mayChangeMember(caller, target.role)) throw protectedMember('member.role.update', target.role, targetId)
+    if (isOwner(target.role)) {
       if (endsAt === null) return
-      if (callerRole !== 'owner') throw new AuthzRefusal('member.role.update', 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
+      if (!mayChangeMember(caller, target.role)) throw protectedMember('member.role.update', target.role, targetId)
       throw new ApiError('conflict', 'An owner stays: change their role first.', { details: { reason: 'owner_stays' } })
     }
     const [before] = await tx.named('orgs.member_end')<{ ends_at: Date | null }>`select ends_at from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
@@ -877,7 +967,8 @@ export class OrgStore {
    * Lets a member of any role approve in Studio, or no longer (`member.studio_approver_changed`): entries of the business map, test
    * cases, releases and apps for the store. Owners and admins do that by their role.
    */
-  async setStudioApprover(tx: OrgTx, actor: Actor, targetId: string, on: boolean): Promise<void> {
+  async setStudioApprover(tx: OrgTx, actor: Actor, caller: Who, targetId: string, on: boolean): Promise<void> {
+    if (on) mustDo(caller, STUDIO_APPROVER_ACTIONS, targetId)
     if (!(await this.memberForUpdate(tx, targetId))) throw new ApiError('not_found')
     const changed = await tx.named('orgs.member_studio_approver')`
       update memberships set studio_approver = ${on} where org_id = ${tx.orgId} and user_id = ${targetId} and studio_approver <> ${on} returning user_id`
@@ -887,7 +978,8 @@ export class OrgStore {
   }
 
   /** Lets a member of any role read the audit log, or no longer (`member.auditor_changed`). Owners and admins read it by their role. */
-  async setAuditor(tx: OrgTx, actor: Actor, targetId: string, on: boolean): Promise<void> {
+  async setAuditor(tx: OrgTx, actor: Actor, caller: Who, targetId: string, on: boolean): Promise<void> {
+    if (on) mustDo(caller, AUDITOR_ACTIONS, targetId)
     if (!(await this.memberForUpdate(tx, targetId))) throw new ApiError('not_found')
     const changed = await tx.named('orgs.member_auditor')`
       update memberships set auditor = ${on} where org_id = ${tx.orgId} and user_id = ${targetId} and auditor <> ${on} returning user_id`
@@ -901,8 +993,8 @@ export class OrgStore {
    * `member.leave` or `member.remove` accordingly). Admins cannot remove an owner (403); the last owner cannot go
    * (409 `last_owner`). `actor` null: the last day of the membership is over (SGN-10).
    */
-  async removeMember(tx: OrgTx, actor: Actor | null, callerRole: OrgRole, targetId: string): Promise<'left' | 'removed'> {
-    return this.endMembership(tx, actor, callerRole, targetId)
+  async removeMember(tx: OrgTx, actor: Actor | null, caller: Who, targetId: string): Promise<'left' | 'removed'> {
+    return this.endMembership(tx, actor, caller, targetId)
   }
 
   /** The company's directory says that somebody is gone (modules/directory/); the last owner stays here too (409 `last_owner`). */
@@ -910,17 +1002,15 @@ export class OrgStore {
     await this.endMembership(tx, by, 'owner', targetId)
   }
 
-  private async endMembership(tx: OrgTx, by: Actor | DirectoryActor | null, callerRole: OrgRole, targetId: string): Promise<'left' | 'removed'> {
+  private async endMembership(tx: OrgTx, by: Actor | DirectoryActor | null, caller: Who, targetId: string): Promise<'left' | 'removed'> {
     const actor = by && 'userId' in by ? by : null
     const directory = by && !('userId' in by) ? by : null
     const owners = await this.lockOwners(tx)
     const self = targetId === actor?.userId
     const target = await this.memberForUpdate(tx, targetId)
     if (!target) throw new ApiError('not_found')
-    if (!self && callerRole !== 'owner' && target.role === 'owner') {
-      throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can remove an owner.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
-    }
-    if (target.role === 'owner' && !owners.some((id) => id !== targetId)) throw lastOwner()
+    if (!self && !mayChangeMember(caller, target.role)) throw protectedMember('member.remove', target.role, targetId)
+    if (isOwner(target.role) && !owners.some((id) => id !== targetId)) throw lastOwner()
     const name = (await this.member(tx, targetId))?.displayName ?? null
     const leavingHooks = await runMemberLeavingHooks(tx, { orgId: tx.orgId, userId: targetId })
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
@@ -954,7 +1044,7 @@ export class OrgStore {
     if (target.gone) throw accountDeleted()
     // The caller's own row, locked: a transfer racing a change of the caller's role runs after it.
     const caller = await this.memberForUpdate(tx, actor.userId)
-    if (caller?.role !== 'owner') throw new AuthzRefusal('org.transfer', 'role', 'forbidden')
+    if (!isOwner(caller)) throw new AuthzRefusal('org.transfer', 'role', 'forbidden')
     await tx.named('orgs.transfer_to')`update memberships set role = 'owner', role_group = null where org_id = ${tx.orgId} and user_id = ${toUserId}`
     await tx.named('orgs.transfer_from')`update memberships set role = 'admin', role_group = null where org_id = ${tx.orgId} and user_id = ${actor.userId}`
     await this.record(tx, actor, 'org.transferred', { type: 'user', id: toUserId }, { from_user_id: actor.userId, previous_role: target.role })
@@ -1034,6 +1124,58 @@ export class OrgStore {
     await this.record(tx, actor, 'invitation.revoked', { type: 'invitation', id: invitationId })
   }
 
+  /**
+   * LST-5 (#2419): the org-scoped things a member created that outlive their membership, so an admin can withdraw them
+   * at removal time. Each is scoped to `userId`: task-start addresses they made, invitations they sent that are still
+   * open, and feedback-alarm addresses they made that still accept posts. Never a secret or token value.
+   */
+  async listMemberCreatedAccess(tx: OrgTx, userId: string): Promise<MemberCreatedAccess> {
+    const now = this.clock()
+    const iso = (d: Date) => d.toISOString()
+    const niso = (d: Date | null) => (d ? d.toISOString() : null)
+    const taskStarts = await tx.named('orgs.leftovers_task_starts')<{ workspaceId: string; taskId: string; ends: string; madeAt: Date; lastUsedAt: Date | null }>`
+      select workspace_id as "workspaceId", task_id as "taskId", ends, made_at as "madeAt", last_used_at as "lastUsedAt"
+      from cowork_task_starts where org_id = ${tx.orgId} and made_by = ${userId} and kind = 'address'
+      order by made_at desc limit 1000`
+    const invitations = await tx.named('orgs.leftovers_invitations')<{ id: string; email: string; role: InvitableRole; createdAt: Date; expiresAt: Date }>`
+      select id, email::text as email, role, created_at as "createdAt", expires_at as "expiresAt"
+      from invitations where org_id = ${tx.orgId} and invited_by = ${userId} and accepted_at is null and revoked_at is null and expires_at > ${now}
+      order by created_at desc limit 1000`
+    const alarms = await tx.named('orgs.leftovers_alarms')<{ projectId: string; projectName: string | null; ends: string; madeAt: Date; lastHeardAt: Date | null }>`
+      select a.project_id as "projectId",
+        (select p.name from spec_projects p where p.org_id = a.org_id and p.id = a.project_id) as "projectName",
+        a.ends, a.made_at as "madeAt", a.last_heard_at as "lastHeardAt"
+      from feedback_alarm_addresses a where a.org_id = ${tx.orgId} and a.made_by = ${userId} and a.enabled = true
+      order by a.made_at desc limit 1000`
+    return {
+      taskStarts: taskStarts.map((r) => ({ workspaceId: r.workspaceId, taskId: r.taskId, ends: r.ends, madeAt: iso(r.madeAt), lastUsedAt: niso(r.lastUsedAt) })),
+      invitations: invitations.map((r) => ({ id: r.id, email: r.email, role: r.role, createdAt: iso(r.createdAt), expiresAt: iso(r.expiresAt) })),
+      alarms: alarms.map((r) => ({ projectId: r.projectId, projectName: r.projectName, ends: r.ends, madeAt: iso(r.madeAt), lastHeardAt: niso(r.lastHeardAt) })),
+    }
+  }
+
+  /**
+   * Withdraw one of those leftovers (LST-5 #2419), scoped to `userId` so an admin can only withdraw what that member
+   * made. 404 when there is nothing of that reference for that member. One audit row (`member.access.withdrawn`),
+   * never the address itself. No silent revocation: an admin does this on purpose.
+   */
+  async withdrawMemberCreatedAccess(tx: OrgTx, actor: Actor, userId: string, ref: WithdrawCreatedAccessBody): Promise<void> {
+    const now = this.clock()
+    let changed: { id: string }[]
+    if (ref.kind === 'task_start') {
+      changed = await tx.named('orgs.withdraw_task_start')<{ id: string }>`
+        delete from cowork_task_starts where org_id = ${tx.orgId} and workspace_id = ${ref.workspaceId} and task_id = ${ref.taskId} and kind = 'address' and made_by = ${userId} returning id`
+    } else if (ref.kind === 'invitation') {
+      changed = await tx.named('orgs.withdraw_invitation')<{ id: string }>`
+        update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${ref.invitationId} and invited_by = ${userId} and accepted_at is null and revoked_at is null returning id`
+    } else {
+      changed = await tx.named('orgs.withdraw_alarm')<{ id: string }>`
+        update feedback_alarm_addresses set enabled = false, updated_at = ${now} where org_id = ${tx.orgId} and project_id = ${ref.projectId} and made_by = ${userId} and enabled = true returning project_id::text as id`
+    }
+    if (changed.length === 0) throw new ApiError('not_found')
+    await this.record(tx, actor, 'member.access.withdrawn', { type: 'user', id: userId }, { kind: ref.kind })
+  }
+
   /** The open invitations to these addresses, of somebody whom the company's directory switched off (`invitation.revoked`). */
   async withdrawInvitations(tx: OrgTx, by: DirectoryActor, emails: readonly string[]): Promise<number> {
     const open = await tx.named('orgs.invitations_of')<{ id: string }>`
@@ -1044,7 +1186,7 @@ export class OrgStore {
   }
 
   /** A new token and 7 more days for an open invitation (`invitation.resent`); the old token stops working. */
-  async resendInvitation(tx: OrgTx, actor: Actor, invitationId: string): Promise<{ invitation: InvitationRow; token: string }> {
+  async resendInvitation(tx: OrgTx, actor: Actor, caller: Who, invitationId: string): Promise<{ invitation: InvitationRow; token: string }> {
     await lock(tx, `orgs.seats:${tx.orgId}`)
     await this.holdOrg(tx)
     const rows = await tx.named('orgs.invite_lock')<{ id: string; email: string; role: InvitableRole; invited_by: string; created_at: Date; expires_at: Date }>`
@@ -1052,6 +1194,7 @@ export class OrgStore {
       where org_id = ${tx.orgId} and id = ${invitationId} and accepted_at is null and revoked_at is null for update`
     const current = rows[0]
     if (!current) throw new ApiError('not_found')
+    if (!mayGiveRole(caller, current.role)) throw notTheirsToGive('member.invite', current.role)
     const now = this.clock()
     // An expired invitation holds no seat; making it open again needs one.
     if (current.expires_at.getTime() <= now.getTime()) await this.checkSeats(tx, { invitationId })

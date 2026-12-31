@@ -75,6 +75,7 @@ import * as windowListeners from './browser-pane-manager/window-listeners'
 import * as sitePolicy from './browser-pane-manager/site-policy'
 import * as takeoverModule from './browser-pane-manager/takeover'
 import { createPauseRecord } from './browser-pane-manager/pause'
+import * as pageEditsModule from './browser-pane-manager/page-edits'
 import * as pickerModule from './browser-pane-manager/picker'
 import * as diagnosticsModule from './browser-pane-manager/diagnostics'
 import * as stepsModule from './browser-pane-manager/steps'
@@ -1009,8 +1010,22 @@ export class BrowserPaneManager implements IBrowserPanelHost<BrowserWindow> {
   // --- Select an element and Annotate (BRW-07) ---
 
   /** Select an element: the picker runs in the page until the user clicks an element (or cancels: null). */
-  pickElement(id: string): Promise<import('@nexgile/shared/protocol').BrowserPickResult | null> {
-    return pickerModule.pickElement.call(this, id)
+  pickElement(id: string, _caller?: unknown, options?: { edit?: boolean }): Promise<import('@nexgile/shared/protocol').BrowserPickResult | null> {
+    return pickerModule.pickElement.call(this, id, options)
+  }
+
+  /** The changes by hand on the page of a browser (SHW-5). */
+  pageEditor(id: string): import('@nexgile/server-core/browser/page-editor').PageEditor {
+    return pageEditsModule.pageEditor.call(this, id)
+  }
+
+  pageEditsOnPage(id: string): number {
+    return this.instances.get(id)?.pageEditor?.summary?.count ?? 0
+  }
+
+  /** The agent's `check-edits`: whether the page of the code is as the person showed it. */
+  checkPageEdits(id: string): Promise<import('@nexgile/shared/protocol').PageEditCheck[] | null> {
+    return pageEditsModule.checkPageEdits.call(this, id)
   }
 
   cancelPick(id: string): Promise<void> {

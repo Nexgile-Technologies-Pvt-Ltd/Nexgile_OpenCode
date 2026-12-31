@@ -1,0 +1,22 @@
+id: campaigns
+title: Read how the campaigns go
+object: campaign
+connection: instantly
+call: { action: find-campaigns, version: "1", limit: 20, values: { state: running } }
+input:
+  type: object
+  properties: {}
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      name: { type: string, title: Name }
+      sent: { type: integer, title: Mails that went out }
+      answered: { type: integer, title: "People who answered, without automatic answers" }
+    required: [name, sent, answered]
+  maxItems: 20
+state: approved
+source: { kind: service, ref: instantly, place: find-campaigns }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

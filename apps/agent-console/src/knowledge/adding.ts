@@ -4,12 +4,14 @@
  * answers in one step. A file that nobody can read holds up no other one.
  */
 import { ApiError, type Answer, type Client, DISK_FULL } from '../api/client.ts'
+import { wait } from '../api/follow-stream.ts'
 import { type FileLimits, type FileProblem, FilesOnTheirWay, isOnItsWay } from '../files/sending.ts'
+import type { NamedClass } from '../classes/words.ts'
 import type { Connection } from '../state/connection.ts'
 import type { Choice, Chosen } from './choosing.ts'
 
-/** What the Runtime takes for a base: any kind that is no program, up to 50 MB. What it cannot read, it says afterwards. */
-export const LIMITS: FileLimits = { types: null, most: 50 * 1024 * 1024 }
+/** What the Runtime takes for a base: any kind that is no program, as large as the area takes it. What it cannot read, it says afterwards. */
+export const limitsOf = (most: number): FileLimits => ({ types: null, most, isOfArea: true })
 /** Of one change. The Runtime takes no more documents, and holds 4 GB of files that no change has named yet. */
 const MOST_AT_ONCE = { files: 200, bytes: 500 * 1024 * 1024 }
 
@@ -18,6 +20,8 @@ export interface AddedFile {
   /** Of its document. */
   name: string
   size: number
+  /** The largest one that the base takes. */
+  most: number
   /**
    * `waits`: others go first. `sends`: it is on its way. `broken`: the line is gone, or the disk is full (`isNoRoom`), and it goes on by itself. `there`: it waits for the others. `reads`: the Runtime
    * reads it. `added`: it is in the base. `unreadable`: nobody could read it, and `why` says the reason. `refused`: it was not taken, and `problem` says why.
@@ -55,6 +59,8 @@ export interface Arrived {
   name: string
   id: string
   size: number
+  /** When it was last changed on this computer. */
+  changedAt?: number
 }
 
 export interface BaseDeskOptions {
@@ -73,8 +79,11 @@ interface Entry {
   key: number
   name: string
   size: number
+  most: number
   /** Null: it had arrived when the page was closed. */
   file: File | null
+  /** When it was last changed on this computer. Null: this is not known any more. */
+  changedAt: number | null
   /** Its number at the Runtime, as soon as all of it is there. */
   id: string | null
   /** Its key among those that are on their way. */
@@ -96,6 +105,8 @@ const [FIRST_LOOK_MS, LONGEST_LOOK_MS] = [300, 4_000]
 const MOST_MISTAKES = 5
 
 export class BaseDesk {
+  /** What somebody says of the files that they choose from now on. */
+  ofClass: NamedClass['id'] | null = null
   private entries: readonly Entry[] = []
   private leftOut = 0
   private lost = 0
@@ -116,13 +127,13 @@ export class BaseDesk {
   private before: readonly Arrived[]
 
   constructor(options: BaseDeskOptions) {
-    this.options = { storage: () => globalThis.sessionStorage, pause, ...options }
+    this.options = { storage: () => globalThis.sessionStorage, pause: wait, ...options }
     const { client, connection, area, base } = options
     const params = { area, base }
     this.files = new FilesOnTheirWay({
       client, connection, area, isReadyWhenWhole: true, ...(options.pause && { pause: options.pause }),
       ways: {
-        begin: (query) => client('knowledge_bases.begin_file', { params, query, body: new Blob([]) }),
+        begin: (query) => client('knowledge_bases.begin_file', { params, query: { ...query, ...(this.ofClass !== null && { class: this.ofClass }) }, body: new Blob([]) }),
         goOn: (file, from, body, more) => client('knowledge_bases.go_on_with_file', { params: { ...params, file }, query: { from }, body }, more),
         get: (file, more) => client('files.get', { params: { area, file } }, more),
         drop: (file) => client('knowledge_bases.drop_file', { params: { ...params, file } }),
@@ -153,7 +164,8 @@ export class BaseDesk {
     return this.entries.some(({ state }) => state === 'waits' || state === 'goes' || state === 'given')
   }
 
-  add({ chosen, leftOut, lost }: Choice): void {
+  /** `most`: the largest one that the base takes. */
+  add({ chosen, leftOut, lost }: Choice, most: number): void {
     // the last ones are over, and these are new ones
     if (this.get()?.isOver) this.clear()
     this.leftOut += leftOut
@@ -161,7 +173,7 @@ export class BaseDesk {
     const added = new Map(chosen.map((one) => [one.name, one]))
     // the same name once more: the later file is the one that the person means, also when the first one could not be read
     for (const old of this.entries.filter(({ state, name }) => state !== 'given' && state !== 'reads' && added.has(name))) this.forget(old)
-    this.entries = [...this.entries, ...[...added.values()].map((one) => this.entryOf(one))]
+    this.entries = [...this.entries, ...[...added.values()].map((one) => this.entryOf(one, most))]
     this.changed()
     void this.run()
   }
@@ -201,7 +213,7 @@ export class BaseDesk {
     const arrived = this.before
     this.before = []
     if (this.get()?.isOver) this.clear()
-    this.entries = [...this.entries, ...arrived.map(({ name, id, size }): Entry => ({ ...this.entryOf({ name, file: null }), id, size }))]
+    this.entries = [...this.entries, ...arrived.map(({ name, id, size, changedAt = null }): Entry => ({ ...this.entryOf({ name, file: null }, size), id, size, changedAt }))]
     this.changed()
     void this.run()
   }
@@ -214,8 +226,8 @@ export class BaseDesk {
     this.changed()
   }
 
-  private entryOf({ name, file }: Omit<Chosen, 'file'> & { file: File | null }): Entry {
-    return { key: ++this.count, name, size: file?.size ?? 0, file, id: null, way: null, state: 'waits', problem: null, why: null, requestId: null }
+  private entryOf({ name, file }: Omit<Chosen, 'file'> & { file: File | null }, most: number): Entry {
+    return { key: ++this.count, name, size: file?.size ?? 0, most, file, changedAt: file?.lastModified || null, id: null, way: null, state: 'waits', problem: null, why: null, requestId: null }
   }
 
   private forget(entry: Entry): void {
@@ -255,7 +267,7 @@ export class BaseDesk {
 
   private async sendTogether(batch: readonly Entry[]): Promise<void> {
     for (const entry of batch) {
-      if (entry.file) entry.way = this.files.add(entry.file, LIMITS)
+      if (entry.file) entry.way = this.files.add(entry.file, limitsOf(entry.most))
       entry.state = 'goes'
     }
     this.changed()
@@ -311,7 +323,8 @@ export class BaseDesk {
   /** However often the line breaks, and once: when an answer was lost, the files say whether they belong to the base already. */
   private async change(ready: readonly Entry[]): Promise<ChangeOfBase> {
     const { client, area, base } = this.options
-    const put = ready.map(({ name, id }) => ({ name, file: id! }))
+    // the day of the file counts only when nothing in it says when the document was changed
+    const put = ready.map(({ name, id, changedAt }) => ({ name, file: id!, ...(changedAt !== null && { fileChangedOn: new Date(changedAt).toISOString() }) }))
     // the page can have been closed between the change and its answer
     let mayBeDone = ready.some(({ file }) => file === null)
     let mistakes = 0
@@ -392,11 +405,11 @@ export class BaseDesk {
     if (this.entries.length === 0 && this.leftOut + this.lost === 0) return null
     const known = this.files.get()
     const count = { ...EMPTY_COUNT }
-    const files = this.entries.map(({ key, name, size, way, state, problem, why, requestId }): AddedFile => {
+    const files = this.entries.map(({ key, name, size, most, way, state, problem, why, requestId }): AddedFile => {
       const file = way === null ? undefined : known.get(way)
       const now = state === 'given' ? 'there' : state !== 'goes' ? state : file === undefined || file.state === 'ready' || file.state === 'looks' ? 'there' : file.state === 'refused' ? 'refused' : file.state
       count[now]++
-      return { key, name, size, state: now, sent: state === 'waits' ? 0 : (file?.sent ?? size), isNoRoom: file?.isNoRoom ?? false, problem: problem ?? file?.problem ?? null, why, requestId: requestId ?? file?.requestId ?? null }
+      return { key, name, size, most, state: now, sent: state === 'waits' ? 0 : (file?.sent ?? size), isNoRoom: file?.isNoRoom ?? false, problem: problem ?? file?.problem ?? null, why, requestId: requestId ?? file?.requestId ?? null }
     })
     const open = count.waits + count.sends + count.broken + count.there + count.reads
     return { files, count, leftOut: this.leftOut, lost: this.lost, same: this.same, toRead: [...this.left.values()].reduce((sum, one) => sum + one, 0), error: this.error, isOver: open === 0 }
@@ -421,7 +434,7 @@ export class BaseDesk {
   private remembered(): Arrived[] {
     try {
       const all: unknown = JSON.parse(this.options.storage().getItem(this.place) ?? '[]')
-      return Array.isArray(all) ? all.filter((one): one is Arrived => typeof one?.name === 'string' && typeof one.id === 'string' && typeof one.size === 'number') : []
+      return Array.isArray(all) ? all.filter((one): one is Arrived => typeof one?.name === 'string' && typeof one.id === 'string' && typeof one.size === 'number' && ['undefined', 'number'].includes(typeof one.changedAt)) : []
     } catch {
       return []
     }
@@ -429,10 +442,10 @@ export class BaseDesk {
 
   private remember(): void {
     const known = this.files.get()
-    const arrived = this.entries.flatMap(({ name, size, way, state, id }): Arrived[] => {
+    const arrived = this.entries.flatMap(({ name, size, way, state, id, changedAt }): Arrived[] => {
       const file = way === null ? undefined : known.get(way)
       const number = file ? (file.state === 'ready' ? file.id : null) : id
-      return (state === 'goes' || state === 'given') && number !== null ? [{ name, size, id: number }] : []
+      return (state === 'goes' || state === 'given') && number !== null ? [{ name, size, id: number, ...(changedAt !== null && { changedAt }) }] : []
     })
     try {
       const all = [...this.before, ...arrived]
@@ -496,16 +509,4 @@ export function desksOf({ client, connection }: Pick<BaseDeskOptions, 'client' |
     })
   }
   return desks
-}
-
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, ms)
-    function done(): void {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', done)
-      resolve()
-    }
-    signal.addEventListener('abort', done)
-  })
 }

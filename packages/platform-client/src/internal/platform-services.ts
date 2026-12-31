@@ -44,7 +44,8 @@ export const PLATFORM_SERVICES = {
    * `specs:agentChatHelperStop` (one helper of a turn ends). RPO-5.1 opens the
    * project's repositories that are read on demand (`codeReading:*`), RPO-10 the code of its releases (`codeRelease:*`).
    * DBR-3.2 asks which commits changed the lines a rule rests on (`codeHistory:lines`). PAS-1 asks what was merged into the
-   * default branch of a repository (`codeHistory:merged`).
+   * default branch of a repository (`codeHistory:merged`). SCN-2 asks what a repository holds before agents search it
+   * for weaknesses, and for the files that they name (`security:surveyRepository`, `security:readCode`).
    */
   'specs-agent': {
     channels: [
@@ -73,6 +74,8 @@ export const PLATFORM_SERVICES = {
       'codeRelease:compare',
       'codeHistory:lines',
       'codeHistory:merged',
+      'security:surveyRepository',
+      'security:readCode',
     ],
     pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
   },
@@ -83,9 +86,10 @@ export const PLATFORM_SERVICES = {
    * `codeGraph:reach`: what a change reaches, for impact reports; DBR-2 `codeGraph:settingTables`: tables that look like
    * settings; DBR-5 `codeGraph:flagReads`: where the code reads feature flags; IMP-4 `codebaseIndex:apiCalls`: who calls the
    * routes of an API; DBR-8 `codeGraph:unused`: code that is probably never used; DBR-6 `codeGraph:jobs`: its batch jobs
-   * with the files that they read and write. Nothing is pushed back.
+   * with the files that they read and write; WIS-1 `codebaseIndex:pack` and `codebaseIndex:packRead`: the index as a file that
+   * the platform keeps. Nothing is pushed back.
    */
-  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused', 'codeGraph:jobs'], pushes: [] },
+  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codebaseIndex:pack', 'codebaseIndex:packRead', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused', 'codeGraph:jobs'], pushes: [] },
   /**
    * Run in cloud (HND-02): platform-api reads the runner's one local workspace id (`workspaces:get`), starts a work
    * item's thread acting for the person who asked, stops it (Stop on the run), and reads its project again when an
@@ -101,7 +105,13 @@ export const PLATFORM_SERVICES = {
    * (`threads:cardAction`, `threads:answerBudget` and `threads:prAction` are not in it): that stays with a person in the app. The
    * thread's changes come back as the runner event `outside_thread.changed`.
    */
-  'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+  'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+  /**
+   * What a person presses in a chat program (DOR-4): the yes or no to something that a thread from outside asks to approve. platform-api has
+   * checked that this person may approve in this workspace. The runner takes only what the chat showed whole, and never a merge. This service
+   * starts nothing and reads no thread: `cowork-doors` does.
+   */
+  'cowork-chat': { channels: ['workspaces:get', 'threads:answerOutsideAsk'], pushes: [] },
   /**
    * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
    * global, workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the
@@ -110,20 +120,49 @@ export const PLATFORM_SERVICES = {
   skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
   /**
    * Machines of threads (MCH-1): the workspace stands still for the moment in which its volume is copied (`machine:hold`)
-   * and goes on (`machine:release`). The card of a thread asks what of its machine is in use (`machine:load`). Nothing is
-   * pushed back.
+   * and goes on (`machine:release`). The card of a thread asks what of its machine is in use (`machine:load`). MCH-2 hands on
+   * what a workspace and the machines of its threads say to each other (`machine:thread`, `machine:home`). Nothing is pushed back.
    */
-  'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load'], pushes: [] },
+  'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load', 'machine:thread', 'machine:home'], pushes: [] },
   /**
    * Environments (MCH-3): platform-api starts the build of an environment on the machine that it made for it, asks how far
    * it is and ends it. The runner answers these for that kind of workspace only. Nothing is pushed back.
    */
   environments: { channels: ['workspaces:get', 'environmentBuild:start', 'environmentBuild:status', 'environmentBuild:stop'], pushes: [] },
   /**
-   * Preview addresses (SHW-1): platform-api asks which app answers on a port, and whose it is, before it makes an address
-   * for it. It only reads. What a visitor then asks of the app goes over HTTP with a token of its own (preview-calls.ts).
+   * Preview addresses (SHW-1, SHW-2): platform-api asks which apps answer, and whose they are, before it makes an address
+   * for one. When a visitor comes to an app that does not run, it asks the runner to start it as it was started before:
+   * the runner keeps the command, nobody else says it. It hands over a visitor's comment for the app's chat, as a message
+   * from outside, and the address for the text of a thread's pull request. What a visitor asks of the app itself goes over
+   * HTTP with a token of its own (preview-calls.ts).
    */
-  previews: { channels: ['previews:describe'], pushes: [] },
+  previews: { channels: ['previews:describe', 'previews:apps', 'previews:start', 'previews:comment', 'previews:link'], pushes: [] },
+  /**
+   * The editor in the browser (SHW-6): platform-api starts, asks about and ends the editor of the one person who asked it, after it checked that they
+   * may write in the workspace, and hands over what it keeps of their settings. The page itself goes over HTTP like an app's (preview-calls.ts).
+   */
+  'web-editor': { channels: ['webEditor:open', 'webEditor:state', 'webEditor:close'], pushes: [] },
+  /**
+   * Chats that move here from a person's computer (CLI-5): platform-api asks which commits the workspace has, has the runner
+   * make the chat from the file that the person sent, and take away what a move that did not end has made. Nothing here
+   * reads a chat. The runner makes a chat once for each move, for the person who sent it.
+   */
+  'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop', 'chatMoves:look', 'chatMoves:give', 'chatMoves:gone'], pushes: [] },
+  /**
+   * Creations with an address (SHW-3): platform-api has the page of a creation made for the person who publishes it, and reads it piece by
+   * piece. It changes nothing in the workspace, and nothing there can publish by itself.
+   */
+  publications: { channels: ['publications:make', 'publications:piece'], pushes: [] },
+  /**
+   * The list of all work (CLI-8): a person's answer to what a chat or a thread asks, given in the list. The runner takes it only for what the
+   * chat still asks, and only for what the list shows whole: a question in words, a command, a call of a connected program.
+   */
+  'all-work': { channels: ['allWork:answer'], pushes: [] },
+  /**
+   * One chat shared alone (SHW-4): `follow` and `look` act for whoever shares it, who works in the workspace. `say` and `answer` act for somebody
+   * without a place there: their token names the one chat, and the runner refuses every other (`packages/protocol/src/one-chat.ts`).
+   */
+  'shared-chats': { channels: ['sharedChats:follow', 'sharedChats:look', 'sharedChats:say', 'sharedChats:answer'], pushes: [] },
   /**
    * Starts of tasks from outside (AUT-1): platform-api reads the runner's one local workspace id (`workspaces:get`) and hands over what
    * came in for its tasks, such as a message to a task's address, acting for the owner of the workspace who allowed it. Each start has an

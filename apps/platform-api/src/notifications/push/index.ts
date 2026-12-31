@@ -3,6 +3,8 @@ import { createJobQueue, type Db, type JobQueue } from '@nexgile/db'
 import type { Authorizer } from '../../authz/authorize.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { FlagService } from '../../flags/flags.ts'
+import { speaksFor } from '../../languages/index.ts'
+import type { AddressLists } from '../../modules/address-lists/address-lists.ts'
 import type { KeyProvider } from '../../modules/keys/provider.ts'
 import type { RunnerCalls } from '../../modules/runners/call-runner.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -24,7 +26,7 @@ export interface PushServices {
   sender(calls: Pick<RunnerCalls, 'callRunner'>): PushSender
 }
 
-export function createPushServices(o: { config: PlatformConfig; db: Db; keys: KeyProvider; authorizer: Authorizer; flags: FlagService; logger: Logger; registry: MetricsRegistry; now: () => number }): PushServices {
+export function createPushServices(o: { config: PlatformConfig; db: Db; keys: KeyProvider; authorizer: Authorizer; flags: FlagService; addressLists: Pick<AddressLists, 'holdsPeople'>; logger: Logger; registry: MetricsRegistry; now: () => number }): PushServices {
   const keys = new PushKeys(o.db, o.keys, o.now)
   const jobs = createJobQueue(o.db)
   const metrics = createPushMetrics(o.registry)
@@ -42,7 +44,8 @@ export function createPushServices(o: { config: PlatformConfig; db: Db; keys: Ke
     isOn,
     sender: (calls) =>
       (sender ??= new PushSender({
-        db: o.db, jobs, keys, tokens, transport, authorizer: o.authorizer, isOn, publicUrl: o.config.publicUrl, log: o.logger, metrics, now: o.now,
+        db: o.db, jobs, keys, tokens, transport, authorizer: o.authorizer, isOn, isHeld: (orgId) => o.addressLists.holdsPeople(orgId), publicUrl: o.config.publicUrl, log: o.logger, metrics, now: o.now,
+        speaks: speaksFor(o.flags),
         threadNow: (t) => threadNow(calls, t),
         tellThread: (t, a) => tellThread(calls, t, a),
       })),

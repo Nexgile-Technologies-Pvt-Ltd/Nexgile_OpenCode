@@ -41,6 +41,7 @@ export function depthCheckEnv(deps: AppDeps): DepthCheckEnv {
     specs: { audit: deps.auditSink, limits: deps.config.specs, now: deps.now, onLimit: (limit) => m.specsLimitReached.inc({ limit }), onActivityJob: (subscriber) => m.specsActivityJobsEnqueued.inc({ subscriber }) },
     readLive: readLiveDocument,
     keepsSources: (who) => deps.flags.isEnabled('specs.requirement_sources', who),
+    keepsConclusions: (who) => deps.flags.isEnabled('specs.requirement_sources', who) && deps.flags.isEnabled('specs.rule_certainty', who),
     retriever: knowledgeRetrieverOf(deps, 'agent'),
     hostedModel: hostedModelGate(deps),
     isOn: ({ orgId, userId }) => fullDepthOn(deps.flags, orgId, userId),

@@ -1,11 +1,14 @@
 /** MCH-12 (#2337): what the runner writes for the sandboxes, the store for Java, and its connection to the platform. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { type AddressInfo, connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RunnerSystems } from '@nexgile/platform-client/internal'
 import { systemsFiles, type SystemsBridge } from '@nexgile/shared/sandbox/systems'
+import { describeSystemTree, SANDBOX_APART_ENV, systemTreeArgs } from '@nexgile/shared/sandbox/system-tree'
 import { Authority } from '../../../../relay/src/systems/authority.ts'
 import { localAddresses, SystemsFolder, whoOpens } from '../files.ts'
 import { certificatesOf, javaTrustStore } from '../trust-store.ts'
@@ -43,12 +46,44 @@ const LIST: RunnerSystems = {
 }
 
 describe('the files for the sandboxes', () => {
-  test('without systems there is nothing but the wrapper, which is bubblewrap itself', () => {
+  test('without systems there is nothing but the wrapper, which is bubblewrap itself, and the bridge for the ports of containers', () => {
     const { systems, files, folder } = setUp()
     systems.write(null)
     systems.write({ ...LIST, open: [], closed: [] })
-    expect([readdirSync(folder), existsSync(files.list)]).toEqual([['bin'], false])
+    expect([readdirSync(folder).sort(), readdirSync(files.shared), existsSync(files.list)]).toEqual([['bin', 'shared'], ['bridge.cjs'], false])
     expect(statSync(folder).mode & 0o777).toBe(process.platform === 'win32' ? 0o666 : 0o700)
+  })
+
+  test('the bwrap of the Claude CLI puts the devices of the workspace\'s graphics card into the new /dev (MCH-10), and for a session that is kept apart it does not', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nx-systems-'))
+    const folder = join(dir, 'systems')
+    const bwrap = join(dir, 'bwrap')
+    writeFileSync(bwrap, '#!/bin/bash\nprintf "%s\\n" "$@"\n', { mode: 0o755 })
+    new SystemsFolder({ folder, runtime: '/usr/bin/node', bwrap, card: ['/dev/nvidia0', '/dev/nvidiactl'] }).prepare()
+    const cli = ['--new-session', '--ro-bind', '/', '/', '--dev', '/dev', '--unshare-net', '--', 'bash', '-c', 'x --dev /dev']
+    const asked = (env: Record<string, string> = {}) => spawnSync(systemsFiles(folder).bwrap, cli, { env: { PATH: process.env.PATH!, ...env }, encoding: 'utf8' }).stdout.trimEnd().split('\n')
+    expect(asked()).toEqual([...cli.slice(0, 6), '--dev-bind-try', '/dev/nvidia0', '/dev/nvidia0', '--dev-bind-try', '/dev/nvidiactl', '/dev/nvidiactl', ...cli.slice(6)])
+    expect(asked({ [SANDBOX_APART_ENV]: '1' })).toEqual(cli)
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('the bwrap of the Claude CLI puts the workspace\'s own system folders right after the image (MCH-5), and for a session that is kept apart it does not', () => {
+    const dir = temp()
+    const [folder, system] = [join(dir, 'systems'), join(dir, 'system')]
+    mkdirSync(system)
+    // Stands in for bubblewrap: it says what it was asked
+    const bwrap = join(dir, 'bwrap')
+    writeFileSync(bwrap, '#!/bin/bash\nprintf "%s\\n" "$@"\n', { mode: 0o755 })
+    new SystemsFolder({ folder, runtime: '/usr/bin/node', bwrap, system }).prepare()
+    const cli = ['--new-session', '--ro-bind', '/', '/', '--bind', '/data/workspace', '/data/workspace', '--dev', '/dev', '--', '/bin/bash', '-c', 'echo --ro-bind / /']
+    const asked = (env: Record<string, string> = {}) => spawnSync(systemsFiles(folder).bwrap, cli, { env: { PATH: process.env.PATH!, ...env }, encoding: 'utf8' }).stdout.trimEnd().split('\n')
+    expect(asked()).toEqual(cli)
+    writeFileSync(join(system, 'ready'), '')
+    const tree = systemTreeArgs(describeSystemTree(system))
+    expect(asked()).toEqual(cli.toSpliced(4, 0, ...tree))
+    expect(asked({ [SANDBOX_APART_ENV]: '1' })).toEqual(cli)
+    rmSync(join(system, 'ready'))
+    expect(asked()).toEqual(cli)
   })
 
   test('one name has one address for all its ports; web addresses and closed ones have none', () => {
@@ -85,6 +120,7 @@ describe('the files for the sandboxes', () => {
     expect([of(files.bundle), of(files.authorities)]).toEqual([4, 3])
     expect(readFileSync(files.bundle, 'utf8')).toStartWith(readFileSync(image.bundle, 'utf8').trimEnd())
     expect(bridge().env).toMatchObject({ NODE_EXTRA_CA_CERTS: files.authorities, SSL_CERT_FILE: files.bundle, PIP_CERT: files.bundle })
+    expect(bridge().inherited).toEqual({ NODE_EXTRA_CA_CERTS: extra })
     systems.write({ ...LIST, authorities: [two] })
     expect([of(files.bundle), statSync(files.bundle).ino]).toEqual([3, inode])
     systems.write(null)
@@ -94,10 +130,10 @@ describe('the files for the sandboxes', () => {
   })
 
   test('a start of the runner takes away what the one before left', () => {
-    const { systems, folder } = setUp()
+    const { systems, folder, files } = setUp()
     systems.write(LIST)
     systems.prepare()
-    expect(readdirSync(folder)).toEqual(['bin'])
+    expect([readdirSync(folder).sort(), readdirSync(files.shared)]).toEqual([['bin', 'shared'], ['bridge.cjs']])
   })
 
   test('500 names have 500 addresses, the same in every order', () => {
@@ -185,4 +221,33 @@ describe('the connection to the platform', () => {
     const got = await openSystemTunnel({ baseUrl: `http://127.0.0.1:${silent.port}`, token: () => 'x', openMs: 100 }, open).catch((e) => e)
     expect(got.code).toBe('silent')
   })
+
+  test('a runner in its container takes the gateway, its only way out, except to a host that it reaches without', async () => {
+    const server = serve((ws) => ws.send(JSON.stringify({ t: 'failed', code: 'not_open' })))
+    const asked: string[] = []
+    const gateway = createServer((client) =>
+      client.once('data', (head) => {
+        const line = head.toString().split('\r\n')[0]!
+        asked.push(line)
+        const way = connect(server.port!, '127.0.0.1', () => {
+          client.write('HTTP/1.1 200 OK\r\n\r\n')
+          way.pipe(client).pipe(way)
+        })
+      }),
+    ).listen(0, '127.0.0.1')
+    cleanups.push(() => gateway.close())
+    await once(gateway, 'listening')
+    const proxy = `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`
+    // its environment is what Bun reads when it starts
+    const code = async (baseUrl: string, NO_PROXY: string) => {
+      const script = `const { openSystemTunnel } = await import(${JSON.stringify(join(import.meta.dirname, '../tunnel.ts'))}); console.log(await openSystemTunnel({ baseUrl: '${baseUrl}', token: () => 'x', retryMs: [] }, { host: 'a', port: 1, person: null }).catch((e) => e.code)); process.exit(0)`
+      const runner = Bun.spawn([process.execPath, '-e', script], { env: { PATH: process.env.PATH!, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY, no_proxy: NO_PROXY }, stderr: 'inherit' })
+      return (await new Response(runner.stdout).text()).trim()
+    }
+    // a name that only the gateway knows
+    expect(await code('http://platform.acme.internal:4101', '')).toBe('not_open')
+    expect(asked).toEqual(['CONNECT platform.acme.internal:4101 HTTP/1.1'])
+    expect(await code(`http://localhost:${server.port}`, 'other.test,localhost')).toBe('not_open')
+    expect(asked).toHaveLength(1)
+  }, 30_000)
 })

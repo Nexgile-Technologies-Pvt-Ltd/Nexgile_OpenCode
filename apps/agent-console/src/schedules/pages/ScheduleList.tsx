@@ -6,12 +6,16 @@ import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
+import type { Tone } from '../../runs/sentence.ts'
+import { useClock } from '../../tries/pages/Tries.tsx'
+import { type End, endWords } from '../../tries/words.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { type Asked, pathTo } from '../asked.ts'
 import type { Schedule } from '../form.ts'
 import { cityOf, leaveOutWords, whenWords } from '../when.ts'
 import { dayTime, took } from '../clock.ts'
 import { endedWords, nameOf, toneOf, wrongWords } from '../words.ts'
+import { None } from './None.tsx'
 import { ScheduleButtons, type ScheduleButtonsProps } from './ScheduleButtons.tsx'
 
 export type Schedules = Answer<'schedules.list'>
@@ -53,7 +57,7 @@ function OneSchedule({ schedule, areaZone, mayAct, asked, ...shared }: ScheduleB
         <Link to={pathTo(area, { ...asked, open: { kind: 'schedule', schedule: schedule.id } })} aria-current={isOpen ? 'true' : undefined} className={`underline underline-offset-2 hover:no-underline ${isOpen ? 'font-semibold' : 'font-medium'}`}>
           {nameOf(schedule)}
         </Link>
-        <span className="block text-secondary">{ofWorkflow(schedule)}</span>
+        <span className="block text-secondary wrap-anywhere">{ofWorkflow(schedule)}</span>
       </RowName>
       <Cell of="when">
         <Times schedule={schedule} />
@@ -77,8 +81,9 @@ function OneSchedule({ schedule, areaZone, mayAct, asked, ...shared }: ScheduleB
   )
 }
 
-/** `Refund the customers of a day · Refunds 1.8.0`. A workflow with the name of its package says it once. */
-export const ofWorkflow = ({ workflowTitle, workflow, packageTitle, package: name, version }: Schedule): string => {
+/** `Refund the customers of a day · Refunds 1.8.0`. A workflow with the name of its package says it once. Of a call `POST /v2/reports/day · shop`. */
+export const ofWorkflow = ({ workflowTitle, workflow, packageTitle, package: name, version, call }: Schedule): string => {
+  if (call) return `${call.method} ${visible(call.path)} · ${call.connection}`
   const [title, ofPackage] = [visible(workflowTitle ?? workflow), visible(packageTitle ?? name)]
   return `${title === ofPackage ? '' : `${title} · `}${[ofPackage, version].filter(Boolean).join(' ')}`
 }
@@ -126,26 +131,25 @@ export function NextTime({ schedule: { nextAt, timeZone, state }, areaZone }: { 
 }
 
 /** A dash for whoever sees it, and words for whoever hears it. */
-export const None = ({ text }: { text: string }) => (
-  <>
-    <span aria-hidden>—</span>
-    <span className="sr-only">{text}</span>
-  </>
-)
 
-/** `Today, 07:00 · 41 sec` for one that is done. Everything else has its word: `21 Dec, 05:00: Failed`. */
+const OF_TRIES: Readonly<Record<End['tone'], Tone>> = { good: 'good', bad: 'bad', info: 'waiting', none: 'plain' }
+/** `Today, 07:00 · 41 sec` for one that is done. Everything else has its word: `21 Dec, 05:00: Failed`, and `Today, 02:00: done at the third try`. */
 export function LastTime({ area, schedule: { last, lastAt, timeZone } }: { area: string; schedule: Schedule }) {
   const texts = useTexts()
   const { t } = texts
   const now = useNow()
+  const clock = useClock(timeZone, last?.plannedAt ?? '')
   // before the area had this part, the Runtime kept only the last time
   if (last === null) return lastAt === null ? <span className="text-secondary">{t('schedules.last.never')}</span> : <time dateTime={lastAt}>{dayTime(texts, lastAt, now, timeZone)}</time>
-  const { run, plannedAt, by } = last
+  const { plannedAt, by, series } = last
+  const isTried = series !== null && (series.tries.length > 1 || series.state === 'waits' || series.state === 'asks')
+  const tries = isTried ? endWords(texts, series, clock) : null
+  const run = last.run && isTried ? { ...last.run, id: series.tries.at(-1)!.runId } : last.run
   const at = <time dateTime={plannedAt}>{dayTime(texts, plannedAt, now, timeZone)}</time>
-  const isDone = run?.state === 'done'
+  const isDone = run?.state === 'done' && !isTried
   const words = (
     <>
-      <Dot tone={toneOf(last)} className="me-1.5" />
+      <Dot tone={tries ? OF_TRIES[tries.tone] : toneOf(last)} className="me-1.5" />
       {at}
       {isDone && run.startedAt && run.endedAt ? (
         <>
@@ -154,7 +158,7 @@ export function LastTime({ area, schedule: { last, lastAt, timeZone } }: { area:
           {took(texts, run.startedAt, run.endedAt)}
         </>
       ) : (
-        `: ${endedWords(texts, last)}`
+        `: ${tries?.text ?? endedWords(texts, last)}`
       )}
     </>
   )
@@ -184,5 +188,6 @@ export function State({ schedule: { state, paused, wrong } }: { schedule: Schedu
   }
   if (state === 'on') return <Pill tone="good">{t('schedules.state.on')}</Pill>
   if (state === 'paused') return <Pill tone="info">{paused?.by.name ? t('schedules.state.paused.by', { who: visible(paused.by.name) }) : t('schedules.state.paused')}</Pill>
+  if (state === 'no_connection') return <Pill tone="bad">{t('schedules.state.noConnection')}</Pill>
   return state === 'stopped' ? <Pill tone="info">{t('schedules.state.stopped')}</Pill> : <Pill tone="bad">{t('schedules.state.gone')}</Pill>
 }

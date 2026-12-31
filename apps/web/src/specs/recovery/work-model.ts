@@ -1,6 +1,7 @@
 /** TIM-3: the models of a long run in words, without React (`WorkModel.tsx`; docs/specs/recovery-runs.md, "Which model does what"). */
 import type { ModelWord, RecoveryRun } from '@nexgile/platform-client'
-import { costRange, money } from './product-tree'
+import type { PriceByWord } from '../model-words/model-words'
+import { costRange, middleOf, money } from './product-tree'
 
 export type RunModel = NonNullable<RecoveryRun['model']>
 
@@ -16,6 +17,9 @@ export function estimateWords(model: Pick<RunModel, 'estimates'>, word: ModelWor
   const values = { ...costRange(range), spent: money(spentUsd) }
   return { key: values.low === values.high ? 'specs.recovery.models.costsOne' : 'specs.recovery.models.costs', values }
 }
+
+/** TIM-2: about what the whole run costs with each word, for the picker; null while nobody can say it. */
+export const pricesOfRun = ({ estimates }: Pick<RunModel, 'estimates'>): PriceByWord | null => (estimates ? { recommended: middleOf(estimates.recommended), strong: middleOf(estimates.strong), quick: middleOf(estimates.quick) } : null)
 
 export interface AwayLine {
   key: string

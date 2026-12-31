@@ -33,7 +33,7 @@ import { importIsWorking } from '../database/model'
 import { OffNotice } from '../database/parts'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { designTextPath, uploadedCodePath, uploadedFilePath, type ImportedFilePlace } from '../paths'
 import { projectAllows } from '../permissions'
 import { comparedVersions, fileCount, LEFT_OUT_KEYS, readyVersions, uploadProblem } from './model'
@@ -90,7 +90,7 @@ function CodeView({ org, project, item, asked, client, onChanged }: { org: Curre
   const [deleting, setDeleting] = useState(false)
   const [sending, setSending] = useState(false)
   const mayManage = projectAllows(project, 'repositories.manage')
-  const mayTake = on && item.current !== null && item.fullName !== null && canCreateWorkspace(org.role) && projectAllows(project, 'document.edit')
+  const mayTake = on && item.current !== null && item.fullName !== null && canCreateWorkspace(org) && projectAllows(project, 'document.edit')
   const ready = readyVersions(item.versions)
   const shown = ready.find((v) => v.number === asked.version) ?? ready[0]
   const compared = comparedVersions(ready, asked)

@@ -41,7 +41,20 @@ issues:
 
 **An app.** Its callback address is `https://<address of the Runtime>/connect/callback`. Under "Permissions" add the Jira API with the scopes below. Under "Distribution" share it when people other than you have to agree.
 
-**Its rights** are the scopes `read:jira-work`, `write:jira-work` and `read:jira-user`. They only say what the token may do at most. Which projects it sees and whether it may change, delete or comment there is what its role in the project allows.
+**Its rights** are the scopes of the token. The form of the connection shows those that the chosen actions need, and no others. They only say what the token may do at most. Which projects it sees and whether it may change, delete or comment there is what its role in the project allows.
+
+| What the package does | The scopes |
+| --- | --- |
+| Reads issues, comments, files, links, work logs, watchers, versions and components | `read:jira-work`, `read:jira-user` |
+| Makes and changes issues, with their comments, files, links, work logs and watchers, and sends people a mail about one | `write:jira-work` |
+| Reads boards and sprints | `read:board-scope:jira-software`, `read:board-scope.admin:jira-software`, `read:sprint:jira-software`, `read:project:jira`, `read:issue-details:jira`, `read:jql:jira` |
+| Makes, changes, starts and closes sprints, and moves issues into one | The same, and `write:sprint:jira-software` |
+| Deletes a sprint that has not begun | The same, and `delete:sprint:jira-software` |
+| Moves issues to the backlog | `write:board-scope:jira-software` |
+| Makes, changes and releases versions, changes a project | `manage:jira-project`. The account administers the project |
+| Makes a project | `manage:jira-configuration`. The account administers Jira |
+
+`projects` keeps a connection to some projects: their keys with a comma between them. Every action holds to it. An issue is looked up before anything happens to it, a board only shows what lies in these projects, and what the package asks for elsewhere is refused before it leaves. Without this setting the connection works wherever the account may.
 
 ### Jira on your own servers
 
@@ -68,8 +81,73 @@ Two things differ from the cloud. A person is the name with which they sign in, 
 - **The search** needs some seconds or minutes until it knows a new or changed issue. To read an issue that was just made, use its key. `jql` takes a question in Jira's own language. It stays one condition beside the others, so it cannot widen what they allow.
 - **Two people at once.** Jira has no way to change an issue only while nobody else has changed it. The connection reads its time of change right before it writes, and refuses when it is another one than the step has read. Between the two lie some milliseconds.
 - **Deleting an issue** deletes its parts and comments with it, and Jira has no bin for them. Give a package this action only with an approval.
-- **Starts** ask every five minutes for issues, changes, moves and comments. For events at once, an administrator of Jira opens "System", "WebHooks", enters the address that the Console shows, chooses "Issue: created, updated" and "Comment: created", and sets a secret of at least 24 characters, the same one as in `events`. An event only says that something is new: what a run gets is always read from Jira. When its search does not know the change yet, the Runtime asks again 4 and 16 seconds after the event, and once more after a minute.
+- **Fields of your own** are named as they stand on the screen of Jira, such as "Story points", or by the name that the connection shows for them. Two fields with one name are never guessed: the step names both. Each value is checked by the kind of its field before anything leaves, so a word that is no choice comes back with the choices there are.
+- **Links** are said in the words of your Jira, from either side: "is blocked by" and "blocks" are the same link. Two issues are never linked twice in the same way. When the link is there already, the step says so and gives its number. A page outside is known by its address: linking it again only changes its title and its text.
+- **Work logs** take a time as people write it: `2h 30m`, `90m`, `1.5h` or `1d`. How long a day and a week of work are is what your Jira says. A day without a time begins where the person of the account lives. Agents change and delete the work logs of their own account only.
+- **A mail about an issue** goes to the people that the step names, and to nobody who may not see the issue. The person who says yes sees every name. Jira sends none to the account itself, and it does not say later whether one was sent: after a lost answer the step asks a person before it goes again.
+- **Starts** ask every five minutes for issues, changes, moves and comments, for sprints that began or ended, and for versions that were released. For events at once, an administrator of Jira opens "System", "WebHooks", enters the address that the Console shows, chooses "Issue: created, updated", "Comment: created", "Sprint: started, closed" and "Version: released", and sets a secret of at least 24 characters, the same one as in `events`. An event only says that something is new: what a run gets is always read from Jira. When its search does not know the change yet, the Runtime asks again 4 and 16 seconds after the event, and once more after a minute.
 - **How much it takes.** Jira counts points for each call and an hour, and allows 20 changes of one issue in two seconds. When it says that this is too much, the Runtime waits as long as Jira asks for.
+
+### Boards and sprints
+
+- **Boards and sprints** are named as they stand in Jira, or by their number. Every team has a "Sprint 14", so say the board beside the name of a sprint. When a closed sprint and an open one have the same name, a change means the open one.
+- **A sprint begins and ends once.** Before it does, a person says yes and sees its issues, its days, where the open ones go, and which other sprint of the board runs already. When one of these changes before the yes counts, nothing happens and they are asked again. Jira cannot open a closed sprint again, and of a closed one only the name and the goal can still change.
+- **What is open at the end** goes where `openTo` says: `backlog`, or another sprint that is not closed. The step closes the sprint first and then moves the issues. When something breaks in between, the next try goes on with the second part. The answer names each issue with what became of it.
+- **What counts as done** is what stands in the last column of the board, as in Jira, and not the name of a state.
+- **Up to 50 issues** go into a sprint, to the backlog or into a new list with one step. Jira takes no more at once.
+- **A board of a team without sprints** (Kanban) has none, and the step says so.
+- **A plan of a sprint with 40 issues** takes about eight calls: finding the board, its backlog, making the sprint, and moving the issues.
+
+### Many issues at once
+
+"Make up to 50 issues" looks at each one before the first is made. Those that are right are made, and each of the others comes back with its place in the list and the reason. When a step goes again with the corrected list in the same run, the ones that are there are given back, and only the missing ones are made. After a lost answer the connection finds its own mark at each issue, and none is made twice.
+
+### Versions and projects
+
+- **To release a version** needs a yes from a person, who sees what is still open in it. `openTo` moves that to another version. "Take the release of a version back" opens it again; the issues that were moved stay where they are.
+- **A new project** is made from a kind that Jira offers: `scrum`, `kanban`, and more of them in the cloud and with Jira Service Management. Only somebody who administers Jira can do it, and nobody can delete it from here. A person says yes first.
+- **Changing who leads a project** needs a yes too, because it changes who may decide there.
+
+### One sprint, from beginning to end
+
+The ready project **Plan a sprint** in the [app store](app-store.md) has two flows, for Jira in the cloud and for your own. Somebody names the board, the sprint, its goal, how many points the team takes on, and the first day.
+
+- **Which issues may go in** says a table: no issue with a flag, none without a size, and none above 8 points. What stands in the sprint already counts too.
+- **Which of them the goal needs** is found by an agent, from at most 100 issues at the top of the backlog. It has no tools, and code adds up the points and takes no more than fits. An issue that is not in the backlog is left out, whatever the agent says.
+- **The product owner starts it.** They see what is in it, when it begins and ends, and which other sprint of the board runs. When somebody starts another one before the yes counts, nothing begins and they are asked again.
+- **The second flow ends it.** It says before the yes which issues are open and where they go: into the next sprint, or back to the backlog. Afterwards an agent writes two or three sentences, and code writes the numbers. When the agent says nothing that can be used, the page comes with the numbers alone.
+
+| When | What happens |
+| --- | --- |
+| Jira has no board with this name, or several, or it is a Kanban board | Nothing is changed. The end of the run says so |
+| Another sprint of the board runs | The new one is filled and stays planned. Nobody is asked, and the end names the one that has to end first |
+| The product owner says no | It stays planned. The issues go back into the backlog with one press on the page of the run, after a yes |
+| The same flow runs once more for a sprint that is planned | It gets only what still fits |
+
+Until a sprint with 40 issues is filled, a run asks Jira 12 times. Your own Jira is asked once more on the first run of a day, because each has its own fields for sizes and epics.
+
+To take it into use:
+
+1. Switch on `connections`, `files` and `flows` for the area, and connect Jira with the name `jira`. For your own Jira, write `app: jira-data-center` in `connections.yaml`.
+2. Press "Use it" in the app store, and put the roles of your company in the place of `role:product-team`, `role:product-owner` and `role:team-lead`, also in `policies/sprints.cedar`.
+3. Write in `documents/how-we-plan-sprints.md` how your team plans, and change the 8 points in `ontology/rules/may-go-in.yaml` when your team cuts its work in another way.
+
+### What has no way back, and why
+
+Every other action that changes something can be taken back from the page of the run.
+
+| Action | Why not |
+| --- | --- |
+| Change a sprint, Change a version, Change a project, Change a work log of the connection | The answer holds what stood there `before`. The same action writes it again, but meanwhile somebody may have changed it, so a person decides |
+| Change an issue, Move an issue to another state | They change many things at once or follow the workflow, which often has no way back. What stood there is in the history of the issue in Jira |
+| Move issues to a sprint, Move issues to the backlog | Each of them can have been in another sprint. The same actions bring them back |
+| Start a sprint, Close a sprint | Jira opens no sprint again and stops none that has begun |
+| Delete an issue, Delete a comment, Delete a file of an issue, Delete a sprint that has not begun, Delete a work log of the connection | Jira gives none of them back to a program |
+| Remove a link | It can be made again with the same words, under another number |
+| Make up to 50 issues | Each of them can be deleted, and whoever does that decides for each one, because people may have written there |
+| Make a version, Make a project | Other work may hang on them. In Jira an administrator can delete them, and a version can be put away with "Change a version" |
+| Take the release of a version back | "Release a version" releases it again, with a yes |
+| Send people a mail about an issue | A mail is out |
 
 ### When something is refused
 
@@ -81,10 +159,13 @@ Two things differ from the cloud. A person is the name with which they sign in, 
 | The project has no type "…" | The type has another name there. The answer has the names | Change the package, or use a table that gives each project its type |
 | From the state "…", nobody can move this issue to "…" | The workflow does not lead there | Go through the states that the answer names |
 | It has changed since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
+| The board "…" is without sprints | It is a Kanban board, or the team has turned sprints off | Name another board, or turn sprints on in its settings |
+| The sprint "…" is closed | Somebody has closed it meanwhile, in Jira or with another run | Take the next one. A closed one stays as it is |
+| The account needs the right "…" | The token may do it, and the role in this project may not. The words are those of the page "Permissions" in Jira | Ask an administrator of the project for this one right |
 
 ## Confluence
 
-As with Jira there are two connections, `confluence` for the cloud and `confluence-data-center` for your own servers, with the same actions and starts. If your company has both Jira and Confluence, each needs a connection of its own.
+As with Jira there are two connections, `confluence` for the cloud and `confluence-data-center` for your own servers, with the same actions and starts, up to five that your own servers offer to no program ([below](#what-your-own-servers-offer-to-no-program)). If your company has both Jira and Confluence, each needs a connection of its own.
 
 ### Confluence in the cloud
 
@@ -108,6 +189,12 @@ The fields and the ways to sign in are the ones of [Jira in the cloud](#jira-in-
 | Comments | `read:comment:confluence`, `write:comment:confluence`, `delete:comment:confluence` |
 | Labels | `read:label:confluence`, `write:label:confluence` |
 | Files | `read:attachment:confluence`, `write:attachment:confluence`, `delete:attachment:confluence` |
+| Reads, makes and changes blog posts, reads versions and goes back to one, writes properties | The ones for pages |
+| Shows the pages of a space as a tree, moves a page | also `read:folder:confluence` |
+| Makes and changes spaces | `write:space:confluence`, `read:space-details:confluence`, `write:space.permission:confluence` |
+| Reads and changes who may open a page | also `read:group:confluence`, `read:folder:confluence` |
+| Copies pages | also `read:content.metadata:confluence`, `read:folder:confluence` |
+| Makes a page from a template | also `read:template:confluence` |
 
 The page of the connection names those that the allowed actions need. What the account may do in a space is decided there, under "Space settings", "Users".
 
@@ -128,18 +215,71 @@ wiki:
 
 The key is a personal access token of a person that you make for the agents: your picture, "Settings", "Personal access tokens". "Find people" needs Confluence 9 or later, and an administrator can close the list of the users for others. Then the action is refused, and a package has to know the numbers of the people.
 
+#### What your own servers offer to no program
+
+Confluence Data Center 10.2 was read for this on 31 December 2026 ([its interface](https://developer.atlassian.com/server/confluence/rest/v10223/intro/)). It has no call for five things, so `confluence-data-center` does not have these actions. Whoever names one in a package or in the settings reads why, and the page of the connection lists them:
+
+- `settle-note` and `open-note-again`: a note in the text is settled in the browser.
+- `copy-page`: read the page and make a new one with its text.
+- `find-templates` and `make-page-from-template`: make a page from a text.
+
+A page can be moved below another one there, and neither beside one nor into another space.
+
 ### What to know
 
 - **A title is there once in a space.** When it is taken, no page is made and the step says so. "Find pages" shows the one that is there.
-- **A change never overwrites a colleague.** Each change is a new version with the next number, and Confluence itself refuses it when somebody else has taken that number. Every version stays, so a person can go back to an older one in the history of the page. The note of the version ends with the number of the attempt in square brackets.
-- **"Add text" keeps everything that is there**, also boxes, macros and pictures that Markdown cannot say. Replacing the whole text of such a page is refused until the package says `mayLose: true`.
+- **A change never overwrites a colleague.** Each change is a new version with the next number, and Confluence itself refuses it when somebody else has taken that number. Every version stays. The note of the version ends with the number of the attempt in square brackets.
+- **What does not change stays as it is, letter by letter.** "Change a page" takes the whole text in `text`, a line for the end in `addText`, or one piece in `oldText` with `newText`. The new text is laid beside the old one, and only what reads otherwise is written anew: one entry of a list, one cell of a table, a few words. Colours, columns, macros of other vendors and remarks at some words stay.
+- **What Markdown cannot say** stands in the text as a sign in double braces, and keeps its place as long as the sign stays there. A box is written as `> [!NOTE]`, a part that opens as `<details><summary>…</summary>`, a task as `- [ ]`. When a sign is missing in the new text, the change is refused and names what would go, until the package says `mayLose: true`.
 - **Trash.** "Move a page to the trash" can be taken back with "Bring a page back". A page that lies in the trash already is not deleted once more, because Confluence would then remove it for good.
 - **Comments** come with their answers, those at some words of the page too, with these words in `about`. An answer has to stand at the page that the step names. In the cloud each comment costs a call, so one read gives at most 80 and says when there are more. Ask for the newest first when a page has many.
 - **Mentions** are written as in Jira: `[@Mia](mention:<number of the person>)`.
 - **The search** needs some seconds or minutes until it knows a new or changed page. A page that was just made is read by its number. `cql` takes a question in Confluence's own language and stays one condition beside the others.
 - **Approvals.** A space can want an approval before a page is published. Confluence then refuses the change, and no other right helps.
-- **Files** go up to 50 MB. A second file with the same name is refused; "Replace a file" makes a new version of the one that is there.
-- **Starts** ask every five minutes for new pages, changed pages and new comments. Confluence in the cloud sends events only to apps that are installed in it, so there it stays with asking. On your own servers an administrator opens "General configuration", "Webhooks", enters the address that the Console shows, chooses "Page created", "Page updated" and "Comment created", and sets a secret of at least 24 characters, the same one as in `events`.
+- **Files** go up to [as much as the area takes](files.md#how-large-files-can-be): 50 MB as it comes, and up to 100 MB. A second file with the same name is refused; "Replace a file" makes a new version of the one that is there.
+- **Starts** ask every five minutes for new pages, changed pages, new blog posts, new comments, and notes that wait in the text. Confluence in the cloud sends events only to apps that are installed in it, so there it stays with asking. On your own servers an administrator opens "General configuration", "Webhooks", enters the address that the Console shows, chooses "Page created", "Page updated", "Blog created" and "Comment created", and sets a secret of at least 24 characters, the same one as in `events`.
+
+### Spaces and blog posts
+
+- **A new space** needs a yes from a person, because a whole team works with it. It is open to everybody whom Confluence lets into a new one, or with `isPrivate` only to the account of the connection. No agent can delete a space: an administrator does it in Confluence.
+- **The pages of a space** come in the order in which they stand there, each with its `level` and the number of the page above it. `levels` takes only the upper ones, and `below` begins at one page. One read gives at most 1,000, so read a larger space part by part.
+- **Blog posts** are written like pages, stand in a space, and have a trash too. "Find pages and posts by label" finds both.
+- **An archived space** can be read, and Confluence refuses every change in it.
+
+### Versions
+
+- **"Compare two versions of a page"** gives the lines that are new and the ones that are gone, with one line beside each, and how many there are. Without `with`, the version of now stands beside the one that you name.
+- **"Go back to a version"** makes a new version with the text and the title of the old one, and a note that says so. Nothing is lost, so going back once more is possible too. A person says yes first and sees both versions beside each other.
+
+### Who may open a page
+
+- **Every change waits for a yes**, and the person reads the names before and after. The account of the connection stays on both lists, or nobody could take the change back from here.
+- **People** are named by their numbers, groups as `group:Finance`. Whoever may change a page may open it.
+- **"Open a page again"** opens it to everybody who may see the space. What stands below a closed page stays closed, and the step names the page that closes it.
+- **No page leaves what closes it by accident.** A page below a closed one can be moved or copied elsewhere only after it has names of its own, because more people could open it there.
+- **An agent with the own account of a person** sees what this person may open, and nothing else. A page that they may not read is not there for it, neither in a search nor in a list, a version, a note or a start. With one account for all, everybody whom the agent answers gets what this account may read, so give it only the spaces that all of them may see.
+
+### Notes, properties, copies and templates
+
+- **A note in the text** stands at some words, which come in `about`. "Read the notes in the text of a page" gives the open ones with their answers, `alsoSettled` the others too. To answer a settled one, open it again first.
+- **A property** is a value of up to 32 KB that Confluence keeps beside a page and shows to nobody. Programs use it, for example to write down who has checked a page. Do not put a secret there: whoever may read the page may read it over the interface.
+- **A copy** has the files, the labels, the properties and the names of who may open it. With `alsoBelow` everything below comes with it, up to 500 pages, and `prefix` stands before each title, because a space has each title once. Confluence makes such a copy one page after the other. The step waits, and when it takes longer, the run looks again later and does not begin a second copy.
+- **A page from a template** gets a value for each field that "Find templates" names. When one is missing or a choice is not offered, nothing is made.
+
+### What has no way back, and why
+
+| Action | Why not |
+| --- | --- |
+| Change a page, Change a blog post, Go back to a version | Meanwhile somebody may have written there. Every version stays, and "Go back to a version" brings one back, after a yes |
+| Make a space, Change a space | People work there at once. An administrator can archive or delete a space in Confluence |
+| Add labels to a page, Take a label from a page | One undoes the other, and nobody knows which labels were there before |
+| Delete a comment, Replace a file, Delete a file of a page | Confluence gives none of them back to a program |
+
+### What is not possible
+
+- **Whiteboards and databases.** Confluence has no open interface that writes into them. "List the pages of a space" leaves them out.
+- **The record of the site** (who has looked at what). Atlassian offers it only with some plans, and to an administrator of the organisation. This connection does not read it.
+- **Deleting a space, and emptying the trash.** Both are for good.
 
 ### When something is refused
 
@@ -151,6 +291,9 @@ The key is a personal access token of a person that you make for the agents: you
 | A page already exists with the same title | The title is taken in this space | Take another one, or change the page that is there |
 | The page has version … by now | A colleague was faster | Nothing. The step can read it again and decide anew |
 | There is no space "…" | The key is another one. It stands in the address of the space | "Find spaces" gives the keys |
+| "…" is closed, because it stands below "…" | In the new place more people could open it | Say first who may open the page itself, with "Restrict a page" |
+| Confluence took the names, and does not show them all yet | A site with many people needs a moment | Nothing. The run looks again |
+| Nothing stands for "Customer" | A field of the template has no value | "Find templates" names the fields and their choices |
 
 ## GitHub
 
@@ -270,7 +413,7 @@ A package from before 30 December 2026 uses version 1 of "Write a file" and "Del
 - **A repository that got another name** is still found by its old one. The answer of the step then names the new one. When the old name leads to another owner, the step is refused.
 - **Pull requests.** An agent makes one, also as a draft, changes it, asks for a review, comments at single lines, answers there, and takes in what has come into its target since. "Read the reviews of a pull request" gives the number of each comment, and says whether somebody has settled the talk. A review of an agent is always a comment. For a second pull request between the same two branches, the step says which one is open already.
 - **A comment stands at a line that the pull request shows**: a changed one, or one of the three around it. For another line the step is refused, and names those that can be taken.
-- **Releases.** GitHub writes the notes "from the merged work" since the last release, and changes nothing by it. The draft holds to a commit, so what comes into the main branch later is not in it. GitHub makes the tag when the release is published. A tag that is there already belongs to its commit, and one with the name of a branch is refused. A file may have up to 50 MB, and a release takes the name of each file once.
+- **Releases.** GitHub writes the notes "from the merged work" since the last release, and changes nothing by it. The draft holds to a commit, so what comes into the main branch later is not in it. GitHub makes the tag when the release is published. A tag that is there already belongs to its commit, and one with the name of a branch is refused. A file may have up to 100 MB where [the area takes it](files.md#how-large-files-can-be), and a release takes the name of each file once.
 - **Runs of workflows.** "Read a workflow run" gives its jobs, the step at which each has failed, and the end of the log of the first jobs that have failed: up to 64 KB each, with the lines as they stand there. A log and a file of a run lie at another address of GitHub, which gets no sign-in of yours. GitHub keeps them for 90 days when nobody has said something else; after that the step says that they are gone.
 - **To start a workflow**, its file needs `on: workflow_dispatch`, and the main branch has to have it. GitHub refuses an input that is missing or that the file does not know, and the step says which one. It gives the number of the run, with which the next step can ask how it went. GitHub starts it with the file that stands in the branch that the step names.
 - **The search in the code** looks through the main branch only, through files of up to 384 KB, and gives the lines around the words. It can be asked 10 times in a minute. It knows a new file after some minutes, and no file of a repository in which nobody has searched or worked for a year. "Find files" and "Read a file" see everything at once.
@@ -383,6 +526,8 @@ tasks:
 
 `workspace` is the first long number in the address of every page of Asana.
 
+`projects` keeps a connection to some projects: their numbers with a comma between them, and `own` for those that belong to the account, also the ones that it makes later. Every action holds to them: a task cannot be moved out of them or into them, a comment or a file is looked up by its task, and a task below another one by the one above it. What belongs to the whole company (tags, fields and goals) can then be read and not changed. Without this setting the connection works in all that the account sees.
+
 | What the package does | The right |
 | --- | --- |
 | Finds and reads tasks | `tasks:read`, `projects:read`, `custom_fields:read`, `users:read`, `workspaces.typeahead:read` |
@@ -390,8 +535,13 @@ tasks:
 | Reads, writes and deletes comments | `stories:read`, `stories:write`, `stories:delete` |
 | Reads, adds and removes files | `attachments:read`, `attachments:write`, `attachments:delete` |
 | Deletes tasks | `tasks:delete` |
+| Makes, copies, changes and archives projects and their sections | `projects:write`, `jobs:read`, `project_templates:read`, `teams:read`, `workspaces:read` |
+| Reads who is in a team, reads portfolios and goals | `team_memberships:read`, `portfolios:read`, `goals:read` |
+| Puts projects into portfolios | `portfolios:write` |
+| Makes fields and their choices, makes tags | `custom_fields:write`, `tags:read`, `tags:write` |
+| Writes and reads how a project stands, its brief and its people, changes a goal, reads periods, plans who works how much, deletes a tag or a field | `default`, "Full permissions" |
 
-The form of the connection shows the rights that the chosen actions need, and no others.
+The form of the connection shows the rights that the chosen actions need, and no others. For the last line of the table Asana has [no smaller right yet](https://developers.asana.com/docs/oauth-scopes): only "Full permissions" opens it, and an app that asks for it can ask for nothing beside it. So the form asks for `default` alone as soon as one of these actions is chosen. With a personal access token there is no such choice.
 
 ### What to know
 
@@ -407,7 +557,44 @@ The form of the connection shows the rights that the chosen actions need, and no
 - **Lost answers.** A task carries no number of the attempt in Asana. Before a new task or comment, the Runtime writes down which ones with the same words the account has made already. When the answer gets lost, a further one with the same words, made since then, is the one.
 - **Out of its last project**, a task is seen only by those who follow it or have it. The step says so.
 - **A deleted task** can be taken back in Asana for 30 days, by the person who has deleted it, and not by a package.
-- **Starts** ask every five minutes, in one project, or for all tasks that the account has: a new task, a changed one, one that went into another section, a new comment. What the account itself did starts nothing, unless `alsoOwn` says so.
+- **Starts** ask every five minutes, in one project, or for all tasks that the account has: a new task, a changed one, one that went into another section, a new comment. Two more look at all projects or at one: a project got a new state, somebody made a project. What the account itself did starts nothing, unless `alsoOwn` says so.
+
+### Projects
+
+- **From a template.** "Read a template of projects" says which dates and roles it asks for. The beginning goes into `start`, the end into `due`, every other date into `dates` by its name. A date that is missing is said before anything is made.
+- **Dates and public holidays.** Asana counts the dates of the tasks from the beginning, and knows weekends but no holidays. With `freeDays` every task that would lie on one of these days goes on to the next day of work, also the tasks below another one. `alsoWeekends` says that people work on Saturdays and Sundays. The answer says how many were moved. A task with a time keeps it by the clock of `zone`, such as `Europe/Berlin`, also when the clocks change in between. Without `zone` that is UTC.
+- **A copy** takes with it what `takes` names. As long as you say nothing: the texts, who has a task, the dates, the tasks below and the tags, and nobody of the people, so nobody is told. `start` or `due` moves every date by the same number of days.
+- **By its name or its number.** A project, a template, a tag or a field can have a name of digits, such as 2027. Digits alone are its number from five on.
+- **Making and copying takes Asana up to a minute.** The run waits, and asks how far it is. It goes on as soon as the copy is there. When the answer with the number of the work is lost, a new project with this name shows that Asana has heard it. A part of a project that Asana could not finish is told, and stays for somebody to look at.
+- **An archived project** is opened again with one press on the page of the run.
+- **Two sections with one name**: the step says so, with the number of each.
+- **"Move tasks to a section"** takes the named tasks or all of one section, a hundred with one call, in their order. The answer says whether others are left.
+- **How a project stands** is told by Asana to everybody who follows the project.
+- **People.** Bringing somebody in, taking somebody out, and making a project private or open wait for a person, who sees what each one may do before and after. An owner cannot be taken out. "Read who is in a project" lists everybody with what they may do.
+- **What is deleted** waits for a person too, who sees its name and where it is: a section, a written state, a field, a tag, a place in the plan of a project.
+
+### What needs which plan
+
+The step says it in the words of Asana, with the name of the plan. Asana has changed what is in which plan before, so [its page](https://asana.com/pricing) counts.
+
+| What | The smallest plan (read on 2026-12-31) |
+| --- | --- |
+| Templates of projects, own fields, the beginning and the end of a project, the search | Starter |
+| Portfolios, goals, periods | Advanced |
+| Who works how much ("allocations") | Enterprise |
+
+A portfolio that somebody else owns is found by its name only: Asana lists only those that the account owns.
+
+### What has no way back, and why
+
+Every other action that changes something can be taken back from the page of the run.
+
+| Action | Why not |
+| --- | --- |
+| Change a project, Rename or move a section, Change a goal, Change who works how much, Change a choice of a field | The answer holds what stood there `before`. The same action writes it again, but meanwhile somebody may have changed it, so a person decides |
+| Change a task | It changes many things at once, and what stood there is in the history of the task in Asana. A step that has read the task before can write it again |
+| Put a task into a project or section, Move many tasks to a section, Put a task below another one | The answer says where they were. The same action brings them back |
+| Delete a task, Delete a comment, Remove a file from a task, Delete a written state, Take somebody out of the plan of a project, Delete a tag, Delete a field | Asana gives none of them back to a program |
 
 ### When something is refused
 
@@ -417,6 +604,9 @@ The form of the connection shows the rights that the chosen actions need, and no
 | There is no project "…" here | It has another name, is archived, or is private and the account is no member | Look at "Find projects", or take the account into the project |
 | The project has no section "…" | The sections have other names | Take one of those that the step names |
 | Finding tasks by words alone needs a paid plan | The workspace has a free plan | Name a project, a section or a person |
+| … need another plan of Asana | The workspace does not pay for it. The answer of Asana with the name of the plan stands behind it | Another plan, or leave the step out |
+| This connection works only in the projects that its setting "projects" names | The setting `projects` keeps it out | An administrator adds the project, or `own` |
+| In an organisation every project belongs to a team | No team was named | Name one. "List the teams" shows them |
 | Somebody has changed this task since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
 | It takes no more calls for now | 1,500 calls in a minute, 150 on a free plan, 60 of the search | Nothing. The Runtime waits as long as Asana says |
 
@@ -439,16 +629,20 @@ boards:
 - **An API key and a token** are the quickest way. Open [the page of your Trello apps](https://trello.com/power-ups/admin), make an app, and choose "API key". The key names the app, is no secret and goes into `api_key`. The link "Token" beside it makes a token of the account with which you are signed in there: that one is the secret. It may do everything that this account may, so take an account that belongs to the work, and put it on the boards that agents need.
 - **The own account of each person**, or one account to which an administrator agrees: in the same app, switch on OAuth 2.0, enter `https://<address of the Runtime>/connect/callback` as a callback URL, choose the scopes of the table, and give the connection its `client_id` and its secret. `api_key` stays empty then. Agents see and do only what the person may.
 
+`boards` keeps a connection to some boards: the eight signs behind `/b/` in their addresses with a comma between them, and `own` for those that the account has made, also the ones that it makes later. Every action holds to them: a card is looked up before anything happens to it, and neither a card nor a whole list can be moved or copied to a board that is not among them. Without this setting the connection works on every board that the account sees.
+
 | What the package does | The right |
 | --- | --- |
-| Finds and reads boards, cards, comments and files | `read:board:trello` |
-| Makes, changes, moves and deletes cards, and everything on them | `write:board:trello` |
+| Finds and reads boards, cards, comments, files, votes and the history of a board | `read:board:trello` |
+| Makes, changes, moves and deletes cards and everything on them, makes, copies, changes and closes boards, with their lists, labels and own fields | `write:board:trello` |
 | Leaves out what the account did itself, and finds it again | `read:member:trello` |
+| Lists workspaces and who is in them, says in which one a new board goes | `read:organization:trello` |
+| Brings people onto a board, takes them off, says what they may do | `write:board:membership:trello` |
 
 ### What to know
 
 - **Boards, lists, labels and people** are named as they stand in Trello, or by their number. Boards and cards can also be given as the address of their page. A label without a name is called by its color. A name that is not there, or that two have, is refused before anything leaves, and the step says what there is.
-- **People** are found by the name of their account or their own name, and only when they are on the board. Trello shows no mail addresses to a program.
+- **People** are found by the name of their account or their own name, and for a card only when they are on the board. Trello shows no mail addresses to a program.
 - **Texts** are Markdown in Trello too, and stay as they were written, up to 16,384 characters. Trello shows no tables: their lines stay there as text.
 - **Mentions** are `[Mia](mention:<name of the account>)`. In Trello that is `@` and the name, and so it comes back when somebody reads it. `mention:card` tells everybody on the card, and `mention:board` everybody on the board.
 - **Moving a card** can take it to another board. Labels and own fields belong to a board, so the card loses them there, and the step says so. The answer names the board and the list where the card was before.
@@ -457,8 +651,46 @@ boards:
 - **Somebody else was faster.** Trello has no versions. A change is refused when anybody has touched the card, or commented on it, since the step has read it.
 - **Lost answers.** A card carries no number of the attempt in Trello. Before a new card, comment, checklist or file, the Runtime writes down which ones the account has made there already. When the answer gets lost, a further one with the same words, made since then, is the one.
 - **A deleted card** is gone for good, with everything on it. `isArchived: true` puts it away, and `false` brings it back.
-- **Starts** ask one board every five minutes: a new card, a changed one, one in another list, a new comment. Trello does not tell of changed labels and own fields. It signs its own events with SHA-1, which is too weak to begin work with, so the Runtime does not take them.
+- **Starts** ask one board every five minutes: a new card, a changed one, one in another list, a new comment, an item of a checklist that somebody has ticked. One more looks every quarter of an hour whether the account is on a new board. Trello does not tell of changed labels and own fields. It signs its own events with SHA-1, which is too weak to begin work with, so the Runtime does not take them.
 - **Limits.** Trello takes 100 calls in 10 seconds of one token. It is much stricter with its search, so name a board where you can.
+
+### Boards
+
+- **A new board** has the lists that you name, from left to right, and no labels. Only the account sees it until people come onto it. `seenBy: workspace` shows it to everybody in the workspace. `seenBy: everybody` shows it to the whole internet, so a person says yes first.
+- **The workspace.** An account that is in more than one names it. "List the workspaces" shows them with their plans.
+- **A copy** has the lists, the labels, the own fields and the cards of the other board, with their checklists and files. Nobody of its people comes along, and no comment. `withCards: false` leaves the cards out. A template of your own is a board that is copied like this.
+- **An archived list** keeps its cards, and nobody sees them on the board any more. The person who says yes sees which ones they are. Before a board is closed, they see its lists, how many cards are open and how many people work with it. The list and a closed board are opened again with one press on the page of the run.
+- **Two lists or labels with one name**: the step says so, with the number of each list, or the color of each label.
+- **"Move all cards of a list"** takes one call, whether it is one card or a thousand. Archived cards stay where they are.
+- **An item becomes a card** in two steps: a card with the words, the time and the person of the item, and then the item goes. When something breaks in between, the next try goes on with the second step.
+- **People** come onto a board by their name when they are in its workspace. Somebody from outside has to be named with `@` and the exact name of the account, because Trello has many people with the same name. A person says yes first, and sees what each one may do before and after. Trello invites nobody by mail through this package: that would tell an address to Trello that it does not know.
+- **Votes** are those of the account itself. Trello lets nobody vote for others, and a new board allows no votes until somebody says who may.
+- **The history** says who did what. Trello tells a program nothing there about labels, own fields and deleted comments, and a deleted card takes its history with it.
+- **Stickers** are left out on purpose: they are pictures without a meaning that a program could read.
+
+### What needs which plan
+
+Trello says no without the name of the plan, so the step adds it. [The page of Trello](https://trello.com/pricing) counts.
+
+| What | The smallest plan (read on 2026-12-31) |
+| --- | --- |
+| More than 10 open boards in a workspace | Standard |
+| Own fields and their choices | Standard |
+| People who may only read a board ("observers") | Premium |
+
+### What has no way back, and why
+
+Every other action that changes something can be taken back from the page of the run.
+
+| Action | Why not |
+| --- | --- |
+| Change a board, Rename or move a list, Change a label | The answer holds what stood there before. The same action writes it again, but meanwhile somebody may have changed it, so a person decides |
+| Change a card, Fill in fields of your own, Tick or change an item of a checklist | They change many things at once, and what stood there is in the history of the card in Trello. A step that has read the card before can write it again |
+| Move a card | The answer says on which board and in which list it was. The same action brings it back, without what the other board did not have |
+| Move all cards of a list | The answer says in which list they were. Cards that were in the other list already would come along on the way back |
+| Turn an item into a card | The card is deleted with "Delete a card", and "Add an item to a checklist" writes the item again |
+| Delete a card, Delete a comment, Remove a checklist, Remove an item from a checklist, Remove a file or link from a card | Trello gives none of them back |
+| Delete a label, Delete a field of your own, Remove a choice of a field | They go from every card of the board, and Trello gives none of them back. A person says yes first |
 
 ### When something is refused
 
@@ -469,7 +701,40 @@ boards:
 | There is no board "…" | It has another name, is closed, or the account is not on it | Look at "Find boards", or put the account on the board |
 | "board is closed" | Somebody has closed the board | Open it again in Trello, or name another one |
 | "Power-Up disabled" | Own fields are switched off on this board | An administrator of the board switches them on |
+| The workspace … has as many open boards as its plan allows | A free workspace holds 10 open boards | Close one, or take another plan |
+| Trello lets nobody make own fields on the board "…" | The workspace has no paid plan, or they are switched off on this board | Another plan, or an administrator of the board switches them on |
+| "Unauthorized for read-only workspace" | Trello has locked the workspace, because it holds more than its plan allows | Somebody looks at the workspace in Trello |
+| "Board has too many open lists" | The board is full | Archive lists that nobody needs |
+| This connection works only on the boards that its setting "boards" names | The setting `boards` keeps it out | An administrator adds the board, or `own` |
+| This account may not vote for a card of this board | Nobody may vote there, or only others | "Change a board" with `votedBy`, by somebody who leads the board |
 | Somebody has changed this card since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
+
+## One project for each order
+
+The ready project **Set up a project** in the [app store](app-store.md) makes for each order a project in Asana or a board in Trello. Somebody types the order in the words of the customer, the first day, the days on which nobody works, and who gets in. After some seconds the project is there, with a page as a Word document that names every piece of work with its day and its link.
+
+- **In Asana** it begins with one of your templates: its sections, its own fields, its people, and all its days moved to the new beginning. In Trello it is a board with the lists Find out, Agree, Prepare, Do and Hand over, and three labels.
+- **What only this order needs** is found by an agent, at most 20 pieces of work. It has no tools and names no date: it says on which day of work something has to be done, and code counts the days around weekends and public holidays.
+- **What a stranger writes into an order** changes nothing. A rule leaves out what holds a link, a mail address or an account, what names a part that the project does not have, and what is there already. The page says what was left out, and why.
+
+What it does by itself, and what a person decides:
+
+| When | What happens |
+| --- | --- |
+| No template has the name, or several have | Somebody of the project team is asked which one is meant |
+| The template needs a day that the order does not have, or the order names a day or a role that the template does not know | Nothing is made. The end of the run says what is missing |
+| Somebody gets in | The project lead sees who it is and what they may do before and after. Without the yes the project is there and nobody new is in it |
+| The same order comes once more | The project that is there gets what is missing. No second one is made |
+| Somebody has taken the project back, and the order comes once more | A person says whether a new one is made |
+| Work is still open when a project is put away | The project lead sees what it is and decides. Closing a board always waits for a yes |
+
+A project that was put away is opened again with one press on the page of the run. A template with 40 tasks and five pieces of work beside it take 59 requests and about six seconds in our copy of Asana.
+
+To take it into use:
+
+1. Switch on `connections`, `files` and `flows` for the area. Connect the systems with the names `asana` and `trello`, or change the names in `connections.yaml`. Whoever works with only one of them takes the other one out in Studio.
+2. Press "Use it" in the app store, and put the roles of your company in the place of `role:project-team`, `role:project-lead` and `role:project-office`, also in `policies/projects.cedar`.
+3. Write in `documents/how-we-set-up-projects.md` what holds in your company, and name your own lists and labels in `workflows/set-up.yaml`.
 
 ## ClickUp
 
@@ -557,9 +822,31 @@ A personal access token of one person works as `key` too. It may do what the per
 - **Moving a page into a database** keeps the values of the fields that have the same name and kind there. The step says which values are gone.
 - **Somebody else was faster.** Notion has no versions, and tells the time of a change only to the minute. So the Runtime compares the page itself, its text and its fields, right before it changes something.
 - **Lost answers.** A page or a comment carries no number of the attempt. Before a new one, the Runtime writes down which ones the account has made already with this title or these words. When the answer gets lost, a further one is the one.
-- **Files** can be up to 20 MB large in both directions.
+- **Files** go there up to 20 MB, and come from there up to [as much as the area takes](files.md#how-large-files-can-be): 50 MB as it comes, and up to 100 MB.
 - **Starts** ask every five minutes: a new row, a changed row, a new comment on a page. `field` and `value` hold a start to the rows with a state, such as `Status` and `Done`. Changes within one minute are told once, when the minute is over. Comments on single words of a text are not told.
 - **Limits.** Notion takes 180 calls a minute of one connection, and three questions a second to one database. The connection waits by itself.
+
+### Databases, their columns, and single blocks
+
+A project or an agent can also make a database, change its columns, copy a page or a template, and work with one block of a text. These actions stand beside those for pages and rows, each with a switch of its own on the page of the connection.
+
+- **A new database** gets its columns at once, each with a kind: `text`, `number`, `choice`, `choices`, `status`, `checkbox`, `day`, `people`, `relation`, `link`, `mail`, `phone`, `files`, `place`, `formula`, `sum`, and those that Notion fills, such as `made_at`. The column of the titles is there in any case, and `titleField` names it. A relation says with `to` to which database it goes, and a sum goes `through` a relation to a `field` over there.
+- **A column that becomes another kind** keeps what the new kind can hold. The Runtime reads every value first and writes back those that Notion itself would lose. When some row has something that the new kind cannot hold, nothing is changed, and the step says in how many rows and in which one. `mayLose: true` allows it, and the result counts them (`lost`). This works for up to 1,000 rows with a value.
+- **What Notion does not allow**, the step says before it asks: the title stays the title and cannot be deleted, a place never becomes something else, and a column over which others calculate goes only after them.
+- **A choice that rows still have** is taken away only with `mayLose`.
+- **A copy of a page** is made by Notion, with everything on it. `make-row-from-template` fills a new row from a template of its database. Notion needs a moment for both, and the step waits until the text is there.
+- **Blocks** are the paragraphs, headings and lines of a page, each with a number. `read-blocks` gives them with the kind and the text, down to four levels. `add-blocks` puts new ones behind another one (`after`), at the start or at the end. A block changes its words and whether it is done, and never its kind. A deleted one lies in the trash, and `restore-block` takes it out.
+- **An answer to a comment** stands in the same thread. Notion shows a connection no comment that is settled.
+
+These limits are checked before the call, so that nothing is done by halves ([the document of Notion](https://developers.notion.com/reference/request-limits)):
+
+| | Limit |
+| --- | --- |
+| A piece of text | 2,000 characters. A longer one is sent in pieces that stand together |
+| Blocks in one call | 100, in at most two levels below each other. `change-text` with `addText` takes more |
+| Choices of a column | 1,000, each with 1 to 100 characters and without a comma |
+| Rows whose values are looked at before a column changes | 1,000 |
+| A file | 20 MB |
 
 ### When something is refused
 

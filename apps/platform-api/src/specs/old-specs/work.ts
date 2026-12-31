@@ -264,8 +264,8 @@ export async function onRunFinished(env: OldSpecsEnv, entry: SpecsActivityEntry)
       const answered = looked.filter((r) => r.state !== 'looking').length
       const unavailable = job?.status === 'refused' || UNAVAILABLE.has(job?.error ?? '')
       const canceled = !unavailable && job?.status === 'canceled'
-      // as many workspaces run as the plan allows: that says nothing about the files, and is no failed run
-      const noMachine = job?.status === 'failed' && job.error === 'running_limit'
+      // as many workspaces run as the plan allows, or a budget is used up: that says nothing about the files, and is no failed run
+      const noMachine = job?.status === 'failed' && (job.error === 'running_limit' || job.error === 'budget_ended')
       const calledOff = unavailable || canceled || noMachine
       const share = usd(cost / Math.max(1, mine.length + looked.length))
       /** What becomes of one that the run did not finish. */

@@ -9,6 +9,7 @@ import { takeBackgroundInbox } from './delegation'
 import { takeTeamTurnContext } from './agent-teams'
 import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
+import { forChat } from '@nexgile/shared/rule-sets/in-force'
 import { resolveMidStreamBehavior } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -52,9 +53,12 @@ import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
 import { handleWorkflowRunMessage } from './workflow-command'
+import { budgetEndBefore, refuseAtBudget, sendWithUnread } from './budget-end'
 import { costLimitRefusal, translated } from './project-usage'
+import { ABOUT_SIGNS, messageRulesOf } from '@nexgile/shared/message-rules'
+import { askAboutMessages, dropGivenFiles, isGivenTo, lookAtMessage, sayRefused, saysUnderRules } from './message-rules'
 import { chatCostRefusal } from './chat-cost-limit'
-import { UNFINISHED_TURN_REMINDER } from './unfinished-turn'
+import { missedMessagesNote, noteGiven, noteHeard, noteJoined, showsHeard, UNFINISHED_TURN_REMINDER } from './unfinished-turn'
 import { bringBackThreadFolder } from './thread-folder'
 import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
@@ -71,9 +75,13 @@ import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
+import { beginTurnCloud, turnCloudNote } from './cloud-sign-in'
 import { beginTurnGit, turnGitNote } from './person-git'
+import { beginTurnShell } from './shell-env'
+import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
 import { actsForOf, noteMessagePersons } from './turn-persons'
+import { FAR_SESSION_TAKES_NOTHING } from './far-sessions'
 
 /**
  * A person's reply to an earlier message: the checked reference stored on their message (never on
@@ -97,16 +105,18 @@ function replyToOf(managed: ManagedSession, options?: SendMessageOptions): { rep
  * cost limit, a command that cannot run in this chat). The message itself stays in the transcript.
  * Whoever waits for the turn in this process (a project's coordinator, a thread, a task step) hears that it ended, and why.
  */
-async function refuseTurn(this: SessionManager, managed: ManagedSession, content: string, errorTitle: string): Promise<void> {
+async function refuseTurn(this: SessionManager, managed: ManagedSession, content: string, errorTitle: string, errorCode?: string): Promise<void> {
   const errorMessage: Message = {
     id: generateMessageId(),
     role: 'error',
     content,
     timestamp: this.monotonic(),
     errorTitle,
+    ...(errorCode ? { errorCode } : {}),
     errorCanRetry: false,
   }
   managed.messages.push(errorMessage)
+  managed.unheard = undefined
   this.persistSession(managed)
   await this.flushSession(managed.id)
   this.sendEvent({ type: 'error', sessionId: managed.id, error: content }, managed.workspace.id)
@@ -251,6 +261,14 @@ export async function sendAdmittedMessage(
   if (!managed) {
     throw new Error(`Session ${sessionId} not found`)
   }
+  // MCH-2: the chat is on the machine of its thread, which gets the message
+  if (managed.farThread) {
+    if (!this.farSender) throw new Error(FAR_SESSION_TAKES_NOTHING)
+    const name = this.farSender(managed.farThread, { sessionId, message, attachments, storedAttachments, options })
+    endAdmission()
+    onAck?.(name, 'queued')
+    return
+  }
   this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
   await this.recoverMissingSessionConnection(sessionId)
   // ART-49: a message from the person other than an Ask to change ends the hold on a selected part
@@ -326,6 +344,24 @@ export async function sendAdmittedMessage(
 
   // Ensure messages are loaded before we try to add new ones
   await this.ensureMessagesLoaded(managed)
+  const sentAs = options?.sentAs
+  const already = sentAs && !existingMessageId && !_isAuthRetry ? managed.messages.find(m => m.sentAs === sentAs) : undefined
+  if (already) {
+    sessionLog.info(`sendMessage: ${sessionId} has ${sentAs} already`)
+    endAdmission()
+    onAck?.(already.id, already.isQueued ? 'queued' : 'steered')
+    return
+  }
+
+  // CTL-13: the organisation's rules for what goes to a model. From here on the message is what they leave of it; one that was looked at before is not again.
+  const messageId = existingMessageId ?? generateMessageId()
+  const given = { message, attachments, storedAttachments, options }
+  const looked = existingMessageId || _isAuthRetry || activationResend ? null : await lookAtMessage.call(this, managed, messageId, given, isGivenTo(options))
+  if (looked) {
+    ({ message, attachments, storedAttachments, options } = looked)
+    if (looked.held) (managed.heldMessages ??= new Map()).set(messageId, looked.held)
+    else dropGivenFiles(managed, given, looked)
+  }
 
   // If currently processing, behavior depends on the connection's
   // `midStreamBehavior` (resolved via {@link resolveMidStreamBehavior},
@@ -359,12 +395,15 @@ export async function sendAdmittedMessage(
     // queued right away, like any queued message, and the model decides in the background whether
     // it corrects the running work and should be steered in (steerQueuedIfDecided). Recording
     // first keeps send order and leaves the queue the single source of truth.
-    const decideDelivery = canSteerTextPayload(attachments, storedAttachments, options) && this.decisionFeatureActive('midTurnMessages')
-    const behavior = decideDelivery ? 'queue' : configured
+    // One that a rule asks about waits for its own turn, which begins with the question
+    // SHW-4: into a turn that answers a reader of the shared chat nothing is steered, since that turn may do less than whoever works here can ask for
+    const waits = !!looked?.held || !!managed.turnReader
+    const decideDelivery = !waits && canSteerTextPayload(attachments, storedAttachments, options) && this.decisionFeatureActive('midTurnMessages')
+    const behavior = decideDelivery || waits ? 'queue' : configured
 
     // Create user message for UI
     const userMessage: Message = {
-      id: generateMessageId(),
+      id: messageId,
       role: 'user',
       content: message,
       timestamp: this.monotonic(),
@@ -378,8 +417,20 @@ export async function sendAdmittedMessage(
       ...replyToOf(managed, options),
       ...(options?.author ? { author: options.author } : {}),
       ...(options?.outside ? { outside: options.outside } : {}),
+      ...(options?.sentAs ? { sentAs: options.sentAs } : {}),
+      ...saysUnderRules(looked),
     }
     managed.messages.push(userMessage)
+    if (looked?.refusal) {
+      sessionLog.info(`sendMessage: ${sessionId} refused, a rule for messages holds it back`)
+      this.sendEvent({ type: 'user_message', sessionId, message: userMessage, status: 'accepted', optimisticMessageId: options?.optimisticMessageId }, managed.workspace.id)
+      sayRefused.call(this, managed, looked.refusal)
+      this.persistSession(managed)
+      await this.flushSession(managed.id)
+      endAdmission()
+      onAck?.(userMessage.id, 'steered')
+      return
+    }
     noteMessagePersons(managed, userMessage, options)
 
     const agent = managed.agent
@@ -401,8 +452,10 @@ export async function sendAdmittedMessage(
       (managed.turnSteers ??= []).push(message)
       noteSteerAuthor(managed, options)
       this.personGitHost?.turnChanged(sessionId)
+      this.cloudSignInHost?.turnChanged(sessionId)
       // Part of the running turn, not a prompt: the turn's Undo stays with the prompt that started it
       userMessage.steered = true
+      noteJoined(managed, userMessage.id)
     }
     sessionLog.info('mid-stream send', { sessionId, behavior, steered, textOnly, compactionInFlight, behindQueuedMessages, queueLengthBefore: managed.messageQueue.length })
 
@@ -461,7 +514,7 @@ export async function sendAdmittedMessage(
   } else {
     // Create new message
     userMessage = {
-      id: generateMessageId(),
+      id: messageId,
       role: 'user',
       content: message,
       timestamp: this.monotonic(),
@@ -475,8 +528,12 @@ export async function sendAdmittedMessage(
       ...replyToOf(managed, options),
       ...(options?.author ? { author: options.author } : {}),
       ...(options?.outside ? { outside: options.outside } : {}),
+      ...(options?.sentAs ? { sentAs: options.sentAs } : {}),
+      ...saysUnderRules(looked),
     }
     managed.messages.push(userMessage)
+    // With the message: the stop may come right after it is in the file
+    if (!isCompactCommand) noteGiven(managed, [userMessage.id])
     noteMessagePersons(managed, userMessage, options)
 
     // Update lastMessageRole for badge display. Skip for hidden messages so the
@@ -526,9 +583,18 @@ export async function sendAdmittedMessage(
       }, managed.workspace.id)
 
       // Generate AI title asynchronously using agent's SDK
-      // (waits briefly for agent creation if needed)
-      void this.generateTitleUnlessSmallTalk(managed, message)
+      // (waits briefly for agent creation if needed). No model hears of a message that a rule refuses: the next one names the chat
+      if (looked?.refusal) managed.titleDeferred = true
+      else void this.generateTitleUnlessSmallTalk(managed, message)
     }
+  }
+
+  if (looked?.refusal) {
+    sessionLog.info(`sendMessage: ${sessionId} refused, a rule for messages holds it back`)
+    endAdmission()
+    onAck?.(userMessage.id, 'started')
+    await refuseTurn.call(this, managed, looked.refusal, translated('chat.hidden.refusedTitle', 'Not sent to a model'), 'message_rules')
+    return
   }
 
   // Evaluate auto-label rules against the user message (common path for both
@@ -573,6 +639,25 @@ export async function sendAdmittedMessage(
     }
   }
 
+  // A budget in money at its end (CTL-1): the turn waits for the next one
+  if (!_isAuthRetry && !activationResend) {
+    const sentIds = existingMessageId ? managed.replayMergedIds?.get(existingMessageId) ?? [existingMessageId] : [userMessage.id]
+    const sent = managed.messages.filter(({ id }) => sentIds.includes(id))
+    const end = await budgetEndBefore(managed, sent)
+    if (!end && sendWithUnread(this, managed, userMessage, { message, attachments, storedAttachments, options, messageId: userMessage.id, optimisticMessageId: options?.optimisticMessageId })) {
+      endAdmission()
+      onAck?.(userMessage.id, 'started')
+      return
+    }
+    if (end) {
+      sessionLog.info(`sendMessage: ${sessionId} refused, a budget is used up`)
+      endAdmission()
+      onAck?.(userMessage.id, 'started')
+      await refuseAtBudget.call(this, managed, sent, options, end)
+      return
+    }
+  }
+
   // `/init`, `/review` and `/security-review` work on the chat's project: without a folder the
   // agent went looking for one elsewhere, so they say what to do instead (MSH-08)
   if (!options?.hidden && !_isAuthRetry && !activationResend && message.trim().startsWith('/')) {
@@ -606,11 +691,14 @@ export async function sendAdmittedMessage(
   }
 
   managed.lastMessageAt = Date.now()
+  if (existingMessageId && !isCompactCommand) noteGiven(managed, managed.replayMergedIds?.get(existingMessageId) ?? [existingMessageId])
   this.setProcessing(managed, true)
   managed.streamingText = ''
   managed.streamingTurnId = undefined
   managed.interruptedText = undefined
   managed.processingGeneration++
+  // A Stop from now on (not a stale stopRequested flag) keeps this turn from starting.
+  const turnStopEpoch = managed.stopEpoch ?? 0
   // The turn has claimed the session: a later send now sees it busy and is queued or steered.
   // Acking only here means a caller resolved by the ack never finds the session idle.
   endAdmission()
@@ -629,6 +717,12 @@ export async function sendAdmittedMessage(
     managed.authRetryAttempted = false
   }
 
+  const replayedIds = existingMessageId ? managed.replayMergedIds?.get(existingMessageId) : undefined
+  if (existingMessageId) managed.replayMergedIds?.delete(existingMessageId)
+  const sentMessageIds = replayedIds ?? [userMessage.id]
+  // CTL-13: what a rule asks about in these messages goes on as it was given, or it stays hidden
+  if (!_isAuthRetry && !activationResend) ({ message, attachments, storedAttachments, options } = await askAboutMessages.call(this, managed, sentMessageIds, { message, attachments, storedAttachments, options }, () => (managed.stopEpoch ?? 0) !== turnStopEpoch))
+
   // Store message/attachments for potential retry after auth refresh
   // (SDK subprocess caches token at startup, so if it expires mid-session,
   // we need to recreate the agent and retry the message)
@@ -636,9 +730,6 @@ export async function sendAdmittedMessage(
   managed.lastSentAttachments = attachments
   managed.lastSentStoredAttachments = storedAttachments
   managed.lastSentOptions = options
-  const replayedIds = existingMessageId ? managed.replayMergedIds?.get(existingMessageId) : undefined
-  if (existingMessageId) managed.replayMergedIds?.delete(existingMessageId)
-  const sentMessageIds = replayedIds ?? [userMessage.id]
   managed.lastSentMessageIds = sentMessageIds
   // A retry goes on with the same request, whoever wrote it
   if (!_isAuthRetry && !activationResend) noteTurnAuthors(managed, sentMessageIds, options)
@@ -646,8 +737,6 @@ export async function sendAdmittedMessage(
   // Capture the generation to detect if a new request supersedes this one.
   // This prevents the finally block from clobbering state when a follow-up message arrives.
   const myGeneration = managed.processingGeneration
-  // A Stop from now on (not a stale stopRequested flag) keeps this turn from starting.
-  const turnStopEpoch = managed.stopEpoch ?? 0
 
   // Custom slash commands (MSH-10): a command file's `/name` runs its expanded body (after
   // switching to its `mode`); `/mcp__<source>__<prompt>` runs an MCP prompt once the agent and its
@@ -833,6 +922,7 @@ export async function sendAdmittedMessage(
     const turnContext: string[] = []
     // The profile's error limit (PRV-04) counts failed tool calls of this request only
     managed.consecutiveToolErrors = 0
+    managed.turnMistakes = undefined
     // A /compact turn takes no turn context, so the notice waits for the next real turn.
     if (managed.wasInterrupted && !isCompactCommand) {
       turnContext.push('<system-reminder>The previous assistant response was interrupted by the user and may be incomplete. Do not repeat or continue the interrupted response unless asked. Focus on the new message above.</system-reminder>')
@@ -842,6 +932,8 @@ export async function sendAdmittedMessage(
       turnContext.push(`<system-reminder>${UNFINISHED_TURN_REMINDER}</system-reminder>`)
       managed.cutOffByStop = false
     }
+    const missedNote = isCompactCommand ? null : missedMessagesNote(managed, sentMessageIds)
+    if (missedNote) turnContext.push(missedNote)
     if (!isCompactCommand) {
       // The agent changed mid-conversation: its instructions travel with this turn (the system
       // prompt is pinned per session)
@@ -867,11 +959,11 @@ export async function sendAdmittedMessage(
       if (planReply) turnContext.push(planReply)
     }
 
-    const messageBackendContext = resolveBackendContext({
+    const messageBackendContext = forChat(managed.id, () => resolveBackendContext({
       sessionConnectionSlug: managed.llmConnection,
       workspaceDefaultConnectionSlug: loadWorkspaceConfig(workspaceRootPath)?.defaults?.defaultLlmConnection,
       managedModel: managed.model,
-    })
+    }))
     // Auto: the turn runs on the model picked for it (the agent's model is set just before chat).
     const modelRoute = autoModelRoute ? await autoModelRoute : null
     if (modelRoute) messageBackendContext.resolvedModel = modelRoute.model
@@ -916,6 +1008,7 @@ export async function sendAdmittedMessage(
     if (intentReminder) turnContext.push(intentReminder)
     const turnNote = isCompactCommand ? '' : options?.turnNote?.trim()
     if (turnNote) turnContext.push(turnNote)
+    if (!isCompactCommand && messageRulesOf(sessionId)?.hides(sessionId)) turnContext.push(ABOUT_SIGNS)
     const outsideNote = outsideNoteOf(options)
     if (outsideNote) turnContext.push(`<system-reminder>${outsideNote}</system-reminder>`)
     // The person's emoji reactions since their previous message: feedback for the agent
@@ -939,6 +1032,10 @@ export async function sendAdmittedMessage(
     if (specsNote) turnContext.push(specsNote)
     const gitNote = isCompactCommand ? null : turnGitNote(managed)
     if (gitNote) turnContext.push(gitNote)
+    const cloudNote = isCompactCommand ? null : turnCloudNote(managed)
+    if (cloudNote) turnContext.push(cloudNote)
+    const signInsNote = isCompactCommand ? null : turnSignInsNote(managed)
+    if (signInsNote) turnContext.push(signInsNote)
     // The first page of the repository's wiki, once in a chat (WIS-3)
     const wikiNote = isCompactCommand ? null : await this.takeRepositoryWikiNote(managed, _isAuthRetry)
     if (wikiNote) turnContext.push(wikiNote)
@@ -953,11 +1050,16 @@ export async function sendAdmittedMessage(
           for (const m of reactTo) void this.reactToPersonMessage(managed, m, m === userMessage ? options?.optimisticMessageId : undefined)
         }
       : undefined
+    // From here on a stop keeps the message from nobody
+    const heard = (said: boolean) => {
+      if (managed.processingGeneration === myGeneration && noteHeard(managed, said)) this.persistSession(managed)
+    }
     const chatOptions: ChatOptions = {
       ...(thinkingOverride ? { thinkingOverride } : {}),
       ...(sessionContext ? { sessionContext } : {}),
       ...(turnContext.length > 0 && !isCompactCommand ? { turnContext: turnContext.join('\n\n') } : {}),
       ...(onPromptAccepted ? { onPromptAccepted } : {}),
+      ...(isCompactCommand ? {} : { onPromptHeard: () => heard(true) }),
     }
 
     if (commandShellPlan && agent.expandCommandShell) {
@@ -982,6 +1084,7 @@ export async function sendAdmittedMessage(
         sendSpan.end()
         return
       }
+      if (showsHeard(event)) heard(false)
       // Log events (skip noisy text_delta)
       if (event.type !== 'text_delta') {
         if (event.type === 'tool_start') {
@@ -1243,11 +1346,8 @@ export async function deliverAgentMessage(
   return { delivery: outcome }
 }
 
-/**
- * Sets up a turn's agent: fresh tokens for the enabled sources, every source for context, and the
- * enabled sources' servers. Waits for a handoff summary the first turn carries.
- */
-export async function setUpTurnAgent(this: SessionManager, managed: ManagedSession, sendSpan: ReturnType<typeof perf.span>): Promise<AgentInstance> {
+/** Gets or makes a turn's agent, with fresh tokens for the enabled sources, which it also returns. */
+async function agentOfTurn(this: SessionManager, managed: ManagedSession, sendSpan: ReturnType<typeof perf.span>): Promise<{ agent: AgentInstance; sources: LoadedSource[] }> {
   const sessionId = managed.id
   const workspaceRootPath = managed.workspace.rootPath
   // Project tools (PRJ-08): a source switched off for the session's project since it was
@@ -1283,14 +1383,45 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
   }
 
   await beginTurnGit.call(this, managed)
+  await beginTurnCloud.call(this, managed)
+  await beginTurnShell.call(this, managed)
 
   // Get or create the agent (lazy loading). Its internal cold-session build
   // now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
   // Whether the workspace's repository has a wiki (WIS-3) is known before the agent gets its tools: one of them reads it
-  await this.lookForRepositoryWiki(managed)
+  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed)])
   const agent = await this.getOrCreateAgent(managed)
   sendSpan.mark('agent.ready')
+  return { agent, sources }
+}
+
+/** `ISessionManager.warmAgent`. */
+export async function warmAgent(this: SessionManager, sessionId: string): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || managed.agent || managed.isProcessing) return
+  const told = (error: unknown) => sessionLog.info(`The agent of session ${sessionId} did not start ahead of its first message: ${error instanceof Error ? error.message : String(error)}`)
+  const span = perf.span('session.warmAgent', { sessionId })
+  try {
+    const { agent } = await agentOfTurn.call(this, managed, span)
+    void agent.startAhead?.().catch(told)
+  } catch (error) {
+    told(error)
+  } finally {
+    span.end()
+  }
+}
+
+/**
+ * Sets up a turn's agent: fresh tokens for the enabled sources, every source for context, and the
+ * enabled sources' servers. Waits for a handoff summary the first turn carries.
+ */
+export async function setUpTurnAgent(this: SessionManager, managed: ManagedSession, sendSpan: ReturnType<typeof perf.span>): Promise<AgentInstance> {
+  const sessionId = managed.id
+  const workspaceRootPath = managed.workspace.rootPath
+  const { agent, sources } = await agentOfTurn.call(this, managed, sendSpan)
+  const enabledSlugs = managed.enabledSourceSlugs ?? []
+  const hasSources = enabledSlugs.length > 0
 
   // Always set all sources for context (even if none are enabled), including built-ins
   const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
@@ -1301,7 +1432,7 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
   if (hasSources) {
     const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
     // Single fresh build — tokens already refreshed above.
-    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback())
+    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback(), sourceTurnOf.call(this, managed, true))
     if (errors.length > 0) {
       sessionLog.warn(`Source build errors:`, errors)
     }

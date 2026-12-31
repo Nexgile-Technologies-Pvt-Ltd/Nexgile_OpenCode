@@ -16,7 +16,8 @@ import { boxHash, connectionsSheet } from './connections-address'
 import { shownConnections } from './connections-model'
 import { ConnectionsList } from './ConnectionsList'
 import { useWords } from './ConnectionsMap'
-import { HiddenConnections, MissingConnections, openConnections } from './ConnectionsSheet'
+import { HiddenConnections, MissingConnections } from './not-shown'
+import { openConnections } from './open-connections'
 import { useConnections } from './use-connections'
 
 export interface ConnectedHereProps {

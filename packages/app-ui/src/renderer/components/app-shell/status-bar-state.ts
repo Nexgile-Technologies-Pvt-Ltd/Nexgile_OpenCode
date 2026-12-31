@@ -3,6 +3,8 @@
  * file paths and languages read.
  */
 
+import i18n from 'i18next'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { WaitingFor } from '@/lib/pending-inputs'
 import { getPathBasename } from '@/lib/platform'
 
@@ -56,5 +58,6 @@ const LANGUAGE_NAMES: Record<string, string> = {
 }
 
 export function languageName(languageId: string): string {
+  if (languageId === 'plaintext' && shownLocale()) return i18n.t('artifacts.code.plainText')
   return LANGUAGE_NAMES[languageId] ?? languageId.charAt(0).toUpperCase() + languageId.slice(1)
 }

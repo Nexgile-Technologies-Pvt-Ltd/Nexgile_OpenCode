@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { bytesOfWords, valueOfFile } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { CALLS_FOR_SKILLS } from '@nexgile/agent-spec/skills'
 import { READY_SKILLS, readyCopyOf, type ReadyFiles } from '@nexgile/agent-spec/skills/ready'
 import { ORG_ROLES, StudioReadyReaders, StudioReadySkills, type StudioReadyTakeInto } from '@nexgile/platform-client'
 import { auditRows } from '../../../../../test/helpers/audit-rows.ts'
@@ -22,7 +23,7 @@ afterAll(() => s?.close(), 60_000)
 
 const reason = (answer: { body: unknown }) => errorOf(answer).details?.reason
 const AGENT = 'agents/request-reader.yaml'
-const agentIn = async (projectId: string, path = AGENT) => valueOfFile(path, bytesOfWords((await s.filesIn(projectId))[path]!)) as { skills?: string[]; always_read?: string[] }
+const agentIn = async (projectId: string, path = AGENT) => valueOfFile(path, bytesOfWords((await s.filesIn(projectId))[path]!)) as { skills?: string[]; always_read?: string[]; max_tool_calls?: number }
 const newest = (id: string) => READY_SKILLS.find((one) => one.id === id)!.version
 
 describe('looking at them', () => {
@@ -125,12 +126,14 @@ describe('into the library', () => {
 describe('into a project', () => {
   test('its folder stands in the project, the chosen agents read it, and the package is right', async () => {
     const project = await s.leave()
+    // it reads a message and fills in a form, so it may call no tool: with a skill that it opens it may
+    expect((await agentIn(project)).max_tool_calls).toBe(0)
     const saved = await s.tookInto(project, 'meeting-minutes', { agents: ['request-reader'], message: 'Minutes for the team' })
     expect(saved.version).toMatchObject({ version: 2, message: 'Minutes for the team', madeBy: 'person' })
     const files = await s.folderIn(project, 'meeting-minutes')
     const { files: shown } = await s.one('meeting-minutes')
     expect(files).toEqual(Object.fromEntries(shown.en.map(({ path, content }) => [path, content])))
-    expect((await agentIn(project)).skills).toContain('meeting-minutes')
+    expect(await agentIn(project)).toMatchObject({ skills: expect.arrayContaining(['meeting-minutes']), max_tool_calls: CALLS_FOR_SKILLS })
     const all = await s.filesIn(project)
     expect(checkPackage(new Map(Object.entries(all).map(([path, content]) => [path, bytesOfWords(content)])))).toMatchObject({ ok: true })
     const row = (await auditRows(s.w.t.admin, s.A, 'studio.ready_skill.taken')).at(-1)
@@ -234,9 +237,9 @@ describe('into a project', () => {
     expect(await readers(s.c.members.A.editor)).toEqual({
       version: 1, names: ['summaries'], mayChange: true,
       agents: [
-        { id: 'asker', title: 'Asker', always: ['summaries'], whenNeeded: ['translation'], writes: [], tables: true, sources: false },
-        { id: 'helper', title: 'Helper', always: [], whenNeeded: ['summaries'], writes: ['docx', 'xlsx'], tables: false, sources: true },
-        { id: 'leader', title: 'Leader', always: [], whenNeeded: [], writes: [], tables: false, sources: true },
+        { id: 'asker', title: 'Asker', always: ['summaries'], whenNeeded: ['translation'], writes: [], tables: true, sources: false, callsTools: true },
+        { id: 'helper', title: 'Helper', always: [], whenNeeded: ['summaries'], writes: ['docx', 'xlsx'], tables: false, sources: true, callsTools: true },
+        { id: 'leader', title: 'Leader', always: [], whenNeeded: [], writes: [], tables: false, sources: true, callsTools: true },
       ],
     })
     expect((await readers(s.c.members.A.viewer)).mayChange).toBe(false)

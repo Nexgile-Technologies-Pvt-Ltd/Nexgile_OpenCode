@@ -46,8 +46,8 @@ const results = join(here, 'test-results', step)
 process.env.NEXGILE_E2E_RUN_ID ||= randomUUID()
 
 /** The files the phone projects run (WEB-12 step 11); touch gestures run only there. */
-const MOBILE_ONLY = ['**/accessibility.e2e.ts', '**/touch.e2e.ts']
-const DESKTOP_IGNORE = ['dev-runner/**', 'by-ear/**', '**/touch.e2e.ts']
+const MOBILE_ONLY = ['**/accessibility.e2e.ts', '**/touch.e2e.ts', '**/cowork-phone.e2e.ts']
+const DESKTOP_IGNORE = ['dev-runner/**', 'by-ear/**', '**/touch.e2e.ts', '**/cowork-phone.e2e.ts']
 
 export default defineConfig({
   testDir: here,
@@ -81,7 +81,7 @@ export default defineConfig({
     // Firefox's own opener-policy handling off: Playwright's driver loses navigations with it (support/firefox.ts)
     { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: FIREFOX_LAUNCH_OPTIONS }, testIgnore: DESKTOP_IGNORE },
     { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: DESKTOP_IGNORE },
-    // WEB-12 step 11: phones, for the accessibility walk and touch gestures only (Firefox has no mobile mode in
+    // WEB-12 step 11 and EVR-2: phones, for the accessibility walk, touch gestures and Cowork's screens only (Firefox has no mobile mode in
     // Playwright: its tests set 390 px with page.setViewportSize)
     { name: 'mobile-chromium', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }, testMatch: MOBILE_ONLY },
     { name: 'mobile-webkit', use: { ...devices['iPhone 13'] }, testMatch: MOBILE_ONLY },

@@ -24,7 +24,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { KNOWLEDGE_CONNECTION_LIMITS, TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
+import { KNOWLEDGE_CONNECTION_LIMITS } from './knowledge-connections.ts'
+import { TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
 import { WORK_ITEM_STATUSES, WorkItemDate, type WorkItemStatus } from './specs-work-items.ts'
 
 export const TRACKER_LIMITS = {

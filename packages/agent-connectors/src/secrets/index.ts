@@ -20,7 +20,7 @@ export interface SignsIn {
   client_certificate?: boolean | undefined
 }
 
-export type PartName = 'token' | 'key' | 'password' | 'secret' | 'key_password' | 'certificate' | 'certificate_key' | 'certificate_password' | 'access_key_id' | 'secret_access_key' | 'session_token' | 'organisation_key'
+export type PartName = 'token' | 'key' | 'signing_key' | 'password' | 'secret' | 'key_password' | 'certificate' | 'certificate_key' | 'certificate_password' | 'access_key_id' | 'secret_access_key' | 'session_token' | 'organisation_key'
 interface Part extends SecretPart {
   name: PartName
 }
@@ -45,7 +45,8 @@ function ofWay(signIn: unknown): Part[] {
   // a page asks before anybody has checked the settings
   const given = (typeof said === 'object' && said !== null ? said : {}) as Record<string, unknown>
   switch (way) {
-    case 'header':
+    // a system that is asked with the key, and takes a signature with other words at some of its addresses
+    case 'header': return 'signs' in signIn && signIn.signs !== undefined ? [need('key'), may('signing_key')] : [need('key')]
     case 'path': return [need('key')]
     case 'basic':
     case 'soap_header': return [need('password')]

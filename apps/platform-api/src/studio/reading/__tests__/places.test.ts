@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, STUDIO_PIPELINE_LIMITS, STUDIO_RULE_SETS_LIMITS, STUDIO_RULE_TRY_LIMITS, STUDIO_RULES_PERIOD_LIMITS, type AnyRouteDef } from '@nexgile/platform-client'
+import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, STUDIO_PIPELINE_LIMITS, STUDIO_RULE_SETS_LIMITS, STUDIO_RULE_TRY_LIMITS, STUDIO_RULE_PAPERS_LIMITS, STUDIO_RULES_PERIOD_LIMITS, type AnyRouteDef } from '@nexgile/platform-client'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { createPackagePlaces, needPlace, READS_PACKAGES, WAIT_MS, withPlaces, type PackagePlaces, type PlaceOf } from '../places.ts'
@@ -139,19 +139,24 @@ describe('places for requests that read whole packages', () => {
 
   test('the browser waits for the longest wait and the longest work of each of these routes, and gives up after 15 seconds on every other one (#1673)', () => {
     const studio = Object.entries(ROUTES as Record<string, AnyRouteDef>).filter(([id]) => id.startsWith('studio.'))
-    // these wait for a server outside (CNX-12), for the program that reads a file (FIL-1), for tests and people when somebody asks for that (OPN-1), or for the checks of a text (SAF-2), and have limits of their own
+    // these wait for a server outside (CNX-12), for the program that reads a file (FIL-1), for tests and people when somebody asks for that (OPN-1), for the checks of a text (SAF-2), or for the server of a pull request (BLD-9), and have limits of their own
     const waitsOutside = {
       'studio.map.serviceFile': STUDIO_MAP_LIMITS.serviceFileSeconds + 5, 'studio.tryFiles.text': 100,
       'studio.pipeline.tests': STUDIO_PIPELINE_LIMITS.waitSeconds + 10, 'studio.pipeline.release': STUDIO_PIPELINE_LIMITS.waitSeconds + 10,
       'studio.contentRules.try': 60, 'studio.contentRules.runExamples': 60, 'studio.contentRules.approve': 100, 'studio.contentRules.tryInRuntime': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15,
+      'studio.contentRules.measure': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15, 'studio.contentRules.compare': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15,
       'studio.contentRules.setReport': STUDIO_RULE_SETS_LIMITS.reportSeconds,
       'studio.contentRules.timeReport': STUDIO_RULES_PERIOD_LIMITS.reportSeconds, 'studio.contentRules.timeFile': STUDIO_RULES_PERIOD_LIMITS.reportSeconds,
+      'studio.rulePapers.file': 100, 'studio.rulePapers.archive': STUDIO_RULE_PAPERS_LIMITS.archiveSeconds,
+      'studio.promotions.request': 60, 'studio.promotions.merge': 60,
     }
     // these take their place themselves, for a transaction of their own after the one of the request
-    const inTheirOwn = ['studio.testReports.file']
-    expect(studio.filter(([, route]) => route.answerSeconds !== undefined).map(([id]) => id).sort()).toEqual([...READS_PACKAGES, ...inTheirOwn, ...Object.keys(waitsOutside)].sort())
+    const inTheirOwn = ['studio.testReports.file', 'studio.tests.saved']
+    // these read no package, but wait for the project while an answer to the same set saves a version of it (EVA-6)
+    const waitForTheProject = ['studio.tests.ask', 'studio.tests.decline', 'studio.tests.takeBack']
+    expect(studio.filter(([, route]) => route.answerSeconds !== undefined).map(([id]) => id).sort()).toEqual([...READS_PACKAGES, ...inTheirOwn, ...waitForTheProject, ...Object.keys(waitsOutside)].sort())
     for (const [id, seconds] of Object.entries(waitsOutside)) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, seconds])
-    for (const id of [...READS_PACKAGES, ...inTheirOwn]) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, STUDIO_PACKAGE_WORK.answerSeconds])
+    for (const id of [...READS_PACKAGES, ...inTheirOwn, ...waitForTheProject]) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, STUDIO_PACKAGE_WORK.answerSeconds])
     // the rules of a package are read in a place too, before a text is checked with them
     for (const id of ['studio.contentRules.try', 'studio.contentRules.tryInRuntime'] as const) expect(waitsOutside[id]).toBeGreaterThanOrEqual(STUDIO_PACKAGE_WORK.answerSeconds)
     // what is left is for the save after the work; many proxies close a connection that says nothing for 60 seconds, that of Fly.io too

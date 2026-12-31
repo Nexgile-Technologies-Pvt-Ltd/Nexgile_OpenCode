@@ -28,7 +28,8 @@ let program: Program
 let people: Record<'nobody' | 'a session that is over' | 'without a role' | 'builder' | 'approver' | 'key that never was' | 'worker', TestCaller>
 beforeAll(async () => {
   // what the requests of these routes need before they can be asked
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures('memory', 'flows')(text)))
+  // the page of a connection needs one to a machine of this network
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures('memory', 'flows')(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
   program = await t.start({ connectionsIn: 'database' })
   people = {
     nobody: NOBODY,
@@ -47,7 +48,7 @@ describe('every address that a browser can open', () => {
     let refused = 0
     for (const [name, caller] of Object.entries(people)) {
       const { path, headers } = await ROUTE_FIXTURES[id]!.request(program, [], caller)
-      for (const to of [path, `${path.split('?')[0]}?${'x'.repeat(10)}=1`]) {
+      for (const to of [path, `${path}${path.includes('?') ? '&' : '?'}${'x'.repeat(10)}=1`]) {
         const asProgram = await call(program, caller, 'GET', to, undefined, headers)
         const opened = await call(program, caller, 'GET', to, undefined, { ...headers, ...BROWSER })
         expect([name, to, opened.status]).toEqual([name, to, asProgram.status])
@@ -64,7 +65,7 @@ describe('every address that a browser can open', () => {
         // a page of the sign-in says it itself, for a program too
         if (asProgram.headers.get('content-type')?.startsWith('text/html')) continue
         // the protocol for agents of other platforms has numbers for its errors
-        expect(asProgram.body).toMatchObject({ error: { code: id.startsWith('a2a.') && id !== 'a2a.keys' ? expect.any(Number) : expect.any(String), message: expect.any(String) } })
+        expect(asProgram.body).toMatchObject({ error: { code: /^a2a(?:_visitors)?\./.test(id) && id !== 'a2a.keys' ? expect.any(Number) : expect.any(String), message: expect.any(String) } })
         const isSignIn = opened.status === 401
         expect(page.links).toEqual([isSignIn ? ['Sign in', `/agents/sign-in?to=${encodeURIComponent(to)}`] : ['Go to the first page', '/agents/']])
         expect([to, page.text.includes(asProgram.body.error.message)]).toEqual([to, !isSignIn && asProgram.body.error.message.length <= 500])

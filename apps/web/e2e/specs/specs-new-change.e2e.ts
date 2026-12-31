@@ -22,17 +22,17 @@ import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
 import type { AgentChatProposal } from '@nexgile/platform-client'
 import { lintEarsRequirements, parseRequirementsMd } from '@nexgile/spec-model/ears'
-import { lastUserText, offeredToolName, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import type { StartScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { agentThat, type Step } from './support/agent-steps.ts'
 import { finishWith, literal, shareConnection, systemSql } from './support/chat-turns.ts'
+import { answerQuestions } from './support/question-card.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
 import { missedByThumb } from './support/thumb.ts'
@@ -50,7 +50,9 @@ const field = (page: Page) => page.locator('[data-change-form] textarea')
 const go = (page: Page, how?: 'draft' | 'documents' | 'write') => page.locator(how ? `[data-change-go="${how}"]` : '[data-change-go]')
 const card = (page: Page) => page.locator('[data-change-card]')
 const at = (page: Page, state: string) => page.locator(`[data-new-change="${state}"]`)
-const way = (page: Page, name: 'write' | 'code' | 'documents') => page.locator('[data-empty-ways]').getByRole('button', { name: w(`ways.${name}`) })
+/** Where a run writes down the whole product (WHL-6), a part of the code is what is read here. */
+const way = (page: Page, name: 'write' | 'code' | 'documents') =>
+  page.locator('[data-empty-ways]').getByRole('button', { name: name === 'code' ? new RegExp(`^(${w('ways.code')}|${w('ways.codePart')})$`) : w(`ways.${name}`) })
 const pageOf = (team: SpecsTeam, key: string) => `${stack.web}/o/${team.orgSlug}/specs/${key}/new`
 const requirementsOf = (team: SpecsTeam, key: string) => `${stack.web}/o/${team.orgSlug}/specs/${key}/requirements`
 const chatIn = (page: Page) => new URL(page.url()).searchParams.get('chat')
@@ -538,6 +540,8 @@ test('an answer without a card, one that failed and a used-up limit keep the wor
     // the server refuses the question itself, then does not answer at all
     for (const how of ['limit', 'gone'] as const) {
       await reloadShown(page, team, field(page))
+      // the chat of the address brings what was asked last: in the middle of a fill it would stand before the new words
+      await expect(field(page)).toHaveValue(IDEA)
       await page.route(/\/agent-chats\/[^/]+\/messages$/, (route) => (how === 'gone' ? route.abort() : route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { code: 'rate_limited', message: 'Too many questions.' } }) })))
       if (how === 'gone') consoleGuard.allow(/ERR_FAILED/)
       await field(page).fill(`${IDEA} (${how})`)
@@ -741,7 +745,8 @@ test('from code: who connects it, a folder that is none, and what the agent is a
     await expect(field(page)).toHaveValue(IDEA, { timeout: 30_000 })
     await field(page).fill('')
     await way(page, 'code').click()
-    const folder = page.getByLabel(w('code.folder'))
+    // (where a run writes down the whole product, WHL-6, the folder names the part that is read here)
+    const folder = page.getByLabel(w('code.folder')).or(page.getByLabel(w('code.folderOfPart')))
     await expect(folder).toBeFocused({ timeout: 30_000 })
     await folder.fill('../etc')
     await page.keyboard.press('Enter')
@@ -795,38 +800,6 @@ test('on a phone nothing is cut and a thumb hits every button: the field, a file
 })
 
 // ── with the agent itself ───────────────────────────────────────────────────
-
-type Call = [tool: string, args: Record<string, unknown>]
-interface Step {
-  text?: string
-  calls?: Call[]
-  turn?: Omit<FakeTurn, 'content' | 'toolCalls'>
-}
-
-/** How many of its steps with tool calls the model did since the person's last words. */
-function stepOf(body: unknown): number {
-  const messages = (body as { messages?: Array<{ role?: string; tool_calls?: unknown[] }> })?.messages ?? []
-  return messages.slice(messages.map((m) => m?.role).lastIndexOf('user') + 1).filter((m) => m?.role === 'assistant' && (m.tool_calls?.length ?? 0) > 0).length
-}
-
-/** A model that does `script.turn`, one step for each of its requests; `seen` holds what it was asked and offered. */
-async function agentThat(scriptedModel: StartScriptedModel) {
-  const script: { turn: Step[]; seen: string[]; offered: Set<string> } = { turn: [], seen: [], offered: new Set() }
-  const model = await scriptedModel((body) => {
-    const tools = (body as { tools?: Array<{ function?: { name?: string } }> })?.tools ?? []
-    // the name of a chat is asked for without tools
-    if (tools.length === 0) return undefined
-    for (const tool of tools) script.offered.add(tool.function?.name ?? '')
-    if (stepOf(body) === 0) script.seen.push(lastUserText(body))
-    const step = script.turn[stepOf(body)]
-    if (!step) return { content: 'Done.' }
-    const calls = (step.calls ?? []).map(([tool, args]) => ({ tool, name: offeredToolName(body, new RegExp(`__${tool}$`)), arguments: args }))
-    const missing = calls.filter((one) => !one.name).map((one) => one.tool)
-    if (missing.length > 0) return { content: `Not offered: ${missing.join(', ')}` }
-    return { ...step.turn, ...(step.text ? { content: step.text } : {}), ...(calls.length > 0 ? { toolCalls: calls.map((one) => ({ name: one.name!, arguments: one.arguments })) } : {}) }
-  }, { reply: 'ok' })
-  return { model, script }
-}
 
 const DRAFT = [
   '## Introduction', '', 'Customers find their basket again on every device.', '', '## Requirements', '', '### Requirement 1: Find the basket again', '',
@@ -903,10 +876,9 @@ test.describe('with runner containers', () => {
       const questions = page.locator('[data-chat-questions]').last()
       const answers = async (group: RegExp, next: Step[]) => {
         await expect(questions).toHaveAttribute('data-questions-state', 'open', { timeout: 300_000 })
-        await expect(questions.getByRole('group', { name: group })).toBeVisible()
+        await expect(questions).toContainText(group)
         script.turn = next
-        await questions.locator('[data-question-option="q1:a"] input').check()
-        await questions.locator('[data-questions-submit]').click()
+        await answerQuestions(questions, { q1: 'a' })
       }
       const spec = (await specsOf(team, project.id)).find((one) => one.slug === 'order-history')!
       const document = await documentOf(team, spec.id)

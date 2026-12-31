@@ -466,6 +466,7 @@ test('who sees what: only administrators see and change the index, others see wh
 })
 
 test('where only the settings file has connections, the page shows the index of the file and says who changes it', async ({ context, bench }) => {
+  await bench.asWritten('bindery')
   await bench.tell('base', { area: 'bindery', id: 'handbook', title: 'Handbook', changes: [], searchers: ['support'] })
   const page = await open(bench, context, 'knowledge-bases/handbook/index', { area: 'bindery' })
   await expect(usedNow(page)).toContainText('Qdrant, handbook-v3')
@@ -652,13 +653,15 @@ for (const [width, height] of [[1440, 900], [1280, 800], [640, 450], [390, 844],
 }
 
 test('in an area without the part, no page and no route says anything of an index of the company', async ({ context, bench }) => {
+  await bench.asWritten('parchment')
   const area = 'parchment'
   const base = await madeBase(bench, { area, title: 'Help desk' })
   const page = await open(bench, context, `knowledge-bases/${base}/sources`, { area })
   await expect(link(page, 'Add a source').first()).toBeVisible()
   await expect(main(page).getByText('Where the index is kept')).toHaveCount(0)
   await page.goto(`${bench.address}/areas/${area}/knowledge-bases/${base}/index?store=qdrant`)
-  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('There is no such knowledge base')
+  // the base is there, only this page of it is not
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('There is no such page')
   await expect(button(page, 'Test it')).toHaveCount(0)
   expect((await page.request.get(`${bench.address}/api/v1/areas/${area}/knowledge-bases/${base}/index`)).status()).toBe(404)
 })

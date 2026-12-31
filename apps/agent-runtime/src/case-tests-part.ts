@@ -1,5 +1,6 @@
 /** Tests out of real cases in the program (QUA-3): from which areas they may go to Studio. docs/agents/case-tests.md is the page. */
 import { CaseSetDesk, CaseTestDesk, type CaseTestDeskOptions } from '@nexgile/agent-runtime/case-tests'
+import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import { type PicturesOfCases, StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
@@ -11,7 +12,8 @@ import type { Settings } from './settings.ts'
 /** `off`: a setting of the area says so. `no_studio`: the Runtime has none, so nobody could take one over. */
 export type CaseTestsAre = 'on' | 'off' | 'no_studio'
 
-export interface CaseTestsBase extends Omit<CaseTestDeskOptions, 'keys' | 'files' | 'isOn'> {
+export interface CaseTestsBase extends Omit<CaseTestDeskOptions, 'keys' | 'files' | 'isOn' | 'classes'> {
+  classes: Pick<ClassDesk, 'openOnly' | 'closedRuns'>
   settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'studio'>
   areaSettings: AreaSettingsNow
   files: PicturesOfCases
@@ -41,7 +43,7 @@ export function createCaseTests({ settings, areaSettings, files, log, programId,
   })
   const run = async (area: string, signal: AbortSignal): Promise<void> => {
     while (!signal.aborted) {
-      const became = await caseSets.work(area, signal).catch((error: unknown) => void (signal.aborted || log.warn('case_sets_wait', { area, ...errorWords(error) })))
+      const became = await rest.classes.openOnly([area], () => caseSets.work(area, signal)).catch((error: unknown) => void (signal.aborted || log.warn('case_sets_wait', { area, ...errorWords(error) })))
       if (became !== 'worked') await caseSets.waitFor(area, everyMs, signal)
     }
   }

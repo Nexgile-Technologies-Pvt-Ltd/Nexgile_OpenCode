@@ -97,6 +97,21 @@ describe('a start with files', () => {
     expect(await area.runs()).toBe(1)
   })
 
+  test('all files together have at most as much as the area says of one start', async () => {
+    const usual = area.fileRules
+    area.fileRules = { ...USUAL_FILE_RULES, sizes: { file: 6_000, start: 10_000 } }
+    await area.activate(withFiles())
+    const sized = (size: number) => handIn(new Uint8Array([...PDF(), ...new Uint8Array(size - PDF().length)]))
+    const [one, two, small] = [await sized(5_000), await sized(5_000), await sized(1_000)]
+    expect(await codeOf({ papers: [one.id, two.id, small.id] })).toEqual(['input_wrong', 'papers.2: files_too_large'])
+    expect(await codeOf({ papers: [one.id, two.id] })).toEqual(['new'])
+    // the area took larger ones when it came in
+    area.fileRules = { ...USUAL_FILE_RULES, sizes: { file: 900, start: null } }
+    expect(await codeOf({ papers: [small.id] })).toEqual(['input_wrong', 'papers.0: file_too_large'])
+    area.fileRules = usual
+    expect(await codeOf({ papers: [small.id] })).toEqual(['new'])
+  })
+
   test('exactly the limit is taken, one byte more is not', async () => {
     await area.activate(withFiles())
     const sized = (size: number) => handIn(new Uint8Array([...PDF(), ...new Uint8Array(size - PDF().length)]))
@@ -246,7 +261,7 @@ describe('the files of a case', () => {
     const events = await newRecord().read({ areaId: area.id, runId: run.runId, after: 0, limit: 10 })
     expect(events.map(({ event }) => event)).toEqual([
       { type: 'run.started', v: 2, workflow: 'returns', startedBy: { kind: 'api', id: 'key-1' }, input: { order: 'A-1', invoice: file.id }, headers: {} },
-      { type: 'file.given', v: 1, file: file.id, field: 'invoice', name: 'invoice.pdf', mediaType: 'application/pdf', size: PDF().length, digest: sha256(PDF()), lookedBy: 'ClamAV' },
+      { type: 'file.given', v: 2, file: file.id, field: 'invoice', name: 'invoice.pdf', mediaType: 'application/pdf', size: PDF().length, digest: sha256(PDF()), lookedBy: 'ClamAV', link: null },
     ])
     await clamd.close()
   })

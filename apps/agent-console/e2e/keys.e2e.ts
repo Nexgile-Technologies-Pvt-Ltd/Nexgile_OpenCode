@@ -1,304 +1,228 @@
-/** "People and keys": an administrator makes the key of a program, sees it once, and takes it back (#1485). The keys are tried at the real Runtime. */
+/** The keys with which steps encrypt and sign (STP-1, #2169), on the page "Secrets": made in the Runtime or given, renewed, and what still opens after that. */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { expect, test, type Bench } from './support/bench.ts'
+import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
-import { phone } from './support/phone.ts'
-import { saidIn } from './support/said.ts'
+import { flow } from './support/flows.ts'
+import { looksRight } from './support/looks-right.ts'
 import { settled } from './support/settled.ts'
 
+const AREA = 'locksmith'
+const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
-const keys = (page: Page) => page.getByRole('region', { name: 'Access keys of programs' })
-const row = (page: Page, name: string) => keys(page).getByRole('listitem').filter({ hasText: name })
-const form = (page: Page) => page.getByRole('form', { name: 'Make an access key' })
-const dayAfter = (days: number): string => {
-  const at = new Date()
-  at.setDate(at.getDate() + days)
-  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
-}
-/** What the Runtime says to a program with this key. */
-const asked = (page: Page, bench: Bench, key: string, path: string) => fetch(`${bench.address}/api/v1/${path}`, { headers: { authorization: `Bearer ${key}` } })
+const dialog = (page: Page) => page.getByRole('dialog')
+const region = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
+const keyCard = (page: Page, title: string) => region(page, `The key “${title}”`)
+const unique = (start: string): string => `${start} ${crypto.randomUUID().slice(0, 8)}`
+const nameOf = (title: string): string => title.toLowerCase().replaceAll(' ', '-')
 
-async function open(bench: Bench, context: BrowserContext, area: string, roles = ['administrator'], name = 'Dora of keys'): Promise<Page> {
-  await bench.signInAs(context, name, { [area]: roles })
+async function open(bench: Bench, context: BrowserContext, { name = 'Adam Admin', roles = ['administrator'], path = 'secrets' }: { name?: string; roles?: string[]; path?: string } = {}) {
+  await bench.signInAs(context, name, { [AREA]: roles })
   const page = await context.newPage()
-  await page.goto(`${bench.address}/areas/${area}/access`)
-  await expect(keys(page)).toBeVisible()
-  return page
-}
-/** The key as it stands on the page, once. */
-async function shownKey(page: Page, name: string): Promise<{ box: Locator; key: string }> {
-  const box = page.getByRole('region', { name: `The key of “${name}”` })
-  await expect(box.getByRole('heading')).toBeFocused()
-  await expect(box).toContainText('The key is shown only this once. Nobody can read it here again.')
-  return { box, key: (await box.locator('code').textContent())! }
-}
-
-test('while the disk of the Runtime is full, the page says so and keeps what was written, and the same press makes the key when there is room', async ({ context, bench }) => {
-  const name = `Night run ${crypto.randomUUID().slice(0, 8)}`
-  const page = await open(bench, context, 'marketing')
-  await bench.tell('fullDisk', { key: name })
-  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
-  await form(page).getByLabel('What is the program called?').fill(name)
-  await settled(page)
-  await form(page).getByRole('radio', { name: 'Operator' }).check()
-  await form(page).getByLabel('Last day').fill(dayAfter(30))
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  await expect(form(page).getByRole('alert')).toContainText('The disk of the Runtime is full, so this could not be done. The people who run it have to make room. After that, do it once more.')
-  // it answers, and everything can be read
-  await expect(page.getByText('The Runtime has not answered since')).toHaveCount(0)
-  await expect(form(page).getByLabel('What is the program called?')).toHaveValue(name)
-  await expectAccessible(page)
-  await bench.tell('fullDisk', { key: name, isRoom: true })
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  await shownKey(page, name)
-})
-
-test('the key of a build server: what is missing is said at its field, the key is shown once, works, and is taken back', async ({ context, bench }) => {
-  await allowClipboard(context)
-  const page = await open(bench, context, 'marketing')
-  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
-  const name = form(page).getByLabel('What is the program called?')
-  await expect(name).toBeFocused()
-  await expectAccessible(page)
-  await settled(page)
-
-  await form(page).getByLabel('Last day').fill(dayAfter(-1))
-  await page.keyboard.press('Enter')
-  for (const text of ['Write a name in one line.', 'Choose what it may do.', 'Choose a day from today on, a year from now at the latest.']) await expect(form(page).getByText(text)).toBeVisible()
-  await expect(name).toBeFocused()
-  await expect(name).toHaveAccessibleDescription(/Write a name in one line\./)
-  await expectAccessible(page)
-
-  await name.fill('Build server <b>1</b>')
-  await form(page).getByRole('radio', { name: 'Operator' }).check()
-  await form(page).getByLabel('Last day').fill(dayAfter(30))
-  await form(page).getByRole('button', { name: 'Make the key' }).dblclick()
-  const { box, key } = await shownKey(page, 'Build server <b>1</b>')
-  expect(key).toMatch(/^nxr_[\w-]{43}$/)
-  await expect(form(page)).toHaveCount(0)
-  await expectAccessible(page)
-  await box.getByRole('button', { name: 'Copy the key' }).click()
-  await expect(saidIn(box)).toHaveText('Copied.')
-  expect(await pasted(page)).toBe(key)
-  // two clicks made one key
-  await expect(row(page, 'Build server')).toHaveCount(1)
-  await expect(row(page, 'Build server')).toContainText('Not used yet.')
-  await expect(row(page, 'Build server')).toContainText('Made by Dora of keys on')
-  expect((await asked(page, bench, key, 'areas/marketing/releases')).status).toBe(200)
-
-  await box.getByRole('button', { name: 'I have kept the key' }).click()
-  await expect(keys(page).getByRole('button', { name: 'Make an access key' })).toBeFocused()
-  const isAnywhere = () => page.evaluate((text) => document.documentElement.outerHTML.includes(text) || JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes(text) || location.href.includes(text), key)
-  expect(await isAnywhere()).toBe(false)
-  await page.reload()
-  await expect(row(page, 'Build server')).toContainText('Last used on')
-  expect(await isAnywhere()).toBe(false)
-
-  const back = keys(page).getByRole('button', { name: 'Take back “Build server <b>1</b>”' })
-  await back.click()
-  await expect(row(page, 'Build server')).toContainText('The next request of this program is refused.')
-  await expectAccessible(page)
-  await page.getByRole('button', { name: 'Go back' }).click()
-  await expect(back).toBeFocused()
-  expect((await asked(page, bench, key, 'areas/marketing/releases')).status).toBe(200)
-  await back.click()
-  await page.getByRole('button', { name: 'Take the key back' }).dblclick()
-  await expect(saidIn(keys(page))).toHaveText('The key of “Build server <b>1</b>” does not work any more.')
-  await expect(page.getByRole('heading', { name: 'Access keys of programs' })).toBeFocused()
-  await expect(row(page, 'Build server')).toContainText('Revoked on')
-  await expect(row(page, 'Build server').getByRole('button')).toHaveCount(0)
-  expect((await asked(page, bench, key, 'areas/marketing/releases')).status).toBe(401)
-})
-
-test('the key of a CRM says about whom it writes and reads what agents remember, and can do nothing else', async ({ context, bench }) => {
-  const page = await open(bench, context, 'annals')
-  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
-  const name = `CRM ${crypto.randomUUID().slice(0, 8)}`
-  await form(page).getByLabel('What is the program called?').fill(name)
-  await form(page).getByRole('radio', { name: 'Memory' }).check()
-  await settled(page)
-  const whom = form(page).getByRole('group', { name: 'About whom?' })
-  for (const box of await whom.getByRole('checkbox').all()) await box.uncheck()
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  await expect(whom.getByRole('checkbox').first()).toBeFocused()
-  await expect(whom).toContainText('These are people who sign in here.')
-  await expectAccessible(page)
-  await whom.getByRole('checkbox', { name: 'Customers: May write' }).check()
-  await whom.getByRole('checkbox', { name: 'Customers: May read' }).check()
-  await expectAccessible(page)
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  const { key } = await shownKey(page, name)
-  expect(key).toMatch(/^nxm_/)
-  await expect(row(page, name)).toContainText(/writes: customers\s*reads: customers\s*people: no/)
-  expect((await asked(page, bench, key, 'areas/annals/memory-entries')).status).toBe(200)
-  for (const [path, status] of [['areas/annals/runs', 403], ['areas/annals/memory', 403], ['areas/folklore/memory-entries', 404]] as const) expect([path, (await asked(page, bench, key, path)).status]).toEqual([path, status])
-})
-
-test('the key of an action worker names its connection and its functions, those of the packages and others', async ({ context, bench }) => {
-  await bench.tell('workerConnection', { area: 'pier' })
-  const page = await open(bench, context, 'pier')
-  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
-  await form(page).getByLabel('What is the program called?').fill('Code of the shop')
-  await form(page).getByRole('radio', { name: 'Action worker' }).check()
-  await settled(page)
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  await expect(form(page).getByText('Choose a connection.')).toBeVisible()
-  await expect(form(page).getByLabel('For which connection?')).toBeFocused()
-  await form(page).getByLabel('For which connection?').selectOption('shop')
-  const functions = form(page).getByRole('group', { name: 'Which functions may it offer?' })
-  await expect(functions.getByRole('checkbox')).toHaveCount(5)
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  await expect(form(page).getByText('Name at least one function.')).toBeVisible()
-  await expect(functions.getByRole('checkbox').first()).toBeFocused()
-  await expect(functions.getByRole('checkbox', { name: /^computeTax/ })).toHaveAccessibleName('computeTax For “Compute the tax” (orders)')
-  await expect(functions.getByRole('checkbox', { name: /^sendLetter/ })).toHaveAccessibleName('sendLetter Gets from the settings: post-key')
-  await expectAccessible(page)
-  await functions.getByRole('checkbox', { name: /^computeTax/ }).check()
-  await functions.getByRole('checkbox', { name: /^getOrder/ }).check()
-  await functions.getByRole('checkbox', { name: /^getOrder/ }).uncheck()
-  await form(page).getByLabel('Other functions').fill('printLabel\n\ncomputeTax')
-
-  // the connection goes away while the administrator writes: the Runtime says so, and it stands at the field
-  await bench.tell('workerConnection', { area: 'pier', isGone: true })
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  await expect(form(page).getByText('Choose a connection.')).toBeVisible()
-  await expect(form(page).getByLabel('What is the program called?')).toHaveValue('Code of the shop')
-  await bench.tell('workerConnection', { area: 'pier' })
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  const { key } = await shownKey(page, 'Code of the shop')
-  await expect(row(page, 'Code of the shop')).toContainText('Connection shop: computeTax, printLabel')
-  // it does the work of a worker, and reads nothing
-  expect((await asked(page, bench, key, 'areas/pier/releases')).status).toBe(403)
-  await page.getByRole('button', { name: 'Take back “Code of the shop”' }).click()
-  await expect(row(page, 'Code of the shop')).toContainText('All workers with this key end, and what they have begun counts as lost.')
-})
-
-test('the key of an agent of another kit names the agent and its workflow, and opens the door', async ({ context, bench }) => {
-  await bench.tell('bookings', { area: 'dock', sponsor: 'Paula Sponsor' })
-  const page = await open(bench, context, 'dock')
-  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
-  await form(page).getByLabel('What is the program called?').fill('Letters of the shop')
-  // without a connection for workers, the page says what is missing
-  await form(page).getByRole('radio', { name: 'Action worker' }).check()
-  await expect(form(page)).toContainText('The settings of the Runtime name no connection of the kind “worker” for this area.')
-  await form(page).getByRole('radio', { name: 'Agent of another kit' }).check()
-  await settled(page)
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  await expect(form(page).getByText('Choose the agent.')).toBeVisible()
-  await form(page).getByLabel('Which agent?').selectOption({ label: 'Books refunds · Bookings' })
-  await expect(form(page).getByLabel('For which workflow?')).toBeVisible()
-  await expectAccessible(page)
-  await form(page).getByLabel('For which workflow?').selectOption('mail')
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  const { key } = await shownKey(page, 'Letters of the shop')
-  expect(key).toMatch(/^nxd_/)
-  await expect(row(page, 'Letters of the shop')).toContainText('Agent refund-booker of the package bookings, for cases of mail')
-  const tools = await fetch(`${bench.address}/api/v1/door/mcp`, {
-    method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-  })
-  expect([tools.status, await tools.text()]).toEqual([200, expect.stringContaining('book-refund')])
-})
-
-test('the form names the tools of an agent that need a person, before the key is made (#1607)', async ({ context, bench }) => {
-  await bench.tell('bookings', { area: 'dock' })
-  await bench.tell('bookings', { area: 'dock', name: 'own-limits', title: 'Limits for each person', limit: '{ count_of: actions, max: 3, per: day, for: person }' })
-  const page = await open(bench, context, 'dock')
-  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
-  await form(page).getByRole('radio', { name: 'Agent of another kit' }).check()
-  const left = form(page).getByText('The agent does not get these of its tools: “Book a refund”.')
-  await form(page).getByLabel('Which agent?').selectOption({ label: 'Books refunds · Limits for each person' })
-  await expect(left).toBeVisible()
-  await expectAccessible(page)
-  // the same agent of the package without such a limit gets all of them
-  await form(page).getByLabel('Which agent?').selectOption({ label: 'Books refunds · Bookings' })
-  await expect(form(page).getByLabel('For which workflow?')).toBeVisible()
-  await expect(left).toBeHidden()
-})
-
-test('nobody but an administrator gets the buttons, and an area without packages has no agent to choose', async ({ context, browser, bench }) => {
-  const page = await open(bench, context, 'logistics')
-  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
-  await form(page).getByRole('radio', { name: 'Agent of another kit' }).check()
-  await expect(form(page)).toContainText('No active package of this area has an agent that works in a workflow.')
-  await form(page).getByLabel('What is the program called?').fill('Export')
-  await form(page).getByRole('radio', { name: 'Auditor' }).check()
-  await settled(page)
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  await shownKey(page, 'Export')
-  const others = await browser.newContext({ locale: 'en-GB' })
-  const auditor = await open(bench, others, 'logistics', ['auditor', 'operator', 'builder', 'approver'], 'Rita of keys')
-  await expect(row(auditor, 'Export')).toContainText('Valid until')
-  await expect(keys(auditor).getByRole('button')).toHaveCount(0)
-  await others.close()
-})
-
-test('without an answer nobody knows whether it was done, and the list says what holds', async ({ context, bench }) => {
-  const page = await open(bench, context, 'personnel')
-  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
-  await form(page).getByLabel('What is the program called?').fill('Lost one')
-  await form(page).getByRole('radio', { name: 'Builder' }).check()
-  await settled(page)
-  // the Runtime makes the key, its answer gets lost, and nothing else comes through at first
-  let isAway = false
-  await page.route('**/access-keys{,\\?*}', async (route) => {
-    if (route.request().method() === 'POST') {
-      await route.fetch()
-      isAway = true
-    }
-    return isAway ? route.abort() : route.continue()
-  })
-  await form(page).getByRole('button', { name: 'Make the key' }).click()
-  await expect(form(page).getByRole('alert')).toContainText('No answer came, so it is not known whether the key was made. If it stands in the list now, nobody has seen it')
-  isAway = false
-  await expect(form(page).getByRole('alert')).toContainText('The key was made, but the answer with it got lost, and nobody can see it any more.')
-  await expect(row(page, 'Lost one')).toHaveCount(1)
-  await page.unroute('**/access-keys{,\\?*}')
-
-  await row(page, 'Lost one').getByRole('button').click()
-  // a refusal is said, and the key goes on
-  await page.route('**/access-keys/*', (route) => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'You may not do this here.' } } }))
-  await row(page, 'Lost one').getByRole('button', { name: 'Take the key back' }).click()
-  await expect(row(page, 'Lost one').getByRole('alert').filter({ hasText: 'Your role does not allow this.' })).toHaveCount(1)
-  await expect(row(page, 'Lost one')).toContainText('Valid until')
-  await expect(main(page).getByText('The key of “Lost one” does not work any more.')).toHaveCount(0)
-  await page.unroute('**/access-keys/*')
-
-  await page.route('**/access-keys/*', async (route) => {
-    if (route.request().method() !== 'DELETE') return route.continue()
-    await route.fetch()
-    await route.abort()
-  })
-  await row(page, 'Lost one').getByRole('button', { name: 'Take the key back' }).click()
-  // the list was asked at once, and knows it
-  await expect(row(page, 'Lost one')).toContainText('Revoked on')
-})
-
-test('in German, on a phone, in the dark: nothing is wider than the page, and all of it can be read', async ({ browser, bench, browserName }) => {
-  await bench.tell('bookings', { area: 'tower', sponsor: 'Paula Sponsor' })
-  await bench.tell('workerConnection', { area: 'tower' })
-  const context = await browser.newContext({ ...phone(browserName), viewport: { width: 320, height: 700 }, locale: 'de-DE', colorScheme: 'dark' })
-  await bench.signInAs(context, 'Dora of keys', { tower: ['administrator'] })
-  const page = await context.newPage()
-  await page.goto(`${bench.address}/areas/tower/access`)
-  await page.getByRole('button', { name: 'Zugangsschlüssel erstellen' }).click()
-  const name = `Kundendienst${'ersatzteilversorgung'.repeat(6)}`
-  await page.getByLabel('Wie heißt das Programm?').fill(name)
-  for (const [role, next] of [['Agent eines anderen Kits', 'Welcher Agent?'], ['Action Worker', 'Für welche Verbindung?']] as const) {
-    await page.getByRole('radio', { name: role }).check()
-    await expect(page.getByLabel(next)).toBeVisible()
-    await fits(page)
+  page.setDefaultTimeout(15_000)
+  await page.goto(`${bench.address}/areas/${AREA}/${path}`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  /** Without the page, as another window would. */
+  const must = async (method: string, of: string, data?: object): Promise<any> => {
+    const answer = await context.request.fetch(`${bench.address}/api/v1/areas/${AREA}/${of}`, { method, headers: { origin: new URL(bench.address).origin }, ...(data && { data }) })
+    const body = await answer.json().catch(() => null)
+    expect(answer.status(), `${of}: ${JSON.stringify(body)}`).toBeLessThan(300)
+    return body
   }
-  await page.getByLabel('Für welche Verbindung?').selectOption('shop')
-  await page.getByRole('checkbox').first().check()
-  for (const target of await page.getByRole('form').locator('button, select, label:has(input[type=radio]), label:has(input[type=checkbox])').all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  return { page, must, make: (title: string, purposes: string[], newKey: object = { kind: 'secret' }) => must('POST', 'secrets', { title, purposes, place: 'stored', newKey, reason: 'For the test' }) }
+}
+/** Presses a button that opens a window, does what it asks for there, and presses the one that ends it. */
+async function through(page: Page, press: Locator, now: string, more?: (box: Locator) => Promise<unknown>): Promise<void> {
+  await settled(page)
+  await press.click()
+  await expect(dialog(page)).toBeVisible()
+  await more?.(dialog(page))
+  await settled(page)
+  await dialog(page).getByRole('button', { name: now, exact: true }).click()
+  await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 })
+}
+/** Two steps that need a key: the page of the key names them. */
+const wages = (key: string) => ({
+  test: `input: { pay: "10.00" }\nexpect: { result: sent }\n`,
+  rest: `input: { type: object, properties: { pay: { type: string, maxLength: 60 } }, required: [pay] }
+steps:
+  - { id: lock, title: Encrypt the wage, kind: protect, do: encrypt, way: aes-256-gcm, key: ${key}, value: "\${input.pay}" }
+  - { id: over, title: Over, kind: end, result: sent }
+`,
+})
+
+test('an administrator makes a key with the keyboard alone, renews it, and the old one still opens until somebody deletes it', async ({ context, bench }) => {
+  const { page, must } = await open(bench, context)
+  const title = unique('Office key')
+  await settled(page)
+  await main(page).getByRole('button', { name: '+ New secret' }).press('Enter')
+  const box = dialog(page)
+  await box.getByLabel('Name', { exact: true }).fill(title)
+  // a place signs in with it, unless somebody says that it is a key
+  await expect(box.getByRole('radio', { name: 'Make a new one here' })).toHaveCount(0)
+  await box.getByLabel('What it is for').first().fill('Letters to the office')
+  const use = box.getByRole('combobox').filter({ has: page.locator('option', { hasText: 'Key: steps encrypt and open with it' }) })
+  await use.selectOption({ label: 'Key: steps encrypt and open with it' })
+  await expect(box.getByLabel('The value')).toHaveCount(0)
+  await expect(box).toContainText('A key never leaves the Runtime. No connection can use it, and it stays a key.')
+  await expectAccessible(page)
+  await box.getByLabel(REASON).fill('We begin with it')
+  await box.getByRole('button', { name: 'Make the secret' }).press('Enter')
+  await expect(box).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`/secrets/${nameOf(title)}$`))
+
+  const card = keyCard(page, title)
+  await expect(card).toContainText('Random bytes (AES-256, HMAC)')
+  await expect(card).toContainText('No step of an active release uses it.')
+  await expect(card).toContainText('There is none. When you take a new key, the old one stands here')
+  // a key of bytes has no half that anybody may see
+  await expect(card.getByText('The public half, for partners')).toHaveCount(0)
+  const first = (await must('GET', `secrets/${nameOf(title)}/key`)).key.id as string
+  await expect(card).toContainText(`${nameOf(title)}.${first}`)
+  await looksRight(page)
+
+  // a new one beside it, and nothing has changed yet
+  await through(page, card.getByRole('button', { name: 'New key', exact: true }), 'Make the key', async (one) => {
+    await expect(one).toContainText('It waits beside the one that holds, until you take it.')
+    // what it encrypts opens for good, so nobody is asked for how long
+    await expect(one.getByLabel('Signatures of the old one count for another')).toHaveCount(0)
+    await expectAccessible(page)
+  })
+  await expect(card).toContainText('The new key is there and waits.')
+  await expect(card.getByRole('heading', { name: 'A new key waits' })).toBeVisible()
+  expect((await must('GET', `secrets/${nameOf(title)}/key`)).key.id).toBe(first)
+
+  await through(page, card.getByRole('button', { name: 'Take the new one' }), 'Take the new one', async (one) => {
+    await expect(one).toContainText('What was encrypted with the old one still opens.')
+    await expectAccessible(page)
+  })
+  await expect(card).toContainText('The new key holds now.')
+  const old = card.getByRole('table', { name: 'Keys of before' })
+  await expect(old.getByRole('row').filter({ hasText: first })).toContainText('Adam Admin')
+  expect((await must('GET', `secrets/${nameOf(title)}/key`)).key.id).not.toBe(first)
+
+  // one that another program had, and what is no key is refused where it stands
+  const theirs = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64')
+  const add = card.getByRole('button', { name: 'Add a key of before' })
+  await settled(page)
+  await add.click()
+  await dialog(page).getByRole('button', { name: 'Keep the key' }).click()
+  await expect(dialog(page)).toContainText('Give the key.')
+  await dialog(page).getByLabel('The key').fill('summer')
+  await dialog(page).getByRole('button', { name: 'Keep the key' }).click()
+  await expect(dialog(page).getByRole('alert').first()).not.toBeEmpty()
+  await dialog(page).getByLabel('The key').fill(theirs)
+  await settled(page)
+  await dialog(page).getByRole('button', { name: 'Keep the key' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(card).toContainText('Steps open with this key too now.')
+  await expect(old.getByRole('row')).toHaveCount(3)
+  await looksRight(page)
+
+  await through(page, old.getByRole('button', { name: `Delete: ${first}` }), 'Delete', async (one) => {
+    await expect(one).toContainText('What was encrypted with it can never be opened again, by nobody.')
+    await expectAccessible(page)
+  })
+  await expect(page.getByRole('status').first()).toContainText('The key is deleted.')
+  await expect(old.getByRole('row').filter({ hasText: first })).toHaveCount(0)
+  // no page and no answer has a key
+  for (const text of [await page.content(), JSON.stringify(await must('GET', `secrets/${nameOf(title)}`)), JSON.stringify(await must('GET', `secrets/${nameOf(title)}/key`)), JSON.stringify(await must('GET', `secrets/${nameOf(title)}/history`))]) expect(text).not.toContain(theirs)
+})
+
+test('the half for a partner is copied and saved, the steps that use the key stand there, and a signature goes on for the time that somebody chooses', async ({ context, bench }) => {
+  await allowClipboard(context)
+  const { page, must, make } = await open(bench, context)
+  const [pgp, sign, lock] = [unique('Payroll'), unique('Signature'), unique('Wages')]
+  await make(lock, ['lock'])
+  await bench.tell('flows', { area: AREA, name: 'wages', files: flow('pay', 'Pay the wages', wages(nameOf(lock))) })
+  await page.goto(`${bench.address}/areas/${AREA}/secrets/${nameOf(lock)}`)
+  const steps = keyCard(page, lock).getByRole('table', { name: 'Steps that use it' })
+  await expect(steps.getByRole('row').filter({ hasText: 'Encrypt the wage' })).toContainText('Pay the wages')
+  await expect(steps.getByRole('row').filter({ hasText: 'Encrypt the wage' })).toContainText('encrypt or open')
+  await looksRight(page)
+
+  // OpenPGP: whose key it is, and until when others encrypt for it
+  await must('POST', 'secrets', { title: pgp, purposes: ['lock', 'sign'], place: 'stored', reason: 'For the test' })
+  await page.goto(`${bench.address}/areas/${AREA}/secrets/${nameOf(pgp)}`)
+  const card = keyCard(page, pgp)
+  await expect(card).toContainText('There is no key yet, so steps that need it fail.')
+  await through(page, card.getByRole('button', { name: 'Make or give the key' }), 'Make the key', async (box) => {
+    await box.getByLabel('Kind').selectOption({ label: 'OpenPGP' })
+    await box.getByRole('button', { name: 'Make the key' }).click()
+    await expect(box).toContainText('Write whose key it is.')
+    await expect(box.getByLabel('Whose key it is')).toBeFocused()
+    await box.getByLabel('Whose key it is').fill('Payroll <payroll@acme.test>')
+    await box.getByLabel('Encrypts until').fill('2020-01-01')
+    await box.getByRole('button', { name: 'Make the key' }).click()
+    await expect(box).toContainText('This day is over. Take a later one.')
+    await box.getByLabel('Encrypts until').fill('2099-12-31')
+    await expectAccessible(page)
+  })
+  await expect(card).toContainText('The key is there. Steps use it from now on.')
+  await expect(card).toContainText('Payroll <payroll@acme.test>')
+  const { key } = await must('GET', `secrets/${nameOf(pgp)}/key`)
+  await expect(card).toContainText(key.fingerprint.toUpperCase().match(/.{4}/g).join(' '))
+  await card.getByText('The public half, for partners').click()
   await fits(page)
   await expectAccessible(page)
   await settled(page)
-  await page.getByRole('button', { name: 'Schlüssel erstellen', exact: true }).click()
-  await expect(main(page).getByText('Der Schlüssel wird nur dieses eine Mal gezeigt.')).toBeVisible()
+  await card.getByRole('button', { name: 'Copy' }).click()
+  await expect(card).toContainText('It is copied.')
+  const copied = await pasted(page)
+  expect([copied.startsWith('-----BEGIN PGP PUBLIC KEY BLOCK-----'), copied.includes('PRIVATE')]).toEqual([true, false])
+  const [file] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'Save as a file' }).click()])
+  expect(file.suggestedFilename()).toBe(`${nameOf(pgp)}.asc`)
+  // on a phone too, where the page stands in another order
+  const wide = page.viewportSize()!
+  await page.setViewportSize({ width: 320, height: 700 })
+  if (!(await card.getByRole('button', { name: 'Copy' }).isVisible())) await card.getByText('The public half, for partners').click()
+  await expect(card.getByRole('button', { name: 'Copy' })).toBeVisible()
   await fits(page)
   await expectAccessible(page)
-  await context.close()
+  await page.setViewportSize(wide)
+
+  // a key that signs: the old one counts for a while, or not at all
+  await make(sign, ['sign'], { kind: 'ed25519' })
+  await page.goto(`${bench.address}/areas/${AREA}/secrets/${nameOf(sign)}`)
+  const signs = keyCard(page, sign)
+  await expect(signs).toContainText('Ed25519')
+  // nothing was encrypted with it, so there are no keys of before
+  await expect(signs.getByRole('heading', { name: 'Keys of before' })).toHaveCount(0)
+  await through(page, signs.getByRole('button', { name: 'New key', exact: true }), 'Make the key', async (box) => {
+    await box.getByLabel('Kind').selectOption({ label: 'Ed25519' })
+    await box.getByLabel('Signatures of the old one count for another').selectOption({ index: 0 })
+  })
+  await expect(signs).toContainText('Give your partners its public half first, and take the key when they have it.')
+  // and somebody thinks better of it
+  await settled(page)
+  await signs.getByRole('button', { name: 'Forget the new one' }).click()
+  await expect(signs).toContainText('The new key is gone. The old one goes on.')
+})
+
+test('a key is offered to no place that signs in, who may not change it sees no button, and the page fits in German', async ({ context, browser, bench }) => {
+  const { page, make } = await open(bench, context)
+  const title = unique('Only for steps')
+  await make(title, ['lock', 'sign'])
+  await page.goto(`${bench.address}/areas/${AREA}/secrets/${nameOf(title)}`)
+  // it is a key, so nothing renews it as a password, and nothing signs in with it
+  await expect(region(page, `Renew “${title}”`)).toHaveCount(0)
+  await expect(keyCard(page, title)).toBeVisible()
+
+  for (const [name, role] of [['Ben Builder', 'builder'], ['Rita Auditor', 'auditor']] as const) {
+    const other = await browser.newContext()
+    const { page: theirs } = await open(bench, other, { name, roles: [role], path: `secrets/${nameOf(title)}` })
+    const card = keyCard(theirs, title)
+    await expect(card).toContainText('Random bytes (AES-256, HMAC)')
+    await expect(card.getByRole('button')).toHaveCount(0)
+    await expectAccessible(theirs)
+    await other.close()
+  }
+
+  const german = await browser.newContext({ locale: 'de-DE' })
+  const { page: deutsch } = await open(bench, german, { path: `secrets/${nameOf(title)}` })
+  await expect(deutsch.locator('html')).toHaveAttribute('lang', 'de')
+  await expect(main(deutsch).getByRole('region', { name: title }).filter({ hasText: 'AES-256' })).toBeVisible()
+  await looksRight(deutsch)
+  await german.close()
 })

@@ -112,7 +112,8 @@ describe('the rules themselves (the negative cases of the acceptance criteria)',
   it('fails when a FROM line has no digest, directly or through its ARG', () => {
     const viaArg = text.replace(/(ARG BUN_IMAGE=oven\/bun:[0-9.]+-slim)@sha256:[0-9a-f]{64}/, '$1')
     expect(viaArg).not.toBe(text)
-    expect(safetyProblems(parseDockerfile(viaArg)).filter(p => p.includes('not pinned by digest')).length).toBe(2)
+    // The stages `deps`, `containers`, `databases` and `runtime`
+    expect(safetyProblems(parseDockerfile(viaArg)).filter(p => p.includes('not pinned by digest')).length).toBe(4)
     const direct = 'FROM debian:13 AS base\nUSER 10001:10001\n'
     expect(safetyProblems(parseDockerfile(direct))).toEqual(['line 1: FROM debian:13 is not pinned by digest (@sha256:<64 hex>)'])
     const pinned = `FROM debian:13@sha256:${'a'.repeat(64)} AS base\nFROM base AS next\nUSER 10001:10001\n`

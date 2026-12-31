@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentPrice, FeatureRuleView, RuleWhy, RuleWhyAnswer, RuleWhyNamed } from '@nexgile/platform-client'
-import { isAzurePullRequestUrl } from '@nexgile/shared/threads/pull-requests'
+import { isAzurePullRequestUrl } from '@nexgile/shared/threads/pull-request-urls'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { useShellPath } from '../../shell/router'

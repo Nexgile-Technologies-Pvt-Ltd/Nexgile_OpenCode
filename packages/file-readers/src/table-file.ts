@@ -4,6 +4,7 @@
  * many there may be, is for the caller. Pure: bytes in, cells out.
  */
 import { columnLetter } from '@nexgile/sheet-cells'
+import { type FileBytes } from './bytes.ts'
 import { csvRows } from './csv.ts'
 import { decodeText } from './encoding.ts'
 import { partSizes, xmlSize } from './office-package.ts'
@@ -53,7 +54,7 @@ export const MOST_PLACES = 20_000_000
 const MOST_SHEETS = 5_000
 
 /** Refuses a workbook whose sheets and texts unpack to too much; one part can stand for many sheets. */
-export function checkSize(bytes: Uint8Array, { sheets, stringsPath }: { sheets: ReadonlyArray<{ path: string }>; stringsPath: string | null }, partBytes: number): void {
+export function checkSize(bytes: FileBytes, { sheets, stringsPath }: { sheets: ReadonlyArray<{ path: string }>; stringsPath: string | null }, partBytes: number): void {
   if (sheets.length > MOST_SHEETS) throw new TableFileFault('too_large')
   const sizes = partSizes(bytes)
   let total = 0
@@ -65,12 +66,12 @@ export function checkSize(bytes: Uint8Array, { sheets, stringsPath }: { sheets: 
 }
 
 /** The same for what is unpacked to know the sheets: their names, the formats, notes and tables. */
-export function checkMarkup(bytes: Uint8Array, partBytes: number): void {
+export function checkMarkup(bytes: FileBytes, partBytes: number): void {
   if (xmlSize(bytes, opensWith) > partBytes) throw new TableFileFault('too_large')
 }
 
 /** A workbook that is small enough to be read; throws `TableFileFault` for one that is not. */
-export function openWorkbookWithin(bytes: Uint8Array, partBytes: number): WorkbookParts {
+export function openWorkbookWithin(bytes: FileBytes, partBytes: number): WorkbookParts {
   checkMarkup(bytes, partBytes)
   const parts = openWorkbook(bytes)
   // a Word file is a package of the same form
@@ -166,7 +167,7 @@ export function readTableSheets(bytes: Uint8Array, limits: TableFileLimits, { li
 export const foldTitle = (name: string): string => name.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
 
 /** Gives each cell of an area over several rows the value of its first. */
-function fillMerged(sheet: RawSheet, cells: number): void {
+export function fillMerged(sheet: RawSheet, cells: number): void {
   const at = new Map(sheet.rows.map((row, i) => [row.number, i]))
   // areas of a sheet never overlap; a file that says so must not cost more than its cells
   let left = cells

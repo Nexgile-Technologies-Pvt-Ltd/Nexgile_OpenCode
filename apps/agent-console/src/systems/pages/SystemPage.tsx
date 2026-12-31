@@ -45,7 +45,7 @@ export interface OfSystemProps {
 }
 
 /** Its texts are as many as those of a page, and few people open it. */
-const CHECK = async () => (await withLateTexts(import('../check/CheckPage.tsx'), 'connections', 'connections.check', 'connections.setUp')).CheckPage
+const CHECK = async () => (await withLateTexts(import('../check/CheckPage.tsx'), 'connections', 'connections.check', 'connections.setUp', 'proofs')).CheckPage
 
 export function SystemPage({ area, app, tab }: { area: AreaOfMe; app: string; tab: string }) {
   const { t } = useTexts()
@@ -95,7 +95,7 @@ function Known({ app, area, tab }: { app: AppDescription; area: AreaOfMe; tab: T
       known={known}
       actions={
         <div className="flex flex-wrap items-center gap-3">
-          {known.data && <StatePill state={systemState(connections)} />}
+          {known.data && <StatePill state={systemState(connections)} isFree={app.sign_in.none !== undefined} />}
           {chosen !== null && area.roles.includes('administrator') && <LinkButton to={checkPath(area.id, app.id, chosen.name)}>{t('connections.check')}</LinkButton>}
           {mayTest(area.roles) && <TestAll area={area.id} connections={connections} refresh={known.refresh} />}
         </div>

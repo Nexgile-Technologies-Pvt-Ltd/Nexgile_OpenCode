@@ -387,6 +387,25 @@ describe('frame sizes (C1, A3f)', () => {
     expect(view.frameGeometry('b1')).toEqual({ width: 390, height: 844, pageWidth: 390, pageHeight: 844 })
   })
 
+  test('a client\'s input is measured on the frame it said it drew, not on a newer one that is on its way', async () => {
+    const { view, source, clock, framesTo } = setup()
+    await view.watch('c1', 'b1', { maxWidth: 640, maxHeight: 400 })
+    source.paint()
+    // Not drawn yet: the newest is all there is
+    expect(view.frameGeometry('b1', 'c1')).toMatchObject({ width: 640, height: 400 })
+    view.ack('c1', 'b1', framesTo('c1').at(-1)!.frame.seq)
+    await view.watch('c1', 'b1', { maxWidth: 1280, maxHeight: 800 })
+    clock.advance(100)
+    source.paint()
+    expect(framesTo('c1').at(-1)!.frame.width).toBe(1280)
+    expect(view.frameGeometry('b1')).toMatchObject({ width: 1280, height: 800 })
+    expect(view.frameGeometry('b1', 'c1')).toMatchObject({ width: 640, height: 400, pageWidth: 1280, pageHeight: 800 })
+    view.ack('c1', 'b1', framesTo('c1').at(-1)!.frame.seq)
+    expect(view.frameGeometry('b1', 'c1')).toMatchObject({ width: 1280, height: 800 })
+    // Somebody who watches nothing has no picture of their own
+    expect(view.frameGeometry('b1', 'c2')).toMatchObject({ width: 1280 })
+  })
+
   test('while the page is being resized (hold), frames of the running screencast are not sent; the restart after it sends the new size', async () => {
     const { view, source, clock, framesTo } = setup()
     await view.watch('c1', 'b1')

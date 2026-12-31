@@ -30,7 +30,7 @@ beforeAll(async () => {
   ada = await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['administrator'] })
   otto = await addPerson(program, 'Otto', { finance: ['operator'] })
   key = await addKey(program, 'finance', 'operator')
-  await activate(program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }) }, 'finance', 'nights')
+  await activate(program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }), ...workflow({ id: 'papers', needs: 'order, paper', more: '    paper: { type: string, format: file }\n' }) }, 'finance', 'nights')
 })
 afterAll(() => t?.drop())
 
@@ -58,7 +58,7 @@ describe('the list', () => {
       timeZone: 'Europe/Berlin', next: null, count: 1, paused: 0, mayChange: true, mayAct: true,
       schedules: [{
         id: NIGHTLY, name: NAME, title: 'Every night', isOwn: false, isChanged: false, package: 'nights', packageTitle: 'Orders', version: '1.0.0', workflow: 'returns', workflowTitle: 'Take back an order',
-        at: ['30 2 * * *'], timeZone: 'Europe/Berlin', leaveOut: null, catchUp: 'last', whileRunning: 'start', tryAgain: null, safeAgain: null, state: 'on', paused: null, nextAt: expect.any(String), missed: null, wrong: null, last: null, lastAt: null,
+        at: ['30 2 * * *'], timeZone: 'Europe/Berlin', leaveOut: null, catchUp: 'last', whileRunning: 'start', tryAgain: null, safeAgain: null, call: null, connections: null, state: 'on', paused: null, nextAt: expect.any(String), missed: null, wrong: null, last: null, lastAt: null,
       }],
     })
     expect((await set(OWN, OWN_VALUE)).status).toBe(200)
@@ -145,8 +145,8 @@ describe('an administrator', () => {
   test('chooses among the workflows, countries and values that there are', async () => {
     const { workflows, calendars, timeValues, timeZone } = (await ask('GET', '/choices')).body
     expect(timeZone).toBe('Europe/Berlin')
-    expect(workflows.map(({ package: name, workflow: id, whyNot }: { package: string; workflow: string; whyNot: string | null }) => [name, id, whyNot])).toEqual([['nights', 'letters', 'only_by_events'], ['nights', 'returns', null]])
-    expect(workflows[1].input).toMatchObject({ properties: { order: { type: 'string' } }, required: ['order'] })
+    expect(workflows.map(({ package: name, workflow: id, whyNot }: { package: string; workflow: string; whyNot: string | null }) => [name, id, whyNot])).toEqual([['nights', 'letters', 'only_by_events'], ['nights', 'papers', 'needs_file'], ['nights', 'returns', null]])
+    expect(workflows[2].input).toMatchObject({ properties: { order: { type: 'string' } }, required: ['order'] })
     expect(calendars.find(({ id }: { id: string }) => id === 'de')).toMatchObject({ en: 'Germany', de: 'Deutschland', regions: expect.arrayContaining([{ id: 'de-be', en: 'Berlin', de: 'Berlin' }]) })
     expect(timeValues.find(({ id }: { id: string }) => id === 'day_before').now).toMatch(/^\d{4}-\d\d-\d\d$/)
   })
@@ -216,7 +216,7 @@ test('without the part the times of the package hold, and nothing of it is there
   await set(NAME, { at: ['0 5 * * *'] })
   await ask('POST', `/${NIGHTLY}/pause`, undefined, otto)
   await program.stop()
-  program = await t.start({}, t.settings((text) => text.replace(/features: \[.*\]/g, 'features: [settings]')))
+  program = await t.start({}, t.settings((text) => text.replace(/features: \[.*\]/g, 'features: [settings]'), ['schedules']))
   await until('the times of the package hold', async () => (await byArea()) === null)
   for (const path of ['', '/choices', `/${NIGHTLY}`, `/${NIGHTLY}/starts`]) expect((await ask('GET', path)).status).toBe(404)
   for (const path of ['/look', `/${NIGHTLY}/pause`, `/${NIGHTLY}/go-on`, `/${NIGHTLY}/start`]) expect((await ask('POST', path, {})).status).toBe(404)

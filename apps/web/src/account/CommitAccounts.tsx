@@ -1,7 +1,7 @@
 /**
  * PRQ-6, on `/account/git-accounts`: the person's account at each Git server of one organisation that puts its people's names on
  * commits. It says what is kept of them there and why, with a button to link, to link again (the server takes their access no
- * more, or their organisation there wants its own sign-in first) and to unlink.
+ * more, or their organisation there wants its own sign-in first) and to unlink. Under it their own key for signing (PRQ-7, `OwnSigningKey.tsx`).
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,6 +15,7 @@ import { SettingsCard } from '../settings/components/SettingsCard'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
 import { spaceName } from '../shell/spaces'
+import { OwnSigningKey } from './OwnSigningKey'
 import { gitAccountsProblem, placeStateOf, safeLinkUrl, startAccountLink, unlinkAccount, type GitAccountsProblem, type PlaceState } from './git-account-links'
 
 const STATE_KEYS: Record<Exclude<PlaceState, 'works'>, string> = {
@@ -24,11 +25,13 @@ const STATE_KEYS: Record<Exclude<PlaceState, 'works'>, string> = {
   closed: 'web.account.gitAccounts.commits.closed',
 }
 
-export function CommitAccounts({ org, onStart, onUnlinked }: {
+export function CommitAccounts({ org, onStart, onUnlinked, onStale }: {
   org: PersonGitOrganisation
   /** The person goes to link an account: what an earlier link said is not news any more. */
   onStart(): void
   onUnlinked(): void
+  /** What stands here about the person's key is not so any more. */
+  onStale(): void
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -74,6 +77,8 @@ export function CommitAccounts({ org, onStart, onUnlinked }: {
           </ul>
         )}
         {problem && <RequestError problem={problem} />}
+        {/* a key signs with an account; one that is there stays in sight, also while the account does not work */}
+        {org.signing && (org.signing.key || org.places.some(place => place.state === 'valid')) && <OwnSigningKey org={org} onStale={onStale} />}
       </SettingsCard>
 
       {unlinking?.accountId && (

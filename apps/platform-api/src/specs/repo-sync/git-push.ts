@@ -74,7 +74,7 @@ function writeTree(objects: GitObjects, f: Folder): string | null {
 }
 
 /** Who made it, without the signs that end a name or a line in a commit. */
-const personOf = ({ name, email }: GitPerson) => `${name.replace(/[<>\r\n\0]/g, '').trim() || 'Nexgile'} <${email.replace(/[<>\s\0]/g, '')}>`
+export const personOf = ({ name, email }: GitPerson) => `${name.replace(/[<>\r\n\0]/g, '').trim() || 'Nexgile'} <${email.replace(/[<>\s\0]/g, '')}>`
 
 /**
  * The commit that `parent` with these files changed is, and its objects. `read` answers trees by their ids: those of one
@@ -113,11 +113,16 @@ export type PushAnswer = { done: true } | { done: false; /** The server's own wo
 /** Moves `ref` from `before` (null: it is not there yet) to `after`, whose objects are sent along. */
 export async function pushCommit(remote: GitRemote, c: { ref: string; before: string | null; after: string; objects: readonly GitObject[] }): Promise<PushAnswer> {
   const pack = Buffer.concat([packHead(c.objects.length), ...c.objects.flatMap((o) => [packEntryHead(o.type, o.size), o.data])])
-  const body = Buffer.concat([
-    Buffer.from(`${pktLine(`${c.before ?? ZERO} ${c.after} ${c.ref}\0 report-status side-band-64k agent=nexgile`)}0000`),
-    pack,
-    createHash('sha1').update(pack).digest(),
-  ])
+  return change(remote, { ref: c.ref, before: c.before ?? ZERO, after: c.after }, [pack, createHash('sha1').update(pack).digest()])
+}
+
+/** Takes `ref` away, which has to be at `at`. */
+export const deleteRef = (remote: GitRemote, { ref, at }: { ref: string; at: string }): Promise<PushAnswer> => change(remote, { ref, before: at, after: ZERO }, [])
+
+/** One command of a push. A pack goes with every one but a deletion, which has none ("Pushing Data To a Server" of gitprotocol-pack). */
+async function change(remote: GitRemote, c: { ref: string; before: string; after: string }, pack: readonly Uint8Array[]): Promise<PushAnswer> {
+  const can = `report-status side-band-64k${c.after === ZERO ? ' delete-refs' : ''} agent=nexgile`
+  const body = Buffer.concat([Buffer.from(`${pktLine(`${c.before} ${c.after} ${c.ref}\0 ${can}`)}0000`), ...pack])
   const answer = await askGit(remote, 'git-receive-pack', body, { maxBytes: REPORT_MAX_BYTES, timeoutMs: PUSH_TIMEOUT_MS })
   const report: Uint8Array[] = []
   const words: string[] = []

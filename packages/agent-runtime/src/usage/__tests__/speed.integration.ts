@@ -41,7 +41,7 @@ test(`a report of a month with a million runs is there in less than ${REPORT_MS}
     for (let round = 0; round < ROUNDS && took >= REPORT_MS; round++) {
       const begun = performance.now()
       const report = await area.inArea((tx) => sumUsage(tx, { month: '2026-12', by }))
-      for (const line of usageCsv({ month: '2026-12', by, lines: report.lines }, { package: () => null, agent: () => null, workflow: () => null, centre: () => null }, null)) bytes += line.length
+      for (const line of usageCsv({ month: '2026-12', by, lines: report.lines }, { package: () => null, agent: () => null, workflow: () => null, centre: () => null, choice: () => ({ nameTitle: null, title: null }) }, null)) bytes += line.length
       took = performance.now() - begun
       runs = report.total.runs
     }

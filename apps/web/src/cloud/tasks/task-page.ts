@@ -1,6 +1,6 @@
 /**
- * What the platform says about one scheduled task (AUT-1): its address, what waits and what came in, in one answer (`tasks.read`). The two
- * parts of the task's page share it, so it is asked once for both, again every few seconds while the page is shown, and at once after a
+ * What the platform says about one scheduled task (AUT-1, AUT-2): its triggers, its address, what waits and what came in, in one answer (`tasks.read`). The
+ * parts of the task's page share it, so it is asked once for all, again every few seconds while the page is shown, and at once after a
  * change made here.
  */
 import { useEffect, useSyncExternalStore } from 'react'
@@ -10,6 +10,8 @@ import { statusOf } from '../../shell/errors'
 /** While something waits or runs, its state changes from one moment to the next. */
 const BUSY_MS = 4_000
 const QUIET_MS = 15_000
+/** So long after the address or a trigger was made or a message came, somebody may be trying it out, and looks here for the next one. */
+const TRIED_MS = 10 * 60_000
 /** The workspace tells the platform of a new task about a second after it was made. */
 const UNKNOWN_MS = 3_000
 
@@ -30,7 +32,8 @@ export interface TaskPlace {
 export type TasksClient = Pick<PlatformClient, 'call'>
 
 const OPEN = new Set(['waiting', 'queued', 'working'])
-const isBusy = ({ waiting, messages }: TaskOverview): boolean => waiting !== null || messages.some((m) => OPEN.has(m.state))
+const isBusy = ({ address, triggers, waiting, messages }: TaskOverview): boolean =>
+  waiting !== null || messages.some((m) => OPEN.has(m.state)) || Math.max(...[address?.madeAt, ...triggers.map((one) => one.madeAt), messages[0]?.receivedAt].map((at) => (at ? Date.parse(at) : 0))) > Date.now() - TRIED_MS
 
 export class TaskPageStore {
   private now: TaskPage = { state: 'loading', overview: null, error: null }

@@ -91,6 +91,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/agent-chat/proposals.ts': 'whether the name of a proposed note is taken',
   'specs/old-system-files/collect.ts': 'what is published of an old system: where the handbook says the same as a rule, and whether the publisher reads all of it; words and names only of the files that they may open',
   'specs/publishing/store.ts': 'how many sources of a spec not everybody reads, before it is published: the same number for everyone',
+  'specs/recovery/left-out.ts': 'WHL-6: the ids of the files that a run leaves out, so that its agents are not given them; a file that the person who started it may not open any more is still left out',
   'specs/recovery/source-store.ts': 'takes the words of a file that is refused or deleted out of the long recovery runs, by its id (SOU-1); nothing of a file is answered',
   'specs/recovery/source-view.ts': 'how many files of the project the person who opens a run may not open, and how many of these it read: numbers, no name (SOU-1)',
   'specs/requirement-sources.ts': 'locks the files of sources, so that none is deleted meanwhile',

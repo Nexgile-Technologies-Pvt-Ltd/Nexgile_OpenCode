@@ -13,7 +13,7 @@ import { bytesOfWords, type PackageFiles, type PackageModel, type ReadResult } f
 import { testsThatAsk } from '@nexgile/agent-spec/judges'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
-import { memberAllows, roleAllows, type StudioComparison, type StudioMapKind, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
+import { memberAllows, type StudioComparison, type StudioMapKind, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
 import { formatDateTime, formatList, formatNumber } from '../../format'
@@ -280,7 +280,7 @@ export function Look({ client, one, opened, hrefOf, onChanged, change = null, ma
   const { model } = opened.read.package
   const summary: StudioStoreSummary = useMemo(() => one.summary ?? summaryOf(model as AgentPackage), [one.summary, model])
   const talking = Object.values((model as AgentPackage).agents ?? {}).filter(({ chat }) => chat !== undefined)
-  const mayUse = roleAllows(org.role, 'studio.project.create')
+  const mayUse = memberAllows(org, 'studio.project.create')
   const onPlace = useCallback((place: Place) => navigateShell(hrefOf(place), { replace: true }), [hrefOf])
   const own = 'entry' in from ? from : null
   const canUse = !own || (own.version.state === 'approved' && !own.entry.withdrawn)

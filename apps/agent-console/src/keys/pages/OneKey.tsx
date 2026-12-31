@@ -13,6 +13,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Question } from '../../ui/Question.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { ProgramRights } from './ProgramRights.tsx'
 
 export type AccessKey = Answer<'access_keys.list'>['keys'][number]
 
@@ -42,7 +43,7 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
   const { t, language } = texts
   const { text, at, isOver } = endOfKey(access, now)
   const moment = (time: string): string => momentIn(language, Date.parse(time))
-  const { worker, agent, memory, guard } = access
+  const { worker, agent, memory, guard, program } = access
   return (
     <li className="px-4 py-3">
       <p className="font-medium break-words">{visible(access.name)}</p>
@@ -53,6 +54,7 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
       {agent && <p className="text-label break-words">{t('keys.for.agent', agent)}</p>}
       {memory && <MemoryRights memory={memory} />}
       {guard && <GuardRights guard={guard} />}
+      {program && <ProgramRights program={program} />}
       <p className="text-label">{t(text, { at: moment(at) })}</p>
       <p className="text-label text-secondary">
         {t('keys.madeBy', { who: access.createdByName === null ? t('shell.somebody') : visible(access.createdByName), at: moment(access.createdAt) })}{' '}

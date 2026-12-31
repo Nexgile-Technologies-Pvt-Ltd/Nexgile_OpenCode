@@ -19,10 +19,26 @@ export interface ServiceOptions {
   name?: string
   /** The titles of its agents. */
   agents?: Record<string, string>
+  /** With a judge that is a program (EVA-5). */
+  hasProgram?: boolean
+}
+
+/** It wants so many letters, and none of these words. */
+const PROGRAM = {
+  'judges/says-enough.yaml': 'id: says-enough\ntitle: Says enough\ndescription: A program counts the letters, and looks for words that are never written.\ncode:\n  language: python\n  script: says-enough\n  values: { least: 10, never: [rude, stupid], strict: false, currency: EUR }\nseverity: { critical: 0 }\nof: "${output.answer}"\n',
+  'scripts/says-enough.py': `def judge(seen, least=10, never=(), strict=False, currency="EUR"):
+    answer = seen["output"]
+    for word in never:
+        if word in answer:
+            return {"mark": "wrong", "reason": f"It has the word “{word}”"}
+    if len(answer) < least:
+        return {"mark": "wrong", "reason": f"{len(answer)} letters, and {least} are wanted"}
+    return {"mark": "right", "reason": f"{len(answer)} letters, and {least} are wanted"}
+`,
 }
 
 /** Each agent has a workflow of its own name. `polite` has five levels, and `short` is a program that costs nothing. */
-export const serviceFiles = ({ version = '1.7.0', title = 'Customer service', name = 'service', agents = AGENTS }: ServiceOptions = {}): Map<string, Uint8Array> => {
+export const serviceFiles = ({ version = '1.7.0', title = 'Customer service', name = 'service', agents = AGENTS, hasProgram = false }: ServiceOptions = {}): Map<string, Uint8Array> => {
   const files: Record<string, string> = {
     'agent-package.yaml': `format: nexgile.agents/v1\nname: ${name}\nversion: "${version}"\ntitle: ${JSON.stringify(title)}\ndescription: Answers what customers and colleagues ask.\nowner: role:shop-lead\n`,
     'models.yaml': 'models: { main: { description: Writes }, judge: { description: Judges } }\n',
@@ -30,6 +46,7 @@ export const serviceFiles = ({ version = '1.7.0', title = 'Customer service', na
     'judges/short.yaml': 'id: short\ntitle: Is short\ncheck: { kind: length, of: characters, max: 400 }\nof: "${output.answer}"\n',
     'tests/friendly.yaml': `id: friendly\ntitle: A friendly answer\nworkflow: ${Object.keys(agents)[0]}\ninput: { number: "1", question: Hello }\nmust: true\nexpect: { result: answered }\n`,
   }
+  if (hasProgram) Object.assign(files, PROGRAM)
   for (const [id, called] of Object.entries(agents)) {
     files[`agents/${id}.yaml`] = `id: ${id}
 title: ${JSON.stringify(called)}

@@ -2,7 +2,8 @@
  * What a half-written file says, in the shape that the list of places (`../places`) needs. A field with a wrong value is left out, so that
  * the rest of the file still says which steps and which fields there are.
  */
-import type { TemplateOfAgent } from '../schema/agents.ts'
+import { PROTECT_DOES } from '../protect/index.ts'
+import type { DataOfAgent, TemplateOfAgent } from '../schema/agents.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { Json } from '../schema/values.ts'
@@ -18,6 +19,14 @@ const texts = (value: unknown): string[] => listOf(value).filter((one) => typeof
 /** The templates that an agent fills. */
 export const templatesOf = (value: unknown): TemplateOfAgent[] =>
   listOf(fieldsOf(value).templates).map(fieldsOf).map(({ name, with: given }) => ({ template: '', name: textOf(name), with: fieldsOf(given) as Record<string, Json> }))
+
+/** The same for the files of JSON. */
+export const dataFilesOf = (value: unknown): DataOfAgent[] =>
+  listOf(fieldsOf(value).data).map(fieldsOf).map(({ id, name, shape, with: given }) => ({ id: textOf(id), name: textOf(name), shape: dataOf(shape) ?? objectOf(null), ...(isFields(given) && { with: given as Record<string, Json> }) }))
+
+/** What a test expects in single variants of a table. */
+export const variantsInTest = (value: unknown): { but: Record<string, { output: string[] }> } =>
+  ({ but: Object.fromEntries(Object.entries(fieldsOf(fieldsOf(value).but)).map(([id, one]) => [id, { output: listOf(fieldsOf(one).output).map(textOf) }])) })
 
 /** The fields of these names that are texts. */
 const onlyTexts = (value: Fields, ...names: string[]): Record<string, string> => Object.fromEntries(names.flatMap((name) => (typeof value[name] === 'string' ? [[name, value[name]]] : [])))
@@ -97,6 +106,8 @@ function stepOf(value: Fields, name: string): Step {
       // whether it is a PDF says what it gives
       step.name = textOf(value.name)
       for (const name of ['template', 'content', 'rows', 'as']) if (typeof step[name] !== 'string') delete step[name]
+      if (dataOf(value.shape)) step.shape = dataOf(value.shape)
+      else delete step.shape
       break
     case 'remember':
       step.name = textOf(value.name)
@@ -105,6 +116,14 @@ function stepOf(value: Fields, name: string): Step {
       step.key = textOf(value.key)
       for (const name of ['items', 'name', 'file', 'text']) if (typeof step[name] !== 'string') delete step[name]
       if (!isFields(value.fields)) delete step.fields
+      break
+    case 'protect':
+      // what it gives follows from what it does, and of a text from its shape
+      Object.assign(step, { do: PROTECT_DOES.find((one) => one === value.do) ?? 'encrypt', way: textOf(value.way), key: textOf(value.key), value: textOf(value.value) })
+      for (const name of ['fields', 'agents_may_read']) if (Array.isArray(value[name])) step[name] = texts(value[name])
+      for (const name of ['signature', 'signed_by', 'bound_to', 'file_name']) if (typeof step[name] !== 'string') delete step[name]
+      if (dataOf(value.output)) step.output = dataOf(value.output)
+      else delete step.output
       break
     case 'classify': {
       step.classes = listOf(value.classes).map(fieldsOf).map((one) => ({ ...one, id: textOf(one.id), title: textOf(one.title), description: textOf(one.description), examples: texts(one.examples) }))
@@ -135,6 +154,8 @@ function stepOf(value: Fields, name: string): Step {
       if (typeof value.package === 'string') step.expects = { input: objectOf(takes), output: objectOf(gives) }
       else delete step.package
       step.workflow = textOf(value.workflow)
+      if (isFields(value.connections)) step.connections = Object.fromEntries(Object.entries(value.connections).filter(([, key]) => typeof key === 'string'))
+      else delete step.connections
       break
     }
     case 'code':
@@ -158,7 +179,7 @@ function resultOf(value: unknown): DataResult {
 }
 
 /** Of the columns, those that are written well enough to say what their field will be. */
-function fileRowsOf({ rows_of, columns, sheet, header, language }: Fields): DataResult {
+function fileRowsOf({ rows_of, columns, sheet, header, language, where }: Fields): DataResult {
   const known = Object.entries(fieldsOf(columns)).map(([field, column]): [string, TableColumn] => {
     const { heading, column: letter, type, optional } = fieldsOf(column)
     return [field, {
@@ -168,7 +189,7 @@ function fileRowsOf({ rows_of, columns, sheet, header, language }: Fields): Data
   })
   return {
     rows_of: textOf(rows_of), columns: Object.fromEntries(known), ...((typeof sheet === 'string' || typeof sheet === 'number') && { sheet }), ...(typeof header === 'number' && { header }),
-    ...(typeof language === 'string' && { language }),
+    ...(typeof language === 'string' && { language }), ...(isFields(where) && { where: onlyTexts(where, ...known.map(([field]) => field)) }),
   }
 }
 

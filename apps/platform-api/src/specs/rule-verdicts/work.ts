@@ -20,6 +20,7 @@ import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
+import { filesLeftOut } from '../recovery/left-out.ts'
 import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted, type AwayModel, type ChooseStep, type StepModel } from '../recovery/step-models.ts'
 import { readRun, writeRun, type RunRow } from '../recovery/store.ts'
 import { enqueueWork, lockOrgRecovery, readJobs } from '../recovery/work-store.ts'
@@ -41,6 +42,8 @@ const AGAIN_RULES = 2
 const CHOSEN_FROM = 60
 /** Jobs of one run at the same time, however many the organisation allows. */
 const JOBS_AT_ONCE = 8
+/** How many answers read rules beside each other: one place of the organisation stays free for what somebody asks meanwhile. */
+export const checksAtOnce = async (tx: OrgTx, configured: number): Promise<number> => Math.min(JOBS_AT_ONCE, Math.max(1, (await agentLimit(tx, 'jobsAtOnce', configured)) - 1))
 /** A job needs at least this much, in US dollars: with less left the budget is spent. */
 export const JOB_LEAST_USD = 0.05
 /** After a job that failed nothing starts for this long, after two in a row twice as long. */
@@ -50,7 +53,7 @@ const NO_MACHINE_WAIT_MS = 5 * 60_000
 /** What must be on for the agent to check anything. */
 const SWITCHES = [RULE_VERDICTS_FLAG, 'specs.agent_drafting'] as const satisfies readonly FlagKey[]
 /** Ends that say that the plan has no room for a machine now: that is no failed job. */
-const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit'])
+const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended'])
 /** Ends of an agent job that say nothing about the rules: the run pauses until somebody sees to it. */
 const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
 /** Ends of a job whose agent had no chance to answer. */
@@ -74,11 +77,13 @@ export const checksRules = (env: Pick<RuleVerdictsEnv, 'switchOn'>, orgId: strin
 
 /** What of the checks is not over; the rules of areas that ended are taken first. */
 export async function checksLeft(env: RuleVerdictsEnv, tx: OrgTx, run: RunRow, at: Date): Promise<{ left: boolean; reservedUsd: number; running: number }> {
-  if (checksRules(env, tx.orgId, run.startedBy)) await collectProposed(tx, run, at)
+  // WHL-7: nothing of a new product is built, so no rule of it is held beside code. What asks for it is looked at in the check of depth
+  const checks = !run.isNew && checksRules(env, tx.orgId, run.startedBy)
+  if (checks) await collectProposed(tx, run, at)
   const { running } = await verdictJobs(tx, run.id)
   const { open, toPlace } = await openVerdicts(tx, run.id)
   // switched off, what waits stays as it is: the run ends without it
-  const waits = checksRules(env, tx.orgId, run.startedBy) ? open + toPlace : 0
+  const waits = checks ? open + toPlace : 0
   return { left: waits > 0 || running.length > 0, reservedUsd: running.reduce((n, j) => n + j.maxCostUsd, 0), running: running.length }
 }
 
@@ -176,7 +181,7 @@ async function startOne(env: RuleVerdictsEnv, tx: OrgTx, runId: string, rules: R
   await lockOrgRecovery(tx)
   const jobs = env.jobs()
   const { running, last } = await verdictJobs(tx, runId)
-  const places = Math.min(JOBS_AT_ONCE, Math.max(1, (await agentLimit(tx, 'jobsAtOnce', jobs.config.orgConcurrentJobs)) - 1))
+  const places = await checksAtOnce(tx, jobs.config.orgConcurrentJobs)
   if (running.length >= places) return 'over'
   // the end of a job had the run looked at again once this is over
   if (last?.error && at.getTime() < last.endedAt!.getTime() + waitAfter(last.error, run.failures)) return 'over'
@@ -207,7 +212,7 @@ async function startOne(env: RuleVerdictsEnv, tx: OrgTx, runId: string, rules: R
   let job: { id: string }
   try {
     await refuseWhenNotReady(tx, run.projectId, env.hostedModel)
-    job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: VERDICT_KINDS[next.step], requestedBy: run.startedBy, source: 'automation', maxCostUsd, ruleCheck: { runId, rules: next.rows.length } })
+    job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: VERDICT_KINDS[next.step], requestedBy: run.startedBy, source: 'automation', maxCostUsd, leftOutFiles: await filesLeftOut(tx, run), ruleCheck: { runId, rules: next.rows.length } })
   } catch (err) {
     if (err instanceof ApiError) throw new Refused(err)
     throw err

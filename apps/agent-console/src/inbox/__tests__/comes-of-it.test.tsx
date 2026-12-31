@@ -1,7 +1,7 @@
 /** What would come of a yes: whoever decides reads the finished text, who gets it and who is left out, in both languages. */
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { LEFT_OUT, SHOWN_FACTS } from '@nexgile/agent-spec/shown-before'
+import { LEFT_OUT, SEEN_BY, SHOWN_FACTS } from '@nexgile/agent-spec/shown-before'
 import type { Language } from '../../i18n/all.ts'
 import '../../i18n/all.ts'
 import { timesIn } from '../../runs/times.ts'
@@ -44,8 +44,16 @@ test('what everybody can see says so first, in the name of the account and with 
   const html = read({ as: { name: 'Acme lamps', handle: '@acme-lamps' }, parts: [letter({ to: null, title: null, text: 'Our reading lamp is back.', files: ['file_1', 'gone'] })] }, { asksFirst: ['public'], files: [file] })
   expect(textOf(html)).toMatch(/It goes out as @acme-lamps Public .*A Acme lamps @acme-lamps Our reading lamp is back\. lamp\.png/)
   expect(html).toContain('/files/file_1/pages/1')
+  // what is deleted goes nowhere
+  expect(textOf(read({ as: { name: 'Acme lamps', handle: '@acme-lamps' }, parts: [letter({ to: null, title: null, text: 'Our reading lamp is back.' })] }, { asksFirst: ['deletes'] }))).toContain('What it changes It is done as @acme-lamps ')
   // of another person only the name
   expect(read({ parts: [letter({ files: ['file_1'] })] }, { files: [{ ...file, values: 'other_person' }] })).not.toContain('<img')
+})
+
+test('the last day of an offer is a day without an hour, and the same one in every place', () => {
+  expect(textOf(read({ facts: [{ kind: 'until', value: '2027-04-30' }] }))).toContain('Possible until 30 Apr 2027')
+  expect(textOf(read({ facts: [{ kind: 'until', value: '2027-04-30' }] }))).not.toContain(':')
+  expect(textOf(read({ facts: [{ kind: 'until', value: '2027-04-30T00:00:00Z' }] }))).toContain('30 Apr 2027, 02:00')
 })
 
 test('what a picture shows stands there for people who cannot see it, and that nobody has written it', () => {
@@ -76,6 +84,17 @@ test('every reason and every fact has words in both languages, and nothing where
   expect(read(null)).toBe('')
 })
 
+test('who sees it is said in the language of whoever reads, and a name stays as it is', () => {
+  const said = (value: string, language: Language = 'en'): string => textOf(read({ facts: [{ kind: 'seen_by', value }] }, { language }))
+  for (const value of Object.values(SEEN_BY)) {
+    expect(said(value)).toContain(`Seen by ${value}`)
+    expect(said(value, 'de')).toMatch(/Sichtbar für (?:Alle|Ihre|Die|Nur|Niemand)/)
+    // only there: a page can have this name
+    expect(textOf(read({ facts: [{ kind: 'stands_in', value }] }, { language: 'de' }))).toContain(value)
+  }
+  for (const name of ['Office', 'Alle Mitarbeitenden', 'toString', 'inbox.comes.seen.nobody']) expect(said(name, 'de')).toContain(`Sichtbar für ${name}`)
+})
+
 test('nothing in a text from outside hides', () => {
   expect(read({ parts: [letter({ title: 'a\u202eb', text: '<b>x</b>' })], leftOut: [{ name: 'a\u202eb', why: 'twice' }] })).toMatch(/a\[U\+202E\]b.*&lt;b&gt;x&lt;\/b&gt;.*a\[U\+202E\]b/s)
 })
@@ -101,6 +120,36 @@ test('of rights: who may do what before and after, everybody for whom something 
   expect(many).not.toContain('Alle 23')
 })
 
+test('of rights: a line that is no single person says so, and a closed page above stands beside it', () => {
+  const rows = [['Sales', 'everybody', 'read', null], ['Olivia Owner', 'us', null, 'change'], ['Finance', 'group', null, 'read']].map(([who, standsFor, before, after]) => ({ who: who!, about: null, standsFor: standsFor as 'us', before: before!, after: after! }))
+  const shown: Partial<Shows> = { parts: [POLICY], rights: { rows, more: 0, moreChanges: 3 }, facts: [{ kind: 'closed_above', value: 'Contracts' }] }
+  for (const words of ['Everybody who may open Sales Before: may read After: nothing', 'Olivia Owner', 'Finance', 'Contracts']) expect(textOf(read(shown))).toContain(words)
+  expect(textOf(read(shown))).not.toMatch(/undefined|closed_above/)
+  expect(textOf(read(shown, { language: 'de' }))).toContain('Alle, die Sales öffnen dürfen')
+})
+
 test('what goes into the bin does not "go out"', () => {
   expect(textOf(read({ parts: [letter({ to: null, title: 'Approvals', text: 'Title\nAmount' })], records: 2 }, { asksFirst: ['deletes'] }))).toMatch(/^What it changes .*Approvals.*Changes 2 records/)
+})
+
+test('words that take the place of others: both stand there with a heading, all of them below each other, and it does not "go out"', () => {
+  const change = (nth: number, more: Partial<Shows['parts'][number]> = {}) => letter({ to: null, title: null, before: `The price ${nth} is 100 EUR.`, text: `The price ${nth} is 120 EUR.`, ...more })
+  const html = read({ parts: [change(1), change(2, { text: '' }), change(3, { before: '', title: 'Amount' })], facts: [{ kind: 'stands_in', value: 'Offer' }] })
+  expect(textOf(html)).toMatch(/^What it changes .*As it is now The price 1 is 100 EUR\. As it will be then The price 1 is 120 EUR\. As it is now The price 2 is 100 EUR\. As it will be then Nothing Amount As it is now Nothing As it will be then The price 3 is 120 EUR\./)
+  expect(textOf(html)).not.toMatch(/What goes out|1 of 3|The next one/)
+  expect(textOf(read({ parts: [change(1)] }, { language: 'de' }))).toStartWith('Was sich dadurch ändert')
+  expect(textOf(read({ parts: [change(1)] }, { language: 'de' }))).toMatch(/So steht es jetzt da The price 1 is 100 EUR\. So steht es danach da The price 1 is 120 EUR\./)
+  // two more than ten need no button
+  expect(textOf(read({ parts: Array.from({ length: 12 }, (_, at) => change(at + 1)) }))).toMatch(/The price 12 is 120/)
+  const many = textOf(read({ parts: Array.from({ length: 30 }, (_, at) => change(at + 1)), others: ['The price 31', 'The price 32'] }))
+  expect(many).toMatch(/The price 10 is 120 EUR\. Show all 32/)
+  expect(many).not.toMatch(/The price 11|The price 31/)
+  // so long that not even the second one is whole
+  expect(textOf(read({ parts: [change(1)], others: ['The price 2'] }))).toMatch(/These are not shown as a whole here\..* The price 2$|These are not shown as a whole here\..* The price 2 /)
+})
+
+test('in changed words nothing hides, and signs that turn the text around are written out', () => {
+  const html = read({ parts: [letter({ to: null, title: null, before: '<b>1</b>', text: 'a\u202Eb' })] })
+  expect(html).toContain('&lt;b&gt;1&lt;/b&gt;')
+  expect(html).not.toContain('\u202E')
 })

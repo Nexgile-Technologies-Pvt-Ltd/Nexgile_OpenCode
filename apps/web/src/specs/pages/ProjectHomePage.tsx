@@ -30,48 +30,39 @@
  * SGN-9: above the list, what nobody looks after since somebody left, with **Pass on** for the project's Owners and
  * Admins (`handover/LeftBehind.tsx`), while there is something.
  *
+ * #2408: at the top, that the project was made as a copy and is not whole, with **Copy the rest** (`home/UnfinishedCopy.tsx`).
+ *
  * RPL-4: in its place, once Get started asked about the areas of a product that is partly built, partly new, **Next
  * steps for each area** (`home/AreaSteps.tsx`), for people who may suggest.
  */
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecActivityEntry, SpecProjectDetail } from '@nexgile/platform-client'
-import { ArrowLeft } from 'lucide-react'
 import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import NotFoundPage from '../../shell/NotFoundPage'
-import { useFlag } from '../../shell/flags'
-import { PageHomeContext } from '../../shell/page-home'
-import { useCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
+import { useFlag, useSetFlag } from '../../shell/flags'
+import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
-import { useNow } from '../../shell/use-now'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
 import { linkedSettings } from '../components/activity-place'
-import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useKeptRoom } from '../components/kept-room'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { RightsNote } from '../components/RightsNote'
-import { documentLoading, ProjectPlaceholder, PublishFrame, type DocumentLoadingProps } from '../components/project-frame-context'
-import { knownStandard, loadStandard } from '../checks/id-style'
-import { SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useChangedSettings } from '../hooks/use-changed-settings'
-import { browser, keepAsking, REOPENS_MS } from '../hooks/use-comes-back'
-import { useSpecsNotices } from '../hooks/use-notices'
-import { RightsHold, useOwnRights } from '../hooks/use-own-rights'
-import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
+import { browser } from '../hooks/use-comes-back'
+import { isOnlySums, type SpecsClient, useProjectEvents, useProjectSpecs } from '../hooks/useSpecsProject'
 import { agentDrawerSnapshot, questionContext } from '../agent/chat/drawer-state'
 import { openForQuestion } from '../agent/setup-wanted'
 import { useMayAsk } from '../agent/may-ask'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
+import { WritesIn } from '../agent/chat/WritesIn'
 import { HomeOffers } from '../automations/OfferCards'
 import { WaitingLine } from '../differences/WaitingLinks'
 import { peopleAsKnown } from '../areas/model'
-import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
 import { AreaSteps } from '../home/AreaSteps'
 import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
@@ -84,21 +75,18 @@ import { readRecent } from '../home/recent'
 import { useAgentsAtWork, useClock } from '../home/use-agents-at-work'
 import { sayWhoWasFaster, usePutOffs } from '../home/use-waits'
 import { WaitsForYou } from '../home/WaitsForYou'
+import { WholeProductBlock } from '../home/WholeProductBlock'
 import { FAILED_STAGES } from '../home/stages'
 import { StagesRow } from '../home/StagesRow'
-import { addressOfNewKey, projectPath, searchPath, specsHomePath } from '../paths'
+import { UnfinishedCopy } from '../home/UnfinishedCopy'
 import { toldApart } from '../people-order'
 import { projectAllows, seesLess } from '../permissions'
-import { useSearchShortcut } from '../search/search-shortcut'
-import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
 import { placeOfEntry } from '../versions/timeline-model'
+import { PROJECT_REFRESH_MS, WithProject, type ProjectControls } from './WithProject'
 
-/** How often an open project home reads its lists again when no event came (and on focus). */
-export const PROJECT_REFRESH_MS = 60_000
-
-function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
   const { t, i18n } = useTranslation()
   const { session } = useSession()
   // SGN-7: with a role on a part of the project: its specs, what waits for the person, the agent and the activity, and not what is about all of it
@@ -143,8 +131,11 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     openDrawer: from => openForQuestion(from ? { from } : {}),
     context: () => questionContext(agentDrawerSnapshot()),
   }), [org.orgId, project.id])
+  const isTogether = useSetFlag('specs.full_depth', org.orgId)
+  const together = useRef(isTogether)
+  together.current = isTogether
   const [activity, activityList] = usePagedList<SpecActivityEntry>(`activity:${org.orgId}:${project.id}`, cursor =>
-    client.call('specs.activity.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 20, ...(cursor ? { cursor } : {}) } }),
+    client.call('specs.activity.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: cursor && together.current ? 100 : 20, ...(cursor ? { cursor } : {}) } }),
   )
   const [members] = usePagedList<ReturnType<typeof peopleAsKnown>[number]>(`people:${org.orgId}:${project.id}`, async (cursor) => {
     const page = await client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
@@ -158,7 +149,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     left.refresh()
     void refreshGetStarted()
   }
-  useProjectEvents(org.orgId, project.id, refreshAll)
+  useProjectEvents(org.orgId, project.id, refreshAll, undefined, undefined, isOnlySums)
   usePeriodicRefresh(refreshAll, PROJECT_REFRESH_MS)
 
   const lookup = useMemo<ActivityLookup>(() => {
@@ -178,10 +169,21 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const locale = i18n.language || 'en'
   const mayAsk = useMayAsk(org, project.id)
   const usesAi = useFlag('cloud.ai', org.orgId)
+  const lacksPages = usesAi && !part && home.status === 'ready' && home.home.lacksWholeProduct === true
+  const isPlanned = runUnderWay(getStarted) !== null
+  // WHL-6: with code it stands in the place of Get started, which would begin the same with other words. WHL-7: with documents alone the product may
+  // be one that nobody built yet: Get started asks first what they leave open, and to read them as they are is the second way
+  const asksFirst = lacksPages && !home.home.checklist.some(c => c.step === 'repository' && c.done) && getStarted?.offer === true && !areasShown(areas)
+  // while the home is on its way nobody knows which of the two stands there: a button that changes its words under the hand helps nobody
+  const holdsBack = (lacksPages && !asksFirst) || (hasDepth && home.status === 'loading')
+  // what comes instead has its room already (QAL-4)
+  const offers = useRef<HTMLDivElement>(null)
+  useKeptRoom(offers, `offers:${org.slug}/${project.key}`, home.status === 'loading', true)
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
       {project.description && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
+      <UnfinishedCopy client={client} org={org} project={project} className={SPECS_PANEL} reload={controls.reload} onCopied={refreshAll} />
       <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} hasResults={project.kind !== 'programme' && !seesLess(project)} depth={depth} />
       <HomeOffers client={client} org={org} project={project} />
       <div className="@container">
@@ -214,24 +216,29 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
           </div>
         </div>
       </div>
-      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && (
-        <GetStartedBlock
-          view={getStarted}
-          onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}
+      <div ref={offers} className="flex min-w-0 flex-col [gap:inherit] [&:empty:not([data-kept-room])]:hidden">
+        {lacksPages && !asksFirst && <WholeProductBlock place={place} />}
+        {(!areasShown(areas) || isPlanned) && (!holdsBack || isPlanned) && (
+          <GetStartedBlock
+            view={getStarted}
+            onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), asks: getStarted?.asks, from })}
+            note={<WritesIn client={client} orgId={org.orgId} project={project} language={getStarted?.language} onChanged={refreshGetStarted} />}
+          />
+        )}
+        {asksFirst && <WholeProductBlock place={place} isSecond />}
+        <AreaSteps
+          areas={areas}
+          place={place}
+          mayDismiss={projectAllows(project, 'document.edit')}
+          onStart={(step, from) => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: areaRequest(step, t), source: AREA_WORDS[step.answer].skill, from })}
+          onChange={from => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: t('specs.project.areas.changePrompt'), source: GET_STARTED_SOURCE, from })}
+          onDismiss={async (step, dismissed) => {
+            await client.call('specs.projects.areaStep', { params: { orgId: org.orgId, projectId: project.id }, body: { area: step.name, answer: step.answer, dismissed } })
+            await refreshHome()
+          }}
+          onRefresh={() => void refreshHome()}
         />
-      )}
-      <AreaSteps
-        areas={areas}
-        place={place}
-        mayDismiss={projectAllows(project, 'document.edit')}
-        onStart={(step, from) => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: areaRequest(step, t), source: AREA_WORDS[step.answer].skill, from })}
-        onChange={from => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: t('specs.project.areas.changePrompt'), source: GET_STARTED_SOURCE, from })}
-        onDismiss={async (step, dismissed) => {
-          await client.call('specs.projects.areaStep', { params: { orgId: org.orgId, projectId: project.id }, body: { area: step.name, answer: step.answer, dismissed } })
-          await refreshHome()
-        }}
-        onRefresh={() => void refreshHome()}
-      />
+      </div>
       <LeftBehindBlock
         client={client}
         orgId={org.orgId}
@@ -259,6 +266,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         lookup={lookup}
         now={serverNow()}
         placeOf={(entry) => placeOfEntry(entry, thingAt)}
+        together={isTogether}
         onLoadMore={() => void activityList.loadMore()}
         onRetry={() => void (activity.status === 'error' ? activityList.load() : activityList.loadMore())}
       />
@@ -266,140 +274,6 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   )
 }
 
-/** The place of the bar, whose keys for the search work already. A search box would go again when the project is there, with what was typed in it. */
-function LoadingBelowBar({ orgSlug, projectKey }: { orgSlug: string; projectKey: string }) {
-  const { t } = useTranslation()
-  useSearchShortcut(() => navigateShell(searchPath(orgSlug, `project:${projectKey} `)))
-  return (
-    <div className={SPECS_PAGE} data-project-loading="">
-      <header className="specs-project-header" data-bar=""><div data-bar-place="" /></header>
-      <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />
-    </div>
-  )
-}
-
-/** The project's page while it loads or when it failed (the key is known, the project not yet). */
-export function ProjectLoading({ orgSlug, projectKey, problem, onRetry, comesBack }: { orgSlug: string; projectKey: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void; comesBack?: () => Promise<unknown> }) {
-  const { t } = useTranslation()
-  const placeholder = useContext(ProjectPlaceholder)
-  if (placeholder && !problem) return placeholder
-  if (!problem) return <LoadingBelowBar orgSlug={orgSlug} projectKey={projectKey} />
-  return (
-    <div className={SPECS_PAGE}>
-      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <nav aria-label={t('specs.project.breadcrumb')}>
-          <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent"><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('specs.project.home.title')}</ShellLink>
-        </nav>
-        <div className="w-full min-w-0 sm:w-80"><SpecsSearchBar embedded /></div>
-      </div>
-      {problem ? <SpecsProblemNotice problem={problem} onRetry={onRetry} comesBack={comesBack} /> : <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />}
-    </div>
-  )
-}
-
-export interface ProjectControls {
-  /** Reads the project again (after a refusal: the person's rights may have changed). */
-  reload(): Promise<void>
-  /** Shows the project as a change answered it. */
-  replace(project: SpecProjectDetail): void
-}
-
-/** The first document of a tab: its page arrives while this stands there already, so it is asked for each time this is drawn. */
-function DocumentWaits(props: DocumentLoadingProps) {
-  const Page = documentLoading.Page
-  return Page ? <Page {...props} /> : <ProjectFrame orgSlug={props.orgSlug} project={props.project} current={props.current} loading whole />
-}
-
-/** A 403 is a project the person can no longer see: the not-found page, as for anything else hidden. */
-const isHidden = (problem: ReturnType<typeof specsProblem>) => problem.notAllowed || problem.gone
-
-/** The project of the address, or its loading, error and not-found states; `render` gets the project once it is in. */
-export function WithProject({ projectKey, client = platform, render }: { projectKey: string; client?: SpecsClient; render(org: CurrentOrg, project: SpecProjectDetail, controls: ProjectControls): ReactElement }) {
-  const org = useCurrentOrg()
-  const page = useContext(SpecsPageContext)
-  const publish = useContext(PublishFrame)
-  const { state, reload, look, replace } = useSpecsProject(org.orgId, projectKey, client)
-  // each page says of times how long ago they were: it is drawn again each minute
-  useNow()
-  const isLiveText = page !== null && LIVE_TEXT_PAGES.has(page)
-  const rights = useOwnRights({ orgId: org.orgId, project: state.status === 'ready' ? state.project : null, look, replace, isLiveText })
-  useProjectAccess(org.orgId, state.status === 'ready' && !isLiveText ? state.project.id : null, () => void rights.check())
-  const projectId = state.status === 'ready' ? state.project.id : null
-  // what is inserted and checked in a document goes by the writing standard as it is now, also when a colleague changes it meanwhile
-  useChangedSettings(org.orgId, projectId, ['specs.writing_standard.updated'], () => {
-    if (projectId && knownStandard(projectId)) void loadStandard(org.orgId, projectId, client)
-  })
-  // Guests and people with access to part of the project can only open certain pages.
-  const pages = state.status === 'ready' && seesLess(state.project) ? (state.project.guest ? GUEST_PAGES : PART_PAGES) : null
-  const denied = page !== null && pages !== null && !pages.has(page)
-  const id = `${org.orgId}:${projectKey}`
-  /** The project whose page was open here before it was gone. */
-  const opened = useRef<string | null>(null)
-  if (state.status === 'ready' && !denied) opened.current = id
-  const wasOpen = opened.current === id
-  const comesBack = useRef(async () => {})
-  comesBack.current = async () => {
-    const project = await look()
-    if (project) replace(project)
-  }
-  // Gone, or never open to them: whoever asked for access stands on this page until somebody gave it
-  const isClosed = state.status === 'notFound'
-  useEffect(() => (isClosed ? keepAsking(() => comesBack.current(), browser(), REOPENS_MS) : undefined), [isClosed])
-  useSpecsNotices(org.orgId, isClosed, () => void comesBack.current())
-  // The project had this key before: its address of today. A page where somebody writes stays at the one it was opened at, which goes on
-  // leading here, since every page behind another key begins anew
-  const isRight = useRef<string | null>(null)
-  const keyNow = state.status === 'ready' ? state.project.key : projectKey
-  if (state.status === 'ready' && keyNow === projectKey) isRight.current = id
-  const isMoving = keyNow !== projectKey && !(isLiveText && isRight.current === id)
-  useEffect(() => {
-    const { pathname, search, hash } = window.location
-    if (isMoving) navigateShell(addressOfNewKey(`${pathname}${search}${hash}`, org.slug, projectKey, keyNow), { replace: true })
-  }, [isMoving, org.slug, projectKey, keyNow])
-  const address = projectPath(org.slug, projectKey)
-  const name = state.status === 'ready' ? state.project.name : null
-  // who is taken out of the project loses its pages too: a document may answer so before anything says it of the project, and with the
-  // document goes the connection that would have told
-  const home = useMemo(() => (name === null ? null : { href: address, name, lookAgain: () => void look() }), [address, name, look])
-  useEffect(() => {
-    if (!publish || state.status === 'loading') return
-    if (state.status !== 'ready' || denied) {
-      // an answer that failed says nothing about the project: what stands beside the page stays
-      const isGone = state.status !== 'error' || isHidden(specsProblem(state.error))
-      publish(before => (isGone ? null : before ?? null))
-      return
-    }
-    const { project } = state
-    publish({
-      org,
-      key: project.key,
-      project,
-      render: (current, isDocument) => isDocument
-        ? <DocumentWaits client={client} orgId={org.orgId} orgSlug={org.slug} project={project} current={current} />
-        : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading />,
-    })
-  }, [publish, org, state, denied, client])
-  // A page that is closed to them, of a project that they know: the way back is its home
-  if (denied) return <PageHomeContext.Provider value={home}><NotFoundPage wasOpen={wasOpen} /></PageHomeContext.Provider>
-  if (state.status === 'notFound') return <NotFoundPage wasOpen={wasOpen} />
-  if (state.status === 'loading' || isMoving) return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} />
-  if (state.status === 'error') {
-    const problem = specsProblem(state.error)
-    if (isHidden(problem)) return <NotFoundPage wasOpen={wasOpen} />
-    return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} problem={problem} onRetry={() => void reload()} comesBack={reload} />
-  }
-  return (
-    <PageHomeContext.Provider value={home}>
-      <OpenPagesContext.Provider value={pages}>
-        <RightsHold.Provider value={rights.isHeld}>
-          {render(org, state.project, { reload: () => (isLiveText && rights.hasWords() ? rights.renew(false) : reload()), replace })}
-        </RightsHold.Provider>
-        <RightsNote rights={rights} />
-      </OpenPagesContext.Provider>
-    </PageHomeContext.Provider>
-  )
-}
-
 export default function ProjectHomePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectHome key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+  return <WithProject projectKey={projectKey} client={client} render={(org, project, controls) => <ProjectHome key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} controls={controls} />} />
 }

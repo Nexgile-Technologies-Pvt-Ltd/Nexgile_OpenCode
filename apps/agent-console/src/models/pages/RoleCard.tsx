@@ -12,6 +12,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useHeard } from '../../ui/Voice.tsx'
+import { ProofLine } from '../../proofs/ProofLine.tsx'
 import { asValue, type Connection, type Draft, isChanged, type ModelsOfArea, type OneLevel, type Role, savedDraft, type Test, testKey, testOf } from '../draft.ts'
 import { areOnlyLevelsChanged, mayHaveLevels } from '../levels.ts'
 import { type Edit, hasCome, keep, keptOf } from '../kept.ts'
@@ -189,6 +190,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
         {role.writes && lines.length > 0 && <p className="text-label text-secondary">{role.agents > 0 ? t('models.values.tests', { count: role.agents }) : t('models.values.report')}</p>}
         {mayChange && !isOpen && <WhyClosed area={area.id} role={role} />}
         {!isOfLevels && save}
+        {role.writes && maySee({ needs: 'proofs.list' }, area.roles) && <ProofLine area={area.id} kind="model" name={role.role} />}
         <UsedBy area={area.id} me={me.id} role={role} tests={packageTests} timeZone={timeZone} mayStart={maySee({ needs: 'models.run_tests' }, area.roles)} isUnsaved={edit !== null} known={known} />
       </div>
     </section>

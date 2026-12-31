@@ -9,6 +9,7 @@ import {
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { route } from '../http/routes.ts'
+import { RunChoiceToSee } from '../runs/chosen.ts'
 import { CSV, fileName, tableOf, XLSX } from '../use/files.ts'
 import { ALL_COLUMNS, type AskedTime, namesPeople } from '../use/reports.ts'
 import { reportSheet } from '../use/sheet.ts'
@@ -35,6 +36,8 @@ const Key = z.discriminatedUnion('by', [
   z.object({ by: z.literal('person'), kind: z.enum(['person', 'key', 'gone', 'people', 'nobody']), id: z.string(), name: z.string().nullable(), email: z.string().nullable() }),
   /** Empty: none. */
   z.object({ by: z.literal('cost_centre'), costCentre: z.string(), title: Title }),
+  /** With which of several connections of the area the runs worked. None: there was nothing to choose, and `package` is empty. */
+  z.object({ by: z.literal('choice'), package: z.string(), title: Title, choices: z.array(RunChoiceToSee) }),
   /** The day, the Monday of the week, or the month as `2026-12`. */
   z.object({ by: z.enum(TIMES_OF_USE), at: z.string() }),
 ])
@@ -148,6 +151,7 @@ function keyWithTitle(key: UseKey, titles: UsageTitles): z.input<typeof Key> {
     case 'agent': return { ...key, title: key.agent === '' ? null : titles.agent(key.package, key.agent) }
     case 'workflow': return { ...key, title: titles.workflow(key.package, key.workflow) }
     case 'cost_centre': return { ...key, title: key.costCentre === '' ? null : titles.centre(key.costCentre) }
+    case 'choice': return { ...key, title: key.package === '' ? null : titles.package(key.package), choices: key.choices.map((one) => ({ ...one, ...titles.choice(key.package, one.name, one.key) })) }
     default: return key
   }
 }

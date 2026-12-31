@@ -1,0 +1,34 @@
+id: refund-request
+title: A customer wants money back
+time_zone: Europe/Vienna
+case:
+  key: ${input.order}
+  keep: 90d
+triggers:
+  - id: by-hand
+    kind: manual
+input:
+  type: object
+  properties:
+    order: { type: string, title: Number of the order, minLength: 1, maxLength: 40 }
+    amount: { type: string, title: Amount, format: decimal, currency: EUR }
+    reason: { type: string, title: Reason, enum: [broken, too late, changed mind] }
+    region: { type: string, title: Region, maxLength: 2 }
+    plan: { type: string, title: Plan, enum: [basic, gold, platinum] }
+  required: [order, amount, reason, region, plan]
+steps:
+  - id: person
+    title: Does a person decide?
+    kind: rule
+    rule: refund-by-country
+    with: { amount: "${input.amount}", reason: "${input.reason}", customer: { region: "${input.region}" } }
+
+  - id: days
+    title: How fast do we answer?
+    kind: rule
+    rule: days-to-answer
+    with: { plan: "${input.plan}", amount: "${input.amount}" }
+output:
+  decision: ${steps.person.output.decision}
+  days: ${steps.days.output.days}
+deadline: 1d

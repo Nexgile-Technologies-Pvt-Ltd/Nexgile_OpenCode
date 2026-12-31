@@ -20,6 +20,7 @@ import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { AreaChange } from './dialogs'
 import { AREA_FILTERS, areaErrorKey, BRANCH_NOW_KEYS, canChange, canReview, commitKey, filterKey, isOver, PAGE_KIND_KEYS, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
 import { AreaBadge, PlaceName, usePersonName } from './parts'
+import { useRunWords } from './tree-words'
 
 export const AREAS_SHOWN = 100
 
@@ -50,10 +51,11 @@ function useSummary() {
   const { t } = useTranslation()
   return (a: RecoveryArea): string =>
     [
-      ...(a.page ? [t(PAGE_KIND_KEYS[a.page.kind])] : [t('specs.recovery.area.files', { count: a.files, files: formatNumber(a.files) })]),
+      // (a part of a new product has no code)
+      ...(a.page ? [t(PAGE_KIND_KEYS[a.page.kind])] : a.branch && a.repository.id === null && a.files === 0 ? [] : [t('specs.recovery.area.files', { count: a.files, files: formatNumber(a.files) })]),
       ...(a.branch ? [t('specs.recovery.branch.pages', { count: a.branch.pages.all, pages: formatNumber(a.branch.pages.all), written: formatNumber(a.branch.pages.written) })] : []),
       ...(a.documents > 0 && !a.branch ? [t('specs.recovery.area.documents', { count: a.documents, documents: formatNumber(a.documents), created: formatNumber(a.created) })] : []),
-      ...(a.page && a.page.suggested > 0 ? [t('specs.recovery.pages.suggested', { count: a.page.suggested, number: formatNumber(a.page.suggested) })] : []),
+      ...(a.page && a.page.suggested > 0 ? [t(a.page.kind === 'features' ? 'specs.recovery.pages.suggestedDesigns' : 'specs.recovery.pages.suggested', { count: a.page.suggested, number: formatNumber(a.page.suggested) })] : []),
       ...(a.questions > 0 ? [t('specs.recovery.area.questions', { count: a.questions, questions: formatNumber(a.questions) })] : []),
       ...(a.costUsd > 0 ? [a.branch?.maxCostUsd ? t('specs.recovery.facts.spentOf', { spent: usd(a.costUsd), budget: usd(a.branch.maxCostUsd) }) : usd(a.costUsd)] : a.branch?.maxCostUsd ? [t('specs.recovery.branch.limitIs', { limit: usd(a.branch.maxCostUsd) })] : []),
       ...(a.branch && a.branch.workedMs >= 60_000 ? [t('specs.recovery.branch.worked', { count: Math.round(a.branch.workedMs / 60_000), minutes: formatNumber(Math.round(a.branch.workedMs / 60_000)) })] : []),
@@ -65,7 +67,7 @@ function useSummary() {
 export const areaRowId = (areaId: string): string => `recovery-area-${areaId}`
 
 export const AreaRow = memo(function AreaRow({ area, runState, withRepository, peopleOf, mayPlan, mayCreate, chatHref, designHref, isBranch = false, onAsk }: RowProps) {
-  const { t } = useTranslation()
+  const t = useRunWords(isBranch ? 'tree' : undefined)
   const id = useId()
   const person = usePersonName()
   const summary = useSummary()
@@ -81,7 +83,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
   const { page } = area
   // the pages have a heading of their own above them
   const Heading = page ? 'h4' : 'h3'
-  const createLabel = t(page ? 'specs.recovery.pages.create' : 'specs.recovery.create.button')
+  const createLabel = t(page?.kind === 'features' ? 'specs.recovery.pages.createDesigns' : page ? 'specs.recovery.pages.create' : 'specs.recovery.create.button')
   const openLabel = t(page?.suggested ? 'specs.recovery.pages.answer' : 'specs.recovery.pages.open')
   const button = (what: AreaAsk, label: string) => <SecondaryButton key={what} onClick={ask(what)} aria-label={t('specs.recovery.area.actionOf', { action: label, name: area.name })} data-recovery-area-press={what}>{label}</SecondaryButton>
   return (
@@ -89,11 +91,11 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
           <Heading className="min-w-0 text-label font-medium wrap-anywhere">{!page && `${formatNumber(area.position)}. `}<span {...nameProps(area.name, 200)} /></Heading>
-          {withRepository && <p className="break-all font-mono text-foreground/70">{area.repository.fullName}</p>}
+          {withRepository && area.repository.fullName && <p className="break-all font-mono text-foreground/70">{area.repository.fullName}</p>}
           <p className="text-foreground/80 wrap-anywhere">{summary(area)}</p>
           {now && <p className="text-foreground/80 wrap-anywhere" data-recovery-area-now={now.kind}>{t(BRANCH_NOW_KEYS[area.state === 'running' ? 'running' : 'waiting'][now.kind], { title: now.title })}</p>}
           {peopleOf && !page && <AreaOwners area={area} peopleOf={peopleOf} />}
-          {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError, page ? 'page' : isBranch ? 'branch' : 'area'))}{area.tries > 0 && ` ${t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}`}</p>}
+          {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError, page ? 'page' : isBranch ? 'branch' : 'area', changes))}{area.tries > 0 && ` ${t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}`}</p>}
           {stoodIn.length > 0 && <p className="text-foreground/80 wrap-anywhere" data-recovery-area-instead={stoodIn.length}>{stoodIn.map((m) => t('specs.recovery.models.areaInstead', { model: m.model, insteadOf: m.insteadOf })).join(' ')}</p>}
           {area.reason && <p className="whitespace-pre-wrap text-foreground/80 wrap-anywhere">{t('specs.recovery.area.reason', { reason: area.reason })}</p>}
         </div>
@@ -112,9 +114,9 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
       <div id={`${id}-more`} hidden={!open} className="min-w-0">
         {open && (
           <div className="flex min-w-0 flex-col gap-3">
-            <ul className="flex max-h-60 min-w-0 flex-col gap-1 overflow-y-auto" tabIndex={0} aria-label={t('specs.recovery.area.placesOf', { name: area.name })}>
+            {area.paths.length > 0 && <ul className="flex max-h-60 min-w-0 flex-col gap-1 overflow-y-auto" tabIndex={0} aria-label={t('specs.recovery.area.placesOf', { name: area.name })}>
               {area.paths.map((p) => <li key={p.path} className="min-w-0"><PlaceName path={p.path} /> <span className="text-foreground/70">{!page && t('specs.recovery.area.files', { count: p.files, files: formatNumber(p.files) })}{p.owners && ` · ${p.owners.map((o) => o.name).join(', ')}`}</span></li>)}
-            </ul>
+            </ul>}
             {(area.startedAt || area.commitSha) && (
               <p className="text-foreground/70">
                 {[...(area.startedAt ? [t('specs.recovery.area.started', { time: formatDateTime(area.startedAt) })] : []), ...(area.finishedAt ? [t('specs.recovery.area.finished', { time: formatDateTime(area.finishedAt) })] : []), ...(area.commitSha ? [t(commitKey(area), { sha: area.commitSha.slice(0, 7) })] : [])].join(' ')}
@@ -133,7 +135,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
                 {!page && button('change', t('specs.recovery.change.button'))}
                 {!page && !isBranch && area.paths.length > 1 && button('split', t('specs.recovery.split.button'))}
                 {!page && !isBranch && button('join', t('specs.recovery.join.button'))}
-                {isBranch && area.state === 'waiting' && button('limit', t('specs.recovery.branch.limit.button'))}
+                {isBranch && (area.state === 'waiting' || (area.state === 'failed' && area.lastError !== 'branch_budget')) && button('limit', t('specs.recovery.branch.limit.button'))}
                 {area.state !== 'left_out' && button('leave_out', t('specs.recovery.leave.button'))}
               </div>
             )}
@@ -145,7 +147,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
 })
 
 export function AreaList({ run, areas, owners, peopleOf, query, userId, mayCreate, chatHref, designHref, onQuery, onAsk }: { run: RecoveryRun; areas: readonly RecoveryArea[]; /** The code owners that the plan names, and who they are here (RPO-12). */ owners: ReadonlyMap<string, InRun>; peopleOf: ReadonlyMap<string, CodeOwner['people']>; query: Pick<RecoveryQuery, 'show' | 'repository' | 'owner'>; userId: string; /** Whether the person may create documents in the project. */ mayCreate: boolean; chatHref(chatId: string): string; designHref: RowProps['designHref']; onQuery(next: Partial<RecoveryQuery>): void; onAsk: RowProps['onAsk'] }) {
-  const { t } = useTranslation()
+  const t = useRunWords(run.way)
   const id = useId()
   const { show, repository, owner } = query
   const [limit, setLimit] = useState(AREAS_SHOWN)

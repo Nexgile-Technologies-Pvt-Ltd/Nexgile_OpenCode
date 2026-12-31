@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Building2, Plus } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, STUDIO_UNIT_LIMITS as L, studioUnitRuns, type StudioUnitList } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_UNIT_LIMITS as L, studioUnitRuns, type StudioUnitList } from '@nexgile/platform-client'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -132,7 +132,7 @@ export function OpenUnits({ client, unitId }: { client: StudioClient; unitId: Un
   const read = useCallback(() => void store.read(), [store])
 
   if (error !== null && studioProblem(error).switchedOff) return <FeatureDisabledPage flag={ACCESS_FLAG} />
-  const roleMay = !org.personal && roleAllows(org.role, 'studio.unit.manage')
+  const roleMay = !org.personal && memberAllows(org, 'studio.unit.manage')
   const mayMake = list !== null && roleMay && (list.runsAll || list.units.some(({ runs }) => runs === 'all')) && list.units.length < list.limit
   const isEmpty = list !== null && list.units.length === 0
   return (

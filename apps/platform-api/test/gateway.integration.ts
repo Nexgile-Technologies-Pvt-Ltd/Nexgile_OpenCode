@@ -25,6 +25,7 @@ import type { Principal } from '@nexgile/server-core/transport'
 import { runAdmin } from '../src/admin/cli.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { dbAuthorizer } from '../src/authz/authorize.ts'
+import { OWN_ROLES_FLAG } from '../src/authz/own-roles.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
 import { FlagService } from '../src/flags/flags.ts'
 import { dbFlagSource } from '../src/flags/store.ts'
@@ -534,7 +535,7 @@ describe('handshake', () => {
     extraRunners.push(r)
     const id = await runningWorkspace(A(), [], r.endpoint())
     const { ws, ack } = await connect(gwA, owner, A(), id, { workspaceId: 'engine-ws-9', extra: 'dropped' })
-    expect(gwA.gateway.connections().find((c) => c.data.workspaceId === id)?.data.role).toBe('owner')
+    expect(gwA.gateway.connections().find((c) => c.data.workspaceId === id)?.data.place.role).toBe('owner')
     // an owner gets every runner channel an editor gets, and none the cloud does not offer
     expect(ack.registeredChannels).toEqual(expect.arrayContaining(['sessions:get', 'sessions:sendMessage']))
     expect(ack.registeredChannels).not.toContain('update:check')
@@ -1268,6 +1269,104 @@ describe('revocation (4106 within 2 s, from a change made through the other inst
     const del = await gwB.app.call(fresh, 'DELETE', `/api/v1/orgs/${d.org.id}`, { confirmSlug: d.org.slug })
     expect(del.status).toBeLessThan(300)
     await closedWithin(ws, 4106, 'org_deleted', since)
+  })
+})
+
+describe('own roles of the organisation (CTL-3): each call has its right, and a changed role holds at once', () => {
+  let o: Awaited<ReturnType<typeof ownOrg>>
+  const flag = async (on: boolean) => {
+    await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${OWN_ROLES_FLAG}, ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
+      on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+    for (const s of [gwA, gwB]) await s.app.deps.flags.refresh()
+  }
+  beforeAll(async () => {
+    o = await ownOrg('own')
+    await flag(true)
+  })
+  afterAll(() => flag(false))
+
+  const roles = (rest = '') => `/api/v1/orgs/${o.org.id}/roles${rest}`
+  /** Somebody whose only role in the organisation has these rights, with a place as an editor in a workspace of the owner. */
+  async function withRights(rights: string[]) {
+    const p = await o.member('viewer')
+    const made = await gwB.app.call(o.owner, 'POST', roles(), { name: `Role ${++n}`, rights })
+    expect(made.status).toBe(201)
+    const role = made.body as { id: string; version: number }
+    expect((await gwB.app.call(o.owner, 'POST', roles(`/${role.id}/holders`), { to: [{ kind: 'person', id: p.userId }] })).status).toBeLessThan(300)
+    // a viewer of the organisation without a right for Cowork could only look on there
+    const id = await runningWorkspace(o.org.id, [[p, 'editor']], undefined, o.owner)
+    const change = async (next: string[]) => {
+      const answer = await gwB.app.call(o.owner, 'PATCH', roles(`/${role.id}`), { expectedVersion: role.version, rights: next })
+      expect(answer.status).toBe(200)
+      role.version = answer.body.version
+    }
+    return { p, id, role, change }
+  }
+  const header = (token: string) => JSON.parse(Buffer.from(token.split('.')[0]!, 'base64url').toString()) as Record<string, unknown>
+
+  test('calls with the right reach the runner, others are refused before it, also by what they ask for; the token names the rights', async () => {
+    const { p, id } = await withRights(['cowork.threads.start', 'cowork.comment'])
+    const { ws, ack } = await connect(gwA, p, o.org.id, id)
+    expect(ack.member).toMatchObject({ rights: expect.arrayContaining(['cowork.comment', 'cowork.threads.start']) })
+    expect(ack.registeredChannels).toContain('sessions:sendMessage')
+    expect(ack.registeredChannels).toContain('sessions:get')
+    expect(claimsOf(tr.tokens.at(-1)!)).toMatchObject({ role: 'editor' })
+    expect(header(tr.tokens.at(-1)!).nexgile_rights).toEqual(expect.arrayContaining(['cowork.comment', 'cowork.threads.start']))
+    const seen = tr.received.length
+    expect((await call(ws, 'sessions:sendMessage', ['s-1', 'hello'])).result.sent).toEqual(['s-1', 'hello'])
+    for (const [channel, args] of [
+      ['sessions:respondToPermission', ['s-1', 'r-1', true, false]],
+      ['threads:prAction', ['w', 'p', 't', 'merge_it']],
+      ['steering:save', ['w', {}]],
+    ] as const) expect([channel, (await call(ws, channel, [...args])).error?.code]).toEqual([channel, 'FORBIDDEN_ROLE'])
+    expect(tr.received.slice(seen)).toEqual(['sessions:sendMessage'])
+    ws.close(1000)
+    await ws.waitClose()
+  })
+
+  test('a right taken from the role ends the connection within two seconds; one that has nothing to do with the workspace does not', async () => {
+    const { p, id, change } = await withRights(['cowork.threads.start', 'cowork.approve'])
+    const { ws } = await connect(gwA, p, o.org.id, id)
+    await change(['cowork.threads.start', 'cowork.approve', 'usage.read'])
+    await gwA.gateway.recheckTick()
+    expect((await call(ws, 'sessions:get', ['x'])).result.session).toBe('from-the-runner')
+    const since = Date.now()
+    await change(['cowork.approve'])
+    await closedWithin(ws, 4106, 'role_changed', since)
+    const again = await connect(gwA, p, o.org.id, id)
+    expect(again.ack.registeredChannels).not.toContain('sessions:sendMessage')
+    expect((await call(again.ws, 'sessions:sendMessage', ['s-1', 'hello'])).error.code).toBe('FORBIDDEN_ROLE')
+    again.ws.close(1000)
+    await again.ws.waitClose()
+  })
+
+  test('the role deleted, or no Cowork right left: they may look on; the switch off: own roles count for nothing', async () => {
+    const { p, id, role, change } = await withRights(['cowork.threads.start'])
+    const first = await connect(gwA, p, o.org.id, id)
+    let since = Date.now()
+    await change(['usage.read'])
+    await closedWithin(first.ws, 4106, 'role_changed', since)
+    await change(['cowork.threads.start'])
+    const second = await connect(gwA, p, o.org.id, id)
+    expect(second.ack.registeredChannels).toContain('sessions:sendMessage')
+    since = Date.now()
+    expect((await gwB.app.call(o.owner, 'DELETE', roles(`/${role.id}?expectedVersion=${role.version}&instead=nothing`))).status).toBeLessThan(300)
+    await closedWithin(second.ws, 4106, 'role_changed', since)
+    const third = await connect(gwA, p, o.org.id, id)
+    expect(claimsOf(tr.tokens.at(-1)!).role).toBe('viewer')
+    expect(header(tr.tokens.at(-1)!)).not.toHaveProperty('nexgile_rights')
+    third.ws.close(1000)
+    await third.ws.waitClose()
+
+    const other = await withRights(['cowork.threads.start'])
+    const open = await connect(gwA, other.p, o.org.id, other.id)
+    await flag(false)
+    try {
+      await gwA.gateway.recheckTick()
+      expect(await open.ws.waitClose(3_000)).toEqual({ code: 4106, reason: 'role_changed' })
+    } finally {
+      await flag(true)
+    }
   })
 })
 

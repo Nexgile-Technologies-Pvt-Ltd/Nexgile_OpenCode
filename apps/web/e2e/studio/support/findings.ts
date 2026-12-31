@@ -83,8 +83,9 @@ export function repairs(cases = 20, right = 18): ImproveState {
   })
 }
 
-export const findingsPath = (org: StudioOrg, query: Record<string, string> = {}): string => `/o/${org.slug}/studio/findings${Object.keys(query).length > 0 ? `?${new URLSearchParams(query)}` : ''}`
-export const findingPath = (org: StudioOrg, project: Project, id: string): string => `${findingsPath(org)}/${project.id}/${id}`
+/** The list of the findings one by one. The page over all agents stands above it (EVA-8). */
+export const findingsPath = (org: StudioOrg, query: Record<string, string> = {}): string => `/o/${org.slug}/studio/findings/all${Object.keys(query).length > 0 ? `?${new URLSearchParams(query)}` : ''}`
+export const findingPath = (org: StudioOrg, project: Project, id: string): string => `/o/${org.slug}/studio/findings/${project.id}/${id}`
 export const card = (page: Page, name: 'change' | 'say' | 'where' | 'history' | 'watch' | 'needs'): Locator => page.locator(`[data-finding-part="${name}"]`)
 export const listed = (page: Page, id: string): Locator => page.locator(`[data-finding="${id}"]`)
 export const isOpen = (page: Page): Promise<void> => expect(page.locator('[data-finding-page][data-ready]')).toBeVisible()

@@ -93,11 +93,11 @@ describe('refused by what GitHub answers', () => {
   test('a file of a release that is larger than a run takes is not fetched', async () => {
     await hub.between(instead('/releases/assets/7', { id: 7, name: 'all.zip', state: 'uploaded', size: 300_000_000, content_type: 'application/zip' }), async () => {
       hub.asked()
-      await hub.refused('read-release-file', { repo: SHOP, file: '7' }, /has more than \d+ MB. Its link is in "read-release"/)
+      await hub.refused('read-release-file', { repo: SHOP, file: '7' }, /has 287 MB, and a case takes at most 100 MB. Its link is in "read-release"/)
       expect(hub.asked()).toEqual([])
     })
     await hub.between(instead('/actions/artifacts/7', { id: 7, name: 'report', expired: false, size_in_bytes: 300_000_000 }), async () => {
-      await hub.refused('read-artifact', { repo: SHOP, artifact: '7' }, /"report" has more than \d+ MB/)
+      await hub.refused('read-artifact', { repo: SHOP, artifact: '7' }, /"report" has 287 MB, and a case takes at most 100 MB/)
       expect(hub.asked()).toEqual([])
     })
   })

@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: lamp-desk
+version: "1.0.0"
+title: Help for customers and for our desk
+description: Customers ask on the website about lamps and about their order. What a person has to look at goes to our desk, where a second agent finds the answers, draws the returns as a chart, and keeps the minutes.
+owner: role:service-head

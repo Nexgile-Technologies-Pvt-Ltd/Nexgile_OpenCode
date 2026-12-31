@@ -14,7 +14,7 @@ from typing import TypeAlias
 
 from nexgile_adk._strange import has_strange, without_strange
 
-Json: TypeAlias = "bool | int | str | Sequence[Json] | Mapping[str, Json] | None"
+Json: TypeAlias = "bool | int | float | str | Sequence[Json] | Mapping[str, Json] | None"
 
 _WIDTH = 100
 # without re.ASCII, Python takes "yeſ" for "yes" and a digit of another script for a digit
@@ -71,7 +71,7 @@ def _in_lines(text: str, column: int) -> str:
 
 
 def _is_simple(value: Json) -> bool:
-    return value is None or isinstance(value, str | int)
+    return value is None or isinstance(value, str | int | float)
 
 
 def _fields(value: Mapping[str, Json]) -> list[tuple[str, Json]]:

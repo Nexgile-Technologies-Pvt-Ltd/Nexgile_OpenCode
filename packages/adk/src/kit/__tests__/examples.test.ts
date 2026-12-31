@@ -75,10 +75,10 @@ describe('the examples of the functions', () => {
 
   const RESULTS = [...new Set([...bodyOf(source('workflow.ts'), 'ResultBuilder').matchAll(/^  ([a-z]+)[<(]/gm)].map((match) => match[1]!))]
 
-  test('the kit exports its functions, and the builder of a workflow has its twenty-four kinds of step', () => {
+  test('the kit exports its functions, and the builder of a workflow has a method for each of its twenty-five kinds of step, and four for the one with a key', () => {
     expect(exported.length).toBeGreaterThanOrEqual(39)
     for (const name of ['action', 'agent', 'agentPackage', 'build', 'money', 'not', 'testCase', 'text', 'workflow', 'DescriptionError']) expect(exported).toContain(name)
-    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'classify', 'code', 'computer', 'data', 'each', 'end', 'improve', 'keepInKnowledge', 'parallel', 'plan', 'rank', 'read', 'remember', 'repeat', 'rule', 'script', 'wait', 'workbench', 'workflow', 'writeFile'])
+    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'checkSignature', 'choose', 'classify', 'code', 'computer', 'data', 'decrypt', 'each', 'encrypt', 'end', 'improve', 'keepInKnowledge', 'parallel', 'plan', 'rank', 'read', 'remember', 'repeat', 'rule', 'script', 'sign', 'wait', 'workbench', 'workflow', 'writeFile'])
   })
 
   for (const name of exported) {
@@ -106,7 +106,7 @@ describe('the examples of the functions', () => {
       expect(shown[0]).toEqual(inCode.get(`workflow.ts StepBuilder.${name}`)?.[form] as string[])
     })
     // these four have two forms, and both are there
-    expect([...seen].filter(([, forms]) => forms > 1)).toEqual([['choose', 2], ['writeFile', 2], ['keepInKnowledge', 2], ['workflow', 2]])
+    expect([...seen].filter(([, forms]) => forms > 1)).toEqual([['choose', 2], ['writeFile', 3], ['keepInKnowledge', 2], ['workflow', 2]])
   })
 
   test('each function that writes a result of a step "data" shows one too', () => {
@@ -156,7 +156,7 @@ describe('the examples of the methods of an expression', () => {
   const types = { input: typeOfData(objectOf(INPUT)) }
   // most examples are a condition; these methods give a text, a list or a value that somebody else wrote, and their example shows just that
   const GIVES: Record<string, string> = {
-    'TextExpr.asJson': 'unknown', 'TextExpr.base64Encoded': 'text', 'TextExpr.urlEncoded': 'text', 'TextExpr.hashed': 'text', 'IntegerExpr.writtenIn': 'text', 'DecimalExpr.writtenIn': 'text',
+    'TextExpr.asJson': 'unknown', 'TextExpr.asShortRows': 'unknown', 'ListExpr.asShortTable': 'text', 'TextExpr.base64Encoded': 'text', 'TextExpr.urlEncoded': 'text', 'TextExpr.hashed': 'text', 'IntegerExpr.writtenIn': 'text', 'DecimalExpr.writtenIn': 'text',
     'DateExpr.written': 'text', 'TimeExpr.written': 'text', 'ListExpr.sorted': 'list', 'ListExpr.sortedBy': 'list', 'ListExpr.joined': 'text', 'ListExpr.mergedWith': 'list', 'ListExpr.flattened': 'list', 'ListExpr.asCsv': 'text',
   }
 
@@ -164,7 +164,7 @@ describe('the examples of the methods of an expression', () => {
     const all = [...code.matchAll(/^(?:export )?interface ([A-Za-z]+)(?:<[^{]*>)? (?:extends [^{]+ )?\{$/gm)].map((match) => match[1]!).filter((name) => name === 'Any' || name.endsWith('Expr'))
     // these two have no methods: a value without a schema, and the type that all of them share
     expect(all.filter((name) => !INTERFACES.includes(name)).sort()).toEqual(['AnyExpr', 'UnknownExpr'])
-    expect(methods.length).toBe(96)
+    expect(methods.length).toBe(98)
   })
 
   test('every method has one entry in the file of the examples, in the order of the interfaces', () => {

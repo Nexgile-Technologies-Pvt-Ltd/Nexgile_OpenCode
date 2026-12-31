@@ -116,6 +116,8 @@ export interface RunnerTerminalsOptions {
   portAnswers?: (port: number) => Promise<boolean>
   /** Whose name a shell's commits get, where an organisation chose the person's (PRQ-6). */
   personGit?: Pick<PersonGitSessions, 'shellOpened' | 'shellTyped'>
+  /** Somebody else types into a shell of this session now (MCH-13): what happens there is their work, too. */
+  onJoined?: (sessionId: string) => void
   appVersion?: string
   limits?: TerminalLimits
   flushIntervalMs?: number
@@ -140,10 +142,16 @@ export interface RunnerTerminals {
   runningDevServers(): number
   /** MCH-12: who opened the terminals of a session that run now; null when it was not one person alone. */
   openedBy(sessionId: string): string | null
+  /** CTL-6: everybody who opened one of them, or wrote into one, and whoever opens one at this moment. */
+  peopleAt(sessionId: string): string[]
+  /** A shell or a dev server of it runs now. */
+  runs(sessionId: string): boolean
   /** RUN-17: the inbound sockets of the dev servers and (RUN-22) the shells that run now (the port router's source). */
   inboundSockets(): InboundSocket[]
   /** SHW-1: the command of the newest dev server of an owner, without the secrets in it; null when none was started. */
   devServerCommand(owner: string): string | null
+  /** SHW-2: when a dev server of this owner was stopped last, by a person or an agent; null when none was. */
+  devServerStoppedAt(owner: string): number | null
   /** A deleted session's shell and dev servers end with it. */
   closeSession(sessionId: string): void
   /** Stops every running terminal when the kill switch is on; returns how many it stopped. */
@@ -313,11 +321,24 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
   const tracked = new Map<string, Tracked>()
   /** Who is opening a terminal now (set around `terminal:open` and `terminal:restart`) */
   const opening = new Map<string, string | null>()
+  /** Whose shells of a session run now: who opened them, and who wrote into them. Null: nobody knows whose. */
+  const atShells = (sessionId: string): Set<string | null> => {
+    const people = new Set<string | null>()
+    for (const entry of tracked.values()) {
+      if (entry.sessionId !== sessionId || entry.kind !== 'shell' || !entry.running) continue
+      people.add(entry.openedBy)
+      for (const writer of entry.sharedLogged.keys()) people.add(writer)
+    }
+    return people
+  }
   /** Why a terminal's process is about to end, when the runner ends it */
   const ending = new Map<string, ExitReason>()
+  /** SHW-2: when a dev server was stopped, by its owner */
+  const stoppedAt = new Map<string, number>()
 
   const exited = (terminalId: string, entry: Tracked, code: number | null, reason: ExitReason): void => {
     entry.running = false
+    if (entry.kind === 'task' && (reason === 'stopped' || reason === 'closed')) stoppedAt.set(entry.sessionId, now())
     log('terminal.exited', { terminalId, sessionId: entry.sessionId, kind: entry.kind, code, reason }, reason === 'pty_host_lost' ? 'warn' : 'info')
   }
 
@@ -401,6 +422,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     const last = entry.sharedLogged.get(writer)
     if (last !== undefined && at - last < sharedWriteLogMs) return
     entry.sharedLogged.set(writer, at)
+    if (last === undefined && entry.kind === 'shell') options.onJoined?.(entry.sessionId)
     log('terminal.shared_write', { terminalId, sessionId: entry.sessionId, kind: entry.kind, openedBy: entry.openedBy, writtenBy: writer })
   }
 
@@ -536,14 +558,15 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       return manager.stats().runningTasks
     },
     openedBy(sessionId) {
-      const people = new Set<string | null>()
-      for (const entry of tracked.values()) {
-        if (entry.sessionId !== sessionId || entry.kind !== 'shell' || !entry.running) continue
-        people.add(entry.openedBy)
-        for (const writer of entry.sharedLogged.keys()) people.add(writer)
-      }
+      const people = atShells(sessionId)
       const [person = null] = people
       return people.size === 1 ? person : null
+    },
+    peopleAt(sessionId) {
+      return [...new Set([...atShells(sessionId), opening.get(sessionId) ?? null])].filter((person) => person !== null)
+    },
+    runs(sessionId) {
+      return [...tracked.values()].some((entry) => entry.sessionId === sessionId && entry.running)
     },
     inboundSockets() {
       pruneShellInbound()
@@ -559,6 +582,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       const newest = tasks.sort((a, b) => Number(b.running) - Number(a.running) || b.startedAt - a.startedAt)[0]
       return newest?.command ? redactText(newest.command) : null
     },
+    devServerStoppedAt: owner => stoppedAt.get(owner) ?? null,
     closeSession(sessionId) {
       for (const [terminalId, entry] of tracked) if (entry.sessionId === sessionId && entry.running) ending.set(terminalId, 'closed')
       manager.closeSession(sessionId)

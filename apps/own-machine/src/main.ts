@@ -3,7 +3,7 @@
  * connection to Nexgile from inside; nothing calls it, and it opens no port to the network. docs/cloud/own-machines.md is the guide for administrators.
  *
  *     nexgile-machine pair <key>   makes this machine one of the organisation that made the key, and starts it as a service
- *     nexgile-machine run          works until it is stopped (what the service does)
+ *     nexgile-machine run          works until it is stopped (what the service does); not paired yet, it waits for that
  *     nexgile-machine check        looks at the settings, at Docker and at the way to Nexgile, and says what is wrong
  *     nexgile-machine status       what the one that runs does now
  *     nexgile-machine update       takes a new version now, without waiting for its time
@@ -16,14 +16,15 @@
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
-import { MACHINE_KEY } from '@nexgile/platform-client/schemas/own-machines'
+import { MACHINE_KEY, type MachineGraphicsCard } from '@nexgile/platform-client/schemas/own-machines'
 import service from '../linux/nexgile-machine.service' with { type: 'text' }
 import { dockerCall } from '../../platform-api/src/modules/runners/providers/docker.ts'
 import { confinementOf, loadAppArmor, tryOut } from './confinement.ts'
-import { ask, type Status } from './control.ts'
+import { ask, askOrWaits, type Status } from './control.ts'
 import { machineDocker } from './docker.ts'
 import { OUTSIDE } from './egress.ts'
 import { diskOf, dockerInfo, type DockerInfo } from './facts.ts'
+import { Cards, cardsAtFirst, factOf } from './graphics.ts'
 import { newKey, readIdentity, writeIdentity } from './identity.ts'
 import { Images } from './images.ts'
 import { defaultName } from './line.ts'
@@ -34,7 +35,7 @@ import { FOLDER, Problem, readSettings, SETTINGS_FILE, takeProxy, type CompanyPr
 import { HOPELESS, supervise } from './supervisor.ts'
 import { VERSION } from './version.ts'
 import { newestRelease, NoWay, pairWith, Refused } from './way.ts'
-import { factsOf, namedProxy, selfOf, wayOf, work } from './worker.ts'
+import { factsOf, namedProxy, NOT_PAIRED, selfOf, untilPaired, wayOf, work } from './worker.ts'
 
 /** Where a new machine connects when its command names no other address. */
 export const DEFAULT_SERVER = 'https://app.nexgileaidynamics.com'
@@ -46,7 +47,7 @@ const bad = (text: string) => say(`✗ ${text}`)
 
 const HELP = `Nexgile Machine ${VERSION}
 
-  nexgile-machine pair <key>   pair this machine with the key from the page "Machines", and start it
+  nexgile-machine pair <key>   pair this machine with the key from the page "Your own machines", and start it
       --server <address>       Nexgile, as you open it (${DEFAULT_SERVER})
       --name <name>            how the page calls this machine (its host name)
       --label <label>          what it is good for; may be given more than once
@@ -89,6 +90,7 @@ export function commandOf(args: readonly string[]): Command {
 }
 
 const gib = (mib: number): string => `${Math.round(mib / 1024)} GB`
+const cardWords = ({ name, memoryMiB }: MachineGraphicsCard): string => `${name}${memoryMiB > 0 ? ` with ${gib(memoryMiB)}` : ''}`
 const disk = (g: number): string => (g >= 1000 ? `${(g / 1024).toFixed(1).replace(/\.0$/, '')} TB` : `${g} GB`)
 
 // ---- pair ----
@@ -139,27 +141,33 @@ async function startService(): Promise<void> {
 async function pair(command: Command, file: string, folder: string): Promise<number> {
   // people copy more than the key, and write it small
   const key = command.words.slice(1).join('').toUpperCase().replace(/[\s"'`]/g, '')
-  if (!MACHINE_KEY.test(key)) throw new Problem('The key looks like NXM-7F2K-9QWD-3MXA-V8TR. An owner or admin makes one on the page "Machines" of the organisation\'s settings.')
+  if (!MACHINE_KEY.test(key)) throw new Problem('The key looks like NXM-7F2K-9QWD-3MXA-V8TR. An owner or admin makes one on the page "Your own machines" of the organisation\'s settings.')
   const settings = settingsFor(command, file, folder)
   const proxy = takeProxy(settings)
   const docker = await dockerInfo(machineDocker)
-  const facts = await factsOf(docker, existsSync(folder) ? folder : '/')
-  const { graphicsCards: cards } = facts
+  const cards = (await cardsAtFirst(machineDocker, settings.graphics)).map(factOf)
+  const facts = factsOf(docker, existsSync(folder) ? folder : '/', settings.limits, cards)
   good(`${facts.processors} processors, ${gib(facts.memoryMiB)}, ${disk(facts.diskGiB)}${cards.length > 0 ? `, ${cards.length} graphics card${cards.length > 1 ? 's' : ''}` : ''}`)
   const way = wayOf(settings, proxy)
   const { publicKey, privateKey } = newKey()
+  const there = await askOrWaits(folder, 'status')
   const paired = await pairWith(way, { key, publicKey, name: settings.name ?? defaultName(), machine: selfOf(settings, docker, facts) })
   writeIdentity(folder, { machineId: paired.machineId, server: settings.server, name: paired.name, organisation: paired.organisation, certificate: { ...paired.certificate, privateKey }, before: null, next: null })
   good(`Paired with ${paired.organisation} as "${paired.name}"${way.proxy ? `, through ${namedProxy(way.proxy)}` : ''}`)
-  if (command.switches.has('no-service') || !canBeService(settings)) {
-    say(`Start it with: nexgile-machine run${await ask(folder, 'status') ? ' (one runs already: start that one again)' : ''}`)
-    return 0
+  // one that waited for this sees it by itself
+  if (there && there !== 'not_paired') await ask(folder, 'again')
+  if (!there) {
+    if (command.switches.has('no-service') || !canBeService(settings)) {
+      say('Start it with: nexgile-machine run')
+      return 0
+    }
+    await startService()
   }
-  await startService()
   let last: Status | null = null
-  for (const until = performance.now() + 60_000; performance.now() < until && !last?.isConnected; await Bun.sleep(300)) last = await ask(folder, 'status').catch(() => null)
-  if (!last?.isConnected) {
-    bad('The service was started and has no connection yet. Look with: nexgile-machine status, and: journalctl -u nexgile-machine')
+  const works = () => last?.isConnected && last.machineId === paired.machineId
+  for (const until = performance.now() + 60_000; performance.now() < until && !works(); await Bun.sleep(300)) last = await ask(folder, 'status').catch(() => null)
+  if (!last || !works()) {
+    bad(`${there ? 'The program that runs here' : 'The service was started and'} has no connection yet. Look with: nexgile-machine status${there ? '' : ', and: journalctl -u nexgile-machine'}`)
     return 1
   }
   good(`Connected outwards${last.proxy ? ` through ${last.proxy}` : ''}`)
@@ -199,6 +207,13 @@ async function check(settings: Settings, proxy: CompanyProxy | null): Promise<nu
     await loadAppArmor(settings, docker)
     const images = new Images({ folder: settings.folder, exec: machineDocker, way: { server: settings.server, proxy: null, ca: null }, architecture: docker.architecture, own: settings.image, tryOut: (image) => tryOut(machineDocker, image, confinement, docker, settings.folder), log: { info() {}, warn() {} } }, new Programs(settings.folder).read().version)
     await look(async () => (await images.look(), images.current), (image) => (image ? `A workspace's sandbox starts${settings.isolation === 'microvm' ? ', in a virtual machine of its own' : ''}` : 'The image of the workspaces is not here yet: the program fetches it when it runs'))
+    const cards = new Cards({ exec: machineDocker, settings, confinement, labels: {}, image: () => images.current, log: { info() {}, warn() {} }, canFetch: false })
+    await cards.look()
+    for (const card of cards.all) {
+      await look(() => {
+        if (card.problem !== null) throw new Problem(`${cardWords(card)}: ${card.problem}`)
+      }, () => `${cardWords(card)} works in a container`)
+    }
   }
   const way = await look(() => wayOf(settings, proxy), (w) => `The way to ${settings.server} is ${w.proxy ? `through ${namedProxy(w.proxy)}` : 'direct'}${w.ca ? ', with your own certificates' : ''}`)
   if (way) {
@@ -215,7 +230,7 @@ async function check(settings: Settings, proxy: CompanyProxy | null): Promise<nu
   await look(() => {
     const identity = readIdentity(settings.folder)
     if (!identity) throw new Problem('This machine is not paired yet: nexgile-machine pair <key>')
-    if (Date.parse(identity.certificate.expiresAt) < Date.now()) throw new Problem('The certificate of this machine ended while it was away. Make a key for it on the page "Machines", and pair it again: it keeps its name and its workspaces.')
+    if (Date.parse(identity.certificate.expiresAt) < Date.now()) throw new Problem('The certificate of this machine ended while it was away. Make a key for it on the page "Your own machines", and pair it again: it keeps its name and its workspaces.')
     return identity
   }, (i) => `Paired with ${i.organisation} as "${i.name}"`)
   return wrong === 0 ? 0 : 1
@@ -225,10 +240,10 @@ async function check(settings: Settings, proxy: CompanyProxy | null): Promise<nu
 const REFUSED: Record<string, string> = {
   machine_removed: 'This machine was removed from the organisation. Pair it again with a new key, or take everything off it: nexgile-machine remove',
   certificate_unknown: 'Nexgile does not know the certificate of this machine. Pair it again with a new key.',
-  certificate_ended: 'The certificate of this machine ended. Make a key for it on the page "Machines", and pair it again: it keeps its name and its workspaces.',
+  certificate_ended: 'The certificate of this machine ended. Make a key for it on the page "Your own machines", and pair it again: it keeps its name and its workspaces.',
   another_copy: 'Another program with the same certificate is connected, for instance on a copy of this machine\'s disk. Each machine needs a key of its own.',
   feature_disabled: 'Machines of your own are switched off for your organisation.',
-  too_new: 'This program is newer than Nexgile there. Use the one that the page "Machines" gives you.',
+  too_new: 'This program is newer than Nexgile there. Use the one that the page "Your own machines" gives you.',
 }
 
 const UPDATE_WORDS: Record<string, string> = { signature: 'its signature is not one that this machine trusts', not_started: 'it did not start', not_connected: 'it found no way to Nexgile', no_space: 'the disk is full', fetch_failed: 'it could not be fetched' }
@@ -243,12 +258,17 @@ export function statusLines(s: Status): string[] {
     ...(s.clockMs !== null && Math.abs(s.clockMs) > 30_000 ? [`✗ The clock of this machine is ${Math.round(Math.abs(s.clockMs) / 1000)} seconds ${s.clockMs > 0 ? 'fast' : 'slow'}. Beyond a minute it gets no new workspace.`] : []),
     s.image ? '✓ The image of the workspaces is ready' : `✗ No image of the workspaces is ready yet${s.imageProblem ? `: ${s.imageProblem}` : ''}`,
     `${s.runners} workspace${s.runners === 1 ? '' : 's'} on it${s.isPaused ? ', and it is paused: no new one comes' : ''}. Processors ${s.load.processors} %, memory ${s.load.memory} %, disk ${s.load.disk} % (${s.load.diskFreeGiB} GB free)`,
+    ...s.cards.map((c) => (c.problem === null ? `✓ ${cardWords(c)}` : `✗ ${cardWords(c)}: ${c.problem}`)),
     { current: 'It is up to date.', off: `It does not update itself${update.version ? `. Version ${update.version} is there: nexgile-machine update` : '.'}`, waiting: `Version ${update.version} waits until ${at}${why}.`, updating: `Version ${update.version} is being made ready.`, went_back: `✗ ${update.version ? `Version ${update.version}` : 'A new version'} was not taken${why}. This one goes on.` }[update.state],
   ]
 }
 
 async function status(folder: string): Promise<number> {
-  const s = await ask(folder, 'status')
+  const s = await askOrWaits(folder, 'status')
+  if (s === 'not_paired') {
+    bad(NOT_PAIRED)
+    return 1
+  }
   if (!s) {
     bad(`No nexgile-machine runs here with ${folder}.`)
     return 1
@@ -278,12 +298,12 @@ async function update(folder: string): Promise<number> {
 // ---- remove ----
 
 async function remove({ switches }: Command, folder: string): Promise<number> {
-  if (await ask(folder, 'status')) throw new Problem('It runs. Stop it first: systemctl disable --now nexgile-machine')
+  if (await askOrWaits(folder, 'status')) throw new Problem('It runs. Stop it first: systemctl disable --now nexgile-machine')
   const list = async (args: string[]) => (await dockerCall(machineDocker, args)).stdout.split('\n').map((l) => l.trim()).filter(Boolean)
   const mine = `label=${MACHINE_LABEL}`
   const [containers, volumes, networks] = [await list(['ps', '--all', '--quiet', '--filter', mine]), await list(['volume', 'ls', '--quiet', '--filter', mine]), await list(['network', 'ls', '--filter', mine, '--format', '{{.Name}}'])]
   say(`This takes ${volumes.length} disk${volumes.length === 1 ? '' : 's'} of workspaces with everything on them, the snapshots, the images and ${folder} off this machine.`)
-  say('What was not pushed to your Git server is lost. Remove the machine on the page "Machines", too.')
+  say('What was not pushed to your Git server is lost. Remove the machine on the page "Your own machines", too.')
   if (!switches.has('yes')) {
     const asked = createInterface({ input: process.stdin, output: process.stdout })
     const answer = await asked.question('Type "remove" to go on: ')
@@ -335,7 +355,10 @@ export async function main(args: readonly string[]): Promise<number> {
         // Bun's types of `process` name one event of its own and hide the signals behind it
         const signals: NodeJS.EventEmitter = process
         for (const signal of ['SIGTERM', 'SIGINT']) signals.on(signal, () => over.abort())
-        if (name === 'run') return await supervise({ programs: new Programs(folder), log: consoleLog, signal: over.signal, args: ['--settings', file, '--folder', folder] })
+        if (name === 'run') {
+          await untilPaired(folder, over.signal, consoleLog)
+          return await supervise({ programs: new Programs(folder), log: consoleLog, signal: over.signal, args: ['--settings', file, '--folder', folder] })
+        }
         const settings = readSettings(file, folder)
         return await work(settings, takeProxy(settings), over.signal, consoleLog)
       }
@@ -345,7 +368,7 @@ export async function main(args: readonly string[]): Promise<number> {
     }
   } catch (err) {
     if (args.includes('run') || args.includes('work')) consoleLog.warn('program.cannot_work', errorWords(err))
-    else if (err instanceof Refused) bad(err.code === 'validation_failed' ? `${err.message} Make a new one on the page "Machines".` : err.message)
+    else if (err instanceof Refused) bad(err.field === 'key' ? `${err.message} Make a new one on the page "Your own machines".` : err.message)
     else if (err instanceof Problem || err instanceof NoWay) bad(err.message)
     else bad(err instanceof Error ? `${err.name}: ${err.message.split('\n')[0]}` : 'It failed.')
     return err instanceof Problem ? HOPELESS : 1

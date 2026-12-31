@@ -8,7 +8,7 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { dayIn, shortDayIn } from '../../ui/time.ts'
 import { nounsOf, type WorkKind } from '../kinds.ts'
-import { countOf, gapsOf, HIGHEST, LOWEST, problemText, type ScoreDay, type ScoreDays, scoreIn, spanIn } from '../words.ts'
+import { countOf, gapsOf, HIGHEST, LOWEST, namesOf, type OneRelease, placeOfLimit, problemText, type ScoreDay, type ScoreDays, scoreIn, spanIn } from '../words.ts'
 
 const LINES = [1, 2, 3, 4, 5]
 /** Up to here each day has its name below it. */
@@ -16,12 +16,6 @@ const MANY_DAYS = 14
 /** So close to each other two releases get one name, on a wide page and on a phone. Their share of the width. */
 const NAME_NEEDS = { wide: 0.14, narrow: 0.36 }
 const heightOf = (score: number): number => ((score - LOWEST) / (HIGHEST - LOWEST)) * 100
-
-interface OneRelease {
-  version: string
-  /** From 0 to 1, at the time of the day at which it came. */
-  at: number
-}
 
 export function ScoreChart({ data, kind }: { data: ScoreDays; kind: WorkKind }) {
   const texts = useTexts()
@@ -39,9 +33,7 @@ export function ScoreChart({ data, kind }: { data: ScoreDays; kind: WorkKind }) 
       ? t('quality.chart.day', { day: dayIn(language, judged[0]!.day), score: scoreIn(language, judged[0]!.average!) })
       : t('quality.chart', { from: dayIn(language, judged[0]!.day), to: dayIn(language, judged.at(-1)!.day), first: scoreIn(language, judged[0]!.average!), last: scoreIn(language, judged.at(-1)!.average!), count: data.releases.length })
   const dayAt = (index: number): number => ((index + 0.5) / days.length) * 100
-  // the name of the limit stands on the side of its line where the newest scores are not
-  const newest = scores.slice(-Math.ceil(days.length / 4)).filter((score) => score !== null)
-  const isAbove = warnUnder !== null && newest.length > 0 && newest.reduce((sum, score) => sum + score, 0) / newest.length < warnUnder
+  const limit = warnUnder === null ? null : { score: warnUnder, ...placeOfLimit(scores, warnUnder) }
   return (
     <div role="img" aria-label={label} data-chart className="text-label text-secondary">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 pt-6">
@@ -69,9 +61,9 @@ export function ScoreChart({ data, kind }: { data: ScoreDays; kind: WorkKind }) 
           ))}
           <Names releases={releases} needs={NAME_NEEDS.wide} className="max-sm:hidden" />
           <Names releases={releases} needs={NAME_NEEDS.narrow} className="sm:hidden" />
-          {warnUnder !== null && (
-            <div className="absolute inset-x-0 border-t-2 border-dashed border-info-solid" style={{ bottom: `${heightOf(warnUnder)}%` }}>
-              <span className={`absolute end-0 whitespace-nowrap text-info ${isAbove ? 'bottom-0.5' : 'top-0.5'}`}>{t('quality.chart.limit', { limit: scoreIn(language, warnUnder) })}</span>
+          {limit !== null && (
+            <div className="absolute inset-x-0 border-t-2 border-dashed border-info-solid" style={{ bottom: `${heightOf(limit.score)}%` }}>
+              <span className={`absolute whitespace-nowrap text-info ${limit.isAtStart ? 'start-0' : 'end-0'} ${limit.isAbove ? 'bottom-0.5' : 'top-0.5'}`}>{t('quality.chart.limit', { limit: scoreIn(language, limit.score) })}</span>
             </div>
           )}
           {over !== null && <div className="absolute inset-y-0 border-s border-control" style={{ left: `${dayAt(over)}%` }} />}
@@ -110,20 +102,11 @@ function Line({ scores }: { scores: ReadonlyArray<number | null> }) {
 /** Releases that came close to each other are counted: their names are in the table. */
 function Names({ releases, needs, className }: { releases: readonly OneRelease[]; needs: number; className: string }) {
   const { t } = useTexts()
-  const groups: OneRelease[][] = []
-  for (const one of releases) {
-    const last = groups.at(-1)
-    if (last && one.at - last[0]!.at < needs) last.push(one)
-    else groups.push([one])
-  }
-  return groups.map(([first, ...more]) => {
-    const isAtEnd = first!.at > 1 - needs
-    return (
-      <span key={`${first!.version} ${first!.at}`} className={`absolute -top-6 max-w-40 truncate px-1.5 ${isAtEnd ? '-translate-x-full' : ''} ${className}`} style={{ left: `${first!.at * 100}%` }}>
-        {more.length === 0 ? t('quality.chart.release', { version: visible(first!.version) }) : t('quality.chart.releases', { count: more.length + 1 })}
-      </span>
-    )
-  })
+  return namesOf(releases, needs).map(({ version, at, isAtEnd, count }) => (
+    <span key={`${version} ${at}`} className={`absolute -top-6 max-w-40 truncate px-1.5 ${isAtEnd ? '-translate-x-full' : ''} ${className}`} style={{ left: `${at * 100}%` }}>
+      {count === 1 ? t('quality.chart.release', { version: visible(version) }) : t('quality.chart.releases', { count })}
+    </span>
+  ))
 }
 
 /** Below the middle of each day, as many as there is room for. */

@@ -16,7 +16,7 @@ import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { openPointPath, specPath } from '../paths'
 import { useProjectMembers } from '../project-people'
 import { placeName, TARGET_KIND_KEYS } from '../sources/model'
-import { workItemHref } from '../sources/SourceList'
+import { workItemHref } from '../sources/work-item-href'
 import { useVersionTimes } from '../versions/parts'
 import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, isOverdue, kindKey, POINT_STATE_KEYS, sideName, type PointProblem } from './model'
 

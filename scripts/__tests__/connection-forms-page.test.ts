@@ -7,7 +7,8 @@ import { describe, expect, test } from 'bun:test'
 import { APPS } from '../../packages/agent-connectors/src/all/index.ts'
 import { exampleSettings, waysOf as waysOfApp } from '../../packages/agent-connectors/src/settings/index.ts'
 import { draftForApp, formOfApp, wordsOfApp } from '../../apps/agent-console/src/connections/app-form.ts'
-import { kindMore, kindName } from '../../apps/agent-console/src/connections/kinds.ts'
+import { kindName } from '../../apps/agent-console/src/connections/kind-names.ts'
+import { kindMore } from '../../apps/agent-console/src/connections/kinds.ts'
 import { gitAllowsMore, lacksAddress, USUALLY_NOT_IN_CODE as NOT_IN_CODE_ON_PAGE } from '../../apps/agent-console/src/connections/git-form.ts'
 import { hiddenOf, hiding, USUALLY_HIDDEN as HIDDEN_ON_PAGE, webAllowsMore } from '../../apps/agent-console/src/connections/web-form.ts'
 import { type Draft, draftOf, emptyDraft, ENTRA, fieldsOfPlace, fieldsOfWay, type Form, type FormField, formOf, type Kind, leadsElsewhere, partsIn, placeOf, problemsOf, settingsOf, waysOf } from '../../apps/agent-console/src/http-services/form.ts'
@@ -84,6 +85,7 @@ const FULL: Record<Exclude<Kind, 'app' | 'http' | 'sql'>, { problem(settings: un
     settings: [
       { sites: ['customs.house.example'] },
       { search: 'brave', sites: ['*'], country: 'DE', language: 'de', at_once: 4, per_second: 1 },
+      { search: 'perplexity', sites: ['*'], country: 'DE' },
       { search: 'anthropic', model: 'the-model', url: 'https://gateway.house.example/v1', tls: 'verify', sites: ['*.house.example', 'post.example'], never: ['old.house.example'], inside: ['wiki.house.example'], browser: true, forms: ['post.example'], hide: ['iban', 'name'] },
     ],
   },
@@ -194,6 +196,9 @@ describe('the web', () => {
     expect(placesOf({}, 'first')).toEqual(['search', 'sites', 'browser', 'programs', 'packages'])
     expect(placesOf({}, 'more')).toEqual(['never', 'inside'])
     expect(placesOf({ search: 'brave' }, 'more')).toEqual(['url', 'tls', 'never', 'inside', 'country', 'language', 'at_once', 'per_second'])
+    // Perplexity has a model of its own for questions, so naming one is what few need
+    expect(placesOf({ search: 'perplexity' }, 'first')).not.toContain('model')
+    expect(placesOf({ search: 'perplexity' }, 'more')).toContain('model')
     expect(placesOf({ search: 'openai', browser: 'yes' }, 'first')).toEqual(['search', 'model', 'sites', 'browser', 'forms', 'sign_ins', 'programs', 'packages'])
   })
   test('only a search needs a key, and another search needs another one', () => {
@@ -282,8 +287,8 @@ describe('a ready system', () => {
         expect(appSettingsProblem(settings)).toBeNull()
         const shown = draftOf(form, settings, false)
         expect([shown.way, [...problemsOf(form, shown)], settingsOf(form, shown)]).toEqual([way, [], settings])
-        // the bot of a channel has its key there
-        expect(partsIn(form, shown).length > 0).toBe(way !== 'channel')
+        // the bot of a channel has its key there, and who needs no account has none
+        expect(partsIn(form, shown).length > 0).toBe(way !== 'channel' && way !== 'none')
       }
       // a new one knows which system it is for before anybody has typed something
       expect(settingsOf(form, draftForApp(form, app))).toMatchObject({ app: app.id })

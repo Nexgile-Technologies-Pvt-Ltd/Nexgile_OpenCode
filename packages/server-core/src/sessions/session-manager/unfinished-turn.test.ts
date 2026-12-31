@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { listSessions, loadSession, sessionPersistenceQueue } from '@nexgile/shared/sessions'
 import { SessionManager, createManagedSession } from '../SessionManager.ts'
 import type { ManagedSession } from './managed-session'
+import { thisProcess } from './process-mark'
 import { turnWasCutOff, UNFINISHED_TURN_NOTICE } from './unfinished-turn'
 
 /** No process has this id (Linux's largest is 4,194,304). */
@@ -45,7 +46,7 @@ describe('a turn cut off by a stop of the app or workspace', () => {
     const managed = open(sm, 'chat')
     sm.setProcessing(managed, true)
     await sm.flushSession('chat')
-    expect(loadSession(root, 'chat')!.turnInFlight).toEqual({ startedAt: expect.any(Number), pid: process.pid })
+    expect(loadSession(root, 'chat')!.turnInFlight).toEqual({ startedAt: expect.any(Number), ...thisProcess() })
     sm.setProcessing(managed, false)
     await sm.flushSession('chat')
     expect(loadSession(root, 'chat')!.turnInFlight).toBeUndefined()
@@ -113,9 +114,9 @@ describe('a turn cut off by a stop of the app or workspace', () => {
 
   it('a turn that another running process works on is not cut off', () => {
     const turn = (pid: number) => ({ isProcessing: false, turnInFlight: { startedAt: 1, pid } })
-    expect(turnWasCutOff(turn(4711), () => true)).toBe(false)
-    expect(turnWasCutOff(turn(4711), () => false)).toBe(true)
-    expect(turnWasCutOff(turn(process.pid), () => true)).toBe(true)
+    expect(turnWasCutOff(turn(4711), { runs: () => true, born: () => null })).toBe(false)
+    expect(turnWasCutOff(turn(4711), { runs: () => false, born: () => null })).toBe(true)
+    expect(turnWasCutOff(turn(process.pid), { runs: () => true, born: () => null })).toBe(true)
     expect(turnWasCutOff({ ...turn(process.pid), isProcessing: true })).toBe(false)
     expect(turnWasCutOff({ isProcessing: false })).toBe(false)
   })

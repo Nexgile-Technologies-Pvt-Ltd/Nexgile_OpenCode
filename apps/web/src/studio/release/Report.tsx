@@ -5,12 +5,16 @@ import { CircleCheck, CircleHelp, CircleX, ShieldQuestion } from 'lucide-react'
 import { STUDIO_RELEASE_LIMITS, STUDIO_RULES_WITHOUT_EXCEPTION, type StudioTestReport, type StudioTestRule } from '@nexgile/platform-client'
 import { formatDateTime, formatDay, formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { ShellLink } from '../../shell/ShellLink'
+import { LINK } from '../changes/parts'
 import { useOnce } from '../once'
+import { studioProjectPath } from '../paths'
 import { dollars } from '../runtimes/runtime-words'
 import { FIELD, LABEL, Refused, SUMMARY, useStep, WordsField } from './parts'
 import { useUnsentText } from '../unsent'
 import { Beside, FoundList } from './Beside'
 import { ReportGroups } from './ReportGroups'
+import { ReportVariants } from './ReportVariants'
 import { ReportJudges } from './ReportJudges'
 import { nameOr, percentWords, timeWords } from './words'
 
@@ -26,13 +30,15 @@ const RULES: Readonly<Record<StudioTestRule, string>> = {
   better_than_one_agent: 'studio.releases.report.rule.betterThanOneAgent',
 }
 const DAY_MS = 86_400_000
+/** On the page of its set, found by its number. */
+export const rowHrefOf = (orgSlug: string, projectId: string) => ({ setId, caseId }: { setId: string; caseId: string }): string => studioProjectPath(orgSlug, projectId, 'tests', { set: setId, cases: 'ready', search: caseId })
 const dayAfter = (days: number): string => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10)
 
 /**
  * `fix`: what helps with the cases that did not pass. It stands beside them. `version`: of the package. `wish`: what the judges found stands above on this page already, and somebody has
- * pressed so many times that the release may go out all the same.
+ * pressed so many times that the release may go out all the same. `rowHref`: where a real run of a test set stands (EVA-6).
  */
-export function Report({ orgId, report, version, wish, onAllow, fix }: { orgId: string; report: StudioTestReport; version?: string; wish?: number; fix?: ReactNode; onAllow: ((rule: StudioTestRule, words: string, until: string, idempotencyKey: string) => Promise<void>) | null }) {
+export function Report({ orgId, report, version, wish, onAllow, fix, rowHref }: { orgId: string; report: StudioTestReport; version?: string; wish?: number; fix?: ReactNode; rowHref?: ((row: NonNullable<StudioTestReport['notPassed'][number]['row']>) => string) | undefined; onAllow: ((rule: StudioTestRule, words: string, until: string, idempotencyKey: string) => Promise<void>) | null }) {
   const { t } = useTranslation()
   const { rules, counts, models, reserves, comparedWith, exceptions, notPassed, countsDays, ageDays } = report
   const days = [countsDays.report, countsDays.organization].filter((one) => one !== null).sort((a, b) => a - b)[0]
@@ -69,7 +75,8 @@ export function Report({ orgId, report, version, wish, onAllow, fix }: { orgId: 
       <ReportJudges orgId={orgId} report={report} />
       <ReportGroups report={report} />
       {comparedWith && <p dir="auto" className="text-label-sm text-secondary">{t('studio.releases.report.comparedWith', { version: comparedWith.version })}</p>}
-      {counts.locked > 0 && <p className="text-label-sm text-secondary" data-report-locked={counts.locked}>{t('studio.releases.report.locked', { count: counts.locked, number: formatNumber(counts.locked) })}</p>}
+      {counts.locked > 0 && <p className="text-label-sm text-secondary" data-report-locked={counts.locked}>{t(counts.withOpen ? 'studio.releases.report.withOpen' : 'studio.releases.report.locked', { count: counts.locked, number: formatNumber(counts.locked) })}</p>}
+      {(counts.rows ?? 0) > 0 && <p className="text-label-sm text-secondary" data-report-rows={counts.rows}>{t('studio.releases.report.rows', { count: counts.rows!, number: formatNumber(counts.rows!) })}</p>}
       {reserves.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere">{formatList(reserves.map(({ name, passed }) => t(passed ? 'studio.releases.report.reservePassed' : 'studio.releases.report.reserveFailed', { name })))}</p>}
       {exceptions.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-1" data-report-exceptions={exceptions.length}>
@@ -80,10 +87,11 @@ export function Report({ orgId, report, version, wish, onAllow, fix }: { orgId: 
         <details open={notPassed.length <= 5 || undefined} data-not-passed={notPassed.length}>
           <summary className={SUMMARY}>{t('studio.releases.report.notPassed', { count: notPassed.length, number: formatNumber(notPassed.length) })}</summary>
           <ul role="list" className="mt-1 flex min-w-0 flex-col gap-1.5">
-            {notPassed.map(({ id, title, must, passed, runs, why }) => (
+            {notPassed.map(({ id, title, must, passed, runs, why, row, variants }) => (
               <li key={id} dir="auto" className="min-w-0 wrap-anywhere" data-not-passed-one={id}>
-                <span className="font-medium">{title ?? t('studio.releases.report.lockedCase', { number: id })}</span> {t('studio.releases.report.passedRuns', { passed: formatNumber(passed), runs: formatNumber(runs) })}{must && ` ${t('studio.releases.report.must')}`}
-                {why && <span className="block text-label-sm text-secondary">{why}</span>}
+                <span className="font-medium">{title ?? t(counts.withOpen ? 'studio.releases.report.caseOfSet' : 'studio.releases.report.lockedCase', { number: id })}</span> {t('studio.releases.report.passedRuns', { passed: formatNumber(passed), runs: formatNumber(runs) })}{must && ` ${t('studio.releases.report.must')}`}
+                {row && rowHref && <> <ShellLink href={rowHref(row)} className={LINK} data-to-run={row.caseId}>{t('studio.releases.report.toRun')}<span className="sr-only">: {title}</span></ShellLink></>}
+                {variants ? <ReportVariants name={title ?? id} {...variants} /> : why && <span className="block text-label-sm text-secondary">{why}</span>}
               </li>
             ))}
             {report.more && <li>{t('studio.releases.report.more')}</li>}

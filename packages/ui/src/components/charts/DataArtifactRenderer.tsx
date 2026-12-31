@@ -11,6 +11,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { Download } from 'lucide-react'
 import { cn } from '../../lib/utils'
@@ -87,7 +88,7 @@ function SourceLine({ tiles }: { tiles: readonly TileSource[] }) {
           {tile.source && tile.asOf && ', '}
           {tile.asOf && (
             <time dateTime={tile.asOf}>
-              {new Date(tile.asOf).toLocaleString(undefined, {
+              {new Date(tile.asOf).toLocaleString(shownLocale(), {
                 dateStyle: 'medium',
                 timeStyle: 'short',
               })}
@@ -174,7 +175,7 @@ function KpiCard({ tile, span }: { tile: KpiTile; span?: number }) {
       {tile.variant === 'sparkline' && tile.trend && (
         <Sparkline
           values={tile.trend}
-          label={t('charts.trend', { count: tile.trend.length, from: tile.trend[0]!.toLocaleString('en-US'), to: tile.trend[tile.trend.length - 1]!.toLocaleString('en-US') })}
+          label={t('charts.trend', { count: tile.trend.length, from: tile.trend[0]!.toLocaleString(shownLocale('en-US')), to: tile.trend[tile.trend.length - 1]!.toLocaleString(shownLocale('en-US')) })}
         />
       )}
       {tile.variant === 'progress' && tile.progress !== undefined && (
@@ -260,7 +261,7 @@ function HeaderBand({ data }: { data: CompiledDataArtifact }) {
           )}
           {header.asOf && (
             <time dateTime={header.asOf} className="text-[var(--art-ink-muted)]">
-              {t('charts.updated', { time: new Date(header.asOf).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) })}
+              {t('charts.updated', { time: new Date(header.asOf).toLocaleString(shownLocale(), { dateStyle: 'medium', timeStyle: 'short' }) })}
             </time>
           )}
         </div>
@@ -301,7 +302,7 @@ function TableCard({ title, table, provenance }: { title?: string; table: DataTa
               <tr key={r}>
                 {row.map((v, c) => (
                   <td key={c} className={cn('border-b border-[var(--art-rule)] px-2 py-1.5 text-[var(--art-ink)]', typeof v === 'number' && 'text-right tabular-nums')}>
-                    {typeof v === 'number' ? v.toLocaleString('en-US') : v}
+                    {typeof v === 'number' ? v.toLocaleString(shownLocale('en-US')) : v}
                   </td>
                 ))}
               </tr>

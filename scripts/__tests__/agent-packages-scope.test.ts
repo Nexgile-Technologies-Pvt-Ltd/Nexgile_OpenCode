@@ -66,7 +66,7 @@ function problemsWith(files: Record<string, string>, options?: ScopeOptions): st
   return scopeProblems(root, { inner: [], selfContained: [], ...options })
 }
 
-const RUNTIME_MAY = 'packages/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/agent-connectors, @nexgile/db, @nexgile/diagram-source, @nexgile/document-systems, @nexgile/file-readers, @nexgile/redaction, @nexgile/sheet-cells, @nexgile/text-recognition, @nexgile/text-vectors'
+const RUNTIME_MAY = 'packages/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/agent-connectors, @nexgile/db, @nexgile/diagram-source, @nexgile/document-systems, @nexgile/file-readers, @nexgile/protect, @nexgile/redaction, @nexgile/sheet-cells, @nexgile/text-recognition, @nexgile/text-vectors'
 const SPEC_MAY = 'packages/agent-spec may import nothing of this repository'
 
 describe('the repository', () => {
@@ -86,7 +86,7 @@ describe('the repository', () => {
     const names = [...folders].map(folder => (JSON.parse(readFileSync(join(ROOT, folder, 'package.json'), 'utf8')) as { name: string }).name)
     const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>
     expect(Object.keys({ ...root.dependencies, ...root.devDependencies }).filter(name => names.includes(name))).toEqual([])
-    for (const folder of ['apps/electron', 'apps/cli', 'apps/cloud-runner', 'packages/shared', 'packages/server-core', 'packages/server', 'packages/app-ui', 'packages/ui', 'packages/core', 'packages/db']) {
+    for (const folder of ['apps/electron', 'apps/test-client', 'apps/cloud-runner', 'packages/shared', 'packages/server-core', 'packages/server', 'packages/app-ui', 'packages/ui', 'packages/core', 'packages/db']) {
       const { dependencies, devDependencies, peerDependencies, optionalDependencies } = JSON.parse(readFileSync(join(ROOT, folder, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>
       expect({ folder, takes: Object.keys({ ...dependencies, ...devDependencies, ...peerDependencies, ...optionalDependencies }).filter(name => names.includes(name)) }).toEqual({ folder, takes: [] })
     }
@@ -106,7 +106,7 @@ describe('made-up repositories', () => {
 
   test('the same import two packages away is found, with the way to it', () => {
     expect(problemsWith({ 'packages/redaction/src/index.ts': "import { session } from '@nexgile/shared/deep'\nexport const hide = () => session\n" })).toEqual([
-      'apps/agent-runtime/src/main.ts:2 > packages/agent-runtime/src/index.ts:2 > packages/db/src/index.ts:1 > packages/redaction/src/index.ts:1: imports "@nexgile/shared/deep", but apps/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/agent-connectors, @nexgile/agent-runtime, @nexgile/adk, @nexgile/db, @nexgile/diagram-source, @nexgile/document-systems, @nexgile/file-readers, @nexgile/redaction, @nexgile/sheet-cells, @nexgile/text-recognition, @nexgile/text-vectors',
+      'apps/agent-runtime/src/main.ts:2 > packages/agent-runtime/src/index.ts:2 > packages/db/src/index.ts:1 > packages/redaction/src/index.ts:1: imports "@nexgile/shared/deep", but apps/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/agent-connectors, @nexgile/agent-runtime, @nexgile/adk, @nexgile/db, @nexgile/diagram-source, @nexgile/document-systems, @nexgile/file-readers, @nexgile/protect, @nexgile/redaction, @nexgile/sheet-cells, @nexgile/text-recognition, @nexgile/text-vectors',
       `packages/agent-runtime/src/index.ts:2 > packages/db/src/index.ts:1 > packages/redaction/src/index.ts:1: imports "@nexgile/shared/deep", but ${RUNTIME_MAY}`,
     ])
   })
@@ -286,6 +286,11 @@ describe('borders within the Runtime', () => {
     expect(problemsWith({ ...files, 'packages/agent-runtime/src/agent-step/index.ts': `import '../connectors/http/index.ts'\n${statement}` }, { inner })).toEqual([
       `packages/agent-runtime/src/agent-step/index.ts:1: imports "../connectors/http/index.ts", ${why}`,
       `packages/agent-runtime/src/agent-step/index.ts:2: imports "@nexgile/agent-runtime/connectors/http", ${why}`,
+    ])
+    // of the memory services two files may, and not the ones beside them
+    const memory = 'packages/agent-runtime/src/agent-memory/service'
+    expect(problemsWith({ ...files, [`${memory}/http.ts`]: statement, [`${memory}/mcp/server.ts`]: statement, [`${memory}/mcp/door.ts`]: statement }, { inner })).toEqual([
+      `${memory}/mcp/door.ts:1: imports "@nexgile/agent-runtime/connectors/http", ${why}`,
     ])
   })
 

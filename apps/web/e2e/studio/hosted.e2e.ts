@@ -292,7 +292,7 @@ test('an operator of Nexgile sees the trials of all organisations, gives one mor
     const { user } = await platformClient(context.request).call('me.get', {})
     own = { id, slug, name, owner: { email: OPERATOR, userId: user.id } }
     recordOrg(own)
-    await openStudio(context.request, own)
+    await openStudio(context.request, own, { without: ['hst'] })
     await theirs.goto(trialPath(own))
     const list = theirs.locator('[data-trial-operators][data-ready]')
     await expect(list).toBeVisible()

@@ -37,10 +37,10 @@ describe('a photo that was read', () => {
     const { file, run } = await photoOfRun(program, ['Pumps | l2?', 'Hoses | 4'])
     expect((await get(olga, `/files/${file}`)).body).toMatchObject({ recognised: { pages: 1, words: 4, unsure: 1, unread: 0 }, hasPictures: true })
     expect((await get(olga, `/runs/${run}/files`)).body.files).toMatchObject([{ id: file, name: 'delivery note.png', recognised: { pages: 1, words: 4, unsure: 1, unread: 0 }, hasPictures: true }])
-    expect((await get(anna, `/files/${file}/pages`)).body).toEqual({ pages: [{ page: 1, state: 'read', words: 4, unsure: 1 }], count: 1, papers: [], isAway: false })
+    expect((await get(anna, `/files/${file}/pages`)).body).toEqual({ pages: [{ page: 1, state: 'read', words: 4, unsure: 1, found: null }], count: 1, papers: [], isAway: false, reading: expect.objectContaining({ level: null, levelOfArea: 'text', read: 0, mayChange: false }) })
     const { body } = await get(olga, `/files/${file}/pages/1`)
     expect(body).toMatchObject({ page: 1, state: 'read', words: 4, unsure: 1, width: 1000, height: 1400, angle: -15, mayCorrect: true })
-    expect(body.lines[0][1]).toEqual([{ number: 2, text: 'l2', x: 450, y: 20, w: 90, h: 30, isSure: false, corrected: null }])
+    expect(body.lines[0][1]).toEqual([{ number: 2, text: 'l2', x: 450, y: 20, w: 90, h: 30, isSure: false, isReplaced: false, corrected: null }])
     expect(body.lines[1][1][0].number).toBe(4)
     const shown = await picture(olga, file)
     expect([shown.status, shown.headers.get('content-type'), shown.headers.get('cache-control'), shown.headers.get('x-content-type-options')]).toEqual([200, 'image/webp', 'no-store', 'nosniff'])
@@ -112,12 +112,12 @@ describe('who', () => {
     // whoever gave it with an answer says what a word in it is, and a PDF has a picture too
     expect([(await picture(mia, body.file.id)).status, (await picture(olga, body.file.id, '?side=300')).headers.get('content-type')]).toEqual([200, 'image/webp'])
     // nobody had to recognise its text, and it has a page to look at all the same
-    expect((await get(olga, `/files/${body.file.id}/pages`)).body).toEqual({ pages: [], count: 1, papers: [], isAway: false })
+    expect((await get(olga, `/files/${body.file.id}/pages`)).body).toEqual({ pages: [], count: 1, papers: [], isAway: false, reading: null })
   })
 
   test('says how many pages it has, also those that nobody read as a picture, and says it once more without opening it', async () => {
     const { file } = await runWith(program, await handIn(program, 'three.pdf', pdfFile([{ lines: ['one'] }, { lines: ['two'] }, { lines: ['three'] }])))
-    for (const _ of [1, 2]) expect((await get(olga, `/files/${file}/pages`)).body).toEqual({ pages: [], count: 3, papers: [], isAway: false })
+    for (const _ of [1, 2]) expect((await get(olga, `/files/${file}/pages`)).body).toEqual({ pages: [], count: 3, papers: [], isAway: false, reading: null })
   })
 })
 
@@ -156,7 +156,7 @@ describe('an archive (FIL-3)', () => {
     const made = await began(program, await runWith(program, await handIn(program, 'claim.zip', await claim())))
     const { file, run } = made
     const papers = [{ name: 'letter.pdf', first: 1, count: 2 }, { name: 'photos/1.png', first: 3, count: 1 }, { name: 'photos/2.png', first: 4, count: 1 }]
-    for (const _ of [1, 2]) expect((await get(olga, `/files/${file}/pages`)).body).toEqual({ pages: [], count: 4, papers, isAway: false })
+    for (const _ of [1, 2]) expect((await get(olga, `/files/${file}/pages`)).body).toEqual({ pages: [], count: 4, papers, isAway: false, reading: null })
     const shown = (page: number, caller = olga) => fetch(`${program.url}${AREA}/files/${file}/pages/${page}/picture`, { headers: caller.headers })
     expect([await widthOf(await shown(3)), await widthOf(await shown(4)), (await shown(2)).headers.get('content-type')]).toEqual([10, 20, 'image/webp'])
     expect([(await shown(5)).status, (await shown(3, anna)).status, (await shown(3, await addPerson(program, 'Otto', { sales: ['operator'] }))).status]).toEqual([404, 200, 404])
@@ -167,7 +167,7 @@ describe('an archive (FIL-3)', () => {
     await readBy(program, { areaId: 'finance', runId: run, caseId }, { id: file, bytes: await claim(), papers: await createDocumentReader().papers('application/zip', await claim()) }, [3], { read: async () => ({ ok: true, read: { ...pageWith(['Pumps | l2?', 'Hoses | 4']), isBlank: false } }) })
     expect(await listed()).toMatchObject({ hasPictures: true, recognised: { pages: 1, words: 4, unsure: 1, unread: 0 } })
     expect(wordsIn((await say(olga, file, 2, { was: 'l2', now: '12' }, 3)).body)).toEqual(['Pumps | 12', 'Hoses | 4'])
-    expect((await get(olga, `/files/${file}/pages`)).body.pages).toEqual([{ page: 3, state: 'read', words: 4, unsure: 0 }])
+    expect((await get(olga, `/files/${file}/pages`)).body.pages).toEqual([{ page: 3, state: 'read', words: 4, unsure: 0, found: null }])
   })
 
   test('without a page, or one that nobody opens: there is nothing to look at', async () => {
@@ -175,7 +175,7 @@ describe('an archive (FIL-3)', () => {
     const [bomb, out] = [bombFile(20, 60_000_000), zipFile([{ name: '../photo.png', bytes: await small(10) }])]
     for (const [name, bytes] of [['texts.zip', texts], ['bomb.zip', bomb], ['out.zip', out]] as const) {
       const { file } = await runWith(program, await handIn(program, name, bytes))
-      expect([name, (await get(olga, `/files/${file}/pages`)).body, (await picture(olga, file)).status]).toEqual([name, { pages: [], count: null, papers: [], isAway: false }, 404])
+      expect([name, (await get(olga, `/files/${file}/pages`)).body, (await picture(olga, file)).status]).toEqual([name, { pages: [], count: null, papers: [], isAway: false, reading: null }, 404])
     }
   })
 })
@@ -184,7 +184,7 @@ describe('no picture', () => {
   test('of a text, of a file that is damaged, and of a page that is not there', async () => {
     const reason = async (file: string, more = '') => ((await (await picture(olga, file, more)).json()) as { error: { reason: string } }).error.reason
     const { file: text } = await runWith(program, await handedIn(program))
-    expect([await reason(text), (await get(olga, `/files/${text}`)).body.hasPictures, (await get(olga, `/files/${text}/pages`)).body]).toEqual(['no_picture', false, { pages: [], count: null, papers: [], isAway: false }])
+    expect([await reason(text), (await get(olga, `/files/${text}`)).body.hasPictures, (await get(olga, `/files/${text}/pages`)).body]).toEqual(['no_picture', false, { pages: [], count: null, papers: [], isAway: false, reading: null }])
     const { file: broken } = await runWith(program, await handIn(program, 'x.pdf', new TextEncoder().encode('%PDF-1.7\nnothing of a PDF\n%%EOF')))
     expect(await reason(broken)).toBe('page_damaged')
     expect((await get(olga, `/files/${broken}/pages`)).body.count).toBeNull()
@@ -203,7 +203,7 @@ describe('no picture', () => {
 })
 
 test('an area without this part has none of these addresses', async () => {
-  const without = await createInstallation()
+  const without = await createInstallation(undefined, undefined, { off: ['files', 'sealed_box', 'workbench'] })
   try {
     const other = await without.start({ parts: () => [] })
     const [olga, mia] = [await addPerson(other, 'Olga', { finance: ['operator'] }), await addPerson(other, 'Mia', { finance: ['lead'] })]

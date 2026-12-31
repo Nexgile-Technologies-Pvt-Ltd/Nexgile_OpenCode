@@ -24,6 +24,28 @@ describe('the one line', () => {
     expect(line).toEndWith('word…')
     expect(shortened('x'.repeat(20), 10)).toBe(`${'x'.repeat(9)}…`)
   })
+  test('names a place in the code by its last word, not by the address that the document has for it', () => {
+    expect(designFactsOf('# A\n\nThe service in #[[folder:acme/shop//services/ordering-api/]] takes orders (#[[file:src/orders/place.ts#L4-L9]]).\n').line).toBe('The service in ordering-api takes orders (place.ts)')
+    // WLK-2 (#2284): what only says where a sentence comes from is no word of it
+    expect(designFactsOf('# A\n\nKeeps an order until it is shipped #[[file:acme/shop//src/main.ts#L1]] #[[file:acme/shop//src/place.ts#L28-L49]], and moves it on #[[file:src/worker.ts#L9]]. More.\n').line).toBe('Keeps an order until it is shipped, and moves it on')
+    expect(designFactsOf('# A\n\nThe round is in #[[file:src/worker.ts#L9]], and `run()` starts it #[[file:src/main.ts#L3]].\n').line).toBe('The round is in worker.ts, and run() starts it')
+    expect(designFactsOf('# A\n\nAll of #[[folder:acme/shop//]] is about orders.\n').line).toBe('All of shop is about orders')
+    expect(designFactsOf('# A\n\n## Services\n\n| Service | What it does |\n| --- | --- |\n| Mail | Sends mail, #[[file:apps/mail/send.ts]] |\n').parts).toEqual([expect.objectContaining({ line: 'Sends mail, send.ts' })])
+  })
+  test('the lines of code that prove a sentence are no words of it', () => {
+    const line = (text: string) => designFactsOf(`# A\n\n${text}\n`).line
+    expect(line('Catalogue holds the products of the hall #[[file:acme/shop//services/catalogue/src/main.ts#L1-L24]]. It asks nobody.')).toBe('Catalogue holds the products of the hall')
+    expect(line('Orders keeps orders #[[file:src/order.ts#L4]], returns #[[file:src/returns.ts#L9]], #[[file:src/parcel.ts#L2-L8]] and counters #[[file:src/a.ts#L1]] and #[[file:src/b.ts#L1]]')).toBe('Orders keeps orders, returns and counters')
+    // with a word that needs it, without lines, in the middle of a sentence or as its first word the place is what is said
+    expect(line('The rules are in #[[file:src/order.ts#L4]].')).toBe('The rules are in order.ts')
+    expect(line('Die Regeln stehen in #[[file:src/order.ts#L4]].')).toBe('Die Regeln stehen in order.ts')
+    expect(line('It keeps the file #[[file:src/order.ts]].')).toBe('It keeps the file order.ts')
+    expect(line('The file #[[file:src/order.ts#L4]] makes an order.')).toBe('The file order.ts makes an order')
+    expect(line('The file #[[file:src/order.ts#L4]] and its test make an order.')).toBe('The file order.ts and its test make an order')
+    expect(line('#[[file:src/order.ts#L4]] makes an order.')).toBe('order.ts makes an order')
+    expect(designFactsOf('# A\n\n## Depends on\n- [Bank](bank.md): takes the money #[[file:src/pay.ts#L4-L9]]\n').relations).toEqual([{ href: 'bank.md', way: 'uses', word: 'takes the money' }])
+    expect(designFactsOf('# A\n\n## Services\n\n| Service | What it does |\n| --- | --- |\n| Mail #[[file:apps/mail/main.ts#L1]] | Sends mail #[[file:apps/mail/send.ts#L1-L9]] |\n').parts).toEqual([expect.objectContaining({ name: 'Mail', line: 'Sends mail' })])
+  })
   test('a language without spaces or full stops, and an empty text', () => {
     expect(designFactsOf('# 結帳\n\n負責購物車、價格與訂單的服務，也負責把訂單送出去。然後結束。\n').line).toContain('負責購物車')
     expect(designFactsOf('').line).toBeNull()

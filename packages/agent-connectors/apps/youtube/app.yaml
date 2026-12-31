@@ -282,6 +282,7 @@ actions:
     docs: https://developers.google.com/youtube/data/reference/rest/v3/videos/update
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     asks_first: [{ because: public }]
     shows: video-as-before
@@ -305,6 +306,7 @@ actions:
     docs: https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     asks_first: [{ because: public }]
     shows: picture-to-come
@@ -328,6 +330,7 @@ actions:
     docs: https://developers.google.com/youtube/data/reference/rest/v3/videos/delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: video-that-goes
@@ -443,6 +446,7 @@ actions:
     docs: https://developers.google.com/youtube/data/reference/rest/v3/comments/delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: comment-that-goes
@@ -538,8 +542,8 @@ actions:
       en: "Of your own channel, private ones too, or of another one. \"List the videos of a channel\" shows what is in one."
       de: "Vom eigenen Kanal, auch private, oder von einem anderen. „Die Videos eines Kanals auflisten“ zeigt, was darin ist."
     words:
-      en: [which playlists do we have, series of videos, collections of videos]
-      de: [welche Playlists haben wir, Reihen von Videos, Sammlungen von Videos]
+      en: [which playlists do we have, series of videos, collections of videos, playlists of a channel]
+      de: [welche Playlists haben wir, Reihen von Videos, Sammlungen von Videos, Playlists eines Kanals]
     docs: https://developers.google.com/youtube/data/reference/rest/v3/playlists/list
     changes: false
     right: *reads
@@ -568,8 +572,8 @@ actions:
       en: "How often your videos were seen in a time, how long people stayed, and what they did: in all, by day or by video. YouTube counts the last two or three days later."
       de: "Wie oft Ihre Videos in einer Zeit gesehen wurden, wie lange die Leute blieben und was sie taten: insgesamt, je Tag oder je Video. Die letzten zwei, drei Tage zählt YouTube später."
     words:
-      en: [YouTube analytics, statistics of a video, watch time, how did our videos do, which video did best, new subscribers]
-      de: [YouTube Analytics, Statistik eines Videos, Wiedergabezeit, wie liefen unsere Videos, welches Video lief am besten, neue Abonnenten]
+      en: [YouTube analytics, statistics of a video, watch time, how did our videos do, which video did best, new subscribers, how often was a video watched]
+      de: [YouTube Analytics, Statistik eines Videos, Wiedergabezeit, wie liefen unsere Videos, welches Video lief am besten, neue Abonnenten, wie oft wurde ein Video gesehen]
     docs: https://developers.google.com/youtube/analytics/reference/reports/query
     changes: false
     right: [*reads, https://www.googleapis.com/auth/yt-analytics.readonly]

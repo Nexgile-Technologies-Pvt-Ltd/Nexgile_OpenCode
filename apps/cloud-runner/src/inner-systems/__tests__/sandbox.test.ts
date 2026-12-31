@@ -82,6 +82,7 @@ beforeAll(async () => {
   await listening(net.createServer({ allowHalfOpen: true }, (socket) => (socket.on('error', () => undefined), socket.pipe(socket))), 'queue.acme.internal:5672')
   systems = new InnerSystems({
     folder,
+    extraCertificates: '/run/platform-ca.crt',
     runtime: Bun.which('node') ?? process.execPath,
     token: () => 'nrs_test',
     api: { baseUrl: 'http://platform.test', call: (async () => {
@@ -247,6 +248,9 @@ for name in ('queue.acme.internal', 'queue2.acme.internal'):
         const got = await command(show, undefined, { REQUESTS_CA_BUNDLE: '/own.pem' })
         const shared = join(folder, 'shared')
         expect(got.out).toBe(`${shared}/relays.pem|${shared}/ca-bundle.crt|/own.pem\ntrustStore=${shared}/authorities.jks\n3\n`)
+        const node = async (value: string) => (await command('echo "$NODE_EXTRA_CA_CERTS"', undefined, { NODE_EXTRA_CA_CERTS: value })).out.trim()
+        // each provider gives the runner a file of its own there, and a command has it from the runner: npm would not know the relay
+        expect([await node('/run/platform-ca.crt'), await node('/own.pem')]).toEqual([`${shared}/relays.pem`, '/own.pem'])
       })
 
       test.if(has('node'))('Node.js and Python find the certificate too', async () => {
@@ -282,6 +286,20 @@ for name in ('queue.acme.internal', 'queue2.acme.internal'):
   test('the name of the command is that of its session: another one is nobody', async () => {
     await ours('curl -sS --max-time 20 https://packages.acme.internal/', sandboxOf('chat-2'))
     expect(asked).toEqual([{ host: 'packages.acme.internal', port: 443, person: null }])
+  })
+
+  test('Docker gets the way alone: its containers reach a system in nobody\'s name, and no file of ours lies in its sandbox (MCH-5)', async () => {
+    const engine = new SessionSandbox({
+      sessionId: 'containers', homeDir: join(work, 'home'), configDir: join(work, 'config'),
+      loadSettings: () => normalizeSandboxSettings({ enabled: true, network: 'limited', allowedDomains: [] }),
+      systems: new SandboxSystems(folder, '', false), extraHiddenPaths: () => [folder],
+    })
+    sandboxes.push(engine)
+    const got = await ours('curl -sS --max-time 20 http://old.acme.internal/stock; curl -sS --max-time 20 http://wiki.acme.internal:443/; grep -c acme /etc/hosts; ls "$NEXGILE_SANDBOX_SYSTEMS_BRIDGE"', engine)
+    expect(got.out).toContain('GET old.acme.internal/stock 0')
+    expect(got.out).toContain(CLOSED)
+    expect(got.out.trimEnd().split('\n').at(-1)).toBe('0')
+    expect(asked.map(({ person }) => person)).toEqual([null, null])
   })
 
   test('a closed name that the allow list has goes the ordinary way', async () => {

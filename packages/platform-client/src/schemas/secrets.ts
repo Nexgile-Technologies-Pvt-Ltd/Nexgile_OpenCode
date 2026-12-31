@@ -2,7 +2,7 @@
  * Secrets of an organisation and of a workspace (PLT-09 step 4). Values are write-only: every answer carries metadata
  * and a `valueHint` (the last 4 characters of a value of at least 16) at most, never the value.
  *
- * GET    /api/v1/orgs/:orgId/secrets                                    secrets.org.list         secret.org.manage
+ * GET    /api/v1/orgs/:orgId/secrets                                    secrets.org.list         secret.org.read; the last signs of a value only with secret.org.manage
  * PUT    /api/v1/orgs/:orgId/secrets/:name                              secrets.org.put          secret.org.manage
  * DELETE /api/v1/orgs/:orgId/secrets/:name                              secrets.org.delete       secret.org.manage
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets            secrets.workspace.list   workspace.secret.manage
@@ -68,8 +68,11 @@ export const SecretMeta = z.strictObject({
   name: z.string().max(128),
   kind: SecretKindSchema,
   shareWithWorkspaces: z.boolean(),
-  /** MCH-3: the machines that build environments get it too (`env` secrets of an organisation only). */
-  forBuilds: z.boolean(),
+  /**
+   * MCH-3: the machines that build environments get it too (`env` secrets of an organisation only). A platform of before does not say it, and while a
+   * release is rolled out a new page may be answered by one: then it is not for builds, which is what it is there.
+   */
+  forBuilds: z.boolean().default(false),
   /** The last 4 characters of a value of at least 16 characters; null otherwise. */
   valueHint: z.string().max(16).nullable(),
   createdAt: Timestamp,

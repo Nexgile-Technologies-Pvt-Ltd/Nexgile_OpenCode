@@ -1,0 +1,10 @@
+id: a-normal-case
+title: A new sprint out of the backlog, and the product owner starts it
+workflow: plan-sprint
+input: { board: Everything, name: Sprint 1, goal: Our shops can pay with an invoice, points: 20, begins: 2030-04-08, weeks: 2 }
+answers:
+  - { step: start, by: role:product-owner, answer: yes }
+expect:
+  result: started
+  output: ["not is_missing(${output.page})", "not is_missing(${output.issues}) and len(${output.issues}) == 1", "not is_missing(${output.may_not}) and len(${output.may_not}) == 3", "not is_missing(${output.points}) and ${output.points} == '5'"]
+  actions: [{ action: make-sprint-in-jira, times: 1 }, { action: put-in-sprint, times: 1 }, { action: start-sprint-in-jira, times: 1 }]

@@ -26,6 +26,8 @@
 import { sqlState, type OrgTx } from '@nexgile/db'
 import type { KnowledgeConnectionProblem, PersonalDataPolicy, TrackerConnectionKind } from '@nexgile/platform-client'
 import { TRACKER_LIMITS } from '@nexgile/platform-client'
+import { noteGone } from '../automations/ticket-starts/news.ts'
+import { noteAtWork, noteRead } from '../automations/ticket-starts/seen.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { BusyProblem, ConnectionProblem } from '../knowledge/connections/kinds.ts'
 import { noteConnection, openConnection, type ConnectionDeps } from '../knowledge/connections/service.ts'
@@ -38,7 +40,8 @@ import { readOnlyRow } from '../specs/authz.ts'
 import type { TrackerClient } from './client.ts'
 import { commentRuleOf } from './comments.ts'
 import { TrackerError } from './errors.ts'
-import { countHere, markGone, missingOf, outsideHere, rowOf, storeTickets, type StoredCounts } from './items.ts'
+import { withFormerKeys } from './keys.ts'
+import { countHere, markGone, markTheseGone, missingOf, outsideHere, rowOf, storeTickets, type StoredCounts } from './items.ts'
 import { mayReadProject } from './places.ts'
 import { clientOf as productClient } from './products.ts'
 import { TRACKER_DUE_JOB, TRACKER_READ_JOB } from './queue.ts'
@@ -138,6 +141,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         if (state !== 'done') return
         await lookAgain(tx, tracker.id, step.kind === 'full' ? 'refused' : 'problems')
         await applySoon(tx, tracker.id)
+        await noteAtWork(tx, tracker, ctx.now())
       })
       deps.metrics?.runs.inc({ state })
       ctx.log.info('Tracker run ended', { event: 'trackers.run_ended', org_id: orgId, tracker_id: tracker.id, run_id: runId, run: step.kind, state, code })
@@ -225,6 +229,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       await inTx('shape', async (tx) => {
         await hold(tx, step)
         await storeShape(tx, step, { project, shape, expected }, ctx.now())
+        after = step.after
         await moveTo(tx, step, { phase: 'reading', after })
       })
       step.expected = expected
@@ -242,10 +247,11 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       let from = after === null ? null : { after, token: step.phase === 'reading' ? step.pageToken : null }
       let read = step.read
       for (;;) {
+        const asked = ctx.now()
         const page = await fitting((n) => client.tickets({ project: tracker.externalId, from, since: step.since, fields, ...special, ...outside, comments, size: n }))
         const { next } = page
         if (next && BigInt(next.after) <= BigInt(from?.after ?? -1)) throw new TrackerError('not_understood')
-        const rows = page.tickets.map((t) => rowOf(t, policy, rule))
+        const rows = page.tickets.map((t) => rowOf(withFormerKeys(t, tracker), policy, rule))
         read += rows.length
         if (read > TRACKER_LIMITS.tickets * 2) throw new TrackerError('too_many_tickets')
         lost()
@@ -253,8 +259,14 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
           const stored = await storeTickets(tx, tracker.id, rows, ctx.now())
           await hold(tx, step, stored)
           if (stored.changed > 0) await applySoon(tx, tracker.id)
+          await noteRead(tx, tracker, page.tickets, ctx.now())
+          const gone = page.gone?.length ? await markTheseGone(tx, tracker.id, page.gone, asked, ctx.now()) : 0
+          if (gone > 0) {
+            await noteGone(tx, tracker.id, ctx.now())
+            await hold(tx, step, { gone })
+          }
           if (next) await moveTo(tx, step, { phase: 'reading', after: next.after, pageToken: next.token })
-          const look = !next && (step.checks || (step.expected !== null && step.expected !== (await countHere(tx, tracker.id))))
+          const look = !next && (step.checks || (!client.countsDeleted && step.expected !== null && step.expected !== (await countHere(tx, tracker.id))))
           if (look) await moveTo(tx, step, { phase: 'checking', after: null })
           return { stored, checks: look }
         })
@@ -284,13 +296,14 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
           for (let j = 0; j < some.length; j += n) all.push(...(await client.some(some.slice(j, j + n), { project: tracker.externalId, fields, ...special, comments })))
           return all
         })
-        const rows = tickets.map((t) => rowOf(t, policy, rule))
+        const rows = tickets.map((t) => rowOf(withFormerKeys(t, tracker), policy, rule))
         lost()
         count(
           await inTx('some', async (tx) => {
             const stored = await storeTickets(tx, tracker.id, rows, ctx.now())
             await hold(tx, step, stored)
             if (stored.changed > 0) await applySoon(tx, tracker.id)
+            await noteRead(tx, tracker, tickets, ctx.now())
             return stored
           }),
         )
@@ -301,6 +314,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       lost()
       const gone = await inTx('gone', async (tx) => {
         const n = await markGone(tx, tracker.id, { after, until: next, ids, asked }, ctx.now())
+        if (n > 0) await noteGone(tx, tracker.id, ctx.now())
         await hold(tx, step, { gone: n, counted: ids.length })
         if (next !== null) await moveTo(tx, step, { phase: 'checking', after: next })
         return n
@@ -316,7 +330,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
 type InTx = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => Promise<T>
 
 /** Reasons a good run shows to be over; what a check found of the connection's rights and projects stays. */
-const MENDED: readonly KnowledgeConnectionProblem[] = ['credential_refused', 'relay_credential_refused', 'credential_expired', 'unreachable', 'too_many_requests', 'relay_away', 'relay_unpaired', 'relay_outdated', 'not_on_relay', 'host_not_listed', 'address_unknown', 'address_invalid', 'not_jira']
+const MENDED: readonly KnowledgeConnectionProblem[] = ['credential_refused', 'relay_credential_refused', 'credential_expired', 'client_credentials_off', 'unreachable', 'too_many_requests', 'relay_away', 'relay_unpaired', 'relay_outdated', 'not_on_relay', 'host_not_listed', 'address_unknown', 'address_invalid', 'not_jira']
 
 const stillOurs = (inTx: InTx, step: Step): Promise<boolean> =>
   inTx('check', (tx) => hold(tx, step)).then(

@@ -1,0 +1,18 @@
+id: nothing-new
+title: Nobody has written, and the page says how the rest goes
+workflow: round
+input: { round: "2030-04-04", days: 1 }
+recorded:
+  - { read: mentions, gave: [] }
+  - { read: our-answers-on-x, gave: [] }
+  - { read: comments-under-videos, gave: [] }
+  - { read: comments-under-pictures, gave: [] }
+  - { read: messages-that-wait, gave: [] }
+  - read: campaigns
+    gave:
+      - { name: "Spring offers for lamps", sent: 1200, answered: 34 }
+      - { name: "Lamps for halls", sent: 310, answered: 5 }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})"]
+  actions: [{ action: answer-on-x, times: 0 }, { action: answer-on-youtube, times: 0 }, { action: answer-on-instagram, times: 0 }]

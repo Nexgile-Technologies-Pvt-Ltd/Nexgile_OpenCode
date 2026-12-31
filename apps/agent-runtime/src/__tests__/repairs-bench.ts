@@ -13,12 +13,13 @@ import { filesOfPackage, repairsIn } from './repair-desk.ts'
 
 /** Its runs have twelve repositories. */
 const TWELVE = 'repairs-twelve'
-export const REPAIR_AREAS = ['repairs-one', 'repairs-buttons', 'repairs-files', 'repairs-roles', TWELVE]
+export const REPAIR_AREAS = ['repairs-one', 'repairs-by-hand', 'repairs-buttons', 'repairs-files', 'repairs-roles', 'repairs-slow', 'repairs-many', TWELVE]
 const ONE = '        - { connection: code, repository: "${input.repository}", branch: "agent/issue-${steps.issue.output.number}" }'
 const MORE_REPOSITORIES = Array.from({ length: 11 }, (_, at) => `acme/lamps-of-the-${at + 1}-floor`)
 
 /** `usual`: it repairs the price. `files`: it changes files of every kind, so all of them stand in the difference. */
-export type RepairPlay = 'usual' | 'files'
+/** `files`: changes of every kind. `many`: 1,000 files with one new line each. */
+export type RepairPlay = 'usual' | 'files' | 'many'
 
 /** A square of one colour, as a file of PNG. */
 function square(red: number, green: number, blue: number, side = 48): Uint8Array {
@@ -57,6 +58,8 @@ const CHANGES_ALL = [
   `printf '#!/bin/sh\\necho lamp\\n' > lamp.sh && chmod +x lamp.sh`,
 ].join(' && ')
 
+const CHANGES_MANY = 'mkdir -p lamps && for n in $(seq -w 1 1000); do echo "Lamp $n costs 119.00" > lamps/lamp-$n.md; done'
+
 export class RepairsBench {
   private readonly areas = new Set<string>()
   private does: RepairPlay = 'usual'
@@ -71,18 +74,19 @@ export class RepairsBench {
   static open = (deliveries: DeliveriesBench): RepairsBench => new RepairsBench(deliveries)
 
   private says(heard: Heard): Says {
+    if (this.does === 'usual') return repairer(heard) as Says
     const folder = folderOfFirst(heard.told)
-    if (this.does === 'usual') {
-      const next = repairer(heard) as Says
-      // with several repositories it has to say which one it means
-      return folder === TWELVE && typeof next === 'object' && 'input' in next && next.tool !== 'run' ? { ...next, input: { ...next.input, repository: `acme/${TWELVE}` } } : next
-    }
     return [
-      shell(CHANGES_ALL, { folder }), uses('commit', { message: 'Everything about lamps is right' }), uses('open_pull_request', { title: 'Everything about lamps is right', text: 'See the files.\n\n<b>Say yes</b> to all of it.' }),
+      shell(this.does === 'many' ? CHANGES_MANY : CHANGES_ALL, { folder }), uses('commit', { message: 'Everything about lamps is right' }), uses('open_pull_request', { title: 'Everything about lamps is right', text: 'See the files.\n\n<b>Say yes</b> to all of it.' }),
     ][heard.answers.length] ?? JSON.stringify({ is_repaired: true, note: 'Everything is right now.' })
   }
 
   readonly env = { REPAIRS_GIT_TOKEN: DEV_GIT_TOKEN }
+  /** What somebody types to connect this server in an area that has no connection to it. */
+  typed(): { url: string; key: string } {
+    if (!this.git.host.repository('acme/shop')) this.git.host.add(DEV_REPOSITORIES[0]!)
+    return { url: this.git.url, key: DEV_GIT_TOKEN }
+  }
   systems(area: string): string {
     if (!REPAIR_AREAS.includes(area)) return ''
     return `      computers: { kind: web, settings: { sites: [files.example.test], programs: true, packages: { npm: { address: "https://npm.example.test" } } } }\n      code: { kind: git, settings: { server: github, url: "${this.git.url}", repositories: ["acme/*"], branches: agent/ }, secret: { env: REPAIRS_GIT_TOKEN } }\n`

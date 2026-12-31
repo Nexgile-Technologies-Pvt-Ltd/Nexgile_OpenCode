@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AudioLines, Code, FileText, Image, Mail, Mic, Plus, PenTool, Presentation, Sheet, Ticket, type LucideIcon } from 'lucide-react'
+import { AudioLines, Code, FileText, Image, Mail, MessageSquare, Mic, NotebookText, Plus, PenTool, Presentation, Sheet, Text, Ticket, type LucideIcon } from 'lucide-react'
 import { trackerName, type RecoveryArea, type RecoveryPromise, type RecoveryRun, type RecoverySourceFile, type RecoveryFileKind, type RecoverySources, type RecoverySourceTickets } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
@@ -17,6 +17,7 @@ import { knowledgeFilePath, knowledgePath } from '../paths'
 import type { RunParams } from './dialogs'
 import { isOver, recoveryProblem, type RecoveryProblem } from './model'
 import { usePersonName } from './parts'
+import { sourceTitle } from './product-tree'
 import { factsOfFile, hasNoSources, NOT_READ_KEYS, PROMISES_SHOWN, repositoriesRead, sortedSources, sourcesMark, SOURCES_SHOWN, type RepositoryRead } from './sources-model'
 
 export interface SourcePlace {
@@ -25,6 +26,7 @@ export interface SourcePlace {
 }
 
 const KIND_ICONS = { document: FileText, note: FileText, table: Sheet, slides: Presentation, drawing: PenTool, picture: Image, email: Mail, recording: Mic, transcript: AudioLines } as const satisfies Record<RecoveryFileKind, LucideIcon>
+const WRITTEN_ICONS = { page: NotebookText, description: Text, answers: MessageSquare } as const satisfies Record<RecoverySources['written'][number]['kind'], LucideIcon>
 const LINK = `${SPECS_LINK} hover:text-accent`
 const HEADING = 'text-label-lg font-semibold'
 
@@ -105,13 +107,13 @@ function TicketsRow({ tickets: s, named, started }: { tickets: RecoverySourceTic
 }
 
 /** The files that were not read, each with the reason. */
-function NotRead({ files, at, run }: { files: readonly RecoverySourceFile[]; at: SourcePlace; run: Pick<RecoveryRun, 'startedBy' | 'createdBy'> }) {
+function NotRead({ files, at, run }: { files: readonly RecoverySourceFile[]; at: SourcePlace; run: Pick<RecoveryRun, 'startedBy' | 'createdBy' | 'startedAt'> }) {
   const { t } = useTranslation()
   const person = usePersonName()
   if (files.length === 0) return null
   return (
     <details className="min-w-0 text-label-sm" data-sources-not-read={files.length}>
-      <summary className="cursor-pointer py-2 font-medium">{t('specs.recovery.sources.notRead', { count: files.length, files: formatNumber(files.length) })}</summary>
+      <summary className="cursor-pointer py-2 font-medium">{t(run.startedAt === null ? 'specs.recovery.sources.willNotRead' : 'specs.recovery.sources.notRead', { count: files.length, files: formatNumber(files.length) })}</summary>
       <ul className="flex min-w-0 flex-col gap-1.5 pb-1">
         {files.map((f) => (
           <li key={f.id} className="min-w-0 wrap-anywhere" data-source-file={f.id} data-source-why={f.why}>
@@ -136,6 +138,7 @@ export function WhatIRead({ run, areas, sources: s, at, mayAdd }: { run: Recover
       <h2 id={id} className={HEADING}>{t(started ? 'specs.recovery.sources.title' : 'specs.recovery.sources.titlePlanned')}</h2>
       <ul className="flex min-w-0 flex-col divide-y divide-border">
         {repositoriesRead(run, areas).map((r) => <RepositoryRow key={r.id} repository={r} started={started} />)}
+        {s.written.map((w, i) => <Row key={`${w.kind}${i}`} icon={WRITTEN_ICONS[w.kind]} name={<bdi>{w.kind === 'page' ? t('specs.recovery.tree.read.page', { name: w.name }) : sourceTitle({ kind: w.kind, title: w.name }, t)}</bdi>} facts="" data-source-written={w.kind} />)}
         {shown.map((f) => <FileRow key={f.id} file={f} at={at} started={started} />)}
         {s.tickets.map((one) => <TicketsRow key={one.id} tickets={one} named={s.tickets.some((other) => other !== one && trackerName(other.kind) === trackerName(one.kind))} started={started} />)}
       </ul>
@@ -209,7 +212,8 @@ export function RunSources({ client, params, run, areas, at, mayAdd }: { client:
     <>
       <SpecsProblemNotice problem={problem} onRetry={() => void read()} />
       <WhatIRead run={run} areas={areas} sources={sources} at={at} mayAdd={mayAdd} />
-      <OnlyOnPaper run={run} sources={sources} at={at} />
+      {/* nobody built it: all of it is only on paper */}
+      {!run.isNew && <OnlyOnPaper run={run} sources={sources} at={at} />}
     </>
   )
 }

@@ -23,6 +23,7 @@ import type {
   WorkflowSummaryDto,
 } from '../../../shared/types'
 import { canPause, canResume, canStop, hasEnded, isJson, RUN_STATUS_LABEL_KEYS, formatParams, stepReason } from './workflow-run-state'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 
 /** The view polls while it is open: runs advance in the background. */
 const POLL_MS = 1500
@@ -153,7 +154,7 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
                   if (!activeWorkspaceId) return
                   const started = await window.electronAPI.startWorkflow(activeWorkspaceId, { slug: wf.slug, params })
                   setRunFormFor(null)
-                  toast.success(t('workflows.started', { title: wf.title }))
+                  toast.success(t('workflows.started', { title: builtIn(wf.title) }))
                   openRun(started.slug, started.runId)
                 })
               }
@@ -166,16 +167,16 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
               {recipes.map((recipe) => (
                 <div key={recipe.id} className="flex items-start justify-between gap-2 rounded-md border border-subtle p-2">
                   <div className="min-w-0">
-                    <div className="truncate text-label font-medium">{recipe.title}</div>
-                    <div className="line-clamp-2 text-label-sm text-tertiary">{recipe.goal}</div>
+                    <div className="truncate text-label font-medium">{builtIn(recipe.title)}</div>
+                    <div className="line-clamp-2 text-label-sm text-tertiary">{builtIn(recipe.goal)}</div>
                   </div>
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
                     disabled={recipe.installed}
-                    aria-label={`${t('workflows.useRecipe')}: ${recipe.title}`}
-                    onClick={() => void installRecipe(recipe.id, recipe.title)}
+                    aria-label={`${t('workflows.useRecipe')}: ${builtIn(recipe.title)}`}
+                    onClick={() => void installRecipe(recipe.id, builtIn(recipe.title))}
                   >
                     {recipe.installed ? t('workflows.recipeInstalled') : t('workflows.useRecipe')}
                   </Button>
@@ -275,10 +276,10 @@ function WorkflowCard({
   const { t } = useTranslation()
   const [values, setValues] = React.useState<Record<string, string>>({})
   return (
-    <section className="flex flex-col gap-1.5" aria-label={workflow.title}>
+    <section className="flex flex-col gap-1.5" aria-label={builtIn(workflow.title)}>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="truncate text-label font-semibold">{workflow.title}</div>
+          <div className="truncate text-label font-semibold">{builtIn(workflow.title)}</div>
           <div className="truncate font-mono text-label-sm text-tertiary">{workflow.slug}</div>
         </div>
         <Button
@@ -286,7 +287,7 @@ function WorkflowCard({
           variant="secondary"
           size="sm"
           disabled={!workflow.valid}
-          aria-label={`${t('workflows.run')}: ${workflow.title}`}
+          aria-label={`${t('workflows.run')}: ${builtIn(workflow.title)}`}
           onClick={onToggleForm}
         >
           <Play /> {t('workflows.run')}
@@ -477,10 +478,10 @@ function StepRow({
   const { t } = useTranslation()
   const reason = stepReason(step)
   return (
-    <li className="rounded-md border border-subtle p-2" aria-label={t('workflows.stepLabel', { title: step.title, state: step.state })}>
+    <li className="rounded-md border border-subtle p-2" aria-label={t('workflows.stepLabel', { title: builtIn(step.title), state: step.state })}>
       <div className="flex items-center gap-2">
         <KindIcon kind={step.iterations ? 'loop' : step.kind} />
-        <span className="min-w-0 flex-1 truncate text-label font-medium">{step.title}</span>
+        <span className="min-w-0 flex-1 truncate text-label font-medium">{builtIn(step.title)}</span>
         <span className="font-mono text-label-sm text-tertiary">{step.kind}</span>
         <StatePill state={step.state} neverRun={neverRun} />
         {step.sessionId && !step.items && (

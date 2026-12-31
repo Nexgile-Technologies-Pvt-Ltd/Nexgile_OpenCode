@@ -3,9 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { RECOVERY_DOING, RECOVERY_HELPER_KINDS, type RecoveryHelper, type RecoveryWork, type RecoveryWorkPages } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOL_NAMES } from '@nexgile/platform-client/mcp-tools'
-import { DOING_KEYS, doingWords, HELPER_KEYS, isBeingWritten, leftBy, minutesOf, needsOf, pressOf, readyRows, RunWorkStore, share, todoNow, waitingOf } from '../run-work'
+import { DOING_KEYS, doingWords, HELPER_KEYS, helperKey, helperName, isBeingWritten, leftBy, minutesOf, needsOf, pressOf, readyRows, RunWorkStore, share, todoNow, waitingOf } from '../run-work'
 import { line } from './report-fixtures'
-import { helper, minute, pages, PAGES, work, writing, written } from './work-fixtures'
+import { helper, minute, newWork, pages, PAGES, work, writing, written } from './work-fixtures'
 
 setupI18n()
 const say = (key: string, values: Record<string, unknown> = {}) => i18n.t(key, values)
@@ -27,6 +27,15 @@ describe('the words for what a helper does', () => {
     expect(all.filter((words) => SPECS_MCP_TOOL_NAMES.some((tool) => words.includes(tool)))).toEqual([])
     expect(RECOVERY_HELPER_KINDS.map((kind) => say(HELPER_KEYS[kind])).filter((words) => words.startsWith('specs.'))).toEqual([])
   })
+  test('of a product without code nothing is compared with code (WHL-7)', () => {
+    expect([...RECOVERY_DOING.map((what) => doingWords({ what, name: null }, true).key), ...RECOVERY_HELPER_KINDS.map((kind) => helperKey(kind, true))].map((key) => say(key)).filter((words) => /code/i.test(words) || words.startsWith('specs.'))).toEqual([])
+    expect(helperKey('check', false)).toBe(HELPER_KEYS.check)
+    expect(doingWords({ what: 'write', name: 'Users' }, true)).toEqual(doingWords({ what: 'write', name: 'Users' }))
+  })
+  test('the card of a family, of the designs of its features, and of what has no family', () => {
+    const cards = ([['Orders', 'features'], ['Orders', 'designs'], ['Orders', 'part'], [null, 'designs'], [null, 'map']] as const).map(([name, kind]) => helperName(say as never, { name, kind }, false))
+    expect(cards).toEqual(['Orders', 'Designs: Orders', 'Orders', 'How features work inside', 'Map of the system'])
+  })
   test('the name of the thing, where it says more', () => {
     expect(['write', 'file', 'page', 'code', 'think', 'line'].map((what) => { const w = doingWords({ what: what as never, name: 'interview.md' }); return say(w.key, { name: w.name }) })).toEqual([
       'Writing “interview.md”', 'Reading interview.md', 'Comparing with the page interview.md', 'Reading interview.md', 'Putting together what it read', 'Waits for a free machine',
@@ -35,13 +44,9 @@ describe('the words for what a helper does', () => {
 })
 
 describe('the numbers', () => {
-  test('minutes are counted from the clock of the server, and stop with the helper', () => {
-    expect(minutesOf({ startedAt: minute(3), endedAt: null }, minute(14))).toBe(11)
-    expect(minutesOf({ startedAt: minute(0), endedAt: minute(9) }, minute(60))).toBe(9)
-    expect(minutesOf({ startedAt: minute(3), endedAt: null }, minute(3.9))).toBe(0)
-    expect(minutesOf({ startedAt: null, endedAt: null }, minute(3))).toBe(null)
-    // the clock of the machine that began it was ahead
-    expect(minutesOf({ startedAt: minute(3), endedAt: null }, minute(2))).toBe(0)
+  test('minutes are those of its work: a pause and a rest are not in them', () => {
+    const minutes = (startedAt: string | null, worked: number) => minutesOf({ startedAt, workedMs: worked * 60_000 })
+    expect([minutes(minute(3), 11), minutes(minute(3), 0.9), minutes(minute(3), 0), minutes(null, 0)]).toEqual([11, 0, 0, null])
   })
   test('what a helper left, only when the list has all of it', () => {
     expect(leftBy(helper(1, 'Catalogue', { pages: 3 }), pages())).toEqual({ pages: 3, requirements: 21 })
@@ -55,7 +60,7 @@ describe('the numbers', () => {
 })
 
 describe('the steps', () => {
-  const steps = (...a: Parameters<typeof todoNow>) => todoNow(...a).map((s) => `${s.step} ${s.state}${s.of ? ` ${s.of.done}/${s.of.all}` : ''}`)
+  const steps = (...a: Parameters<typeof todoNow>) => todoNow(...a).map((s) => `${s.step} ${s.state}${s.of ? ` ${s.of.done}/${s.of.all}${s.of.inFamilies ? ' families' : ''}` : ''}`)
   test('tick themselves', () => {
     expect(steps(writing(), work())).toEqual(['read done', 'find done', 'agree done', 'design now 4/11', 'features now 14/23', 'check now 704/812', 'report open'])
     const last = writing({ areas: { waiting: 0, running: 0, done: 5, failed: 0, left_out: 0 }, pages: { waiting: 0, running: 0, done: 11, failed: 0, left_out: 0 } } as never)
@@ -66,6 +71,23 @@ describe('the steps', () => {
   test('a step that the run does not have is not there', () => {
     expect(steps(writing({ way: 'areas', pages: undefined, treeVersion: undefined } as never), work({ features: { written: 3, all: null }, rules: null }))).toEqual(['read done', 'features now', 'report open'])
     expect(steps(writing(), null)).toEqual(['read done', 'find done', 'agree done', 'design now 4/11', 'features now', 'report open'])
+  })
+  test('of a product without code: its own pages before its features (WHL-7)', () => {
+    const run = writing({ isNew: true, pages: undefined } as never)
+    expect(steps(run, newWork())).toEqual(['read done', 'find done', 'agree done', 'overview now 3/4', 'features open 0/6', 'check open', 'report open'])
+    expect(steps(run, newWork({ product: { written: 4, all: 4 } })).slice(3, 5)).toEqual(['overview done 4/4', 'features now 0/6'])
+    // somebody wrote all of them before
+    expect(steps(run, newWork({ product: undefined }))[3]).toBe('features now 0/6')
+    // they failed, and the features go on without them
+    expect(steps(run, newWork({ features: { written: 2, all: 6 } })).slice(3, 5)).toEqual(['overview now 3/4', 'features now 2/6'])
+    expect(steps({ ...run, areas: { waiting: 0, running: 0, done: 2, failed: 1, left_out: 0 } }, newWork({ features: { written: 6, all: 6 } })).slice(3)).toEqual(['overview done 3/4', 'features done 6/6', 'check now', 'report open'])
+    // the other agent looked at all of them
+    expect(steps({ ...run, areas: { waiting: 0, running: 0, done: 3, failed: 0, left_out: 0 } }, newWork({ helpers: [], features: { written: 6, all: 6 } })).at(-2)).toBe('check done')
+  })
+  test('DGN-3: of a product without code the designs come after its features', () => {
+    const run = writing({ isNew: true, pages: { waiting: 2, running: 0, done: 0, failed: 0, left_out: 0 }, map: undefined } as never)
+    expect(steps(run, newWork({ product: { written: 4, all: 4 } })).slice(3)).toEqual(['overview done 4/4', 'features now 0/6', 'design open 0/2 families', 'check open', 'report open'])
+    expect(steps({ ...run, areas: { waiting: 0, running: 0, done: 3, failed: 0, left_out: 0 }, pages: { ...run.pages!, waiting: 1, running: 1 } }, newWork({ product: { written: 4, all: 4 }, features: { written: 6, all: 6 } })).slice(4, 6)).toEqual(['features done 6/6', 'design now 0/2 families'])
   })
   test('the pages of the design wait for the map', () => {
     const run = { pages: { waiting: 11, running: 0, done: 0, failed: 0, left_out: 0 } }
@@ -166,10 +188,10 @@ describe('the looks at the run', () => {
     await store.read()
     now.at = 90_000
     await store.read()
-    expect([store.get().goneSince, store.get().work!.mark]).toEqual([1000, 'm1'])
+    expect([store.get().goneSince, store.get().work!.mark, String(store.get().error)]).toEqual([1000, 'm1', 'Error: no line'])
     now.work = work({ features: { written: 20, all: 23 } })
     await store.read()
-    expect([store.get().goneSince, store.get().work!.features.written, now.changed]).toEqual([null, 20, 2])
+    expect([store.get().goneSince, store.get().error, store.get().work!.features.written, now.changed]).toEqual([null, null, 20, 2])
   })
   test('the first look can fail, and the next one is the first', async () => {
     const { now, store } = open()

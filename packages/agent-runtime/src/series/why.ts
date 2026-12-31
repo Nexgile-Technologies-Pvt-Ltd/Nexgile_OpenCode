@@ -11,12 +11,12 @@ export type FailedAs = 'away' | 'time_up' | 'refused' | 'unknown' | 'other' | 'c
 const AWAY: ReadonlySet<string> = new Set([
   ...NOBODY_ANSWERED, 'server_error', 'too_many_calls', 'day_used_up', 'unavailable', 'settings_away', 'away', 'unreachable', 'overloaded', 'rate_limited', 'busy', 'proxy_refused', 'files_wait', 'places_closed', 'no_worker',
 ])
-const TIME_UP: ReadonlySet<string> = new Set(['timeout', 'overdue', 'not_in_time', 'took_too_long', 'run_overdue'])
+const TIME_UP: ReadonlySet<string> = new Set(['timeout', 'overdue', 'not_in_time', 'took_too_long', 'run_overdue', 'still_at_work'])
 
 /** Of the gateway, all but the check that could not be made and the data that has changed: a new run decides by the data of now. */
 const BY_THE_GATEWAY: Readonly<Record<Refusal, FailedAs>> = {
   stopped: 'refused', not_valid: 'refused', no_person: 'refused', person_unknown: 'refused', not_named: 'refused', no_access: 'refused', not_approved: 'refused', outdated: 'refused', bad_input: 'other', content: 'refused', not_allowed: 'refused',
-  not_the_writer: 'refused', key_reused: 'other', approval_refused: 'refused', not_answered: 'other', data_changed: 'other', over_limit: 'refused', unavailable: 'away', cannot_undo: 'refused',
+  not_for_class: 'refused', not_the_writer: 'refused', key_reused: 'other', approval_refused: 'refused', not_answered: 'other', data_changed: 'other', over_limit: 'refused', unavailable: 'away', cannot_undo: 'refused', needs_proof: 'refused',
 }
 const REFUSED: ReadonlySet<string> = new Set([
   'content_refused', 'refused_by_owner', 'plan_refused', 'not_wanted', 'agent_refused', 'rule_not_in_use', 'needs_person', 'no_person_access', 'person_needed', 'action_not_allowed', 'value_not_allowed', 'read_only', 'right_missing',

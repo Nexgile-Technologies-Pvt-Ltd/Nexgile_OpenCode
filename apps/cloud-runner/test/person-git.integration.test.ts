@@ -7,6 +7,9 @@
  * commit, push and `gh pr create` stand in Olivia's name, what an earlier command still holds of the bot's gives nothing more, and
  * the engine's own Git keeps working. Her account goes: the commit is refused, a card says so, and once it is there again the chat
  * goes on by itself. No file, log line, message or command's environment holds her token.
+ *
+ * Beside it a made-up GitLab, whose accesses cannot be limited to reading: from the moment of the choice the chat's Git fetches
+ * from the platform too, and no address gives it what our bot has there.
  */
 import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { spawnSync } from 'node:child_process'
@@ -19,16 +22,22 @@ import type { RunnerPersonGit, RunnerPersonPullRequest, RunnerPersonPushRequest 
 import { startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer } from '../../electron/e2e/support/fake-llm-server.ts'
 import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
+import { startFakeGitLab, type FakeGitLab } from '../../platform-api/test/fakes/fake-gitlab.ts'
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { filesHolding } from '../src/__tests__/helpers/files-holding.ts'
 import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun, unprivilegedPath } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerEvents, spawnRunner, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
-import { ANSWER_MS } from '../src/person-git/connection.ts'
+import { ANSWER_MS } from '../src/person-git/answers.ts'
 
 const REPO = 'acme-dev/hello-world'
 const REPO_ID = randomUUID()
+const GITLAB_REPO = 'acme/platform/api'
+const GITLAB_ID = randomUUID()
+const GITLAB_CALLBACK = 'https://app.nexgile.test/api/v1/git/people/callback'
+/** Our bot's, a group's access at the GitLab. */
+const GITLAB_BOT = `gl-prq6-${randomUUID().replaceAll('-', '')}`
 const OLIVIA = randomUUID()
 const MODEL = 'fake-model'
 const TIME_SCALE = 0.05
@@ -51,6 +60,9 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
   const accesses: string[] = []
   const pushedWith: string[] = []
   let gh: FakeGitHub
+  let gl: FakeGitLab
+  /** What Olivia allowed at the GitLab. */
+  let gitLabToken: string
   let platform: FakePlatform
   /** The platform's Git address: it pushes to GitHub with what the person allowed. */
   let gitAddress: ReturnType<typeof Bun.serve>
@@ -70,9 +82,21 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
     `gh pr view ${name} --json title --jq .title 2>&1 | sed 's/^/${name}-TITLE:/'`,
     `printf '${name}-TOKENS:%s\\n' "$(env | grep -cE 'gh[usr]_|npp_')"`,
   ].join('; ')
+  const gitLabCommand = (name: string) => [
+    `cd ${join(dirs.workspace, GITLAB_REPO)}`,
+    `git fetch -q origin 2>&1; printf '${name}-FETCH:%s\\n' "$?"`,
+    `git checkout -q -b ${name} origin/main`,
+    `git commit -q --allow-empty -m 'Work on ${name}' 2>&1; printf '${name}-COMMIT:%s\\n' "$?"`,
+    `git push -q -u origin ${name} 2>&1; printf '${name}-PUSH:%s\\n' "$?"`,
+    `git ls-remote --exit-code origin ${name} >/dev/null 2>&1; printf '${name}-THERE:%s\\n' "$?"`,
+    `git clone -q "$(git config remote.origin.url)" "$TMPDIR/${name}" 2>&1; printf '${name}-CLONE:%s\\n' "$?"`,
+    // what a command gets that asks for the server's own address
+    `printf 'url=%s\\n\\n' "$(git config remote.origin.url)" | git credential fill 2>&1 | sed 's/^/${name}-ASKED:/'`,
+  ].join('; ')
   /** What the agent's commands printed behind `<tag>:`. */
   const printed = (tag: string): string[] => [...new Set(llm.requests.flatMap((r) => toolResultTexts(r.body)).flatMap((text) => [...text.matchAll(new RegExp(`^${tag}:(.*)$`, 'gm'))].map((m) => m[1]!.trim())))]
   const authorOf = (branch: string) => spawnSync('git', ['--git-dir', bareRepoPath(gh.gitRoot, REPO), 'log', '-1', '--format=%an <%ae>|%cn', branch], { encoding: 'utf8' }).stdout.trim()
+  const authorAtGitLab = (branch: string) => spawnSync('git', ['--git-dir', gl.repositoryPath(1), 'log', '-1', '--format=%an <%ae>|%cn', branch], { encoding: 'utf8' }).stdout.trim()
   const eventsOf = (type: string) => olivia.events.filter((e) => e.channel === 'session:event').map((e) => e.args?.[0] as { type?: string; sessionId?: string; message?: Card; request?: { requestId: string } }).filter((e) => e.sessionId === chat && e.type === type)
 
   async function until(what: string, isSo: () => boolean): Promise<void> {
@@ -102,7 +126,36 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
 
   const storyIt = storySteps()
 
+  /** The platform's Git address for the repository at the GitLab: pushes with what Olivia allowed, fetches with what our bot has. */
+  async function atGitLab(request: Request, pathname: string, search: string): Promise<Response> {
+    const [, reads, below] = new RegExp(`^/git-person/(read/)?${GITLAB_ID}\\.git(/.*)$`).exec(pathname) ?? []
+    const access = Buffer.from(request.headers.get('authorization')?.replace(/^Basic /, '') ?? '', 'base64').toString().split(':')[1] ?? ''
+    if (!below || !accesses.includes(access) || access.startsWith('npr_') !== (reads !== undefined)) return new Response('no access', { status: 401, headers: { 'www-authenticate': 'Basic realm="x"' } })
+    if ((reads === undefined) !== `${below}${search}`.includes('git-receive-pack')) return new Response('not here', { status: 403 })
+    const headers = new Headers({ authorization: `Basic ${Buffer.from(reads ? `nexgile:${GITLAB_BOT}` : `oauth2:${gitLabToken}`).toString('base64')}` })
+    for (const name of ['content-type', 'content-encoding', 'git-protocol', 'accept']) if (request.headers.has(name)) headers.set(name, request.headers.get(name)!)
+    const answer = await fetch(`${gl.baseUrl}/${GITLAB_REPO}.git${below}${search}`, { method: request.method, headers, ...(request.method === 'POST' ? { body: await request.arrayBuffer() } : {}) })
+    return new Response(answer.body, { status: answer.status, headers: { 'content-type': answer.headers.get('content-type') ?? '' } })
+  }
+  /** Olivia signs in at the GitLab and allows it. */
+  function allowedAtGitLab(): string {
+    gl.people.add({ id: 501, login: 'olivia.m', name: 'Olivia Müller', email: 'olivia@contoso.test', roles: { 1: 'developer' } })
+    gl.people.oauth.register({ clientId: 'app', secret: 'app-secret', redirectUris: [GITLAB_CALLBACK], scopes: ['api', 'write_repository'] })
+    const page = gl.people.oauth.authorize(new URLSearchParams({ client_id: 'app', redirect_uri: GITLAB_CALLBACK, response_type: 'code', scope: 'api write_repository', state: 's', login: 'olivia.m' }))
+    if (!('location' in page)) throw new Error(page.error)
+    const given = gl.people.oauth.token(new URLSearchParams({ grant_type: 'authorization_code', code: new URL(page.location).searchParams.get('code')!, redirect_uri: GITLAB_CALLBACK }), { id: 'app', secret: 'app-secret' })
+    if ('error' in given) throw new Error(given.error)
+    return given.access
+  }
+
   beforeAll(async () => {
+    gl = startFakeGitLab({ pathPrefix: 'gitlab' })
+    gl.addGroup({ id: 10, fullPath: 'acme' })
+    gl.addGroup({ id: 11, fullPath: 'acme/platform', parentId: 10 })
+    gl.addProject({ id: 1, path: 'api', groupId: 11, defaultBranch: 'main' })
+    gl.seedRepository(1, { 'README.md': '# api\n' })
+    gl.addToken(GITLAB_BOT, { kind: 'group', targetId: 10, scopes: ['api', 'read_repository', 'write_repository'] })
+    gitLabToken = allowedAtGitLab()
     gh = await startFakeGitHub({ port: 0, tlsPort: 0 })
     const caFile = join(dirs.root, 'ca.pem')
     copyFileSync(gh.caFile!, caFile)
@@ -113,6 +166,7 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
       port: 0,
       async fetch(request) {
         const { pathname, search } = new URL(request.url)
+        if (pathname.includes(GITLAB_ID)) return atGitLab(request, pathname, search)
         const asked = pathname.startsWith(`/git-person/${REPO_ID}.git/`) ? pathname.slice(`/git-person/${REPO_ID}.git`.length) : null
         const access = Buffer.from(request.headers.get('authorization')?.replace(/^Basic /, '') ?? '', 'base64').toString().split(':')[1] ?? ''
         if (!asked || !accesses.includes(access)) return new Response('no access', { status: 401, headers: { 'www-authenticate': 'Basic realm="x"' } })
@@ -123,19 +177,28 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
         return new Response(answer.body, { status: answer.status, headers: { 'content-type': answer.headers.get('content-type') ?? '' } })
       },
     })
-    platform = await startFakePlatform({ heartbeatSeconds: 5, onBootstrapReissued: () => {}, github: { apiUrl: gh.apiUrl, webUrl: gh.webUrl, appId: gh.appId, appSlug: gh.appSlug, privateKeyPem: gh.privateKeyPem, installationId: 1001, repositories: [REPO], mountRoot: dirs.workspace } })
+    platform = await startFakePlatform({ heartbeatSeconds: 5, onBootstrapReissued: () => {}, github: { apiUrl: gh.apiUrl, webUrl: gh.webUrl, appId: gh.appId, appSlug: gh.appSlug, privateKeyPem: gh.privateKeyPem, installationId: 1001, repositories: [REPO], mountRoot: dirs.workspace }, gitHosts: [{ provider: 'gitlab', baseUrl: gl.baseUrl, repositories: [GITLAB_REPO], token: GITLAB_BOT, mountRoot: dirs.workspace }] })
     platform.setHeartbeatAnswer({ enabledFeatures: ['cloud.person_commits'] })
     platform.route('POST', '/internal/v1/runner/person-git', async (request) => {
       const { userId } = (await request.json()) as { userId: string | null }
       const isOlivia = userId === OLIVIA && holds.identity !== 'bot'
       return Response.json({
         identity: holds.identity, required: holds.required, isHere: userId === null || userId === OLIVIA, pushBase: `http://127.0.0.1:${gitAddress.port}/git-person`, accountsPage: 'https://app.nexgile.test/account/git-accounts',
-        servers: holds.identity === 'bot' ? [] : [{ provider: 'github', host: new URL(gh.webUrl).host, repositories: [{ id: REPO_ID, fullName: REPO }], person: isOlivia && !holds.needs ? { login: 'acme-owner', name: 'Olivia Ömer', email: '1+acme-owner@users.noreply.github.com' } : null, needs: isOlivia ? holds.needs : null }],
+        servers: holds.identity === 'bot' ? [] : [
+          { provider: 'github', host: new URL(gh.webUrl).host, baseUrl: gh.webUrl, readsHere: false, repositories: [{ id: REPO_ID, fullName: REPO, cloneUrl: `${gh.webUrl}/${REPO}.git` }], person: isOlivia && !holds.needs ? { login: 'acme-owner', name: 'Olivia Ömer', email: '1+acme-owner@users.noreply.github.com' } : null, needs: isOlivia ? holds.needs : null },
+          { provider: 'gitlab', host: new URL(gl.baseUrl).host, baseUrl: gl.baseUrl, readsHere: true, repositories: [{ id: GITLAB_ID, fullName: GITLAB_REPO, cloneUrl: `${gl.baseUrl}/${GITLAB_REPO}.git` }], person: isOlivia ? { login: 'olivia.m', name: 'Olivia Müller', email: 'olivia@contoso.test' } : null, needs: null },
+        ],
       } satisfies RunnerPersonGit)
     })
     platform.route('POST', '/internal/v1/runner/person-git/push', async (request) => {
-      expect(await request.json()).toEqual({ userId: OLIVIA, repositoryId: REPO_ID } satisfies RunnerPersonPushRequest)
+      const asked = (await request.json()) as RunnerPersonPushRequest
+      expect([asked.userId, ([REPO_ID, GITLAB_ID] as string[]).includes(asked.repositoryId)]).toEqual([OLIVIA, true])
       accesses.push(`npp_${randomUUID()}`)
+      return Response.json({ username: 'nexgile-person', token: accesses.at(-1)!, expiresAt: new Date(Date.now() + 600_000).toISOString() })
+    })
+    platform.route('POST', '/internal/v1/runner/person-git/read', async (request) => {
+      expect(await request.json()).toEqual({ repositoryId: GITLAB_ID })
+      accesses.push(`npr_${randomUUID()}`)
       return Response.json({ username: 'nexgile-person', token: accesses.at(-1)!, expiresAt: new Date(Date.now() + 600_000).toISOString() })
     })
     platform.route('POST', '/internal/v1/runner/person-git/pull', async (request) => {
@@ -144,10 +207,13 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
       const pull = (await answer.json()) as { number: number; html_url: string; node_id: string; user: { login: string } }
       return Response.json({ number: pull.number, url: pull.html_url, nodeId: pull.node_id, draft: draft === true, author: pull.user.login })
     })
+    const commands = Object.fromEntries([
+      ...['BYBOT', 'BYOLIVIA', 'WAITS'].map((name) => [`DO_${name}`, branchCommand(name)]), ['Go on with what waited for it', branchCommand('WENTON')], ...['GLBOT', 'GLOLIVIA'].map((name) => [`DO_${name}`, gitLabCommand(name)]),
+    ].map(([asked, command]) => [asked, [{ name: 'bash', arguments: { command } }]]))
     llm = await startFakeLlmServer({
       reply: 'Done.',
       model: MODEL,
-      respond: toolCallsOnPrompt(Object.fromEntries(['BYBOT', 'BYOLIVIA', 'WAITS'].map((name) => [`DO_${name}`, [{ name: 'bash', arguments: { command: branchCommand(name) } }]]).concat([['Go on with what waited for it', [{ name: 'bash', arguments: { command: branchCommand('WENTON') } }]]]))),
+      respond: toolCallsOnPrompt(commands),
     })
     const credentials = mkdtempSync(join(tmpdir(), 'prq6-cred-'))
     platform.writeCredentialFile(join(credentials, 'runner-credential'))
@@ -178,6 +244,7 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
     await gitAddress?.stop(true)
     await platform?.stop()
     await llm?.close()
+    gl?.stop()
     await gh?.stop()
     rmSync(dirs.root, { recursive: true, force: true })
   })
@@ -193,6 +260,9 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
     wentWell('BYBOT')
     expect(authorOf('BYBOT')).toStartWith('nexgile-dev[bot] <')
     expect(pullOf('BYBOT')).toEqual([gh.state.botLogin])
+    await turn('DO_GLBOT please')
+    for (const step of ['FETCH', 'COMMIT', 'PUSH', 'THERE', 'CLONE']) expect({ [step]: printed(`GLBOT-${step}`) }).toEqual({ [step]: ['0'] })
+    expect(authorAtGitLab('GLBOT')).toStartWith('nexgile <group_10_bot')
     expect([accesses, runnerEvents(runner.output(), 'git.person_pull')]).toEqual([[], []])
   }, 90_000)
 
@@ -211,7 +281,20 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
     // What a command of before still holds, and what one without a chat asks, is no way to our bot's token
     expect(await askSocket(held)).toBe('nobody answers')
     // The runner's own Git goes on
-    expect(await olivia.invoke<{ repositories: Array<{ state: string }> }>('cloud-workspace:sync-repositories')).toMatchObject({ repositories: [{ state: 'ready' }] })
+    expect(await olivia.invoke<{ repositories: Array<{ state: string }> }>('cloud-workspace:sync-repositories')).toMatchObject({ repositories: [{ state: 'ready' }, { state: 'ready' }] })
+  }, 90_000)
+
+  storyIt('at the GitLab the same, and there it fetches from the platform: no address gives a command what our bot has', async () => {
+    const before = accesses.length
+    await turn('DO_GLOLIVIA please')
+    for (const step of ['FETCH', 'COMMIT', 'PUSH', 'THERE', 'CLONE']) expect({ [step]: printed(`GLOLIVIA-${step}`) }).toEqual({ [step]: ['0'] })
+    expect(authorAtGitLab('GLOLIVIA')).toBe('Olivia Müller <olivia@contoso.test>|Olivia Müller')
+    const asked = printed('GLOLIVIA-ASKED').join('\n')
+    expect(asked).toContain(`In this session the repository is at ${gl.baseUrl}/${GITLAB_REPO}.git`)
+    expect(asked).not.toContain('password=')
+    // one access for all the fetches, and one for each push
+    expect(accesses.slice(before).filter((a) => a.startsWith('npr_'))).toHaveLength(1)
+    expect(accesses.slice(before).some((a) => a.startsWith('npp_'))).toBe(true)
   }, 90_000)
 
   storyIt('without the account the commit waits, a card says so, and the chat goes on by itself once it is there', async () => {
@@ -233,7 +316,7 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
   }, 120_000)
 
   storyIt('her token is nowhere here, and no access to push is in a file, a log or a message', async () => {
-    const secrets = [...gh.state.people.issued, ...accesses]
+    const secrets = [...gh.state.people.issued, ...gl.people.oauth.issued, ...accesses]
     expect(accesses.length).toBeGreaterThan(1)
     expect(filesHolding(dirs.root, secrets)).toEqual([])
     const seen = [runner.output(), JSON.stringify(olivia.events), JSON.stringify(llm.requests.map((r) => r.body))].join('\n')

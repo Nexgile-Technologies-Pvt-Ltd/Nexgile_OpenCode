@@ -2,6 +2,10 @@
 
 This page says how an administrator connects the documents of SharePoint, what a read in a package writes for them, what an agent hears, and what is on purpose not there. The Runtime searches and reads over Microsoft Graph, always with the account of the person for whom the agent works. The code is in `packages/agent-runtime/src/connectors/sharepoint`.
 
+Agents that also change something in SharePoint (pages, lists, versions, who may open a file) or start when a file came use the ready connection of Microsoft 365: [Work in SharePoint](microsoft-sharepoint.md).
+
+Many agents that answer from the same documents need no live search: a knowledge base can keep a copy of a library that [follows what is changed there within minutes](document-systems.md#within-minutes), with the rights of each document.
+
 Three rules hold everywhere on this page:
 
 1. **The person's own rights.** Two people who ask the same question can get different documents. There is no account of a program that sees everything, and the settings refuse one.

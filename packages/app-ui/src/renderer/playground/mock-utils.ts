@@ -201,6 +201,7 @@ export const mockElectronAPI = {
 
   getSendMessageKey: async () => 'enter',
   getSpellCheck: async () => true,
+  getPromptHints: async () => false,
 
   // Pi provider discovery mocks
   getPiApiKeyProviders: async () => [

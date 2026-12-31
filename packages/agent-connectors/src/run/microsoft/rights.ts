@@ -14,7 +14,7 @@
 import { BadInput, KeptClosed, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, got, isAddress, refusalIn } from '../asking.ts'
-import { isSameText, isText } from '../common.ts'
+import { inAnswer, isSameText, isText } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show, ShownBefore, ShownRight } from '../shown.ts'
 import { byNumber, type DriveItem, isForAll, itemIn, permissionsOf, roleOf, whoOf } from './files.ts'
@@ -151,7 +151,7 @@ type Pair = [number, number]
 interface Steps { /** True: it gets the rights of what is above it again, and its own ones go. False: from now on it has rights of its own. */ inherits?: boolean; /** With `inherits: false`: nobody of above comes along. */ isBare?: boolean; add: Pair[]; remove: Pair[] }
 interface Change { thing: Thing; now: State; after: Holder[]; steps: Steps; note?: string }
 
-const pairsOf = (holders: readonly Holder[]): Pair[] => holders.flatMap(({ principal, levels }) => levels.map(({ Id }): Pair => [principal, Id]))
+const pairsOf = (holders: readonly Holder[]): Pair[] => holders.flatMap(({ principal, levels }) => levels.map(({ Id }): Pair => [inAnswer(principal, 'the number of somebody who has a right'), inAnswer(Id, 'the number of a right')]))
 const has = (pairs: readonly Pair[], [principal, level]: Pair): boolean => pairs.some((one) => one[0] === principal && one[1] === level)
 const isSame = (one: readonly Pair[], other: readonly Pair[]): boolean => one.length === other.length && one.every((pair) => has(other, pair))
 const levelsOf = async (parts: Asks, { place }: Thing): Promise<Level[]> => (await listedAt<Level>(parts, place, `${WEB}/roledefinitions`, 1_000, { query: { $select: 'Id,Name,RoleTypeKind' } })).all

@@ -303,6 +303,8 @@ manual checks run before each release.
 | No serious or critical violation on every screen below | axe-core, put into the page by Playwright (the app's policy blocks `eval`) | `apps/web/e2e/accessibility.e2e.ts` |
 | No raw `web.…`, `cloud.…` or `specs.…` key shown on those screens | the same scan reads `document.body.innerText` | same file (`support/axe-report.ts`) |
 | The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
+| Every address of Cowork at 360 and 390 px: nothing past the edge of the window, everything that is pressed at least 40 px high and wide; a question answered, a step refused and allowed, a thread stopped, its changes looked at and merged with the thumb (EVR-2) | `support/phone.ts` in a touch browser | `apps/web/e2e/cowork-phone.e2e.ts` (phones only) |
+| Code has a contrast of 4.5:1 or more in an answer, in the preview of a file, in a difference and in a creation, in light and in dark (#2413) | axe in the default theme; every other theme measured on the same parts in Chromium | `apps/web/e2e/code-colors.e2e.ts`, `packages/ui/src/components/code-viewer/__tests__/code-contrast.browser.test.ts` |
 | A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
 | No sideways scroll at 320 to 1280 px, headings whole at 200% text | layout measured in the page | `apps/web/e2e/responsive.e2e.ts` |
 | What became of a press is read out once, after the place where the focus is, and the focus is somewhere | the sentences that the page gives to a screen reader ([how](agents/code-editor.md#what-a-person-hears-who-does-not-see-the-page)) | `apps/web/e2e/heard.e2e.ts`, `apps/web/e2e/studio/heard.e2e.ts` |
@@ -310,7 +312,7 @@ manual checks run before each release.
 
 Projects (`apps/web/e2e/playwright.config.ts`): `chromium`, `firefox` and
 `webkit` at 1280 px; `mobile-chromium` (Pixel 7 at 390 × 844) and
-`mobile-webkit` (iPhone 13), which run only the accessibility and touch files;
+`mobile-webkit` (iPhone 13), which run only the accessibility, touch and Cowork-on-a-phone files;
 `edge` (Microsoft Edge) only in the nightly run (`NEXGILE_E2E_EDGE=1`). Firefox
 has no mobile mode in Playwright: its narrow checks set 390 px with
 `page.setViewportSize`.
@@ -372,7 +374,7 @@ request over a budget fails with the table.
 |---|---|---|
 | Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~231 KB |
 | Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~143 KB |
-| Shell initial CSS | 300 KB | ~266 KB |
+| Shell initial CSS | 300 KB | ~288 KB (31 Dec) |
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,340 KB |
 
 The shell's JavaScript holds the definitions of the few API routes it calls
@@ -383,6 +385,31 @@ entry imports statically must not import `ROUTES` or `createPlatformClient`:
 `shell/__tests__/api-routes.test.ts` fails then, and when the shell calls a route
 that is not in its part.
 
+Making the schemas of all 2,700 routes takes the browser a third of a second. So
+an area can say where its routes are (`ROUTES_OF` and `addRouteParts` of
+`apps/web/src/shell/platform.ts`), and the client loads the file of schemas that
+has the route it calls. For the Specs area the build writes that list from the
+schema files (`apps/web/build/route-parts.ts`): a new route needs nothing. What a
+file of schemas imports comes with it, so take a limit or a list of names from a
+small file and not from that of another area: `specs-menu.ts` holds what the menu
+of a project asks for, apart from the hundred files behind the home.
+
+The code of a page of Specs is asked for as the app starts, together with that of
+the area (`startSpecsCode` of `apps/web/src/shell/routes.tsx`). Where it is stands
+in `apps/web/src/specs/page-code.ts`, which the area draws its pages from too.
+The schemas that every page loads are one file, `schemas-shell`
+(`apps/web/build/schema-chunk.ts`). The first budget counts the files without the
+lists of what is fetched with a page; those lists are bytes too, so a page with
+hundreds of files of its own is better asked for from a file of its area.
+
+What opens over or beside a page with a press (the connections of a project, a work
+item beside its list, a box of the design map, the form for an AI provider) can be as
+much code as the page itself. Such a part comes with
+`partCode` and `useOnDemand` (`apps/web/src/specs/components/on-demand.tsx`), and
+`useFetchedAhead` fetches it a moment after the page, so that the press does not wait. `specs/__tests__/first-load.test.ts` names
+these parts and shows the import that brings one of them to a page. A single helper is
+enough for that: it belongs in a small file, not in that of the part.
+
 `packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
 app's and the web's strings: about 27,400 of them and 452 KB gzip on
 23 Dec 2026, more than half of it the Specs pages' `specs.*`. The web
@@ -391,7 +418,7 @@ build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
 - `locale-en-<hash>.js`, loaded at start: every key that a module of the
   shell names. The shell is what the entry reaches, by static or lazy imports,
   before the Specs area (`apps/web/src/specs/routes.tsx`), the Studio area
-  (`apps/web/src/studio/routes.tsx`), Cowork's page Security, the settings and
+  (`apps/web/src/studio/routes.tsx`), the pages of Cowork that not everybody opens (Security, the wikis of repositories, the pull requests), the settings and
   the account, and the shared app's mount modules. A key counts as named when a
   string in the code equals it, or starts it in a template or a concatenation;
   then every key under that prefix goes in.
@@ -400,8 +427,8 @@ build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
 - `locale-en-studio-<hash>.js`, the same for the Studio area. The build fails
   when a module or a text of Studio is in what the app loads at its start
   (`studioAtStart` in `apps/web/build/guards.ts`).
-- `locale-en-security-<hash>.js`, the same for Cowork's page Security
-  (`SECURITY_BOUNDARIES`; the page is loaded with `withSecurityStrings`).
+- `locale-en-cowork-<hash>.js`, the same for those pages of Cowork
+  (`COWORK_BOUNDARIES`; they are loaded with `withCoworkStrings`).
 - `locale-en-settings-<hash>.js`, the same for the settings of an organisation
   and the account (`SETTINGS_BOUNDARIES`; loaded with `withSettingsStrings`). A
   new page among the settings is named in that list.
@@ -421,6 +448,16 @@ two is missing.
 The styles of the documents' editor are not in the shell's CSS either. They come
 with the Specs area and a guest's pages, and stand right behind the shell's
 whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
+The rules for paper are a stylesheet for `print` alone, which the browser loads
+behind the first page (`apps/web/src/paper-styles.ts`).
+
+Tailwind writes every colour with `color-mix()` behind an `@supports` of its
+own. The page asks for a browser that has it, so the build takes these
+conditions away (`apps/web/build/color-mix.ts`): 17 KB less. The step of the
+sizes (`p-3`, `gap-2`) is written out in each rule instead of
+`calc(var(--spacing) * 3)`, because `tokens.css` names it in `@theme inline`:
+another 17 KB less. `--spacing` itself is in no built stylesheet; write
+`p-3` or `--spacing(3)` in a stylesheet, not `var(--spacing)`.
 
 A key the shell asks for and does not have loads the other strings too, shows
 once they arrive, and is logged as an error, which fails the end-to-end
@@ -469,6 +506,10 @@ or away.
 The numbers were set again once, on 31 December 2026. Specs had got a calmer look with more room around its lists and
 larger rows, and the owner of the product chose to keep it. Since then most pages begin 6 pixels further down than the plan
 asked for, and Knowledge and Skills show 12 and 11 rows where the targets were 20 and 18.
+
+Where `specs.full_depth` is on, each page may have one control more: the search that finds everything stands in the header (EAS-5), and the
+trees of the documents have none any more. The pages that the plan "Specs in full depth" (#2219) made new say their own numbers in `depth` of their
+row: the features, whose list has a line above it with what is there and what is open (EAS-1), and the text of a spec, which says how complete it is.
 
 The functions are in `apps/web/e2e/specs/support/measure.ts`, for the test of a single screen too: `firstTextLine`,
 `controlsAbove`, `overflow`, `pressesTo`, `rowsShown`, and `openStill`, which opens a page and waits until every answer is

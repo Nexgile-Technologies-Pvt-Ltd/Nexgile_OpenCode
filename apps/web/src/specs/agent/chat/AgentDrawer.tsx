@@ -39,6 +39,7 @@ import { OnItsWay, partCode, useFetchedAhead, useOnDemand } from '../../componen
 import { useAgentWorks, WorkingAgentIcon } from './AgentWorks'
 import { ChatTabs } from './ChatHistory'
 import { pageSlot } from './page-slot'
+import { hasFingers } from './fingers'
 import { DrawerGetStartedStrip } from './GetStarted'
 import { chatTabsKey, chatThatGoesOn, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
 import {
@@ -390,7 +391,10 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     handledFocus = s.focusRequest
     const box = question.current
     isAwaited.current = !box
-    if (box) box.focus()
+    // WLK-1: on a phone a question that waits comes before the box, whose keyboard would cover it
+    const asked = hasFingers() ? aside.current?.querySelector<HTMLElement>('[data-course-question]') : null
+    if (asked) asked.focus({ preventScroll: true })
+    else if (box) box.focus()
     else aside.current?.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
   }, [s.focusRequest, isHidden])
 
@@ -439,7 +443,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   const removed = chip === null && s.removed !== null ? shown : null
   // AGT-6: Share on work item offers the item the page shows
   const itemKey = shown?.itemKey ?? null
-  const share = useMemo(() => ({ client, orgId: project.orgId, canShare: project.canShare === true, itemKey }), [client, project.orgId, project.canShare, itemKey])
+  const share = useMemo(() => ({ client, orgId: project.orgId, canShare: project.canShare === true, canAsk: project.canWrite === true, itemKey }), [client, project.orgId, project.canShare, project.canWrite, itemKey])
 
   return (
     <aside
@@ -476,6 +480,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           skills={skills}
           share={share}
           part={project.part === true}
+          mayKeep={project.canKeepFiles === true}
           starters={project.canWrite === true && offersStarters(looking?.context)}
           models={pick}
           tabs={tabs}

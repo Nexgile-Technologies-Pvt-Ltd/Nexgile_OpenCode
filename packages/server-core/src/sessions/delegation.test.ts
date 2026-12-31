@@ -128,6 +128,20 @@ describe('new_task (MSH-07)', () => {
     expect(await answer).toEqual({ ok: false, error: `Subtask ${h.created[0]!.id} was stopped by the user before it reported a result. No work should be assumed complete. Wait for the user's instructions rather than retrying.` })
   })
 
+  it('answers that a budget is used up, not that a person stopped it (CTL-1)', async () => {
+    const budgetEnd = { scope: 'person', work: 'all', period: 'day', amountUsd: 25, resetsAt: '2027-01-05T00:00:00.000Z', timeZone: 'UTC', person: 'mia', isCut: true }
+    for (const reason of ['interrupted', 'error']) {
+      const h = harness()
+      const answer = delegateNewTask.call(h.sm, 'parent', { mode: 'reviewer', message: 'Review' })
+      await until(() => h.sent.length === 1)
+      h.sm.emitSessionComplete({ sessionId: h.created[0]!.id, workspaceId: workspace.id, reason, budgetEnd } as never)
+      const result = await answer
+      const said = JSON.stringify(result)
+      expect(said).toContain('for is used. The step was finished, and nothing is lost.')
+      expect(said).not.toMatch(/stopped by the user|25 /)
+    }
+  })
+
   it('stops the children when the parent is stopped', async () => {
     const h = harness()
     const answer = delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Build' })

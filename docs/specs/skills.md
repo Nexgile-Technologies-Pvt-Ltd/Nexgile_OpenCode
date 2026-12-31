@@ -300,18 +300,36 @@ does not know in `rules` is listed as `SKILL_RULES_UNKNOWN` in the section **Che
 While the switch `specs.full_depth` is on for an organisation (off by default), whatever an agent of ours writes as a requirement follows the same
 rules, however somebody asked for it (DPH-4, issue #2239):
 
-- **A part of its own in the rules.** The requirements writing rules (version 7) and Reverse engineering (version 42) have a section
-  **In full depth**: first the list of the requirements, then each one through the project's
+- **A part of its own in the rules.** The requirements writing rules (version 13) and Reverse engineering (version 44) have a section
+  **In full depth**: first the list of the requirements, each one thing that somebody does, with its limits, rights and errors as its criteria and
+  not as requirements of their own, then each one through the project's
   [list of cases](templates.md#the-cases), what no source answers as an open question at its requirement, a source for each
   criterion, story and criteria also on the page of a feature, and a long page in parts. It stands in the text of the skill, so a team reads and
   edits it like the rest. While the switch is off, the agent gets the skill without that section, word for word as it was before.
-- **An older copy has it too.** A project whose copy is older than the section gets Nexgile's one, below the shipped text that the copy keeps and
-  above the team's own lines, which win. **Update** is offered as for every new version.
+- **An older copy has it too.** A project whose copy is older than the section gets Nexgile's one at the same place, or below the shipped text that
+  the copy keeps when the heading that follows there is gone. The team's own lines below the shipped text win. **Update** is offered as for every
+  new version.
+- **It is never cut away.** A message to the model holds the first 60,000 characters of a skill, and the agent reads the rest with `read_skill`.
+  Reverse engineering is longer than that, so its section stands before step 7, the step that it changes, and a test fails when it does not fit.
 - **The list stands under the rules** as the project has it now. When somebody changes it while an answer is written, the agent reads it again
   before it goes on.
 - **The page of a feature is held to them.** With the switch on, "Requirements" in the table above also means a feature's page: a new one, a
   suggestion on its requirements, and the pages that a [long run](recovery-runs.md) writes. A page whose rules are one line each keeps them so when
   one of them changes, unless somebody asks for the new form.
+- **The agent says what answers each case.** With the page it hands in, for each requirement, every case of the project with the number of the
+  criterion that answers it, that a question asks it, or why it cannot happen. The answer of the tool names the cases that nothing answers, once for
+  each requirement, and the agent hands that requirement in again. One that says nothing of its cases is named when it has fewer than eight criteria,
+  and asked for them otherwise. One that has fewer than eight criteria and leaves out more than three cases for a reason is named with those cases, so
+  that the agent looks at them once more: that no source speaks of a case is a question, not a reason. Three or more such requirements of a page may
+  be the limits, rights or errors of one action: the agent is asked to make them one then. Words that no test can check ("fast", "as the person
+  is used to it") are named with their requirement in the same answer. Its word is looked at too: a criterion that it names for **Dates and languages**
+  or **Each field and button** and that says nothing of either (it only holds a day, or somebody chooses something) is named with what the case
+  asks, and so is a case of which it says that a question asks it while none stands at the requirement. **Two people at once** and **Done twice** come
+  up wherever something is changed: a reason for leaving one of them out is looked at once more. What holds for the whole page, such as the
+  language and the form of dates, stands in one criterion of the requirement that shows it first, never in a requirement of its own, and the other requirements name it by its ID. What it leaves out again stays out. Nobody else reads this list: the second agent, which
+  [looks whether the page is complete](checks.md#is-it-complete), judges the text itself.
+- **What rests on nothing says so.** The agent names what it concluded itself as concluded, with the reason. A rule of a feature's page for which it
+  names nothing at all is [marked as concluded by the server](rule-evidence.md#read-concluded-or-confirmed), and the tool's answer says which.
 
 | Way in | How the rules reach the agent |
 |---|---|
@@ -369,10 +387,10 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 
 | Built-in skill | Story that writes it | Shipped |
 |---|---|---|
-| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 7 (since DPH-4 with a part for [requirements in full depth](#requirements-in-full-depth)), design at 4 (since DGN-2 with the pages of the whole system: a part that runs and a shared piece, each with an example), work items at 8 |
+| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 13 (since DPH-4 with a part for [requirements in full depth](#requirements-in-full-depth)), design at 4 (since DGN-2 with the pages of the whole system: a part that runs and a shared piece, each with an example), work items at 8 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
-| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 12 (WHL-7, #2250: with more than one feature it offers to have the whole product written in one go; version 11, HLP-2, #1888: the section "A new change", by which the page **New change** is answered; version 8, #1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
+| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 13 (DPH-7, #2242: one page for each feature where `specs.full_depth` is on; version 12, WHL-7, #2250: with more than one feature it offers to have the whole product written in one go; version 11, HLP-2, #1888: the section "A new change", by which the page **New change** is answered; version 8, #1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
 | Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 3 (TRC-7, #934: names the requirements without a source; DSI-5, #1099: compares with the frames in Figma); versions 5 (#1111: figures and names) and 6 (RVW-3, #1901: the kind, the other place and the offered change in fields of their own) have no score yet |
@@ -388,13 +406,13 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Link requirements to goals | SCP-14 (#1065) | Yes, version 2 |
 | Describe AI behaviour | DSI-7 (#1103) | Yes, version 3 (it knows the project's test sets for the answers of an AI, with their last run) |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), version 23 (LNG-4, #952: names in another language become the project's terms, and an abbreviation that nothing explains is asked about), version 24 (DBR-7, #1018: what the tests of a feature say), version 25 (DBR-5, #1016: of two ways behind a feature flag the live one is the rule), version 28 (CIX-6, #958: on a mainframe it starts with the jobs, and knows paragraphs, copybooks and job steps), version 29 (DBR-6, #1017: with the plan of a night batch, one chain of jobs is one area, and each job has rules of its own), version 30 (#1120: the options of its first card speak to the person who reads them), and version 42 (DPH-4, #2239: a part for [requirements in full depth](#requirements-in-full-depth)) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), version 23 (LNG-4, #952: names in another language become the project's terms, and an abbreviation that nothing explains is asked about), version 24 (DBR-7, #1018: what the tests of a feature say), version 25 (DBR-5, #1016: of two ways behind a feature flag the live one is the rule), version 28 (CIX-6, #958: on a mainframe it starts with the jobs, and knows paragraphs, copybooks and job steps), version 29 (DBR-6, #1017: with the plan of a night batch, one chain of jobs is one area, and each job has rules of its own), version 30 (#1120: the options of its first card speak to the person who reads them), and version 42 (DPH-4, #2239: a part for [requirements in full depth](#requirements-in-full-depth); since version 43 before step 7, inside what the agent is given at once) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 4 (RPO-5, #976; #1112: a repository that cannot be read does not keep it from the others) |
 | What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |
 | Compare releases | RPO-10 (#984) | Yes, version 1 |
 | Compare old specs | BRN-7 (#718) | Yes, version 3 (RUL-4, #1000: a feature's rule that an old spec contradicts becomes an open point; RUL-9, #1005: for more than ten files it names the page that compares all of them) |
-| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 7 (RPO-1, #963; RVW-3, #1901: each comment has the kind Differs and the lines of the code; DFT-2, #1910: it reports differences instead of commenting) |
+| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 10 (RPO-1, #963; RVW-3, #1901: each comment has the kind Differs and the lines of the code; DFT-2, #1910: it reports differences instead of commenting) |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 4 (RVW-3, #1901: a contradiction and a requirement without a design have their kind and name the requirement as the other place; LIV-3, #1895: from six documents on, helpers read; DFT-2, #1910: a contradiction is reported as a difference) |
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
@@ -467,7 +485,10 @@ agent:
 5. **Each chosen feature.** After reading the requirements writing rules: a `feature` document proposal (its living
    feature document) and a Requirements-First `spec` proposal whose requirements are user stories with EARS
    acceptance criteria. It saves the progress at the design, with each feature's spec and feature document, and asks
-   whether to go on to the design once the requirements are accepted and approved.
+   whether to go on to the design once the requirements are accepted and approved. **With one page for each
+   feature** (`specs.full_depth`, version 13, DPH-7, #2242) it proposes the `feature` document alone, with all its
+   requirements in it, and the steps 5 and 6 go on from that page
+   ([features.md](features.md#one-page-for-each-feature)).
 6. **Design**, then **work items**, each after its card. The design follows the requirements the team approved: for
    a spec whose requirements are not approved yet, the agent says so and asks whether to go on anyway. Work items are
    proposed only for a spec whose design the team approved:
@@ -1621,7 +1642,8 @@ these documents against the code"). The agent:
    lines and whether a push changed them ([rule-evidence.md](rule-evidence.md#sources-to-check)), then reads each document, and for a
    spec's design its requirements as well, and decides for each passage its links point at whether the code now
    makes it wrong (a number, limit, name, rule, step, error, order or behaviour), not when code only moved or was
-   added, or only tests, comments or formatting changed; when it is unsure it reports nothing;
+   added, or only tests, comments or formatting changed; when it is unsure it reports nothing. A new name of a table, a field, an
+   event, an address, a role or a function is a difference where a document still uses the old one (version 9), and none where no document names it;
 4. calls `report_difference` once for each question that they answer differently (version 7): every passage of every document that
    answers it, the deciding lines of the code with the commit, the file and the line, what each side comes to in one unit, and which
    side looks right. Nexgile checks each place, keeps the difference once and marks the passages

@@ -5,6 +5,7 @@
  *
  * `readModelSettings` gives all problems at once, each with the name of its field.
  */
+import { isMaker, MAKER_IDS, makerAt, type MakerId, makerOf } from '@nexgile/agent-spec/model-makers'
 import type { ReportValues } from '@nexgile/agent-spec/test-report'
 import { EMBEDDING_MODEL, RANKING_MODEL } from '@nexgile/text-vectors/model'
 import { z } from 'zod'
@@ -50,17 +51,38 @@ const common = {
   labels,
 }
 
+/** The makers that are ready to choose and answer in the form of OpenAI (BLD-1). */
+const LIKE_OPENAI = MAKER_IDS.filter((id): id is Exclude<MakerId, 'google-gemini'> => makerOf(id).kind === 'openai-compatible')
+const maker = z.enum(LIKE_OPENAI, { error: ({ input }) => (input === 'google-gemini' ? 'has a kind of its own: write kind: google-gemini' : `use one of ${LIKE_OPENAI.join(', ')}, or leave it out for any other server`) })
+const usualAddress = (id: MakerId): string => makerOf(id).addresses.find(({ address }) => address !== null)!.address!
+
 const connectionWith = (place: PlaceOf, isOfArea: boolean) => z.discriminatedUnion(
   'kind',
   [
-    z.strictObject({
-      kind: z.literal('openai-compatible'),
-      address,
-      key: z.union([place('key'), z.literal('none')], { error: `use { env: NAME }, { file: /path }${isOfArea ? ', stored' : ''}, or none for a server that asks for no key` }),
-      /** `chat` is /chat/completions, which every such server has. `responses` is /responses. */
-      api: z.enum(['chat', 'responses']).default('chat'),
-      ...common,
-    }),
+    z
+      .strictObject({
+        kind: z.literal('openai-compatible'),
+        /** Whose models these are. Then its address is known, how it is asked, and what its answers mean. Without it, the address says so where it can. */
+        maker: maker.optional(),
+        address: address.optional(),
+        key: z.union([place('key'), z.literal('none')], { error: `use { env: NAME }, { file: /path }${isOfArea ? ', stored' : ''}, or none for a server that asks for no key` }),
+        /** `chat` is /chat/completions, which every such server has. `responses` is /responses. */
+        api: z.enum(['chat', 'responses']).optional(),
+        ...common,
+      })
+      .superRefine(({ maker, address }, context) => {
+        if (maker === undefined && address === undefined) context.addIssue({ code: 'custom', path: ['address'], message: 'is missing: write the address of the server, or "maker" for one of the makers that are ready to choose' })
+        const whose = address === undefined ? null : makerAt(address)
+        if (maker !== undefined && whose !== null && whose.maker !== maker) context.addIssue({ code: 'custom', path: ['maker'], message: `is "${maker}", and the address is that of ${makerOf(whose.maker).name}` })
+      })
+      .transform(({ maker, address, api, ...rest }) => ({
+        ...rest,
+        ...(maker !== undefined && { maker }),
+        address: address ?? (maker === undefined ? '' : usualAddress(maker)),
+        api: api ?? (maker === undefined ? 'chat' as const : makerOf(maker).api ?? 'chat' as const),
+      })),
+    /** Google's models with a key of Google AI Studio (BLD-1). Those in a project of Google Cloud are `google-vertex`. */
+    z.strictObject({ kind: z.literal('google-gemini'), address: address.default(usualAddress('google-gemini')), key: place('key'), ...common }),
     z.strictObject({ kind: z.literal('anthropic'), address: address.default('https://api.anthropic.com'), key: place('key'), ...common }),
     z
       .strictObject({
@@ -125,7 +147,7 @@ const connectionWith = (place: PlaceOf, isOfArea: boolean) => z.discriminatedUni
       labels,
     }),
   ],
-  { error: 'use one of the kinds openai-compatible, anthropic, azure-openai, amazon-bedrock, google-vertex and on-this-machine' },
+  { error: 'use one of the kinds openai-compatible, google-gemini, anthropic, azure-openai, amazon-bedrock, google-vertex and on-this-machine' },
 )
 const connection = connectionWith(() => keyPlace, false)
 export type ConnectionSettings = z.output<typeof connection>
@@ -168,6 +190,8 @@ export const writtenOf = (connection: ConnectionSettings): JsonObject => replace
 export type ConnectionKind = ConnectionSettings['kind']
 /** A connection to models that write texts. */
 export type WritingConnection = Exclude<ConnectionSettings, { kind: 'on-this-machine' }>
+/** The kinds in which a maker that is ready to choose is asked. */
+export type MakerConnection = Extract<ConnectionSettings, { kind: 'openai-compatible' | 'google-gemini' }>
 
 /** The role of the model that makes vectors for the search by meaning. */
 export const EMBEDDING_ROLE = 'embedding'
@@ -194,12 +218,21 @@ export function vertexModel(model: string): { form: VertexForm; maker: string; n
   return { form: maker === 'anthropic' ? 'messages' : maker === 'mistralai' || maker === 'ai21' ? 'raw_chat' : 'chat', maker, name: name! }
 }
 
+/** Whose models answer at a connection, where that is one of the makers that are ready to choose. The address says it, and `maker` beside one that nobody knows. */
+export function makerFor(connection: ConnectionSettings): MakerId | null {
+  if (connection.kind === 'google-gemini') return 'google-gemini'
+  if (connection.kind !== 'openai-compatible') return null
+  return makerAt(connection.address)?.maker ?? (isMaker(connection.maker) ? connection.maker : null)
+}
+
 /** It is Claude, wherever it runs: one form for the requests, and the same limits. */
 export const isClaude = (connection: Pick<ConnectionSettings, 'kind'> & { api?: string | undefined }, model: string): boolean =>
   connection.kind === 'anthropic' || (connection.kind === 'azure-openai' && connection.api === 'messages') || (connection.kind === 'google-vertex' && vertexModel(model).form === 'messages') || (connection.kind === 'amazon-bedrock' && /anthropic|claude/i.test(model))
 
 /** Why an area without the part `models` cannot use this model: a way to it that came with that part. Null: it was always there. */
 export function newWay(connection: ConnectionSettings, model: string): string | null {
+  if (connection.kind === 'google-gemini') return 'is of the kind "google-gemini"'
+  if (connection.kind === 'openai-compatible' && connection.maker !== undefined) return `names its maker, "${connection.maker}"`
   if (connection.kind === 'azure-openai' && connection.access !== undefined) return 'has a sign-in without a key'
   if (connection.kind === 'azure-openai' && connection.api !== undefined && connection.api !== 'responses') return `has the way "${connection.api}"`
   return connection.kind === 'google-vertex' && vertexModel(model).form !== 'gemini' ? 'leads to a model of another maker than Google' : null
@@ -407,6 +440,7 @@ function embeddingProblem(connection: ConnectionSettings, chosen: ModelChoice): 
   const { model, dimensions } = chosen
   const { kind } = connection
   if (isClaude(connection, model) && kind !== 'amazon-bedrock') return { at: 'connection', message: 'Anthropic has no model that makes vectors. Take the one on this machine (kind: on-this-machine), or a model of another connection' }
+  if (kind === 'google-gemini') return { at: 'connection', message: 'has only models that write texts here. For vectors take the one on this machine (kind: on-this-machine), or a model of another connection' }
   const other = OF_WRITING.find(name => chosen[name] !== undefined)
   // the vectors of two models cannot be compared, so none can step in for another one
   if (other) return { at: other, message: `is for models that write texts, and not for the role "${EMBEDDING_ROLE}"` }
@@ -447,12 +481,17 @@ function writingProblem(connection: ConnectionSettings, { model, dimensions, tem
   const most = mostTemperature(connection, model)
   if (kind === 'on-this-machine') return { at: 'connection', message: `the models on this machine write no texts: they are for the roles "${EMBEDDING_ROLE}" and "${SORTING_ROLE}"` }
   // beyond 2 no kind takes it, and its form says so already
-  if (value !== undefined && value > most && value <= 2) return { at: 'temperature', message: `is more than ${most}, the most that ${kind === 'anthropic' || kind === 'amazon-bedrock' ? `a connection of the kind ${kind}` : 'Claude'} takes` }
+  if (value !== undefined && value > most && value <= 2) return { at: 'temperature', message: `is more than ${most}, the most that ${kind === 'anthropic' || kind === 'amazon-bedrock' ? `a connection of the kind ${kind}` : most === 1 && isClaude(connection, model) ? 'Claude' : makerOf(makerFor(connection)!).name} takes` }
   return dimensions === undefined ? null : { at: 'dimensions', message: `is for the role "${EMBEDDING_ROLE}" alone` }
 }
 
-/** Claude and Amazon Bedrock take 0 to 1, the others 0 to 2. */
-export const mostTemperature = (connection: ConnectionSettings, model: string): number => (connection.kind === 'amazon-bedrock' || isClaude(connection, model) ? 1 : 2)
+/** The highest temperature that these take. The other makers take 0 to 2. */
+const LESS_TEMPERATURE: Partial<Record<MakerId, number>> = { cohere: 1, mistral: 1.5 }
+/** Claude and Amazon Bedrock take 0 to 1. */
+export function mostTemperature(connection: ConnectionSettings, model: string): number {
+  const maker = makerFor(connection)
+  return connection.kind === 'amazon-bedrock' || isClaude(connection, model) ? 1 : ((maker && LESS_TEMPERATURE[maker]) ?? 2)
+}
 
 /** What only an area with the part `models` has: a list of models, those of easy and hard requests, and temperature and top-p. */
 const PART_MODELS = ['next', 'slowAfter', 'temperature', 'topP', 'keepsThinking', 'agentsMaySet', 'levels'] as const

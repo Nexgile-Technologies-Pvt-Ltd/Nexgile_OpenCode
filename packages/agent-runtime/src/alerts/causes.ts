@@ -2,16 +2,19 @@
  * What an alert asks about, looked at now (OBS-4). Each question has an answer from the tables that the pages of the Console show too, so an alert never
  * says something that nobody finds there. docs/agents/alerts.md has a table of them.
  */
+import { fromSeverity } from '@nexgile/agent-spec/content-rules'
 import { rankOf } from '@nexgile/agent-spec/judges'
 import { SEVERITIES } from '@nexgile/agent-spec/schema'
 import type { BudgetToSee } from '../budgets/index.ts'
 import type { ConnectionTest, JsonObject } from '../contracts/index.ts'
 import { dayAfter, dayOf, hourOfDay } from '../ledger/index.ts'
 import { ASKED_WITHIN_MS } from '../models/states.ts'
+import { nameOfFind } from '../people/rules.ts'
 import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
+import { CALL_PACKAGE, USUAL_FAILED } from '../schedules/index.ts'
 import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
-  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listKindDays, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
@@ -101,6 +104,13 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
       const found = { percent: round1(percent), failed, ended, ...(most && { most: `${most.package}.${most.workflow}` }) }
       return known([{ about: named(when), found, since: null, ...(percent <= when.percent && { isNear: true as const }) }])
     }
+    case 'rule_found': {
+      const found = await listFoundByRules(tx, { from: ago(when.withinMinutes * MINUTE), to: now, severities: fromSeverity(when.from), package: when.package, agent: when.agent })
+      return known(found.filter((one) => (when.rule === undefined || nameOfFind(one) === when.rule || one.rule === when.rule) && one.runs + one.notLetIn >= when.atLeast).map((one): Cause => ({
+        about: { ...named(when), what: one.what, rule: one.rule }, since: one.firstAt,
+        found: { name: nameOfFind(one), severity: one.severity, follows: one.follows, runs: one.runs, notLetIn: one.notLetIn, last: one.lastAt.toISOString(), ...(one.lastRun !== null && { run: one.lastRun }) },
+      })))
+    }
     case 'run_slow': {
       const slow = await listSlowRuns(tx, when, { from: ago(SLOW_WITHIN_MS), now, limitMs: when.seconds * 1000 })
       return known(slow.map(({ package: name, workflow, runs, slowestMs }) => ({ about: { package: name, workflow, ...(when.agent !== undefined && { agent: when.agent }) }, found: { runs, slowestSeconds: Math.round(slowestMs / 1000) }, since: null })))
@@ -133,7 +143,7 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
       return known([...agents].flatMap(([key, days]) => {
         const low = isUnder(finishedDays(days), when.under)
         const [name, agent, tool] = JSON.parse(key) as [string, string, string]
-        return low === null ? [] : [{ about: { package: name, agent, ...(work !== undefined && { work }), ...(tool !== '' && { tool }) }, found: { score: round1(low.average), judged: low.judged }, since: null }]
+        return low === null ? [] : [{ about: { package: name, agent, ...(work !== undefined && { work }), ...(tool !== '' && { tool }) }, found: { score: round1(low.average), judged: low.judged, days: low.days }, since: null }]
       }))
     }
     case 'finding': {
@@ -177,6 +187,12 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
     }
     case 'tries_over':
       return known((await listTriesToTell(tx, ago(TRIES_WITHIN_MS))).map((one) => ({ about: { run: one.run, ...(one.of !== null && { try: String(one.of) }) }, found: foundOfTries(one), since: one.at })))
+    case 'calls_wrong':
+      return known((await listCallsWrong(tx, { usual: USUAL_FAILED, package: CALL_PACKAGE })).map(({ triggerId, what, title, times, problem, status, tookMs, since }) => ({
+        about: { schedule: triggerId, what },
+        found: { title, ...(what === 'failed' && { times }), ...(what === 'failed' && problem !== null && { problem }), ...(status !== null && { status }), ...(tookMs !== null && { tookMs }) },
+        since,
+      })))
   }
 }
 

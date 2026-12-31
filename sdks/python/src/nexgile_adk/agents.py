@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.computing import Workbench
-from nexgile_adk.data import Fields, maybe_shape, shape_of
+from nexgile_adk.data import Fields, Shape, maybe_shape, shape_of
 from nexgile_adk.entries import Action, BusinessObject, Read, Rule
 from nexgile_adk.expr import Expr
 from nexgile_adk.others import OtherAgent
@@ -33,6 +33,7 @@ from nexgile_adk.part import (
     written,
 )
 from nexgile_adk.resources import Model, Skill, Template
+from nexgile_adk.visitors import Public
 
 SheetKind = Literal["page", "chart", "table", "document", "diagram", "picture", "code"]
 """What an agent can put beside a chat."""
@@ -42,6 +43,7 @@ __all__ = [
     "AnswerSources",
     "Calculate",
     "Chat",
+    "DataFile",
     "FilledTemplate",
     "Helper",
     "History",
@@ -53,6 +55,7 @@ __all__ = [
     "agent",
     "calculate",
     "chat",
+    "data_file",
     "every_sentence",
     "fill_template",
     "helper",
@@ -165,6 +168,32 @@ def every_sentence(
     return AnswerSources(written(every_sentence=True, least=maybe_amount(least), below=below, model=used.id(model)), tuple(used.parts))
 
 
+ListForm: TypeAlias = Literal["json", "table", "itself"]
+"""``json``: with the names of the fields at every entry. ``table``: a short form with the names once. ``itself``: the short form where it is shorter."""
+
+
+@dataclass(frozen=True, slots=True)
+class ShortLists:
+    value: Mapping[str, Json]
+
+
+def short_lists(
+    everywhere: ListForm | None = None,
+    *,
+    input: ListForm | None = None,
+    tools: ListForm | None = None,
+    knowledge: ListForm | None = None,
+    answer: ListForm | None = None,
+) -> ShortLists:
+    """How lists stand in what the model reads and writes: ``lists=short_lists("itself", tools="json", answer="table")``.
+
+    ``itself`` takes the short form for lists of similar objects with more than ten entries, and only when it is shorter. ``input`` is what a step
+    gives to the agent, ``tools`` what its tools and helpers answer, and ``knowledge`` the objects and rules of the package that it is told about.
+    For its own ``answer``, ``table`` asks the model for the short form, ``itself`` lets it choose, and ``json`` takes nothing but JSON.
+    """
+    return ShortLists(written(as_=everywhere, input=input, tools=tools, knowledge=knowledge, answer=answer))
+
+
 def sources_of(sources: AnswerSources | bool | None) -> AnswerSources | None:
     """``True`` is every sentence with what holds when nothing is written, and ``False`` in a step switches it off there."""
     return AnswerSources({"every_sentence": sources}) if isinstance(sources, bool) else sources
@@ -195,13 +224,16 @@ def fill_template(
     name: Callable[[Given], Expr | str] | Expr | str,
     values: Callable[[Given], Mapping[str, Value]] | Mapping[str, Value] | None = None,
     *,
-    as_: Literal["docx", "xlsx", "pptx", "pdf"] | None = None,
+    as_: Literal["docx", "xlsx", "pptx", "pdf", "html", "xml"] | None = None,
+    scripts: Literal[True] | None = None,
+    pictures_from: Sequence[str] | None = None,
 ) -> FilledTemplate:
     """A template that an agent fills: ``fill_template(claim_letter, "Letter", lambda c: {"order": c.input.order}, as_="pdf")``.
 
     ``name`` is what the file is called, without its ending. When the agent writes it once more in the same case, that is the next version of it.
     A program fills the places with the ``values``, out of the input of the agent and the run, and the agent cannot change them. A place such as
-    ``{{free letter}}`` that has no value is what the agent writes.
+    ``{{free letter}}`` that has no value is what the agent writes. In a page of HTML, ``scripts=True`` keeps the scripts of the template, and
+    ``pictures_from`` names servers whose pictures can stand in the page with their address.
     """
     used = Used()
     given = Given()
@@ -210,7 +242,43 @@ def fill_template(
         value["with"] = value_with(values, given)
     if as_ is not None:
         value["as"] = as_
+    html = written(scripts=scripts, pictures_from=None if pictures_from is None else list(pictures_from))
+    if html:
+        value["html"] = html
     return FilledTemplate(value, tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class DataFile:
+    value: Mapping[str, Json]
+
+
+def data_file(
+    id: str,
+    name: Callable[[Given], Expr | str] | Expr | str,
+    shape: Fields | Shape,
+    values: Callable[[Given], Mapping[str, Value]] | Mapping[str, Value] | None = None,
+    *,
+    description: str | None = None,
+    as_: Literal["json", "jsonl"] | None = None,
+    amounts: Literal["text", "number"] | None = None,
+    layout: Literal["readable", "compact"] | None = None,
+) -> DataFile:
+    """A file of JSON that an agent writes for a program: ``data_file("turnover", "Turnover", {"total": data.decimal()})``.
+
+    The agent gets the tool ``write-turnover``, whose input is the ``shape`` that the program expects. It hears each place that does not fit, and
+    nothing is written until all of it does. ``values`` are fields that a program fills, out of the input of the agent and the run. ``as_="jsonl"``
+    writes one line for each entry of a list, ``amounts="number"`` writes 1234.50 in place of "1234.50", and ``layout="compact"`` everything in one
+    line.
+    """
+    given = Given()
+    said = written(
+        id=checked_id(id, "a file"), name=expression_text(name(given) if callable(name) else name, given), description=description
+    )
+    value = {**said, "shape": shape_of(shape)}
+    if values is not None:
+        value["with"] = value_with(values, given)
+    return DataFile({**value, **written(as_=as_, amounts=amounts, layout=layout)})
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,20 +289,22 @@ class WriteFiles:
 
 def write_files(
     *,
-    kinds: Sequence[Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv", "picture"]] | None = None,
+    kinds: Sequence[Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv", "html", "picture"]] | None = None,
     templates: Sequence[FilledTemplate] | None = None,
+    data: Sequence[DataFile] | None = None,
     language: str | None = None,
 ) -> WriteFiles:
     """An agent writes files into the case: ``write_files(kinds=["docx", "xlsx"], templates=[fill_template(claim_letter, "Letter")])``.
 
-    A program makes them. ``kinds`` are those that the agent writes in its own words: a text as ``docx``, ``pdf``, ``pptx``, ``md`` or ``txt``, and a
+    A program makes them. ``kinds`` are those that the agent writes in its own words: a text as ``docx``, ``pdf``, ``pptx``, ``html``, ``md`` or ``txt``, and a
     table as ``xlsx`` or ``csv``. With ``picture``, a model makes pictures for it, where the settings of the area name one for the role ``picture``.
-    ``language`` says how numbers and days are written: ``"de"`` for 1.234,50.
+    ``data`` are files of JSON for a program. ``language`` says how numbers and days are written: ``"de"`` for 1.234,50.
     """
     return WriteFiles(
         written(
             kinds=None if kinds is None else list(kinds),
             templates=None if templates is None else [one.value for one in templates],
+            data=None if data is None else [one.value for one in data],
             language=language,
         ),
         tuple(part for one in templates or () for part in one.uses),
@@ -275,6 +345,7 @@ def chat(
     knows: Sequence[Literal["name", "email"]] | None = None,
     examples: Sequence[str] | None = None,
     sheets: Sequence[SheetKind] | None = None,
+    public: Public | None = None,
 ) -> Chat:
     """People talk with an agent: ``chat(open_to=[role("employee")], time_zone="Europe/Berlin", keep="30d", max_turns=100, budget=money("2.00", "EUR"))``.
 
@@ -285,13 +356,14 @@ def chat(
     without it, it does not hear who writes. ``examples`` are at most three questions with which people can begin, such as
     ``"How do I send a chair back?"``: the page for employees offers them. ``sheets`` is what the agent may put beside the chat, with versions, such as
     ``["chart", "table", "document"]``: a program takes the numbers from what it has read. Without it, the agent answers in words.
+    ``public`` is only for an agent for people without an account (``visitors.public``): then ``open_to`` is ``[role("visitor")]``.
     """
     return Chat(
         written(
             open_to=open_to, time_zone=time_zone, keep=maybe_duration(keep), max_turns=max_turns,
-            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value, knows=knows, examples=examples, sheets=sheets,
+            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value, knows=knows, examples=examples, sheets=sheets, public=public and public.value,
         ),
-        history.uses if history else (),
+        (*(history.uses if history else ()), *(public.uses if public else ())),
     )  # fmt: skip
 
 
@@ -336,6 +408,7 @@ def agent(
     write_files: WriteFiles | None = None,
     input: Fields | None = None,
     output: Fields,
+    lists: ShortLists | ListForm | None = None,
     sources: AnswerSources | bool | None = None,
     chat: Chat | None = None,
     team: Team | None = None,
@@ -370,6 +443,7 @@ def agent(
     Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
     "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
     With ``sources``, every sentence of the answer rests on what the agent has read: ``every_sentence(least="0.8", below="person")``.
+    With ``lists``, long lists stand in what the model reads with the names of their fields once: ``"itself"``, or ``short_lists(tools="itself")``.
     ``skills`` are read by the model when it needs them. The whole text of those in ``always_read`` stands in the instructions at every call, in this
     order, before everything else that the agent is told.
     ``prompts`` are prompts of MCP servers that belong to the instructions: a read with ``call.prompt``, or ``prompt(read, values)``.
@@ -387,7 +461,8 @@ def agent(
         always_read=None if always_read is None else [used.id(one) for one in always_read], memory=None if memory is None else memory.value,
         calculate=None if calculate is None else calculate.value, workbench=None if workbench is None else workbench.value,
         write_files=None if write_files is None else write_files.value,
-        input=maybe_shape(input), output=shape_of(output), sources=None if held is None else held.value, chat=None if chat is None else chat.value,
+        input=maybe_shape(input), output=shape_of(output),
+        lists=None if lists is None else (short_lists(lists) if isinstance(lists, str) else lists).value, sources=None if held is None else held.value, chat=None if chat is None else chat.value,
         team=None if team is None else team.value, open_to=open_to, budget=written(money=money_fields(budget), tokens=budget_tokens),
         sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
         max_tool_calls=max_tool_calls, timeout=maybe_duration(timeout),

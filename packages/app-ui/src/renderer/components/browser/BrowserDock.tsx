@@ -34,11 +34,12 @@ import './browser-tabs.css'
 import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AppWindow, Circle, FlaskConical, Globe, ListOrdered, Square, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, X } from 'lucide-react'
+import { AppWindow, Circle, Film, FlaskConical, Globe, ListOrdered, Square, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
-import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@/components/ui/styled-dropdown'
+import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@/components/ui/styled-dropdown'
 import { cn } from '@/lib/utils'
 import { filesAreHere } from '@/lib/file-place'
+import { localPort } from '@/lib/local-port'
 import { navigate, routes } from '@/lib/navigate'
 import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, type BrowserDockTabs } from '@/atoms/browser-dock'
 import type { BrowserInstanceInfo, BrowserPanelMenuAction, RecordedStep, RecordingMode, WorkflowRecordingStatus } from '../../../shared/types'
@@ -55,7 +56,7 @@ import { livePanelState } from './live-status'
 import { panelMenuItems } from './panel-menu'
 import { savedFiles, stepArtifactFile } from './step-artifact'
 import { BROWSER_SWITCH_RETRY_MS, isBrowserSwitchedOff } from './browser-switch'
-import { featureOnNow, hostOffersMethod, useBrowserPageView, useFeatureOn, useMemberId, useRoleAllows, useWorkspaceAccessOrOwner } from '@/host'
+import { featureOnNow, hostOffersMethod, previewsOfHost, useBrowserPageView, useFeatureOn, useMemberId, useRoleAllows, useWorkspaceAccessOrOwner } from '@/host'
 import { BrowserIssuesList } from './BrowserIssuesList'
 import { BrowserStepRail } from './BrowserStepRail'
 import { BrowserPageCard } from './BrowserPageCard'
@@ -81,6 +82,9 @@ import {
 } from '@nexgile/shared/protocol'
 import type { FileAttachment } from '../../../shared/types'
 import { AnnotateBar, AnnotateCanvas, composeAnnotatedImage, type AnnotationDraft } from './BrowserAnnotate'
+import { ElementEditor } from './ElementEditor'
+import { PAGE_EDITS_FEATURE, PageEditsCard, pageEditingOfBrowser } from './PageEditsCard'
+import { pngAttachment } from './png-attachment'
 import { toolbarTipPadding } from './utils'
 
 /** An annotation in progress: the picture, its page and the marks so far. */
@@ -90,17 +94,6 @@ interface AnnotateState {
   items: AnnotationDraft[]
   active?: number
   sending: boolean
-}
-
-/** A PNG for the chat composer, with the thumbnail the composer shows. */
-async function pngAttachment(name: string, base64: string): Promise<FileAttachment> {
-  let thumbnailBase64: string | undefined
-  try {
-    thumbnailBase64 = (await window.electronAPI.generateThumbnail(base64, 'image/png')) ?? undefined
-  } catch {
-    // Optional, as for a pasted picture
-  }
-  return { type: 'image', path: name, name, mimeType: 'image/png', base64, size: Math.floor(base64.length * 3 / 4), thumbnailBase64 }
 }
 
 /**
@@ -194,6 +187,7 @@ export function BrowserDock(props: BrowserDockProps) {
   const [pageInset, setPageInset] = React.useState<number | null>(null)
   // The web app draws the runner's browser itself (WEB-08): no native view to place
   const stream = useBrowserPageView() === 'stream'
+  const Share = previewsOfHost()?.Share
   const streamRef = React.useRef(stream)
   streamRef.current = stream
   /** Takes a tab's native views out of this pane; nothing to take out of a live view */
@@ -276,7 +270,7 @@ export function BrowserDock(props: BrowserDockProps) {
       setInfos(Object.fromEntries(list.map(info => [info.id, info])))
       const alive = new Set(list.map(info => info.id))
       updateDock(d => d.tabs.reduce((next, id) => (alive.has(id) || id === boundIdRef.current ? next : withoutTab(next, id)), d))
-    })
+    }, () => { /* the connection went away: the row stays as it is */ })
     const offState = window.electronAPI.browserPane.onStateChanged((info) => {
       setInfos(prev => ({ ...prev, [info.id]: info }))
     })
@@ -466,7 +460,7 @@ export function BrowserDock(props: BrowserDockProps) {
   const newTab = async () => {
     if (watchOnly || switchedOff) return
     try {
-      const id = await window.electronAPI.browserPane.create({ show: false })
+      const id = await window.electronAPI.browserPane.create({ show: false, forSessionId: props.sessionId })
       updateDock(d => ({ ...d, tabs: [...d.tabs, id], active: id }))
     } catch (error) {
       console.error('[BrowserDock] Failed to open a new tab:', error)
@@ -502,6 +496,8 @@ export function BrowserDock(props: BrowserDockProps) {
 
   // Browser sessions (BRW-02): the user's own browsing, and each of the agent's sessions
   const appShell = useOptionalAppShellContext()
+  // On a phone the panel fills the page and its tools are rows of its menu: in the bar they took three rows of the page (EVR-2)
+  const isPhone = !!appShell?.isCompactMode && !nativeMenu
   const workspaceRoot = appShell?.workspaces.find(workspace => workspace.id === appShell.activeWorkspaceId)?.rootPath
   const waitingForUser = !!(appShell?.pendingPermissions.get(sessionId)?.length || appShell?.pendingCredentials.get(sessionId)?.length)
   const panelSessions = listBrowserPanelSessions({ sessionId, tabs: dock.tabs, boundId, infos })
@@ -665,13 +661,28 @@ export function BrowserDock(props: BrowserDockProps) {
     const attachments = picked.imageBase64 ? [await pngAttachment('browser-element.png', picked.imageBase64)] : []
     sendToComposer(formatBrowserFeedback(t('browser.feedback.heading'), { element: picked.element, url: picked.url, hasImage: !!picked.imageBase64 }), attachments)
   }
+  // Change it by hand (SHW-5): a small panel beside the page; its list stands above the message box, on a phone in the panel
+  const isEditingOn = useFeatureOn(PAGE_EDITS_FEATURE)
+  const mayEdit = useRoleAllows(RPC_CHANNELS.browserPane.EDIT_PAGE)
+  const mayEditPage = isEditingOn && mayEdit && !switchedOff
+  const [pickedElement, setPickedElement] = React.useState<{ id: string; picked: BrowserPickResult } | null>(null)
+  const pageEditing = mayEditPage && dock.active ? pageEditingOfBrowser(dock.active) : null
+  const sendPageEdits = (text: string, attachments: FileAttachment[]) => {
+    appShell?.onSendMessage(sessionId, text, attachments)
+    toast.success(t('browser.feedback.sent'))
+  }
   const startPicking = async () => {
     const id = dock.active
     if (!id || picking) return
     setPicking(id)
     try {
-      const picked = await window.electronAPI.browserPane.pickElement(id)
-      if (picked) await sendPickToChat(picked)
+      const picked = await window.electronAPI.browserPane.pickElement(id, mayEditPage ? { edit: true } : undefined)
+      // A host of before answers without what can be changed: the element goes to the chat, as it did
+      if (picked?.look) {
+        setPickedElement({ id, picked })
+        setStepsOpen(false)
+        pageEditingOfBrowser(id).open(picked.look)
+      } else if (picked) await sendPickToChat(picked)
     } catch (error) {
       toast.error(t('browser.picker.failed', { error: error instanceof Error ? error.message : String(error) }))
     } finally {
@@ -826,12 +837,24 @@ export function BrowserDock(props: BrowserDockProps) {
     await window.electronAPI.browserPane.closeSession(id)
   }
 
+  const mayUseTools = !watchOnly && !switchedOff
+  const phoneTools = [
+    ...(mayUseTools ? [
+      { key: mayEditPage ? 'browser.edits.select' as const : 'browser.toolbar.selectElement' as const, icon: <MousePointerClick className="size-4" />, disabled: !!annotate || !!picking, run: () => { void startPicking() } },
+      { key: 'browser.toolbar.annotate' as const, icon: <PenLine className="size-4" />, disabled: !!annotate, run: () => { void startAnnotate() } },
+      { key: 'browser.workflow.record' as const, icon: <Circle className="size-4" />, disabled: isRecording, run: () => { void startRecording('workflow') } },
+      { key: 'browser.journey.record' as const, icon: <FlaskConical className="size-4" />, disabled: isRecording, run: () => { void startRecording('test') } },
+      { key: 'browser.toolbar.record' as const, icon: <Film className="size-4" />, disabled: gifBusy || !!activeInfo?.recording, run: () => { void recordGif('start') } },
+    ] : []),
+    { key: 'browser.toolbar.steps' as const, icon: <ListOrdered className="size-4" />, disabled: false, run: () => setStepsOpen(open => !open) },
+  ]
+
   return (
     <DockFrame data-browser-panel="" expanded={dock.expanded} resizeLabel={t('browser.resizePanel')}>
       <PageInsetContext.Provider value={pageInset}>
       <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">
         {leading}
-        <div ref={tabListRef} role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 flex-[1_1_120px] items-center @max-[559px]/browserdock:basis-[calc(100%-44px)]" style={{ maxWidth: dock.tabs.length * 200 }}>
+        <div ref={tabListRef} role="tablist" aria-label={t('browser.panelName')} className={cn('flex min-w-0 flex-[1_1_120px] items-center', !isPhone && '@max-[559px]/browserdock:basis-[calc(100%-44px)]')} style={{ maxWidth: dock.tabs.length * 200 }}>
           {dock.tabs.map(id => {
             const active = id === dock.active
             const favicon = infos[id]?.favicon
@@ -892,8 +915,9 @@ export function BrowserDock(props: BrowserDockProps) {
         <span className="ml-auto" />
 
         {!watchOnly && !switchedOff && (<>
+        {!isPhone && (<>
         <PaneButton
-          label={t('browser.toolbar.selectElement')}
+          label={t(mayEditPage ? 'browser.edits.select' : 'browser.toolbar.selectElement')}
           onClick={() => { if (picking) cancelPicking(); else void startPicking() }}
           disabled={!dock.active || !!annotate}
           pressed={!!picking}
@@ -903,6 +927,7 @@ export function BrowserDock(props: BrowserDockProps) {
         <PaneButton label={t('browser.toolbar.annotate')} onClick={() => { void startAnnotate() }} disabled={!dock.active || !!annotate} pressed={!!annotate}>
           <PenLine className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
+        </>)}
 
         {isRecording ? (
           <div role="status" aria-label={recording?.mode === 'test' ? t('browser.journey.recording') : t('browser.workflow.recording')} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-destructive-tint pl-2.5 pr-1 text-[0.8125rem] text-destructive">
@@ -917,7 +942,7 @@ export function BrowserDock(props: BrowserDockProps) {
               {t('browser.workflow.stop')}
             </button>
           </div>
-        ) : (
+        ) : !isPhone && (
           <>
             <PaneButton label={t('browser.workflow.record')} onClick={() => { void startRecording('workflow') }} disabled={!dock.active}>
               <Circle className="size-[16px]" strokeWidth={2} />
@@ -928,7 +953,7 @@ export function BrowserDock(props: BrowserDockProps) {
           </>
         )}
 
-        <BrowserRecordButton
+        {(!isPhone || activeInfo?.recording) && <BrowserRecordButton
           recording={activeInfo?.recording}
           disabled={!dock.active}
           busy={gifBusy}
@@ -940,12 +965,15 @@ export function BrowserDock(props: BrowserDockProps) {
               <ToolbarTip>{label}</ToolbarTip>
             </Tooltip>
           )}
-        />
+        />}
         </>)}
 
-        <PaneButton label={t('browser.toolbar.steps')} onClick={() => setStepsOpen(open => !open)} disabled={!dock.active} pressed={stepsOpen}>
+        {!isPhone && <PaneButton label={t('browser.toolbar.steps')} onClick={() => setStepsOpen(open => !open)} disabled={!dock.active} pressed={stepsOpen}>
           <ListOrdered className="size-[18px]" strokeWidth={1.75} />
-        </PaneButton>
+        </PaneButton>}
+
+        {/* SHW-2: the app on the screen, or one of those that run, for others */}
+        {Share && !switchedOff && <Share port={localPort(activeUrl)} {...(props.sessionId !== undefined && { sessionId: props.sessionId })} look="icon" />}
 
         {nativeMenu ? (
           <button
@@ -971,6 +999,13 @@ export function BrowserDock(props: BrowserDockProps) {
               </button>
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end" className="max-w-72">
+              {isPhone && phoneTools.map(tool => (
+                <StyledDropdownMenuItem key={tool.key} data-panel-menu-item={tool.key} disabled={!dock.active || tool.disabled} onSelect={tool.run}>
+                  {tool.icon}
+                  {t(tool.key)}
+                </StyledDropdownMenuItem>
+              ))}
+              {isPhone && <StyledDropdownMenuSeparator />}
               {panelMenuItems({ hasTab: !!dock.active && !switchedOff, url: switchedOff ? null : activeUrl, mayReload: !watchOnly }).map(item => (
                 <StyledDropdownMenuItem key={item.action} data-panel-menu-item={item.action} disabled={!item.enabled} onSelect={() => chooseMenuItem(item.action)}>
                   <span className="flex min-w-0 flex-col">
@@ -989,14 +1024,14 @@ export function BrowserDock(props: BrowserDockProps) {
             <PictureInPicture2 className="size-[18px]" strokeWidth={1.75} />
           </PaneButton>
         )}
-        <PaneButton
+        {!isPhone && <PaneButton
           label={dock.expanded ? t('browser.collapse') : t('browser.expand')}
           onClick={() => updateDock(d => ({ ...d, expanded: !d.expanded }))}
         >
           {dock.expanded
             ? <Minimize2 className="size-[18px]" strokeWidth={1.75} />
             : <Maximize2 className="size-[18px]" strokeWidth={1.75} />}
-        </PaneButton>
+        </PaneButton>}
         <PaneButton label={t('browser.closePane')} onClick={closePane}>
           <X className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
@@ -1083,7 +1118,7 @@ export function BrowserDock(props: BrowserDockProps) {
       {picking && (
         <div role="status" data-browser-picking="" className="flex h-8 shrink-0 items-center gap-2 border-b border-subtle bg-accent-tint px-3 text-[0.8125rem] text-foreground">
           <MousePointerClick className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">{t('browser.picker.hint')}</span>
+          <span className="min-w-0 flex-1 truncate">{t(mayEditPage ? 'browser.edits.pick' : 'browser.picker.hint')}</span>
           <button type="button" onClick={cancelPicking} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">
             {t('common.cancel')}
           </button>
@@ -1163,6 +1198,19 @@ export function BrowserDock(props: BrowserDockProps) {
             />
           )}
         </div>
+        {pageEditing && !annotate && (
+          <ElementEditor
+            editing={pageEditing}
+            onClose={() => { void pageEditing.close() }}
+            onOpenPlace={(file, line) => openFileInWorkbench(projectFolder ? `${projectFolder}/${file}` : file, line ? { line, column: 1 } : undefined)}
+            onToChat={pickedElement?.id === dock.active ? () => {
+              void sendPickToChat(pickedElement.picked)
+              if (pageEditing.now().list.edits.length === 0) void pageEditing.close()
+            } : undefined}
+          >
+            {isPhone && <PageEditsCard editing={pageEditing} onSend={sendPageEdits} className="mb-0 mt-3" />}
+          </ElementEditor>
+        )}
         {stepsOpen && dock.active && (
           <BrowserStepRail steps={activeSteps} onOpenArtifact={openStepArtifact} onClose={() => setStepsOpen(false)} />
         )}

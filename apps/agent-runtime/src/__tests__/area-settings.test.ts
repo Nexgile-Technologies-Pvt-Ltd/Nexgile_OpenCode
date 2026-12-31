@@ -31,7 +31,7 @@ const problemsOf = (...lines: string[]): string[] => {
   }
   return []
 }
-const kinds = (...lines: string[]) => areaSettingKinds(read('features: [mcp]', ...lines))
+const kinds = (...lines: string[]) => areaSettingKinds(read('features: [mcp, sealed_box]', ...lines))
 
 describe('the settings file', () => {
   test('every setting of an area is either for pages or for the file alone, and none is for both', () => {
@@ -39,7 +39,7 @@ describe('the settings file', () => {
     const pages = Object.keys(SETTINGS_OF_PAGES)
     // the models of an area, and its own connections to them, stand beside `areas`; its parts stand there as "features"; what programs have looked at is
     // a policy with versions, which only pages have
-    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'guards', 'memoryServices', 'models', 'modelConnections', 'parts'].toSorted())
+    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'guards', 'memoryServices', 'models', 'modelConnections', 'outsidePlaces', 'pageServices', 'parts'].toSorted())
     expect(Object.keys(kinds())).toEqual(pages)
     expect([id, written]).toEqual(['finance', ['name', 'timeZone', 'roles', 'models.main', 'models.reserve']])
   })
@@ -84,6 +84,10 @@ describe('the kinds', () => {
     ],
     checks: [{}, { 'export-control': null, prices: { away: 'ask' } }, { 'export-control': { places: ['to_system', 'input'], away: 'go_on' } }],
     confirmWithinDays: [1, 365],
+    connectionChoices: [
+      { choices: { north: { connection: 'supplier-north' } } },
+      { title: 'Supplier', usual: 'south', starts: { 'finance.order.new-letter': 'north' }, choices: { north: { title: 'North', connection: 'supplier-north', for: { roles: ['purchasing-head'], keys: ['key-1'] } }, south: { connection: 'supplier-south' } } },
+    ],
     connections: [
       { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' } },
       { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'bearer', pass_on: ['x-acme-tenant'], allow: { tools: ['a'], texts: ['crm://a/{id}'], prompts: [] } }, secret: 'stored', test: true },
@@ -91,7 +95,9 @@ describe('the kinds', () => {
     content: [{}, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }], topics: [{ name: 'Law', about: 'A question about the law' }] }],
     doorRequestsPerMinute: [1, 100_000],
     fileDays: [false, 1, 36_500],
+    fileSizes: [{ file: 1, start: null }, { file: 50, start: 50 }, { file: 100, start: 500 }],
     improvesIn: [false],
+    linkPlaces: [{ title: 'Store', connection: 'store' }, { title: 'SharePoint · Plans', connection: 'documents', below: 'https://contoso.sharepoint.com/sites/plans/Shared%20Documents', looksItself: true }],
     memoryServices: [{ address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true }, { address: 'https://memory.acme.example', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true }],
     modelConnections: [
       { kind: 'anthropic', key: 'stored' },
@@ -105,7 +111,14 @@ describe('the kinds', () => {
     models: [{ connection: 'house', model: 'small' }, { connection: 'other', model: 'x', price: undefined }].map((one) => JSON.parse(JSON.stringify(one)) as Json),
     modelFacts: [{ connection: 'house', model: 'small', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }, { connection: 'house', model: 'own', contextTokens: 131_072, tools: true }],
     observationDays: [1, 36_500],
+    outsidePlaces: [{ key: { named: 'e2b-key' }, uses: 'first', atOnce: 8, leavesTheNetwork: true, template: 'nexgile-box' }, { address: 'https://api.e2b.example.com', key: { vault: 'agents/e2b#key' }, uses: 'steps_in', atOnce: 1, leavesTheNetwork: true, template: 'team/box:v2' }],
+    callMakers: [[], ['administrator', 'finance-lead']],
     pageOwners: [[], ['finance-lead', 'it']],
+    pageReading: [{}, { level: 'itself', by: 'main', moneyOfDay: '5.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' }],
+    pageServices: [
+      { address: 'https://pages.cognitiveservices.azure.com', key: { named: 'pages-key' }, extras: ['formulas'], priceOf1000: '16.00', pagesLeaveTheNetwork: true },
+      { address: 'https://pages.internal.example', key: { vault: 'agents/pages#key' }, extras: [], priceOf1000: '10', pagesLeaveTheNetwork: true },
+    ],
     parts: [true, false],
     reports: [{ what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } }, { title: 'For finance', what: { time: 'last_month', by: 'cost_centre' }, each: 'month', at: '06:30', to: { by: 'webhook', address: 'https://erp.example.com/agents', secret: { named: 'erp' } }, on: false }],
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
@@ -123,7 +136,7 @@ describe('the kinds', () => {
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
-    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy', parts: 'chat' })[name] ?? 'main'
+    const keyOf = (name: string) => ({ channels: 'teams', connectionChoices: 'finance_supplier', memoryServices: 'mem0', outsidePlaces: 'e2b', pageServices: 'azure-document-intelligence', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy', parts: 'chat' })[name] ?? 'main'
     for (const [name, values] of Object.entries(samples) as Array<[keyof typeof samples, Json[]]>) {
       const { read: take, write } = all[name] as { read(area: string, value: Json, key: string | null): { ok: true; value: any } | { ok: false }; write(value: any): Json }
       for (const value of values) {

@@ -17,14 +17,16 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OPEN_POINT_KEY_PATTERN, type KnowledgeValidityBody, type RequirementSource, type RequirementSourceCode, type RequirementSourceTicket } from '@nexgile/platform-client'
+import { isNoSourceNamed } from '@nexgile/spec-model/rule-certainty'
 import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
 import { TrustBadge } from '../knowledge/FileTrust'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
-import { configTablesPath, differencePath, knowledgeFileHref, lostProgramPath, meetingQuestionHref, openPointPath, projectOfPath, workItemPath } from '../paths'
+import { configTablesPath, differencePath, knowledgeFileHref, lostProgramPath, meetingQuestionHref, openPointPath, projectOfPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
+import { PartOfSource } from '../taken/PartOfSource'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { CodeLines } from './CodeLines'
@@ -36,13 +38,7 @@ import { MeasurementLines } from './MeasurementLines'
 import { PassageChange, StillRight } from './PassageChange'
 import { SourceEnds, SourceValidity } from './SourceValidity'
 import { SourceWithdrawn } from './SourceWithdrawn'
-
-/** Where a work item opens, from the address of the page the person is on; null on a page outside its project (a shared document). */
-export function workItemHref(name: string | null, pathname: string): string | null {
-  const page = /^\/o\/([^/]+)\/specs\/([^/]+)\//.exec(pathname)
-  const key = /^([A-Z][A-Z0-9]*-\d+)(?:\s|$)/.exec(name ?? '')?.[1]
-  return page && key && key.startsWith(`${decodeURIComponent(page[2]!)}-`) ? workItemPath(decodeURIComponent(page[1]!), decodeURIComponent(page[2]!), key) : null
-}
+import { workItemHref } from './work-item-href'
 
 /** The page of an open point (REG-1) that stands as a source, or whose decision does; null for any other source. */
 export function openPointHref(source: Pick<RequirementSource, 'kind' | 'name' | 'refId'>, pathname: string): string | null {
@@ -162,6 +158,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
           {name}
         </p>
       ) : null}
+      {source.part && <PartOfSource orgId={orgId} projectId={projectId} source={source} name={name} />}
       {version !== null && (
         <p data-source-version={version}>
           {t('specs.sources.version', { version })}
@@ -249,7 +246,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       )}
       {source.quote && !source.change?.was && !source.configRow && (
         <blockquote className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-border pl-2" dir="auto" data-source-quote="">
-          {source.quote}
+          {isNoSourceNamed(source.quote) ? t('specs.rules.certainty.noSourceNamed') : source.quote}
         </blockquote>
       )}
       {source.said && (

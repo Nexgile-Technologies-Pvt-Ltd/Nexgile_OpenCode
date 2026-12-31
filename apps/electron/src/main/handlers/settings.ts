@@ -8,6 +8,7 @@ import {
   refreshKeybindings,
   startKeybindingsWatcher,
 } from '../keybindings'
+import { HANDLED_CHANNELS as SANDBOX_CHANNELS, registerSandboxSettingsHandlers } from '@nexgile/server-core/handlers/rpc/sandbox-settings'
 import { EDITOR_SETTINGS_CHANNELS, registerEditorSettingsHandlers } from './editor-settings'
 import { EXTENSIONS_CHANNELS, registerExtensionsHandlers } from './extensions'
 
@@ -17,9 +18,7 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.privacy.GET_CRASH_REPORTING,
   RPC_CHANNELS.privacy.SET_CRASH_REPORTING,
   RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE,
-  RPC_CHANNELS.sandbox.GET_SETTINGS,
-  RPC_CHANNELS.sandbox.SET_SETTINGS,
-  RPC_CHANNELS.sandbox.GET_STATUS,
+  ...SANDBOX_CHANNELS,
   RPC_CHANNELS.background.GET_SETTINGS,
   RPC_CHANNELS.background.SET_SETTINGS,
   RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY,
@@ -77,24 +76,8 @@ export function registerSettingsGuiHandlers(server: RpcServer, deps: HandlerDeps
     return getCredentialManager().getProtectionStatus()
   })
 
-  // Sandbox for agent commands (issue #11). Commands read the settings from config.json before each run.
-  server.handle(RPC_CHANNELS.sandbox.GET_SETTINGS, async () => {
-    const { getSandboxSettings } = await import('@nexgile/shared/config/storage')
-    return getSandboxSettings()
-  })
-
-  server.handle(RPC_CHANNELS.sandbox.SET_SETTINGS, async (_ctx, patch: unknown) => {
-    if (!patch || typeof patch !== 'object') throw new Error('Invalid sandbox settings')
-    const { setSandboxSettings } = await import('@nexgile/shared/config/storage')
-    return setSandboxSettings(patch as Record<string, unknown>)
-  })
-
-  server.handle(RPC_CHANNELS.sandbox.GET_STATUS, async (_ctx, options?: { recheck?: boolean }) => {
-    const { getSandboxSettings } = await import('@nexgile/shared/config/storage')
-    const { getSandboxBackend, resetSandboxBackendDetection, statusFor } = await import('@nexgile/shared/sandbox')
-    if (options?.recheck) resetSandboxBackendDetection()
-    return statusFor(getSandboxSettings(), await getSandboxBackend())
-  })
+  // Sandbox for agent commands (issue #11), as in the program for the terminal
+  registerSandboxSettingsHandlers(server)
 
   // Set network proxy settings (requires Electron session proxy)
   server.handle(RPC_CHANNELS.settings.SET_NETWORK_PROXY, async (_ctx, settings: import('@nexgile/shared/config/types').NetworkProxySettings) => {

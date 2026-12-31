@@ -1,10 +1,10 @@
-/** What the address of `starts/clock` asks for, so that "back" and a link come to the same: `?open=refunds.refund.nightly`, `?new=yes`, and what somebody looks for in the list. */
+/** What the address of `starts/clock` asks for, so that "back" and a link come to the same: `?open=refunds.refund.nightly`, `?new=yes`, `?new=call`, and what somebody looks for in the list. */
 import type { CallInput } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 
 /** What stands below the list. */
-export type Open = { kind: 'nothing' } | { kind: 'new' } | { kind: 'schedule'; schedule: string }
-export const STATES = ['on', 'paused', 'stopped', 'gone'] as const
+export type Open = { kind: 'nothing' } | { kind: 'new'; /** One that calls a web address, in place of starting a workflow. */ isCall?: boolean } | { kind: 'schedule'; schedule: string }
+export const STATES = ['on', 'paused', 'stopped', 'gone', 'no_connection'] as const
 type State = (typeof STATES)[number]
 export interface Asked {
   open: Open
@@ -22,12 +22,12 @@ const isState = (state: string): state is State => (STATES as readonly string[])
 export function askedOf(address: URLSearchParams): Asked {
   const read = (name: string): string => address.get(name)?.trim() ?? ''
   const schedule = read('open')
-  return { open: schedule !== '' ? { kind: 'schedule', schedule } : address.has('new') ? { kind: 'new' } : { kind: 'nothing' }, search: read('search').slice(0, 200), state: isState(read('state')) ? read('state') : '', after: read('after') }
+  return { open: schedule !== '' ? { kind: 'schedule', schedule } : address.has('new') ? { kind: 'new', ...(read('new') === 'call' && { isCall: true }) } : { kind: 'nothing' }, search: read('search').slice(0, 200), state: isState(read('state')) ? read('state') : '', after: read('after') }
 }
 
 export function pathTo(area: string, asked: Partial<Asked> = {}): string {
   const { open, search, state, after } = { ...NOTHING, ...asked }
-  const text = new URLSearchParams(Object.entries({ search, state, after, open: open.kind === 'schedule' ? open.schedule : '', new: open.kind === 'new' ? 'yes' : '' }).filter(([, value]) => value !== '')).toString()
+  const text = new URLSearchParams(Object.entries({ search, state, after, open: open.kind === 'schedule' ? open.schedule : '', new: open.kind === 'new' ? (open.isCall ? 'call' : 'yes') : '' }).filter(([, value]) => value !== '')).toString()
   return areaPath(area, 'starts', 'clock') + (text && `?${text}`)
 }
 

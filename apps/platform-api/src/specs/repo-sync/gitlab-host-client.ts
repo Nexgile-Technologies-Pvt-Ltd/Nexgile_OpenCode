@@ -34,7 +34,8 @@
  *   commit is `not_fast_forward` (never forced).
  * - `findOpenPullRequest`: `GET /merge_requests?source_branch&target_branch&state=opened`; `openPullRequest`:
  *   `POST /merge_requests` (`description` is SPC-13's body; a 409 for an open one of the branch finds that one);
- *   `updatePullRequestBody`: `PUT /merge_requests/:iid` with `description`. A merge request's number is its `iid`.
+ *   `updatePullRequestBody`: `PUT /merge_requests/:iid` with `description`; `closePullRequest` (BLD-9): the same with
+ *   `state_event: close`. A merge request's number is its `iid`.
  * - `assertCanWrite`: the export needs the `api` scope. The scopes PLT-06's validation recorded are enough when they
  *   name `api`; otherwise `GET /personal_access_tokens/self` says, and a GitLab without that endpoint is left to
  *   answer the first write (the commit) with 403 `insufficient_scope`, before anything is written.
@@ -42,6 +43,9 @@
  * - DBR-3.2, what was written about a change: `pullRequestsOf` (`GET /repository/commits/:sha/merge_requests`, then each
  *   one's notes, the oldest first) and `readIssue` (`GET /issues/:iid` or `/merge_requests/:iid`). A confidential issue
  *   and an internal note are nobody's to read here: the token may read what not every member of the project may.
+ *
+ * - PRQ-4, a merge request to read: `openRequests` (`GET /merge_requests?state=opened`), `requestToRead` (`/merge_requests/:iid` with its
+ *   `/approvals` and `/reviewers`), `commitsToRead` (`/commits`) and `filesToRead` (`/diffs`), in pages of 100.
  *
  * - SYNC-6's drift checks on merge requests: `listMergeRequestFiles` (`GET /merge_requests/:iid/diffs`, GitLab 15.7 or
  *   later), `driftMergeRequest` (`GET /merge_requests/:iid`), `latestCommitStatus` and `setCommitStatus`
@@ -66,6 +70,7 @@ import { BRANCHES_PAGE, branchesOf, CHANGE_COMMENTS_MAX, changeText, commitIds, 
 import { followedOf, REQUESTS_PAGE, whenOf, type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import { folderOf } from './paths.ts'
+import { checkOf, gitlabFileOf, gitlabReviewersOf, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestsToRead, type RequestToRead } from './request-to-read.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
 export interface GitLabAccess {
@@ -150,7 +155,7 @@ export class GitLabHostTooLargeError extends GitLabHostRequestError {
   }
 }
 
-interface Call {
+export interface GitLabCall {
   op: string
   method?: 'GET' | 'POST' | 'PUT' | 'HEAD' | 'DELETE'
   /** Below `/projects/<id>`, or from `/api/v4` with `absolute`. */
@@ -194,7 +199,7 @@ interface GitLabCompare {
 type GitLabDiff = Record<'old_path' | 'new_path' | 'a_mode' | 'b_mode' | 'diff' | 'new_file' | 'renamed_file' | 'deleted_file', unknown>
 
 /** GitLab's words for a refusal: `message` or `error` (strings, arrays or field maps), at most 300 characters. */
-function gitlabMessage(res: SafeResponse): string {
+export function gitlabMessage(res: SafeResponse): string {
   let body: unknown = null
   try {
     body = res.json()
@@ -289,7 +294,26 @@ const gitlabText = (sign: '#' | '!', t: GitLabText): HostChangeText => ({ name: 
 const listedRequestOf = (mr: Record<string, unknown>): ListedRequest | null =>
   typeof mr.iid === 'number' && typeof mr.source_branch === 'string' ? { number: mr.iid, title: String(mr.title ?? ''), body: typeof mr.description === 'string' ? mr.description : '', headRef: mr.source_branch } : null
 
-export class GitLabHostClient implements GitHostClient, FollowedHost {
+/** A merge request as a list has it; null when it is not one. One that is merged or closed is `open` here: its reader knows its state. */
+function openRequestOf(mr: Record<string, unknown>): OpenRequest | null {
+  if (typeof mr.iid !== 'number' || typeof mr.source_branch !== 'string' || typeof mr.target_branch !== 'string' || typeof mr.web_url !== 'string') return null
+  const author = (mr.author ?? {}) as Record<string, unknown>
+  return {
+    number: mr.iid,
+    title: String(mr.title ?? ''),
+    state: mr.draft === true ? 'draft' : 'open',
+    url: mr.web_url,
+    headRef: mr.source_branch,
+    baseRef: mr.target_branch,
+    headSha: typeof mr.sha === 'string' && SHA.test(mr.sha) ? mr.sha : null,
+    author: personOf(author.id, author.username, author.name),
+    isByProgram: author.bot === true || /^(?:project|group)_\d+_bot/.test(String(author.username ?? '')),
+    openedAt: whenOf(mr.created_at)?.toISOString() ?? null,
+    changedAt: whenOf(mr.updated_at)?.toISOString() ?? null,
+  }
+}
+
+export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsToRead {
   private access: Promise<GitLabAccess> | null = null
   private rulesUsed: FetchRules | undefined
   private readonly now: () => number
@@ -319,7 +343,8 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
     return this.access
   }
 
-  private async send(c: Call): Promise<SafeResponse> {
+  /** One call; any status under 500 but a refusal is the caller's to read. Also for what stands beside this client (review/hosts/gitlab.ts). */
+  async send(c: GitLabCall): Promise<SafeResponse> {
     const a = await this.connection()
     const url = new URL(`${a.baseUrl.replace(/\/+$/, '')}/api/v4${c.absolute ? c.path : `/projects/${a.projectId}${c.path}`}`)
     for (const [k, v] of Object.entries(c.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v))
@@ -356,7 +381,7 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
   }
 
   /** The answer's JSON for a 2xx; null for a 404 when `notFound` is `null`; any other status throws. */
-  private async call<T>(c: Call, notFound: 'null' | 'throw' = 'throw'): Promise<T | null> {
+  async call<T>(c: GitLabCall, notFound: 'null' | 'throw' = 'throw'): Promise<T | null> {
     const res = await this.send(c)
     if (res.status === 404 && notFound === 'null') return null
     if (res.status < 200 || res.status >= 300) throw new GitLabHostRequestError(c.op, res.status, gitlabMessage(res), false)
@@ -791,6 +816,10 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
     await this.call({ op: 'merge_requests.update', method: 'PUT', path: `/merge_requests/${number}`, json: { description: body } })
   }
 
+  async closePullRequest(_repo: RepoRef, number: number): Promise<void> {
+    await this.call({ op: 'merge_requests.update', method: 'PUT', path: `/merge_requests/${number}`, json: { state_event: 'close' } })
+  }
+
   async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const mr = await this.mergeRequest(number)
     return mr ? { state: mr.state === 'merged' ? 'merged' : mr.state === 'closed' ? 'closed' : 'open', branch: mr.branch, headSha: mr.headSha, mergeCommitSha: mr.mergeCommitSha, body: mr.body } : null
@@ -844,6 +873,68 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
       if (items.length < REQUESTS_PAGE) break
     }
     return out.slice(0, max)
+  }
+
+  // ── PRQ-4: a merge request to read (https://docs.gitlab.com/api/merge_requests/) ─────────────────
+
+  async openRequests(max: number): Promise<{ items: OpenRequest[]; isMore: boolean }> {
+    const { items, isMore } = await this.listed('merge_requests.list', '/merge_requests', max, { state: 'opened', order_by: 'updated_at', sort: 'desc' })
+    return { items: items.flatMap((mr) => openRequestOf(mr) ?? []), isMore }
+  }
+
+  /** The merge request with its approvals and with what each reviewer said, which a server before GitLab 15 does not tell. */
+  async requestToRead(number: number): Promise<RequestToRead | null> {
+    const mr = await this.call<Record<string, unknown>>({ op: 'merge_requests.get', path: `/merge_requests/${number}` }, 'null')
+    if (!mr) return null
+    const listed = openRequestOf(mr)
+    const at = mr.state === 'merged' || mr.state === 'closed' ? mr.state : mr.state === 'opened' || mr.state === 'locked' ? 'open' : null
+    if (!listed || !at) throw new GitLabHostRequestError('merge_requests.get', 200, 'GitLab gave the merge request no state, branch or address.', false)
+    const [approvals, reviewers] = await Promise.all([
+      this.send({ op: 'merge_requests.approvals', path: `/merge_requests/${number}/approvals` }),
+      this.send({ op: 'merge_requests.reviewers', path: `/merge_requests/${number}/reviewers` }),
+    ])
+    const approved = gitlabApprovalsOf(approvals.status === 200 ? approvals.json() : null)
+    const checks = gitlabChecks(mr.head_pipeline as GitLabPipeline | null | undefined)
+    const said = approvals.status === 200 ? (approvals.json() as { approved_by?: unknown }).approved_by : null
+    const refs = (mr.diff_refs ?? {}) as { base_sha?: unknown }
+    // "1000+" of one that changes more
+    const files = typeof mr.changes_count === 'string' ? Number.parseInt(mr.changes_count, 10) : Number.NaN
+    return {
+      ...listed,
+      ...summaryOf(at, mr.draft === true, checks, gitlabReview(typeof mr.detailed_merge_status === 'string' ? mr.detailed_merge_status : null, approved)),
+      body: typeof mr.description === 'string' ? mr.description : '',
+      baseSha: typeof refs.base_sha === 'string' && SHA.test(refs.base_sha) ? refs.base_sha : null,
+      checks: checks.map(checkOf),
+      reviewers: gitlabReviewersOf(mr.reviewers, reviewers.status === 200 ? reviewers.json() : null, said),
+      approvalsMissing: approvals.status === 200 ? approved.approvals_left : null,
+      additions: null,
+      deletions: null,
+      files: Number.isNaN(files) ? null : files,
+      commits: null,
+      mergedAt: at === 'merged' ? (whenOf(mr.merged_at)?.toISOString() ?? null) : null,
+    }
+  }
+
+  async commitsToRead(number: number, max: number): Promise<{ commits: CommitToRead[]; isMore: boolean }> {
+    const { items, isMore } = await this.listed('merge_requests.commits', `/merge_requests/${number}/commits`, max)
+    // GitLab begins with the newest one
+    return { commits: items.flatMap((c) => (typeof c.id === 'string' ? [{ sha: c.id, title: String(c.title ?? ''), author: typeof c.author_name === 'string' ? c.author_name : null, at: whenOf(c.authored_date ?? c.created_at)?.toISOString() ?? null }] : [])).reverse(), isMore }
+  }
+
+  async filesToRead(number: number, max: number): Promise<{ files: FileToRead[]; isMore: boolean }> {
+    const { items, isMore } = await this.listed('merge_requests.diffs', `/merge_requests/${number}/diffs`, max)
+    return { files: items.flatMap(gitlabFileOf), isMore }
+  }
+
+  /** A list, in pages of 100. */
+  async listed(op: string, path: string, max: number, query: Record<string, string> = {}): Promise<{ items: Array<Record<string, unknown>>; isMore: boolean }> {
+    const items: Array<Record<string, unknown>> = []
+    for (let page = 1; items.length <= max; page++) {
+      const list = await this.call<unknown>({ op, path, query: { ...query, per_page: 100, page }, timeoutMs: GITLAB_COMPARE_TIMEOUT_MS, maxBytes: GITLAB_COMPARE_MAX_BYTES })
+      if (Array.isArray(list)) items.push(...(list as Array<Record<string, unknown>>))
+      if (!Array.isArray(list) || list.length < 100) return { items: items.slice(0, max), isMore: items.length > max }
+    }
+    return { items: items.slice(0, max), isMore: true }
   }
 
   // ── SYNC-6: drift checks on merge requests ──────────────────────────────

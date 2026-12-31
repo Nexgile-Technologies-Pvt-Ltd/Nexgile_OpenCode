@@ -28,6 +28,7 @@ import { useDocumentFrame } from '../editor/DocumentFrame'
 import { DocumentMenuContext } from '../editor/document-menu'
 import { usePageList } from '../editor/page-list'
 import type { SpecDocumentContext } from '../editor/registries'
+import { usePageCases } from '../depth/use-page-cases'
 import { FEATURE_DESIGN_ENTRY } from '../feature-designs/HowItWorksInside'
 import { projectKeyOfPage } from '../features/ChangesPanel'
 import { askNow } from '../new-change/ask-agent'
@@ -103,6 +104,7 @@ function useCards(ctx: SpecDocumentContext, alerts: OpenAlerts, { problem, say, 
   const [isGoneClosed, setGoneClosed] = useState<string | null>(null)
   const list = useContext(DocumentAlertsContext)
   const others = new Set(usePageList(list).map(({ id }) => id))
+  const openCases = usePageCases()?.depth.open ?? 0
   const mayEdit = ctx.allowed.includes('document.edit') || (ctx.locked === true && ctx.allowed.includes('suggestion.decide'))
   const read = state.status === 'ready' ? state.data : null
 
@@ -112,7 +114,7 @@ function useCards(ctx: SpecDocumentContext, alerts: OpenAlerts, { problem, say, 
     const main = mayAct ? does(alert) : tellAction(alert.kind)
     // what does it is not on the page yet, or another card asks for the same
     if (!main || (alert.kind === 'ready' && others.has(`approve-${alert.phase}`))) return null
-    const { title, text } = alertWords(alert, ctx.kind, t, main.data?.['data-alert-approve'] !== undefined)
+    const { title, text } = alertWords(alert, ctx.kind, t, { mayApprove: main.data?.['data-alert-approve'] !== undefined, openCases })
     const isTold = !mayAct && alert.told !== null
     const said = problem?.kind === alert.kind ? { problem: t(problem.key, problem.values) } : {}
     const at = { id: `page-${alert.kind}`, weight: asked === alert.kind ? ASKED_WEIGHT : WEIGHTS[alert.kind], kind: LOOKS[alert.kind], title, ...said }
@@ -217,13 +219,13 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
           : { label: t('specs.alerts.workBehind.see'), href: rewordedItemsPath(place.slug, place.key, ctx.specId), data: { 'data-alert-read': '' } }
       }
       case 'design_behind': {
-        if (alert.because === 'finished_specs') {
-          if (entries.has(FEATURE_DESIGN_ENTRY)) return { label: t('specs.featureDesigns.update'), onPress: pressEntry(FEATURE_DESIGN_ENTRY), data: { 'data-feature-design-write': '' } }
-          return place && alert.spec && leadsTo(specPath(place.slug, place.key, alert.spec.slug, 'design'))
-        }
         const { source } = alert
+        // the design of a feature is brought up to date by one press; what it is older than leads who may not
+        if ((alert.because === 'finished_specs' || source?.kind === 'feature') && entries.has(FEATURE_DESIGN_ENTRY)) return { label: t('specs.featureDesigns.update'), onPress: pressEntry(FEATURE_DESIGN_ENTRY), data: { 'data-feature-design-write': '' } }
+        if (alert.because === 'finished_specs') return place && alert.spec && leadsTo(specPath(place.slug, place.key, alert.spec.slug, 'design'))
         if (!source) return null
-        const text = new URL(documentAddress(window.location, source.kind)).pathname
+        if (source.kind === 'feature' && !(place && source.name)) return null
+        const text = source.kind === 'feature' ? ownDocPath(place!.slug, place!.key, { kind: 'feature', name: source.name! }) : new URL(documentAddress(window.location, source.kind)).pathname
         return leadsTo(source.versionId === null ? text : docChangesHref(text, source.versionId))
       }
       case 'summary_behind':

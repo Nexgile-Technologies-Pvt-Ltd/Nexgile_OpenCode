@@ -14,6 +14,8 @@ import * as React from 'react'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { codeToHtml, bundledLanguages, type BundledLanguage } from 'shiki'
+import { readableCodeColors } from '../../lib/code-colors'
+import { codeSurfaces, useCodeLook } from '../../lib/code-surface'
 import { cn } from '../../lib/utils'
 import { getLanguageFromPath } from './language-map'
 import { LongCode, MAX_SHOWN_LINE, MAX_SHOWN_LINES, isLongCode, shownLines } from './LongCode'
@@ -79,6 +81,9 @@ export function ShikiCodeViewer({
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const hasCalledReady = useRef(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const markRef = useRef<HTMLDivElement>(null)
+  const look = useCodeLook()
 
   // Resolve language from props or file path
   const resolvedLang = useMemo(() => {
@@ -92,6 +97,12 @@ export function ShikiCodeViewer({
   const long = isLongCode(code, lines.length)
   const drawn = useMemo(() => shownLines(long ? lines : []), [long, lines])
 
+  // The lines a link points at: marked across the gutter and the code, and in view once the code is there. A line past
+  // the end of the file is nowhere
+  const focusFrom = focusLine !== undefined && focusLine >= startLine && focusLine - startLine < (long ? drawn.lines : lines).length ? focusLine - startLine : -1
+  const focusTo = focusFrom < 0 ? -1 : Math.min(Math.max((focusEndLine ?? 0) - startLine, focusFrom), (long ? drawn.lines : lines).length - 1)
+  const marked = focusFrom >= 0
+
   // Highlight code with Shiki
   useEffect(() => {
     if (long) return
@@ -101,11 +112,15 @@ export function ShikiCodeViewer({
       // Use provided shikiTheme or fall back to github theme based on mode
       const resolvedShikiTheme = shikiTheme || (theme === 'dark' ? 'github-dark' : 'github-light')
       const lang = isValidLanguage(resolvedLang) ? resolvedLang : 'text'
+      // Not before the next turn: when the theme was switched, the page has its new colours only then
+      await Promise.resolve()
+      if (cancelled) return
 
       try {
         const html = await codeToHtml(code, {
           lang,
           theme: resolvedShikiTheme,
+          colorReplacements: await readableCodeColors(resolvedShikiTheme, codeSurfaces([rootRef.current, markRef.current])),
         })
 
         if (!cancelled) {
@@ -137,12 +152,8 @@ export function ShikiCodeViewer({
     return () => {
       cancelled = true
     }
-  }, [code, long, resolvedLang, theme, shikiTheme, onReady])
+  }, [code, long, resolvedLang, theme, shikiTheme, look, marked, onReady])
 
-  // The lines a link points at: marked across the gutter and the code, and in view once the code is there. A line past
-  // the end of the file is nowhere
-  const focusFrom = focusLine !== undefined && focusLine >= startLine && focusLine - startLine < (long ? drawn.lines : lines).length ? focusLine - startLine : -1
-  const focusTo = focusFrom < 0 ? -1 : Math.min(Math.max((focusEndLine ?? 0) - startLine, focusFrom), (long ? drawn.lines : lines).length - 1)
   const focusRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focusFrom >= 0) focusRef.current?.scrollIntoView({ block: focusTo > focusFrom ? 'start' : 'center' })
@@ -150,7 +161,7 @@ export function ShikiCodeViewer({
 
   // Use CSS variables so custom themes are respected
   const backgroundColor = 'var(--background)'
-  const lineNumberColor = theme === 'dark' ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)'
+  const lineNumberColor = 'var(--text-tertiary)'
   const borderColor = theme === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)'
 
   if (long) {
@@ -181,6 +192,7 @@ export function ShikiCodeViewer({
 
   return (
     <div
+      ref={rootRef}
       className={cn('h-full w-full overflow-auto', className)}
       style={{ backgroundColor }}
     >
@@ -201,7 +213,7 @@ export function ShikiCodeViewer({
               aria-current={index === focusFrom ? 'location' : undefined}
               data-focus-line={index >= focusFrom && index <= focusTo ? startLine + index : undefined}
               className={cn('font-mono text-[0.8125rem] leading-[1.6] px-2', index >= focusFrom && index <= focusTo && 'bg-accent/15 font-semibold')}
-              style={{ color: lineNumberColor }}
+              style={{ color: index >= focusFrom && index <= focusTo ? 'var(--text-primary)' : lineNumberColor }}
             >
               {startLine + index}
             </div>
@@ -212,19 +224,20 @@ export function ShikiCodeViewer({
         <div className="relative flex-1 min-w-0 p-4 overflow-x-auto">
           {focusFrom >= 0 && (
             <div
+              ref={markRef}
               aria-hidden
               className="pointer-events-none absolute inset-x-0 bg-accent/15 font-mono text-[0.8125rem]"
               style={{ top: `calc(1rem + ${focusFrom} * 1.6em)`, height: `${(focusTo - focusFrom + 1) * 1.6}em` }}
             />
           )}
           {isLoading || !highlighted ? (
-            <pre className="font-mono text-[0.8125rem] leading-[1.6] whitespace-pre">
+            <pre className="relative font-mono text-[0.8125rem] leading-[1.6] whitespace-pre">
               <code>{code}</code>
             </pre>
           ) : (
             <div
               className={cn(
-                'font-mono text-[0.8125rem] leading-[1.6]',
+                'relative font-mono text-[0.8125rem] leading-[1.6]',
                 '[&_pre]:!bg-transparent [&_pre]:!m-0 [&_pre]:!p-0 [&_pre]:whitespace-pre',
                 '[&_code]:!bg-transparent'
               )}

@@ -11,6 +11,7 @@
  */
 
 import { useArtifactExportGate } from '../artifacts/export-gate'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, Table2 } from 'lucide-react'
@@ -34,6 +35,8 @@ export interface ArtifactChartProps {
   ink?: { text: string; grid: string }
   height?: number
   fontFamily?: string
+  /** How a value is written where it is read: under the pointer and under "View data". Compact and in English otherwise. */
+  formatValue?: (value: number) => string
   className?: string
 }
 
@@ -74,7 +77,7 @@ function targetAt(targets: readonly ChartTarget[], x: number, y: number): ChartT
   return bestScore < 400 ? best : undefined
 }
 
-export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: inkGiven, height = 280, fontFamily = 'system-ui, sans-serif', className }: ArtifactChartProps) {
+export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: inkGiven, height = 280, fontFamily = 'system-ui, sans-serif', formatValue, className }: ArtifactChartProps) {
   const { t } = useTranslation()
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hidden, setHidden] = React.useState<ReadonlySet<string>>(new Set())
@@ -105,8 +108,8 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: ink
     : spec.series.map((s, i) => ({ name: s.name, color: chartColors(spec, style)[i]! }))
   const table = React.useMemo(() => chartTable(spec), [spec])
   const numeric = React.useMemo(() => numericColumns(table), [table])
-  const label = (target: ChartTarget) =>
-    radial ? `${target.label}: ${formatChartValue(target.value, spec.unit)}` : `${target.label}, ${target.series}: ${formatChartValue(target.value, spec.unit)}`
+  const written = formatValue ?? ((value: number) => formatChartValue(value, spec.unit))
+  const label = (target: ChartTarget) => (radial || target.series === '' ? `${target.label}: ${written(target.value)}` : `${target.label}, ${target.series}: ${written(target.value)}`)
 
   const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -241,7 +244,7 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: ink
             </thead>
             <tbody>
               {table.rows.map((row, r) => (
-                <tr key={r}>{row.map((v, c) => <td key={c} className={cn('border-b border-[var(--art-rule)] px-2 py-1 text-[var(--art-ink)]', typeof v === 'number' && 'text-right tabular-nums')}>{typeof v === 'number' ? v.toLocaleString('en-US') : v}</td>)}</tr>
+                <tr key={r}>{row.map((v, c) => <td key={c} className={cn('border-b border-[var(--art-rule)] px-2 py-1 text-[var(--art-ink)]', typeof v === 'number' && 'text-right tabular-nums')}>{typeof v === 'number' ? (formatValue?.(v) ?? v.toLocaleString(shownLocale('en-US'))) : v}</td>)}</tr>
               ))}
             </tbody>
           </table>

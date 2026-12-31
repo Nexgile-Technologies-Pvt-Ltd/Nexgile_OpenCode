@@ -15,7 +15,7 @@ import { ScreenFilmCard, turnScreenFilms } from './ScreenFilmCard'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
 import { Markdown, RunCommandProvider, useRunCommand, type FileOpenHandler } from '../markdown'
-import { ChatSaveAsArtifactContext, MarkdownBlockSaveContext, type SaveBlockRequest } from '../markdown/save-as-artifact'
+import { ChatSaveAsArtifactContext, MarkdownAnswerContext, MarkdownBlockSaveContext, type SaveBlockRequest } from '../markdown/save-as-artifact'
 import { type IslandTransitionConfig } from '../ui'
 import { AnnotationIslandMenu } from '../annotations/AnnotationIslandMenu'
 import {
@@ -84,7 +84,7 @@ import { slideThere } from '../../motion/reduced'
 import { countFailedActivities, summarizeWorkLog, turnFileChanges } from './turn/work-log-summary'
 import { TurnChangesCard } from './turn/TurnChangesCard'
 import { AnsweredQuestionCard } from './turn/AnsweredQuestionCard'
-import { answeredQuestions } from './turn/answered-questions'
+import { answeredByGuest, answeredQuestions } from './turn/answered-questions'
 
 // Presentational pieces live in ./turn/ (work log, tool rows, footer); re-exported here so the
 // public surface of TurnCard stays the same.
@@ -154,6 +154,8 @@ export interface ActivityItem {
   displayName?: string  // LLM-generated human-friendly tool name (for MCP tools)
   /** Lines a Write / MultiEdit really added and removed, from the file's baseline (`activityDiffStats`) */
   diffStats?: { additions: number; deletions: number }
+  /** What the organisation's rules for messages did with what it answered (CTL-13) */
+  underRules?: import('@nexgile/core').MessageUnderRules
   /** ART-13/ART-21: the artifact a create/update/delete_artifact call wrote (from its result) */
   artifact?: import('@nexgile/core').ArtifactToolRef
   toolDisplayMeta?: ToolDisplayMeta  // Embedded metadata with base64 icon (for viewer compatibility)
@@ -260,6 +262,8 @@ export interface TurnCardProps {
   onAcceptPlanWithCompact?: () => void
   /** Answer a plan_exit card (MSH-02) by its plan message id */
   onPlanExitChoice?: (messageId: string, choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
+  /** False for a person who may review a plan, but not let it be carried out */
+  planMayProceed?: boolean
   /** Open a UI preview file the turn wrote (MSH-03, UI Designer mode), rendered */
   onOpenUiPreview?: (path: string) => void
   /** Open any other page the turn wrote or edited (ART-05 #238), rendered, with the text the turn left it with */
@@ -492,6 +496,7 @@ export interface ResponseCardProps {
   planReview?: { feedback: string; comments: Array<{ quote: string; comment: string }> }
   /** Answer a plan_exit card; Review and Proceed carry the comments on the plan */
   onPlanExitChoice?: (choice: PlanExitChoice, review?: PlanExitReview) => void | Promise<void>
+  planMayProceed?: boolean
   /** Compact-footer layout. Hides the Copy / time row in the response footer;
    *  keeps the Accept Plan dropdown when a plan is the last response. */
   compactMode?: boolean
@@ -708,6 +713,7 @@ export function ResponseCard({
   planDecision,
   planReview,
   onPlanExitChoice,
+  planMayProceed,
   compactMode = false,
   onAddAnnotation,
   onRemoveAnnotation,
@@ -1500,6 +1506,10 @@ export function ResponseCard({
     [saver, saveTarget?.sessionId, saveTarget?.messageId, saveTarget?.text],
   )
 
+  // The card of an answer to a question about data says where it stands (WIS-5)
+  const isReady = isCompleted || variant === 'plan'
+  const answerAt = React.useMemo(() => (isReady && sessionId && messageId ? { sessionId, messageId } : null), [isReady, sessionId, messageId])
+
   // Reply: the footer's button quotes the whole answer once it is settled
   const replier = React.useContext(ChatReplyContext)
   const replyToAnswer = replier && isCompleted && messageId && text.trim()
@@ -1539,6 +1549,7 @@ export function ResponseCard({
           } else setPlanReviewOpen(open => !open)
         }}
         onChoose={onPlanExitChoice}
+        mayProceed={planMayProceed}
       />
     )
   ) : undefined
@@ -1568,18 +1579,20 @@ export function ResponseCard({
       className={cn(ANSWER_PROSE, isPlan && 'px-4 py-3', !isSettled && hasMountedRef.current && ANSWER_BLOCK_IN)}
     >
       <div ref={contentLayerRef} className="relative">
-        <MarkdownBlockSaveContext.Provider value={saveBlock}>
-          <Markdown
-            mode="minimal"
-            onUrlClick={onOpenUrl}
-            onFileClick={onOpenFile}
-            hideFirstMermaidExpand={false}
-            lineBreaks={!isPlan}
-            streamingFade={!isSettled && hasMountedRef.current}
-          >
-            {isSettled ? text : displayedText}
-          </Markdown>
-        </MarkdownBlockSaveContext.Provider>
+        <MarkdownAnswerContext.Provider value={answerAt}>
+          <MarkdownBlockSaveContext.Provider value={saveBlock}>
+            <Markdown
+              mode="minimal"
+              onUrlClick={onOpenUrl}
+              onFileClick={onOpenFile}
+              hideFirstMermaidExpand={false}
+              lineBreaks={!isPlan}
+              streamingFade={!isSettled && hasMountedRef.current}
+            >
+              {isSettled ? text : displayedText}
+            </Markdown>
+          </MarkdownBlockSaveContext.Provider>
+        </MarkdownAnswerContext.Provider>
         {annotationOverlayLayer}
       </div>
     </div>
@@ -1649,7 +1662,7 @@ export function ResponseCard({
         <>
           {planPreviewDock && messageId ? (
             <>
-              {previewChanged && <p role="status" className="px-4 pb-3 text-label-sm">{planPreviewDock.error ?? 'Refreshing the plan…'}</p>}
+              {previewChanged && <p role="status" className="px-4 pb-3 text-label-sm">{planPreviewDock.error ?? t('turnCard.plan.refreshingThePlan')}</p>}
               <div hidden={previewChanged}><PlanDocumentReview key={messageId} storageKey={`nexgile:plan-review:${sessionId}:${messageId}`}
                 open={planReviewOpen} onClose={() => setPlanReviewOpen(false)}
                 toolbar={<>{planExitFooter}{planDecision && <button type="button" data-plan-exit-choice="refine" aria-expanded={planReviewOpen} onClick={() => setPlanReviewOpen(open => !open)} className="rounded-md bg-fill-hover px-2.5 py-1.5 text-label">{t('plan.exit.review')}</button>}</>}
@@ -1660,7 +1673,7 @@ export function ResponseCard({
             </>
           ) : previewChanged ? (
             <p role="status" className="px-4 pb-3 text-label-sm text-secondary">
-              {planPreviewDock?.error ?? 'The plan has changed. Review controls will return when the updated plan is presented.'}
+              {planPreviewDock?.error ?? t('turnCard.plan.thePlanHasChangedReviewControls')}
             </p>
           ) : (
             <>
@@ -1783,6 +1796,7 @@ export const TurnCard = React.memo(function TurnCard({
   onAcceptPlan,
   onAcceptPlanWithCompact,
   onPlanExitChoice,
+  planMayProceed,
   onOpenUiPreview,
   onOpenHtmlPreview,
   isLastResponse,
@@ -1994,7 +2008,7 @@ export const TurnCard = React.memo(function TurnCard({
       {/* With commentary shown: the model's words, and its steps in runs between them */}
       {workParts && workParts.map((part, index) => {
         if (part.kind === 'question') {
-          return <AnsweredQuestionCard key={part.key} entries={answeredQuestions(part.activity) ?? []} />
+          return <AnsweredQuestionCard key={part.key} entries={answeredQuestions(part.activity) ?? []} by={answeredByGuest(part.activity)} />
         }
         if (part.kind === 'text') {
           return (
@@ -2100,6 +2114,7 @@ export const TurnCard = React.memo(function TurnCard({
             onPlanExitChoice={onPlanExitChoice && (planActivity.messageId ?? planActivity.id)
               ? (choice, review) => onPlanExitChoice(planActivity.messageId ?? planActivity.id, choice, review)
               : undefined}
+            planMayProceed={planMayProceed}
             isLastResponse={planActivity.isLatestPlan ?? (isLastResponse && index === planActivities.length - 1)}
             compactMode={compactMode}
             sendMessageKey={sendMessageKey}

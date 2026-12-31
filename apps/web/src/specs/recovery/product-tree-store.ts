@@ -7,7 +7,7 @@
  * - **Refused**, mostly because somebody else changed the same feature: the page shows the tree as it is now, says what was not done, and
  *   the person can ask for it once more, of the feature as it is by then. What they did after it waits with it.
  */
-import { createIdempotencyKey, type AnswerRecoveryTreeBody, type RecoveryFeature, type RecoveryTree, type RecoveryTreeChange } from '@nexgile/platform-client'
+import { createIdempotencyKey, type AnswerRecoveryTreeBody, type RecoveryFeature, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeFeatureChange } from '@nexgile/platform-client'
 import type { ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
 import { codeOf } from '../../shell/errors'
 import type { RecoveryProblem } from './model'
@@ -92,7 +92,7 @@ export class ProductTreeStore {
   }
 
   /** Makes what one press changes, or says why it cannot be made. */
-  change(...changes: RecoveryTreeChange[]): ProductTreeRefusal | null {
+  change(...changes: RecoveryTreeFeatureChange[]): ProductTreeRefusal | null {
     const sent = { key: createIdempotencyKey(), changes }
     const made = changed(this.view.features, sent)
     if (!made.ok) return made.reason
@@ -182,6 +182,11 @@ export class ProductTreeStore {
 
   async answerQuestion(answer: AnswerRecoveryTreeBody): Promise<void> {
     if (await this.settled()) await this.answer(() => this.api.answer(answer))
+  }
+
+  /** WLK-2: a file that the agent took for one about another product is about this one, or is not. */
+  async useDocument(fileId: string, use: boolean): Promise<void> {
+    if (await this.settled()) await this.answer(() => this.api.change([{ do: 'use_document', fileId, use }], createIdempotencyKey()))
   }
 
   private async answer(get: () => Promise<RecoveryTree>): Promise<void> {

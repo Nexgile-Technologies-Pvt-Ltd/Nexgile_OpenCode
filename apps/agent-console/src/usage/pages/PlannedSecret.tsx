@@ -1,6 +1,6 @@
 /** With which secret of the area the calls of a program are signed, and the way to a new one: it is made here, because the program needs it before the first call. */
 import { type ReactNode, useRef, useState } from 'react'
-import { newSecret } from '../../alerts/form.ts'
+import { newSecret } from '../../alerts/shared.ts'
 import type { Changing } from '../../alerts/pages/AlertList.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { Refused } from '../../settings/pages/Refused.tsx'

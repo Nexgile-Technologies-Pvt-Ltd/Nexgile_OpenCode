@@ -3,6 +3,7 @@
  *
  * - The plan block (`plan.get`, every member): the plan's name, each limit with its value ("No limit" for none) and
  *   when the monthly limits reset.
+ * - While `cloud.person_budgets` is on: the budgets in money for owners and admins (`BudgetsCard.tsx`, CTL-1), and for everybody the way to their own use.
  * - For owners and admins (`usage.read`):
  *   - the meters of the current or previous period (`usage.summary`): used, limit and a bar with its percent as text,
  *     marked at 80% and 100% (PLT-11's warning levels); below them, once there are any, the knowledge files that stay at
@@ -20,10 +21,14 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
-import { roleAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
+import { memberAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { ShellLink } from '../../shell/ShellLink'
+import { BudgetsCard } from '../../budgets/BudgetsCard'
+import { BUDGETS_FLAG } from '../../budgets/model'
 import { sizeWords } from '../../specs/knowledge/model'
 import { spreadsheetSeparator } from '../../specs/spreadsheet'
 import { platform } from '../../shell/platform'
@@ -57,6 +62,7 @@ import {
   type DailyGroup,
 } from './usage-model'
 import { UsageThreadsCard } from './UsageThreads'
+import { UsageContainersCard } from './UsageContainers'
 import { workspaceTitle } from './workspaces-model'
 
 const UsageChart = lazy(() => import('./UsageChart'))
@@ -66,10 +72,12 @@ const FIELD = 'h-9 w-full min-w-0 rounded-md border border-border bg-background 
 export default function UsagePage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const meters = roleAllows(org.role, 'usage.read')
+  const meters = memberAllows(org, 'usage.read')
+  const hasBudgets = useSetFlag(BUDGETS_FLAG, org.orgId)
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}{hasBudgets && <> <ShellLink href={`/account/usage?space=${encodeURIComponent(org.slug)}`} className="text-accent underline underline-offset-2" data-usage-own="">{t('web.budgets.ownUse')}</ShellLink></>}</SettingsPageHeading>
+      {meters && <BudgetsCard />}
       <PlanBlock />
       {meters && <MetersSection />}
       {meters && <DailySection />}
@@ -142,6 +150,7 @@ function MetersSection() {
         {period === 'current' && <FilesAtSource />}
       </SettingsCard>
       <UsageThreadsCard period={period} />
+      <UsageContainersCard period={period} />
     </>
   )
 }
@@ -172,7 +181,7 @@ export function MetersTable({ summary, personal }: { summary: Summary; personal:
   return (
     // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
     <div className="relative overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
-      <table className="w-full border-collapse text-left text-label-sm [&_tbody_tr:hover]:bg-fill-hover sm:[&_td]:py-3 max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5 max-sm:[&_th]:[overflow-wrap:anywhere] max-sm:[&_td]:[overflow-wrap:anywhere]" data-usage-meters="">
+      <table className="w-full border-collapse text-left text-label-sm [&_tbody_tr:hover]:bg-fill-hover sm:[&_td]:py-3 max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5 max-sm:[&_tbody_th]:[overflow-wrap:anywhere] max-sm:[&_tbody_th]:hyphens-auto" data-usage-meters="">
         <caption id={`${id}-caption`} className="sr-only">{t('web.settings.usage.meters.caption', { from: formatDay(summary.period.start, locale), to: formatDay(summary.period.end, locale) })}</caption>
         <thead className="bg-sunken text-secondary">
           <tr>

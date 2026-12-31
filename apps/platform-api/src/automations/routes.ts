@@ -24,12 +24,15 @@
  */
 import type { SPECS_AUTOMATIONS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
+import { actingPerson } from '../http/acting.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { FlagKey } from '@nexgile/platform-client'
+import { memberAllows } from '../authz/policy.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { stopIncidentThreads } from '../incidents/pause.ts'
 import { cut } from '../modules/identity/store.ts'
 import { actorOf, OWN_AUDIT, specsContext, traceProject } from '../specs/http.ts'
 import { connectedPushPaths } from '../specs/repo-sync/push-files.ts'
@@ -96,11 +99,8 @@ export function envOf(deps: AppDeps, ctx: RequestContext): AutomationsEnv {
   return { ...automationsEnvOf(deps, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }), log: ctx.log }
 }
 
-/** The signed-in person (every automation route is a session route). */
-export function personOf(ctx: RequestContext): string {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return ctx.principal.userId
-}
+/** The signed-in person (every automation route is a session route), or the one of a token that keeps the settings in code. */
+export const personOf = actingPerson
 
 export async function found(ctx: RequestContext, id: string): Promise<AutomationRow> {
   const row = await readAutomation(orgScope(ctx).tx, id)
@@ -395,7 +395,7 @@ export function automationHandlers(deps: AppDeps, compare: CompareElsewhere): Ha
       async handle(ctx) {
         const scope = orgScope(ctx)
         const pause = await orgPauseView(scope.tx)
-        return { orgPause: pause.json, canPause: scope.role === 'owner' || scope.role === 'admin' }
+        return { orgPause: pause.json, canPause: memberAllows(scope.standing, 'automations.pause') }
       },
     },
 
@@ -407,8 +407,9 @@ export function automationHandlers(deps: AppDeps, compare: CompareElsewhere): Ha
         const { tx } = orgScope(ctx)
         const env = envOf(deps, ctx)
         const { canceled } = await pauseAll(tx, env, personOf(ctx))
-        env.log.info('Automations paused for the organisation', { event: 'automations.org_paused', canceled_runs: canceled.length })
-        return { orgPause: (await orgPauseView(tx)).json, canceledRuns: canceled.length }
+        const looking = await stopIncidentThreads(tx, personOf(ctx))
+        env.log.info('Automations paused for the organisation', { event: 'automations.org_paused', canceled_runs: canceled.length, incident_threads: looking })
+        return { orgPause: (await orgPauseView(tx)).json, canceledRuns: canceled.length + looking }
       },
     },
 

@@ -12,7 +12,7 @@ const table = (name: string, columns: ColumnDescription[], more: Partial<TableDe
 const ORDERS = table('orders', [
   column('_id', 'uuid'), column('customer.no', 'text'), column('shippedAt', 'moment', { seen: { documents: 1_000, missing: 204, others: [] } }),
   column('total', 'text', { seen: { documents: 1_000, missing: 0, others: [{ kind: 'text', count: 12 }], mostly: 'decimal' } }), column('lines', 'json'),
-], { lists: ['lines[]'] })
+], { lists: ['lines[]'], unnamed: ['customer.v1.2', '$set'] })
 const LINES = table('orders.lines[]', [
   column('_id', 'uuid'), column('customer.no', 'text'), column('no', 'text'), column('lines[].sku', 'text'), column('lines[].no', 'integer'), column('lines[].quantity', 'integer', { seen: { documents: 2_500, missing: 3, others: [] } }),
 ], { primaryKey: null, foreignKeys: [{ name: 'document', columns: ['_id'], to: { schema: 'shop', name: 'orders' }, toColumns: ['_id'] }], list: { of: 'orders', path: 'lines[]', keys: [['_id']], documents: 1_204 } })
@@ -58,6 +58,11 @@ test('the draft names the fields of a list as they are there, finds its key and 
   expect(open('order', 'seen_in_documents')).toBe('1,000 documents were looked at: "total" is a text in 12, "shippedAt" is missing in 204. A value that cannot be read as the others counts as nothing.')
   expect(open('order-line', 'seen_in_documents')).toBe('2,500 items were looked at: "lines[].quantity" is missing in 3. A value that cannot be read as the others counts as nothing.')
   expect(open('customer', 'seen_in_documents')).toBeUndefined()
+  // nobody has to look at the field "lines": what is in it stands in the table of the list
+  expect(open('order', 'no_shape')).toBeUndefined()
+  // what no question can name is said, and not left out in silence
+  expect(open('order', 'no_name')).toBe('Nobody can ask for "customer.v1.2", "$set": a name with a point in it, or with a dollar sign at its beginning, means something else in a query.')
+  expect(open('customer', 'no_name')).toBeUndefined()
 })
 
 test('an object leads to a list by its name, with the database before it or without, and a field that no document had does not stop a question', async () => {

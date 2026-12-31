@@ -40,6 +40,7 @@ An agent gets a role, instructions, tools and a budget. A workflow says who does
 | a rule that decides, with a table | [Decision tables](../decision-tables.md) |
 | two helpers and a lead | [Teams](../teams.md) and the example `packages/adk/examples/returned-goods` |
 | two lists as one, a sum for each group, a day or a number written in another way | [Reshape data](../reshape-data.md): a step without a model and without a program of your own |
+| an agent that reads long lists, for half of the tokens | [Long lists in a short form](../short-lists.md): one line in the file of the agent |
 | a few lines of Python or JavaScript, such as the days between two dates | [Scripts](../scripts.md): they are in the package and run in a sealed box, without a network and without a secret |
 | a function of your own, such as a price list | [Workers](../workers.md): your process fetches the calls, nobody opens a door to it |
 | an agent that is built with another kit | [The open door](../open-door.md): it gets its tools over MCP, with the same limits and approvals |

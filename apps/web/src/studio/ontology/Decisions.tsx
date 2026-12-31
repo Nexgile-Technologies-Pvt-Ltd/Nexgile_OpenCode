@@ -112,6 +112,8 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const { t } = useTranslation()
   const id = useId()
   const { revision, state, rejectMeans } = entry
+  /** Its name, for whom it holds, who answers for it and whether it is there is not for whoever decides about this variant alone. */
+  const isAll = entry.decides === 'all'
   const busy = sending !== null
   const inUse = entry.approved !== null
   const mayStop = inUse && state !== 'outdated'
@@ -121,7 +123,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const [unsent, setUnsent] = useState(() => {
     const kept = unsentOf(place, isUnsent)
     // somebody else may have decided meanwhile, so that there is nothing to approve or to stop
-    return (kept?.open === 'stop' && !mayStop) || (kept?.open === 'note' && !mayNote) ? null : kept
+    return (kept?.open === 'stop' && !mayStop) || (kept?.open === 'note' && !mayNote) || (!isAll && (kept?.open === 'give' || (kept?.open === 'reject' && rejectMeans === 'out'))) ? null : kept
   })
   const isOlder = unsent !== null && unsent.revision !== revision
   const keep = (written: Written | null) => keepUnsent(place, written && { ...written, revision: unsent?.revision ?? revision })
@@ -157,14 +159,15 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const approve = () => onDecide({ decision: 'approve', seen: entry.digest!, revision, note: note.trim() })
 
   if (state === 'removed') {
+    if (!isAll) return null
     return <div ref={bar}><SecondaryButton onClick={() => onDecide({ decision: 'bring_back', revision })} disabled={busy} data-decide="bring_back">{t('studio.map.decide.bringBack')}</SecondaryButton></div>
   }
   const buttons = (
     <div className="flex min-w-0 flex-wrap items-center gap-2 [&>button]:min-h-9 [&>button]:max-w-full [&>button]:max-sm:grow">
       {mayNote && !hasApprove && <PrimaryButton onClick={approve} disabled={busy} data-decide="approve">{approveWords(t, entry)}</PrimaryButton>}
       <SecondaryButton onClick={() => show('change')} disabled={busy} data-open="change">{t('studio.map.decide.change')}</SecondaryButton>
-      <SecondaryButton className="text-destructive" onClick={() => show('reject')} disabled={busy} data-open="reject">{t(rejectMeans === 'back' ? 'studio.map.decide.rejectChange' : waits(entry) ? 'studio.map.decide.reject' : 'studio.map.decide.takeOut')}</SecondaryButton>
-      <SecondaryButton onClick={() => show('give')} disabled={busy} data-open="give">{t('studio.map.decide.give')}</SecondaryButton>
+      {(isAll || rejectMeans === 'back') && <SecondaryButton className="text-destructive" onClick={() => show('reject')} disabled={busy} data-open="reject">{t(rejectMeans === 'back' ? 'studio.map.decide.rejectChange' : waits(entry) ? 'studio.map.decide.reject' : 'studio.map.decide.takeOut')}</SecondaryButton>}
+      {isAll && <SecondaryButton onClick={() => show('give')} disabled={busy} data-open="give">{t('studio.map.decide.give')}</SecondaryButton>}
       {mayStop && <SecondaryButton onClick={() => show('stop')} disabled={busy} data-open="stop">{t('studio.map.decide.stop')}</SecondaryButton>}
       {mayNote && <SecondaryButton onClick={() => show('note')} disabled={busy} data-open="note">{t('studio.map.decide.withNote')}</SecondaryButton>}
       {waits(entry) && <SecondaryButton onClick={onLater} disabled={busy} data-later="">{t('studio.map.decide.later')}</SecondaryButton>}

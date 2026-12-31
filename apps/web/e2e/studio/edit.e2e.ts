@@ -22,7 +22,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
-import { leaveStudio, expectNoSidewaysScroll, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -224,9 +224,9 @@ test('everything with the keyboard alone, also moving a step', async ({ page, or
   const kinds = await page.locator('[data-new-step-kind]').count()
   for (let place = 1; place < kinds; place++) await page.keyboard.press('ArrowDown')
   await expect(page.locator('[data-new-step-kind="end"]')).toBeChecked()
-  await page.keyboard.press('ArrowUp')
-  await page.keyboard.press('ArrowUp')
-  await page.keyboard.press('ArrowUp')
+  // back to a wait, however many kinds stand between the two
+  const wait = await page.locator('[data-new-step-kind]').evaluateAll((all) => all.findIndex((one) => one.getAttribute('data-new-step-kind') === 'wait'))
+  for (let place = kinds - 1; place > wait; place--) await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-new-step-kind="wait"]')).toBeChecked()
   await page.keyboard.press('Tab')
   await page.keyboard.type('Wait a day')
@@ -531,6 +531,7 @@ test('a knowledge base of the area is offered as the kind of a connection with i
     await expect(connection).toBeVisible()
     return field(connection, 'kind').locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))
   }
+  await noGaps(page.request, org)
   const without = await kinds()
   expect(without).toContain('http')
   expect(without).not.toContain('knowledge')

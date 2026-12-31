@@ -1,7 +1,7 @@
 ---
 owner: OPS-04
 last_reviewed: 2026-12-10
-alerts: [PlatformNotReady, JobsQueueDeep, GitHubWebhookSignatures, GitHubRateLimitLow, GitInvalidConnections, KeyRotationOverdue, AuditDetailsInvalid, UsageRecordingBehind, UsageRollupDrift, RunnerRegistrationFailures, RunnerEventsRejected, RunnerPlatformCallTimeouts, RunnerCredentialsRefused, DeployFailed, DriftOrCleanupFailed, CspViolationNewGroup, PermissionProbing, GitSsrfProbing, RevokedTokenInUse, StorageUsageDrift]
+alerts: [PlatformNotReady, PlatformUnhandledRejections, JobsQueueDeep, GitHubWebhookSignatures, GitHubRateLimitLow, GitInvalidConnections, KeyRotationOverdue, AuditDetailsInvalid, UsageRecordingBehind, UsageRollupDrift, RunnerRegistrationFailures, RunnerEventsRejected, RunnerPlatformCallTimeouts, RunnerCredentialsRefused, DeployFailed, DriftOrCleanupFailed, CspViolationNewGroup, PermissionProbing, GitSsrfProbing, RevokedTokenInUse, StorageUsageDrift]
 ---
 # Platform tickets
 
@@ -19,6 +19,13 @@ PLT-01: an instance has answered `/readyz` with 503 for 5 minutes and never 200:
 fails, so the load balancer sends it no traffic. The others carry the load. Read its `/readyz` body (which check) and
 its lines; one instance alone is usually its connection (restart it); all of them is [database.md](database.md) or
 [object-storage-errors.md](object-storage-errors.md), which page.
+
+### Unhandled rejections in the platform
+
+#2287: a promise failed in platform-api while nobody waited for it (`unhandled_rejection`, with the stack; counted in
+`unhandled_rejections_total`). The service goes on for everybody, as a runner does, but each one is a fault in the code,
+and what it belonged to did not hear of it. A ticket for the owner of the code in the stack. An error that nobody
+caught (`uncaught_exception`, a `fatal` line) does end the process with code 1, and it is started again.
 
 ### Job queue depth
 

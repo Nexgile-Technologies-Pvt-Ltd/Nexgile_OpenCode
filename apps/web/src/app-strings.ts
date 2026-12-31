@@ -1,9 +1,9 @@
 /**
  * The strings the web build keeps out of the shell's locale chunk (WEB-12, `build/locale-split.ts`): the shared app's,
- * the Specs area's, the Studio area's, those of Cowork's page Security and those of the settings and the account.
+ * the Specs area's, the Studio area's, those of Cowork's pages that open late (Security, the wikis) and those of the settings and the account.
  *
  * - `loadAppStrings` adds the app's to i18next, once. The workspace page waits for it before it mounts the shared app.
- * - `loadSpecsStrings`, `loadStudioStrings`, `loadSecurityStrings` and `loadSettingsStrings` add an area's. The route table waits for it with the area's page
+ * - `loadSpecsStrings`, `loadStudioStrings`, `loadCoworkStrings` and `loadSettingsStrings` add an area's. The route table waits for it with the area's page
  *   (`withSpecsStrings`), and so do the organisation's settings with their pages about documents and automations.
  * - `appStringsOptions` makes a key the shell asks for and does not have load all of them, and shows it once they are
  *   in (`bindI18nStore: 'added'` renders the page again). Such a key is a gap in the split, so it is logged as an
@@ -13,6 +13,9 @@
  *   was gone, because the app's strings are fetched ahead of time while the person already writes.
  *
  * In the development server the shell has every string, and the others are empty sets.
+ *
+ * EVR-5: another language than English (`showLanguage`) has the same parts, without those of Specs and Studio. A part of it comes with the English one, and with the
+ * change to the language where that is there already. What does not load, and what is not translated, is in English.
  */
 import type { i18n as I18n, InitOptions } from 'i18next'
 
@@ -22,19 +25,69 @@ export type AppStringsSource = () => Promise<{ default: Record<string, string> }
 const appBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-app')
 const specsBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-specs')
 const studioBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-studio')
-const securityBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-security')
+const coworkBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-cowork')
 const settingsBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-settings')
 
-type StringsSet = 'app' | 'specs' | 'studio' | 'security' | 'settings'
+/** The other languages: for each a loader for each part (`build/languages.ts`). */
+export type LanguagesSource = () => Promise<{ default: Readonly<Record<string, Readonly<Record<string, () => Promise<{ default: Record<string, string> } | void>>>>> }>
+const languagesBuild: LanguagesSource = () => import('virtual:nexgile-locales')
+
+type StringsSet = 'app' | 'specs' | 'studio' | 'cowork' | 'settings'
+/** The language that is shown, or on its way. */
+let language = 'en'
+let languages = languagesBuild
+const translated = new Map<string, Promise<void>>()
+
+/** Adds a part of a language, once; a failed load is tried again on the next call. */
+function loadTranslated(code: string, part: string, i18n: I18n): Promise<void> {
+  const name = `${code}/${part}`
+  const under = translated.get(name)
+  if (under) return under
+  const started = languages().then(async ({ default: all }) => {
+    const loaded = await all[code]?.[part]?.()
+    const messages = loaded ? loaded.default : undefined
+    // In silence, as below: whoever shows the language draws the page anew
+    if (messages && Object.keys(messages).length > 0) i18n.addResourceBundle(code, 'translation', messages, true, false, { silent: true, skipCopy: true })
+  }).catch((error: unknown) => {
+    translated.delete(name)
+    throw error
+  })
+  translated.set(name, started)
+  return started
+}
+
+/**
+ * Shows the app in `code`, once its texts are there: `false` when they do not come, or when another language was asked for meanwhile. Then nothing changes.
+ */
+export async function showLanguage(i18n: I18n, code: string, source: LanguagesSource = languagesBuild): Promise<boolean> {
+  const before = language
+  language = code
+  languages = source
+  if (code !== 'en') {
+    try {
+      await Promise.all(['shell', 'dates', ...loading.keys()].map((part) => loadTranslated(code, part, i18n)))
+    } catch {
+      if (language === code) language = before
+      return false
+    }
+  }
+  if (language !== code) return false
+  if (i18n.language !== code) await i18n.changeLanguage(code)
+  return true
+}
+
 const loading = new Map<StringsSet, Promise<void>>()
 /** A key was asked for that was not there yet: the page shows the key itself, and is drawn again when strings come. */
 let hasGap = false
 
-/** Adds a set of strings to `i18n` (English, the one locale), once; a failed load is tried again on the next call. */
+/** Adds a set of strings to `i18n` (English, and the language that is shown), once; a failed load is tried again on the next call. */
 function load(which: StringsSet, i18n: I18n, source: AppStringsSource): Promise<void> {
   const under = loading.get(which)
   if (under) return under
-  const started = source().then(({ default: messages }) => {
+  // a page waits for its words in the other language too, and is in English when they do not come
+  const other = language === 'en' ? undefined : loadTranslated(language, which, i18n).catch(() => undefined)
+  const started = source().then(async ({ default: messages }) => {
+    await other
     // `skipCopy`: nobody else holds the messages. The copy went through JSON, 2 MB for the Specs area, while the page waited
     if (Object.keys(messages).length > 0) i18n.addResourceBundle('en', 'translation', messages, true, false, { silent: !hasGap, skipCopy: true })
   }).catch((error: unknown) => {
@@ -48,7 +101,7 @@ function load(which: StringsSet, i18n: I18n, source: AppStringsSource): Promise<
 export const loadAppStrings = (i18n: I18n, source: AppStringsSource = appBuild): Promise<void> => load('app', i18n, source)
 export const loadSpecsStrings = (i18n: I18n, source: AppStringsSource = specsBuild): Promise<void> => load('specs', i18n, source)
 export const loadStudioStrings = (i18n: I18n, source: AppStringsSource = studioBuild): Promise<void> => load('studio', i18n, source)
-export const loadSecurityStrings = (i18n: I18n, source: AppStringsSource = securityBuild): Promise<void> => load('security', i18n, source)
+export const loadCoworkStrings = (i18n: I18n, source: AppStringsSource = coworkBuild): Promise<void> => load('cowork', i18n, source)
 export const loadSettingsStrings = (i18n: I18n, source: AppStringsSource = settingsBuild): Promise<void> => load('settings', i18n, source)
 
 /**
@@ -59,14 +112,16 @@ export const loadSettingsStrings = (i18n: I18n, source: AppStringsSource = setti
 export const withSpecsStrings = <Page>(i18n: I18n, page: () => Promise<Page>) => async (): Promise<Page> => (await Promise.all([page(), loadSpecsStrings(i18n)]))[0]
 /** The same for a page of Studio that stands at another address (`STUDIO_BOUNDARIES`). */
 export const withStudioStrings = <Page>(i18n: I18n, page: () => Promise<Page>) => async (): Promise<Page> => (await Promise.all([page(), loadStudioStrings(i18n)]))[0]
-/** The same for Cowork's page Security (`SECURITY_BOUNDARIES`). */
-export const withSecurityStrings = <Page>(i18n: I18n, page: () => Promise<Page>) => async (): Promise<Page> => (await Promise.all([page(), loadSecurityStrings(i18n)]))[0]
+/** The same for the pages of Cowork that not everybody opens (`COWORK_BOUNDARIES`): they share one set. */
+export const withCoworkStrings = <Page>(i18n: I18n, page: () => Promise<Page>) => async (): Promise<Page> => (await Promise.all([page(), loadCoworkStrings(i18n)]))[0]
 /** The same for the settings of an organisation, with every page in them, and for the account (`SETTINGS_BOUNDARIES`). */
 export const withSettingsStrings = <Page>(i18n: I18n, page: () => Promise<Page>) => async (): Promise<Page> => (await Promise.all([page(), loadSettingsStrings(i18n)]))[0]
 
 /** Forgets the loads (tests). */
 export function resetAppStrings(): void {
   loading.clear()
+  translated.clear()
+  language = 'en'
   hasGap = false
 }
 
@@ -74,9 +129,13 @@ export function resetAppStrings(): void {
  * The i18next options of the web app: a key missing from the shell's strings loads the others, and the page is drawn
  * again when they arrive.
  */
-export function appStringsOptions(getI18n: () => I18n, report: (message: string) => void, app: AppStringsSource = appBuild, specs: AppStringsSource = specsBuild, studio: AppStringsSource = studioBuild, security: AppStringsSource = securityBuild, settings: AppStringsSource = settingsBuild): InitOptions {
+export function appStringsOptions(getI18n: () => I18n, report: (message: string) => void, app: AppStringsSource = appBuild, specs: AppStringsSource = specsBuild, studio: AppStringsSource = studioBuild, cowork: AppStringsSource = coworkBuild, settings: AppStringsSource = settingsBuild): InitOptions {
   const reported = new Set<string>()
   return {
+    // EVR-5: never what the browser says by itself; every language of the app may come later (`showLanguage`)
+    lng: 'en',
+    supportedLngs: false,
+    load: 'currentOnly',
     saveMissing: true,
     missingKeyHandler: (_languages, _namespace, key) => {
       if (reported.has(key)) return
@@ -86,7 +145,7 @@ export function appStringsOptions(getI18n: () => I18n, report: (message: string)
       loadAppStrings(getI18n(), app).catch(() => undefined)
       loadSpecsStrings(getI18n(), specs).catch(() => undefined)
       loadStudioStrings(getI18n(), studio).catch(() => undefined)
-      loadSecurityStrings(getI18n(), security).catch(() => undefined)
+      loadCoworkStrings(getI18n(), cowork).catch(() => undefined)
       loadSettingsStrings(getI18n(), settings).catch(() => undefined)
     },
     react: { bindI18nStore: 'added' },

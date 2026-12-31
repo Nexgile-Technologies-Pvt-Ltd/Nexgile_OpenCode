@@ -10,9 +10,16 @@
  * DELETE /api/v1/orgs/:orgId/machines/:machineId                   machines.remove         its program is refused from then on
  * PUT    /api/v1/orgs/:orgId/machines/:machineId/people/:userId    machines.people.add     somebody who may have workspaces on it
  * DELETE /api/v1/orgs/:orgId/machines/:machineId/people/:userId    machines.people.remove
+ * POST   /api/v1/orgs/:orgId/machines/:machineId/empty             machines.empty          stops what runs on it; nothing starts there until the pause ends
+ * POST   /api/v1/orgs/:orgId/machine-pools                         machines.pools.create   MCH-10 (#2335): machines with a rule for who runs there
+ * PUT    /api/v1/orgs/:orgId/machine-pools/:poolId                 machines.pools.update   its name, its rule, and what happens when it is full
+ * DELETE /api/v1/orgs/:orgId/machine-pools/:poolId                 machines.pools.remove   its machines stay, without a pool
  * GET    /api/v1/orgs/:orgId/workspace-places                      workspaces.places       where a new workspace of the caller can run
  *
  * Owners and admins only, except the last one, which names no machine.
+ *
+ * A change after which workspaces could not start any more where they lie is refused once (409 `affects_workspaces`, with their names) and done when the
+ * same call says `accepted: true`.
  *
  * The program on the machine (`nexgile-machine`, apps/own-machine) calls:
  *
@@ -26,6 +33,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Timestamp } from './common.ts'
+import { RESOURCE_CLASS_NAMES, WORKSPACE_REPOSITORIES_MAX } from './workspaces.ts'
 
 /** The version of the program in this repository. */
 export const MACHINE_VERSION = '1.0.0'
@@ -43,6 +51,13 @@ export const MACHINE_LIMITS = {
   /** People who are trusted with one machine. */
   people: 500,
   graphicsCards: 16,
+  /** Kinds of them that a place names. */
+  cardKinds: 20,
+  pools: 100,
+  poolRepositories: 500,
+  poolPeople: 500,
+  /** Workspaces that a refusal names; it says how many there are in all. */
+  affectedNamed: 100,
 } as const
 
 /** `NXM-` and 80 bits in four groups that a person can read out. */
@@ -58,7 +73,14 @@ const line = (max: number) => z.string().trim().max(max).refine(isOneLine, { mes
 export const MachineName = line(MACHINE_LIMITS.nameChars).pipe(z.string().min(1))
 export const MachineLabel = z.string().max(MACHINE_LIMITS.labelChars).regex(/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/, 'must be letters, digits, dots, dashes and underscores')
 
-export const MachineGraphicsCard = z.strictObject({ name: line(100), memoryMiB: z.number().int().min(0).max(16_777_216) })
+/** `memoryMiB`: 0 where nothing says how much it has. */
+export const GraphicsCardKind = z.strictObject({ name: line(100), memoryMiB: z.number().int().min(0).max(16_777_216) })
+export type GraphicsCardKind = z.infer<typeof GraphicsCardKind>
+/** `problem`: why no workspace gets it, for an administrator; null: the program tried it out in a container. Absent: the program does not say, so none gets it. */
+export const MachineGraphicsCard = GraphicsCardKind.extend({ problem: line(300).nullable().optional() })
+export type MachineGraphicsCard = z.infer<typeof MachineGraphicsCard>
+/** The cards that workspaces get, one each. */
+export const readyCards = (cards: readonly MachineGraphicsCard[]): MachineGraphicsCard[] => cards.filter((c) => c.problem === null)
 /** What a machine has. Never an address or the name of a network. */
 export const MachineFacts = z.strictObject({
   architecture: z.enum(['x64', 'arm64']),
@@ -86,7 +108,7 @@ export const MachineUpdate = z.strictObject({
   version: z.string().max(20).nullable(),
   /** When it begins, or when it went back. */
   at: Timestamp.nullable(),
-  /** One line for an administrator, in English: why it went back. */
+  /** One line for an administrator, in English: why it went back, or why there is no image for workspaces yet. */
   problem: line(300).nullable(),
 })
 export type MachineUpdate = z.infer<typeof MachineUpdate>
@@ -108,6 +130,8 @@ export const Machine = z.strictObject({
   system: z.enum(MACHINE_SYSTEMS),
   systemVersion: z.string().max(100),
   state: z.enum(MACHINE_STATES),
+  /** It has an image that starts. A new machine fetches it first, which takes minutes; `update.problem` says what is in the way. */
+  isReady: z.boolean(),
   /** Since when it is away; null while it is connected. */
   awaySince: Timestamp.nullable(),
   lastSeenAt: Timestamp.nullable(),
@@ -125,6 +149,9 @@ export const Machine = z.strictObject({
   pairedBy: Person.nullable(),
   pairedAt: Timestamp,
   pausedAt: Timestamp.nullable(),
+  /** An administrator stopped everything on it. Nothing starts there until the pause ends. */
+  emptiedAt: Timestamp.nullable(),
+  poolId: Id.nullable(),
 })
 export type Machine = z.infer<typeof Machine>
 
@@ -138,9 +165,40 @@ export const MachineKeyInfo = z.strictObject({
 })
 export type MachineKeyInfo = z.infer<typeof MachineKeyInfo>
 
+/** What happens to a new workspace for which no machine of the pool has room. */
+export const POOL_WHEN_FULL = ['wait', 'cloud'] as const
+export type PoolWhenFull = (typeof POOL_WHEN_FULL)[number]
+
+/**
+ * MCH-10: which workspaces go to the machines of a pool. `listed`: those with one of its repositories, and those of its people; a list that became empty is for
+ * nobody. `all`: every one. `asked`: those for which somebody chooses it.
+ */
+export const POOL_USED_BY = ['asked', 'listed', 'all'] as const
+export type PoolUsedBy = (typeof POOL_USED_BY)[number]
+
+/** Machines with a rule. `onlyHere`: the workspaces of the rule run nowhere else. */
+export const MachinePool = z.strictObject({
+  id: Id,
+  name: z.string().max(MACHINE_LIMITS.nameChars),
+  usedBy: z.enum(POOL_USED_BY),
+  onlyHere: z.boolean(),
+  whenFull: z.enum(POOL_WHEN_FULL),
+  repositories: z.array(z.strictObject({ id: Id, fullName: z.string().max(512) })).max(MACHINE_LIMITS.poolRepositories),
+  people: z.array(Person).max(MACHINE_LIMITS.poolPeople),
+  machines: z.number().int().min(0),
+  /** Workspaces that wait for a machine of it. */
+  waiting: z.number().int().min(0),
+  /** Counts the changes: `machines.pools.update` wants the one that was read. */
+  version: z.number().int().min(1),
+})
+export type MachinePool = z.infer<typeof MachinePool>
+
 export const MachineList = z.strictObject({
   items: z.array(Machine),
+  pools: z.array(MachinePool).max(MACHINE_LIMITS.pools),
   keys: z.array(MachineKeyInfo),
+  /** The keys that machines used in the last hour, so that the page on which one was made says when its machine is there. */
+  pairings: z.array(z.strictObject({ keyId: Id, machineId: Id })).max(100),
   /** The newest version of the program; null: this installation serves none. */
   newestVersion: z.string().max(20).nullable(),
 })
@@ -148,6 +206,8 @@ export type MachineList = z.infer<typeof MachineList>
 
 export const MachineWorkspace = z.strictObject({ id: Id, name: z.string().max(80), state: z.string().max(32), owner: Person })
 export const MachineAnswer = z.strictObject({ machine: Machine })
+/** `stopped`: how many workspaces were told to stop. */
+export const MachineEmptied = z.strictObject({ machine: Machine, stopped: z.number().int().min(0) })
 export const MachineDetails = z.strictObject({
   machine: Machine,
   /** The first 200. */
@@ -164,23 +224,121 @@ export const CreateMachineKeyBody = z.strictObject({
 export const CreatedMachineKey = z.strictObject({ key: z.string().max(23).regex(MACHINE_KEY), info: MachineKeyInfo })
 export type CreatedMachineKey = z.infer<typeof CreatedMachineKey>
 
+/** The caller was told which workspaces the change concerns, and wants it. */
+const Accepted = z.boolean().default(false)
+
 export const UpdateMachineBody = z
-  .strictObject({ name: MachineName.optional(), paused: z.boolean().optional(), trustedOnly: z.boolean().optional() })
-  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'give name, paused or trustedOnly' })
+  .strictObject({
+    name: MachineName.optional(),
+    /** `false` also ends that a machine was emptied. */
+    paused: z.boolean().optional(),
+    trustedOnly: z.boolean().optional(),
+    /** The pool that it belongs to; null: none. */
+    poolId: Id.nullable().optional(),
+    accepted: Accepted,
+  })
+  .refine(({ accepted: _, ...b }) => Object.values(b).some((v) => v !== undefined), { message: 'give name, paused, trustedOnly or poolId' })
 export const RemoveMachineBody = z.strictObject({
   /** The machine's name, typed again (400 `confirm_mismatch` otherwise). */
   confirmName: z.string().min(1).max(400),
 })
 
-/** Why a place takes no new workspace now. */
-export const PLACE_PROBLEMS = ['none', 'away', 'paused', 'full', 'not_trusted', 'clock', 'outdated', 'not_ready'] as const
+const ids = (max: number, what: string) =>
+  z
+    .array(Id)
+    .max(max)
+    .refine((all) => new Set(all.map((id) => id.toLowerCase())).size === all.length, { message: `must not repeat a ${what}` })
+const PoolFields = z.strictObject({
+  name: MachineName,
+  usedBy: z.enum(POOL_USED_BY),
+  /** With `listed`, and only then. */
+  repositoryIds: ids(MACHINE_LIMITS.poolRepositories, 'repository').default([]),
+  userIds: ids(MACHINE_LIMITS.poolPeople, 'person').default([]),
+  onlyHere: z.boolean().default(false),
+  whenFull: z.enum(POOL_WHEN_FULL).default('wait'),
+  accepted: Accepted,
+})
+type PoolInput = z.output<typeof PoolFields>
+const isAsRule = (b: PoolInput) => (b.usedBy === 'listed') === (b.repositoryIds.length + b.userIds.length > 0)
+const AS_RULE = { path: ['usedBy'], message: 'must be listed when repositories or people are given, and only then' }
+const isBinding = (b: PoolInput) => !b.onlyHere || b.usedBy !== 'asked'
+const BINDING = { path: ['onlyHere'], message: 'must be false for a pool that somebody asks for: it binds nobody' }
+const isAllowed = (b: PoolInput) => !b.onlyHere || b.whenFull === 'wait'
+const ALLOWED = { path: ['whenFull'], message: 'must be wait when the workspaces run only here' }
+export const CreateMachinePoolBody = PoolFields.refine(isAsRule, AS_RULE).refine(isBinding, BINDING).refine(isAllowed, ALLOWED)
+/** The whole pool as it should be. `version`: the one that was read (409 `changed_meanwhile` when somebody changed it since). */
+export const UpdateMachinePoolBody = PoolFields.extend({ version: z.number().int().min(1) }).refine(isAsRule, AS_RULE).refine(isBinding, BINDING).refine(isAllowed, ALLOWED)
+export type MachinePoolInput = PoolInput
+export const RemoveMachinePoolBody = z.strictObject({ accepted: Accepted })
+export const MachinePoolAnswer = z.strictObject({ pool: MachinePool })
+
+/** The `details` of a 409 that names the workspaces which a change concerns. */
+export const AffectedWorkspaces = z.object({
+  reason: z.literal('affects_workspaces'),
+  /** How many there are in all. */
+  count: z.number().int().min(1),
+  workspaces: z
+    .array(
+      z.object({
+        id: Id,
+        name: z.string().max(80),
+        owner: Person,
+        isRunning: z.boolean(),
+        /**
+         * `cannot_start`: it lies in a place that the rule forbids from now on; it runs on until it stops. `waits_on`: it waits for a machine of a pool that has none
+         * any more. `ends`: it waits for a pool that is gone, and never starts.
+         */
+        what: z.enum(['cannot_start', 'waits_on', 'ends']),
+      }),
+    )
+    .max(MACHINE_LIMITS.affectedNamed),
+})
+export type AffectedWorkspaces = z.infer<typeof AffectedWorkspaces>
+
+/** Why a place takes no new workspace now. `too_small`: no machine there is large enough, also when it is empty. `no_card`: the size needs a graphics card, and no machine there has one that is ready. */
+export const PLACE_PROBLEMS = ['none', 'away', 'paused', 'full', 'too_small', 'no_card', 'not_trusted', 'clock', 'outdated', 'not_ready'] as const
 export type PlaceProblem = (typeof PLACE_PROBLEMS)[number]
-export const WORKSPACE_PLACES = ['cloud', 'own_machines'] as const
+/** What a pool that lets workspaces wait waits for. A workspace that no machine of it can ever take is refused at once. */
+export const isWaitedFor = (problem: PlaceProblem): boolean => problem !== 'too_small' && problem !== 'no_card' && problem !== 'not_trusted'
+export const WORKSPACE_PLACES = ['cloud', 'own_machines', 'pool'] as const
 export type WorkspacePlaceKind = (typeof WORKSPACE_PLACES)[number]
+/** Whose rule says where the workspace has to run. */
+export const PLACE_RULES = ['repository', 'person', 'everyone'] as const
+export type PlaceRule = (typeof PLACE_RULES)[number]
 export const WorkspacePlaces = z.strictObject({
-  items: z.array(z.strictObject({ kind: z.enum(WORKSPACE_PLACES), problem: z.enum(PLACE_PROBLEMS).nullable() })).max(20),
+  items: z
+    .array(
+      z.strictObject({
+        /** `own_machines`: the machines of the organisation that are in no pool. */
+        kind: z.enum(WORKSPACE_PLACES),
+        problem: z.enum(PLACE_PROBLEMS).nullable(),
+        /** Of a pool only. */
+        pool: z.strictObject({ id: Id, name: z.string().max(MACHINE_LIMITS.nameChars), whenFull: z.enum(POOL_WHEN_FULL) }).optional(),
+        /** Where it runs when nobody chooses. One of them at most. */
+        isUsual: z.boolean(),
+        /** The kinds of graphics cards that a workspace of the size `gpu` may get there, the one with the most memory first. None: no such size there. */
+        cards: z.array(GraphicsCardKind).max(MACHINE_LIMITS.cardKinds),
+      }),
+    )
+    .max(MACHINE_LIMITS.pools + 2),
+  /** A pool has these workspaces for itself: the other places are not offered. */
+  rule: z.enum(PLACE_RULES).nullable(),
+  /** The rules of two pools want the workspace each for itself, so there is no place for it: which pools. */
+  conflict: z.array(z.string().max(MACHINE_LIMITS.nameChars)).max(MACHINE_LIMITS.pools).nullable(),
 })
 export type WorkspacePlaces = z.infer<typeof WorkspacePlaces>
+/** Of the workspace that somebody is about to make, or with `workspaceId` of one that is there: then only the place where it runs. */
+export const WorkspacePlacesQuery = z.strictObject({
+  workspaceId: Id.optional(),
+  /** Ids with commas between them. */
+  repositoryIds: z
+    .string()
+    .max(WORKSPACE_REPOSITORIES_MAX * 37)
+    .transform((v) => (v === '' ? [] : v.split(',')))
+    .pipe(z.array(Id).max(WORKSPACE_REPOSITORIES_MAX))
+    .optional(),
+  size: z.enum(RESOURCE_CLASS_NAMES).default('small'),
+})
 
 // ---- the program ----
 
@@ -203,6 +361,8 @@ export type MachineSelf = z.infer<typeof MachineSelf>
 
 export const PairMachineBody = z.strictObject({
   key: z.string().max(23).regex(MACHINE_KEY),
+  /** Where the program found the platform. Each connection is signed for that address, so it has to be the platform's own. */
+  platform: z.url().max(500),
   publicKey: PublicKey,
   /** Of a new machine. One that is paired again keeps its own. */
   name: MachineName,
@@ -218,14 +378,18 @@ export type PairMachineResult = z.infer<typeof PairMachineResult>
 
 /** `release`: the text that was signed (apps/platform-api/src/modules/own-machines/wire/release.ts); `signature`: Ed25519, base64url. */
 export const MachineReleaseAnswer = z.strictObject({ release: z.string().max(65_536), signature: z.string().max(86) })
-/** `nexgile-machine-linux-x64`, `nexgile-runner-linux-x64.tar.gz`: a name that stands in the release. */
-export const MachineProgramParams = z.strictObject({ name: z.string().max(60).regex(/^nexgile-(?:machine|runner)(?:-[a-z0-9.-]+)?$/) })
+/**
+ * `nexgile-machine-linux-x64`, `nexgile-runner-linux-x64.tar.gz`: a name that stands in the release. Of a kind of processor also the name that the machine
+ * itself says (`uname -m`: x86_64, aarch64), so that one command fetches the right program everywhere.
+ */
+export const MachineProgramParams = z.strictObject({ name: z.string().max(60).regex(/^nexgile-(?:machine|runner)(?:-[a-z0-9._-]+)?$/) })
 
 /** `from`: so many bytes are there already, of a file that did not come whole. */
 export const MachineProgramQuery = z.strictObject({ from: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional() })
 
 const OrgParams = z.strictObject({ orgId: Id })
 const MachineParams = z.strictObject({ orgId: Id, machineId: Id })
+const PoolParams = z.strictObject({ orgId: Id, poolId: Id })
 const PersonParams = z.strictObject({ orgId: Id, machineId: Id, userId: Id })
 const READ = ['machines:read', 'machines:write']
 const WRITE = ['machines:write']
@@ -320,11 +484,58 @@ export const OWN_MACHINE_ROUTES = {
     scopes: WRITE,
     scope: 'org',
   }),
+  'machines.empty': defineRoute({
+    id: 'machines.empty',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/machines/:machineId/empty',
+    params: MachineParams,
+    response: MachineEmptied,
+    auth: 'session_or_token',
+    scopes: WRITE,
+    scope: 'org',
+  }),
+  'machines.pools.create': defineRoute({
+    id: 'machines.pools.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/machine-pools',
+    params: OrgParams,
+    body: CreateMachinePoolBody,
+    response: MachinePoolAnswer,
+    status: 201,
+    auth: 'session_or_token',
+    scopes: WRITE,
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'machines.pools.update': defineRoute({
+    id: 'machines.pools.update',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/machine-pools/:poolId',
+    params: PoolParams,
+    body: UpdateMachinePoolBody,
+    response: MachinePoolAnswer,
+    auth: 'session_or_token',
+    scopes: WRITE,
+    scope: 'org',
+  }),
+  'machines.pools.remove': defineRoute({
+    id: 'machines.pools.remove',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/machine-pools/:poolId',
+    params: PoolParams,
+    body: RemoveMachinePoolBody,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session_or_token',
+    scopes: WRITE,
+    scope: 'org',
+  }),
   'workspaces.places': defineRoute({
     id: 'workspaces.places',
     method: 'GET',
     path: '/api/v1/orgs/:orgId/workspace-places',
     params: OrgParams,
+    query: WorkspacePlacesQuery,
     response: WorkspacePlaces,
     auth: 'session_or_token',
     scopes: ['workspaces:write'],

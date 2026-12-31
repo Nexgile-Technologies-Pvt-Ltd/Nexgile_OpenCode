@@ -20,7 +20,7 @@ import { endCheck, workOn } from './check-work.ts'
 
 const REASONS: Readonly<Record<string, DepthCheckReason>> = {
   feature_disabled: 'turned_off', no_ai_connection: 'no_ai_connection', cost_limit: 'cost_limit', timeout: 'timeout', turn_failed: 'not_answered', runner_unavailable: 'runner_unavailable', lost: 'runner_unavailable',
-  running_limit: 'daily_limit', runner_time_limit: 'daily_limit', plan_limit: 'daily_limit', target_gone: 'gone',
+  running_limit: 'daily_limit', runner_time_limit: 'daily_limit', plan_limit: 'daily_limit', budget_ended: 'daily_limit', target_gone: 'gone',
 }
 
 /** How a check ends whose job did. */

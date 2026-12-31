@@ -9,44 +9,49 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-38 systems with 957 actions, of which 418 only read and 539 change something, and 102 starts.
+43 systems with 1377 actions, of which 563 only read and 814 change something, and 120 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
+| [Algolia](content-systems.md#algolia) | 5 | 3 | 0 | A made-up service |
 | [Apollo](visit-systems.md#apollo) | 12 | 14 | 2 | A made-up service |
-| [Asana](work-systems.md#asana) | 7 | 11 | 4 | A made-up service |
+| [arXiv](content-systems.md#arxiv) | 5 | 0 | 0 | The real system, 31 December 2026 |
+| [Asana](work-systems.md#asana) | 24 | 42 | 6 | A made-up service |
 | [Box](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Calendly](message-systems.md#calendly) | 4 | 2 | 0 | A made-up service |
 | [ClickUp](work-systems.md#clickup) | 6 | 11 | 4 | A made-up service |
-| [Confluence](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
-| [Confluence Data Center](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
-| [Discord](message-systems.md#discord) | 1 | 1 | 0 | A made-up service |
+| [Confluence](work-systems.md#confluence) | 21 | 29 | 5 | A made-up service |
+| [Confluence Data Center](work-systems.md#confluence) | 20 | 25 | 5 | A made-up service |
+| [Contentful](content-systems.md#contentful) | 6 | 11 | 0 | A made-up service |
+| [Discord](message-systems.md#discord) | 5 | 13 | 0 | A made-up service |
 | [Docusign](signature-systems.md) | 5 | 3 | 1 | A made-up service |
 | [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
 | [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
 | [Google Maps](visit-systems.md#google-maps) | 9 | 0 | 0 | A made-up service |
-| [Google Workspace](google-workspace.md) | 15 | 20 | 1 | A made-up service |
-| [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
+| [Google Workspace](google-workspace.md) | 20 | 62 | 3 | A made-up service |
+| [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | The real system, 31 December 2026 |
+| [HubSpot](customer-systems.md#hubspot) | 44 | 62 | 9 | A made-up service |
 | [Instagram](social-systems.md#instagram) | 6 | 6 | 2 | A made-up service |
 | [Instantly](social-systems.md#instantly) | 9 | 12 | 1 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
-| [Jira](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
-| [Jira Data Center](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
+| [Jira](work-systems.md#jira) | 22 | 32 | 6 | A made-up service |
+| [Jira Data Center](work-systems.md#jira) | 22 | 32 | 6 | A made-up service |
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
 | [LinkedIn](visit-systems.md#linkedin) | 5 | 5 | 1 | A made-up service |
-| [Microsoft 365](microsoft-365.md) | 60 | 127 | 6 | A made-up service |
-| [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
+| [Microsoft 365](microsoft-365.md) | 60 | 128 | 6 | A made-up service |
+| [n8n](content-systems.md#n8n) | 4 | 3 | 0 | A made-up service |
+| [Notion](work-systems.md#notion) | 11 | 26 | 3 | A made-up service |
 | [Salesforce](customer-systems.md#salesforce) | 43 | 54 | 10 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
 | [SAP SuccessFactors](people-systems.md#sap-successfactors) | 9 | 2 | 2 | A made-up service |
 | [Shopify](finance-systems.md#shopify) | 8 | 4 | 3 | A made-up service |
 | [Slack](message-systems.md#slack) | 4 | 4 | 0 | A made-up service |
 | [Stripe](finance-systems.md#stripe) | 6 | 6 | 3 | A made-up service |
-| [Telegram](message-systems.md#telegram) | 1 | 1 | 0 | A made-up service |
+| [Telegram](message-systems.md#telegram) | 6 | 14 | 0 | A made-up service |
 | Todoist | 3 | 6 | 1 | A made-up service |
-| [Trello](work-systems.md#trello) | 6 | 15 | 4 | A made-up service |
+| [Trello](work-systems.md#trello) | 11 | 38 | 6 | A made-up service |
 | [Workday](people-systems.md#workday) | 10 | 2 | 2 | A made-up service |
 | [X](social-systems.md#x) | 8 | 5 | 1 | A made-up service |
 | [YouTube](social-systems.md#youtube) | 8 | 9 | 1 | A made-up service |
@@ -90,12 +95,13 @@ areas:
 | Setting | What it says |
 | --- | --- |
 | `app` | The system, by its id in the catalogue. The package names the same one. Otherwise nothing is called |
-| `sign_in` | `key`: with a key or a token, which is the `secret`. `channel`: [as the bot with which people of the area talk](message-systems.md#one-bot-for-the-channel-and-the-connection), without a secret of its own. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ certificate: { client_id } }`: [the same with a certificate](#a-certificate-in-place-of-a-secret), and the `secret` is its private key. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key |
+| `sign_in` | `key`: with a key or a token, which is the `secret`. `channel`: [as the bot with which people of the area talk](message-systems.md#one-bot-for-the-channel-and-the-connection), without a secret of its own. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ certificate: { client_id } }`: [the same with a certificate](#a-certificate-in-place-of-a-secret), and the `secret` is its private key. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key. `none`: [the system knows no account](content-systems.md), so there is no `secret` |
 | `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed but those that are more private than the rest, such as [what was said in a meeting](microsoft-teams.md#meetings): an area has to name them here |
 | `starts` | The only starts that this area allows. When `actions` is there and `starts` is not, none is allowed |
-| `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only`. The description says how a list is meant: these values, addresses of these domains, or files in these folders (`of: values`, `mail_domains` or `paths`). On the page of a connection, one list stands for all actions that have the same field, when the catalogue has four or more of them, and an action that somebody allows later gets it too. A button gives each action a list of its own |
+| `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only`. The description says how a list is meant: these values, addresses of these domains, or files in these folders (`of: values`, `mail_domains` or `paths`). For some, what lies in a value of the list is allowed too: a Discord channel stands for its threads, and a category for its channels. On the page of a connection, one list stands for all actions that have the same field, when the catalogue has four or more of them, and an action that somebody allows later gets it too. A button gives each action a list of its own |
 | `asks_nobody` | The actions that go out without the yes of a person, although the catalogue [asks for one first](#a-person-says-yes-first). A package can still ask |
 | `fields` | What the system needs to know beside that, such as the name of the site or [the branches in which agents may write](work-systems.md#where-agents-may-write) |
+| `ca` | Only for a system on a server of the company, such as GitHub Enterprise Server or an own n8n: the certificate of the authority that signed the one of the server, as PEM. Then no other authority counts for the hosts that `fields` names. Without it, those that the [network of the Runtime](models.md#proxy-and-certificates) knows |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
 
@@ -232,15 +238,15 @@ The forms and [the editor](code-editor.md) know what the systems of the project 
 
 | Part | What it shows |
 | --- | --- |
-| **Actions** | Each action: whether the area allows it, whether it changes something and can be undone, whether a person is asked before it, and which right it needs over there. The chosen one in full: its fields, its limits, what happens after a lost answer, an example with made-up data, and the page of the vendor. Below stand the [starts](#a-start). A right that is missing stands beside, with the link for whoever gives it. With a connection for tests, the chosen action can be [tried here](#try-an-action-on-its-page) |
-| **Accounts** | Each connection: how it stands, whose account it is, who agreed and when. An administrator connects an account, connects it again and takes it back. Where each person has an account of their own, everybody does this for themselves. Of a service account, it lists the addresses for which it works. **Set up a connection** has the lines for the settings file to copy |
+| **Actions** | Each action: whether the area allows it, whether it changes something and can be undone, whether a person is asked before it, and which right it needs over there. The chosen one in full: its fields, its limits, which action takes it back or why none does, what happens after a lost answer, an example with made-up data, and the page of the vendor. Below stand the [starts](#a-start). A right that is missing stands beside, with the link for whoever gives it. With a connection for tests, the chosen action can be [tried here](#try-an-action-on-its-page) |
+| **Accounts** | Each connection: how it stands, whose account it is, who agreed and when. An administrator connects an account, connects it again and takes it back. Where each person has an account of their own, everybody does this for themselves. Of a service account, it lists the addresses for which it works. **Set up a connection** says which rights the program or the key needs, what each is for and how many of them an administrator over there has to agree to, and has the lines for the settings file to copy |
 | **Test** | What the last test found: whether the sign-in works, whose account it is, and whether it may do everything that the area allows. Administrators and operators test one or all. An administrator can also [check everything](check-a-connection.md#from-the-page-of-a-connection): each action with the account of the connection, and the day of the last check stands beside it |
 | **Used by** | The agents and workflows of every package in use, what they do there, which action only takes another one back, and what begins when something happens there |
 | **Changes** | Who connected the account, took it back, or gave another secret, as the record of the area says it |
 
 Which actions a connection allows stands in the settings file, so the page shows it and does not change it.
 
-"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`. "Tried with a real account" says when somebody [checked it with one](check-a-connection.md), and names what was not seen to work there.
+"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`. "Tried with a real account" (or "with the real system", where nobody has an account) says when somebody [checked it](check-a-connection.md), and names what was not seen to work there.
 
 ## Try it
 
@@ -263,7 +269,7 @@ areas:
 
 - **An action is really done**, in the system behind this connection: once for each press, also when the answer gets lost and somebody presses again. Take an account for tests over there, or a [made-up copy](made-up-apps.md).
 - **All limits hold:** the actions and values that the settings allow, the branches of [GitHub](work-systems.md#where-agents-may-write), the pace, the [content checks](content-checks.md). An action that the settings do not allow can be tried too: it shows the words of the refusal that an agent would get.
-- **What [asks a person first](#a-person-says-yes-first) asks here too.** Whoever tries it sees what would come of a yes, and answers. In real work, a person whom the package names is asked.
+- **What [asks a person first](#a-person-says-yes-first) asks here too.** Whoever tries it sees what would come of a yes, and answers. Nobody else can answer for them. In real work, a person whom the package names is asked.
 - **Where each person has an account of their own,** it is done with that of whoever tries it.
 - **A field for a file** takes a name, such as `plan.txt`. A small made-up file with this name is sent. The area needs the switch `files` for it.
 - Of a list, the first 20 entries are asked for.
@@ -366,16 +372,25 @@ own_server:
 
 ### Sign-in and rights
 
-`sign_in` has one or more of six ways:
+`sign_in` has one or more of these ways. A system that tells everybody the same has `sign_in: { none: true }` and no other way: there is no secret, nothing has a right, and no action changes anything. Its `account` is only the question that tests the connection, and `id` is a place that the answer has whenever it comes from this system. `as_xml: true` is for an answer in XML.
 
 | Way | When |
 | --- | --- |
-| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ header: Authorization, with: 'OAuth app="${settings.app_key}", token="${key}"' }` for one that stands there beside a setting or behind a word of the system (`with: "Bot ${key}"`), `{ path: /bot }` for a key that is a part of the address, `{ header: X-Goog-Api-Key, in_address: { name: key, at: [maps] } }` for a system of which these addresses know no header and take the key only behind the "?", `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
+| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ header: Authorization, with: 'OAuth app="${settings.app_key}", token="${key}"' }` for one that stands there beside a setting or behind a word of the system (`with: "Bot ${key}"`), `{ path: /bot }` for a key that is a part of the address, `{ header: X-Goog-Api-Key, in_address: { name: key, at: [maps] } }` for a system of which these addresses know no header and take the key only behind the "?", `{ header: X-N8N-API-KEY, signs: { at: [hooks], title: {…} } }` for a system of which these addresses take no key at all: each request there brings a token for five minutes (JWT, HS256) that a second word of the secret has signed (`signing_key`), a connection does without this word, and then nothing goes there, `{ header: X-Algolia-API-Key, asks_itself: /1/keys }` for a system that tells at `/1/keys/<key>` what a key may do: `account` asks for `/1/keys`, and the key is put behind it only when the request leaves, so it stands in no record, `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
 | `channel` | `true`: the bot of the [channel](channels.md) with the same id signs in with the key that it has there. It is a program: a right with `of_program: null` is not for it, and an action that needs one says that a person has to sign in |
 | `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access`. For a service that does it otherwise: `asks_rights: false` when whoever registers the program gives the rights to it, `extra` for more in the address of the page, `told_in: nowhere` when what comes beside a token about its rights cannot be used and `told_in: permissions` when they stand there in place of `scope`, `answer_at` when the answer for a code stands at another place than the top, `asks_in: json` when the service takes no form, and `pkce: false` when it refuses the fields of PKCE |
 | `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it. `in_header: X-Api-Token` is for a system that wants the token in a header of its own, and not behind `Bearer`. `extra`: more that the system wants to hear with this question, such as for which company the program works: `{ box_subject_type: enterprise, box_subject_id: "${settings.enterprise}" }` |
 | `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it. `scope` goes beside it, or with `scope_in: token` inside of it. `as: bearer` is for an app that somebody has installed: the statement goes in the header, `token_url` has the installation in it as `${account}`, `account.pattern` says what it looks like, and `answer: { token, ends_at }` where the access and its end stand. `as: saml` is for a service that takes a signed SAML 2.0 statement (RFC 7522) in place of a token: `statement` says who writes it (`issuer`), what it says (`says`) and what the form of the request needs beside it (`beside`). `makes_key` is what somebody presses over there when the system makes the key itself, such as Docusign: the page then speaks of that button and of no certificate. `agree` is the page on which the user of a `grant` agrees once, with `{client}` and `{callback}` in its address: the page of the connection makes the whole address, to copy for that user |
 | `service_account` | A program works in the name of people whom the settings list (a signed grant, RFC 7523). `person` names the field that says in whose name: every action and every start has it, as a text with `format: email` that can be left out. `from` is the page about making its key, and `page` the one where an administrator enters its rights |
+
+**What a key may do.** `rights` beside `key` says what we know of it: `all` when it may do everything that its owner may, `not_told` when the system does not say, and `{ told_at: acl }` when the answer to `account` has the list of its rights at this place. Then the test of the connection names the rights that are missing, and says when the key may do more than the connection allows. `first` names a smaller key that opens some of the actions. The form asks for it before any other, and a new connection allows only what it opens:
+
+```yaml
+key:
+  as: { header: X-Algolia-API-Key, asks_itself: /1/keys }
+  rights: { told_at: acl }
+  first: { title: { en: Search API Key, de: Search API Key }, rights: [search] }
+```
 
 A service that has no refresh token renews an access with itself. `renews_itself` in `consent` names both questions, which it answers to a `GET`: `change` makes a long access of the short one that a code gives, and `renew` gives a long one a new end. `after` says how old an access has to be for that. It is renewed as soon as it is used after this time, so one that is used now and then never ends:
 
@@ -386,9 +401,11 @@ renews_itself:
   after: 25h
 ```
 
-`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `by_vendor` marks one that the vendor gives only to programs that it has let in, with the page that says how to ask for it: the page of the actions, the guide of the system and a refusal name it. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. When a program can have the right and yet cannot do this one thing with it, the action says `person_only: true`. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
+`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `larger_plan: Enterprise` marks one that only accounts with this plan have. Where a service refuses the whole sign-in for the sake of such a right, `optional_as: optional_scope` in `consent` says the name behind the `?` with which these are asked for beside the others: an account without the plan signs in all the same, and the page names the right that is missing at the actions that need it. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `by_vendor` marks one that the vendor gives only to programs that it has let in, with the page that says how to ask for it: the page of the actions, the guide of the system and a refusal name it. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. When a program can have the right and yet cannot do this one thing with it, the action says `person_only: true`. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
 
 An action whose field changes what it needs says so with `right_with`: `right: Mail.Read` and `right_with: { mailbox: Mail.Read.Shared }` asks for the second right in place of the first when the input names a mailbox. `acts_for` names this field for the whole system, with a title for people and `looks`: requests that change nothing and show whether the account gets into such a mailbox.
+
+`right_too` names a right that a function uses when the connection has it anyway, because something else that the area allows needs it. Nobody is asked for it because of this action. Without it the function does the same and says less: a change in a Google document names who else has written into it only where the connection may read Drive as well.
 
 ```yaml
 acts_for:
@@ -407,7 +424,7 @@ finish-task:
   words: { en: [tick off, mark as done], de: [abhaken] }
   docs: https://developer.todoist.com/api/v1/#tag/Sync/Tasks/Close-task
   changes: true                    # an action of a package. False: a read
-  undo: reopen-task                # or null: nothing takes it back
+  undo: reopen-task                # or null: nothing takes it back, and then `no_way_back` says why
   repeat: key                      # what a second time does, see below
   right: data:read_write
   record: "task/{task}"            # a read and a change with this name are about the same record
@@ -416,7 +433,23 @@ finish-task:
   request: { method: POST, path: "/tasks/{task}/close", headers: { Idempotency-Key: "${run.key}" } }
 ```
 
+**A change without a way back says why.** Where `undo` is `null`, `no_way_back` names the reason, and the page of the system shows it as a sentence:
+
+| `no_way_back` | What it means |
+| --- | --- |
+| `sent` | Other people have it then, such as a mail |
+| `gone` | What it removes is gone for good |
+| `bin` | What it removes lies in the bin of the system, where a person can fetch it |
+| `before` | Somebody may have changed it since. The action itself puts the values of before back |
+| `history` | The system keeps the version of before, and a person can go back to it there |
+| `one_way` | There is no way back from there in the system |
+| `by_hand` | Whoever may do that removes it in the system |
+| `takes_back` | It takes back another action itself |
+| `spent` | What it costs is spent then |
+
 **Each field has a `title`**, because people choose the fields by it, in Studio and in the Console.
+
+**What an administrator can hold to a list** stands under `bounds`, by the name of the field: `{ channel: { of: values, needed: true, within: above } }`. With `needed`, nothing is sent while there is no list. `within` names a function of the system that says in what a value lies, from the nearest place to the farthest: a thread in its channel, and that one in its category. When one of these is on the list, the value may go too. The function only asks. It says nothing for a value that is not there or that the account does not see, so such a value is refused.
 
 **A system with many actions puts them under headings.** `parts` of the system names them in their order, and `part` of each action names one of them:
 
@@ -458,9 +491,9 @@ asks_first: [{ because: many, when: { field: to, more_than: 1 } }]           # o
 asks_first: [{ because: public, when: { field: shown_to, is: [everybody] } }]
 ```
 
-`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs` or `starts` (it starts something over there that does more than the action itself, such as a workflow). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs`, `starts` (it starts something over there that does more than the action itself, such as a workflow) `team` (a whole team works with what it changes, such as a sprint) or `for_good` (nobody can ever bring it back, such as a person who is forgotten). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
 
-The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action, or on the page of the connection under "Without asking a person first". A connection that is there already gets one more only when a second administrator agrees.
+The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action, or on the page of the connection under "Without asking a person first". A connection that is there already gets one more only when a second administrator agrees. For `for_good`, nobody can let it go: the settings refuse it, the page does not offer it, and also where a package lets people decide alone about [something of their own](approvals.md), somebody else says yes.
 
 **What an area has to name.** `when_named: true` marks an action that is more private than the rest of its system, such as the notes of a meeting. "Everything" does not open it: the settings of the area name it in `actions`, or somebody ticks it on the page of the connection, which says so beside it. The right for it is asked for only then.
 
@@ -482,10 +515,12 @@ The function stands in `SHOW` of the system's file in `src/run`, gets the same a
 | Field | Says |
 | --- | --- |
 | `as` | In whose name everybody sees it: `{ name, handle }` |
-| `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `described` has a sentence for each picture, for people who cannot see it, and `null` where nobody has written one, so the page says that it is missing. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
+| `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `before` holds the words that stand there now when `text` takes their place, so people see both below each other. `described` has a sentence for each picture, for people who cannot see it, and `null` where nobody has written one, so the page says that it is missing. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
 | `people`, `records` | To how many people it goes, how many records it changes |
 | `leftOut` | Who or what gets nothing of it, each with a reason: `wants_none`, `no_address`, `bounced` (mail to them comes back), `not_there`, `twice`, `not_allowed`, `closed`, `is_so_already`, `not_checked` (nobody has checked their address), `in_another` (such as another sequence of mails) |
-| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many) |
+| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many), `not_public` (what a text leads to although the public does not see it yet), `begins`, `ends`, `runs_already` (what of the same kind runs at this moment), `keeps` (the version that stays in the history), `closed_above` (which page above keeps people out all the same) |
+| `rights` | For a change of who may open something: `who`, `about` (such as the people of a group), and what they may do `before` and `after`: `read`, `change`, `own`, the name that the system has for it, or `null` for nothing. Everybody who may open it stands here, those with a difference first, and it is shown as a table. `standsFor` says that a line is no single person: `everybody` who may open what `who` names (such as a space), `us` (the account of the connection) or a `group` |
+| `versions` | For a file that goes back to an older version: the one of now and that one, each with who made it, when, and the comment |
 
 - **It is asked when a person is**, before they are. A `BadInput` of it refuses the action, and nobody is asked about something that cannot be done. When the system does not answer, the action waits for it.
 - **The yes is for exactly this.** After the yes, the gateway asks the function again. When something is different, a person is asked again, and the page says what changed. So the same question gives the same answer: no time of now, and no number that is new each time. When it is the same, the function in `code` gets it as `agreed` and sends `agreed.parts` as they are. A repeated call after a lost answer gets what the yes was given for.
@@ -568,10 +603,20 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | `turn(name, isOfAccount)` | For a change in a system that takes no condition with it: nobody else of the Runtime works on the thing with this name until the function is over, see [below](#one-change-after-the-other) |
 | `inRun()` | For a change whose answer costs money: what the other changes of the same run have written down for this connection, so that nobody is paid for twice. Until the function is over, no other one of the run that calls it goes on |
 | `note(text)` | Something that the reader has to know about the answer |
-| `wait(ms)` | For a system that takes an order and does it later: some moments until the function asks how far it is, and never more than a few seconds in all. When it is still not done, throw `NotYet`: nobody knows then, and the next try goes on. There are three tries, the second after one second. A function that sees from when on it can say more gives that along, `new NotYet(words, ms)`: then the next try waits for it (`stillComing` in `run/common.ts` counts the minute after which nothing arrives any more). When nothing was changed yet, because the system still works on what was prepared (a file that it reads), throw `NotReady`: the run waits as it does for too many calls, and begins the whole once more |
+| `wait(ms)` | For a system that takes an order and does it later: some moments until the function asks how far it is, and never more than a few seconds in all. When it is still not done, throw `NotYet`: nobody knows then, and the next try goes on. There are three tries, the second after one second. A function that sees from when on it can say more gives that along, `new NotYet(words, ms)`: then the next try waits for it (`stillComing` in `run/common.ts` counts the minute after which nothing arrives any more). When nothing was changed yet, because the system still works on what was prepared (a file that it reads), throw `NotReady`: the run waits as it does for too many calls, and begins the whole once more. A read that somebody asked to wait for the end of something, such as the run of a workflow over there, throws `StillAtWork`. The case is then asked again after ten seconds, later once a minute, after an hour every few minutes, and for seven days at most (the code `still_at_work`), and no worker is held in between |
 | `me()` | The number of the account of the connection, as `account` reads it. The Runtime asks once in an hour, so a function that wants to leave out what the account did itself does not ask each time |
 
-`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file (with an `Accept` of the request, when the system wants one), and `takes` names refusals that are an answer here. A redirect is one too: `takes: [302]` gives its `location` in place of the page behind it. What only says "later" never comes as an answer, also with such a status: too many calls, the same call that is still running, a day whose calls are used up, and an access that has ended. The code under `refusals` tells them apart, and the function does not have to look for them. Where a system says every no with one status, `only` beside `takes` names the codes that are an answer (`takes: [409], only: [already_shared]`), and any other code is the failure that it is. `costs: true` marks a `GET` for whose answer the system takes money: it goes once, and when no answer comes, nobody knows, as after a change. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
+`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file (with an `Accept` of the request, when the system wants one), `asXml` reads an answer in XML and gives it as if it were JSON, with `_` before the name of an attribute, and `takes` names refusals that are an answer here. A redirect is one too: `takes: [302]` gives its `location` in place of the page behind it. What only says "later" never comes as an answer, also with such a status: too many calls, the same call that is still running, a day whose calls are used up, and an access that has ended. The code under `refusals` tells them apart, and the function does not have to look for them. Where a system says every no with one status, `only` beside `takes` names the codes that are an answer (`takes: [409], only: [already_shared]`), and any other code is the failure that it is. `within: 15_000` ends the wait for this one answer after so many milliseconds with `TookLonger`, for a request that has arrived and whose answer can come much later. `costs: true` marks a `GET` for whose answer the system takes money: it goes once, and when no answer comes, nobody knows, as after a change. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
+
+**A system leaves out more than its documents say**: what is empty, what the account may not see, or what an old entry never had. A function never puts such a hole into a text, because a person or a model reads "undefined" in a link as a fact. `run/common.ts` has what it needs:
+
+| It says | When the value is not there |
+| --- | --- |
+| `` filled`https://box.com/file/${id}` ``, `textOrNull(one.id)` | The field is empty (`null`). Where the description says that the field is always there, the Runtime says that it is missing |
+| `inAnswer(one.id, 'the number of the page')`, `withId(one, 'the number of the page')` | The action stops and says: "The answer comes without the number of the page." For what the next request, a filter or a note for the next try needs |
+| `asAsked(page, id)` | The number is the one that was asked for |
+
+`run/__tests__/left-out.test.ts` holds every function to it: it plays each example again without one field of an answer, for one field after the other, and looks for `undefined`, `null` as a word, `NaN`, `Invalid Date` and `[object Object]` in everything that comes of it, also in what is asked next. A new function is in it as soon as it has an example.
 
 **An action can stop between any two requests.** What is known then depends on what came before:
 
@@ -585,6 +630,8 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 An action with `repeat: key` is called again with the same key when nobody knows. A system that takes our key needs no more. For any other one, the function writes down the number of what it has made, before the request that nobody may do twice, and finds it in `known` the next time. It lies beside the attempt until the case is forgotten, and holds up to 4,000 characters: numbers, and nothing of the content. Where nobody could say afterwards what stood there before the change, `writeDown(value, 'before')` keeps that too, up to 2,000,000 characters, and it is deleted with the values of the run. `writeDown(value, 'paid')` keeps as much of what the system takes money for, so that the next try and the other steps of the run (`inRun`) have it without paying again. When it cannot be written, nothing more is sent.
 
 **When a try ends in the middle.** A call goes out three times at most, and then the Runtime only looks. That look sees a whole result, and not the half of one: a chart that was made and has no name yet, or a sheet without its cells. So when only a look, or a person, said that nothing was there, the next attempt with the same key and input gets in `known` what the last one has written down, and goes on where it stopped. This holds for the same step of the run, however long it takes, and for another run of the case within 30 minutes. After a clear no of the system it begins from the start. So write down what you have made as soon as you know its number.
+
+Before that next attempt, the Runtime waits until nothing can come late any more, five minutes. A function in `look` that knows better, because every request of the calls before had its answer, says so with `goesOn: true` beside its empty list: a part is done, nothing is on its way, and the same call does the rest. Then it goes out again at once, also a fourth time and up to 20 times, as long as nobody has pressed Stop. While a long job of the system is still running, such as a copy that takes minutes, the look says `NotReady`, and is asked again after a pause.
 
 **Its examples** have one entry in `then` for each request after the first. Beside a request stand `prepares`, `repeats`, `costs` and `takes` when the function says them, `tidies: true` when it only ends something after the work, such as a session, so that the action is done whatever comes of it, `made` in the example of a start when a place of its answer takes something from its function, and `headers` of the answer. A body or an answer that is no text, such as a workbook, is written as `base64:UEsDB…`. `files` has the files that the input names and `kept` those that came, by their names. `written` is what it writes down, and then another example with `known` shows the second try. `agreed` is what a person has said yes to, for an action with `shows`: what that function asks comes before the example, and has tests of its own. `version` is what the step has read, for an action that compares it itself. A list needs an example with nothing in it. When each entry costs a request, the function can give fewer than were asked for, with `more: true` beside them. The common list breaks the line at every request, so it finds a function that says "nothing happened" too early.
 
@@ -650,7 +697,7 @@ actions:
 
 - **The value of a choice is what the action takes**: the name where that is clear, because people can read the package then, and the number where two have the same name. `nameOrNumber` and `eachOnce` in `src/run/choices.ts` do this.
 - **Only what a company sets up**, and never a person, a customer or a ticket. Those would go to Studio.
-- `choices` in `examples.yaml` holds what each function asks, with the answer from the vendor's documents, and what it gives. The common list plays it as it plays an action, and looks at refusals, an ended token and pages.
+- `choices` in `examples.yaml` holds what each function asks, with the answer from the vendor's documents, and what it gives. The common list plays it as it plays an action, and looks at refusals, an ended token and pages. When a 403 is no failure for it, because every account has some entries anyway, `refused` says what is there then. `fields_of.kinds` takes it too.
 - `within` names the field by the choice that it takes. The same action says where the project of its state stands: `choices: { project: project, to: state }`.
 - The table of rights in the guide of a system says "Choosing in Studio" beside a right that nothing else needs.
 
@@ -689,12 +736,28 @@ A system that refuses with a line of plain text has no code, and `unless` with `
 - `finer: [error, error_subcode]`, when a second code beside the first one says more. It counts when `codes` knows it, and the first one otherwise.
 - `unless: [{ code: REQUEST_LIMIT_EXCEEDED, says: concurrent, means: too_many_calls }]`, when one code has two meanings and only the words beside it tell them apart. `status` in place of `code` is for an answer without one, as from a gate in front of the system. It holds for a refusal inside of a good answer too. With `only_changes: true` it holds only for a request that changes something: some systems answer "not found" to an account that may read a record and not change it.
 - `statuses: { "409": still_running }`, when a status means something of its own. `still_running` says that the first request with the same key is not done yet, so nobody knows how it ends, and the Runtime asks again.
-- `resets: [{ header: x-ratelimit-reset, in: seconds, while: { header: x-ratelimit-remaining, is: "0" } }]`, when the system says with a header of its own until when a limit holds, and not with `Retry-After`. `in` is `seconds` or `milliseconds` since 1970, or `seconds_from_now`. `while` is for a header that every answer has.
+- `resets: [{ header: x-ratelimit-reset, in: seconds, while: { header: x-ratelimit-remaining, is: "0" } }]`, when the system says with a header of its own until when a limit holds, and not with `Retry-After`. `in` is `seconds` or `milliseconds` since 1970, or `seconds_from_now`. `while` is for a header that every answer has. When the answer itself says it, `at` names the place in place of `header`: `{ at: [parameters, retry_after], in: seconds_from_now }`.
 - `details: [{ at: [0, fieldErrors, "*"], says: "{field}: {message}" }]`, when the reason stands deeper in the answer. The step then says these words in place of the first sentence. `"*"` is every entry of a list and every field of an object. Without `says`, what stands there is the text itself: `{ at: [errorMessages, "*"] }`.
 
 `not_possible` means that no other right would help, such as when the store of the system is full; without it, a 403 tells people to ask for a right. `day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.
 
 Some systems count a part of their calls for itself, such as posts beside everything else. Give this part an address of its own in `addresses`, also when it is the same one, and name it: `pace: { own_day: [publish] }`. Then only these calls rest when their day is used up. `own_limit: [mails]` says the same for a shorter time: when the system asks for a pause with one of these calls, such as after 20 in a minute, the others go on.
+
+#### One pace for the whole Runtime
+
+A system that knows no account counts by the address on the internet from which it is asked. There all areas are one, and so are all copies of the program. `together` says what it asks for:
+
+```yaml
+pace:
+  at_once: 1
+  together:
+    - { at: [api, subjects], every: 3s }     # one call at a time, and three seconds until the next
+    - { at: [search], per_hour: 10000 }      # so many calls in an hour
+```
+
+`at` names the entries of `addresses` that count as one. The line stands in the database of the Runtime, so it holds for all of its copies, and for every area and connection. A call waits its turn as long as its step may take. After that the step ends as with any other limit, and is tried again later. When a copy of the program goes away in the middle of a call, the line goes on after two minutes at the latest. A made-up copy and a proxy of the company count for themselves.
+
+Say `at_once` and `per_second` too when one connection has to be slower than the whole.
 
 ### A start
 

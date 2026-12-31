@@ -7,11 +7,10 @@
  * Every i18n key is spelt out in full here, so the coverage lint finds it.
  */
 import type { CloudRunMode, ModelWord, UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemTicketField, WorkItemType } from '@nexgile/platform-client'
-import { trackerName, WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
+import { TICKET_KIND_NAMES, ticketOfRef, trackerName, WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
 import { tasksLeftOut } from '@nexgile/spec-model/scope'
 import { isPullRequestHost, pullRequestName } from '../prs/model'
 import { MODEL_WORD_NAMES } from '../model-words/model-words'
-import { trackerOfKey } from '../trackers/words'
 import { wordsForInitials } from '../../initials'
 
 type WorkItemPrState = (typeof WORK_ITEM_PR_STATES)[number]
@@ -65,7 +64,10 @@ export const SOURCE_KEYS: Readonly<Record<WorkItemEventSource, string>> = {
  */
 export function sourceWords(entry: { source: WorkItemEventSource, sourceRef?: string | null }): Words {
   const ref = entry.sourceRef?.trim()
-  if (entry.source === 'tracker' && ref) return { key: 'specs.workItems.source.ticket', values: { tracker: trackerOfKey(ref), key: ref } }
+  if (entry.source === 'tracker' && ref) {
+    const ticket = ticketOfRef(ref)
+    return { key: 'specs.workItems.source.ticket', values: { tracker: TICKET_KIND_NAMES[ticket.kind], key: ticket.key } }
+  }
   if (entry.source === 'automation' && ref) return { key: 'specs.workItems.source.automationNamed', values: { name: ref } }
   const client = entry.source === 'mcp' ? ref : ''
   return client ? { key: 'specs.workItems.source.mcpClient', values: { client } } : { key: SOURCE_KEYS[entry.source], values: {} }

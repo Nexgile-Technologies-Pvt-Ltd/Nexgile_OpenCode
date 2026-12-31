@@ -8,7 +8,7 @@
  *   plus the cap of every job not final yet, a reservation) plus the new job's cap must stay within it, else 402
  *   `quota_exceeded` with `details.limitKey: 'specs.agent.daily_cost'`;
  * - concurrency (what the organisation set, else `SPECS_AGENT_ORG_CONCURRENT_JOBS`) is not a refusal: the dispatcher leaves a job `queued` while the
- *   organisation has that many `dispatched` or `running` (`activeRunningJobs`).
+ *   organisation has that many `dispatched` or `running` (`activeRunningJobs`), and a new one lets those that waited longer go first.
  *
  * The decisions are pure functions of what the queries count (`personRateDecision`, `dailyCostDecision`), so the
  * limits and the UTC day boundary are unit-tested without a database (`__tests__/limits.test.ts`). SAG-09's Ask the
@@ -111,6 +111,7 @@ export async function lockOrgAgentJobs(tx: OrgTx): Promise<void> {
  * Studio's assistant (STU-3), the agent's walks through old programs, and its runs of test cases. A run of a hundred cases may cost 20 dollars, so it
  * holds what it spent and the cap of the case it works on (`testRunHolds`), not all of that: the day would be over with its start. Between two cases it
  * holds nothing: two runs that wait for room would else keep each other waiting. So does an automatic review of a pull request that waits for its turn (PRQ-1).
+ * A search of a repository goes on for days, so it counts what it spent on this one, and holds the most that its questions at work can still cost (SCN-2).
  * RPO-7.2, OLD-3, WHL-1: but those that work on a long recovery run, check its rules or read the product for its tree, which have a limit of their own; `withRecovery` counts them too
  * (Nexgile's own model has one limit for all of an organisation's agent work).
  */
@@ -139,12 +140,14 @@ export async function agentDayCost(tx: OrgTx, orgId: string, nowMs: number, opts
       (select coalesce(sum(cost_usd), 0)::text from (
         select cost_usd from test_agent_runs where org_id = ${orgId} and (status in ('queued', 'running') or (finished_at >= ${start} and finished_at < ${end}))
         union all select cost_usd from lost_program_sessions where org_id = ${orgId} and finished_at >= ${start} and finished_at < ${end}
-        union all select cost_usd from pull_request_reviews where org_id = ${orgId} and (status = 'queued' or (finished_at >= ${start} and finished_at < ${end}))) o) as others,
+        union all select cost_usd from pull_request_reviews where org_id = ${orgId} and (status = 'queued' or (finished_at >= ${start} and finished_at < ${end}))
+        union all select day_cost_usd from code_searches where org_id = ${orgId} and day = ${start}::date) o) as others,
       (select coalesce(sum(usd), 0)::text from (
         select greatest(least(${TEST_AGENT_LIMITS.executionMaxCostUsd}::numeric, max_cost_usd - cost_usd), 0) as usd from test_agent_runs
           where org_id = ${orgId} and status in ('queued', 'running') and current_execution_id is not null
         union all select max_cost_usd from lost_program_sessions where org_id = ${orgId} and status in ('queued', 'running')
-        union all select max_cost_usd from pull_request_reviews where org_id = ${orgId} and status = 'running') h) as "othersReserved"`
+        union all select max_cost_usd from pull_request_reviews where org_id = ${orgId} and status = 'running'
+        union all select p.max_cost_usd from code_searches s join code_search_parts p on p.org_id = s.org_id and p.search_id = s.id where s.org_id = ${orgId} and s.status in ('queued', 'running', 'stopping') and p.status = 'works') h) as "othersReserved"`
   const row = rows[0]
   const sum = (...parts: Array<string | null | undefined>) => parts.reduce((all, v) => all + toCents4(Number(v ?? 0)), 0)
   const held = sum(row?.reserved, row?.chatReserved, row?.studioReserved, row?.othersReserved)

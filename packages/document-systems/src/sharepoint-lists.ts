@@ -16,7 +16,7 @@
  */
 import { createHash } from 'node:crypto'
 import { listOf, momentOf, recordOf, textOf, type Json } from './calls.ts'
-import { ConnectorError, type SourceChange, type SourceItem, type SourceReader } from './connector.ts'
+import { ConnectorError, type ShortQuestion, type SourceChange, type SourceItem, type SourceReader } from './connector.ts'
 import { GRAPH, part, readPages, wentWhere, type GraphCalls } from './graph-calls.ts'
 import { Once } from './readers.ts'
 import { fieldsQuery, listColumnsOf, listMarkdown, type ListColumns } from './sharepoint-list-text.ts'
@@ -48,8 +48,29 @@ const isTable = (list: Json): boolean => {
   const { hidden, template } = recordOf(list.list)
   return hidden !== true && list.system === undefined && !/library|catalog|^(xmlForm|dataSources|userInformation|workflowProcess|noCodeWorkflows|adminTasks|healthReports|healthRules)$/i.test(textOf(template) ?? '')
 }
+/** KNW-7: the list's own `delta` from this moment on: https://learn.microsoft.com/graph/api/listitem-delta. Whoever asks for it with a mark reads no row, and stops at the first one that has changed. */
+export function shortOfList(calls: GraphCalls, siteId: string, listNow: (signal: AbortSignal) => Promise<string | null>): ShortQuestion {
+  const about = { siteId, one: true }
+  return {
+    async mark({ signal }) {
+      const listId = await listNow(signal)
+      return listId === null ? null : readPages(calls, `${listAt({ siteId, listId })}/items/delta?token=latest&$select=id`, about, signal, () => true)
+    },
+    async isNewer(mark, { signal }) {
+      if (!mark.startsWith(`${GRAPH}/`)) return true
+      let isNewer = false
+      try {
+        await readPages(calls, mark, about, signal, (items) => !(isNewer = items.length > 0))
+      } catch (err) {
+        if (err instanceof ConnectorError && err.code === 'marker_expired') return true
+        throw err
+      }
+      return isNewer
+    },
+  }
+}
 /** What is asked of a list, or of each of a site's lists. */
-export const LIST = '$select=id,name,displayName,description,webUrl,lastModifiedDateTime,list'
+export const LIST = '$select=id,name,displayName,description,webUrl,createdDateTime,lastModifiedDateTime,list'
 
 // ── choosing ─────────────────────────────────────────────────────────────────
 
@@ -277,6 +298,8 @@ export function listReader(calls: GraphCalls, at: ListSettings): SourceReader {
   }
 
   return {
+    short: shortOfList(calls, siteId, () => Promise.resolve(listId)),
+
     async changes(text, { signal }) {
       const known = text === null ? null : markerOf(text)
       const shape = await shapeOf(place, signal)
@@ -318,7 +341,7 @@ export function listReader(calls: GraphCalls, at: ListSettings): SourceReader {
       if (mine.length === 0) throw new ConnectorError(which === 'all' ? 'empty_file' : 'not_found')
       const body = new Blob([listMarkdown({ name: nameOf(shape.list), description: textOf(shape.list.description), ids: which === 'all' ? null : idsOf(which), columns: shape.columns, rows: mine })])
       const { version, modifiedAt, modifiedBy } = originalOf(which, shape, mine)
-      return { body: body.stream(), version, modifiedAt, modifiedBy }
+      return { body: body.stream(), version, modifiedAt, createdAt: momentOf(shape.list.createdDateTime), modifiedBy }
     },
 
     // A list that is there has no rows for this file any more, or too many: which of the two, nobody says

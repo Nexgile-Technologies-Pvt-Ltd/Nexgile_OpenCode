@@ -212,6 +212,16 @@ const LARGEST_FILE = 200_000
 
 /** Several lines, typed or out of a file. The file is read here and goes nowhere by itself. */
 export function LongText({ given, value, set, longest = LARGEST_FILE, hasFile }: { given: { id: string; className: string }; value: string; set(value: string): void; longest?: number | undefined; hasFile: boolean }) {
+  return (
+    <>
+      <textarea {...given} value={value} rows={Math.min(8, Math.max(2, value.split('\n').length))} maxLength={longest} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" onChange={(event) => set(event.target.value)} className={`${given.className} font-mono text-mono-ui`} />
+      {hasFile && <TextOfFile set={set} longest={longest} />}
+    </>
+  )
+}
+
+/** Takes the text of a file, and says when there is none in it. */
+export function TextOfFile({ set, longest = LARGEST_FILE }: { set(text: string): void; longest?: number }) {
   const { t } = useTexts()
   const [problem, setProblem] = useState(false)
   const read = async (file: File | undefined): Promise<void> => {
@@ -224,13 +234,10 @@ export function LongText({ given, value, set, longest = LARGEST_FILE, hasFile }:
   }
   return (
     <>
-      <textarea {...given} value={value} rows={Math.min(8, Math.max(2, value.split('\n').length))} maxLength={longest} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" onChange={(event) => set(event.target.value)} className={`${given.className} font-mono text-mono-ui`} />
-      {hasFile && (
-        <label className="mt-1 block text-label text-secondary">
-          <span className="me-2">{t('connect.file')}</span>
-          <input type="file" className="max-w-full pointer-coarse:min-h-11" onChange={(event) => void read(event.target.files?.[0])} />
-        </label>
-      )}
+      <label className="mt-1 block text-label text-secondary">
+        <span className="me-2">{t('connect.file')}</span>
+        <input type="file" className="max-w-full pointer-coarse:min-h-11" onChange={(event) => void read(event.target.files?.[0])} />
+      </label>
       <div role="alert" className="text-label font-medium text-destructive empty:hidden">
         {problem && t('connect.file.noText')}
       </div>

@@ -2,7 +2,7 @@
  * The heading of a settings page: the page's `h1`, focused when the page shows (WEB-01 accessibility), with an
  * optional line under it.
  */
-import type { ReactNode } from 'react'
+import { Children, createContext, useContext, type ReactNode } from 'react'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 
 export function SettingsPageHeading({ title, children }: { title: ReactNode; children?: ReactNode }) {
@@ -15,9 +15,15 @@ export function SettingsPageHeading({ title, children }: { title: ReactNode; chi
   )
 }
 
-/** Fill the space beside the settings navigation, with consistent gutters on every page. */
+/** What the frame of the settings says about a page, below the page's heading: which of its settings are kept in code (CLI-10). */
+export const UnderHeading = createContext<ReactNode>(null)
+/** It, for a page whose heading is deeper in. */
+export const SaidUnderHeading = () => useContext(UnderHeading)
+
+/** Fill the space beside the settings navigation, with consistent gutters on every page. The first of several children holds the page's heading. */
 export function SettingsColumn({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`flex w-full max-w-full flex-col gap-6 px-4 py-6 font-sans text-foreground md:px-8 md:py-8 ${className}`}>{children}</div>
+  const [heading, ...rest] = Children.toArray(children)
+  return <div className={`flex w-full max-w-full flex-col gap-6 p-4 font-sans text-foreground ${className}`}>{heading}{rest.length > 0 && <SaidUnderHeading />}{rest}</div>
 }
 
 /** A titled part of a page. */

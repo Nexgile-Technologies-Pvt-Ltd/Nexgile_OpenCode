@@ -4,11 +4,15 @@
  * phrase reads what it needs, shows "…" for what is missing, and shows a word that it does not know as it is.
  */
 import type { TFunction } from 'i18next'
+import { isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
+import { USUAL_FLOOR } from '@nexgile/agent-spec/documents'
+import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
 import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
+import { questionName, severityWord } from '../content-rules/severity-words'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 
 /** The language, and what a reference such as `${input.amount}` means where the change is. */
@@ -62,6 +66,8 @@ export const condition: Phrase = (value, say) => {
 }
 /** The last day on which something holds, or that there is none. */
 export const lastDay: Phrase = (value, say) => (value === null ? say.t('studio.changes.value.noLastDay') : typeof value === 'string' ? dayWords(value) : raw(value))
+/** "PROTECTED", as it stands on the page of a document. */
+export const informationClass: Phrase = (value) => (isInformationClass(value) ? nameOfClass(value) : raw(value))
 export const day: Phrase = (value) => (typeof value === 'string' ? dayWords(value) : raw(value))
 export const names: Phrase = (value, say) => (Array.isArray(value) ? (value.length > 0 ? formatList(value.map(raw)) : say.t('studio.changes.value.none')) : raw(value))
 
@@ -87,7 +93,7 @@ function wordOf(group: string, name: string, say: Speaker, values?: Record<strin
 
 /** What a package asks of a text (SAF-1): what is looked for, where, and what follows. Of a rule of the package that this app does not know, the words of the file. */
 export const textRule: Phrase = (value, say) => {
-  const { kinds, name, words, pattern, about, level, places, then } = fieldsOf(value)
+  const { kinds, name, words, pattern, about, level, places, then, severity } = fieldsOf(value)
   const wordFor = (key: string, one: Json): string => say.t(key, { defaultValue: raw(one) })
   const kindFor = (one: Json) => (isHarm(one) ? wordFor(`studio.contentRules.harm.${one}`, one) : wordFor(`studio.unit.contentKind.${raw(one)}`, one))
   const looksFor = has(kinds) ? formatList(itemsOf(kinds).map(kindFor))
@@ -97,9 +103,28 @@ export const textRule: Phrase = (value, say) => {
   const at = itemsOf(places ?? (has(about) ? ['to_system'] : [...CONTENT_PLACES]))
   return say.t('studio.changes.value.textRule', {
     what: has(name) ? say.t('studio.changes.value.textRuleNamed', { name: raw(name), what: from }) : from || MISSING,
-    places: at.length === CONTENT_PLACES.length ? say.t('studio.contentRules.at.all') : formatList(CONTENT_PLACES.filter((place) => at.includes(place)).map((place) => say.t(`studio.contentRules.at.${place}`))),
-    then: word('textRule')(then, say),
+    places: contentPlaces([...at], say),
+    then: has(severity) ? say.t('studio.changes.value.textRuleSeverity', { then: word('textRule')(then, say), severity: howBad(severity, say) }) : word('textRule')(then, say),
   })
+}
+/** How bad a find is, in the words for a judge's result. */
+export const howBad: Phrase = (value, say) => severityWord(say.t, raw(value))
+/** Where texts are looked at: "everywhere", or the names of the places in the order of the page. */
+export const contentPlaces: Phrase = (value, say) => {
+  const at = itemsOf(value)
+  return at.length === CONTENT_PLACES.length ? say.t('studio.contentRules.at.all') : formatList(CONTENT_PLACES.filter((place) => at.includes(place)).map((place) => say.t(`studio.contentRules.at.${place}`)))
+}
+/** The ready questions that a model asks. */
+export const questions: Phrase = (value) => formatList(itemsOf(value).map((one) => `“${questionName(raw(one))}”`))
+/** A rule in words: "Discounts": No discount above 10 percent is promised. (how bad, where, and with how many texts) */
+export const ruleInWords: Phrase = (value, say) => {
+  const { name, rule, severity, places, against, fine } = fieldsOf(value)
+  const texts = itemsOf(against).length + itemsOf(fine).length
+  return [
+    say.t('studio.changes.value.topic', { name: raw(name), about: raw(rule) }),
+    say.t('studio.changes.value.ruleInWords', { severity: howBad(severity, say), places: places === undefined ? say.t('studio.changes.value.usualPlaces') : contentPlaces(places, say) }),
+    ...(texts > 0 ? [say.t('studio.changes.value.ruleTexts', { count: texts, number: numberWords(texts) })] : []),
+  ].join(' ')
 }
 /** A topic that an agent speaks about: "Computers": Laptops, screens and printers. */
 export const topic: Phrase = (value, say) => {
@@ -158,6 +183,13 @@ export const mailFact: Phrase = (value, say) => {
   const { label, value: own } = fieldsOf(value)
   return `${any(label, say)}: ${any(own, say)}`
 }
+/** A tool that people without an account may have, and how they prove first that the result is theirs. */
+export const visitorTool: Phrase = (value, say) => {
+  const { use, proof } = fieldsOf(value)
+  const { email, number } = fieldsOf(proof)
+  const tool = plain(use, say)
+  return email !== undefined ? say.t('studio.changes.visitorTool.email', { tool }) : number !== undefined ? say.t('studio.changes.visitorTool.number', { tool }) : tool
+}
 /** The subject of an email in the first of its languages. */
 export const mail: Phrase = (value, say) => {
   const texts = fieldsOf(fieldsOf(value).texts)
@@ -207,17 +239,6 @@ export const question: Phrase = (value) => raw(fieldsOf(value).question)
 export const calculates: Phrase = (value, say) => {
   const { seconds: time, memory_mb: memory } = fieldsOf(value)
   return has(memory) ? say.t('studio.changes.value.calculatesWithin', { time: seconds(time, say), memory: megabytes(memory, say) }) : say.t('studio.changes.value.calculates', { time: seconds(time, say) })
-}
-/** A template that an agent fills: what the file is called, its kind, and what a program puts in. */
-export const filled: Phrase = (value, say) => {
-  const { template, name, with: values, as } = fieldsOf(value)
-  const said = say.t(has(as) ? 'studio.changes.value.filledAs' : 'studio.changes.value.filled', { template: raw(template), name: any(name, say), ...(has(as) && { kind: word('written')(as, say) }) })
-  return `${said}${given(values, say)}`
-}
-/** The files that an agent writes. */
-export const writes: Phrase = (value, say) => {
-  const { kinds, templates } = fieldsOf(value)
-  return formatList([...itemsOf(kinds).map((one) => word('written')(one, say)), ...itemsOf(templates).map((one) => filled(one, say))]) || MISSING
 }
 /** What an agent keeps, for whom and for how long. */
 export const memory: Phrase = (value, say) => {
@@ -320,7 +341,7 @@ export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.l
 
 export const callKind: Phrase = (value, say) => {
   const call = fieldsOf(value)
-  const kind = 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  const kind = 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'ask_web' in call ? 'ask_web' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
   return kind ? wordOf('call', kind, say) : any(value, say)
 }
 /** A folder, or the record that has the files. */
@@ -338,6 +359,13 @@ export const where: Phrase = (value, say) => {
   const with_ = ofCase !== undefined ? say.t('studio.changes.value.ofCase', { field: raw(ofCase) }) : today === undefined ? (other === undefined ? '' : any(other, say)) : say.t('studio.changes.value.today')
   const said = `${raw(column ?? field)} ${word('is')(is, say)}${with_ === '' ? '' : ` ${with_}`}`
   return or_empty === undefined ? said : say.t('studio.changes.value.orEmpty', { condition: said })
+}
+/** How much newer documents count more in a search (KNW-9): "much, by the day it was made", or "after 90 days half as much, never below 0.3". */
+export const searchAge: Phrase = (value, say) => {
+  const { counts, half_after_days: days, never_below: floor, day: which, field } = fieldsOf(value)
+  const how = typeof days === 'number' ? say.t('studio.changes.value.ageAfter', { count: days, number: numberWords(days), floor: raw(floor ?? USUAL_FLOOR) }) : word('ageCounts')(counts, say)
+  const by = has(field) ? say.t('studio.changes.value.ageField', { field: raw(field) }) : has(which) ? word('ageDay')(which, say) : ''
+  return by === '' ? how : `${how}, ${by}`
 }
 export const order: Phrase = (value, say) => {
   const columns = itemsOf(value)
@@ -357,6 +385,12 @@ export const approved: Phrase = (value, say) => {
   return say.t('studio.changes.value.approvedBy', { who: who(by ?? MISSING, say), at: moment(at, say) })
 }
 /** Where an entry comes from: "the document refunds.pdf, page 4". */
+/** How the lists stand that an agent reads and writes, place by place. */
+export const formsOfLists: Phrase = (value, say) => {
+  const forms = fieldsOf(value)
+  const said = (['as', 'input', 'tools', 'knowledge', 'answer'] as const).flatMap((place) => (has(forms[place]) ? [say.t(`studio.changes.value.listsAt.${place}`, { form: word('lists')(forms[place], say) })] : []))
+  return said.length > 0 ? formatList(said) : raw(value)
+}
 export const sources: Phrase = (value, say) =>
   itemsOf(value).map((source) => {
     const { kind, ref, place } = fieldsOf(source)
@@ -379,7 +413,7 @@ export const ruleKind: Phrase = (value, say) => {
 
 /** A condition of a row: a value, one of several, a range, or an expression. */
 export const cell: Phrase = (value, say) => {
-  if (Array.isArray(value)) return say.t('studio.changes.value.oneOfThese', { list: formatList(value.map((one) => any(one, say)), { type: 'disjunction' }) })
+  if (Array.isArray(value)) return value.length === 1 ? any(value[0]!, say) : say.t('studio.changes.value.oneOfThese', { list: formatList(value.map((one) => any(one, say)), { type: 'disjunction' }) })
   if (typeof value !== 'object' || value === null) return any(value, say)
   if (typeof value.expr === 'string') return condition(value.expr, say)
   const ends = (['more', 'at_least', 'less', 'at_most'] as const).filter((end) => has(value[end])).map((end) => `${{ more: '>', at_least: '≥', less: '<', at_most: '≤' }[end]} ${bound(value[end], say)}`)
@@ -418,6 +452,32 @@ export const row: Phrase = (value, say) => {
   return say.t('studio.changes.value.row', { when: fits.length > 0 ? formatList(fits) : say.t('studio.changes.value.always'), then: fieldList(then, say) })
 }
 
+/** The condition of a variant for one field. Null says that the field can be anything there. */
+export const variantCell: Phrase = (value, say) => (value === null ? say.t('studio.changes.value.anything') : cell(value, say))
+/** What a variant has of its own in a row of the basis. */
+export const variantRow: Phrase = (value, say) => {
+  const { when, then } = fieldsOf(value)
+  const fits = Object.entries(fieldsOf(when)).map(([name, one]) => say.t('studio.changes.value.cell', { field: name, value: variantCell(one, say) }))
+  const parts = [...(fits.length > 0 ? [say.t('studio.changes.value.variantRow', { when: formatList(fits) })] : []), ...(has(then) ? [say.t('studio.changes.value.variantRowThen', { then: fieldList(then, say) })] : [])]
+  return parts.length > 0 ? parts.join(', ') : say.t('studio.changes.value.none')
+}
+/** "“Austria” for AT" */
+export const variant: Phrase = (value, say) => {
+  const { id, title, values } = fieldsOf(value)
+  return say.t('studio.changes.value.variant', { title: raw(title ?? id), values: formatList(itemsOf(values).map((one) => any(one, say))) })
+}
+export const variants: Phrase = (value, say) => {
+  const { by, of } = fieldsOf(value)
+  return say.t('studio.changes.value.variants', { by: raw(by), list: formatList(itemsOf(of).map((one) => variant(one, say))) })
+}
+/** The variants for which a test runs, by their names in the files. */
+export const variantsInTest: Phrase = (value, say) => {
+  const { in: which, but } = fieldsOf(value)
+  const names = Array.isArray(which) ? formatList(which.map(raw)) : say.t('studio.changes.value.variantsAll')
+  const others = Object.keys(fieldsOf(but))
+  return others.length === 0 ? names : say.t('studio.changes.value.variantsBut', { which: names, but: formatList(others) })
+}
+
 // --- Workflows --------------------------------------------------------------------------------------------------------------------------
 
 /** What a step does, with the name of what it uses. */
@@ -426,6 +486,7 @@ export const step: Phrase = (value, say) => {
   if (typeof one.kind !== 'string') return any(value, say)
   if (one.kind === 'keep-in-knowledge') return wordOf('step', one.look !== undefined ? 'keep-in-knowledgeLook' : one.take_out !== undefined ? 'keep-in-knowledgeTakeOut' : one.kind, say, { name: raw(one.connection) })
   if (one.kind === 'write-file') return wordOf('step', one.kind, say, { name: any(one.name, say) })
+  if (one.kind === 'protect') return wordOf('step', PROTECT_DOES.some((does) => does === one.do) ? `protect.${raw(one.do)}` : one.kind, say, { name: raw(one.key ?? MISSING) })
   const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, plan: one.agent, computer: one.agent, workbench: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
 }
@@ -490,6 +551,8 @@ export const scriptLimits: Phrase = (value, say) => {
   const limits = { ...USUAL_SCRIPT_LIMITS, ...fieldsOf(value) }
   return say.t('studio.canvas.scriptLimits', { time: seconds(limits.seconds, say), memory: megabytes(limits.memory_mb, say) })
 }
+/** In which language a judge that is a program of the package is written (EVA-5). */
+export const languageOfJudge: Phrase = (value, say) => scriptLanguage(fieldsOf(value).language, say)
 /** In which a script is written, or how the numbers and dates of a file are. */
 export const languageOf: Phrase = (value, say) => (isScriptLanguage(value) || typeof value !== 'string' ? scriptLanguage(value, say) : formatLanguageName(value))
 /** The columns of a table that a step writes: the heading of each one, and the field when that has another name. */
@@ -625,7 +688,8 @@ export const fault: Phrase = (value, say) => {
   const more = [has(tool) ? say.t('studio.changes.value.faultOnly', { tool: raw(tool) }) : '', count('times')(times ?? 1, say), has(delay) ? duration(delay, say) : ''].filter((one) => one !== '')
   return say.t('studio.changes.value.fault', { fault: word('fault')(fault, say), connection: raw(connection), more: more.join(', ') })
 }
-const given = (value: Json | undefined, say: Speaker): string => (has(value) ? say.t('studio.changes.value.given', { fields: fieldList(value, say) }) : '')
+/** What a program fills in, behind what it belongs to. */
+export const given = (value: Json | undefined, say: Speaker): string => (has(value) ? say.t('studio.changes.value.given', { fields: fieldList(value, say) }) : '')
 export const system: Phrase = (value, say) => {
   const { read, with: input, expect, within } = fieldsOf(value)
   const said = `${raw(read)}${given(input, say)}: ${condition(expect, say)}`
@@ -709,3 +773,22 @@ export const judged: Phrase = (value, say) => {
   ].filter((one) => one !== '')
   return more.length > 0 ? say.t('studio.judges.judged.more', { what: said, more: more.join(', ') }) : said
 }
+
+/** The same names as in the form of a step that encrypts, so that a person finds them there again. */
+const choice = (name: string): Phrase => (value, say) => (typeof value === 'string' ? say.t(`studio.form.choice.${name}_${value}`) : raw(value))
+export const lockedWay = choice('way')
+export const lockedAs = choice('layout_as')
+/** What stands behind what in an encrypted text. */
+export const lockedOrder: Phrase = (value, say) => itemsOf(value).map((one) => word('lockedPart')(one, say)).join(', ')
+export const lockedLayout: Phrase = (value, say) => {
+  const { as, order } = fieldsOf(value)
+  return [has(as) ? lockedAs(as, say) : '', has(order) ? say.t('studio.changes.value.lockedOrder', { parts: lockedOrder(order, say) }) : ''].filter((one) => one !== '').join(', ')
+}
+/** What agents may read of what was decrypted: all of it, or some fields. */
+export const mayRead: Phrase = (value, say) => (value === true ? say.t('studio.changes.value.protectAll') : names(value, say))
+/** What a test encrypts or signs with a key that is made for it. */
+export const protectInTest: Phrase = (value, say) =>
+  formatList(itemsOf(value).map((one) => {
+    const { do: does, at, of, key } = fieldsOf(one)
+    return say.t(does === 'sign' ? 'studio.changes.value.protectInTest.sign' : 'studio.changes.value.protectInTest.encrypt', { at: raw(at), of: raw(of), key: raw(key) })
+  }))

@@ -10,6 +10,8 @@
  */
 import * as React from 'react'
 import { getSingletonHighlighter, type ThemedToken } from 'shiki'
+import { readableCodeColors } from '../../lib/code-colors'
+import { codeSurfaces, useCodeLook } from '../../lib/code-surface'
 import { cn } from '../../lib/utils'
 import { tokenizeChunks } from '../artifacts/renderers/code-tokens'
 
@@ -114,6 +116,8 @@ export function LongCode({ lines, startLine, focusFrom, focusTo, lang, shikiThem
   const rootRef = React.useRef<HTMLDivElement>(null)
   const codeRef = React.useRef<HTMLDivElement>(null)
   const focusRef = React.useRef<HTMLDivElement>(null)
+  const markRef = React.useRef<HTMLDivElement>(null)
+  const look = useCodeLook()
   const blocks = React.useMemo(() => codeBlocks(lines), [lines])
   const linesOf = (block: number) => Math.min(BLOCK_LINES, lines.length - block * BLOCK_LINES)
   const widest = React.useMemo(() => widestLine(lines), [lines])
@@ -121,7 +125,8 @@ export function LongCode({ lines, startLine, focusFrom, focusTo, lang, shikiThem
   // Which blocks are near the window, and the tokens of those that were read. Only blocks near the window hold elements
   const [near, setNear] = React.useState<ReadonlySet<number>>(() => new Set())
   const tokensRef = React.useRef<ThemedToken[][][]>([])
-  const [tokensRead, setTokensRead] = React.useState(0)
+  // An object, new each time: after a switch of the theme as many blocks are read as before, with other tokens
+  const [tokensRead, setTokensRead] = React.useState({ blocks: 0 })
 
   React.useEffect(() => {
     if (typeof IntersectionObserver === 'undefined' || !codeRef.current) return
@@ -146,24 +151,28 @@ export function LongCode({ lines, startLine, focusFrom, focusTo, lang, shikiThem
   const lastNear = near.size ? Math.max(...near) : 0
   const lastNearRef = React.useRef(lastNear)
   lastNearRef.current = lastNear
+  const marked = focusFrom >= 0
   React.useEffect(() => {
     tokensRef.current = []
-    setTokensRead(0)
+    setTokensRead({ blocks: 0 })
     if (lang === 'text' || lines.length > MAX_COLOURED_LINES) return
     const stop = new AbortController()
     void (async () => {
       try {
+        // Measured after the first wait: when the theme was switched, the page has its new colours only then
         const highlighter = await getSingletonHighlighter({ langs: [lang], themes: [shikiTheme] })
+        const colorReplacements = await readableCodeColors(shikiTheme, codeSurfaces([rootRef.current, markRef.current]))
         await tokenizeChunks(highlighter as never, lines, {
           lang,
           theme: shikiTheme,
+          colorReplacements,
           chunkLines: BLOCK_LINES,
           maxLineLength: MAX_COLOURED_LINE,
           signal: stop.signal,
           onChunk: (index, tokens) => {
             tokensRef.current[index] = tokens
             // Drawn again when a block somebody looks at has its colours
-            if (index <= lastNearRef.current) setTokensRead(index + 1)
+            if (index <= lastNearRef.current) setTokensRead({ blocks: index + 1 })
           },
         })
       } catch (error) {
@@ -171,7 +180,7 @@ export function LongCode({ lines, startLine, focusFrom, focusTo, lang, shikiThem
       }
     })()
     return () => stop.abort()
-  }, [lines, lang, shikiTheme])
+  }, [lines, lang, shikiTheme, look, marked])
 
   React.useEffect(() => {
     if (onReady) requestAnimationFrame(() => onReady())
@@ -183,7 +192,7 @@ export function LongCode({ lines, startLine, focusFrom, focusTo, lang, shikiThem
 
   const row = 'font-mono text-[0.8125rem] whitespace-pre'
   return (
-    <div ref={rootRef} className="relative min-h-full flex" data-long-code={blocks.length} data-coloured={tokensRead}>
+    <div ref={rootRef} className="relative min-h-full flex" data-long-code={blocks.length} data-coloured={tokensRead.blocks}>
       <div
         className={cn(row, 'sticky left-0 z-[1] shrink-0 select-none text-right pl-2 pr-6 py-4')}
         style={{ backgroundColor, borderRight: `1px solid ${borderColor}`, minWidth: '60px', color: lineNumberColor, lineHeight: `${LINE_HEIGHT}px`, width: `calc(${String(startLine + lines.length - 1).length}ch + 2rem)` }}
@@ -199,7 +208,7 @@ export function LongCode({ lines, startLine, focusFrom, focusTo, lang, shikiThem
             aria-current="location"
             data-focus-line={startLine + focusFrom}
             className="absolute inset-x-0 bg-accent/15 pr-6 font-semibold"
-            style={{ top: `calc(1rem + ${focusFrom * LINE_HEIGHT}px)`, height: `${(focusTo - focusFrom + 1) * LINE_HEIGHT}px` }}
+            style={{ color: 'var(--text-primary)', top: `calc(1rem + ${focusFrom * LINE_HEIGHT}px)`, height: `${(focusTo - focusFrom + 1) * LINE_HEIGHT}px` }}
           >
             {lineNumbers(startLine + focusFrom, focusTo - focusFrom + 1)}
           </div>
@@ -208,12 +217,13 @@ export function LongCode({ lines, startLine, focusFrom, focusTo, lang, shikiThem
       <div className="relative flex-1 min-w-0 p-4 overflow-x-auto">
         {focusFrom >= 0 && (
           <div
+            ref={markRef}
             aria-hidden
             className="pointer-events-none absolute inset-x-0 bg-accent/15"
             style={{ top: `calc(1rem + ${focusFrom * LINE_HEIGHT}px)`, height: `${(focusTo - focusFrom + 1) * LINE_HEIGHT}px` }}
           />
         )}
-        <div ref={codeRef} className={row} style={{ lineHeight: `${LINE_HEIGHT}px`, minWidth: `${widest}ch` }}>
+        <div ref={codeRef} className={cn(row, 'relative')} style={{ lineHeight: `${LINE_HEIGHT}px`, minWidth: `${widest}ch` }}>
           {blocks.map((text, block) => (
             <CodeBlockText
               key={block}

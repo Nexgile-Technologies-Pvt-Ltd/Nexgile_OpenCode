@@ -222,6 +222,15 @@ export class DockerAbuseSource implements AbuseSource {
 
   async runnerCpu(since: Date): Promise<CpuSample[]> {
     const at = new Date(this.now())
+    // A container removed while Docker looks at the others makes the whole answer fail: once more, with those that are left
+    await this.sampleCpu(at).catch(() => this.sampleCpu(at))
+    const keepFrom = at.getTime() - this.historyMs
+    this.samples = this.samples.filter((s) => s.at.getTime() >= keepFrom)
+    return this.samples.filter((s) => s.at >= since)
+  }
+
+  /** What each running runner uses at this moment, kept as one sample of each. */
+  private async sampleCpu(at: Date): Promise<void> {
     const running = (await this.runners()).filter((r) => r.running)
     if (running.length > 0) {
       const names = running.map((r) => r.name)
@@ -243,9 +252,6 @@ export class DockerAbuseSource implements AbuseSource {
         this.samples.push({ orgId: r.orgId, workspaceId: r.workspaceId, at, cpuRatio: used / 100 / limit })
       }
     }
-    const keepFrom = at.getTime() - this.historyMs
-    this.samples = this.samples.filter((s) => s.at.getTime() >= keepFrom)
-    return this.samples.filter((s) => s.at >= since)
   }
 
   async egressEvents(since: Date): Promise<EgressEvent[]> {
@@ -259,9 +265,9 @@ export class DockerAbuseSource implements AbuseSource {
     const events: EgressEvent[] = []
     await eachLimited(gateways, this.concurrency, async (g) => {
       const r = await this.exec(['logs', '--since', since.toISOString(), g.name], 60_000)
-      // A gateway removed between the list and its logs has nothing more to say
+      // A gateway removed between the list and its logs, or being removed, has nothing more to say
       if (r.code !== 0) {
-        if (/no such container/i.test(r.stderr)) return
+        if (/no such container|dead or marked for removal/i.test(r.stderr)) return
         throw new AbuseSourceError(`docker logs failed (exit ${r.code}): ${r.stderr.trim().slice(0, 200)}`)
       }
       for (const line of `${r.stdout}\n${r.stderr}`.split('\n')) {

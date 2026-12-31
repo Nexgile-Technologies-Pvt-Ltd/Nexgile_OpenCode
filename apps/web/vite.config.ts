@@ -21,10 +21,13 @@ import { webBuildGuards } from './build/guards'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { ICON_GROUPS, namedChunks } from './build/icon-chunks'
 import { noEvalChunk } from './build/no-eval-chunk'
+import { colorMixAlways } from './build/color-mix'
 import { webSecurity } from './build/csp-plugin'
 import { webFeedbackButton } from './build/feedback-button'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
+import { webRouteParts } from './build/route-parts'
+import { SHELL_SCHEMAS_GROUP } from './build/schema-chunk'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
 import { webGuides } from './build/guides'
 import { webServiceWorker } from './build/service-worker'
@@ -43,6 +46,8 @@ export default defineConfig(({ command }): UserConfig => ({
   plugins: [
     // First: it takes en.json from Vite's JSON plugin
     webLocaleSplit(),
+    // PRF: a page of Specs loads the schemas of the routes it calls, not of all
+    webRouteParts(),
     watchPackages(ROOT),
     keepDiffStyles(),
     react({
@@ -67,6 +72,7 @@ export default defineConfig(({ command }): UserConfig => ({
       },
     },
     tailwindcss(),
+    colorMixAlways(),
     webBuildGuards(),
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
@@ -106,7 +112,7 @@ export default defineConfig(({ command }): UserConfig => ({
     target: 'es2022',
     chunkSizeWarningLimit: 100_000,
     rollupOptions: {
-      output: { codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), ...ICON_GROUPS] } },
+      output: { codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), SHELL_SCHEMAS_GROUP, ...ICON_GROUPS] } },
       onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return
         warn(warning)
@@ -134,11 +140,13 @@ export default defineConfig(({ command }): UserConfig => ({
     // which the scan does not reach. The terminal's xterm modules load with the lazily loaded terminal panel
     // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again. So do the two
     // that check an API contract (DSI-1), which its page loads when it first opens, the text editor of Studio (STU-6), and what opens an
-    // archive or an email that somebody adds as a document (FIL-3).
+    // archive or an email that somebody adds as a document (FIL-3). And the speech model, which its worker loads with the first dictation in the
+    // browser (EVR-3). And what draws a 3D model, which the viewer loads with the first one (SHW-8).
     include: [
       '@codemirror/autocomplete', '@codemirror/commands', '@codemirror/lang-yaml', '@codemirror/language', '@codemirror/lint', '@codemirror/search',
       '@codemirror/state', '@codemirror/view', '@lezer/highlight', '@lezer/markdown',
-      'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas', '@kenjiuno/msgreader', 'fflate', 'postal-mime',
+      'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas', '@kenjiuno/msgreader', 'fflate', 'postal-mime', '@huggingface/transformers',
+      'three', 'three/addons/environments/RoomEnvironment.js', 'three/addons/loaders/GLTFLoader.js', 'three/addons/loaders/MTLLoader.js', 'three/addons/loaders/OBJLoader.js',
     ],
     // It finds its 4 MB beside itself, and only a worker loads it (STU-6)
     exclude: ['@cedar-policy/cedar-wasm'],

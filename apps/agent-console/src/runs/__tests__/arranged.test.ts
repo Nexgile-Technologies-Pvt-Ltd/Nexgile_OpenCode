@@ -1,6 +1,7 @@
 /** How the table of the runs is arranged: what stands in the address, which columns are there, and how wide they are. */
 import { describe, expect, test } from 'bun:test'
-import { afterOf, arrangedBy, arrangedOf, type Column, type ColumnId, columnsShown, columnsText, isSameLook, type Look, moved, ROWS_BY, type RowsBy, SORTS, sortedBy, sortOf, USUAL, type ViewLook, widthsFor, wordsOf } from '../arranged.ts'
+import { afterOf, arrangedBy, arrangedOf, type Column, type ColumnId, columnsShown, columnsText, isSameLook, type Look, moved, nameOfColumn, ROWS_BY, type RowsBy, SORTS, sortedBy, sortOf, USUAL, type ViewLook, widthsFor, wordsOf } from '../arranged.ts'
+import { textsOf } from '../../i18n/all.ts'
 
 const of = (words: string) => arrangedOf(new URLSearchParams(words))
 const free = (...ids: ColumnId[]): Column[] => ids.map((id) => ({ id, width: null }))
@@ -58,6 +59,11 @@ describe('the columns', () => {
     expect(moved(all, from, to).join('')).toBe(wanted)
     expect(all.join('')).toBe('abc')
   })
+})
+
+test('the newest run of a conversation is called its last message, in the table and where the columns are chosen', () => {
+  expect(ROWS_BY.map((by) => nameOfColumn(textsOf('en'), 'last', by))).toEqual(ROWS_BY.map((by) => (by === 'conversation' ? 'Last message' : 'Newest run')))
+  expect(nameOfColumn(textsOf('en'), 'worked', 'conversation')).toBe('Took')
 })
 
 describe('the order', () => {

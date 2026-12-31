@@ -4,16 +4,18 @@
  * holds, the new one that waits beside it until every place has taken it, and the one before, which goes on for a while. A value goes in and never
  * comes out again. (docs/agents/named-secrets.md)
  */
+import { KEY_PURPOSES, type KeyPurpose } from '@nexgile/agent-spec/protect'
+import { type AboutKey, aboutKey, ProtectProblem } from '@nexgile/protect'
 import { z } from 'zod'
 import type { Clock, Json, JsonObject } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type AreaActor, type AreaTx, deleteNamedSecret, deleteOldSecrets, deleteStoredSecret, getSecret, holdSettings, listNamedSecrets, listSecretEvents, listSecrets, putOldOfNamed, putSecret, type SecretRow, type SecretSummary, setHomeOfSecret, setNextOfSecret, type Store,
+  type AreaActor, type AreaTx, deleteNamedSecret, deleteOldSecrets, deleteStoredSecret, getSecret, holdSettings, listKeptKeys, listNamedSecrets, listSecretEvents, listSecrets, putOldOfNamed, putSecret, type SecretRow, type SecretSummary, setHomeOfSecret, setNextOfSecret, type Store,
 } from '../store/index.ts'
 import type { AreaSecrets } from './area-secrets.ts'
 import { MOST_OLD_DAYS, usableAsSecret } from './kept.ts'
-import { namedOfRow, nextOfRow, rowOfNamed, rowOfNext } from './named-keys.ts'
+import { namedOfRow, nextOfRow, rowOfKept, rowOfNamed, rowOfNext } from './named-keys.ts'
 import { type PlaceOfNamed, placeOfNamed, SECRET_NAME, type ServiceName } from './places.ts'
 import type { KeyService } from './service.ts'
 import { openSecret, sealSecret } from './stored.ts'
@@ -21,6 +23,8 @@ import { SecretUnreadable } from './unreadable.ts'
 
 /** In one area. */
 export const MOST_SECRETS = 1000
+/** So many keys of before stay with one secret. A key that is renewed each week has as many after two years. */
+export const MOST_KEPT_KEYS = 100
 /** So long the one before goes on when nobody says how long. */
 export const DEFAULT_KEEP_HOURS = 24
 export const MOST_KEEP_HOURS = MOST_OLD_DAYS * 24
@@ -36,6 +40,8 @@ export const secretSetting = z.strictObject({
   about: words(1000).describe('What it is for, in one sentence.').optional(),
   owner: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'is not a role: small letters, digits and "-", at most 64').describe('The role that looks after it.').optional(),
   place: placeOfNamed.describe('Where it lies. "stored": the Runtime keeps it encrypted.').default('stored'),
+  purposes: z.array(z.enum(KEY_PURPOSES)).min(1).refine((all) => new Set(all).size === all.length, 'names a purpose twice')
+    .describe('It is a key for steps that encrypt and sign, and for nothing else: "lock" to encrypt and decrypt, "sign" to sign and to check signatures. No connection gets it, so it never leaves the Runtime.').optional(),
   renewBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'is no day, such as "2027-06-30"').refine(isDay, 'is no day, such as "2027-06-30"').describe('The day by which it should be renewed.').optional(),
 })
 export type SecretSetting = z.output<typeof secretSetting>
@@ -80,6 +86,14 @@ export interface NamedValue {
   usedAt: Date | null
 }
 
+/** A key that the secret had before. */
+export interface KeptKey {
+  /** The number that stands in the texts that were locked with it. */
+  id: string
+  by: string
+  at: Date
+}
+
 export type NamedRefusal =
   /** Nobody has given the area a secret with this name. */
   | 'not_there'
@@ -97,6 +111,10 @@ export type NamedRefusal =
   | 'places_missing'
   /** Its place outside gives no answer, or lets the Runtime not write. */
   | 'place_says_no'
+  /** It is a key that cannot do what the setting says, or it is no key. */
+  | 'not_the_key'
+  /** The secret has as many keys of before as one may have. */
+  | 'too_many_kept'
 export interface NamedRefused {
   kind: 'refused'
   code: NamedRefusal
@@ -117,6 +135,7 @@ export interface NamedSecretsDeps {
 export const nameOfSecretActor = (actor: AreaActor): string => (actor.kind === 'person' ? actor.id : actor.kind === 'access_key' ? `key:${actor.id}` : 'system')
 const NOTHING_WAITS = 'No new value waits for this secret, or it is another one than the one that you have seen. Look at the page again.'
 const GONE = 'The area has no secret with this name.'
+const TOO_MANY_KEPT = `This secret has ${MOST_KEPT_KEYS} keys of before, which is as many as one may have. Delete those first with which nothing is locked any more.`
 const idOf = ({ version, changedAt }: Pick<SecretSummary, 'version' | 'changedAt'>): string => `${version}.${changedAt.getTime()}`
 
 export class NamedSecrets {
@@ -177,10 +196,12 @@ export class NamedSecrets {
    * Puts a new value beside the one that holds. Nobody uses it before `take`. Where no value is yet, it holds at once. `replaces`: the id of the one
    * that waits already, when somebody has seen it.
    */
-  async putNext(areaId: string, name: string, place: PlaceOfNamed, text: string, { keepHours = DEFAULT_KEEP_HOURS, replaces = null }: { keepHours?: number; replaces?: string | null }, actor: AreaActor): Promise<{ kind: 'waits'; id: string } | { kind: 'holds' } | NamedRefused> {
+  async putNext(areaId: string, name: string, place: PlaceOfNamed, text: string, { keepHours = DEFAULT_KEEP_HOURS, replaces = null, purposes }: { keepHours?: number; replaces?: string | null; purposes?: readonly KeyPurpose[] | undefined }, actor: AreaActor): Promise<{ kind: 'waits'; id: string } | { kind: 'holds' } | NamedRefused> {
     if (!isWritable(place)) return refuse('only_read', 'It lies in a variable or a file of the machine, which the Runtime only reads. Whoever runs the Runtime renews it there.')
     const usable = usableAsNamed(text)
     if ('kind' in usable) return usable
+    const wrong = await fitsPurposes(usable.value, purposes)
+    if (wrong) return wrong
     const now = await this.valueNow(areaId, name, place)
     if (now !== null && 'kind' in now) return now
     if (now?.value === usable.value) return refuse('same', 'This is the value that holds already.')
@@ -234,8 +255,9 @@ export class NamedSecrets {
    * secret at this moment, so that one that came after the test counts as missing. `anyway`: some places have not taken it, and the person says why it is
    * taken all the same.
    */
-  async take(areaId: string, name: string, place: PlaceOfNamed, { id, anyway = null, usedNow }: { id: string; anyway?: string | null; usedNow(tx: AreaTx): Promise<string[]> }, actor: AreaActor): Promise<{ kind: 'renewed'; oldUntil: Date | null } | NamedRefused> {
+  async take(areaId: string, name: string, place: PlaceOfNamed, { id, anyway = null, usedNow, purposes }: { id: string; anyway?: string | null; usedNow(tx: AreaTx): Promise<string[]>; /** One that locks opens what it has locked for good. */ purposes?: readonly KeyPurpose[] | undefined }, actor: AreaActor): Promise<{ kind: 'renewed'; oldUntil: Date | null } | NamedRefused> {
     const { store, clock, keys } = this.deps
+    const staysForGood = purposes?.includes('lock') === true
     /** The new one with what was said of it, or why it cannot be taken. */
     const look = async (tx: AreaTx, isWritten = false): Promise<{ next: SecretRow; missing: string[]; oldUntil: Date } | { renewed: Date | null } | NamedRefused> => {
       if (!(await holdSettings(tx))) return refuse('not_there', GONE)
@@ -250,11 +272,12 @@ export class NamedSecrets {
       const said = new Map(looks?.of === id ? looks.places.map((one) => [one.id, one.state]) : [])
       const missing = (await usedNow(tx)).filter((place) => said.get(place) !== 'works' && said.get(place) !== 'cannot_try')
       if (missing.length > 0 && anyway === null && !isWritten) return refuse('places_missing', missing.length === 1 ? 'One place has not taken the new value.' : `${missing.length} places have not taken the new value.`, missing)
+      if (staysForGood && !isWritten && (await listKeptKeys(tx, name)).length >= MOST_KEPT_KEYS) return refuse('too_many_kept', TOO_MANY_KEPT)
       return { next, missing, oldUntil: new Date(clock.now().getTime() + (about?.keepHours ?? DEFAULT_KEEP_HOURS) * 3_600_000) }
     }
     const first = await store.inArea(areaId, async (tx) => {
       const looked = await look(tx)
-      return 'next' in looked && place === 'stored' ? this.finish(tx, areaId, name, looked, { ...looked, anyway, id }, null, actor) : looked
+      return 'next' in looked && place === 'stored' ? this.finish(tx, areaId, name, looked, { ...looked, anyway, id, staysForGood }, null, actor) : looked
     }, 'named_secrets.take')
     if ('kind' in first) return first
     if ('renewed' in first) return { kind: 'renewed', oldUntil: first.renewed }
@@ -289,19 +312,25 @@ export class NamedSecrets {
       const looked = await look(tx, true)
       if ('kind' in looked) return looked
       if ('renewed' in looked) return { kind: 'renewed' as const, oldUntil: looked.renewed }
-      return this.finish(tx, areaId, name, looked, { ...looked, anyway, id }, { place: outside, before: before === value ? null : before }, actor)
+      return this.finish(tx, areaId, name, looked, { ...looked, anyway, id, staysForGood }, { place: outside, before: before === value ? null : before }, actor)
     }, 'named_secrets.taken')
   }
 
   private async finish(
-    tx: AreaTx, areaId: string, name: string, { next }: { next: SecretRow }, { missing, oldUntil, anyway, id }: { missing: string[]; oldUntil: Date; anyway: string | null; id: string },
+    tx: AreaTx, areaId: string, name: string, { next }: { next: SecretRow }, { missing, oldUntil, anyway, id, staysForGood }: { missing: string[]; oldUntil: Date; anyway: string | null; id: string; staysForGood: boolean },
     outside: { place: Exclude<PlaceOfNamed, 'stored'>; before: string | null } | null, actor: AreaActor,
   ): Promise<{ kind: 'renewed'; oldUntil: Date | null }> {
     const { clock, keys } = this.deps
     const at = clock.now()
-    const by = nameOfSecretActor(actor)
+    // whoever has given the value knows it, and whoever says that it holds from now on has not read it
+    const by = next.changedBy
     const row = rowOfNamed(name)
     const until = oldUntil > at ? oldUntil : null
+    if (staysForGood) {
+      const holds = outside === null ? await getSecret(tx, row) : null
+      const before = outside !== null ? outside.before : holds?.ciphertext ? this.open(areaId, holds, holds) : null
+      if (before !== null) await this.keep(tx, areaId, name, before, { by, at })
+    }
     if (outside === null) await this.put(tx, areaId, name, this.open(areaId, next, next), { by, at, oldUntil: until })
     else {
       const kept = await getSecret(tx, row)
@@ -316,6 +345,57 @@ export class NamedSecrets {
     await setHomeOfSecret(tx, name, null)
     await this.note(tx, 'secret.renewed', actor, name, { number: id, oldUntil: until?.toISOString() ?? null, ...(missing.length > 0 && { without: missing, reason: anyway }) })
     return { kind: 'renewed', oldUntil: until }
+  }
+
+  /** Keeps a key of before, which opens what was locked with it. What was no key has locked nothing. */
+  private async keep(tx: AreaTx, areaId: string, name: string, value: string, { by, at }: { by: string; at: Date }): Promise<AboutKey | null> {
+    const about = await aboutKey(value).catch((error: unknown) => {
+      if (error instanceof ProtectProblem) return null
+      throw error
+    })
+    // the half of a partner opens nothing, so nobody needs the one of before
+    if (about === null || !about.isWhole || !about.can.includes('lock')) return null
+    const row = rowOfKept(name, about.id)
+    await putSecret(tx, { name: row, source: 'stored', ...sealSecret(this.deps.keys, ['secret', areaId, row], value), by, at })
+    return about
+  }
+
+  /** The keys of before that still open texts, the newest first. Never one of them itself. */
+  async keptKeys(areaId: string, name: string): Promise<KeptKey[]> {
+    return (await this.deps.store.inArea(areaId, (tx) => listKeptKeys(tx, name), 'named_secrets.kept')).map(({ id, by, at }) => ({ id, by, at }))
+  }
+
+  /** Gives a key with which somebody has locked before, such as one of another program: from now on it opens, and it locks nothing. */
+  async addKept(areaId: string, name: string, place: PlaceOfNamed, text: string, actor: AreaActor): Promise<{ kind: 'kept'; id: string } | NamedRefused> {
+    const usable = usableAsNamed(text)
+    if ('kind' in usable) return usable
+    const wrong = await fitsPurposes(usable.value, ['lock'])
+    if (wrong) return wrong
+    const { id, isWhole } = await aboutKey(usable.value)
+    if (!isWhole) return refuse('not_the_key', 'This is only the half of a key that everybody may have. What was locked with it opens with the other half.')
+    const now = await this.valueNow(areaId, name, place)
+    if (now !== null && 'kind' in now) return now
+    if (now?.value === usable.value) return refuse('same', 'This is the key that holds already.')
+    return this.deps.store.inArea(areaId, async (tx) => {
+      if (!(await holdSettings(tx))) return refuse('not_there', GONE)
+      const kept = await listKeptKeys(tx, name)
+      // the same request once more
+      if (kept.some((one) => one.id === id)) return { kind: 'kept', id }
+      if (kept.length >= MOST_KEPT_KEYS) return refuse('too_many_kept', TOO_MANY_KEPT)
+      await this.keep(tx, areaId, name, usable.value, { by: nameOfSecretActor(actor), at: this.deps.clock.now() })
+      await this.note(tx, 'secret.old_key_given', actor, name, { number: id })
+      return { kind: 'kept', id }
+    }, 'named_secrets.add_kept')
+  }
+
+  /** What was locked with this key of before cannot be opened any more. False: there is none. */
+  async dropKept(areaId: string, name: string, id: string, actor: AreaActor): Promise<boolean> {
+    return this.deps.store.inArea(areaId, async (tx) => {
+      await holdSettings(tx)
+      if (!(await deleteStoredSecret(tx, rowOfKept(name, id)))) return false
+      await this.note(tx, 'secret.old_key_deleted', actor, name, { number: id })
+      return true
+    }, 'named_secrets.drop_kept')
   }
 
   /** The new value goes, and the one that holds stays. False: none waits. */
@@ -383,11 +463,32 @@ export class NamedSecrets {
   }
 }
 
+/**
+ * Whether this person has given all that a place gets with this secret: the value, and the one before it, with which a system is asked that refuses the new
+ * one. Of a value in a key service nobody can say who has put it there last.
+ */
+export const isAllOf = ({ source, changedBy, old }: Pick<SecretRow, 'source' | 'changedBy' | 'old'>, by: string): boolean => source === 'stored' && changedBy === by && (old === null || old.by === by)
+
 /** Who has "changed" the row of a secret that lies outside: nobody knows since when its value is there. */
 export const OF_THE_SETTINGS = 'settings'
 
 /** Takes all of it away, in the transaction that takes the setting away. Whoever calls it knows that nothing uses it. */
 export const forgetNamedSecret = (tx: AreaTx, name: string): Promise<void> => deleteNamedSecret(tx, name)
+
+const CAN_ONLY = { lock: 'This key can only sign, and the secret is there to encrypt. Take one with 32 random bytes, or one of RSA or OpenPGP.', sign: 'This key can only encrypt, and the secret is there to sign.' } as const
+/** Whether a value is a key that can do this. Null: it is, or nobody has said that it is a key. */
+export async function fitsPurposes(value: string, purposes: readonly KeyPurpose[] | undefined): Promise<NamedRefused | null> {
+  if (purposes === undefined) return null
+  try {
+    const { can, kind } = await aboutKey(value)
+    const missing = purposes.find((one) => !can.includes(one))
+    if (missing === undefined) return null
+    return refuse('not_the_key', missing === 'lock' && kind === 'secret' ? 'A key for AES-256-GCM has 32 bytes, written in hex or base64, and this text is none. "openssl rand -base64 32" makes one, and this page does too.' : CAN_ONLY[missing])
+  } catch (error) {
+    if (error instanceof ProtectProblem) return refuse('not_the_key', error.message)
+    throw error
+  }
+}
 
 /** What a person or a program gave as the value of one, or what is wrong with it. */
 export function usableAsNamed(text: string): { value: string } | NamedRefused {

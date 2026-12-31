@@ -27,6 +27,7 @@ import { ContextMenuProvider, DropdownMenuProvider } from "@/components/ui/menu-
 import { HotkeyKeycaps } from "@/components/ui/hotkey-keycaps"
 import { SidebarMenu } from "./SidebarMenu"
 import { PANEL_GAP } from "./panel-constants"
+import { useRightsAllow } from "@/host"
 
 /** One row of the primary navigation */
 export interface SidebarNavRow {
@@ -37,8 +38,11 @@ export interface SidebarNavRow {
   active?: boolean
   /** Small trailing tag (e.g. "Beta") */
   tag?: string
+  /** How many of its things wait for the person; `countLabel` says it for a screen reader. 0: nothing is shown. */
+  count?: number
+  countLabel?: string
   hotkey?: string | null
-  onClick?: (e: React.MouseEvent) => void
+  onClick?: (e?: React.MouseEvent) => void
   /** Renders a dropdown (items only — wrapped in DropdownMenuProvider) instead of navigating */
   menu?: React.ReactNode
   dataTutorial?: string
@@ -101,6 +105,7 @@ export function SidebarPane({
   getItemProps,
 }: SidebarPaneProps) {
   const { t } = useTranslation()
+  const mayStart = useRightsAllow("sessions:create")
   // The list is scrolled: the title row gets its hairline (none while New is at the top)
   const [scrolled, setScrolled] = React.useState(false)
 
@@ -135,7 +140,7 @@ export function SidebarPane({
         {/* Primary navigation */}
         <nav className="flex flex-col gap-0.5 px-2 pt-1 pb-2" aria-label={t("sidebar.navigation")}>
           {/* New — right-click for "Open in New Window" */}
-          <ContextMenu modal={true}>
+          {mayStart && <ContextMenu modal={true}>
             <ContextMenuTrigger asChild>
               <button
                 type="button"
@@ -159,7 +164,7 @@ export function SidebarPane({
                 <SidebarMenu type="newSession" />
               </ContextMenuProvider>
             </StyledContextMenuContent>
-          </ContextMenu>
+          </ContextMenu>}
 
           {navRows.map((row) => row.menu ? (
             <DropdownMenu key={row.id} modal={true}>
@@ -182,13 +187,18 @@ export function SidebarPane({
               data-active={row.active}
               aria-current={row.active ? "page" : undefined}
               title={collapsed ? row.title : undefined}
-              className={cn(NAV_ROW_CLASS, collapsed && "justify-center px-0")}
+              className={cn(NAV_ROW_CLASS, collapsed && "relative justify-center px-0")}
               data-tutorial={row.dataTutorial}
             >
               {row.icon}
               <span className={collapsed ? "sr-only" : "min-w-0 truncate text-left"}>{row.title}</span>
               {!collapsed && row.tag && (
                 <span className="rounded-full border border-border px-1.5 text-caption leading-[1rem] text-tertiary">{row.tag}</span>
+              )}
+              {!!row.count && (
+                <span className={cn("rounded-full bg-info-tint px-1.5 text-caption leading-[1rem] font-medium tabular-nums text-info", collapsed && "absolute end-0 top-0")} data-testid={`${row.id}-count`}>
+                  <span aria-hidden="true">{row.count > 99 ? '99+' : row.count}</span><span className="sr-only">{row.countLabel}</span>
+                </span>
               )}
               {!collapsed && <span className="flex-1" />}
               {!collapsed && row.hotkey && (

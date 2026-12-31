@@ -6,18 +6,21 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import type { ReviewFinding } from '@nexgile/platform-client'
+import { requestHostName, requestNumber } from '@nexgile/shared/threads/pull-requests'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Info_Badge, type BadgeColor } from '@/components/info/Info_Badge'
 import { Button } from '@/components/ui/button'
+import { apart } from '../../shell/display'
 import { isBeingFixed } from './review-store'
-import { CERTAINTY_KEYS, changeLines, fixKey, SEVERITY_KEYS, type ChangeLine, type ReviewProblem } from './review-words'
+import { CERTAINTY_KEYS, changeLines, fixKey, keyAt, SEVERITY_KEYS, type ChangeLine, type ReviewProblem } from './review-words'
 import { Words } from './Words'
 
 const SEVERITY_COLORS: Readonly<Record<ReviewFinding['severity'], BadgeColor>> = { must: 'destructive', should: 'warning', note: 'default' }
 
 export interface FindingCardProps {
   finding: ReviewFinding
-  /** The code host's own name. */
-  host: string
+  /** The page of the pull request. */
+  url: string
   /** The pull request can still change. */
   isOpen: boolean
   /** What this person may do; without it the card only shows. */
@@ -26,8 +29,9 @@ export interface FindingCardProps {
   onFix?: (() => Promise<ReviewProblem | null>) | undefined
 }
 
-export function FindingCard({ finding, host, isOpen, onStatus, onFix }: FindingCardProps) {
+export function FindingCard({ finding, url, isOpen, onStatus, onFix }: FindingCardProps) {
   const { t } = useTranslation()
+  const host = requestHostName(url)
   const id = useId()
   const card = useRef<HTMLLIElement>(null)
   const [busy, setBusy] = useState<'status' | 'fix' | null>(null)
@@ -37,7 +41,7 @@ export function FindingCard({ finding, host, isOpen, onStatus, onFix }: FindingC
   useEffect(() => {
     if (busy !== null || !pressed.current) return
     pressed.current = false
-    if (document.activeElement === null || document.activeElement === document.body) card.current?.focus()
+    if (isFocusLost()) card.current?.focus()
   }, [busy, finding])
   const run = async (what: 'status' | 'fix', work: () => Promise<ReviewProblem | null>) => {
     if (busy) return
@@ -50,6 +54,8 @@ export function FindingCard({ finding, host, isOpen, onStatus, onFix }: FindingC
   }
   const isDone = finding.status !== 'open'
   const place = `${finding.path}:${finding.startLine !== null && finding.startLine !== finding.line ? `${finding.startLine}-` : ''}${finding.line}`
+  // a host may have the change only as words, for instance one of several lines
+  const canTake = isOpen && !isDone && finding.suggestion !== null && finding.canTake !== false
   const canFix = isOpen && !isDone && onFix !== undefined && !isBeingFixed(finding) && finding.fix?.pullRequest?.state !== 'open'
   return (
     <li ref={card} tabIndex={-1} aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-1.5 rounded-md bg-raised px-3 py-2.5 text-label-sm inset-ring inset-ring-border focus-visible:outline-2 focus-visible:outline-accent" data-review-finding={finding.id} data-finding-status={finding.status}>
@@ -71,19 +77,20 @@ export function FindingCard({ finding, host, isOpen, onStatus, onFix }: FindingC
         <>
           <p dir="auto" className="whitespace-pre-line wrap-anywhere text-foreground"><Words text={finding.reason} /></p>
           {finding.failure && <p dir="auto" className="whitespace-pre-line wrap-anywhere text-secondary"><Words text={finding.failure} /></p>}
+          {finding.rule && <p dir="auto" className="wrap-anywhere text-secondary" data-finding-rule="">{t('cloud.review.rules.breaks', { rule: apart(finding.rule.text), path: apart(finding.rule.path) })}</p>}
           <Lines lines={changeLines(finding)} label={t(finding.suggestion === null ? 'cloud.review.code' : 'cloud.review.change')} isChange={finding.suggestion !== null} />
         </>
       )}
       {finding.fix && (
         <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-secondary" data-finding-fix={finding.fix.state}>
           <span>{t(fixKey(finding.fix))}</span>
-          {finding.fix.pullRequest && <Out href={finding.fix.pullRequest.url}>{t('cloud.review.fix.pullRequest', { number: finding.fix.pullRequest.number })}</Out>}
+          {finding.fix.pullRequest && <Out href={finding.fix.pullRequest.url}>{t(keyAt(finding.fix.pullRequest.url, 'cloud.review.fix.pullRequest'), { number: requestNumber(finding.fix.pullRequest.url, finding.fix.pullRequest.number) })}</Out>}
           {finding.fix.link && <Out href={finding.fix.link}>{t('cloud.review.fix.thread')}</Out>}
         </p>
       )}
-      {problem && <p role="alert" className="wrap-anywhere text-destructive">{t(problem.key, problem.values)}</p>}
+      {problem && <p role="alert" className="wrap-anywhere text-destructive">{t(keyAt(url, problem.key), problem.values)}</p>}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden">
-        {!isDone && isOpen && finding.suggestion !== null && finding.url && (
+        {canTake && finding.url && (
           <Button asChild size="sm" variant="primary" className="max-sm:min-h-11">
             <a href={finding.url} target="_blank" rel="noopener noreferrer" title={t('cloud.review.takeHint', { host })} data-finding-take="">
               {t('cloud.review.take')}
@@ -93,7 +100,7 @@ export function FindingCard({ finding, host, isOpen, onStatus, onFix }: FindingC
           </Button>
         )}
         {canFix && (
-          <Button size="sm" variant="secondary" className="max-sm:min-h-11" disabled={busy !== null} aria-busy={busy === 'fix' || undefined} title={t('cloud.review.fix.hint')} onClick={() => void run('fix', onFix)} data-finding-give="">
+          <Button size="sm" variant="secondary" className="max-sm:min-h-11" disabled={busy !== null} aria-busy={busy === 'fix' || undefined} title={t(keyAt(url, 'cloud.review.fix.hint'))} onClick={() => void run('fix', onFix)} data-finding-give="">
             {t(busy === 'fix' ? 'cloud.review.fix.busy' : 'cloud.review.fix.button')}
           </Button>
         )}
@@ -107,7 +114,7 @@ export function FindingCard({ finding, host, isOpen, onStatus, onFix }: FindingC
             {t('cloud.review.reopen')}
           </Button>
         )}
-        {finding.url && (isDone || !isOpen || finding.suggestion === null) && <Out href={finding.url}>{t('cloud.review.openAt', { host })}</Out>}
+        {finding.url && !canTake && <Out href={finding.url}>{t('cloud.review.openAt', { host })}</Out>}
       </div>
     </li>
   )

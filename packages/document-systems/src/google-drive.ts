@@ -219,7 +219,7 @@ class Drive {
 // ── a source ─────────────────────────────────────────────────────────────────
 
 /** What a source with these settings reads. `reader`: the calls of its connection; `known`: which of these folders the product has of the source. */
-export function googleDriveReader(host: SystemHost, reader: ConnectionReader, given: unknown, known: (folders: string[]) => Promise<ReadonlySet<string>>): SourceReader {
+export function googleDriveReader(host: SystemHost, reader: ConnectionReader, given: unknown, known: (folders: string[]) => Promise<ReadonlySet<string>>, { sharing = false }: { /** Of what changed, a folder is named with the files below it whose readers may be others now, and so is the whole drive. */ sharing?: boolean } = {}): SourceReader {
   const settings = settingsOf(given)
   if (!settings) throw new ConnectorError('unauthorized')
   const { driveId } = settings
@@ -259,12 +259,14 @@ export function googleDriveReader(host: SystemHost, reader: ConnectionReader, gi
     await works()
     const items: SourceChange[] = []
     const folders: string[] = []
+    let isOfDrive = false
     for (const change of listOf(page.changes)) {
       const id = textOf(change.fileId)
-      // a change of the drive itself, such as its name, is none of a file
+      // a change of the drive itself, such as its name, is none of a file. Whoever is a member of it reads all of it, and Google does not say whether that was changed
+      if (sharing && (id === driveId || change.changeType === 'drive')) isOfDrive = true
       if (!id || id === driveId || change.changeType === 'drive') continue
       const file = recordOf(change.file)
-      const lines: SourceChange[] = change.removed === true ? [{ externalId: id, gone: true }] : linesOf(file, driveId)
+      const lines: SourceChange[] = change.removed === true ? [{ externalId: id, gone: true }] : linesOf(file, driveId).map((line) => (sharing && 'folder' in line ? { ...line, readersChanged: true as const } : line))
       items.push(...lines)
       if (lines.some((line) => 'folder' in line) && (momentOf(file.createdTime)?.getTime() ?? 0) < marker.at) folders.push(id)
     }
@@ -272,6 +274,7 @@ export function googleDriveReader(host: SystemHost, reader: ConnectionReader, gi
       const here = await known(folders)
       if (folders.some((id) => !here.has(id))) throw new ConnectorError('marker_expired')
     }
+    if (isOfDrive) items.push({ externalId: driveId, folder: true, name: '-', parentId: null, readersChanged: true })
     return { items, marker: JSON.stringify({ from, at: next ? marker.at : at } satisfies Marker), more: next !== null }
   }
 
@@ -292,7 +295,7 @@ export function googleDriveReader(host: SystemHost, reader: ConnectionReader, gi
       const { leftOut, exportAs, contentType } = copyOf(file)
       if (leftOut) throw new ConnectorError(leftOut)
       const body = await drive.download(exportAs === null ? `/files/${part(externalId)}?alt=media&${ALL_DRIVES}` : `/files/${part(externalId)}/export?mimeType=${part(exportAs)}`, signal)
-      return { body, version: versionOf(file), modifiedAt: momentOf(file.modifiedTime), modifiedBy: textOf(recordOf(file.lastModifyingUser).displayName), contentType }
+      return { body, version: versionOf(file), modifiedAt: momentOf(file.modifiedTime), createdAt: momentOf(file.createdTime), modifiedBy: textOf(recordOf(file.lastModifyingUser).displayName), contentType }
     },
 
     async whyGone({ externalId }, { signal }) {

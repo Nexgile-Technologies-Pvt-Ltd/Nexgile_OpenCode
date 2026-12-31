@@ -49,3 +49,6 @@ export function mondayAfter(days: number, here: Here): string {
   const day = new Date(`${here.day(days)}T00:00:00Z`)
   return new Date(day.getTime() + ((8 - day.getUTCDay()) % 7) * 86_400_000).toISOString().slice(0, 10)
 }
+
+/** A picture of one point. */
+export const POINT = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (sign) => sign.charCodeAt(0))

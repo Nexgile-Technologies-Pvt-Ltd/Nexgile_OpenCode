@@ -6,6 +6,7 @@
  *   https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m            the token of a service principal
  *   https://docs.databricks.com/api/workspace/queryhistory/list            what a question read
  *   https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-information-schema   the catalogue
+ *   https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-explain   the plan with the sizes of the tables
  *   https://docs.databricks.com/aws/en/error-messages/error-classes        the words and the SQLSTATE of a mistake
  *
  * A statement that failed is an answer with the status 200 and the state FAILED, as there. Names are found without a look at their capitals.
@@ -47,8 +48,8 @@ export interface FakeDatabricks extends HttpFake {
   questions(): AskedQuestion[]
   principal(id: string): Principal
   signOut(): void
-  /** What a question about this table (`shop.orders`) reads. Nobody says it before. */
-  sizes: Map<string, { read: number }>
+  /** What a question about this table (`shop.orders`) reads, and what a plan says of it. */
+  sizes: Map<string, { read: number; stated?: number }>
 }
 
 const typeOf: VendorSql['typeOf'] = (name, args, inside) => {
@@ -93,6 +94,9 @@ const CATALOGUE = `
       case when s.said like 'decimal%' then substring(s.said from '\\d+')::integer end as numeric_precision, case when s.said like 'decimal%' then substring(s.said from ',(\\d+)')::integer end as numeric_scale, case when a.attidentity <> '' then 'YES' else 'NO' end as is_identity, col_description(c.oid, a.attnum) as comment
     from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped left join wh.said w on w.rel = c.oid and w.num = a.attnum cross join lateral (select wh.said_of(c.oid, a.attnum, a.atttypid, a.atttypmod) as said) s
     where c.relkind in ('r', 'v', 'm') and n.nspname like '%.%' and ${SEES};
+  -- only its owner reads how a view was made: https://docs.databricks.com/aws/en/sql/language-manual/information-schema/views
+  create view wh_databricks.is_views as select ${OF_TABLE}, case when current_setting('wh.isAdmin') = 'yes' or pg_has_role(c.relowner, 'usage') then m.text end as view_definition
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace left join wh.made m on m.rel = c.oid where c.relkind = 'v' and n.nspname like '%.%' and ${SEES};
   create view wh_databricks.is_schemata as select split_part(n.nspname, '.', 1) as catalog_name, split_part(n.nspname, '.', 2) as schema_name, ${NAME_OF} as schema_owner from pg_namespace n join pg_roles r on r.oid = n.nspowner where n.nspname like '%.%' and (current_setting('wh.isAdmin') = 'yes' or has_schema_privilege(n.oid, 'usage'));
   create view wh_databricks.is_table_constraints as select split_part(n.nspname, '.', 1) as constraint_catalog, split_part(n.nspname, '.', 2) as constraint_schema, k.conname::text as constraint_name, ${OF_TABLE}, case k.contype when 'p' then 'PRIMARY KEY' else 'FOREIGN KEY' end as constraint_type
     from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace where k.contype in ('p', 'f') and n.nspname like '%.%' and ${SEES};
@@ -108,7 +112,7 @@ const CATALOGUE = `
   create view wh_databricks.is_catalog_privileges as select 'admin@acme.test' as grantor, g.grantee, current_setting('wh.catalog') as catalog_name, g.privilege_type, 'NONE' as inherited_from from wh.catalog_rights g;
   create view wh_databricks.is_catalogs as select current_setting('wh.catalog') as catalog_name, 'admin@acme.test'::text as catalog_owner;
   grant select on all tables in schema wh_databricks to public;`
-const VIEWS = new Set(['tables', 'columns', 'schemata', 'table_constraints', 'key_column_usage', 'referential_constraints', 'table_privileges', 'schema_privileges', 'catalog_privileges', 'catalogs'])
+const VIEWS = new Set(['tables', 'columns', 'views', 'schemata', 'table_constraints', 'key_column_usage', 'referential_constraints', 'table_privileges', 'schema_privileges', 'catalog_privileges', 'catalogs'])
 
 export async function startDatabricks({ url, catalog = 'world', port }: { url: string; catalog?: string; port?: number }): Promise<FakeDatabricks> {
   const store = await openStore({ url, vendor: 'databricks', more: CATALOGUE })
@@ -265,6 +269,8 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
   const mayUseCatalog = async ({ id, groups }: Principal): Promise<boolean> =>
     (await store.query("select 1 from wh.catalog_rights where grantee = any($1) and privilege_type in ('USE CATALOG', 'ALL PRIVILEGES')", [[id, ...groups]])).length > 0
 
+  const mayAllInCatalog = async ({ id }: Principal): Promise<boolean> => (await store.query("select 1 from wh.catalog_rights where grantee = $1 and privilege_type = 'ALL PRIVILEGES'", [id])).length > 0
+
   async function work(statement: Statement, user: Principal, inCatalog: string, schema: string, values: Map<string, GivenValue>, limit: number | undefined): Promise<void> {
     const timer = setTimeout(() => {
       over(statement, 'timeout', mistake('QUERY_EXECUTION_TIMEOUT_EXCEEDED', '57KD0', `Query execution timed out after ${warehouse.statementTimeout} seconds.`))
@@ -275,10 +281,24 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
       if (warehouse.state === 'STARTING') await started
       if (isOver(statement)) return
       statement.state = 'running'
-      const translated = translate(statement.text, sqlFor(inCatalog, schema), values)
-      for (const { schema: inSchema, name } of translated.tables) statement.readBytes += sizes.get(`${inSchema.split('.').slice(1).join('.')}.${name}`)?.read ?? (inSchema === 'wh_databricks' ? 0 : ((await store.tableOf(inSchema, name))?.bytes ?? 0))
+      // whoever has every right in the catalog makes places in it and gives rights over the same line
+      if (/^\s*(?:create|drop|grant|insert)\b/i.test(statement.text) && (await mayAllInCatalog(user))) {
+        await run(statement.text)
+        statement.answer = { parts: [[]], manifest: { format: 'JSON_ARRAY', schema: { column_count: 0, columns: [] }, total_chunk_count: 1, chunks: [{ chunk_index: 0, row_offset: 0, row_count: 0 }], total_row_count: 0, truncated: false } }
+        return over(statement, 'done')
+      }
+      const explained = /^\s*explain\s+cost\s+/i.exec(statement.text)
+      const translated = translate(explained ? statement.text.slice(explained[0].length) : statement.text, sqlFor(inCatalog, schema), values)
+      if (!explained) for (const { schema: inSchema, name } of translated.tables) statement.readBytes += sizes.get(`${inSchema.split('.').slice(1).join('.')}.${name}`)?.read ?? (inSchema === 'wh_databricks' ? 0 : ((await store.tableOf(inSchema, name))?.bytes ?? 0))
       if (translated.tables.some(({ schema: inSchema }) => inSchema !== 'wh_databricks') && !(await mayUseCatalog(user))) throw Object.assign(new Error(`permission denied for catalog ${inCatalog}`), { code: '42501' })
       if (isOver(statement)) return
+      if (explained) {
+        statement.work = store.begin({ ...translated, text: `explain ${translated.text}`, verb: 'explain' }, contextOf(user, inCatalog, schema))
+        await statement.work.answer
+        const plan = await planOf(translated.tables)
+        statement.answer = { parts: [[[plan]]], manifest: { format: 'JSON_ARRAY', schema: { column_count: 1, columns: [columnOf('plan', 'string', 0)] }, total_chunk_count: 1, chunks: [{ chunk_index: 0, row_offset: 0, row_count: 1 }], total_row_count: 1, truncated: false } }
+        return over(statement, 'done')
+      }
       statement.work = store.begin(translated, { ...contextOf(user, inCatalog, schema), ...(limit !== undefined && { rows: limit }) })
       const { fields, rows, more } = await statement.work.answer
       if (isOver(statement)) return
@@ -298,6 +318,19 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  /** As Spark writes it: a tree of the steps, with the tables at its ends. Its first line takes a third of the columns. */
+  async function planOf(tables: ReadonlyArray<{ schema: string; name: string }>): Promise<string> {
+    const of: Array<{ path: string; bytes: number }> = []
+    for (const { schema, name } of tables) if (schema !== 'wh_databricks') of.push({ path: `${schema}.${name}`, bytes: sizes.get(`${schema.split('.').slice(1).join('.')}.${name}`)?.stated ?? (await store.tableOf(schema, name))?.bytes ?? 0 })
+    const said = (bytes: number): string => {
+      const at = Math.min(6, Math.max(0, Math.floor(Math.log2(Math.max(1, bytes)) / 10)))
+      return `Statistics(sizeInBytes=${(bytes / 1024 ** at).toFixed(1)} ${['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB'][at]})`
+    }
+    const relation = ({ path, bytes }: { path: string; bytes: number }) => `Relation ${path}[id#1,${path.length}#2] parquet, ${said(bytes)}`
+    const steps = of.length === 0 ? [`OneRowRelation, ${said(1)}`] : of.length === 1 ? [`Aggregate [id#1], [id#1, count(1) AS n#9L], ${said(of[0]!.bytes)}`, `+- ${relation(of[0]!)}`] : [`Join Inner, ${said(of.reduce((sum, { bytes }) => sum + bytes, 0))}`, ...of.map((one, at) => `${at === of.length - 1 ? '+-' : ':-'} ${relation(one)}`)]
+    return `== Optimized Logical Plan ==\n${steps.join('\n')}\n\n== Physical Plan ==\nAdaptiveSparkPlan isFinalPlan=false\n`
   }
 
   const http = await startHttp({
@@ -354,7 +387,7 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
       return last
     }
     const line = text.trim().replace(/;$/, '')
-    let found = new RegExp(`^(create schema|drop schema) ${PATH}( cascade)?$`, 'i').exec(line)
+    let found = new RegExp(`^(create schema|drop schema(?: if exists)?) ${PATH}( cascade)?$`, 'i').exec(line)
     if (found) return await store.query(`${found[1]} ${quotedName(`${catalog}.${placeOf(found[2]!).name}`)}${found[3] ?? ''}`)
     found = /^create service principal `([^`]+)` secret '([^']+)'(?: seconds (\d+))?$/i.exec(line)
     if (found) {

@@ -6,7 +6,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import { many, noneDone, type Result } from './many.ts'
 import { peopleIn, type Somebody } from './people.ts'
@@ -17,7 +17,7 @@ async function statesOf(parts: Pick<PrepareParts, 'ask'>, campaign: string): Pro
   const all = await rowsOf(parts, `SELECT Label, HasResponded, IsDefault FROM CampaignMemberStatus WHERE CampaignId = ${quoted(campaign)} ORDER BY SortOrder ASC`)
   // every campaign has some, so Salesforce says that this one is not there
   if (all.length === 0) await parts.ask({ method: 'GET', path: '/sobjects/Campaign/{campaign}', query: { fields: 'Id' } }, { campaign })
-  return all.map(({ Label, HasResponded, IsDefault }) => ({ state: String(Label), isAnswer: HasResponded === true, isUsual: IsDefault === true }))
+  return all.flatMap(({ Label, HasResponded, IsDefault }) => (isText(Label) ? [{ state: Label, isAnswer: HasResponded === true, isUsual: IsDefault === true }] : []))
 }
 function stateIn(states: readonly State[], asked: Json | undefined): string | null {
   if (!isText(asked)) return null
@@ -29,7 +29,7 @@ function stateIn(states: readonly State[], asked: Json | undefined): string | nu
 
 const readCampaign: AppFunction = async (parts) => {
   const one = (await readWithMoney(CAMPAIGN)(parts)) as JsonObject
-  return { ...one, states: (await statesOf(parts, String(one.Id))) as unknown as Json }
+  return { ...one, states: (await statesOf(parts, String(inAnswer(one.Id, 'the number of the campaign')))) as unknown as Json }
 }
 
 interface Member { id: string; person: string; state: string | null }
@@ -40,7 +40,7 @@ async function membersOf(parts: Pick<FunctionParts, 'ask'>, campaign: string, pe
   const rows = await rowsOf(parts, `SELECT Id, ContactId, LeadId, Status FROM CampaignMember WHERE CampaignId = ${quoted(campaign)} AND (${ways.filter(([, some]) => some.length > 0).map(([field, some]) => among(field, some)).join(' OR ')})`)
   return people.flatMap(({ id, kind }) => {
     const row = rows.find((one) => isSameId(one[`${kind}Id`], id))
-    return row ? [{ id: String(row.Id), person: id, state: isText(row.Status) ? row.Status : null }] : []
+    return row ? [{ id: String(inAnswer(row.Id, 'the number under which somebody is in the campaign')), person: id, state: isText(row.Status) ? row.Status : null }] : []
   })
 }
 type Refused = { person: string; name: string | null; why: string }

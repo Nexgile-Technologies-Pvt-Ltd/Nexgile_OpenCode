@@ -47,6 +47,7 @@ import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { listedInWorkstream } from "@nexgile/shared/threads/session-placement"
 import type { HistorySessionActions } from "./SidebarHistory"
 import { pagesWithoutCreation } from "./search-palette-model"
+import { useRightsAllow } from "@/host"
 
 type PaletteTab = "all" | "pages" | "artifacts" | "sessions" | "code" | "projects" | "scheduled"
 const TABS: PaletteTab[] = ["all", "pages", "artifacts", "sessions", "code", "projects", "scheduled"]
@@ -129,6 +130,7 @@ function SearchPaletteBody({
   sessionActions,
 }: SearchPaletteProps) {
   const { t } = useTranslation()
+  const mayStart = useRightsAllow("sessions:create")
   const threadsEnabled = useThreadsEnabled()
   const [query, setQuery] = React.useState("")
   const [tab, setTab] = React.useState<PaletteTab>("all")
@@ -222,7 +224,7 @@ function SearchPaletteBody({
       const recents = scoped.filter(i => !isPinned(i) && !(i.kind === "session" && (i.needsYou || i.meta.isArchived || i.workstream !== undefined)))
       const limited = recents.slice(0, tab === "all" ? RECENTS_LIMIT_ALL : LIST_LIMIT)
       if (limited.length > 0) out.push({ id: "recents", title: t("sidebar.recents"), items: limited })
-      if (sessionTab) {
+      if (sessionTab && mayStart) {
         out.push({ id: "actions", title: t("searchPalette.actions"), items: [{ kind: "action", key: "action:new", title: t("searchPalette.newSession"), ts: 0 }] })
       }
       return out
@@ -241,7 +243,7 @@ function SearchPaletteBody({
       out.push({ id: "actions", title: t("searchPalette.actions"), items: actions })
     }
     return out
-  }, [items, inTab, trimmed, tab, sessionTab, t])
+  }, [items, inTab, trimmed, tab, sessionTab, mayStart, t])
 
   const flat = React.useMemo(() => sections.flatMap(s => s.items), [sections])
 
@@ -347,16 +349,16 @@ function SearchPaletteBody({
       </div>
 
       {/* Types */}
-      <div role="tablist" className="flex items-center gap-1 border-b border-subtle px-4 pb-3">
+      <div role="tablist" className="flex items-center gap-1 overflow-x-auto border-b border-subtle px-4 pb-3">
         {TABS.map(id => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={tab === id}
-            onClick={() => { setTab(id); inputRef.current?.focus() }}
+            onClick={(event) => { setTab(id); event.currentTarget.scrollIntoView({ inline: "nearest", block: "nearest" }); inputRef.current?.focus() }}
             className={cn(
-              "h-7 rounded-md px-2.5 text-label-lg text-secondary transition-[background-color,color] duration-micro hover:text-foreground",
+              "h-7 shrink-0 rounded-md px-2.5 text-label-lg text-secondary transition-[background-color,color] duration-micro hover:text-foreground",
               tab === id && "bg-fill-selected text-foreground",
             )}
           >
@@ -393,8 +395,8 @@ function SearchPaletteBody({
         ))}
       </div>
 
-      {/* Key hints */}
-      <div className="flex items-center gap-5 border-t border-subtle px-5 py-2.5 text-label text-tertiary">
+      {/* Key hints, for who has the keys */}
+      <div className="flex items-center gap-5 pointer-coarse:hidden border-t border-subtle px-5 py-2.5 text-label text-tertiary">
         <Hint label={t("searchPalette.hintClose")} keys={["Esc"]} />
         <Hint label={t("searchPalette.hintChangeType")} keys={["←", "→"]} />
         <Hint label={flat[activeIndex]?.kind === "artifact" ? t("searchPalette.hintOpenBeside") : t("searchPalette.hintActions")} keys={["Alt", "↵"]} />

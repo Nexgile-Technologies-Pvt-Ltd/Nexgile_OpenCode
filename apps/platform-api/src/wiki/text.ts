@@ -152,13 +152,30 @@ function sentencesOf(text: string, language: string): string[] {
     }
     segmenters.set(language, segmenter)
   }
-  return [...segmenter.segment(text)].map((part) => part.segment)
+  // for the segmenter code is one word with a large letter: a full stop in it ends nothing, and a sentence may begin with it
+  const seen = text.replace(/`[^`]+`/g, (code) => 'X'.repeat(code.length))
+  const sentences: string[] = []
+  let begin = 0
+  for (const { segment, index } of segmenter.segment(seen)) {
+    const end = index + segment.length
+    if (end < text.length && !isEnd(seen.slice(begin, end))) continue
+    sentences.push(text.slice(begin, end))
+    begin = end
+  }
+  return sentences
 }
+/** Addresses have full stops of their own (`shop.test/v1?a=b`, `../src`), and so have some short words. */
+function isEnd(sentence: string): boolean {
+  return /(?:[\s\uE000-\uF8FF]|[。．！？｡…][”’»」』）)\]*_]*)$/.test(sentence) && !/(?:^|[\s(\[„“"'.])(?:\p{L}|vs|cf|approx|no|nr|bzw|ca)\.\s*$/iu.test(sentence)
+}
+
+/** Some models put their lines between code marks, alone or with the sentence. */
+const withoutCodeAroundLines = (text: string): string => text.replace(/`([^`]+)`/g, (whole, inner: string) => (/\[\[[^\n]*\]\]/.test(inner) ? inner : whole))
 
 /** `isWhole`: a line of a list or a cell of a table is one thing that is said, however many sentences it has. */
 function claimsOf(text: string, ranges: Ranges, language: string): WikiClaim[] {
   const marks: number[][] = []
-  const marked = text
+  const marked = withoutCodeAroundLines(text)
     .replace(LINES_RE, (_, inner: string) => {
       marks.push(ranges.numbersIn(inner))
       return marks.length > MARK_COUNT ? '' : String.fromCharCode(FIRST_MARK + marks.length - 1)
@@ -176,7 +193,7 @@ function claimsOf(text: string, ranges: Ranges, language: string): WikiClaim[] {
     }
     const lines = [...new Set([...rest.matchAll(MARK_RE)].flatMap(([mark]) => marks[mark.charCodeAt(0) - FIRST_MARK] ?? []))]
     const words = rest.replace(/\s*[\uE000-\uF8FF]+\s*(?=[.,;:!?)。、！？])/g, '').replace(/[\uE000-\uF8FF]+/g, '').replace(/\s+/g, ' ')
-    if (words.trim() === '' || /^[\s.,;:!?。、]+$/.test(words)) {
+    if (words.trim() === '' || /^[\s.,;:!?。、`*_|()-]+$/.test(words)) {
       if (claims.length > 0) addTo(claims.at(-1)!, lines)
       continue
     }
@@ -192,7 +209,7 @@ function addTo(claim: Pick<WikiClaim, 'lines'>, lines: readonly number[]): void 
 /** One claim for all of a text. */
 function wholeOf(text: string, ranges: Ranges): WikiClaim {
   const lines: number[] = []
-  const words = text.replace(LINES_RE, (_, inner: string) => {
+  const words = withoutCodeAroundLines(text).replace(LINES_RE, (_, inner: string) => {
     for (const n of ranges.numbersIn(inner)) if (!lines.includes(n)) lines.push(n)
     return ' '
   }).replace(NO_LINES_RE, ' ')
@@ -350,6 +367,19 @@ export function readSection(text: string, language = 'en'): ReadSection {
   return { blocks: blocks.slice(0, TEXT_LIMITS.blocks), ranges: ranges.all }
 }
 
+/** A model likes to give the lines a column of their own. They stand behind the row, so nothing is left in it. */
+export function withoutEmptyColumns(section: ReadSection): ReadSection {
+  const blocks = section.blocks.map((block): WikiBlock => {
+    if (block.type !== 'table' || block.rows.length === 0) return block
+    const width = Math.max(...block.rows.map((row) => row.cells.length))
+    const isFull = Array.from({ length: width }, (_, i) => block.rows.some((row) => wordsOf(row.cells[i] ?? []).trim() !== ''))
+    if (!isFull.includes(false) || !isFull.includes(true)) return block
+    const full = <T,>(cells: readonly T[]): T[] => cells.filter((_, i) => isFull[i] ?? true)
+    return { ...block, head: block.head && full(block.head), rows: block.rows.map((row) => ({ ...row, cells: full(row.cells) })) }
+  })
+  return { ...section, blocks }
+}
+
 /** Whether the item at `i` goes on with the list above it: between two lists stands something else. */
 function isListAbove(lines: readonly string[], i: number): boolean {
   for (let above = i - 1; above >= 0; above--) {
@@ -467,6 +497,12 @@ export interface Said {
   lines: number[]
 }
 
+/** Sentences that follow each other and are shown by the same lines name them once, behind the last one. */
+export const isShownWithNext = (claims: readonly WikiClaim[], n: number): boolean => {
+  const [own, next] = [claims[n]!.lines, claims[n + 1]?.lines]
+  return next !== undefined && own.length === next.length && own.every((line) => next.includes(line))
+}
+
 /** What the section says and its lines show, one after the other, for whoever checks it. */
 export function saidIn(blocks: readonly WikiBlock[]): Said[] {
   return blocks.flatMap((block): Said[] => {
@@ -480,11 +516,11 @@ export function saidIn(blocks: readonly WikiBlock[]): Said[] {
       case 'list':
         return block.items.map((item) => ({ words: wordsOf(item.spans), lines: item.lines }))
       case 'table':
-        return block.rows.map((row) => ({ words: row.cells.map(wordsOf).join(' | '), lines: row.lines }))
+        return block.rows.map((row) => ({ words: row.cells.map((cell, i) => (block.head?.[i]?.length ? `${wordsOf(block.head[i])}: ${wordsOf(cell)}` : wordsOf(cell))).join(' | '), lines: row.lines }))
       case 'picture':
         return [
           ...block.boxes.map((box) => ({ words: `A part that is called "${box.name}"`, lines: box.lines })),
-          ...block.arrows.map((arrow) => ({ words: `"${block.boxes[arrow.from]!.name}" leads to "${block.boxes[arrow.to]!.name}"${arrow.label ? `: ${arrow.label}` : ''}`, lines: arrow.lines })),
+          ...block.arrows.map((arrow) => ({ words: `"${block.boxes[arrow.from]!.name}" → "${block.boxes[arrow.to]!.name}"${arrow.label ? `: ${arrow.label}` : ''}`, lines: arrow.lines })),
         ]
     }
   })

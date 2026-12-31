@@ -10,9 +10,9 @@ import { evaluate, evaluatorOfItems, parseExpression, sizeOf, writeInto, type Ch
 import { fitData } from '../schema/data-check.ts'
 import { VALUE_LIMIT } from '../schema/limits.ts'
 import type { DataResult, DataStep, FileTable } from '../schema/workflows.ts'
-import { MOST_FILE_ROWS, type RowsRead } from './rows.ts'
+import { MOST_FILE_ROWS, type OnlyRows, type RowsRead } from './rows.ts'
 
-export { MOST_FILE_ROWS, noSheet, rowsOfFile, type FileCell, type FileRow, type RowsRead } from './rows.ts'
+export { MOST_FILE_ROWS, noSheet, type OnlyRows, rowsOfFile, rowsOnly, type FileCell, type FileRow, type RowsRead } from './rows.ts'
 
 /** Where an expression of the step stands in it: `['results', 'priced', 'fields', 'total']`. */
 export type ResultPath = readonly string[]
@@ -26,7 +26,7 @@ export interface ResultPart {
 export function partsOfResult(name: string, result: DataResult): ResultPart[] {
   if (typeof result === 'string') return [{ path: ['results', name], text: result }]
   if ('value' in result) return [{ path: ['results', name, 'value'], text: result.value }]
-  if ('rows_of' in result) return [{ path: ['results', name, 'rows_of'], text: result.rows_of }]
+  if ('rows_of' in result) return [{ path: ['results', name, 'rows_of'], text: result.rows_of }, ...Object.entries(result.where ?? {}).map(([field, text]) => ({ path: ['results', name, 'where', field], text }))]
   return [{ path: ['results', name, 'each'], text: result.each }, ...Object.entries(result.fields).map(([field, text]) => ({ path: ['results', name, 'fields', field], text }))]
 }
 
@@ -115,12 +115,15 @@ export type Calculated = { ok: true; value: Record<string, Json> } | { ok: false
 /** A list of results holds at most so many items: as many as a file can bring. */
 export const MOST_RESULT_ITEMS = MOST_FILE_ROWS
 
+/** Of the rows of a file, where nobody is there who could read it. */
+export const ONLY_A_RUN = 'Only a run reads the file. Try the workflow with a file, and its rows stand here.'
 /** What a calculation asks for on its way: the rows of a file, which only the caller can read. It goes on with them. */
 export interface RowsWanted {
   /** The name of the result. */
   result: string
   file: string
   table: FileTable
+  only?: OnlyRows
 }
 export type Calculation = Generator<RowsWanted | void, Calculated, RowsRead | void>
 
@@ -176,9 +179,17 @@ function* calculateOne(name: string, result: DataResult, checked: (path: ResultP
     const path = ['results', name, 'rows_of']
     const file = evaluate(checked(path), values)
     if (!file.ok) return wrong(path, file.problem)
-    const { rows_of: _, ...table } = result
-    const read = yield { result: name, file: file.value as string, table }
-    if (!read) return wrong(path, { code: 'missing', message: 'Only a run reads the file. Try the workflow with a file, and its rows stand here.' })
+    const { rows_of: _, where, ...table } = result
+    const only: Record<string, Json[]> = {}
+    for (const field of Object.keys(where ?? {})) {
+      const at = ['results', name, 'where', field]
+      const said = evaluate(checked(at), values)
+      if (!said.ok) return wrong(at, said.problem)
+      only[field] = Array.isArray(said.value) ? said.value : [said.value]
+      if (only[field].length > MOST_RESULT_ITEMS) return wrong(at, { code: 'too_much_work', message: `This list has ${only[field].length} items. At most ${MOST_RESULT_ITEMS} are possible.` })
+    }
+    const read = yield { result: name, file: file.value as string, table, ...(where && { only }) }
+    if (!read) return wrong(path, { code: 'missing', message: ONLY_A_RUN })
     if (!read.ok) return wrong(path, { code: read.code === 'too_large' ? 'value_too_large' : read.code, message: read.message })
     return isFull(read.rows) ? tooLarge(path) : { ok: true, value: read.rows }
   }

@@ -15,6 +15,9 @@
  *   line quoted. Kept comments stay with their thread while the review is closed; they are forgotten
  *   when the window reloads.
  *
+ * On a phone (EVR-2) the number of the pull request and the counts stand under the title, long lines wrap, each line
+ * has the one number that it is known by, and a press on a line shows its comment button.
+ *
  * The pane only reads: nothing in it changes a file.
  */
 
@@ -37,6 +40,7 @@ import {
   type ThreadChangesShow,
 } from '@nexgile/shared/threads/review'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { cn } from '@/lib/utils'
 import { keepComments, keptComments, type KeptComment } from './kept-comments'
 import { typedCommentsOf, type TypedComments } from './review-drafts'
 
@@ -44,11 +48,13 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 const lineKey = (path: string, row: Pick<ReviewRow, 'oldNo' | 'newNo' | 'kind'>) => `${path}\u0000${row.kind === 'removed' ? `o${row.oldNo}` : `n${row.newNo}`}`
 
-export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
+export function ThreadChanges({ workspaceId, projectSlug, thread, onClose, onSum }: {
   workspaceId: string
   projectSlug: string
   thread: ThreadRecord
   onClose: () => void
+  /** What is listed, in one line ("#1 · 2 files, +61 −1"), for a phone's header; undefined while it is not known. */
+  onSum?: (sum: string | undefined) => void
 }) {
   const { t, i18n } = useTranslation()
   const [show, setShow] = useState<ThreadChangesShow>('all')
@@ -96,6 +102,10 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
   ], [changes?.base, changes?.branches, t])
   const fileOptions = [{ value: '', label: t('threads.review.allFiles', { count: files.length }) }, ...files.map(f => ({ value: f.path, label: f.path }))]
 
+  const counts = t('threads.review.sum', { count: files.length, added: files.reduce((all, f) => all + f.added, 0), removed: files.reduce((all, f) => all + f.removed, 0) })
+  const sum = files.length === 0 ? undefined : thread.pr ? t('threads.pr.line', { pr: thread.pr.number, status: counts }) : counts
+  useEffect(() => { onSum?.(sum) }, [onSum, sum])
+
   const send = async (comments: ReviewComment[]): Promise<string | null> => {
     try {
       await window.electronAPI.threads.sendToThread(workspaceId, projectSlug, thread.id, reviewCommentsMessage(comments))
@@ -133,7 +143,7 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
       }}
     >
       <div className="flex flex-wrap items-center gap-2 px-3">
-        <h3 className="text-label font-semibold">{t('threads.review.title')}</h3>
+        <h3 className="text-label font-semibold in-data-compact:hidden">{t('threads.review.title')}</h3>
         <div className="flex gap-1" role="group" aria-label={t('threads.review.show')}>
           <Button size="sm" variant={show === 'all' ? 'secondary' : 'ghost'} aria-pressed={show === 'all'} onClick={() => setShow('all')} data-testid="review-show-all">
             {t('threads.review.allChanges')}
@@ -175,13 +185,20 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
           <Button size="sm" variant="ghost" onClick={() => void load()} disabled={loading} aria-label={t('threads.review.refresh')} title={t('threads.review.refresh')} data-testid="review-refresh">
             <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           </Button>
-          <Button size="sm" variant="ghost" onClick={onClose} aria-label={t('threads.review.close')} title={t('threads.review.close')} data-testid="review-close">
+          {/* On a phone the way back to its chat stands above */}
+          <Button size="sm" variant="ghost" className="in-data-compact:hidden" onClick={onClose} aria-label={t('threads.review.close')} title={t('threads.review.close')} data-testid="review-close">
             <X className="size-3.5" aria-hidden="true" />
           </Button>
         </div>
       </div>
       {note && (
-        <div className="px-3 text-label-sm text-tertiary" data-testid="review-note" data-kind={changes?.kind} data-show={changes?.show}>
+        <div
+          // A phone has no height to say what the choice above it says already: everything, compared with its base
+          className={cn('px-3 text-label-sm text-tertiary', show === 'all' && !compareWith && !missing && 'in-data-compact:hidden')}
+          data-testid="review-note"
+          data-kind={changes?.kind}
+          data-show={changes?.show}
+        >
           {t(note.key, note.values)}
           {missing && <> {t('threads.review.branchGone', { branch: missing, base: changes?.base ?? '' })}</>}
         </div>
@@ -213,9 +230,10 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose }: {
         </ul>
       )}
       {kept.length > 0 && (
-        // In sight wherever the person is in the lines: at the top it was out of view after the first file
-        <div className="pointer-events-none sticky bottom-2 z-[1] flex justify-end px-3">
-          <Button size="sm" className="pointer-events-auto shadow-elev-1" onClick={() => void sendAll()} disabled={sendingAll} data-testid="review-send-all">
+        // In sight wherever the person is in the lines: at the top it was out of view after the first file. On a phone it is a bar of its own: over the
+        // narrow lines it covered the words
+        <div className="pointer-events-none sticky bottom-2 z-[1] flex justify-end px-3 in-data-compact:-bottom-3 in-data-compact:border-t in-data-compact:px-0 in-data-compact:border-subtle in-data-compact:bg-background in-data-compact:py-3">
+          <Button size="sm" className="pointer-events-auto shadow-elev-1 in-data-compact:w-full" onClick={() => void sendAll()} disabled={sendingAll} data-testid="review-send-all">
             {t('threads.review.sendAll', { count: kept.length })}
           </Button>
         </div>
@@ -286,18 +304,22 @@ function ReviewFile({ file, kept, typed, onSend, onKeep, onDrop }: {
             return (
               <div key={key} role="listitem" data-line-kind={row.kind} data-old={row.oldNo} data-new={row.newNo}>
                 <div
-                  className={`group flex items-start whitespace-pre ${row.kind === 'added' ? 'bg-success/10' : row.kind === 'removed' ? 'bg-destructive/10' : ''} ${lineIndex === active ? 'outline outline-1 -outline-offset-1 outline-accent/40' : ''}`}
+                  className={`group relative flex items-start whitespace-pre in-data-compact:whitespace-pre-wrap ${row.kind === 'added' ? 'bg-success/10' : row.kind === 'removed' ? 'bg-destructive/10' : ''} ${lineIndex === active ? 'outline outline-1 -outline-offset-1 outline-accent/40' : ''}`}
                   onClick={() => setActive(lineIndex)}
                 >
-                  <span className="w-10 shrink-0 select-none pr-1 text-right text-tertiary tabular-nums">{row.oldNo ?? ''}</span>
-                  <span className="w-10 shrink-0 select-none pr-1 text-right text-tertiary tabular-nums">{row.newNo ?? ''}</span>
+                  <span className={cn('w-10 shrink-0 select-none pr-1 text-right text-tertiary tabular-nums', row.kind !== 'removed' && 'in-data-compact:hidden')}>{row.oldNo ?? ''}</span>
+                  <span className={cn('w-10 shrink-0 select-none pr-1 text-right text-tertiary tabular-nums', row.kind === 'removed' && 'in-data-compact:hidden')}>{row.newNo ?? ''}</span>
                   <span className="w-4 shrink-0 select-none text-tertiary">{row.kind === 'added' ? '+' : row.kind === 'removed' ? '−' : ' '}</span>
-                  <span className="min-w-0 flex-1">{row.text}</span>
+                  <span className="min-w-0 flex-1 in-data-compact:pr-2 in-data-compact:wrap-anywhere">{row.text}</span>
                   <button
                     type="button"
                     tabIndex={-1}
                     // On the line that was tapped or moved to as well: a finger does not hover, and a long line runs below the button
-                    className={`mr-1 shrink-0 rounded bg-background px-1 text-tertiary hover:text-foreground ${lineIndex === active ? '' : 'opacity-0 group-hover:opacity-100'}`}
+                    // A finger's button is higher than three lines: it stands over the line, and only over that one
+                    className={cn(
+                      'mr-1 shrink-0 rounded bg-background px-1 text-tertiary hover:text-foreground pointer-coarse:absolute pointer-coarse:top-1/2 pointer-coarse:right-0 pointer-coarse:z-[1] pointer-coarse:inline-grid pointer-coarse:-translate-y-1/2 pointer-coarse:place-items-center pointer-coarse:shadow-elev-1',
+                      lineIndex !== active && 'opacity-0 group-hover:opacity-100 pointer-coarse:hidden',
+                    )}
                     onClick={(event) => { event.stopPropagation(); setActive(lineIndex); setOpen(key) }}
                     aria-label={t('threads.review.commentOn', { line: row.kind === 'removed' ? row.oldNo : row.newNo })}
                     data-testid="review-comment-line"
@@ -306,7 +328,7 @@ function ReviewFile({ file, kept, typed, onSend, onKeep, onDrop }: {
                   </button>
                 </div>
                 {here.map(k => (
-                  <div key={k.id} className="ml-24 mr-3 my-1 rounded bg-fill-hover px-2 py-1 font-sans text-label whitespace-pre-wrap break-words" data-testid="review-kept-comment">
+                  <div key={k.id} className="ml-24 in-data-compact:ml-3 mr-3 my-1 rounded bg-fill-hover px-2 py-1 font-sans text-label whitespace-pre-wrap break-words" data-testid="review-kept-comment">
                     <div className="flex items-start gap-2">
                       <span className="flex-1">{k.comment.text}</span>
                       <button type="button" className="text-tertiary hover:text-foreground" onClick={() => onDrop(k.id)} aria-label={t('threads.review.dropComment')}>
@@ -353,7 +375,7 @@ function CommentBox({ initial, onChange, onSend, onKeep, onCancel }: { initial: 
     setSending(false)
   }
   return (
-    <div className="ml-24 mr-3 my-1 space-y-1 font-sans" data-testid="review-comment-box">
+    <div className="ml-24 in-data-compact:ml-3 mr-3 my-1 space-y-1 font-sans" data-testid="review-comment-box">
       <Textarea
         autoFocus
         rows={2}
@@ -367,7 +389,7 @@ function CommentBox({ initial, onChange, onSend, onKeep, onCancel }: { initial: 
         aria-label={t('threads.review.comment')}
         className="min-h-11 resize-none text-label"
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" disabled={!words || sending} onClick={() => void send()} title={t('threads.review.sendHint')} data-testid="review-comment-send">
           {t('threads.review.send')}
         </Button>

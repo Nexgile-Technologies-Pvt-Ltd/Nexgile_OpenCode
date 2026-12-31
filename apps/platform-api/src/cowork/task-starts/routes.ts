@@ -4,7 +4,7 @@
  * as every route of a workspace. The page of a task asks `tasks.read` while it is open, so that is one answer with everything on it.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { TaskMessageContent, TaskOverview, TASK_START_ROUTES } from '@nexgile/platform-client'
+import { mayThere, ownsIt, type TASK_START_ROUTES, type TaskMessageContent, type TaskOverview } from '@nexgile/platform-client'
 import { TASK_START_LIMITS } from '@nexgile/platform-client'
 import { isServiceToken, memberIdOf, orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -12,27 +12,30 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { cut } from '../../modules/identity/store.ts'
-import { workspaceRoleFor } from '../../modules/runners/access.ts'
+import { placeFor } from '../../modules/runners/access.ts'
+import { shownTriggers } from '../task-triggers/change.ts'
+import { triggersOfTask } from '../task-triggers/store.ts'
 import { addressJson, makeAddress, removeAddress, updateAddress, urlOf } from './address.ts'
 import { auditedBy, taskStartsEnvOf, type Actor } from './env.ts'
 import { TASK_READS, TASK_WRITES } from './limits.ts'
 import { cutTo, fieldsOf, type Content } from './message.ts'
 import { planStart } from './start.ts'
-import { addMessages, contentsOf, iso, messageJson, messagesOf, readAddress, readMessage, readTask, taskJson, tasksOfWorkspace, waitingOf, type MessagePlace, type TaskKey, type TaskRow } from './store.ts'
+import { addMessages, contentsOf, fullNow, iso, messageJson, messagesOf, readAddress, readMessage, readTask, taskJson, tasksOfWorkspace, waitingOf, whyOf, type MessagePlace, type TaskKey, type TaskRow } from './store.ts'
 
 const OWN_AUDIT = 'written in the transaction of the change: workspace.task_address_made, .task_address_changed, .task_address_removed, .task_started_again'
 /** Fields to pick from that the page shows, and how much of a value. */
 const KNOWN_FIELDS = 200
 const EXAMPLE = 120
 
-const onWorkspace = (action: 'workspace.tasks.read' | 'workspace.tasks.run' | 'workspace.tasks.manage') => ({
+/** Also of the routes of its triggers (AUT-2). */
+export const onWorkspace = (action: 'workspace.tasks.read' | 'workspace.tasks.run' | 'workspace.tasks.manage') => ({
   action,
   orgFrom: 'params.orgId' as const,
   resource: (input: { params: { orgId: string; workspaceId: string } }) => ({ type: 'workspace', id: input.params.workspaceId, orgId: input.params.orgId }),
 })
 
 /** Who asks; for a change, a person: what an address starts has the rights of whoever made it, and a service token is nobody. */
-function actorOf(ctx: RequestContext, o: { changes: boolean } = { changes: true }): Actor {
+export function actorOf(ctx: RequestContext, o: { changes: boolean } = { changes: true }): Actor {
   const { principal } = ctx
   const userId = memberIdOf(principal)
   if (userId === null) throw new ApiError('unauthenticated')
@@ -40,9 +43,9 @@ function actorOf(ctx: RequestContext, o: { changes: boolean } = { changes: true 
   return { userId, tokenId: principal.kind === 'api_token' ? principal.tokenId : null, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
 }
 
-const keyOf = (params: { workspaceId: string; taskId: string }): TaskKey => ({ workspaceId: params.workspaceId.toLowerCase(), taskId: params.taskId })
+export const keyOf = (params: { workspaceId: string; taskId: string }): TaskKey => ({ workspaceId: params.workspaceId.toLowerCase(), taskId: params.taskId })
 
-async function taskOr404(tx: OrgTx, key: TaskKey, opts?: { lock?: boolean }): Promise<TaskRow> {
+export async function taskOr404(tx: OrgTx, key: TaskKey, opts?: { lock?: boolean }): Promise<TaskRow> {
   const task = await readTask(tx, key, opts)
   if (!task) throw new ApiError('not_found')
   return task
@@ -121,15 +124,18 @@ export function taskStartHandlers(deps: AppDeps): Pick<Handlers<typeof TASK_STAR
         const address = await readAddress(tx, key)
         const { count, queue } = await waitingOf(tx, key)
         const messages = await messagesOf(tx, key, { limit: TASK_START_LIMITS.contents + 1 })
-        const role = await workspaceRoleFor(tx, key.workspaceId, actorOf(ctx, { changes: false }).userId)
+        const { userId } = actorOf(ctx, { changes: false })
+        const place = await placeFor(tx, key.workspaceId, userId)
         return {
           task: taskJson(task),
           address: address && addressJson(address),
+          triggers: await shownTriggers(tx, env, userId, await triggersOfTask(tx, key), new Date(env.now())),
           waiting: count === 0 ? null : { count, reason: queue?.reason ?? 'waking', since: iso(queue?.since ?? task.lastMessageAt ?? new Date(env.now())), nextTryAt: queue && queue.tries > 0 && queue.nextAt ? iso(queue.nextAt) : null },
+          skipped: task.limitSkipped,
           messages: messages.slice(0, TASK_START_LIMITS.contents).map(messageJson),
           more: messages.length > TASK_START_LIMITS.contents,
           known: knownFields(await contentsOf(tx, key)),
-          may: { run: role === 'owner' || role === 'editor', manage: role === 'owner' },
+          may: { run: mayThere(place, 'cowork.threads.start'), manage: ownsIt(place) && mayThere(place, 'cowork.settings') },
         }
       },
     },
@@ -204,8 +210,14 @@ export function taskStartHandlers(deps: AppDeps): Pick<Handlers<typeof TASK_STAR
         if (message.content === null || message.number === null) throw new ApiError('conflict', 'What this message held is not kept any more, so the task cannot start from it again.', { details: { reason: 'no_content' } })
         if (!task.enabled) throw new ApiError('task_off', 'This task is switched off. Switch it on first.')
         const now = new Date(env.now())
+        const full = fullNow(task.full, now.getTime())
+        // it would be skipped at once: whoever pressed the button hears it now
+        if (full && !full.waits) throw new ApiError('conflict', 'A limit of this task is reached, so it starts nothing now. Raise the limit for today, or wait.', { details: { reason: full.reason } })
         const content = JSON.parse(message.content) as Content
-        const { taken, isNew } = await addMessages(tx, key, [{ kind: 'address', title: message.title, content, bytes: Buffer.byteLength(message.content), keyHash: null, inNameOf: actor.userId, againOf: message.number }], now)
+        const again = { title: message.title, content, bytes: Buffer.byteLength(message.content), keyHash: null, inNameOf: actor.userId, againOf: message.number }
+        // of a trigger it says which one still; a person starts it, so it is about nothing that could go round in a circle
+        const from = message.startId && message.event ? { startId: message.startId, event: message.event, why: whyOf(message.why), subject: null, chainDepth: 0 } : null
+        const { taken, isNew } = await addMessages(tx, key, [from ? { ...again, kind: 'trigger', trigger: from } : { ...again, kind: 'address' }], now)
         const [one] = taken
         if (one?.result !== 'taken') throw new ApiError('conflict', 'Too many messages of this task wait for its workspace already.', { details: { reason: 'too_many' } })
         if (isNew) await planStart(tx, env, key.workspaceId, now)

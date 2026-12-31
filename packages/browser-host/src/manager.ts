@@ -39,8 +39,10 @@ import {
   type SecurityChallengeFacts,
 } from '@nexgile/server-core/browser'
 import { BLOCKED_PAGE_TITLE, buildBlockedPageHtml, SitePolicyBlockedError, type RefusedDecision } from '@nexgile/server-core/browser/site-blocked'
+import { PageEditor, PAGE_EDITS_FILE, type EditablePage } from '@nexgile/server-core/browser/page-editor'
 import {
   CANCEL_PICKER_SCRIPT,
+  DEEP_PICKER_SCRIPT,
   FIELD_PICKER_BINDING,
   PAGE_CARDS_SCRIPT,
   PICKER_SCRIPT,
@@ -127,6 +129,7 @@ import {
   type BrowserPanelWatchResult,
   type BrowserPickedElement,
   type BrowserPickResult,
+  type PageEditCheck,
   type BrowserRecordingAction,
   type BrowserRecordingResult,
   type BrowserRecordingSummary,
@@ -214,6 +217,7 @@ import { saveNamedScreenshot, screenshot as takeScreenshot, screenshotRegion as 
 import { BrowserSitePolicyCheck, type SitePolicySource } from './site-policy'
 import { checkUploadPaths, type UploadRules } from './uploads'
 import { playwrightCdpTarget, refreshTitle } from './playwright-target'
+import { hasCloudRight } from '@nexgile/shared/protocol/cloud-rights'
 
 /** A page nobody used for this long is parked: its profile kept, its context closed. */
 export const PAGE_PARK_AFTER_MS = 10 * 60_000
@@ -288,8 +292,15 @@ export interface HeadlessBrowserPaneManagerOptions {
   chromiumArgs?: string[]
   /** The member whose `main` profile a chat session uses (RUN-01's principal sub); null: the workspace's. */
   memberOf?: (sessionId: string) => string | null
+  /** Changing a page by hand is switched off (SHW-5): the agent's `check-edits` says so. */
+  isPageEditsOff?: () => boolean
   /** The project folder whose `.nexgile/browser.json` applies to a session. */
   projectFolderOf?: (sessionId: string, workspaceId: string | null) => string | null
+  /**
+   * CTL-3: why whoever the browser works for has none of its saved sign-ins and test accounts, or undefined. `sessionId`: the chat whose agent uses
+   * it; null for a person's own browser, whose `member` it is. A browser that is open keeps the sign-ins that it has.
+   */
+  signInsRefusal?: (of: { sessionId: string | null; member: string | null }) => string | undefined
   /** Settings' site lists and the project files' rules (`storedSitePolicySource`; `NO_SITE_RULES` in tests). */
   sitePolicy: SitePolicySource
   /** Which files a page may be given; the workspace's folders under server-core's rules by default. */
@@ -475,6 +486,11 @@ const PANEL_CALL_KINDS = new Map<string, 'control' | 'view' | 'act' | 'close'>([
   [RPC_CHANNELS.browserPane.SCREENSHOT, 'view'],
   [RPC_CHANNELS.browserPane.ELEMENT_AT, 'view'],
   [RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE, 'view'],
+  // Changes by hand (SHW-5): the list is a look, the rest changes what the page shows
+  [RPC_CHANNELS.browserPane.PAGE_EDITS, 'view'],
+  [RPC_CHANNELS.browserPane.LOOK_AT_ELEMENT, 'act'],
+  [RPC_CHANNELS.browserPane.EDIT_PAGE, 'act'],
+  [RPC_CHANNELS.browserPane.EDIT_PICTURES, 'act'],
   [RPC_CHANNELS.browserPane.DIAGNOSTICS, 'view'],
   [RPC_CHANNELS.browserPane.STEPS, 'view'],
   [RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT, 'view'],
@@ -631,6 +647,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       changed: browser => this.emitStateChange(browser as HeadlessInstance),
       noteStep: (browser, text) => { (browser as HeadlessInstance).steps.note(text, { url: this.stepUrl(browser as HeadlessInstance) }, this.now()) },
       showsPasswordField: browser => this.showsPasswordField(browser as HeadlessInstance),
+      refusal: browser => this.signInsRefusal(browser as HeadlessInstance),
       context: browser => (browser as HeadlessInstance).live?.context ?? null,
     })
     const recordingClock = options.recordingClock ?? {
@@ -837,6 +854,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return (this.options.readProject ?? readTypedSecretsProject)(this.projectFolderFor(instance), instance.boundSessionId ?? instance.ownerSessionId)
   }
 
+  private signInsRefusal(instance: Pick<HeadlessInstance, 'ownerType' | 'boundSessionId' | 'ownerSessionId' | 'member'>): string | undefined {
+    const sessionId = instance.ownerType === 'manual' ? null : instance.boundSessionId ?? instance.ownerSessionId
+    return this.options.signInsRefusal?.({ sessionId, member: instance.member })
+  }
+
   /** Whether the page shows a password field (so a sign-in has not gone through); null when it cannot tell. */
   private async showsPasswordField(instance: HeadlessInstance): Promise<boolean | null> {
     const live = instance.live
@@ -873,7 +895,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       workspaceId,
       browserSession,
       member: manual ? manual.member : this.options.memberOf?.(sessionId) ?? null,
-      savedProfile: browserSession === DEFAULT_BROWSER_SESSION && !browserStorageIsSessions(sessionId),
+      savedProfile: browserSession === DEFAULT_BROWSER_SESSION && !browserStorageIsSessions(sessionId)
+        && !this.options.signInsRefusal?.({ sessionId: manual ? null : sessionId, member: manual ? manual.member : this.options.memberOf?.(sessionId) ?? null }),
       now: this.now(),
       viewport: this.options.viewport ?? DEFAULT_VIEWPORT,
       ...(manual ? { ownerType: manual.ownerType, openedBy: manual.openedBy } : {}),
@@ -886,6 +909,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     instance.agentIntent = this.intents.get(sessionKey(sessionId, browserSession)) ?? null
     if (closed) notePageEvent(instance, closed)
     this.instances.set(instance.id, instance)
+    // The chat had changes by hand before its runner was started again: its panel is told at once
+    const folder = manual ? null : this.sessionPathResolver?.(sessionId)
+    if (folder && statSync(join(folder, PAGE_EDITS_FILE), { throwIfNoEntry: false })) this.editorOf(instance)
     this.log.info(`[browser-host] browser created id=${instance.id} ${manual ? `manual by=${manual.openedBy?.sub || '-'}` : `session=${sessionId}`} name=${browserSession}`)
     this.emitStateChange(instance)
     return instance
@@ -1196,7 +1222,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       this.emitStateChange(instance)
       titleChanged()
     })
-    page.on('domcontentloaded', titleChanged)
+    page.on('domcontentloaded', () => {
+      titleChanged()
+      // The page was loaded again: the changes by hand are put on it again
+      void instance.pageEditor?.again()
+    })
 
     // A dialog or a file chooser is a panel card: the page waits for the person's or the agent's answer
     page.on('dialog', (dialog) => {
@@ -1865,6 +1895,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       ...(instance.offline ? { offline: true } : {}),
       ...(signIn ? { signIn } : {}),
       ...(recording ? { recording } : {}),
+      ...(instance.pageEditor?.summary ? { pageEdits: instance.pageEditor.summary } : {}),
     }
   }
 
@@ -1998,13 +2029,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.inputQueues.set(instance, queue)
     const pointer = this.pointers.get(instance) ?? { buttons: 0 }
     this.pointers.set(instance, pointer)
+    // On the picture this person has now; the queue may take a while
+    const seen = this.liveView.frameGeometry(id, caller.clientId)
     const result = await queue.run(async () => {
       if (events.length === 0) return { accepted: true, applied: 0 } as BrowserPanelInputResult
       instance.busy++
       try {
         const live = await this.use(instance)
         const geometry = () => {
-          const frame = this.liveView.frameGeometry(id)
+          const frame = seen ?? this.liveView.frameGeometry(id)
           const page = this.pageSizeOf(instance)
           return frame
             ? { frameWidth: frame.width, frameHeight: frame.height, pageWidth: frame.pageWidth, pageHeight: frame.pageHeight }
@@ -2053,7 +2086,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
    * element picker runs, their pointer and Escape reach it without the browser.
    */
   private inputRefusalFor(instance: HeadlessInstance, caller: BrowserPanelCaller, events: readonly BrowserPanelInput[] | null): 'not-holder' | null {
-    if (caller.role === 'viewer') return 'not-holder'
+    if (!hasCloudRight(caller, 'cowork.browser.use')) return 'not-holder'
     if (inputRefusal(instance, caller) === null) return null
     const picker = instance.live?.picker
     const toPicker = picker && picker.sub === caller.sub && events !== null && events.length > 0
@@ -2207,7 +2240,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
    */
   createInstance(id?: string, options?: CreateBrowserInstanceOptions, caller?: BrowserPanelCaller): string {
     if (id && this.instances.has(id)) return id
-    if (caller?.role === 'viewer') throw forbidden('A viewer can watch the browsers here but not open one.')
+    if (caller && !hasCloudRight(caller, 'cowork.browser.use')) throw forbidden('A viewer can watch the browsers here but not open one.')
     if (options?.ownerType === 'session' && options.ownerSessionId) {
       return this.createForSession(options.ownerSessionId, { workspaceId: options.workspaceId, browserSession: options.browserSession })
     }
@@ -2384,7 +2417,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
    * member clicks an element (its description and a picture cropped to it) or cancels (null). While
    * it runs, the member's pointer and Escape reach it without their having the browser.
    */
-  async pickElement(id: string, caller?: BrowserPanelCaller): Promise<BrowserPickResult | null> {
+  async pickElement(id: string, caller?: BrowserPanelCaller, options: { edit?: boolean } = {}): Promise<BrowserPickResult | null> {
     const instance = this.require(id)
     if (caller) {
       this.noteCaller(caller)
@@ -2410,7 +2443,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       this.log.info(`[browser-host] picker started id=${id}`)
       let picked: unknown = null
       try {
-        picked = await live.scripts.evaluate(PICKER_SCRIPT, { contextId })
+        picked = await live.scripts.evaluate(options.edit ? DEEP_PICKER_SCRIPT : PICKER_SCRIPT, { contextId })
       } catch {
         // The page went on (a navigation) or went away: nothing was picked
       } finally {
@@ -2431,8 +2464,60 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         }
       }
       this.log.info(`[browser-host] picker picked id=${id} tag=${element.tagName}`)
+      const look = options.edit ? await this.editorOf(instance).look('picked').catch(() => null) : null
+      if (look) result.look = look
       return result
     }).finally(clearStarting)
+  }
+
+  /** The changes by hand on the page of a browser (SHW-5). The list is there as long as the browser, and in the chat's folder. */
+  private editorOf(instance: HeadlessInstance): PageEditor {
+    return (instance.pageEditor ??= new PageEditor({
+      isOpen: () => !!instance.live && !instance.live.page.isClosed(),
+      page: async () => this.editablePage(instance, await this.use(instance)),
+      folder: () => this.projectFolderFor(instance),
+      keepIn: () => (instance.ownerType === 'manual' ? null : this.sessionPathResolver?.(instance.ownerSessionId) ?? null),
+      onChange: () => this.emitStateChange(instance),
+      warn: message => this.log.warn(`[browser-host] ${message} id=${instance.id}`),
+    }))
+  }
+
+  private editablePage(instance: HeadlessInstance, live: LivePage): EditablePage {
+    return {
+      run: async (expression, world) => live.scripts.evaluate(expression, world === 'apart' ? { contextId: await this.isolatedWorld(live) } : {}),
+      url: () => live.page.url(),
+      picture: async () => (await live.page.screenshot({ type: 'png' })).toString('base64'),
+      load: async (url) => {
+        // An address of the list goes the way of every other one: the network's rules, then the ones for sites
+        const decision = this.check(url)
+        if (!decision.allowed) throw new Error(decision.message)
+        const site = this.siteDecision(instance, url)
+        if (!site.allowed) throw new SitePolicyBlockedError(url, site)
+        await live.page.goto(url, { waitUntil: 'load', timeout: 30_000 })
+      },
+    }
+  }
+
+  pageEditor(id: string): Pick<PageEditor, 'look' | 'leave' | 'list' | 'set' | 'pictures' | 'check'> {
+    const editor = this.editorOf(this.require(id))
+    return {
+      look: at => this.withPage(id, () => editor.look(at)),
+      leave: () => editor.leave(),
+      list: () => editor.list(),
+      set: (rev, edits) => this.withPage(id, () => editor.set(rev, edits)),
+      pictures: () => this.withPage(id, () => editor.pictures()),
+      check: () => this.withPage(id, () => editor.check()),
+    }
+  }
+
+  pageEditsOnPage(id: string): number {
+    return this.instances.get(id)?.pageEditor?.summary?.count ?? 0
+  }
+
+  /** The agent's `check-edits`: whether the page of the code is as the person showed it. */
+  async checkPageEdits(id: string): Promise<PageEditCheck[] | null> {
+    if (this.options.isPageEditsOff?.()) throw new Error('Changing a page by hand is switched off.')
+    return this.pageEditor(id).check()
   }
 
   /** Stop a running picker, or one that has not started yet; its pick resolves to null. */
@@ -3012,7 +3097,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   /** What `type` and `fill` send: a test account's value when the text names one (RUN-18), else the text. */
   private async typedText(instance: HeadlessInstance, live: LivePage, text: string): Promise<TypedText> {
-    const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url)
+    const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url, this.signInsRefusal(instance))
     if (typed.target?.field === 'password') {
       this.signIns.noteTypedPassword(instance)
       await this.filmCovers.know(typed.text)

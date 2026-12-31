@@ -20,17 +20,23 @@
  * browser storage, `console` or a crash report (`reportSettingsProblem` reports codes only).
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from './components/SettingsLoading'
 import type { AiConnection, AiKeyCheck, AiProviderType, Workspace } from '@nexgile/platform-client'
 import { ChevronRight } from 'lucide-react'
 import { useErrorSummary } from '../pages/error-summary'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { BUDGETS_FLAG } from '../budgets/model'
+import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
+import { useGap } from '../studio/gaps'
 import { devEndpointHosts } from '../host/dev-endpoint-hosts'
-import { AiModelDetailsFields } from './AiModelDetailsFields'
+import { AiContractPrices, AiModelDetailsFields } from './AiModelDetailsFields'
 import { checkKey } from './ai-key-check'
+import { MakerFacts, OutsideLink } from './MakerFacts'
+import { makerNow, READY_PRESETS } from './makers'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsDialog } from './components/SettingsDialog'
 import { reportSettingsProblem } from './settings-crash'
@@ -48,12 +54,14 @@ import {
   modelsRequired,
   needsMoreThanKey,
   orgPresetOptions,
+  presetLabel,
   presetOfKey,
   presetOption,
   PROVIDER_TYPE_KEYS,
   reloadedConnectionForm,
   slugFromName,
   suggestedName,
+  takesContractPrices,
   takesModelDetails,
   updateBody,
   withPreset,
@@ -94,7 +102,9 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
   const firstField = useRef<HTMLInputElement & HTMLSelectElement>(null)
   // showModal() initially focuses the scrollable region. Start typing in the first field instead.
   useLayoutEffect(() => { firstField.current?.focus({ preventScroll: true }) }, [])
-  const presets = useMemo(() => orgPresetOptions(), [])
+  // BLD-1: the makers that are ready to choose, and what each says about the texts that it gets
+  const hasMakers = useGap('mdl', org.orgId)
+  const presets = useMemo(() => orgPresetOptions({ offers: hasMakers }), [hasMakers])
   const [stored, setStored] = useState<AiConnection | null>(editing)
   const [form, setForm] = useState<ConnectionForm>(() => {
     if (editing) return connectionFormOf(editing)
@@ -114,11 +124,13 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
   const finished = useRef(false)
   const running = useRef(false)
   const allowHosts = useMemo(() => devEndpointHosts(), [])
-  const problems = connectionProblems(form, { mode, allowHosts })
+  // CTL-1: what the organisation pays by its contract counts for its budgets
+  const prices = useSetFlag(BUDGETS_FLAG, org.orgId)
+  const problems = connectionProblems(form, { mode, allowHosts, prices })
   const serverReasons = problem?.fieldReasons ?? {}
   const preset = presetOption(form.presetId, presets)
   const listed = linesOf(form.models)
-  const unchanged = mode === 'edit' && stored !== null && updateBody(form, stored) === null
+  const unchanged = mode === 'edit' && stored !== null && updateBody(form, stored, { prices }) === null
 
   const shown = (field: ConnectionField): FieldProblem | null => {
     const local = problems[field]
@@ -180,14 +192,14 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     setProblem(null)
     try {
       if (mode === 'add') {
-        const answer = await platform.call('ai.connections.create', { params: { orgId: org.orgId }, body: createBody(form, takenSlugs) })
+        const answer = await platform.call('ai.connections.create', { params: { orgId: org.orgId }, body: createBody(form, takenSlugs, { prices }) })
         setForm(current => ({ ...current, apiKey: '' }))
         setAdded(answer.connection)
         const check = await checkKey(org.orgId, answer.connection.id)
         if (check?.result === 'credentials' && !finished.current) setRefused(check)
         else finish(answer.connection, check)
       } else if (stored) {
-        const body = updateBody(form, stored)
+        const body = updateBody(form, stored, { prices })
         if (!body) return
         const answer = await platform.call('ai.connections.update', { params: { orgId: org.orgId, connectionId: stored.id }, body })
         onSaved(answer.connection, 'edit', null)
@@ -233,7 +245,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     { id: `${id}-api`, label: t('web.settings.ai.api'), message: preset && preset.providerTypes.length > 1 ? words(shown('providerType')) : null },
     { id: `${id}-url`, label: t(baseUrlKeys.label), message: words(shown('baseUrl')) },
     { id: `${id}-models`, label: t('web.settings.ai.models'), message: words(shown('models')) },
-    { id: `${id}-details`, label: t('web.settings.ai.modelDetails'), message: words(shown('modelDetails')) },
+    { id: `${id}-details`, label: t(takesContractPrices(form, { prices }) ? 'web.settings.ai.contractPrices' : 'web.settings.ai.modelDetails'), message: words(shown('modelDetails')) },
     { id: `${id}-default`, label: t('web.settings.ai.defaultModel'), message: words(shown('defaultModel')) },
     { id: `${id}-key`, label: t('web.settings.ai.apiKey'), message: mode === 'add' ? words(shown('apiKey')) : null },
     { id: `${id}-scope-chosen`, label: t('web.settings.ai.workspaces'), message: words(shown('workspaceIds')) },
@@ -242,6 +254,9 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
   // "Another provider" stands behind all the others, also behind those that cannot be shared: the line below the field says so
   const shareable = presets.filter(option => !option.problem && option.id !== 'custom')
   const barred = presets.filter(option => option.problem)
+  const ready = hasMakers ? READY_PRESETS.flatMap(key => shareable.find(option => option.id === key) ?? []) : []
+  const others = shareable.filter(option => !ready.includes(option))
+  const maker = hasMakers ? makerNow(form.presetId, form.baseUrl, preset?.url ?? '') : null
 
   // Its key says whose it is: which provider it picked, or that another one is chosen
   const keyOwner = short && form.presetId !== 'custom' ? presetOfKey(form.apiKey, presets) : undefined
@@ -287,8 +302,17 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
           className={`h-9 ${INPUT} ${shown('presetId') ? 'border-destructive' : 'border-border'}`}
         >
           {/* An organisation's own preset this build no longer lists still shows (Edit) */}
-          {!preset && <option value={form.presetId}>{form.presetId}</option>}
-          {shareable.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+          {!preset && <option value={form.presetId}>{presetLabel(form.presetId)}</option>}
+          {ready.length > 0 && (
+            <optgroup label={t('web.settings.ai.maker.ready')}>
+              {ready.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </optgroup>
+          )}
+          {ready.length > 0 ? (
+            <optgroup label={t('web.settings.ai.maker.others')}>
+              {others.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </optgroup>
+          ) : others.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
           {barred.length > 0 && (
             <optgroup label={t('web.settings.ai.cannotShare')}>
               {barred.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
@@ -415,6 +439,17 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
           onChange={(model, details) => change(current => ({ ...current, modelDetails: { ...current.modelDetails, [model]: details } }))}
         />
       )}
+      {takesContractPrices(form, { prices }) && (
+        <AiContractPrices
+          id={`${id}-details`}
+          listed={listed}
+          known={preset?.knownModels ?? []}
+          details={form.modelDetails}
+          disabled={busy}
+          showProblems={touched === 'all'}
+          onChange={(model, details) => change(current => ({ ...current, modelDetails: { ...current.modelDetails, [model]: details } }))}
+        />
+      )}
 
       <Field id={`${id}-default`} label={t('web.settings.ai.defaultModel')} error={words(shown('defaultModel'))}>
         {described => (
@@ -482,11 +517,13 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
         <>
           {providerField}
           {keyField}
+          {maker && <p className="-mt-2 text-label-sm"><OutsideLink to={maker.maker.keyAt}>{t('web.settings.ai.maker.keyAt', { name: maker.maker.name })}</OutsideLink></p>}
           {keyOwner && (
             <p role="status" className="text-label-sm text-foreground/80" data-ai-key-owner={keyOwner.id}>
               {t(keyOwner.id === form.presetId ? 'web.settings.ai.keyOwner' : 'web.settings.ai.keyOfAnother', { provider: keyOwner.label })}
             </p>
           )}
+          {maker && <MakerFacts {...maker} />}
           <div className="flex flex-col gap-4 border-t border-border pt-3">
             <button
               type="button"
@@ -515,6 +552,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
         <>
           {nameField}
           {providerField}
+          {maker && <MakerFacts {...maker} />}
           {modelFields}
           {scopeFields}
         </>
@@ -554,7 +592,7 @@ function WorkspaceScope({ id, form, busy, error, onChange }: {
       }
       return found
     })().then(
-      (found) => { if (current) setWorkspaces(found.sort((a, b) => a.name.localeCompare(b.name))) },
+      (found) => { if (current) setWorkspaces(found.sort((a, b) => a.name.localeCompare(b.name, shownLocale()))) },
       () => { if (current) setFailed(true) },
     )
     return () => { current = false }

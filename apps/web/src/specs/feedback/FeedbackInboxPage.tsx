@@ -15,7 +15,7 @@
 import { ListSearch } from '../components/ListSearch'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FEEDBACK_SOURCES, type FeedbackStatus, type FeedbackSummary, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
+import { FEEDBACK_LIMITS, FEEDBACK_SOURCES, type FeedbackStatus, type FeedbackSummary, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -32,7 +32,7 @@ import { MessageSquareText } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { feedbackItemPath, themePath } from '../paths'
 import { comesWords } from './alarm-model'
 import { ALL_FEEDBACK, asksForList, FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
@@ -42,6 +42,8 @@ import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from 
 import { createSuggestStore, type SuggestStore } from './suggest-store'
 import { ThemeOptions } from './ThemeOptions'
 import { ThemeProposalsPanel } from './ThemeProposalsPanel'
+import { pathOfList, searchOfList } from './walk'
+import { rowsToLastRead, useStandAtLastRead } from '../components/walk/last-read'
 import { readAsLong } from '../tests/model'
 import { isUnread, type ListNow, useAgain, whileRead } from '../tests/use-again'
 import { serverNow } from '../../server-clock'
@@ -174,6 +176,8 @@ function BulkBar({ count, themes, busy, onBulk, onClear }: { count: number; them
 export function FeedbackInboxView(props: FeedbackInboxViewProps) {
   const { t, i18n } = useTranslation()
   const { orgSlug, projectKey, filters, themes, list, canSend, canTriage, selected, now } = props
+  // EAS-3: a message knows which list it was opened from, and goes on to the next one in it
+  const inList = searchOfList({ of: 'list', filters })
   const allTicked = list.items.length > 0 && list.items.every((i) => selected.has(i.id))
   return (
     <div className="spec-list-panel" data-feedback-inbox="">
@@ -246,10 +250,10 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
                     </td>
                   )}
                   <td className="whitespace-nowrap py-2 pr-3 font-mono">
-                    <ShellLink href={feedbackItemPath(orgSlug, projectKey, item.key)} className="underline-offset-2 hover:underline">{item.key}</ShellLink>
+                    <ShellLink href={feedbackItemPath(orgSlug, projectKey, item.key, inList)} className="underline-offset-2 hover:underline">{item.key}</ShellLink>
                   </td>
                   <td className="spec-record-title max-w-md py-2 pr-3">
-                    <ShellLink href={feedbackItemPath(orgSlug, projectKey, item.key)} className="break-words underline-offset-2 hover:underline" data-feedback-title="">{item.title}</ShellLink>
+                    <ShellLink href={feedbackItemPath(orgSlug, projectKey, item.key, inList)} className="break-words underline-offset-2 hover:underline" data-feedback-title="">{item.title}</ShellLink>
                     {props.onAddToChat && (
                       <button
                         type="button"
@@ -335,9 +339,11 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
     async (f: InboxFilters, shown?: () => number) => {
       const n = ++read.current
       setList((current) => whileRead(current, shown !== undefined))
+      // whoever comes back far down in the list waits for half as many answers
+      const size = (shown?.() ?? 0) > INBOX_PAGE_SIZE ? FEEDBACK_LIMITS.pageItems : INBOX_PAGE_SIZE
       try {
         const { items, next } = await readAsLong(shown, async (cursor) => {
-          const page = await client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQueryOf(f, cursor, INBOX_PAGE_SIZE) })
+          const page = await client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQueryOf(f, cursor, size) })
           return { items: page.items, nextCursor: page.nextCursor ?? null }
         })
         if (n !== read.current) return
@@ -352,11 +358,22 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
     [client, org.orgId, project.id, setNow],
   )
 
+  // EAS-3: whoever comes back from a message stands at the one that was read last, however far down it is
+  const here = pathOfList(org.slug, project.key, { of: 'list', filters })
+  const [cameBack] = useState(() => ({ filters, rows: rowsToLastRead(here) }))
+  useStandAtLastRead({
+    list: here,
+    rows: isUnread(list) ? null : list.items.map((item) => item.key),
+    hasMore: false,
+    linkOf: (key) => document.querySelector<HTMLElement>(`[data-feedback-row="${CSS.escape(key)}"] [data-feedback-title]`),
+  })
+
   // the search waits until typing settles
   useEffect(() => {
-    const timer = setTimeout(() => void load(filters), filters.query ? SEARCH_SETTLE_MS : 0)
+    const isBack = cameBack.rows > 0 && filters === cameBack.filters
+    const timer = setTimeout(() => void load(filters, isBack ? () => cameBack.rows : undefined), filters.query && !isBack ? SEARCH_SETTLE_MS : 0)
     return () => clearTimeout(timer)
-  }, [filters, load])
+  }, [filters, load, cameBack])
 
   useEffect(loadThemes, [loadThemes])
 

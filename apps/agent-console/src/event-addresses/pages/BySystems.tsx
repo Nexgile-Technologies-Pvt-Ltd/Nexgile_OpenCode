@@ -16,13 +16,12 @@ import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { type Asked, askedOf, listQuery, NOTHING, type Open, pathTo, STATES } from '../asked.ts'
 import type { OneAddress } from '../form.ts'
-import { isBad, nameOf, whyWords } from '../words.ts'
+import { isBad, lacksWords, nameOf, whyWords } from '../words.ts'
 import { AddressFacts } from './AddressFacts.tsx'
 import { ADDRESS_HEADING, AddressForm, type AddressFormProps } from './AddressForm.tsx'
 import { AddressList, type Addresses } from './AddressList.tsx'
@@ -224,6 +223,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
     say('error' in taken ? taken : { result: taken.result, isExample: false }, asked)
     refreshList()
   }
+  const lacks = data ? lacksWords({ t }, data.address) : null
   const onSent = ({ results }: Sent): void => say({ result: results[0] ?? null, isExample: true }, asked)
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-[88rem]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -232,7 +232,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
           {data && (
             <>
               {data.address.state === 'gone' && <Notice kind="bad">{t(data.address.isOwn ? 'addresses.gone.own' : 'addresses.gone')}</Notice>}
-              {data.address.lacks !== null && <Notice kind="bad">{t('addresses.lacks', { why: t('starts.wrong.missing', { value: visible(data.address.lacks) }) })}</Notice>}
+              {lacks !== null && <Notice kind="bad">{t(data!.address.lacks === null ? 'addresses.lacks.choice' : 'addresses.lacks', { why: lacks })}</Notice>}
               <div className="mt-3 first:mt-0">
                 {data.mayChange && data.setting?.may !== 'locked' ? (
                   <Changeable

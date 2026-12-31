@@ -10,6 +10,7 @@ export { default as remarkHeadingIds, headingSlug, createHeadingSlugger } from '
 export { RunCommandProvider, useRunCommand, type RunCommandHandler } from './RunCommandContext'
 export {
   ChatSaveAsArtifactContext,
+  MarkdownAnswerContext,
   MarkdownBlockSaveContext,
   SaveBlockAsArtifactAction,
   type ChatSaveAsArtifact,

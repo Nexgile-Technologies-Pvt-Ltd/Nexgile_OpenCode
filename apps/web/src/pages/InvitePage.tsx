@@ -24,6 +24,7 @@ import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
+import { useTaken } from '../shell/use-taken'
 import { AuthCard } from './AuthCard'
 import { loadSignInMethods } from './email-sign-in'
 import { InvitationAside, type ShownInvitation } from './first-run/InvitationAside'
@@ -48,7 +49,7 @@ async function goToOrg(orgId: string | undefined): Promise<void> {
 
 export default function InvitePage() {
   const { t } = useTranslation()
-  const [token, setToken] = useState(() => readInvitationToken())
+  const [token, setToken] = useState(useTaken('invitation', () => readInvitationToken()))
   const { state, session, error, refresh } = useSession()
   const [lookup, setLookup] = useState<LookupState>({ status: 'loading' })
   const [round, setRound] = useState(0)

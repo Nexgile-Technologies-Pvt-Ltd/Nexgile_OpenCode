@@ -20,6 +20,7 @@ import { lastPersonMessageId } from './prompt-suggestions'
 import { sessionLog } from './runtime'
 import { MAX_ADMIN_REMEMBER_MINUTES } from './constants'
 import type { SessionManager } from '../SessionManager'
+import { closeTextAsks } from './message-rules'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 
 export function getAdminRememberKey(this: SessionManager, sessionId: string, commandHash: string): string {
@@ -78,6 +79,7 @@ export function clearAdminRememberApprovalsForSession(this: SessionManager, sess
 }
 
 export function clearPendingPermissionRequestsForSession(this: SessionManager, sessionId: string): void {
+  closeTextAsks.call(this, sessionId)
   for (const [requestId, metadata] of this.pendingPermissionRequests.entries()) {
     if (metadata.sessionId === sessionId) {
       this.pendingPermissionRequests.delete(requestId)
@@ -192,7 +194,7 @@ export function forgetAllowedCalls(this: SessionManager, workspaceId: string): v
  */
 export function applyPermissionPolicy(this: SessionManager): void {
   for (const managed of this.sessions.values()) {
-    if (managed.permissionMode && !isPermissionModeAllowed(getManagedSettings(), managed.permissionMode)) {
+    if (managed.permissionMode && !isPermissionModeAllowed(getManagedSettings(managed.id), managed.permissionMode)) {
       this.setSessionPermissionMode(managed.id, managed.permissionMode)
     }
   }
@@ -203,7 +205,7 @@ export function applyPermissionPolicy(this: SessionManager): void {
  * organization forbids becomes the one it leaves.
  */
 export function setSessionPermissionMode(this: SessionManager, sessionId: string, requested: PermissionMode): void {
-  const mode = permittedPermissionMode(getManagedSettings(), requested)
+  const mode = permittedPermissionMode(getManagedSettings(sessionId), requested)
   const managed = this.sessions.get(sessionId)
   if (managed) {
     const previousManagedMode = managed.permissionMode ?? 'ask'

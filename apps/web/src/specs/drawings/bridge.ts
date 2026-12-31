@@ -19,6 +19,8 @@ export const DRAWING_PROTOCOL = 'nexgile-drawing/v1'
 export const LOOP_CALL = '__nexgileLoop'
 /** So long may a page work without a break. */
 const LOOP_MS = 3000
+/** So small may a slide get that has too much on it; one with more than that is scrolled. */
+const LEAST_SIZE = 0.3
 
 export interface DrawingPin {
   id: string
@@ -66,6 +68,7 @@ interface BridgeConfig {
   maxWords: number
   loopCall: string
   loopMs: number
+  leastSize: number
 }
 
 /** Put before the drawing, as text. The types are gone there, and nothing of this module is. */
@@ -173,11 +176,35 @@ export function runDrawingBridge(win: Window, config: BridgeConfig): void {
   }
 
   // ── slides ──────────────────────────────────────────────────────────────────
+  // whoever writes a slide does not see it. One that is higher or wider than the screen is shown smaller, as a whole: nobody has to know that it goes on
+  const isWhole = (slide: HTMLElement, size: number) => {
+    slide.toggleAttribute('data-ng-smaller', size < 1)
+    slide.style.setProperty('--ng-size', String(size))
+    slide.style.setProperty('--ng-height', `${win.innerHeight / size}px`)
+    const more = (all: number, seen: number) => (all > seen + 1 ? all / seen : 1)
+    return slide.getBoundingClientRect().height * more(slide.scrollHeight, slide.clientHeight) <= win.innerHeight + 1 && more(slide.scrollWidth, slide.clientWidth) === 1
+  }
+  const fit = (slide: Element | undefined) => {
+    if (!(slide instanceof HTMLElement)) return
+    // text in a narrow column gets the whole width before anything gets smaller
+    for (const isWide of [false, true]) {
+      slide.toggleAttribute('data-ng-wide', isWide)
+      if (isWhole(slide, 1)) return
+    }
+    let [small, large] = [config.leastSize, 1]
+    for (let i = 0; i < 7; i++) {
+      const size = (small + large) / 2
+      if (isWhole(slide, size)) small = size
+      else large = size
+    }
+    isWhole(slide, small)
+  }
   const toSlide = (asked: number, isTold: boolean) => {
     const all = slides()
     if (all.length === 0) return
     wish.slide = Math.min(Math.max(Math.round(asked) || 1, 1), all.length)
     all.forEach((slide, i) => slide.toggleAttribute('data-ng-now', i === wish.slide - 1))
+    fit(all[wish.slide - 1])
     win.scrollTo(0, 0)
     drawPins()
     if (isTold) say({ op: 'slide', slide: wish.slide })
@@ -262,6 +289,12 @@ export function runDrawingBridge(win: Window, config: BridgeConfig): void {
     if (config.isSlides) {
       root.setAttribute('data-ng-slides', '')
       if (!config.isPrint) toSlide(1, false)
+      // on paper all of them stand there, and each is measured as if it were the only one
+      else for (const slide of slides()) {
+        slide.setAttribute('data-ng-now', '')
+        fit(slide)
+        slide.removeAttribute('data-ng-now')
+      }
     }
     say({ op: 'ready', marks: Array.from(ids), slides: slides().length })
     if (config.isPrint) {
@@ -269,7 +302,12 @@ export function runDrawingBridge(win: Window, config: BridgeConfig): void {
       win.setTimeout(() => win.print(), 100)
       return
     }
-    if (typeof ResizeObserver === 'function' && doc.body) new ResizeObserver(drawPins).observe(doc.body)
+    const again = () => {
+      fit(slides()[wish.slide - 1])
+      drawPins()
+    }
+    if (config.isSlides) win.addEventListener('resize', again)
+    if (typeof ResizeObserver === 'function' && doc.body) new ResizeObserver(again).observe(doc.body)
   }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', begin, { once: true })
   else begin()
@@ -284,6 +322,10 @@ const STYLE = [
   'html[data-ng-commenting] :hover:not(:has(:hover)):not(html):not(body){outline:2px dashed #9a3412!important;outline-offset:1px!important}',
   'html[data-ng-slides],html[data-ng-slides] body{margin:0;padding:0;max-width:none;background:#fff}',
   'html[data-ng-slides] section[data-slide]{box-sizing:border-box;width:100%;max-width:none;min-height:100vh;margin:0}',
+  // the space above a heading stays in its slide, or the page would be higher than the screen; `:where` lets the slide's own layout win
+  ':where(html[data-ng-slides] section[data-slide]){display:flow-root}',
+  'html[data-ng-slides] section[data-slide][data-ng-wide]>:is(p,ul,ol,dl,blockquote){max-width:none!important}',
+  'html[data-ng-slides] section[data-slide][data-ng-smaller]{zoom:var(--ng-size)!important;min-height:var(--ng-height)!important;max-height:none!important}',
   '@media screen{html[data-ng-slides] section[data-slide]:not([data-ng-now]){display:none!important}}',
   '@page{margin:0}',
   '@media print{*{print-color-adjust:exact!important;-webkit-print-color-adjust:exact!important}[data-ng-pins]{display:none}html[data-ng-slides] section[data-slide]{break-after:page;break-inside:avoid}html[data-ng-slides] section[data-slide]:last-of-type{break-after:auto}}',
@@ -307,7 +349,7 @@ const newNonce = (): string => {
 export function drawingPage(html: string, { kind, app, isPrint = false, nonce = newNonce() }: DrawingPageOf): string {
   const isSlides = kind === 'slides'
   const isStill = isSlides || isPrint
-  const config: BridgeConfig = { type: DRAWING_PROTOCOL, app, isSlides, isPrint, maxWords: 120, loopCall: LOOP_CALL, loopMs: LOOP_MS }
+  const config: BridgeConfig = { type: DRAWING_PROTOCOL, app, isSlides, isPrint, maxWords: 120, loopCall: LOOP_CALL, loopMs: LOOP_MS, leastSize: LEAST_SIZE }
   return [
     '<meta charset="utf-8">',
     isStill ? `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'">` : '',

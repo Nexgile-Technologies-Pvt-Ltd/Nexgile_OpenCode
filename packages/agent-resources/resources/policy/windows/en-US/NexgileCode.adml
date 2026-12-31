@@ -11,6 +11,10 @@
       <string id="DefaultPermissionMode_Explain">The permission mode new chats start in. Explore only reads; Ask to Edit asks before changes; Execute runs without asking.
 
 Users can still switch the mode inside a chat. The workspace default mode is locked to this value in Settings.</string>
+      <string id="HighestPermissionMode">Highest permission mode</string>
+      <string id="HighestPermissionMode_Explain">Nothing runs with more than this permission mode. A chat, a project, an automation or a task that asks for a higher one gets this one.</string>
+      <string id="Mode_EditAutomatically">Edit automatically (asks before other changes)</string>
+      <string id="Mode_Auto">Auto (a reviewer model checks each action)</string>
       <string id="Mode_Explore">Explore (read only)</string>
       <string id="Mode_Ask">Ask to Edit</string>
       <string id="Mode_Execute">Execute</string>
@@ -50,6 +54,9 @@ Team steering is read-only in the app and wins over a workspace or global steeri
     <presentationTable>
       <presentation id="DefaultPermissionMode">
         <dropdownList refId="DefaultPermissionMode" noSort="true" defaultItem="1">Mode:</dropdownList>
+      </presentation>
+      <presentation id="HighestPermissionMode">
+        <dropdownList refId="HighestPermissionMode" noSort="true" defaultItem="1">Mode:</dropdownList>
       </presentation>
       <presentation id="AllowedModels">
         <listBox refId="AllowedModelsList">Model IDs or patterns:</listBox>

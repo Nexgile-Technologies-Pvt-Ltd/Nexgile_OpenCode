@@ -13,7 +13,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { workItemKey, type TrackerGrouping, type TrackerNumbers } from '@nexgile/platform-client'
-import { ticketAddress, ticketsBelow } from './client.ts'
+import { isLinear, ticketAddress, ticketsBelow } from './client.ts'
 import type { LeftOut } from './items.ts'
 import { count, noNumbers, outcomeOf, typeOf, type MappedTicket, type Outcome, type ResolvedMapping } from './mapping.ts'
 
@@ -60,8 +60,8 @@ function compareGroups(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-/** The keys of the project's tickets that work items link, each with the first such item's key. */
-export async function linkedTickets(tx: OrgTx, projectId: string, address: string): Promise<Map<string, string>> {
+/** The project's tickets that work items link, each with the first such item: the key as `ticketKeyOf` has it, and the name as the link writes it. */
+export async function ticketLinks(tx: OrgTx, projectId: string, address: string): Promise<Array<{ key: string; name: string; item: string }>> {
   const start = ticketsBelow(address)
   const rows = await tx.named('trackers.linked')<{ url: string; number: number; projectKey: string }>`
     select l.ref->>'url' as url, w.number, p.key as "projectKey"
@@ -70,13 +70,18 @@ export async function linkedTickets(tx: OrgTx, projectId: string, address: strin
     join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(lower(l.ref->>'url'), ${start}) and w.status <> 'canceled'
     order by w.number`
-  const out = new Map<string, string>()
+  const out = new Map<string, { key: string; name: string; item: string }>()
   for (const row of rows) {
-    const key = ticketKeyOf(address, row.url)
-    if (key && !out.has(key)) out.set(key, workItemKey(row.projectKey, row.number))
+    const name = ticketNameOf(address, row.url)
+    const key = name?.toUpperCase()
+    if (name && key && !out.has(key)) out.set(key, { key, name, item: workItemKey(row.projectKey, row.number) })
   }
-  return out
+  return [...out.values()]
 }
+
+/** The same as the key of the item by the key of the ticket. */
+export const linkedTickets = async (tx: OrgTx, projectId: string, address: string): Promise<Map<string, string>> =>
+  new Map((await ticketLinks(tx, projectId, address)).map(({ key, item }) => [key, item]))
 
 /** A work item's page in Azure DevOps, with the project's name in it or without. */
 const WORK_ITEM = /^(?:[^/]+\/)?_workitems\/edit\/(\d{1,15})$/i
@@ -85,15 +90,22 @@ const ISSUE = /^([^/]+)\/issues\/(\d{1,15})$/i
 const PLACED_ISSUE = /^([^/]+(?:\/[^/]+)+)\/-\/(?:issues|work_items)\/(\d{1,15})$/i
 const GROUP_EPIC = /^groups\/([^/]+(?:\/[^/]+)*)\/-\/(?:epics|work_items)\/(\d{1,15})$/i
 
-/** The ticket a web address leads to, of the tracker at `address`; null for any other page. */
-export function ticketKeyOf(address: string, url: string): string | null {
+/** An issue in Linear, with its title behind it or without: `issue/ENG-12/a-payment-fails`. */
+const LINEAR_ISSUE = /^issue\/([\p{L}\p{N}]{1,40}-\d{1,15})(?:\/[^/]*)?$/iu
+
+/** The ticket a web address leads to, of the tracker at `address`, to compare with: in capitals. Null for any other page. */
+export const ticketKeyOf = (address: string, url: string): string | null => ticketNameOf(address, url)?.toUpperCase() ?? null
+
+/** The same to show: the name of a repository or a project stands in it as the address writes it, `contoso/shop#12`. */
+export function ticketNameOf(address: string, url: string): string | null {
   if (!url.toLowerCase().startsWith(ticketsBelow(address))) return null
   const page = url.slice(ticketsBelow(address).length).split(/[?#]/, 1)[0]!.replace(/\/$/, '')
+  if (isLinear(address)) return LINEAR_ISSUE.exec(decodedPage(page))?.[1]?.toUpperCase() ?? null
   const item = WORK_ITEM.exec(page)
   if (item) return `#${item[1]}`
   const epic = GROUP_EPIC.exec(page)
   const issue = epic ?? PLACED_ISSUE.exec(page) ?? ISSUE.exec(page)
-  if (issue) return placedKey(issue[1]!, epic ? '&' : '#', issue[2]!)
+  if (issue) return placedName(issue[1]!, epic ? '&' : '#', issue[2]!)
   // the path of a Jira is read as it is written
   if (!url.startsWith(`${address}/browse/`)) return null
   const path = page.slice('browse/'.length)
@@ -105,9 +117,17 @@ export function ticketKeyOf(address: string, url: string): string | null {
   }
 }
 
-function placedKey(path: string, mark: string, number: string): string | null {
+const decodedPage = (page: string): string => {
   try {
-    return `${decodeURIComponent(path)}${mark}${number}`.toUpperCase()
+    return decodeURIComponent(page)
+  } catch {
+    return page
+  }
+}
+
+function placedName(path: string, mark: string, number: string): string | null {
+  try {
+    return `${decodeURIComponent(path)}${mark}${number}`
   } catch {
     return null
   }
@@ -273,7 +293,7 @@ export async function ticketsAt(tx: OrgTx, projectId: string, urls: readonly str
   return out
 }
 
-/** What may be the key of a ticket in a text: `SHOP-12` of Jira, `#12` of Azure DevOps, `shop#12` of GitHub, `contoso/shop#12` and `contoso&5` of GitLab. */
+/** What may be the key of a ticket in a text: `SHOP-12` of Jira and Linear, `#12` of Azure DevOps, `shop#12` of GitHub, `contoso/shop#12` and `contoso&5` of GitLab. */
 const TICKET_KEY = /(?<![\p{L}\p{N}_/-])(?:[A-Za-z][A-Za-z0-9_]*-|(?:[\p{L}\p{N}_][\p{L}\p{N}_./-]{0,250})?[#&])\d{1,15}(?![\p{L}\p{N}_])/gu
 
 /**

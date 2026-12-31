@@ -4,6 +4,7 @@
  * time, and everything that it started ends with it.
  */
 import { spawn } from 'node:child_process'
+import { getExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
 import type { SingleCommand } from '@nexgile/shared/environments'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
 
@@ -43,7 +44,9 @@ export function runCommand(command: SingleCommand, o: CommandOptions): RunningCo
   let stopAsked = false
   const ended = (async (): Promise<CommandRun> => {
     const args = bashArgs(command)
-    let plan: Pick<LaunchPlan, 'file' | 'args' | 'env'> = { file: '/bin/bash', args, env: o.env }
+    // The launcher gives a command the secrets that the description names. A runner without a sandbox has none, and the
+    // command would do its work with an empty token
+    let plan: Pick<LaunchPlan, 'file' | 'args' | 'env'> = { file: '/bin/bash', args, env: { ...o.env, ...getExtraCommandEnv() } }
     const launcher = getCommandLauncher()
     if (launcher) {
       try {

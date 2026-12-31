@@ -4,6 +4,7 @@
  */
 import type { AppSummary } from '../catalogue/summary.ts'
 import type { Group, Language } from '../schema/index.ts'
+import { OF_THE_SAME, sameWork } from './same-work.ts'
 
 export interface Found {
   app: string
@@ -32,6 +33,8 @@ const stem = (word: string): string => {
 const ONE_MAIL = /(?<!\p{L})e-?mail/gu
 /** A to-do is one word: without it "Make a to-do" would be nothing but "make", and first for everything that somebody makes. */
 export const wordsIn = (text: string): string[] => (plain(text).replace(/\bto-do/g, 'todo').replace(ONE_MAIL, 'mail').match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !EMPTY.has(word)).map(stem)
+
+const SAME = sameWork(wordsIn)
 
 /** What somebody wants to be told of: "When a card gets to Done, …", „Starte, wenn …“. In the middle of a sentence it is only a condition. */
 const AS_IT_HAPPENS = /^(?:start\p{L}*,?\s+)?(?:when(?:ever)?|once|as soon as|each time|every time|wenn|sobald|immer wenn|jedes mal)\s/iu
@@ -78,13 +81,29 @@ interface Entry extends Omit<Found, 'score'> {
   /** What the system says of itself, the same list for everything that it can do. */
   own: readonly Line[]
   lines: readonly Line[]
+  /** What it does, as places in the list of all words: the first word of the English title, and the last one of the German title. */
+  does: readonly [en: number, de: number] | null
+  /** Its title says that it takes something back, or does it again. */
+  isBack: boolean
 }
 /** How well some lines fit: the best place for each word that was asked, and the line that is said most in full. */
 interface Fit { best: number[]; said: number }
 
 const NONE: ReadonlySet<string> = new Set()
-/** Less than the name of a system in the text is worth. */
-const OF_THE_COMPANY = 0.3
+/** Less than the name of a system in the text is worth (0.5), and enough that one more system in the catalogue, with other words for the same work, does not come before it. */
+const OF_THE_COMPANY = 0.45
+/** A word that hardly anything has is worth no more than this, or "old" in "delete the old document" would decide, and not the document. */
+const AT_MOST = 3
+/** What a line that is said in full adds. */
+const IN_FULL = 0.25
+/** What it adds when the sentence asks for what the action does: "remove the link" removes one and makes none. The verb stands first in English and last in German. */
+const DOES_IT = 0.15
+/** What a way back loses when the sentence asks for none: "give the records of Ben to Olivia" gives them, and does not give them back. */
+const NOT_BACK = 0.35
+const BACK: ReadonlySet<string> = new Set(wordsIn('back again undo'))
+const ASKS_BACK: ReadonlySet<string> = new Set(wordsIn('back again undo undone restore recover undelete revert reopen reverse mistake wieder rückgängig zurück rückwärts erneut versehen versehentlich'))
+/** How much more the first word counts than one behind the last: "Create a list on the board" is about a list, and not about a board. */
+const FIRST = 1
 
 export class CatalogueSearch {
   private readonly entries: Entry[]
@@ -104,10 +123,12 @@ export class CatalogueSearch {
       const part = (kind: 'action' | 'start') => ({ id: part, title, words, about }: { id: string; title: AppSummary['short']; words: AppSummary['words']; about?: AppSummary['short'] }): Entry => ({
         app: id, group, name, id: part, kind, own,
         changes: null,
+        isBack: wordsIn(title.en).some((word) => BACK.has(word)),
+        does: kind === 'action' ? [line(1, title.en).words[0]!, line(1, title.de).words.at(-1)!] : null,
         lines: [line(1, title.en), line(1, title.de), ...both(words).map((one) => line(0.95, one)), ...(about ? [line(0.4, about.en), line(0.4, about.de)] : [])],
       })
       return [
-        { app: id, group, name, id: null, kind: 'app', changes: null, own: [name], lines: [...both(app.words).map((one) => line(0.9, one)), line(0.9, app.short.en), line(0.9, app.short.de)] },
+        { app: id, group, name, id: null, kind: 'app', changes: null, own: [name], does: null, isBack: false, lines: [...both(app.words).map((one) => line(0.9, one)), line(0.9, app.short.en), line(0.9, app.short.de)] },
         ...app.actions.map((action) => ({ ...part('action')(action), changes: action.changes })),
         ...app.starts.map(part('start')),
       ]
@@ -117,37 +138,46 @@ export class CatalogueSearch {
 
   /**
    * The best ones first. Without a text, nothing: the page shows its groups then. `connected`: the systems that are there already. Many systems have
-   * tickets and customers, and then those of the company come first, unless the text names another one.
+   * tickets and customers, and then those of the company come first, unless the text names another one. `inOne`: the page of one system asks. "sprint"
+   * is a word of Jira itself, and each of its actions would be one about sprints, so what the system says of itself counts only when no action says it.
+   * There, words that mean the same find each other as well, and it counts what the sentence names first and what it wants done: a system has twenty
+   * actions about a page, and they differ in the verb. Over all systems this would bring the "issue" of one before the "ticket" of another.
    */
-  find(text: string, { kinds, group, most = 20, connected = NONE }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language; connected?: Pick<ReadonlySet<string>, 'has'> } = {}): Found[] {
+  find(text: string, { kinds, group, most = 20, connected = NONE, inOne = false }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language; connected?: Pick<ReadonlySet<string>, 'has'>; inOne?: boolean } = {}): Found[] {
     const asked = [...new Set([...wordsIn(text), ...wholeVerb(text)])]
     const wanted = meantBy(text.trim())
+    const asksBack = asked.some((word) => ASKS_BACK.has(word) || word.startsWith('zuruck') || word.startsWith('wieder'))
     if (asked.length === 0) return []
     // most words stand in many entries, so each is compared once
-    const near = asked.map((word) => Float64Array.from(this.words, (there) => likeness(word, there)))
-    const worth = near.map((like) => this.worthOf(like))
+    const near = asked.map((word) => {
+      const others = (inOne && SAME.get(word)) || []
+      return Float64Array.from(this.words, (there) => Math.max(likeness(word, there), others.includes(there) ? OF_THE_SAME : 0))
+    })
+    const worth = near.map((like, i) => this.worthOf(like) * (inOne ? 1 + FIRST * (1 - i / near.length) : 1))
     const whole = worth.reduce((sum, one) => sum + one, 0)
     let system: { own: readonly Line[]; fit: Fit } | null = null
-    return this.entries
+    const found = this.entries
       .filter((entry) => (!kinds || kinds.includes(entry.kind)) && (!group || entry.group === group))
-      .map(({ app, id, kind, changes, name, own, lines }): Found => {
-        if (system?.own !== own) system = { own, fit: fitOf(own, near) }
+      .map(({ app, id, kind, changes, name, own, lines, does, isBack }): Found & { isBack: boolean } => {
+        if (system?.own !== own) system = { own, fit: fitOf(inOne ? [] : own, near) }
         const [of, here] = [system.fit, fitOf(lines, near)]
         const score = worth.reduce((sum, one, i) => sum + one * Math.max(of.best[i]!, here.best[i]!), 0)
         // whoever writes the name of a system means that one
         const isNamed = name.words.length > 0 && name.words.every((there) => near.some((like) => like[there]! >= 0.7))
-        return { app, id, kind, score: score / whole + 0.35 * Math.max(of.said, here.said) + (isNamed ? 0.5 : 0) + wanted({ kind, changes }) }
+        return { app, id, kind, isBack, score: score / whole + IN_FULL * Math.max(of.said, here.said) + (inOne && does && ((near[0]![does[0]] ?? 0) >= 0.7 || (near.at(-1)![does[1]] ?? 0) >= 0.7) ? DOES_IT : 0) + (isNamed ? 0.5 : 0) + wanted({ kind, changes }) }
       })
       .filter(({ score }) => score > 0.25)
-      .map((found) => (connected.has(found.app) ? { ...found, score: found.score + OF_THE_COMPANY } : found))
+      // it is found all the same, and stands further down
+      .map(({ isBack, score, ...found }): Found => ({ ...found, score: score + (connected.has(found.app) ? OF_THE_COMPANY : 0) - (inOne && isBack && !asksBack ? NOT_BACK : 0) }))
       .sort((a, b) => b.score - a.score || (a.app < b.app ? -1 : a.app > b.app ? 1 : 0) || ((a.id ?? '') < (b.id ?? '') ? -1 : 1))
       .slice(0, most)
+    return inOne && found.every(({ kind }) => kind === 'app') ? this.find(text, { kinds, group, most, connected }) : found
   }
 
   private worthOf(like: Float64Array): number {
     let count = 0
     for (let there = 0; there < like.length; there++) if (like[there]! >= 0.6) count += this.common[there]!
-    return Math.log(1 + this.entries.length / (1 + count)) + 0.1
+    return Math.min(AT_MOST, Math.log(1 + this.entries.length / (1 + count)) + 0.1)
   }
 }
 
@@ -177,7 +207,7 @@ function meantBy(text: string): (one: Pick<Entry, 'kind' | 'changes'>) => number
   if (AS_IT_HAPPENS.test(text)) return ({ kind }) => (kind === 'start' ? 0.35 : 0)
   const isLong = text.split(/\s+/).length >= SAYS_ENOUGH
   if (A_QUESTION.test(text) || text.endsWith('?')) return ({ kind, changes }) => (kind === 'start' ? -0.1 : changes === false ? 0.15 : 0)
-  return ({ kind, changes }) => (!isLong ? 0 : kind === 'start' ? -0.15 : changes === false ? -0.08 : 0)
+  return ({ kind, changes }) => (!isLong ? 0 : kind === 'start' ? -0.25 : changes === false ? -0.08 : 0)
 }
 
 const both = ({ en, de }: { en: readonly string[]; de: readonly string[] }): string[] => [...en, ...de]

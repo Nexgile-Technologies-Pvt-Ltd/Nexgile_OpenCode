@@ -4,7 +4,7 @@ import { PostgresApprovals, PostgresQuestions, type PeopleDeps } from '../../peo
 import { StoredRunRecord } from '../../record/index.ts'
 import { FolderObjects, openStore } from '../../store/index.ts'
 import { letsAllThrough } from '../../testing/index.ts'
-import { ChannelProblem, type Channel } from '../channel.ts'
+import { ChannelProblem, type Channel } from '../../chat/index.ts'
 import { ChannelDesk } from '../desk.ts'
 import type { Talks } from '../talks.ts'
 import { AsksOfWorld } from './asks.ts'

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Db } from '@nexgile/db'
 import { createLogger } from '../../../observability/logger.ts'
 import { MetricsRegistry } from '../../../observability/metrics.ts'
-import { consentView, redirectHostOf } from '../consent.ts'
+import { consentView, leftOutScopes, redirectHostOf } from '../consent.ts'
 import { createOAuthMetrics } from '../metrics.ts'
 import { withQuery, type ConsentRequest } from '../store.ts'
 import { readForm, revokeRequest, tokenRequest, type FormRead } from '../token.ts'
@@ -20,6 +20,7 @@ const deps = () => ({
   metrics: createOAuthMetrics(new MetricsRegistry()),
   log,
   now: new Date('2026-12-02T10:00:00Z'),
+  deviceOpen: false,
   meta: { ip: '10.0.0.1', userAgent: null, requestId: 'r' },
 })
 const form = (text: string) => readForm(text) as Extract<FormRead, { ok: true }>
@@ -46,6 +47,15 @@ describe('the token endpoint, before the database', () => {
     ['a resource given as a path', `grant_type=refresh_token&client_id=c&refresh_token=${newCredential('refresh')}&resource=%2Fmcp`, 'invalid_target'],
     ['an unknown scope on refresh', `grant_type=refresh_token&client_id=c&refresh_token=${newCredential('refresh')}&scope=admin`, 'invalid_scope'],
   ]
+  test('a sign-in with a code: refused while it is switched off, and only with a device code of ours', async () => {
+    const body = `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:device_code')}&client_id=c`
+    expect(await tokenRequest(deps(), form(`${body}&device_code=${newCredential('device')}`))).toMatchObject({ ok: false, status: 400, error: 'unauthorized_client' })
+    const open = { ...deps(), deviceOpen: true }
+    expect(await tokenRequest(open, form(body))).toMatchObject({ ok: false, status: 400, error: 'invalid_request' })
+    expect(await tokenRequest(open, form(`${body}&device_code=${newCredential('access')}`))).toMatchObject({ ok: false, status: 400, error: 'invalid_grant' })
+    expect(await tokenRequest(open, form(`${body}&device_code=${newCredential('device')}`))).toMatchObject({ ok: false, status: 503 })
+  })
+
   for (const [name, body, error] of cases) {
     test(`${name}: ${error}`, async () => {
       const answer = await tokenRequest(deps(), form(body))
@@ -125,5 +135,22 @@ describe('the consent view', () => {
     expect(consentView({ ...first, grant: { scopes: ['specs:read', 'specs:write'], resources: ['/mcp', '/api'] } }).covered).toBe(true)
     expect(consentView({ ...first, resources: ['/mcp', '/api'], grant: { scopes: ['specs:read', 'specs:write'], resources: ['/mcp'] } }).covered).toBe(false)
     expect(consentView({ ...base, grant: { scopes: ['specs:read', 'specs:write'], resources: ['/mcp'] } }).covered).toBe(false)
+  })
+
+  test('the scopes of Cowork (DOR-3): where they count is named, a person without such an organisation is not asked for them, and one who is asked for nothing else is told so', () => {
+    const all = { ...base, scopes: ['specs:read', 'specs:write', 'cowork:read', 'cowork:write'] as typeof base.scopes }
+    const scopesIn = (view: ReturnType<typeof consentView>) => view.scopes.map(({ scope }) => scope)
+    const there = consentView(all, ['Acme Dev'])
+    expect([scopesIn(there), there.coworkIn]).toEqual([['specs:read', 'specs:write', 'cowork:read', 'cowork:write'], ['Acme Dev']])
+    const notThere = consentView(all, [])
+    expect(scopesIn(notThere)).toEqual(['specs:read', 'specs:write'])
+    expect(notThere).not.toHaveProperty('coworkIn')
+    const only = consentView({ ...base, scopes: ['cowork:read', 'cowork:write'] }, [])
+    expect([scopesIn(only), only.coworkIn]).toEqual([['cowork:read', 'cowork:write'], []])
+    // who does not ask for them hears nothing of them
+    expect(consentView(base, ['Acme Dev'])).toEqual(consentView(base))
+    expect(consentView(all, Array.from({ length: 30 }, (_, i) => `Org ${i}`)).coworkIn).toHaveLength(20)
+    expect(leftOutScopes(all.scopes, false)).toEqual(['cowork:read', 'cowork:write'])
+    expect([leftOutScopes(all.scopes, true), leftOutScopes(base.scopes, false), leftOutScopes(['cowork:read'], false)]).toEqual([[], [], []])
   })
 })

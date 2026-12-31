@@ -23,8 +23,9 @@ import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
 import { LFS_PATH } from './large-files.ts'
-import { checkRunPayload, devPullsRoute, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
+import { checkRunPayload, devPullsRoute, installationOf, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
 import { changeTextsRoute, devIssuesRoute } from './issues.ts'
+import { devNewsRoute, newsRoute } from './news.ts'
 import { gitDataRoute } from './git-data.ts'
 import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
@@ -33,6 +34,7 @@ import { ensureFixtureRepos, git } from './repos.ts'
 import { reviewCommentJson, reviewsRoute } from './reviews.ts'
 import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
+import { devSigningRoute } from './signatures.ts'
 import { accessTokenRoute, applicationRoute, devPeopleRoute, type PersonTokenRoutes, type UserToken } from './person-tokens.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type CheckRun, type InstallationToken, type PageInstalls, type Pull, type SavedWork } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
@@ -559,6 +561,15 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       else state.creationRefused.add(login)
       return json({ account: seg[2], allowed: body.allowed })
     }
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'dismissals' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as { allowed?: unknown }
+      if (typeof body.allowed !== 'boolean') return json({ message: 'allowed must be true or false' }, 400)
+      state.dismissalsRefused[body.allowed ? 'delete' : 'add'](repo.fullName.toLowerCase())
+      return json({ repository: repo.fullName, allowed: body.allowed })
+    }
     if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'template' && seg.length === 5) {
       if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
       const repo = state.repo(`${seg[2]}/${seg[3]}`)
@@ -587,6 +598,22 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (!Array.isArray(body.rulesets)) return json({ message: 'rulesets must be a list' }, 400)
       return json({ rulesets: state.rulesets.set(repo.fullName, body.rulesets) })
     }
+
+    // SCN-3: what GitHub itself found in a repository, the results of its pipelines, and the rights that the App has for them
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'alerts' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
+      const installation = fixtures.installations.find((one) => one.account.toLowerCase() === seg[2]!.toLowerCase())
+      if (body.permissions && installation) {
+        installation.permissions = { ...state.installationPermissions(installation), ...(body.permissions as Record<string, string>) }
+        saveInstalls()
+      }
+      return state.alerts.dev(repo.fullName, body, state.sha(repo.fullName, repo.defaultBranch) ?? undefined)
+    }
+    // the packed results of a pipeline: the address is the right
+    if (method === 'GET' && seg[0] === '_nexgile' && seg[1] === 'stores' && seg.length === 3) return state.alerts.stored(seg[2]!)
 
     // Repository faults (WEB-04 step 10): Git smart HTTP for one repository answers a status until cleared.
     if (seg[0] === '_dev' && seg[1] === 'faults' && seg.length === 2) {
@@ -624,6 +651,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     if (method === 'POST' && path === '/login/oauth/access_token') return accessTokenRoute(people(b), req, url)
     const application = await applicationRoute(people(b), req, seg)
     if (application) return application
+    const devSigning = await devSigningRoute(state.signatures, req, seg)
+    if (devSigning) return json(devSigning.body, devSigning.status)
     const devPeople = await devPeopleRoute(people(b), req, seg)
     if (devPeople) return devPeople
 
@@ -673,6 +702,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (typeof body.default_branch === 'string' && body.default_branch !== repo.defaultBranch) {
         if (!state.sha(repo.fullName, body.default_branch)) return json({ message: `${repo.fullName} has no branch ${body.default_branch}` }, 422)
         repo.defaultBranch = body.default_branch
+        // What `git clone` checks out
+        git(['symbolic-ref', 'HEAD', `refs/heads/${body.default_branch}`], { cwd: state.gitDir(repo.fullName) })
         told.push('edited')
       }
       if (typeof body.archived === 'boolean' && body.archived !== (repo.archived === true)) {
@@ -707,6 +738,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const answered = await devPullsRoute({ state, author, deliver }, req, seg, b)
       if (answered) return answered
     }
+
+    // AUT-3: workflow runs, releases, deployments and issues made by hand, each with its signed webhook (news.ts)
+    const devNews = await devNewsRoute({ state, author: fixtures.users[0]?.login ?? state.botLogin, deliver }, installationOf, req, seg, b)
+    if (devNews) return devNews
 
     // DBR-3.2: issues made by hand (issues.ts)
     const devIssue = await devIssuesRoute(state, fixtures.users[0]?.login ?? state.botLogin, req, seg, b)
@@ -783,6 +818,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const permission = name === 'maintain' ? 'write' : name === 'triage' ? 'read' : name
         return json({ permission, role_name: name, user: authorJson(state, login, b) })
       }
+      // SCN-3: what GitHub itself found, and what a pipeline left there (alerts.ts)
+      const alerts = await state.alerts.answer(req, repo.fullName, rest, actor.kind === 'installation' ? actor.token.permissions : null, b)
+      if (alerts) return alerts
       if (method === 'GET' && (rest[0] === 'rules' || rest[0] === 'rulesets')) {
         const found = state.rulesets.answer(repo.fullName, rest, url.searchParams, state.actorLogin(actor))
         if (found) return json(found)
@@ -821,7 +859,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
           return json(pullJson(state, p, b), 201)
         }
       }
-      if (method === 'GET' && rest[0] === 'pulls' && rest.length === 2) {
+      // `pulls/comments`, those of all pull requests, stands in news.ts
+      if (method === 'GET' && rest[0] === 'pulls' && rest.length === 2 && rest[1] !== 'comments') {
         const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
         // SAG-06: refs/pull/<n>/head follows a push made through Git too
         if (p && p.state === 'open') state.syncPullRef(p)
@@ -850,6 +889,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       // PRQ-1: reviews with comments beside the lines (reviews.ts)
       const reviews = await reviewsRoute(state, actor, req, repo.fullName, rest, b, paged)
       if (reviews) return reviews
+      const news = newsRoute(state, actor, req, repo.fullName, rest, b, paged)
+      if (news) return news
       const texts = changeTextsRoute(state, actor, req, repo.fullName, rest, b)
       if (texts) return texts
       const comments = await issueCommentsRoute(state, actor, req, repo.fullName, rest, b, url)
@@ -989,7 +1030,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const pathInfo = gitPath.pathInfo.replace(`/${gitPath.fullName}.git`, `/${repo.fullName}.git`)
     // with `lazyRepos`, the bare repository is built on its first use, Git's included
     state.gitDir(repo.fullName)
-    return gitHttpBackend(req, { gitRoot, pathInfo, remoteUser: state.actorLogin(actor) })
+    return gitHttpBackend(req, { gitRoot, pathInfo, remoteUser: state.actorLogin(actor), ...(repo.protectedBranches ? { protectedBranches: repo.protectedBranches } : {}) })
   }
 
   const hostname = opts.hostname ?? '127.0.0.1'

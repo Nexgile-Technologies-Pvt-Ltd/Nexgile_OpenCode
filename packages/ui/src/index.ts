@@ -102,6 +102,7 @@ export {
   // The ways on below the newest answer
   AnswerHandoffsContext,
   type AnswerHandoff,
+  formatFileSize,
 } from './components/chat'
 
 // Markdown
@@ -383,3 +384,4 @@ export {
 
 // Artifacts: document chrome, designed states, the scoped artifact theme (ART-12)
 export * from './components/artifacts'
+export * from './components/data-answer'

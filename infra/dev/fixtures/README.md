@@ -99,11 +99,19 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   page (epic OLD): with `bank-demo` and `payroll-demo` it is the test set of 200 pieces of code sorted by hand
   (`apps/platform-api/bench/old-systems`).
 
+- `containers-demo/` is `acme-dev/containers-demo` (in no installation: a test's own install copies it): the parcels of a
+  company, kept in PostgreSQL. The same rules are written in Java, .NET and Node.js, and the tests of each start their
+  database with Testcontainers; `compose.yaml` starts a page with a database. For Docker in a workspace (MCH-5), and with
+  `.nexgile/environment.yaml` an example of an environment that has Debian packages and images. The passwords start with
+  `example-only`.
+
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).
 
 `journeys/` is not a repository either: it holds the ideas the idea-to-code eval takes to merged code, each with its own
 small repository and the acceptance tests nobody in the run sees (`bun run eval:journey`; its README gives the layout).
+
+`incidents-shop/` is the program of the made-up incidents (AUT-6, `infra/dev/fake-incidents`): each run puts it into a repository of its own, with the pull requests of its story.
 
 `ticket-exports/` neither: made-up lists of tickets as ServiceNow and Rally export them, for the import of such a file (JSY-4,
 [skills.md](../../../docs/specs/skills.md#an-export-of-servicenow-or-rally)).

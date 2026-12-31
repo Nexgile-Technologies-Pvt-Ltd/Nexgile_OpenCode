@@ -22,6 +22,7 @@ import { useAgentReadiness } from '../../agent/readiness'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { lazyPart } from '@nexgile/ui/lazy-part'
+import { WhatFollows } from '../../outside-actions/WhatFollows'
 import { LINK, MinuteButton, Said } from './card-parts'
 import { MeetingCard } from './MeetingCard'
 import { MeetingNeeds } from './MeetingNeeds'
@@ -149,6 +150,8 @@ function NotRead({ open, meeting, isMeeting, onDescribe, client, at, address }: 
         <>
           <PrimaryButton onClick={() => void store.read(false)} disabled={state.busy !== null} className="self-start" data-meeting-find-decisions="">{t(state.busy === 'read' ? 'specs.knowledge.meeting.starting' : 'specs.knowledge.meeting.find')}</PrimaryButton>
           <p className={QUIET}>{t('specs.knowledge.meeting.introThen')}{meeting.price && <> <span data-meeting-price="">{t(priceWords(meeting.price).key, priceWords(meeting.price).values)}</span></>}</p>
+          {/* NXT-1: what follows elsewhere does not need what was decided first */}
+          {isMeeting && state.busy === null && <WhatFollows client={client} at={{ orgId: at.orgId, projectId: at.projectId, ...address }} of={{ from: 'meeting', fileId: at.fileId }} />}
         </>
       )}
       <Problem problem={state.problem} client={client} at={at} address={address} />
@@ -257,8 +260,8 @@ function Found(props: FoundProps) {
             {counts.length > 0 && <WhereItGoes counts={counts} isNumber={mayTake && changesNumber(points)} />}
             {canPress && others > 0 && others < chosen.length && <p className={QUIET} data-meeting-others={others}>{t('specs.knowledge.meeting.others', { count: others })}</p>}
             {(canPress || canChoose) && (
-              // in sight however many cards there are, where the page is high enough for both
-              <div className="-mx-3 -mb-1 flex min-w-0 flex-wrap gap-1.5 bg-[var(--surface-raised)] px-3 py-2 [@media(min-height:720px)]:sticky [@media(min-height:720px)]:bottom-0" data-meeting-buttons="">
+              // in sight however many cards there are, unless the window is so low that they would cover the cards
+              <div className="meeting-buttons -mx-3 -mb-1 flex min-w-0 flex-wrap gap-1.5 bg-[var(--surface-raised)] px-3 py-2 [@media(min-height:480px)]:sticky [@media(min-height:480px)]:bottom-0" data-meeting-buttons="">
                 {hasProblemHere && <div className="w-full min-w-0">{problem$}</div>}
                 {canPress && (
                   <PrimaryButton onClick={() => void suggest(chosen.map((p) => p.id))} className="h-9 !px-2.5 text-label-sm" disabled={isBusy || chosen.length === 0} data-meeting-suggest={chosen.length}>
@@ -288,6 +291,7 @@ function Found(props: FoundProps) {
             </ul>
           </section>
         )}
+        {points.length > 0 && reading.state === 'done' && !reading.isOld && <WhatFollows client={client} at={{ orgId: at.orgId, projectId: at.projectId, ...address }} of={{ from: 'meeting', fileId: at.fileId }} />}
         {reading.leftOut > 0 && <p className={QUIET} data-meeting-left-out={reading.leftOut}>{t('specs.knowledge.meeting.leftOut', { count: reading.leftOut })}</p>}
         {reading.isCut && <p className={QUIET} data-meeting-cut="">{t('specs.knowledge.meeting.cut')}</p>}
         {reading.state !== 'reading' && !reading.isOld && meeting.notReadable === null && (

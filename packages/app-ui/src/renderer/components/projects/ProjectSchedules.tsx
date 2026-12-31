@@ -76,6 +76,7 @@ import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { useOpenThreadPane } from './threads/useOpenThreadPane'
 import { useThreadDesktopActions } from './threads/desktop-only'
+import { ScheduleTimesChoice, type ScheduleTimes } from './ScheduleTimesChoice'
 import { DEFAULT_GITHUB_TRIGGER, ScheduleGitHubTrigger, githubDraftProblem, type GitHubTriggerDraft } from './ScheduleGitHubTrigger'
 
 const DEFAULT_CRON = '0 9 * * 1-5'
@@ -104,6 +105,7 @@ export function scheduleInWords(desc: ScheduleDescription, t: TFn, formatDateTim
     })
     case 'monthly': return t('projectSchedules.when.monthly', { day: desc.day, time: desc.time })
     case 'once': return t('projectSchedules.when.once', { when: formatDateTime(desc.at) })
+    case 'none': return t('projectSchedules.when.none')
     case 'custom': return t('projectSchedules.when.custom', { cron: desc.cron })
   }
 }
@@ -129,7 +131,7 @@ function githubRunText(event: NonNullable<ScheduleRun['event']>, t: TFn): string
     : t('projectSchedules.byGitHub', { event: name, ref: event.ref })
 }
 
-function useDateTimeFormat() {
+export function useDateTimeFormat() {
   const { i18n } = useTranslation()
   return React.useMemo(() => {
     const fmt = new Intl.DateTimeFormat(i18n.resolvedLanguage, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -180,7 +182,8 @@ function useRunThreads(workspaceId: string, projectSlug: string | undefined, pro
 
 type FormState =
   | { mode: 'new'; template?: ScheduleTemplate }
-  | { mode: 'edit'; task: AutomationListItem }
+  /** `add`: which of its starts the form was opened for (AUT-2); one that the task does not have yet is chosen in it. */
+  | { mode: 'edit'; task: AutomationListItem; add?: 'schedule' | 'once' | 'github_event' }
 
 export function ProjectSchedulesSection({ workspaceId, projectId, projectName, projectSlug, threadsEnabled = false, inPanel = false }: ProjectSchedulesSectionProps) {
   const { t } = useTranslation()
@@ -238,8 +241,14 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
   const runNow = async (task: AutomationListItem) => {
     setRunning(prev => ({ ...prev, [task.id]: true }))
     try {
-      const { threadId, sessionId, skipped } = await window.electronAPI.runScheduleNow(workspaceId, task.id)
-      if (skipped) {
+      const { threadId, sessionId, skipped, limit } = await window.electronAPI.runScheduleNow(workspaceId, task.id)
+      if (limit) {
+        // AUT-5: a limit of the task holds it back
+        toast.info(t(limit.waits ? 'projectSchedules.runWaits' : 'projectSchedules.runSkipped', { name: task.name }), {
+          description: t(`automations.limits.full.${limit.until === null && !limit.waits && limit.by !== 'unknown' ? 'zero' : limit.by}`),
+          action: { label: t('projectSchedules.openLimits'), onClick: () => navigate(routes.view.automationsScheduled(task.id)) },
+        })
+      } else if (skipped) {
         // THR-20: the run could not start (the previous run is still going, the project is paused, the Daily cap).
         toast.info(t('projectSchedules.runSkipped', { name: task.name }), { description: t('projectSchedules.result.skipped', { reason: skipped }) })
       } else if (threadId && openThread) {
@@ -376,16 +385,19 @@ function ScheduleRow({
   const { t } = useTranslation()
   const formatDateTime = useDateTimeFormat()
   const zone = foreignZone(task, localTimeZone() ?? undefined)
+  // AUT-2: a task that only something else starts has no next run to tell
+  const hasTimes = !!task.cron || !!task.runAt
   const when = scheduleInWords(describeSchedule(task.cron, task.runAt), t, formatDateTime) + (zone ? ` (${zone})` : '')
   const once = onceState(task, runs)
   const next = nextRunAt(task, computeNextRuns)
   const last = runs[0]
   const runThread = threadOfRun(runs, threadOf)
 
-  let nextText: string
+  let nextText: string | null
   if (once === 'ran') nextText = t('projectSchedules.ran')
   else if (once === 'missed') nextText = t('projectSchedules.didNotRun')
   else if (!task.enabled) nextText = t('projectSchedules.off')
+  else if (!hasTimes) nextText = null
   else if (next !== null) nextText = t('projectSchedules.nextRun', { when: formatDateTime(next) })
   else nextText = t('projectSchedules.noNextRun')
 
@@ -404,7 +416,7 @@ function ScheduleRow({
           </button>
           {/* The next run is what a person looks for: with a zone's name before it, the line needs a second one */}
           <div className="text-label-sm text-secondary [overflow-wrap:anywhere]">
-            {when} · <span className={cn(!task.enabled && 'text-tertiary')}>{nextText}</span>
+            {when}{nextText !== null && <> · <span className={cn(!task.enabled && 'text-tertiary')}>{nextText}</span></>}
           </div>
           {(task.githubTrigger || task.runMode === 'inside_thread') && (
             <div className="truncate text-label-sm text-secondary" data-testid={`schedule-${task.id}-extras`}>
@@ -516,18 +528,19 @@ interface ProjectScheduleDialogProps {
   form: FormState | null
   onClose: () => void
   workspaceId: string
-  projectId: string
+  /** The project of the task; null for a task of the workspace, which this dialog only edits (AUT-2, from the task's own page). */
+  projectId: string | null
   projectName: string
   /** THR-20: the project runs threads: each run's thread, and a GitHub event trigger. */
   threadsEnabled?: boolean
 }
 
-function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectName, threadsEnabled = false }: ProjectScheduleDialogProps) {
+export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectName, threadsEnabled = false }: ProjectScheduleDialogProps) {
   const { t } = useTranslation()
   const open = form !== null
   const [name, setName] = React.useState('')
   const [prompt, setPrompt] = React.useState('')
-  const [repeat, setRepeat] = React.useState<'repeat' | 'once'>('repeat')
+  const [repeat, setRepeat] = React.useState<ScheduleTimes>('repeat')
   const [cron, setCron] = React.useState(DEFAULT_CRON)
   const [onceAt, setOnceAt] = React.useState(defaultOnceValue())
   const [runMode, setRunMode] = React.useState<'new_thread' | 'inside_thread'>('new_thread')
@@ -552,13 +565,13 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
     setRunMode(form.mode === 'edit' && form.task.runMode === 'inside_thread' ? 'inside_thread' : 'new_thread')
     setGithub(form.mode === 'edit' && form.task.githubTrigger
       ? { on: true, trigger: form.task.githubTrigger }
-      : { on: false, trigger: DEFAULT_GITHUB_TRIGGER })
+      : { on: form.mode === 'edit' && form.add === 'github_event', trigger: DEFAULT_GITHUB_TRIGGER })
     if (form.mode === 'edit') {
       const task = form.task
       const action = task.actions.find(a => a.type === 'prompt')
       setName(task.name)
       setPrompt(action && action.type === 'prompt' ? action.prompt : '')
-      setRepeat(task.runAt ? 'once' : 'repeat')
+      setRepeat(form.add === 'once' ? 'once' : form.add === 'schedule' ? 'repeat' : task.runAt ? 'once' : task.cron ? 'repeat' : 'none')
       setCron(task.runAt ? DEFAULT_CRON : (task.cron ?? DEFAULT_CRON))
       setOnceAt(task.runAt ? toLocalInputValue(task.runAt) : defaultOnceValue())
     } else if (form.template) {
@@ -579,7 +592,7 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
   const runAt = repeat === 'once' ? fromLocalInputValue(onceAt) : null
   const githubProblem = threadsEnabled ? githubDraftProblem(github, t) : null
   const canSave = prompt.trim().length > 0 && !saving && !githubProblem &&
-    (repeat === 'once' ? !!runAt : !cronProblem(cron))
+    (repeat === 'once' ? !!runAt : repeat === 'none' || !cronProblem(cron))
 
   const handleSave = async () => {
     if (!canSave || !form) return
@@ -587,12 +600,13 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
     setError(null)
     const input = {
       workspaceId,
-      projectId,
+      ...(projectId ? { projectId } : {}),
       name: name.trim() || undefined,
       prompt: prompt.trim(),
-      cron: repeat === 'once' ? '' : cron.trim(),
+      cron: repeat === 'repeat' ? cron.trim() : '',
       timezone,
       ...(runAt ? { runAt } : {}),
+      ...(repeat === 'none' ? { noTimes: true } : {}),
       // THR-20: how each run goes and the GitHub event trigger (a project that runs threads).
       ...(threadsEnabled ? {
         runMode,
@@ -606,8 +620,10 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
         await window.electronAPI.updateProjectSchedule({ ...input, id: form.task.id })
         toast.success(t('projectSchedules.saved'))
       } else {
-        await window.electronAPI.createProjectSchedule(input)
+        const created = await window.electronAPI.createProjectSchedule(input)
         toast.success(t('projectSchedules.created'))
+        // What starts it is added on its page, so that is where it goes on (AUT-2)
+        if (repeat === 'none') navigate(routes.view.automationsScheduled(created.id))
       }
       onClose()
     } catch (err) {
@@ -625,7 +641,11 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
       <DialogContent scrollBody className="max-h-[85vh] sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{inWorkspace ? t('cloud.schedules.dialogDescription', { name: projectName }) : t('projectSchedules.dialogDescription', { name: projectName })}</DialogDescription>
+          <DialogDescription>
+            {projectId === null
+              ? t(inWorkspace ? 'cloud.schedules.workspaceDescription' : 'scheduleCommand.workspaceDescription')
+              : t(inWorkspace ? 'cloud.schedules.dialogDescription' : 'projectSchedules.dialogDescription', { name: projectName })}
+          </DialogDescription>
         </DialogHeader>
 
         <DialogBody>
@@ -651,30 +671,10 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
           />
         </label>
 
-        <div>
-          <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.scheduleLabel')}</div>
-          <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5" role="radiogroup" aria-label={t('projectSchedules.scheduleLabel')}>
-            {(['repeat', 'once'] as const).map(kind => (
-              <button
-                key={kind}
-                type="button"
-                role="radio"
-                aria-checked={repeat === kind}
-                onClick={() => setRepeat(kind)}
-                className={cn(
-                  'inline-flex h-control-sm items-center rounded-sm px-2.5 text-label-sm font-medium',
-                  repeat === kind ? 'bg-floating text-foreground shadow-elev-1' : 'text-secondary hover:text-foreground',
-                )}
-              >
-                {kind === 'repeat' ? t('projectSchedules.repeats') : t('projectSchedules.once')}
-              </button>
-            ))}
-          </div>
-        </div>
+        <ScheduleTimesChoice value={repeat} onChange={setRepeat} />
 
-        {repeat === 'repeat' ? (
-          <CronBuilder value={cron} onChange={setCron} timezone={timezone} />
-        ) : (
+        {repeat === 'repeat' && <CronBuilder value={cron} onChange={setCron} timezone={timezone} />}
+        {repeat === 'once' && (
           <label className="block">
             <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.onceAtLabel')}</div>
             <Input type="datetime-local" value={onceAt} onChange={(e) => setOnceAt(e.target.value)} className="w-64" />

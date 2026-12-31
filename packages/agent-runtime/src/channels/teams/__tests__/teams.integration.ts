@@ -4,7 +4,7 @@ import { DEV_ENTRA } from '../../../../../../infra/dev/fake-apps.ts'
 import { listChannels, noteChannelState } from '../../../store/index.ts'
 import { saying } from '../../testing/index.ts'
 import type { Turn } from '../../talks.ts'
-import type { SignsIn } from '../../channel.ts'
+import type { SignsIn } from '../../../chat/index.ts'
 import type { TeamsChannel } from '../index.ts'
 import { certificate, directoryOf, TENANT, type TeamsWorld, teamsWorld, words } from './world.ts'
 

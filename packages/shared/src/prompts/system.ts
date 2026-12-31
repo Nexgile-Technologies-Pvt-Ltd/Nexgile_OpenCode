@@ -1,5 +1,6 @@
 import { specAgentIdForMode } from '../modes/builtin.ts';
 import { EXPLORE_MODE_SLUG } from '../modes/prompts/explore-prompt.ts';
+import { ours } from '../message-rules/own-texts.ts';
 import { getSessionModePromptSection, type SessionBrowserContext } from '../modes/session-prompt.ts';
 import { isSpecWritingAgentId } from '../agents/builtin.ts';
 import { CO_AUTHOR_TRAILER, formatPreferencesForPrompt, getCoAuthorPreference } from '../config/preferences.ts';
@@ -30,6 +31,7 @@ import { getAgentPromptSection } from '../agents/prompt.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
 import { CHECKS_COVER_CHANGE_RULE } from './checks-rule.ts';
 import { environmentPromptSection } from './environment-section.ts';
+import { workspaceMachine } from '../agent/workspace-machine.ts';
 import { isSandboxForced } from '../sandbox/settings.ts';
 import { detectWindowsBash } from '../terminal/windows-bash.ts';
 import {
@@ -435,6 +437,15 @@ export function getDateTimeContext(): string {
   return `**USER'S DATE AND TIME: ${formatted}; ISO: ${now.toISOString()}** - Use this as the current “now” for relative-date reasoning. Do not override explicit dates in the user's message, source data, files, or tool results.`;
 }
 
+/**
+ * The day alone, for a session that works from its prompt (`setSessionPromptOnly`): such sessions run side by side and one after the other with
+ * the same long text, and a provider reads again for little only what stands behind the very same words. A minute in front of it would undo that.
+ */
+export function getDateContext(): string {
+  const day = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  return `**USER'S DATE: ${day}** - Use this as the current day for relative dates. Do not override explicit dates in the text below.`;
+}
+
 /** Debug mode configuration for system prompt */
 export interface DebugModeConfig {
   enabled: boolean;
@@ -602,7 +613,7 @@ export function getSystemPrompt(
   // Use mini agent prompt for quick edits (pass workspace root for config paths)
   if (preset === 'mini') {
     debug('[getSystemPrompt] 🤖 Generating MINI agent system prompt for workspace:', workspaceRootPath);
-    return getMiniAgentSystemPrompt(workspaceRootPath);
+    return ours(getMiniAgentSystemPrompt(workspaceRootPath));
   }
 
   // Use pinned preferences if provided (for session consistency after compaction)
@@ -630,11 +641,12 @@ export function getSystemPrompt(
   const wholeBasePrompt = agentProfile === 'coding'
     ? getCodingAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy, artifactsSection)
     : getCraftAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy, artifactsSection);
-  const basePrompt = smallWindow ? forSmallWindow(wholeBasePrompt) : wholeBasePrompt;
-  const memoryBlock = memoryPolicy ? formatMemoryPolicyForPrompt(memoryPolicy) : '';
+  // what stands in our own code alone; the rules for messages (CTL-13) look at the rest
+  const basePrompt = ours(smallWindow ? forSmallWindow(wholeBasePrompt) : wholeBasePrompt);
+  const memoryBlock = memoryPolicy ? ours(formatMemoryPolicyForPrompt(memoryPolicy)) : '';
   // A spec-writing mode carries the spec workflow itself (MSH-02): a spec agent's section would repeat it
   const modeWritesSpecs = !!specAgentIdForMode(modeSlug);
-  const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory });
+  const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : ours(getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory }));
   // ## Environment: the OS and the shell each command tool runs (with a chosen profile, its ## Shell note)
   const environmentSection = environmentPromptSection({
     platform: process.platform,
@@ -643,13 +655,13 @@ export function getSystemPrompt(
     version: os.version(),
     profile: shellProfile ?? null,
     sandboxEnabled: getSandboxSettings().enabled,
-    ...(isSandboxForced() ? { cloudHosts: getSandboxSettings().allowedDomains, cloudFolders: { home: os.homedir(), config: CONFIG_DIR }, cloudMemoryMb: cgroupLimitMb() ?? os.totalmem() / 1024 / 1024 } : {}),
+    ...(isSandboxForced() ? { cloudHosts: getSandboxSettings().allowedDomains, cloudFolders: { home: os.homedir(), config: CONFIG_DIR }, cloudMemoryMb: cgroupLimitMb() ?? os.totalmem() / 1024 / 1024, cloudMachine: workspaceMachine() } : {}),
     // The bash Pi finds on Windows (Git Bash, WSL's or none); a chosen profile names its own shell
     ...(process.platform === 'win32' && !shellProfile ? { windowsBash: detectWindowsBash(getGitBashPath()) } : {}),
   });
   const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory, browser: modeBrowser, ...(subtask ? { subtask: true } : {}) }) : '';
   // Enable MCP Server Creation (MCP-09): its instructions only while the setting is on
-  const serverCreationSection = getMcpServerCreationPromptSection();
+  const serverCreationSection = ours(getMcpServerCreationPromptSection());
   const fullPrompt = `${basePrompt}${serverCreationSection}${environmentSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
 
   debug('[getSystemPrompt] full prompt length:', fullPrompt.length);

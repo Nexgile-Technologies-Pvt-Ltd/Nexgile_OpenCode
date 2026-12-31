@@ -36,6 +36,9 @@ import { ATTACHMENT_LIMITS, AttachmentSummary } from './specs-attachments.ts'
 import { DIFFERENCE_STATES } from './specs-differences.ts'
 import { ThreadQuestion } from './specs-source-question.ts'
 import { OFFER_SIDES, SuggestionQuote, SuggestionRelativePosition, SuggestionSourceRef, SUGGESTION_KINDS, SUGGESTION_SOURCES } from './specs-suggestions.ts'
+import { COMMENT_LIMITS } from './limits-and-names.ts'
+
+export { COMMENT_LIMITS } from './limits-and-names.ts'
 
 export const COMMENT_SOURCES = SUGGESTION_SOURCES
 export type CommentSource = (typeof COMMENT_SOURCES)[number]
@@ -53,38 +56,6 @@ export type CommentAgentRating = (typeof COMMENT_AGENT_RATINGS)[number]
  */
 export const FINDING_KINDS = ['contradicts', 'missing', 'unclear', 'twice', 'differs'] as const
 export type FindingKind = (typeof FINDING_KINDS)[number]
-
-/** Limits of SPC-05 step 7. */
-export const COMMENT_LIMITS = {
-  /** Characters of one comment (as artifact comments, ART-40's `COMMENT_TEXT_MAX`). */
-  bodyChars: 4000,
-  commentsPerThread: 200,
-  threadsPerDocument: 2000,
-  /** Comments (new threads and replies) one person writes in a minute. */
-  perMinute: 30,
-  mentionsPerComment: 10,
-  /** Days a comment can be edited by its author. */
-  editDays: 7,
-  /** Threads one list page holds (the Comments panel reads 500 at once). */
-  pageMax: 500,
-  quoteExact: 4000,
-  quoteContext: 64,
-  /** RVW-1: characters of the text an offer writes, and of the words on its button. */
-  offerChars: 4000,
-  offerLabelChars: 40,
-  /** RVW-1: characters of the words quoted of the other place, and of the ID of a criterion, requirement or heading there. */
-  otherQuoteChars: 1000,
-  /** The key of a ticket that a comment names as its other place. */
-  otherTicketChars: 255,
-  otherAnchorChars: 200,
-  /** RVW-2: characters of the reason why a finding is not a problem. */
-  reasonChars: 200,
-  /** RVW-1: documents with open findings one answer counts. */
-  countedDocuments: 10_000,
-  /** RVW-6: comments that the agent is asked about at once, and the places that one answer of it names. */
-  asksAtOnce: 20,
-  checkPlaces: 6,
-} as const
 
 /** A mention in a body: `@[Display Name](user:<uuid>)`. The name is what the writer saw; the id decides. */
 export const COMMENT_MENTION = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/g
@@ -214,7 +185,8 @@ export const CommentPlace = z.discriminatedUnion('readable', [
     /** The criterion, requirement or heading, by its ID when the comment was written. */
     anchor: z.string().max(COMMENT_LIMITS.otherAnchorChars).nullable(),
     fileId: Id.nullable(),
-    code: z.strictObject({ repository: z.string().max(CODE_REPOSITORY_MAX_CHARS).nullable(), path: z.string().max(CODE_PATH_MAX_CHARS), line: PlaceLine, endLine: PlaceLine }).nullable(),
+    /** `url`: the lines on the repository's host, in its main branch as it is today; null when it is not connected (any more), or its host's addresses are not known. */
+    code: z.strictObject({ repository: z.string().max(CODE_REPOSITORY_MAX_CHARS).nullable(), path: z.string().max(CODE_PATH_MAX_CHARS), line: PlaceLine, endLine: PlaceLine, url: z.string().max(2_048).nullable().optional() }).nullable(),
     /** SOU-2: a copied ticket and its address; `comment` is the number of the one of its comments that says it. Absent for any other place. */
     ticket: z.strictObject({ key: z.string().max(COMMENT_LIMITS.otherTicketChars), comment: z.number().int().min(1).nullable(), url: z.string().max(2000).nullable() }).optional(),
     quote: z.string().max(COMMENT_LIMITS.otherQuoteChars).nullable(),

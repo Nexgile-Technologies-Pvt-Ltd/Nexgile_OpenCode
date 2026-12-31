@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadCommandEnv } from '@nexgile/shared/agent'
@@ -27,7 +27,7 @@ import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 import { folderChanges } from './verify'
-import { chatHooks, setPersonInHooks, ThreadWorktrees } from './worktrees'
+import { chatHooks, setOwnGitEnv, setPersonInHooks, ThreadWorktrees } from './worktrees'
 import { setWorktreeSubmodules } from '../services/coding-repos/worktree-submodules'
 
 const sh = (cwd: string, args: string[], env: Record<string, string> = {}) =>
@@ -126,6 +126,42 @@ describe('ThreadWorktrees', () => {
     expect(sh(repo, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('main')
     expect(sh(repo, ['show', `${a.branch}:app.ts`])).toBe('export const a = 2')
     expect(sh(repo, ['show', `${b.branch}:app.ts`])).toBe('export const a = 3')
+  })
+
+  it('makes a worktree again that the end of the app cut off before a record knew it, and leaves every other folder alone', async () => {
+    const request = { projectId: 'proj_1a2b3c4d', threadId: 'thr_cutoff000000', title: 'Cut off', folder: repo }
+    const at = join(base, 'thread-shop-cutoff00')
+    const branch = 'nexgile/thread-1a2b3c4d/cut-off'
+    const branches = () => sh(repo, ['branch', '--list', 'nexgile/*', '--format', '%(refname:short)']).split('\n').filter(Boolean)
+    expect(await worktrees.prepare(request)).toMatchObject({ worktree: at, branch })
+    // whole, half checked out, and not known to git yet
+    for (const cut of [() => {}, () => { rmSync(join(at, 'app.ts')) }, () => { rmSync(join(at, '.git')) }, () => { rmSync(at, { recursive: true }) }]) {
+      cut()
+      expect(await worktrees.prepare(request)).toMatchObject({ worktree: at, branch })
+      expect(readFileSync(join(at, 'app.ts'), 'utf8')).toBe('export const a = 1\n')
+      expect(sh(at, ['status', '--porcelain'])).toBe('')
+      expect(branches()).toEqual([branch])
+      expect(sh(repo, ['worktree', 'list', '--porcelain']).match(/^worktree /gm)).toHaveLength(2)
+    }
+    // Its branch has work that somebody put there: the branch stays
+    sh(at, ['commit', '-q', '--allow-empty', '-m', 'work'])
+    const again = await worktrees.prepare(request)
+    expect(again).toMatchObject({ worktree: at, branch: `${branch}-2` })
+    expect(branches()).toEqual([branch, `${branch}-2`])
+    // The record knows it now
+    worktrees.isKnown(at)
+    writeFileSync(join(at, 'app.ts'), 'export const a = 2\n')
+    await expect(worktrees.prepare(request)).rejects.toThrow('already exists')
+    expect(readFileSync(join(at, 'app.ts'), 'utf8')).toBe('export const a = 2\n')
+    expect(readdirSync(base)).toEqual(['thread-shop-cutoff00'])
+  })
+
+  it('leaves no note of a worktree that could not be made', async () => {
+    const request = { projectId: 'proj_1a2b3c4d', threadId: 'thr_nofolder0000', title: 'No folder', folder: repo }
+    mkdirSync(join(repo, 'new'))
+    writeFileSync(join(repo, 'new', 'a.ts'), 'a')
+    await expect(worktrees.prepare({ ...request, folder: join(repo, 'new') })).rejects.toThrow('commit it')
+    expect(readdirSync(base)).toEqual([])
   })
 
   // THR-05-18: the fetch of the base cannot reach origin (offline, or the remote gone): the
@@ -459,6 +495,18 @@ describe('ThreadWorktrees', () => {
     expect(() => sh(repo, ['rev-parse', '--verify', '--quiet', 'refs/nexgile/snapshots/33333333'])).toThrow()
   })
 
+  it('saves the same work when two save it in the same moment, and never an empty folder', async () => {
+    const id = 'thr_44444444aaaa'
+    const place = await worktrees.prepare({ projectId: 'p', threadId: id, title: 'Twice', folder: repo })
+    if (place.kind !== 'worktree') throw new Error('expected a worktree')
+    writeFileSync(join(place.worktree, 'app.ts'), 'export const a = 7\n')
+    const files = sh(place.worktree, ['ls-files']).split('\n').sort()
+    const saved = await Promise.all(Array.from({ length: 4 }, () => worktrees.snapshot(place.worktree, id)))
+    expect(new Set(saved)).toEqual(new Set(['refs/nexgile/snapshots/44444444']))
+    expect(sh(repo, ['ls-tree', '-r', '--name-only', saved[0]!]).split('\n').sort()).toEqual(files)
+    expect(sh(repo, ['show', `${saved[0]!}:app.ts`])).toBe('export const a = 7')
+  })
+
   it('names a file in conflict as it is called, in any script', async () => {
     const as = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@x' }
     const save = (dir: string, text: string) => {
@@ -474,6 +522,42 @@ describe('ThreadWorktrees', () => {
     save(repo, 'ours\n')
     sh(repo, ['push', '-q'])
     expect(await worktrees.updateFromBase({ worktree: place.worktree, base: place.base })).toEqual({ outcome: 'conflict', detail: '订单.ts' })
+  })
+
+  it('its own merges have what the host gives them beside their environment, such as what signs a commit (PRQ-7)', async () => {
+    const save = (dir: string, name: string) => {
+      writeFileSync(join(dir, name), name)
+      sh(dir, ['add', name])
+      sh(dir, ['commit', '-qm', name], { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@x' })
+    }
+    const committers = (dir: string) => sh(dir, ['log', '--merges', '--format=%cn'])
+    const asked: Array<string | undefined> = []
+    setOwnGitEnv(async env => {
+      asked.push(env.GIT_CONFIG_COUNT)
+      return { GIT_COMMITTER_NAME: 'signer', GIT_COMMITTER_EMAIL: 'signer@acme.test' }
+    })
+    try {
+      const branches: string[] = []
+      for (const name of ['one', 'two']) {
+        const place = await worktrees.prepare({ projectId: 'p', threadId: `thr_${name}aaaaaaaaaa`, title: name, folder: repo })
+        if (place.kind !== 'worktree') throw new Error('expected a worktree')
+        save(place.worktree, name)
+        branches.push(place.branch)
+      }
+      expect(asked).toEqual([])
+      const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_threeaaaaaaaa', title: 'After both', folder: repo, after: branches })
+      if (place.kind !== 'worktree') throw new Error('expected a worktree')
+      expect(committers(place.worktree)).toBe('signer\nsigner')
+      expect(asked.length).toBe(1)
+      save(repo, 'main-moves')
+      sh(repo, ['push', '-q'])
+      expect(await worktrees.updateFromBase({ worktree: place.worktree, base: place.base }, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'nexgile.test', GIT_CONFIG_VALUE_0: 'x' })).toEqual({ outcome: 'merged' })
+      expect(committers(place.worktree)).toBe('signer\nsigner\nsigner')
+      // the settings that the thread's commands have already count
+      expect(asked.at(-1)).toBe('1')
+    } finally {
+      setOwnGitEnv(async () => ({}))
+    }
   })
 
   it('updates from base by merging, refuses with uncommitted changes, and leaves a conflict', async () => {
@@ -601,6 +685,30 @@ describe('ThreadRunner with worktrees', () => {
     const index = Number(env.GIT_CONFIG_COUNT) - 1
     expect(env[`GIT_CONFIG_KEY_${index}`]).toBe('core.hooksPath')
     expect(env[`GIT_CONFIG_VALUE_${index}`]).toBe(worktrees.hooksDir(a.id))
+  })
+
+  it('starts a Queued thread whose worktree was made in the moment in which the app ended', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Edit app')
+    await worktrees.prepare({ projectId: project.id, threadId: th.id, title: th.title, folder: repo })
+    expect(threadState(get(project.slug, th.id))).toBe('queued')
+    await runner.schedule('ws', project.id)
+    const record = get(project.slug, th.id)
+    expect(threadState(record)).toBe('working')
+    expect(record.branch).toBe(`nexgile/thread-${threadIdKey(project.id)}/edit-app`)
+    expect(readdirSync(base)).toEqual([`thread-shop-${threadIdKey(th.id)}`])
+  })
+
+  it('marks what the end of the app cut off without starting the Queued ones', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const cut = add(project.slug, 'Cut off', { running: true, sessionId: 'gone' })
+    const next = add(project.slug, 'Next')
+    await runner.markCutOff('ws', project.slug)
+    expect(threadState(get(project.slug, cut.id))).toBe('stopped')
+    expect(threadState(get(project.slug, next.id))).toBe('queued')
+    expect(sessions.created).toEqual([])
+    await runner.schedule('ws', project.id)
+    expect(threadState(get(project.slug, next.id))).toBe('working')
   })
 
   it('tells a thread\'s git which variables hold secrets: the workspace\'s and the project\'s', async () => {

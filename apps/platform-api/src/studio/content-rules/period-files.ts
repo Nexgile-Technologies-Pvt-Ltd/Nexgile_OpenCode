@@ -9,7 +9,7 @@ import { CSV_BEGIN, csvFile, csvLines, type CsvSeparator } from '@nexgile/shared
 import { type Zippable, zip } from 'fflate'
 import type { Translate } from '../../specs/doc-files/words.ts'
 import type { AreaOfPeriod, Period } from './period.ts'
-import { changeOf, evidenceOf, factOf, valueWords, whyInPeriod, wordsWith } from './period-json.ts'
+import { changeOf, evidenceOf, factOf, lawsOf, proofLine, valueWords, whyInPeriod, wordsWith } from './period-json.ts'
 import type { ProofDayRow } from './sets-store.ts'
 
 const SETS = 'studio.contentRules.sets'
@@ -23,7 +23,7 @@ export function rulesCsv(period: Period, t: Translate, separator?: CsvSeparator)
   const rows = period.sets.flatMap(({ id, inUse, rules }) => rules.flatMap((one) => {
     const { rule, verdict, areas } = one
     const [wanted, answer, fact] = [wantedOf(rule, inUse.answers), inUse.answers?.[rule.id], factOf(rule)]
-    const proofWords = (sums: typeof one.proof) => sums.map(({ kind, count, exceptions }) => `${w(`proof.${kind}`)}: ${count}${hasExceptions(kind) ? ` (${t(`${SETS}.period.exceptions`, { count: exceptions ?? 0, number: exceptions ?? 0 })})` : ''}`).join('; ')
+    const proofWords = (sums: typeof one.proof) => sums.map(({ kind, count, exceptions }) => proofLine(t, kind, count, exceptions)).join('; ')
     const before = [w(`of.${id}.title`), rule.id, rule.place, t(wordsOfRule(id, rule, 'title')), w(`period.verdict.${verdict}`), whyInPeriod(t, one, byKey), wanted && wordsWith(t, wordsOfBound(wanted.fact, wanted.bound))]
     const said = answer ? [w(`says.${answer.says}`), period.nameOf(answer.by), answer.on ?? answer.at, answer.words] : [null, null, null, null]
     if (rule.held.by === 'person' || rule.held.by === 'groups' || areas.length === 0) return [[...before, null, null, null, null, null, null, null, null, proofWords(one.proof), ...said, null]]
@@ -41,6 +41,18 @@ export const pointsCsv = (report: StudioRulesPeriod, t: Translate, separator?: C
   return csvFile([
     ['set', 'point', 'words', 'whose', 'state', 'rule', 'answerWords'].map((column) => w(`period.csv.${column}`)),
     ...report.sets.flatMap(({ title, points }) => points.map((point) => [title, point.id, point.title, w(`period.list.${point.list}`), point.verdict && w(`period.verdict.${point.verdict}`), point.rules.join('; '), point.answer?.words])),
+  ], separator)
+}
+
+/** What people asked about their own data, and what came of it. Null: no law of this report gives them that right. */
+export function requestsCsv({ requests, runtimeNames }: Period, t: Translate, separator?: CsvSeparator): string | null {
+  if (!requests) return null
+  const w = (key: string) => t(`${SETS}.${key}`)
+  return csvFile([
+    ['runtime', 'area', 'number', 'what', 'law', 'came', 'due', 'answered', 'answer', 'done', 'inTime'].map((column) => w(`period.csv.${['answered', 'answer'].includes(column) ? `request.${column}` : column}`)),
+    ...requests.rows.map((one) => [
+      runtimeNames.get(one.runtimeId), one.area, String(one.number), w(`request.what.${one.what}`), lawsOf(t, one.laws), one.came, one.due, one.answered, one.answer && w(`request.answer.${one.answer}`), one.done, w(`period.request.${one.isLate ? 'late' : one.answered ? 'inTime' : 'open'}`),
+    ]),
   ], separator)
 }
 
@@ -92,10 +104,12 @@ export interface EvidenceOf {
 /** Names in the archive. They stand in the document for auditors, so they do not change. */
 export function evidenceFiles({ period, report, days, pdf, signed, separator }: EvidenceOf, t: Translate): Array<{ name: string; bytes: Uint8Array }> {
   const w = (key: string) => t(`${SETS}.period.readme.${key}`)
-  const readme = [w('title'), '', w('pdf'), w('json'), w('rules'), w('points'), w('days'), w('versions'), signed ? w('signed') : w('notSigned'), '', w('check'), '', '    sha256sum -c SHA256SUMS', '', w('names'), ''].join('\n')
+  const requests = requestsCsv(period, t, separator)
+  const readme = [w('title'), '', w('pdf'), w('json'), w('rules'), w('points'), w('days'), ...(requests === null ? [] : [w('requests')]), w('versions'), signed ? w('signed') : w('notSigned'), '', w('check'), '', '    sha256sum -c SHA256SUMS', '', w('names'), ''].join('\n')
   const files = [
     { name: 'README.txt', bytes: encoder.encode(readme) }, { name: 'report.pdf', bytes: pdf }, { name: 'report.json', bytes: encoder.encode(`${JSON.stringify(report, null, 2)}\n`) },
     { name: 'rules.csv', bytes: encoder.encode(rulesCsv(period, t, separator)) }, { name: 'points.csv', bytes: encoder.encode(pointsCsv(report, t, separator)) }, { name: 'days.csv', bytes: days.bytes() },
+    ...(requests === null ? [] : [{ name: 'requests.csv', bytes: encoder.encode(requests) }]),
     { name: 'versions.csv', bytes: encoder.encode(versionsCsv(report, separator)) }, ...(signed ?? []).map(({ name, bytes }) => ({ name: `signed/${name}`, bytes })),
   ]
   const sums = files.map(({ name, bytes }) => `${new Bun.CryptoHasher('sha256').update(bytes).digest('hex')}  ${name}\n`).join('')

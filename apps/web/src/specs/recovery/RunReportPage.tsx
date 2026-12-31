@@ -15,6 +15,7 @@ import { useFlag, useFlagOffByDefault } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
+import { useSession } from '../../shell/session'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -24,12 +25,13 @@ import { DOCUMENT_FILES_FLAG } from '../doc-files/model'
 import { openFileDialog } from '../doc-files/request'
 import { useSendOf } from '../hooks/use-send'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { recoveryPath, runReportPath, takeOverPath } from '../paths'
 import { seesLess } from '../permissions'
 import { groupsOf } from '../take-over/model'
 import { readRecoveryQuery, recoveryProblem, type RecoveryProblem } from './model'
 import { headline, isMoving, lineOf, reportProblem, sayOf, type RunReportStore } from './run-report'
+import { SomethingOdd } from './SomethingOdd'
 import { WhatComesNext, WhatIsMissing, WhatWasLeftOut, WhatWasWritten } from './RunReportCards'
 import { LINE_SHEET, ReportLines } from './RunReportLines'
 import { LineSheet } from './RunReportSheet'
@@ -106,9 +108,12 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
   const { asking, problems, onAsk } = useAskLine(store, onSaid)
   const sheet = useSheet()
   const filesOn = useFlag(DOCUMENT_FILES_FLAG, orgId)
+  const userId = useSession().session?.user.id ?? null
 
   // while the run works its own page has the lines that wait for people (WritingBoard)
   if (report?.state === 'running' || (!report && problem?.key === `${K}.refused.notReady`)) return <NoReport place={place} runId={runId} isPart={isPart} />
+  // an old address, or the run was deleted: nothing to try again, but the others are a press away
+  if (!report && problem?.key === 'specs.recovery.errors.gone') return <NoReport place={place} runId={null} isGone isPart={isPart} />
   if (!report) {
     return problem ? <SpecsProblemNotice problem={problem} onRetry={readAgain} /> : <SkeletonRows rows={8} label={t(`${K}.loading`)} />
   }
@@ -117,12 +122,12 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
   const readHref = takeOverPath(org.slug, project.key, { run: runId })
   const ended = report.endedAt ? t(`${K}.runEnded`, { date: formatDateTime(report.endedAt) }) : t(`${K}.runWaits`)
   const shown = sheet?.kind === LINE_SHEET ? sheet : null
-  const written = report.written.features + report.written.designs + report.written.gone
+  const written = report.written.features + report.written.designs + report.written.products + report.written.gone
   return (
     <div className="@container flex min-w-0 flex-col gap-4" data-run-report={report.runId} data-report-early={report.early ?? undefined}>
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-1 basis-96 flex-col gap-1">
-          <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-balance outline-none wrap-anywhere" data-report-title="">{headline(report, (key, values) => t(key, values))}</h2>
+          <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-balance outline-none wrap-anywhere" data-report-title="">{headline(report, (key, values) => t(key, values), userId)}</h2>
           <p className="text-label-sm text-foreground/70 wrap-anywhere" data-report-head="">{reportHead({ ...report, early: null }, say).join(' ')}</p>
           <p className="text-label-sm text-foreground/70 wrap-anywhere" data-report-of="">
             {report.isPart ? ended : <ShellLink href={recoveryPath(org.slug, project.key, runId)} className={SPECS_LINK}>{ended}</ShellLink>}
@@ -140,11 +145,12 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
       {report.early && <WhatIsMissing report={report} place={place} />}
       <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <ReportLines report={report} place={place} asking={asking} problems={problems} onAsk={onAsk} orderState={<OrderState report={report} store={store} />} />
+        <ReportLines userId={userId} report={report} place={place} asking={asking} problems={problems} onAsk={onAsk} orderState={<OrderState report={report} store={store} />} />
         <div className="flex min-w-0 flex-col gap-4">
           <WhatWasWritten report={report} place={place} />
           {!report.early && <WhatIsMissing report={report} place={place} />}
           <WhatWasLeftOut report={report} place={place} />
+          {report.odd && <SomethingOdd {...report.odd} place={place} isOver={report.endedAt !== null} />}
           {!report.isPart && <WhatComesNext {...{ report, org, project, client, store, pages, pagesProblem, readPages, onSaid }} />}
         </div>
       </div>
@@ -174,11 +180,11 @@ function OrderState({ report, store }: { report: RecoveryReport; store: RunRepor
   )
 }
 
-function NoReport({ place, runId, isPart }: { place: { orgSlug: string; projectKey: string }; runId: string | null; isPart: boolean }) {
+function NoReport({ place, runId, isGone = false, isPart }: { place: { orgSlug: string; projectKey: string }; runId: string | null; isGone?: boolean; isPart: boolean }) {
   const { t } = useTranslation()
   return (
     <ProjectEmpty icon={FileText} data-run-report-none="">
-      <p className="max-w-xl text-label-sm text-muted-foreground">{t(runId ? `${K}.refused.notReady` : `${K}.none`)}</p>
+      <p className="max-w-xl text-label-sm text-muted-foreground">{t(isGone ? `${K}.gone` : runId ? `${K}.refused.notReady` : `${K}.none`)}</p>
       {!isPart && <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, runId ?? undefined)} className={`${SPECS_LINK} text-label-sm text-accent`}>{t(runId ? `${K}.toRun` : `${K}.toRuns`)}</ShellLink>}
     </ProjectEmpty>
   )

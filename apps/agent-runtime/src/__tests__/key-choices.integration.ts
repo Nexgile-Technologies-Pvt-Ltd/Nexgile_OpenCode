@@ -19,10 +19,10 @@ const CLERK = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => 
 let t: TestInstallation
 let program: Program
 let admin: TestCaller
-const choices = async (area = 'finance'): Promise<KeyChoices & { clients: boolean }> => {
+const choices = async (area = 'finance'): Promise<KeyChoices & { clients: boolean; memory: unknown }> => {
   const { status, body } = await call(program, admin, 'GET', `/api/v1/areas/${area}/access-keys/choices`)
   expect(status).toBe(200)
-  return body as KeyChoices & { clients: boolean }
+  return body as KeyChoices & { clients: boolean; memory: unknown }
 }
 const connection = (name: string, kind: string, settings = {}, area = 'finance'): Promise<void> =>
   program.runtime.store.inArea(area, (tx) => putConnection(tx, { name, kind, settings, by: 'test', at: new Date() }))
@@ -60,7 +60,7 @@ const OF_SHOP = [
 
 test('an area without workers and without packages offers nothing', async () => {
   await connection('ledgerly', 'http', {}, 'sales')
-  expect(await choices('sales')).toEqual({ workers: [], agents: [], clients: false })
+  expect(await choices('sales')).toEqual({ workers: [], agents: [], clients: false, memory: null })
 })
 
 test('a worker is offered what the active packages call through its connection, and what the settings name for it', async () => {

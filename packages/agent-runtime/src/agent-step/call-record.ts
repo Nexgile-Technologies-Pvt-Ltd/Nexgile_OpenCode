@@ -1,6 +1,6 @@
 /** What a step writes down about its calls of a model: what they used, and what the rules of the area found in what went there. */
 import { type Actor, type ContentAbout, type ContentChecks, type ContentRequest, type DurableContext, type ModelAnswer, type ModelRequest, RunCanceled, type RunEvent, type RunRecord, type RunScope } from '../contracts/index.ts'
-import { type ContentNote, saysSomething } from '../content-checks/note.ts'
+import { type ContentNote, keptNote, saysSomething } from '../content-checks/note.ts'
 import { thoughtOf } from '../models/messages.ts'
 import type { CallsAtWork, NamedEvent } from './calls-at-work.ts'
 import { checkAnswer } from './content-step.ts'
@@ -22,6 +22,8 @@ export interface CallRecordOf {
 
 type AskedFor = Pick<ModelRequest, 'role' | 'level'>
 
+/** So many lists are named in one event. The numbers count all of them. */
+const MOST_LISTS = 100
 /** So much is kept of what a model has thought in one call. */
 const MOST_THOUGHT = 100_000
 
@@ -30,6 +32,8 @@ export class CallRecord {
   private noted = ''
   /** What was written down about each file that a model has seen, by the number of the file. */
   private readonly notedShown = new Map<string, string>()
+  /** The lists that the model had in its last call: every call sends all of them again. */
+  private notedLists: string[] = []
 
   constructor(private readonly of: CallRecordOf) {}
 
@@ -57,22 +61,25 @@ export class CallRecord {
   }
 
   /** `answer` null: no model was called. */
-  async call(callKey: string, request: AskedFor, answer: ModelAnswer | null, note: ContentNote, { shown = [], over }: Reported = {}): Promise<void> {
+  async call(callKey: string, request: AskedFor, answer: ModelAnswer | null, note: ContentNote, { shown = [], lists, over }: Reported = {}): Promise<void> {
     const { step } = this.of
     const { role } = request
     const events: RunEvent[] = []
-    const { verdict, found, harms, checks, marks, gaps, raisesApproval } = note
-    const noted = JSON.stringify([verdict, found, harms ?? [], checks ?? [], marks, gaps, raisesApproval])
+    // each call of the model that judges has a cost of its own
+    const { judging, ...said } = keptNote(note)
+    const noted = JSON.stringify([said, (judging?.calls ?? 0) > 0 ? judging : null])
     if (saysSomething(note) && noted !== this.noted) {
       this.noted = noted
       const place = 'to_model'
-      events.push({ type: 'content.checked', v: 1, step, requestKey: null, place, verdict, found, ...(harms && { harms }), ...(checks && { checks }), marks, gaps, raisesApproval })
+      events.push({ type: 'content.checked', v: 1, step, requestKey: null, place, ...keptNote(note) })
     }
     for (const one of shown) {
       if (this.notedShown.get(one.file) === JSON.stringify(one)) continue
       this.notedShown.set(one.file, JSON.stringify(one))
       events.push({ type: 'file.shown', v: 1, step, ...one })
     }
+    const sent = lists && this.listsOf(lists)
+    if (sent) events.push(sent)
     if (answer) events.push(...this.linesOf(request, answer))
     if (events.length > 0) {
       try {
@@ -84,6 +91,21 @@ export class CallRecord {
       }
     }
     if (answer?.keepsThinking && answer.kind === 'answer' && this.of.thoughts) await this.keepThought(callKey, role, answer, this.of.thoughts)
+  }
+
+  /** Names each list once. Null: the call has the same lists as the last one, and none of them was sent in the short form. */
+  private listsOf({ all, savedUsd }: NonNullable<Reported['lists']>): RunEvent | null {
+    const [before, now] = [[...this.notedLists], all.map((one) => JSON.stringify(one))]
+    const fresh = all.filter((_, index) => {
+      const at = before.indexOf(now[index]!)
+      if (at >= 0) before.splice(at, 1)
+      return at < 0
+    })
+    this.notedLists = now
+    const [tokens, asJson] = [all.reduce((sum, one) => sum + one.tokens, 0), all.reduce((sum, one) => sum + one.asJson, 0)]
+    if (fresh.length === 0 && tokens === asJson) return null
+    const [lists, names] = [fresh.slice(0, MOST_LISTS).map(({ names: _, ...list }) => list), new Set(fresh.flatMap((one) => one.names))]
+    return { type: 'lists.sent', v: 1, step: this.of.step, lists, of: all.length, tokens, asJson, savedUsd: tokens < asJson ? savedUsd : '0', order: [...names].slice(0, 1_000) }
   }
 
   /** A call as it stands in the record. The last line is the one of the model that has answered, or was asked last. */

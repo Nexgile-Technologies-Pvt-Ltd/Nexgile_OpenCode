@@ -146,6 +146,11 @@ describe('updates', () => {
     expect(textOf(updates({ update: { ...UPDATE, isSecurity: true } }))).toContain('Closes a security hole')
     const checking = updates({ update: { ...UPDATE, state: 'checking' } })
     expect([actions(checking), textOf(checking).includes('1.8.3 is tried on a copy beside the Runtime. Nothing is changed yet.')]).toEqual([['window'], true])
+    // "now" was pressed a second ago: it is not offered again. One that was put off is announced like any other
+    const now = { ...UPDATE, askedBy: OLIVIA, beginsAt: new Date(Date.now() - 1_000).toISOString() }
+    const pressed = updates({ update: now })
+    expect([actions(pressed), textOf(pressed).includes('1.8.3 is tried on a copy'), textOf(pressed).includes('comes then')]).toEqual([['window'], true, false])
+    expect(actions(updates({ update: { ...now, beginsAt: new Date(Date.now() + HOUR).toISOString() } }))).toEqual(['window', 'update-now'])
     expect(textOf(updates({ lastUpdate: { ...COPIES.lastUpdate!, state: 'back', work: null } }))).toContain('The version of before works on, and we look why.')
     expect(textOf(updates({ lastUpdate: { ...COPIES.lastUpdate!, work: { runs: 9, conversations: 0, lost: 2 } } }))).toContain('2 runs or conversations were lost. We know it')
   })

@@ -22,6 +22,7 @@ import { Copy, FileDown, FolderPlus, ListTree, Plus, Siren } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
+import { useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { CopyProjectDialog } from '../components/CopyProjectDialog'
@@ -41,6 +42,7 @@ import { useContents } from '../contents/useContents'
 import { useViewState, type SpecsView } from '../contents/view-state'
 import { ViewSwitcher } from '../contents/ViewSwitcher'
 import { NothingFound } from '../help/NothingFound'
+import { useProjectPlaces } from '../components/use-project-places'
 import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useAgentDrafts } from '../help/useAskAgent'
 import type { SpecsClient, useProjectSpecs } from '../hooks/useSpecsProject'
@@ -48,8 +50,11 @@ import type { ListSnapshot } from '../list-store'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import { BegunSays, useBegunChange } from '../new-change/BegunSays'
+import { useFeaturePairs } from '../one-page/useFeaturePairs'
 import { featuresPath, specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
+import { START_SAYS, START_TITLE } from '../recovery/start-words'
+import { useWholeWay } from '../recovery/WholeProductLink'
 import { flowWords, PHASE_FILTERS, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { useRepoEntries } from '../repo/repo-entries'
@@ -260,12 +265,13 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const [settingUp, setSettingUp] = useState(false)
   const mayCreate = projectAllows(project, 'spec.create')
   // SPJ-1: the server also checks that the person can view this project, which they do here
-  const mayCopy = canCreateProject(org.role) && !part
+  const mayCopy = canCreateProject(org) && !part
   const mayFolders = !part && contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit
   const [isMakingFolder, setMakingFolder] = useState(false)
   const isAgentOn = useContentsAgentOn(org.orgId)
+  const isOnePage = useSetFlag('specs.full_depth', org.orgId)
   const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
-  const specsAgent = isAgentOn && !part && contents.status === 'ready' ? contentsAgent({ orgId: org.orgId, projectId: project.id }, contents.contents.specs.length, t) : null
+  const specsAgent = isAgentOn && !part && contents.status === 'ready' ? contentsAgent({ orgId: org.orgId, projectId: project.id }, contents.contents.specs.length, t, isOnePage) : null
   const [summaryProblem, setSummaryProblem] = useState<SpecsProblem | null>(null)
   const makeSummary = useMakeSummary({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }, mayCreate && !part, setSummaryProblem)
   const refresh = () => {
@@ -275,6 +281,8 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   // HLP-2: one door for a new change
   const create = (folderId: string | null) => (navigateShell(startChangePath(org.slug, project.key, { folderId })))
   const urgent = useUrgentFix({ org, project, client })
+  // DPH-7: features from before one page was enough
+  const pairs = useFeaturePairs({ org, project, client, onChanged: refresh })
   const repo = useRepoEntries({ client, orgId: org.orgId, project, onImported: refresh, isOff: part })
   /** The line of the project's lists; what shows below it puts its search and its filters in there. */
   const [line, setLine] = useState<HTMLElement | null>(null)
@@ -288,6 +296,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
       mayFolders && !isBare && { id: 'folders', label: t('specs.contents.setUp.open'), icon: ListTree, data: { 'data-set-up-folders': '' }, onSelect: () => setSettingUp(true) },
       hasSpecs && { id: 'oneFile', label: t('specs.repo.combined.button'), icon: FileDown, data: { 'data-to-downloads': '' }, onSelect: showDownloads },
       ...(repo.entries ?? []),
+      pairs.entry,
       mayCopy && { id: 'copy', label: t('specs.project.copy.open'), icon: Copy, data: { 'data-copy-project-open': '' }, onSelect: () => setCopying(true) },
     ],
   }
@@ -299,8 +308,8 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const beside = (
     <>
       {switcher}
-      {/* the contents have a search beside the filters: the two need more room than the filters alone */}
-      <div ref={setLine} className={`min-w-0 flex-1 empty:hidden ${shownView === 'contents' ? 'basis-80' : 'basis-60'}`} data-list-line="" />
+      {/* the contents have a search beside the filters: the two need more room than the filters and the count. These stay in the line at 1280 pixels also where letters are wider */}
+      <div ref={setLine} className={`min-w-0 flex-1 empty:hidden ${shownView === 'contents' ? 'basis-80' : 'basis-48'}`} data-list-line="" />
     </>
   )
   return frame(own, beside, (
@@ -314,6 +323,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
         </>
       )}
       {contents.status === 'ready' && <RoomNotice of="features" room={contents.contents.room} org={org} project={project} client={client} onChanged={() => void reloadContents()} />}
+      {pairs.notice}
       <SpecList
         orgSlug={org.slug}
         projectKey={project.key}
@@ -396,14 +406,18 @@ function useFeatureCount(client: SpecsClient, orgId: string, projectId: string):
   return count
 }
 
+/** What the features of the project are there for. With one page for each (DPH-7) some of them are not built yet, so nothing is said of today. */
+const featuresSay = (t: TFunction, count: number, isOnePage: boolean) => (isOnePage ? t('specs.onePage.features', { count }) : t('specs.help.empty.requirements.headingFeatures', { count }))
+
 /** QAL-2: the same over folders that hold documents and no requirement page: "0 specs" alone would hide what was written from the code. */
 function FeaturesSay({ org, project, client }: OfProject) {
   const { t } = useTranslation()
+  const isOnePage = useSetFlag('specs.full_depth', org.orgId)
   const features = useFeatureCount(client, org.orgId, project.id)
   if (!features) return null
   return (
     <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-label-sm" data-features-say={features}>
-      <span>{t('specs.help.empty.requirements.headingFeatures', { count: features })}.</span>
+      <span>{featuresSay(t, features, isOnePage)}.</span>
       <ShellLink href={featuresPath(org.slug, project.key)} className="font-medium text-accent underline-offset-2 hover:underline" data-open-features="">{t('specs.project.rules.open')}</ShellLink>
     </p>
   )
@@ -415,25 +429,37 @@ function FeaturesSay({ org, project, client }: OfProject) {
  */
 function NoRequirements({ org, project, client, onWrite }: OfProject & { onWrite: (() => void) | null }) {
   const { t } = useTranslation()
+  const isOnePage = useSetFlag('specs.full_depth', org.orgId)
   const agentDrafts = useAgentDrafts(org.orgId, project)
   const features = useFeatureCount(client, org.orgId, project.id)
   const withAgent = onWrite !== null && agentDrafts
+  // WHL-6: the one start over the whole product, beside the ways to a single page
+  const { places } = useProjectPlaces(project)
+  const whole = onWrite !== null && projectAllows(project, 'document.edit') ? (places.find((place) => place.id === 'wholeProduct')?.path(org.slug, project) ?? null) : null
+  // a product that is built has something to write down first; the ways to a single page speak of one that is to be built
+  const wholeWay = useWholeWay(client, { orgId: org.orgId, projectId: project.id }, whole !== null && features === 0, true)
   // "Draft it with me" alone would read as beginning again, while what they wrote and what the agent proposed is there
   const kept = useBegunChange({ project })
   const begun = onWrite === null ? null : kept
-  if (features === null) return <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />
+  if (features === null || wholeWay === undefined) return <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />
+  const wholeAction = whole !== null && features === 0 && { label: t(wholeWay?.way === 'see' ? 'specs.wholeProduct.underWay' : START_TITLE), href: whole, data: { 'data-whole-product': '' } }
+  const isBuilt = !begun && features === 0 && wholeWay?.hasCode === true
+  // agents write already: "Say what you want to build" would read as if nothing had begun
+  const isUnderWay = !begun && features === 0 && wholeWay?.way === 'see'
   return (
     <PlaceEmpty
       place="specs"
       mayMake={onWrite !== null}
-      heading={begun ? t('specs.help.empty.requirements.begun.heading') : features > 0 ? t('specs.help.empty.requirements.headingFeatures', { count: features }) : undefined}
-      sentence={begun ? (begun.words === null ? t('specs.help.empty.requirements.begun.sentence') : t('specs.help.empty.requirements.begun.words', { words: begun.words })) : features > 0 ? t('specs.help.empty.requirements.sentenceFeatures') : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
+      heading={begun ? t('specs.help.empty.requirements.begun.heading') : isUnderWay ? t('specs.wholeProduct.underWayTitle') : isBuilt ? t('specs.wholeProduct.home') : features > 0 ? featuresSay(t, features, isOnePage) : undefined}
+      sentence={begun ? (begun.words === null ? t('specs.help.empty.requirements.begun.sentence') : t('specs.help.empty.requirements.begun.words', { words: begun.words })) : isUnderWay ? t('specs.wholeProduct.underWaySays') : isBuilt ? t(START_SAYS) : features > 0 ? (isOnePage ? t('specs.onePage.changesHere') : t('specs.help.empty.requirements.sentenceFeatures')) : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
       ways={[
         begun && { label: t('specs.help.empty.requirements.begun.goOn'), href: startChangePath(org.slug, project.key), data: { 'data-begun-change': '' } },
         features > 0 && { label: t('specs.project.rules.open'), href: featuresPath(org.slug, project.key), data: { 'data-open-features': '' } },
+        (isBuilt || isUnderWay) && wholeAction,
         withAgent && !begun && { label: t('specs.help.empty.requirements.draft'), href: startChangePath(org.slug, project.key) },
         onWrite && { label: t('specs.help.empty.requirements.write'), onPress: onWrite, data: { 'data-new-spec': '' } },
-        withAgent && features === 0 && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
+        !isBuilt && !isUnderWay && wholeAction,
+        !whole && withAgent && features === 0 && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
       ]}
     />
   )

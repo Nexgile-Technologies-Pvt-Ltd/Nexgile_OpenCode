@@ -20,7 +20,8 @@ function idAt(ms: number, n: number): string {
 
 const item = (id: string): NotificationItem => ({ id, orgId: USER, type: 'workspace.failed', createdAt: new Date(T0), readAt: null, actor: null, resource: null, payload: {} })
 
-function world() {
+/** `isHeard`: the listener works, and hears its own pings. Without it they are never heard: after two beats the streams poll. */
+function world({ isHeard = false } = {}) {
   const rows: string[] = []
   let deliver: (payload: string) => void = () => {}
   const db = {
@@ -29,8 +30,7 @@ function world() {
       opts?.onListen?.()
       return { unlisten: async () => {} }
     },
-    // The listener's pings are never heard: after two beats the streams poll
-    notify: async () => {},
+    notify: async (_channel: string, payload: string) => { if (isHeard) deliver(payload) },
   } as unknown as Db
   const inbox = {
     latestId: async () => [...rows].sort().at(-1) ?? null,
@@ -72,7 +72,7 @@ describe('uuidV7Floor', () => {
 
 describe('read on another device', () => {
   test('every open stream of the person is told the new count, and nothing else', async () => {
-    const w = world()
+    const w = world({ isHeard: true })
     const bodies = [await w.hub.stream(USER, null, new AbortController().signal), await w.hub.stream(USER, null, new AbortController().signal)]
     const said = bodies.map((body) => {
       const lines: string[] = []

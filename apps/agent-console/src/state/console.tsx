@@ -151,6 +151,8 @@ export function usePlace(): Place {
 
 /** How old an answer may be when a page opens and shows it without asking anew, unless something was changed since. */
 const FRESH_MS = 2000
+/** Several parts of a page that show the same answer hear the same news one after the other: the first of them asks for all. */
+const SAME_MOMENT_MS = 50
 export const EVERY_MS = 30_000
 
 export interface Shown<T> extends Known<T> {
@@ -176,7 +178,9 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
   const every = typeof options.every === 'function' ? options.every(known.data) : (options.every ?? EVERY_MS)
   useEffect(() => {
     if (waits) return
-    if (!answers.isFresh(key, FRESH_MS)) void ask()
+    // several parts of a page may show the same answer, and one question is enough for them. One that takes longer than others has its own time
+    if (!answers.isFresh(key, FRESH_MS) && (timeoutMs !== undefined || !answers.isComing(key))) void ask()
+    const askForAll = () => void (answers.isComing(key, SAME_MOMENT_MS) || ask())
     const timer = setInterval(() => {
       const { awaySince, signedOut } = connection.get()
       // an answer that takes longer than the time between two questions would never count, because the next question is there already
@@ -184,10 +188,10 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
     }, every)
     const seen = () => {
       const last = answers.get(key).at
-      if (document.visibilityState === 'visible' && (last === null || Date.now() - last > every)) void ask()
+      if (document.visibilityState === 'visible' && (last === null || Date.now() - last > every)) askForAll()
     }
     document.addEventListener('visibilitychange', seen)
-    const off = connection.onBack(() => void ask())
+    const off = connection.onBack(askForAll)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', seen)

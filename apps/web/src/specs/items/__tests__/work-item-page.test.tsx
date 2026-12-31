@@ -50,6 +50,7 @@ function page(overrides: Partial<ItemScreenProps> = {}): string {
       onCancel={noop}
       onRestore={noop}
       onAddDependency={noop}
+      findItems={async () => []}
       onRemoveDependency={noop}
       onAddLink={noop}
       onAddExternalLink={noop}
@@ -532,6 +533,15 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
     const refused = (details?: object) => workItemProblem(new PlatformApiError({ status: 409, code: 'set_in_tracker', message: 'no', details } as never))
     expect(refused({ key: 'SHOP-12' })).toEqual({ key: 'specs.workItems.ticket.setInJira', values: { tracker: 'Jira', key: 'SHOP-12' } })
     expect(en(refused().key)).not.toStartWith('specs.')
+  })
+
+  test('the key of a ticket of Linear looks like one of Jira: its history, a refusal and a value that could not be applied say whose it is', () => {
+    const html = page({ item: own(), events: [event({ field: 'priority', old: 'low', new: 'urgent', source: 'tracker', actorUserId: null, actorName: null, sourceRef: 'linear:ENG-12' })] })
+    expect(textOf(html)).toContain(en('specs.workItems.source.ticket', { tracker: 'Linear', key: 'ENG-12' }))
+    const refused = (details: object) => workItemProblem(new PlatformApiError({ status: 409, code: 'set_in_tracker', message: 'no', details } as never)).values
+    expect(refused({ key: 'ENG-12', tracker: 'linear' })).toEqual({ tracker: 'Linear', key: 'ENG-12' })
+    expect(refused({ key: 'ENG-12', tracker: 'nobody' })).toEqual({ tracker: 'Jira', key: 'ENG-12' })
+    expect(ticketProblemWords({ key: 'ENG-12', kind: 'linear' }, { field: 'status', code: 'person_unknown', value: 'Mia' }, 'en', k => en(k)).values?.tracker).toBe('Linear')
   })
 })
 

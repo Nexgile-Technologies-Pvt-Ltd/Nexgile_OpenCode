@@ -17,12 +17,14 @@
  * - **Changes:** `changes.getStartPageToken` and `changes.list` of a drive. A file is in the list once, where it changed
  *   last. A change of a folder names the folder and not what is in it, but for one of who may open it: "The change log records a
  *   separate entry for the modified item and for each affected descendant" (developers.google.com/drive/api/v3/about-changes).
+ * - **Notices** of a drive: `changes.watch` and `channels.stop` (`fake-google-notices.ts`, `google.notices`).
  * - **Errors** as Google documents them: 404 for what is gone and for what is closed to the account, 403 with a `reason`.
  *
  * What Google's pages leave open is marked `Not documented` where it is decided here, for the hardest case.
  */
 import { createHash, generateKeyPairSync, verify } from 'node:crypto'
-import { bytesOf, type FileContent } from './fake-graph.ts'
+import { bytesAnswer, bytesOf, type FileContent } from './fake-graph.ts'
+import { type FakeGoogleNotices, googleNotices } from './fake-google-notices.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
 export const GOOGLE_HOSTS = { signIn: 'oauth2.googleapis.com', api: 'www.googleapis.com', admin: 'admin.googleapis.com' } as const
@@ -91,6 +93,8 @@ interface Entry {
   /** Null for the drive's own top folder. */
   parent: Entry | null
   content: FileContent | null
+  /** How often its bytes were written. */
+  revision: number
   createdAt: number
   modifiedAt: number
   by: string
@@ -132,6 +136,8 @@ export interface FakeSharedDrive {
   share(path: string, who: GoogleGrantee, role?: DriveRole | null, options?: GrantOptions): void
   block(path: string, blocked?: boolean): void
   idOf(path: string): string
+  /** The drive itself is another one now, such as its name. Not documented: whether a new member is such a change, so `member` says nothing here. */
+  touch(): void
 }
 
 export interface FakeGoogle extends SourceFake {
@@ -156,6 +162,8 @@ export interface FakeGoogle extends SourceFake {
   asked(): string[]
   /** The same, one line for each sign-in. */
   signIns(): string[]
+  /** Who is told when something was changed (`fake-google-notices.ts`). */
+  readonly notices: FakeGoogleNotices
   /** The next `files.list` says that it did not look everywhere, and lacks the first file it would have. */
   incomplete(times?: number): void
 }
@@ -209,6 +217,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
   let holes = 0
   const asked = new Set<string>()
   const signIns: string[] = []
+  const notices = googleNotices({ now, error })
   let ids = 0
   const newId = (prefix: string) => `${prefix}${createHash('sha256').update(`${prefix}${++ids}`).digest('base64url').replace(/[-_]/g, 'x').slice(0, 30)}`
 
@@ -221,14 +230,23 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
     members: Map<string, Grant>
     viewersDownload: boolean
     seq: number
+    /** The place of the last change of the drive itself. Null: there was none. */
+    touched: number | null
     createdAt: number
   }
 
   function sharedDrive(name: string): FakeSharedDrive {
     const id = newId('0A').slice(0, 19)
-    const root: Entry = { id, name, mimeType: FOLDER, parent: null, content: null, createdAt: now(), modifiedAt: now(), by: 'Somebody', trashed: false, limited: false, blocked: false, shared: new Map(), seq: 0 }
-    const data = { root, entries: new Map<string, Entry>(), gone: new Map(), members: new Map(), viewersDownload: true, seq: 100, createdAt: now() } as unknown as DriveData
-    const changed = (e: Entry) => void (e.seq = ++data.seq)
+    const root: Entry = { id, name, mimeType: FOLDER, parent: null, content: null, revision: 1, createdAt: now(), modifiedAt: now(), by: 'Somebody', trashed: false, limited: false, blocked: false, shared: new Map(), seq: 0 }
+    const data = { root, entries: new Map<string, Entry>(), gone: new Map(), members: new Map(), viewersDownload: true, touched: null, seq: 100, createdAt: now() } as unknown as DriveData
+    const changed = (e: Entry) => {
+      e.seq = ++data.seq
+      notices.changed(id)
+    }
+    const goneNow = (entry: string) => {
+      data.gone.set(entry, ++data.seq)
+      notices.changed(id)
+    }
     const within = (parent: Entry, childName: string) => [...data.entries.values()].find((e) => e.parent === parent && e.name === childName && !e.trashed)
     const partsOf = (path: string) => path.split('/').filter(Boolean)
     function find(path: string): Entry {
@@ -241,7 +259,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
       return at
     }
     function add(parent: Entry, fields: Pick<Entry, 'name' | 'mimeType' | 'content'> & { by?: string }): Entry {
-      const made: Entry = { id: newId('1'), parent, createdAt: now(), modifiedAt: now(), trashed: false, limited: false, blocked: false, shared: new Map(), seq: 0, ...fields, by: fields.by ?? 'Somebody' }
+      const made: Entry = { id: newId('1'), parent, revision: 1, createdAt: now(), modifiedAt: now(), trashed: false, limited: false, blocked: false, shared: new Map(), seq: 0, ...fields, by: fields.by ?? 'Somebody' }
       data.entries.set(made.id, made)
       changed(made)
       return made
@@ -287,7 +305,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
       },
       change(path, content, by = 'Somebody') {
         const e = find(path)
-        Object.assign(e, { content, modifiedAt: now(), by })
+        Object.assign(e, { content, revision: e.revision + 1, modifiedAt: now(), by })
         changed(e)
       },
       rename(path, to) {
@@ -306,10 +324,11 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
           for (const one of moved) {
             data.entries.delete(one.id)
             // Not documented: what the old drive's list says of what was in the folder. Here it names the folder alone.
-            if (one === e) data.gone.set(one.id, ++data.seq)
+            if (one === e) goneNow(one.id)
             target.entries.set(one.id, one)
           }
           e.seq = ++target.seq
+          notices.changed(target.drive.id)
           return
         }
         changed(e)
@@ -328,7 +347,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
       remove(path) {
         const e = find(path)
         for (const one of below(e)) data.entries.delete(one.id)
-        data.gone.set(e.id, ++data.seq)
+        goneNow(e.id)
       },
       limit(path, limited = true) {
         const e = find(path)
@@ -346,6 +365,10 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
         changed(e)
       },
       idOf: (path) => find(path).id,
+      touch() {
+        data.touched = ++data.seq
+        notices.changed(id)
+      },
     }
     drives.set(id, data)
     return data.drive
@@ -381,7 +404,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
       webViewLink: `https://${own && e.mimeType !== FOLDER ? 'docs' : 'drive'}.google.com/${e.mimeType === FOLDER ? 'drive/folders' : 'file/d'}/${e.id}`,
       lastModifyingUser: { kind: 'drive#user', displayName: e.by, me: false, permissionId: '012345' },
       capabilities: { canDownload: e.mimeType !== FOLDER && !e.blocked && mayDownload(d, role), canListChildren: e.mimeType === FOLDER && role !== null, canEdit: atLeast(role, 'writer') },
-      ...(own ? (e.mimeType === FOLDER ? {} : { size: '1024' }) : { size: String(size), md5Checksum: createHash('md5').update(bytes!).digest('hex') }),
+      ...(own ? (e.mimeType === FOLDER ? {} : { size: '1024' }) : { size: String(size), md5Checksum: createHash('md5').update(bytes!).digest('hex'), headRevisionId: `0B${createHash('sha256').update(`${e.id}/${e.revision}`).digest('base64url').slice(0, 40)}` }),
     }
   }
 
@@ -490,7 +513,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
   }
 
   function handle(request: SourceRequest): SourceAnswer {
-    const { host, url, method, headers } = request
+    const { host, url, method, headers, body } = request
     if (host === GOOGLE_HOSTS.signIn) return method === 'POST' && url.pathname === '/token' ? signIn(request) : { status: 404, body: '' }
     const token = tokens.get(/^bearer (.+)$/i.exec(headers.authorization ?? '')?.[1] ?? '')
     const google = host === GOOGLE_HOSTS.admin ? 'Admin SDK API' : 'Google Drive API'
@@ -504,6 +527,19 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
     if (refuses === 'drive') return error(403, 'domainPolicy', 'The domain administrators have disabled Drive apps.')
     if (!token.scopes.some((scope) => READ_SCOPES.includes(scope))) return error(403, 'insufficientPermissions', 'Insufficient Permission: Request had insufficient authentication scopes.')
     const path = url.pathname.replace(/^\/drive\/v3/, '')
+    if (method === 'POST' && (path === '/changes/watch' || path === '/channels/stop')) {
+      let asks: unknown
+      try {
+        asks = JSON.parse(new TextDecoder().decode(body))
+      } catch {
+        return error(400, 'parseError', 'Parse Error')
+      }
+      if (path === '/channels/stop') return notices.stop(token.email, asks)
+      const d = drives.get(url.searchParams.get('driveId') ?? '')
+      if (url.searchParams.get('supportsAllDrives') !== 'true' || url.searchParams.get('includeItemsFromAllDrives') !== 'true') return error(403, 'teamDrivesParameterRequired', 'The supportsAllDrives parameter must be set to true to access a shared drive.')
+      if (!d || roleAt(d, d.root, token.email) === null) return error(404, 'notFound', `Shared drive not found: ${url.searchParams.get('driveId')}`, { locationType: 'parameter', location: 'driveId' })
+      return notices.watch(d.drive.id, token.email, asks)
+    }
     // the account only reads: nothing here writes
     if (method !== 'GET' || path === url.pathname) return error(403, 'insufficientFilePermissions', 'The user does not have sufficient permissions for this file.')
     let mask: Mask | null = null
@@ -568,7 +604,8 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
     if (q.get('alt') !== 'media') return answer(json, 'kind,id,name,mimeType')
     if (entry.mimeType.startsWith(APPS)) return error(403, 'fileNotDownloadable', 'Only files with binary content can be downloaded. Use Export with Docs Editors files.', { locationType: 'parameter', location: 'alt' })
     if (json.capabilities.canDownload === false) return error(403, 'cannotDownloadFile', 'This file cannot be downloaded by the user.')
-    return { status: 200, headers: { 'content-type': entry.mimeType }, body: bytesOf(entry.content!) }
+    // "To download part of a file, use the files.get method with the Range header": https://developers.google.com/workspace/drive/api/guides/manage-downloads
+    return bytesAnswer(entry.content!, request.headers.range, { 'content-type': entry.mimeType })
   }
 
   type Answer = (body: object, usual: string) => SourceAnswer
@@ -579,8 +616,13 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
     for (const term of (q.get('q') ?? '').split(' and ').filter(Boolean)) {
       const parent = /^'((?:[^'\\]|\\.)*)' in parents$/.exec(term)
       const type = /^mimeType\s*=\s*'((?:[^'\\]|\\.)*)'$/.exec(term)
+      // "name = 'hello'", "mimeType != 'application/vnd.google-apps.folder'": https://developers.google.com/workspace/drive/api/guides/ref-search-terms
+      const name = /^name\s*=\s*'((?:[^'\\]|\\.)*)'$/.exec(term)
+      const otherType = /^mimeType\s*!=\s*'((?:[^'\\]|\\.)*)'$/.exec(term)
       const trashed = /^trashed\s*=\s*(true|false)$/.exec(term)
       if (parent) tests.push((e) => e.parent?.id === text(parent[1]!))
+      else if (name) tests.push((e) => e.name === text(name[1]!))
+      else if (otherType) tests.push((e) => e.mimeType !== text(otherType[1]!))
       else if (type) tests.push((e) => e.mimeType === text(type[1]!))
       else if (trashed) tests.push((e) => isTrashed(e) === (trashed[1] === 'true'))
       else return invalid('q')
@@ -612,6 +654,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
     const all = [
       ...[...d.entries.values()].filter((e) => e.seq >= from).map((e) => ({ seq: e.seq, json: change(e) })),
       ...[...d.gone].filter(([, seq]) => seq >= from).map(([fileId, seq]) => ({ seq, json: { kind: 'drive#change', type: 'file', changeType: 'file', time, removed: true, fileId, driveId: d.drive.id } })),
+      ...(d.touched !== null && d.touched >= from ? [{ seq: d.touched, json: { kind: 'drive#change', type: 'drive', changeType: 'drive', time, removed: false, driveId: d.drive.id, drive: { kind: 'drive#drive', id: d.drive.id, name: d.drive.name } } }] : []),
     ].sort((a, b) => a.seq - b.seq)
     const page = all.slice(0, countOf(q.get('pageSize'), 100, PAGE_MOST))
     const more = all.length > page.length
@@ -645,6 +688,7 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
     admin: (account, may) => void admins.set(account.email, may),
     policy: (what) => void (refuses = what),
     drive: sharedDrive,
+    notices,
     asked: () => [...asked],
     signIns: () => [...signIns],
     incomplete: (times = 1) => void (holes = times),

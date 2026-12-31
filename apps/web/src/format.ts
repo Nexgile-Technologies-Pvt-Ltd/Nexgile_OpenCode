@@ -130,6 +130,13 @@ export function formatLongDay(at: string, today: string, options: FormatOptions 
   return dateTimeFormat(locale, zoned({ day: 'numeric', month: 'long', ...(isThisYear ? {} : { year: 'numeric' }) }, zone)).format(day)
 }
 
+/** The same time of the day before, where the person is. A day has 23 or 25 hours when the clocks change. */
+export function dayBefore(now: number): number {
+  const at = new Date(now)
+  at.setDate(at.getDate() - 1)
+  return at.getTime()
+}
+
 /** "1 Dec 2026, 14:05" in the person's language and time zone; empty for a time that does not parse. */
 export function formatDateTime(d: Date | number | string, options: FormatOptions = {}): string {
   const at = toDate(d)
@@ -259,8 +266,12 @@ export function formatList(items: readonly string[], options: Pick<FormatOptions
 }
 
 /** The name of the language `code` in the person's language ("German" for `de`); the code where `Intl` has no name. */
-export function formatLanguageName(code: string, options: Pick<FormatOptions, 'locale'> = {}): string {
-  const type = { type: 'language' } as const
+export const formatLanguageName = (code: string, options: Pick<FormatOptions, 'locale'> = {}): string => nameOfCode(code, { type: 'language' }, options)
+
+/** The name of the country `code` in the person's language ("Portugal" for `PT`); the code where `Intl` has no name. */
+export const formatCountryName = (code: string, options: Pick<FormatOptions, 'locale'> = {}): string => nameOfCode(code, { type: 'region' }, options)
+
+function nameOfCode(code: string, type: Intl.DisplayNamesOptions, options: Pick<FormatOptions, 'locale'>): string {
   try {
     return cached(caches.names, options.locale ?? activeLanguage(), type, l => new Intl.DisplayNames(l, type)).of(code) ?? code
   } catch {

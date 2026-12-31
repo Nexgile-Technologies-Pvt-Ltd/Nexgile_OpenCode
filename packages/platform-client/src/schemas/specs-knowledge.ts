@@ -121,6 +121,9 @@ import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 import { VersionCompareHunk, VersionCompareStats } from './specs-versions.ts'
 import { WorkItemRef } from './specs-work-items.ts'
+import { KNOWLEDGE_NAME_MAX_CHARS } from './limits-and-names.ts'
+
+export { KNOWLEDGE_NAME_MAX_CHARS } from './limits-and-names.ts'
 
 /**
  * KB-1: images a team keeps as knowledge (screens, whiteboards, diagrams). They are not converted: an image's text is
@@ -425,7 +428,6 @@ export const KNOWLEDGE_LANGUAGES = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'j
 export type KnowledgeLanguage = (typeof KNOWLEDGE_LANGUAGES)[number]
 export const KnowledgeLanguageSchema = z.enum(KNOWLEDGE_LANGUAGES)
 
-export const KNOWLEDGE_NAME_MAX_CHARS = 255
 /** Files of one upload request. */
 export const KNOWLEDGE_FILES_PER_REQUEST = 20
 /**
@@ -1529,6 +1531,8 @@ export type KnowledgeScanBody = z.infer<typeof KnowledgeScanBody>
 
 const FileParams = z.strictObject({ orgId: Id, fileId: Id })
 const ScanParams = z.strictObject({ orgId: Id, fileId: Id, page: z.coerce.number().int().min(1).max(1_000_000) })
+/** DPH-8: a picture inside the file by its key, or by its number in the file's text; or a whole page of a PDF. */
+const ViewParams = z.strictObject({ orgId: Id, fileId: Id, key: z.union([KnowledgePictureKey, z.string().regex(/^(?:page-[1-9]\d{0,4}|number-[1-9]\d{0,2})$/)]) })
 const PictureParams = z.strictObject({ orgId: Id, fileId: Id, key: KnowledgePictureKey })
 const CopyParams = z.strictObject({ orgId: Id, fileId: Id, otherId: Id })
 const ItemLinkParams = z.strictObject({ orgId: Id, key: WorkItemRef })
@@ -1776,7 +1780,7 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     id: 'specs.knowledge.pictures.view',
     method: 'GET',
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key',
-    params: PictureParams,
+    params: ViewParams,
     response: { kind: 'stream', contentTypes: [...KNOWLEDGE_IMAGE_CONTENT_TYPES] },
     auth: 'session',
     scope: 'org',

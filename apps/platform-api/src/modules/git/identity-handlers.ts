@@ -15,18 +15,22 @@
  * deletes the agent workspaces that held only some people's repositories (agent-workspace.ts
  * `retireAccessWorkspaces`), after the change commits.
  */
+import type { OrgTx } from '@nexgile/db'
 import type { OrgGitSettings, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { cut } from '../identity/store.ts'
-import { orgGitSettings, putCommitChoice, putOrgGitSettings } from './git-settings.ts'
+import { mayApproveOwn, orgGitSettings, putApproveOwn, putCommitChoice, putOrgGitSettings } from './git-settings.ts'
+import { PULL_REQUESTS_FLAG } from '../../pull-requests/env.ts'
 import { gitIdentitiesOf, startLink, unlinkGitHub } from './github/identity-link.ts'
 import { askTheOthers, gitOrganisationsOf, isMember, peopleLinked } from './person/places.ts'
+import { forgetCommits } from './person/commits.ts'
 import { commitChoice, PERSON_COMMITS_FLAG, type CommitChoice } from './person/service.ts'
+import { metaOf } from './person/sign-in-handlers.ts'
 
 type Routes = typeof ROUTES
 
@@ -39,10 +43,7 @@ export const LINK_STARTS_PER_10_MINUTES = 10
 
 const OWN_AUDIT = 'the git module writes its own audit rows in the same transaction as the change'
 
-const signedIn = (ctx: RequestContext): string => {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return ctx.principal.userId
-}
+const signedIn = actingPerson
 
 export function gitIdentityHandlers(deps: AppDeps): {
   'me.gitIdentities.list': HandlerDef<Routes['me.gitIdentities.list']>
@@ -56,7 +57,9 @@ export function gitIdentityHandlers(deps: AppDeps): {
 } {
   const git = deps.git
   const people = deps.personGit
-  const metaOf = (ctx: RequestContext) => ({ requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) })
+  const readsPullRequests = (orgId: string): boolean => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId })
+  /** ... with whether people may approve what is their own (PRQ-5), where they can approve something here. */
+  const withApprovals = async (tx: OrgTx, settings: OrgGitSettings): Promise<OrgGitSettings> => (readsPullRequests(tx.orgId) ? { ...settings, approveOwn: await mayApproveOwn(tx) } : settings)
   /** The settings with whose name stands on commits, unless that is switched off. `counts`: with how many people have linked an account. */
   const withCommits = async (orgId: string, userId: string | undefined, settings: OrgGitSettings, choice: CommitChoice, counts: boolean): Promise<OrgGitSettings> =>
     people.isOn({ orgId, ...(userId ? { userId } : {}) }) ? { ...settings, commits: { ...choice, people: counts ? await peopleLinked(deps.db, orgId, choice.identity) : null } } : settings
@@ -67,7 +70,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx) {
         const identities = await gitIdentitiesOf(git, signedIn(ctx))
-        const organisations = await gitOrganisationsOf(deps.db, people, signedIn(ctx))
+        const organisations = (await gitOrganisationsOf(deps.db, people, deps.commitSigning, signedIn(ctx))).filter((org) => !deps.addressLists.outside(ctx.principal, org.id))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { identities, github: { available: git.app !== null }, ...(organisations.length > 0 ? { organisations } : {}) }
       },
@@ -105,6 +108,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
       async handle(ctx, { body }) {
         const who = { orgId: body.orgId, userId: signedIn(ctx) }
         if (!(await isMember(deps.db, who))) throw new ApiError('not_found')
+        deps.addressLists.require(ctx.principal, who.orgId)
         const url = await people.begin(who, body.baseUrl.replace(/\/+$/, ''))
         if (url === null) throw new ApiError('not_found', 'No account can be linked there for this organisation.')
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -118,6 +122,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         const who = { orgId: params.orgId, userId: signedIn(ctx) }
+        if (await isMember(deps.db, who)) deps.addressLists.require(ctx.principal, who.orgId)
         if (!(await isMember(deps.db, who)) || !(await people.unlink(who, params.accountId, metaOf(ctx)))) throw new ApiError('not_found', 'This account is not linked.')
         ctx.log.info('Git account unlinked', { event: 'git.person_account_unlinked', org_id: who.orgId })
         return undefined
@@ -133,7 +138,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const userId = ctx.principal.kind === 'user' ? ctx.principal.userId : undefined
         const mayChange = (await deps.authorizer.check(tx, ctx.principal, 'git.installation.manage', { orgId: tx.orgId })).allow
-        return withCommits(tx.orgId, userId, await orgGitSettings(tx), await commitChoice(tx), mayChange)
+        return withCommits(tx.orgId, userId, await withApprovals(tx, await orgGitSettings(tx)), await commitChoice(tx), mayChange)
       },
     },
 
@@ -147,16 +152,21 @@ export function gitIdentityHandlers(deps: AppDeps): {
           params.orgId,
           async (tx) => {
             if (body.commits && !people.isOn({ orgId: tx.orgId, userId })) throw new ApiError('feature_disabled', 'Commits in the name of a person are turned off for now.', { details: { flag: PERSON_COMMITS_FLAG } })
+            if (body.approveOwn !== undefined && !readsPullRequests(tx.orgId)) throw new ApiError('feature_disabled', 'The pages of pull requests are turned off for now.', { details: { flag: PULL_REQUESTS_FLAG } })
             const now = new Date(deps.now())
+            const ownBefore = await mayApproveOwn(tx)
+            const isOwnChanged = body.approveOwn !== undefined && (await putApproveOwn(tx, userId, body.approveOwn, now)) && body.approveOwn !== ownBefore
             const reads = body.agentReadsPersonAccess === undefined ? null : await putOrgGitSettings(tx, userId, body.agentReadsPersonAccess, now)
             const choice = body.commits ?? (await commitChoice(tx))
             const was = body.commits ? await putCommitChoice(tx, userId, choice, now) : choice
             const isAnother = was.identity !== choice.identity || was.required !== choice.required
-            const settings = await orgGitSettings(tx)
+            const settings = await withApprovals(tx, await orgGitSettings(tx))
             // what is not needed any more goes in the same moment: the accounts with our bot, the access with names only
             const taken = choice.identity === was.identity || choice.identity === 'person' ? []
               : choice.identity === 'bot' ? await people.take(tx, null, {}, 'setting', { type: 'user', id: userId }, metaOf(ctx)) : await people.forgetAccess(tx)
-            if (reads?.changed || isAnother) {
+            if (choice.identity === 'bot' && was.identity !== 'bot') await forgetCommits(tx, deps.commitSigning)
+            if (choice.identity !== 'person' && was.identity === 'person') await deps.commitSigning.forgetPeople(tx)
+            if (reads?.changed || isAnother || isOwnChanged) {
               await deps.auditSink.record(
                 {
                   action: 'git.settings_changed',
@@ -164,7 +174,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
                   actor: { type: 'user', id: userId },
                   target: { type: 'organization', id: tx.orgId },
                   outcome: 'success',
-                  details: { agent_reads_person_access: settings.agentReadsPersonAccess, ...(isAnother ? { commit_identity: choice.identity, commit_identity_required: choice.required } : {}) },
+                  details: { agent_reads_person_access: settings.agentReadsPersonAccess, ...(isAnother ? { commit_identity: choice.identity, commit_identity_required: choice.required } : {}), ...(isOwnChanged ? { approve_own: body.approveOwn! } : {}) },
                   ...metaOf(ctx),
                 },
                 tx,

@@ -59,6 +59,9 @@ beforeEach(async () => {
   releases = releasesWith([key.trust])
 })
 
+/** What the form for it begins with. */
+const LEDGERLY = { connection: 'ledgerly', kind: 'http', access: 'itself' } as const
+
 describe('install', () => {
   test('keeps a release that a trusted key has signed, and does not activate it', async () => {
     const archive = await testRelease(key)
@@ -66,7 +69,7 @@ describe('install', () => {
     expect(release).toMatchObject({ package: 'refund', version: '1.0.0', state: 'installed', signer: 'Finance', installedBy: 'mia', installedAt: NOW, needsConnections: ['ledgerly'], archive: { digest: sha256(archive), size: archive.length } })
     expect(release.keyIds).toHaveLength(1)
     expect(isNew).toBe(true)
-    expect(missing).toEqual({ connections: ['ledgerly'], models: [], labels: [], reserves: [], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], others: [] })
+    expect(missing).toEqual({ connections: ['ledgerly'], systems: [LEDGERLY], models: [], labels: [], keys: [], tools: [], reserves: [], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], others: [] })
     expect(await activeId()).toBeNull()
     expect(await events()).toEqual([
       { type: 'release.installed', actor: MIA, details: { releaseId: release.id, package: 'refund', version: '1.0.0', digest: release.digest, signer: 'Finance', keyIds: [...release.keyIds], releasedBy: 'person:mia@acme.test', from: 'upload' } },
@@ -196,7 +199,7 @@ describe('activate', () => {
     await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'sql', settings: {}, by: 'mia', at: NOW }))
     const without = releasesWith([key.trust], { models: () => ({}), dollarsFor: () => null })
     expect(await lacking(releasesWith([key.trust], { dollarsFor: () => '1.10' }))).toMatchObject([{ rates: [] }])
-    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], labels: [], reserves: ['reserve'], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], others: [], rates: ['EUR'] }])
+    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], systems: [LEDGERLY], models: ['main'], labels: [], keys: [], tools: [], reserves: ['reserve'], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], others: [], rates: ['EUR'] }])
     // a case that is open holds its old version in use. The one that nobody has activated lacks nothing for anybody
     await addTestRun(t.store, area, { releaseId: old.id })
     expect((await lacking(without)).map(({ id }) => id)).toEqual([now.id, old.id])

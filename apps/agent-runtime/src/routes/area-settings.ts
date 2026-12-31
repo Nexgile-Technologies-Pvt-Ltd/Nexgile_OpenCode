@@ -8,16 +8,16 @@ import { getArea, getSetting, listSettingChanges, listSettingProposals, type Set
 import { z } from 'zod'
 import { SETTINGS_OF_THE_FILE } from '../area-settings/names.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
-import { Id, reason, Search, Time } from '../http/fields.ts'
+import { Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { problemOfImproving } from '../settings.ts'
+import { DAYS, given, SettingName, spanOfDays, WHICH } from './change-fields.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
 const PAGE = 200
 /** Any JSON. */
 const Value = z.unknown()
-/** `content`, `models.main`. */
-const SettingName = z.string().min(1).max(200).regex(/^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9._-]+)?$/, 'is not the name of a setting such as content or models.main')
 const Number_ = z.int().min(1).max(2_147_483_647)
 
 const Change = z.object({
@@ -55,6 +55,8 @@ export const Setting = z.object({
   change: Change.nullable(),
   /** Why the newest change does not hold. Null: it does, or there is none. */
   problem: z.object({ code: z.enum(['off', 'locked', 'not_usable']), fields: z.array(z.object({ field: z.string(), message: z.string() })) }).nullable(),
+  /** Of a setting that names another area: the areas that it can name, so that nobody has to know their ids. `false` turns it off. Not there: any value of its form. */
+  areas: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 })
 
 const Proposal = z.object({
@@ -72,7 +74,7 @@ const Proposal = z.object({
   ...Differences,
 })
 
-const Result = z.object({
+export const Result = z.object({
   /** `waits`: another administrator has to agree first. */
   state: z.enum(['changed', 'waits']),
   /** Of the change. Null while it waits. */
@@ -82,12 +84,12 @@ const Result = z.object({
 
 const CODES: Record<SettingRefusal, HttpErrorCode> = {
   unknown: 'not_found', not_there: 'not_found', only_in_file: 'forbidden', locked: 'forbidden', own: 'forbidden', too_large: 'too_large', not_usable: 'bad_request', looser: 'bad_request',
-  unchanged: 'conflict', behind: 'conflict', waits_already: 'conflict', other_value: 'conflict', in_use: 'conflict', to_confirm: 'conflict',
+  unchanged: 'conflict', behind: 'conflict', waits_already: 'conflict', other_value: 'conflict', in_use: 'conflict', not_allowed: 'forbidden', to_confirm: 'conflict',
 }
 export const settingRefusal = ({ code, message, problems, doubts }: SettingAnswer & { kind: 'refused' }): HttpError =>
   new HttpError(CODES[code], message, { reason: code, ...(problems ? { fields: problems.map(({ path, message: words }) => ({ field: ['value', ...path].join('.'), message: words })) } : doubts ? { fields: doubts.map((doubt) => ({ field: `knows.${doubt.code}`, message: doubt.message })) } : {}) })
 
-function resultOf(answer: SettingAnswer): z.input<typeof Result> {
+export function resultOf(answer: SettingAnswer): z.input<typeof Result> {
   if (answer.kind === 'refused') throw settingRefusal(answer)
   return answer.kind === 'changed' ? { state: 'changed', number: answer.number, proposal: null } : { state: 'waits', number: null, proposal: answer.proposal }
 }
@@ -106,6 +108,7 @@ const settingsIn = (runtime: Runtime, area: string): Promise<Array<z.input<typeo
 
 export async function settingsToSee(runtime: Runtime, area: string, all: ReturnType<Runtime['settingsDesk']['list']>): Promise<Array<z.input<typeof Setting>>> {
   const names = await namesIn(runtime, area, peopleIn(all.flatMap(({ change }) => (change ? [change.row] : []))))
+  const { areas } = runtime.settings
   return all.map(({ name, how, isLocked, second, forRuns, value, file, change }) => {
     const isSet = change !== null && change.not === null && change.row.value !== null
     return {
@@ -114,6 +117,7 @@ export async function settingsToSee(runtime: Runtime, area: string, all: ReturnT
       may: isLocked ? 'locked' : how ?? 'unknown',
       change: change && shown(names, change.row),
       problem: change?.not ? { code: change.not.why, fields: change.not.why === 'not_usable' ? change.not.problems.map(({ path, message }) => ({ field: path.join('.'), message })) : [] } : null,
+      ...(name === 'improvesIn' && { areas: areas.filter((one) => problemOfImproving(areas, area, one.id) === null).map(({ id, name: title }) => ({ id, name: title })) }),
     }
   })
 }
@@ -132,10 +136,10 @@ const zoneOf = async ({ store }: Runtime, area: string): Promise<string> => (awa
 
 const params = z.object({ area: z.string(), name: SettingName })
 const ofProposal = z.object({ area: z.string(), proposal: Id })
-const Why = reason('says nothing: write why, for the record')
-const Replaces = Number_.nullable()
+export const Why = reason('says nothing: write why, for the record')
+export const Replaces = Number_.nullable()
 /** After the refusal `to_confirm`, whose `fields` name them (`knows.no_tools`): the person has read what speaks against the change, and wants it. The record keeps it. */
-const Knows = z.array(z.string().regex(/^[a-z_]{1,40}$/, 'is not the name of a doubt')).max(10).optional()
+export const Knows = z.array(z.string().regex(/^[a-z_]{1,40}$/, 'is not the name of a doubt')).max(10).optional()
 const READS = { kind: 'roles', roles: ['administrator', 'auditor'] } as const
 const CHANGES = { kind: 'roles', roles: ['administrator'], people: true } as const
 const DOUBTS = 'When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same.'
@@ -172,16 +176,15 @@ export const areaSettingRoutes = [
     who: READS,
     summary: 'Every change of a setting, the newest first: who made it, when and why. None is ever deleted.',
     query: z.object({
-      /** A part of the name of a setting, of a reason, or of the name or the address of a person. */
-      search: Search.optional(),
-      name: SettingName.optional(),
+      ...DAYS,
+      ...WHICH,
       /** `next` of the page before. */
       before: z.coerce.number().pipe(Number_).optional(),
       limit: z.coerce.number().int().min(1).max(PAGE).default(50),
     }),
     answer: z.object({ timeZone: z.string(), changes: z.array(Change), next: z.number().nullable() }),
-    async handle({ runtime, area, query: { limit, ...query } }) {
-      const rows = await runtime.store.inArea(area, (tx) => listSettingChanges(tx, { ...query, limit: limit + 1 }), 'settings.changes')
+    async handle({ runtime, area, query: { from, to, days, before, limit, ...which } }) {
+      const rows = await runtime.store.inArea(area, async (tx) => listSettingChanges(tx, { ...given({ ...which, before }), ...(await spanOfDays(tx, { from, to, days }, runtime.clock.now())), limit: limit + 1 }), 'settings.changes')
       const page = rows.slice(0, limit)
       const names = await namesIn(runtime, area, peopleIn(page))
       return { timeZone: await zoneOf(runtime, area), changes: page.map((row) => shown(names, row)), next: rows.length > limit ? page.at(-1)!.number : null }

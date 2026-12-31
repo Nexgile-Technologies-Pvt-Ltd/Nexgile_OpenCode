@@ -10,6 +10,8 @@
  * GET  /api/v1/oauth/authorize                         oauth.authorize             302 to the consent page, the client or the error page
  * POST /api/v1/oauth/token                             oauth.token                 code exchange and refresh (form body)
  * POST /api/v1/oauth/revoke                            oauth.revoke                RFC 7009 (form body), always 200
+ * POST /api/v1/oauth/device_authorization              oauth.deviceAuthorization   RFC 8628 (form body): a program without a browser asks for a code
+ * POST /api/v1/oauth/device                            oauth.device.open           the person types the code of the program (session, CSRF)
  * GET  /api/v1/oauth/requests/:requestId               oauth.requests.get          the consent page's request (session)
  * POST /api/v1/oauth/requests/:requestId/decision      oauth.requests.decide       Allow or Cancel (session, CSRF)
  * GET  /api/v1/me/oauth-grants                         me.oauthGrants.list         Connected apps: the person's grants (session)
@@ -30,10 +32,16 @@ import { Id, Timestamp } from './common.ts'
 /**
  * What a client may ask for: `specs:read` (the read tools), `specs:write` (status, links, comments, suggestions) and,
  * for the first-party desktop client only, `workspaces:connect` (HND-05: open a cloud workspace through the runner
- * gateway with a `/gateway` token) and `skills:read` / `skills:write` (SAG-03: the Skills Library over `/api`).
+ * gateway with a `/gateway` token) and `skills:read` / `skills:write` (SAG-03: the Skills Library over `/api`). `cowork:read` and
+ * `cowork:write` (DOR-3): see the workspaces and threads of Cowork at `/mcp`, and start threads, write to them and stop them.
  */
-export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'] as const
+export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write', 'cowork:read', 'cowork:write'] as const
 export type OAuthScope = (typeof OAUTH_SCOPES)[number]
+
+/** Threads of Cowork for other AI tools (DOR-3). They exist for a person while `cloud.start_outside` is on in an organisation of theirs. */
+export const COWORK_OAUTH_SCOPES = ['cowork:read', 'cowork:write'] as const satisfies readonly OAuthScope[]
+export type CoworkOAuthScope = (typeof COWORK_OAUTH_SCOPES)[number]
+export const isCoworkOAuthScope = (scope: string): scope is CoworkOAuthScope => (COWORK_OAUTH_SCOPES as readonly string[]).includes(scope)
 
 /** The scope of a gateway token (HND-05). Only first-party clients may ask for it, and only by name. */
 export const GATEWAY_OAUTH_SCOPE = 'workspaces:connect' satisfies OAuthScope
@@ -44,8 +52,8 @@ export const GATEWAY_OAUTH_SCOPE = 'workspaces:connect' satisfies OAuthScope
  */
 export const FIRST_PARTY_ONLY_OAUTH_SCOPES: readonly OAuthScope[] = [GATEWAY_OAUTH_SCOPE, 'skills:read', 'skills:write']
 
-/** What a request that names no scope gets: every scope but the first-party-only ones. */
-export const DEFAULT_OAUTH_SCOPES: readonly OAuthScope[] = OAUTH_SCOPES.filter((s) => !FIRST_PARTY_ONLY_OAUTH_SCOPES.includes(s))
+/** What a request that names no scope gets: every scope but the first-party-only ones and those of Cowork, which a client asks for by name. */
+export const DEFAULT_OAUTH_SCOPES: readonly OAuthScope[] = OAUTH_SCOPES.filter((s) => !FIRST_PARTY_ONLY_OAUTH_SCOPES.includes(s) && !isCoworkOAuthScope(s))
 
 /** `first_party`: seeded by the migration; `registered`: RFC 7591; `metadata_document`: an `https` client id. */
 export const OAUTH_CLIENT_KINDS = ['first_party', 'registered', 'metadata_document'] as const
@@ -67,7 +75,28 @@ export const OAUTH_PATHS = {
   token: '/api/v1/oauth/token',
   register: '/api/v1/oauth/register',
   revoke: '/api/v1/oauth/revoke',
+  deviceAuthorization: '/api/v1/oauth/device_authorization',
 } as const
+
+/** The switch of the terminal program (CLI-1): its page, and its sign-in with a code. */
+export const TERMINAL_PROGRAM_FLAG = 'cloud.terminal_program'
+
+/** `grant_type` of a sign-in with a code (RFC 8628 §3.4). */
+export const DEVICE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:device_code'
+
+/** What a code is written with: no vowels, so that it is never a word, and nothing that looks like a digit (RFC 8628 §6.1). */
+export const DEVICE_USER_CODE_SIGNS = 'BCDFGHJKLMNPQRSTVWXZ'
+export const DEVICE_USER_CODE_LENGTH = 8
+const USER_CODE = new RegExp(`^[${DEVICE_USER_CODE_SIGNS}]{${DEVICE_USER_CODE_LENGTH}}$`)
+
+/** The code that somebody typed, whatever spaces, dashes and small letters it has; null when it can be none. */
+export function deviceUserCode(typed: string): string | null {
+  const code = typed.normalize('NFKC').toUpperCase().replace(/[\s\p{Pd}._]/gu, '')
+  return USER_CODE.test(code) ? code : null
+}
+
+/** The code as people read it: `WDJB-MJHT`. */
+export const shownDeviceUserCode = (code: string): string => `${code.slice(0, DEVICE_USER_CODE_LENGTH / 2)}-${code.slice(DEVICE_USER_CODE_LENGTH / 2)}`
 
 const Url = z.string().min(1).max(2048)
 
@@ -86,8 +115,10 @@ export const OAuthAuthorizationServerMetadata = z.strictObject({
   token_endpoint: Url,
   registration_endpoint: Url,
   revocation_endpoint: Url,
+  /** Named while `cloud.terminal_program` is on for anybody here (RFC 8628 §4). */
+  device_authorization_endpoint: Url.optional(),
   response_types_supported: z.array(z.literal('code')).length(1),
-  grant_types_supported: z.array(z.enum(['authorization_code', 'refresh_token'])).max(2),
+  grant_types_supported: z.array(z.enum(['authorization_code', 'refresh_token', DEVICE_GRANT_TYPE])).max(3),
   code_challenge_methods_supported: z.array(z.literal('S256')).length(1),
   token_endpoint_auth_methods_supported: z.array(z.literal('none')).length(1),
   revocation_endpoint_auth_methods_supported: z.array(z.literal('none')).length(1),
@@ -123,8 +154,8 @@ export type OAuthRegisteredClient = z.infer<typeof OAuthRegisteredClient>
 /** Most redirect URIs one client may register. */
 export const OAUTH_MAX_REDIRECT_URIS = 10
 
-/** The web app's pages of the flow (same origin as the API): the consent page and the error page. */
-export const OAUTH_WEB_PATHS = { consent: '/oauth/consent', error: '/oauth/error' } as const
+/** The web app's pages of the flow (same origin as the API): the consent page, the error page, and where the code of a program is typed. */
+export const OAUTH_WEB_PATHS = { consent: '/oauth/consent', error: '/oauth/error', device: '/oauth/device' } as const
 
 /**
  * Why the error page is shown instead of sending the browser back to the client (a client or redirect URI that cannot
@@ -152,6 +183,22 @@ export const OAuthAuthorizeQuery = z.object({
 })
 export type OAuthAuthorizeQuery = z.infer<typeof OAuthAuthorizeQuery>
 
+/** What a program without a browser gets (RFC 8628 §3.2): a code for itself, and one for the person to type. */
+export const OAuthDeviceAuthorization = z.strictObject({
+  device_code: z.string().min(1).max(200),
+  user_code: z.string().min(1).max(20),
+  verification_uri: Url,
+  verification_uri_complete: Url,
+  expires_in: z.number().int().min(1),
+  interval: z.number().int().min(1),
+})
+export type OAuthDeviceAuthorization = z.infer<typeof OAuthDeviceAuthorization>
+
+/** The code as somebody typed it. */
+export const OAuthDeviceOpen = z.strictObject({ userCode: z.string().trim().min(1).max(40) })
+/** The request that the consent page asks about. */
+export const OAuthDeviceOpened = z.strictObject({ requestId: Id })
+
 /** A token answer (RFC 6749 §5.1): opaque bearer tokens, never stored by the server in the clear. */
 export const OAuthTokenResponse = z.strictObject({
   access_token: z.string().min(1).max(200),
@@ -163,6 +210,9 @@ export const OAuthTokenResponse = z.strictObject({
 export type OAuthTokenResponse = z.infer<typeof OAuthTokenResponse>
 
 const RequestParams = z.strictObject({ requestId: Id })
+
+/** Organisations that the consent page names. */
+export const COWORK_IN_MAX = 20
 
 /** What the consent page shows: who asks, where the answer goes, and what for. */
 export const OAuthConsentRequest = z.strictObject({
@@ -182,7 +232,23 @@ export const OAuthConsentRequest = z.strictObject({
   loopbackOnly: z.boolean(),
   /** Each requested scope, and whether the person's grant already covers it. */
   scopes: z.array(z.strictObject({ scope: z.enum(OAUTH_SCOPES), granted: z.boolean() })).min(1).max(OAUTH_SCOPES.length),
+  /**
+   * Where the scopes of Cowork count: the names of the person's organisations that have it on. Absent: none of these scopes is asked for,
+   * or they were left out for a person without such an organisation. Empty: they are all that is asked for, so there is nothing to allow.
+   */
+  coworkIn: z.array(z.string().max(200)).max(COWORK_IN_MAX).optional(),
   resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).min(1).max(OAUTH_RESOURCE_PATHS.length),
+  /**
+   * A sign-in with a code (RFC 8628): whoever began it is not in this browser, so the page asks every time, and says what is known of them.
+   * `isHere`: the program asked from the address that this browser has; null when the two can not be compared.
+   */
+  device: z.strictObject({
+    userCode: z.string().min(1).max(20),
+    askedFrom: z.string().max(64).nullable(),
+    isHere: z.boolean().nullable(),
+    askedAt: Timestamp,
+    program: z.string().max(200).nullable(),
+  }).optional(),
   /** A first-party client whose live grant covers the request: the page allows it without asking. */
   covered: z.boolean(),
   expiresAt: Timestamp,
@@ -311,6 +377,24 @@ export const OAUTH_ROUTES = {
     maxBodyBytes: 8192,
     response: z.union([z.strictObject({}), OAuthErrorBody]),
     ...PUBLIC_DOCUMENT,
+  }),
+  'oauth.deviceAuthorization': defineRoute({
+    id: 'oauth.deviceAuthorization',
+    method: 'POST',
+    path: OAUTH_PATHS.deviceAuthorization,
+    rawBody: FORM,
+    maxBodyBytes: 8192,
+    response: z.union([OAuthDeviceAuthorization, OAuthErrorBody]),
+    ...PUBLIC_DOCUMENT,
+  }),
+  'oauth.device.open': defineRoute({
+    id: 'oauth.device.open',
+    method: 'POST',
+    path: '/api/v1/oauth/device',
+    body: OAuthDeviceOpen,
+    response: OAuthDeviceOpened,
+    auth: 'session',
+    scope: 'user',
   }),
   'oauth.requests.get': defineRoute({
     id: 'oauth.requests.get',

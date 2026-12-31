@@ -1,8 +1,8 @@
 /**
- * The pure parts of HND-06's consent and error pages (`/oauth/consent?request=<id>`, `/oauth/error?code=<code>`):
+ * The pure parts of HND-06's consent and error pages (`/oauth/consent?request=<id>`, `/oauth/error?code=<code>`) and of `/oauth/device` (CLI-1):
  * reading the address, the message key of each case, and the problems of the two consent calls.
  */
-import { OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES, type OAuthErrorPageCode, type OAuthScope } from '@nexgile/platform-client'
+import { isCoworkOAuthScope, OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES, type OAuthErrorPageCode, type OAuthScope } from '@nexgile/platform-client'
 import { codeOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 
 /** What each scope lets the app do, in plain words. */
@@ -12,6 +12,8 @@ export const OAUTH_SCOPE_KEYS: Readonly<Record<OAuthScope, string>> = {
   'workspaces:connect': 'web.oauth.scope.workspacesConnect',
   'skills:read': 'web.oauth.scope.skillsRead',
   'skills:write': 'web.oauth.scope.skillsWrite',
+  'cowork:read': 'web.oauth.scope.coworkRead',
+  'cowork:write': 'web.oauth.scope.coworkWrite',
 }
 
 /** The error page's message for each `code`. */
@@ -40,11 +42,22 @@ export function errorPageCode(search: string): OAuthErrorPageCode {
 }
 
 /**
- * The scopes of **Allow read only**: offered when the app asks for `specs:write` together with `specs:read`, so a
+ * The scopes of **Allow read only**: offered when the app asks to change something (`specs:write`, `cowork:write`) and to read, so a
  * person can try it without letting it change anything; null otherwise.
  */
 export function readOnlyScopes(requested: readonly OAuthScope[]): OAuthScope[] | null {
-  return requested.includes('specs:write') && requested.includes('specs:read') ? ['specs:read'] : null
+  const reads = requested.filter((scope) => scope === 'specs:read' || scope === 'cowork:read')
+  return reads.length > 0 && (requested.includes('specs:write') || requested.includes('cowork:write')) ? reads : null
+}
+
+export interface ScopeGroup<S> {
+  area: 'cowork' | 'specs'
+  scopes: S[]
+}
+/** DOR-3: what a tool asks for that wants to work with threads of Cowork, those first. */
+export function scopeGroups<S extends { scope: OAuthScope }>(scopes: readonly S[]): ScopeGroup<S>[] {
+  const isCowork = (s: S) => isCoworkOAuthScope(s.scope)
+  return [{ area: 'cowork' as const, scopes: scopes.filter(isCowork) }, { area: 'specs' as const, scopes: scopes.filter((s) => !isCowork(s)) }].filter((group) => group.scopes.length > 0)
 }
 
 /** The requested scopes in the order the page lists them. */
@@ -66,6 +79,23 @@ export function consentProblem(error: unknown): ConsentProblem {
   if (statusOf(error) === 429) return { kind: 'rateLimited', seconds: retryAfterOf(error) }
   const requestId = requestIdOf(error)
   return requestId ? { kind: 'unexpected', requestId } : { kind: 'unexpected' }
+}
+
+/** What can be wrong with a code that somebody typed (CLI-1). */
+export type DeviceProblem = Extract<ConsentProblem, { kind: 'rateLimited' | 'unexpected' }> | { kind: 'noCode' | 'unknown' | 'off' }
+
+export function deviceProblem(error: unknown): DeviceProblem {
+  if (codeOf(error) === 'feature_disabled') return { kind: 'off' }
+  const problem = consentProblem(error)
+  return problem.kind === 'rateLimited' || problem.kind === 'unexpected' ? problem : { kind: 'unknown' }
+}
+
+export const DEVICE_PROBLEM_KEYS: Readonly<Record<DeviceProblem['kind'], string>> = {
+  noCode: 'web.oauth.device.noCode',
+  unknown: 'web.oauth.device.unknown',
+  off: 'web.oauth.device.off',
+  rateLimited: 'web.oauth.consent.rateLimited',
+  unexpected: 'web.oauth.consent.unexpected',
 }
 
 export const CONSENT_PROBLEM_KEYS: Readonly<Record<ConsentProblem['kind'], string>> = {

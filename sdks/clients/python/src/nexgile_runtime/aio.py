@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Concatenate, ParamSpec, TypeVar
 
 from ._line import Stop
-from .agents import Agent, Talk, Task
+from .agents import Agent, Pieces, Talk, Task
 from .api import GuardAnswer, GuardRestored
 from .errors import NexgileError
 from .guard import Guard
@@ -124,12 +124,33 @@ class AsyncTask(_Around):
     wait: Callable[..., Awaitable[AsyncTask]] = _awaited(Task.wait)
 
 
+class AsyncPieces(_Around):
+    def __init__(self, one: Pieces) -> None:
+        super().__init__(one)
+
+    @property
+    def text(self) -> str:
+        return str(self._one.text)
+
+    @property
+    def task(self) -> AsyncTask | None:
+        return None if self._one.task is None else AsyncTask(self._one.task)
+
+    def __aiter__(self) -> AsyncIterator[str]:
+        return _each(Pieces.__iter__)(self)
+
+
 class AsyncTalk(_Around):
     say = _awaited(Talk.say, AsyncTask)
+
+    def stream(self, text: str, files: Mapping[str, str | Path] | None = None, *, message_id: str | None = None, limit: float | None = None) -> AsyncPieces:
+        """As `stream` without `async`: `async for piece in talk.stream("Where is my parcel?")`."""
+        return AsyncPieces(self._one.stream(text, files, message_id=message_id, limit=limit))
 
 
 class AsyncAgent(_Around):
     send = _awaited(Agent.send, AsyncTask)
+    begin = _awaited(Agent.begin, AsyncTask)
     task = _awaited(Agent.task, AsyncTask)
     fetch_file = _awaited(Agent.fetch_file, bytes)
 
@@ -161,6 +182,7 @@ class AsyncArea(_Around):
     starts: Callable[[Any], Awaitable[Any]] = _awaited(Area.starts)
     tell = _awaited(Area.tell, int)
     send_file = _awaited(Area.send_file, File)
+    link_file = _awaited(Area.link_file, File)
     fetch_file = _awaited(Area.fetch_file, bytes)
     runs = _each(Area.runs)
     follow = _each(Area.follow)
@@ -168,8 +190,8 @@ class AsyncArea(_Around):
     def run(self, run_id: str) -> AsyncRun:
         return AsyncRun(self._one.run(run_id))
 
-    def agent(self, name: str) -> AsyncAgent:
-        return AsyncAgent(self._one.agent(name))
+    def agent(self, name: str, *, connections: Mapping[str, str] | None = None) -> AsyncAgent:
+        return AsyncAgent(self._one.agent(name, connections=connections))
 
     @property
     def memory(self) -> AsyncMemory:
@@ -190,4 +212,4 @@ class AsyncRuntime(_Around):
         return AsyncArea(self._one.area(name))
 
 
-__all__ = ["AsyncAgent", "AsyncArea", "AsyncGuard", "AsyncMemory", "AsyncRun", "AsyncRuntime", "AsyncTalk", "AsyncTask"]
+__all__ = ["AsyncAgent", "AsyncArea", "AsyncGuard", "AsyncMemory", "AsyncPieces", "AsyncRun", "AsyncRuntime", "AsyncTalk", "AsyncTask"]

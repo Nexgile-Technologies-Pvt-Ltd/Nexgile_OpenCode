@@ -1,7 +1,7 @@
 /** The questions before a file is made or thrown away (STU-6). The kind and the name of a new file say which folder it lands in. */
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { filePath, PACKAGE_PARTS, partOfPath, skillOfFile, TEMPLATE_KINDS, type PartName } from '@nexgile/agent-spec/schema'
+import { filePath, kindOfTemplate, PACKAGE_PARTS, partOfPath, skillOfFile, TEMPLATE_KINDS, type PartName } from '@nexgile/agent-spec/schema'
 import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { newFile, whyNoNewFile } from '@nexgile/agent-spec/starters'
@@ -37,7 +37,9 @@ export function NewFileDialog({ files, like, groupsOn, onClose, onMake }: { file
   const isOfSkill = part === 'skillFiles'
   const isTemplate = part === 'templates'
   const name = named ?? (isOfSkill ? folderFor(files, like) : '')
-  /** A file from this computer. Without one, a new file of a skill begins empty. A template needs one: nobody writes it as a text. */
+  /** A page and a file of XML begin with a small one. */
+  const isWrittenHere = isTemplate && ['html', 'xml'].includes(kindOfTemplate(name) ?? '')
+  /** A file from this computer. Without one, a new file of a skill begins empty. A template of an office program needs one: nobody writes it as a text. */
   const [chosen, setChosen] = useState<{ name: string; words: string } | { name: string; words: null } | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const choose = async (file: File | undefined) => {
@@ -52,7 +54,7 @@ export function NewFileDialog({ files, like, groupsOn, onClose, onMake }: { file
     : problem.why === 'exists' ? t('studio.code.newFile.exists')
     : t(problem.why === 'most' ? 'studio.code.newFile.most' : 'studio.code.newFile.mostFiles', { most: formatNumber(problem.most) })
   const make = () => {
-    if (problem !== null || chosen?.words === null || (isTemplate && !chosen)) return setIsAsked(true)
+    if (problem !== null || chosen?.words === null || (isTemplate && !isWrittenHere && !chosen)) return setIsAsked(true)
     onMake(filePath(part, name), chosen ? chosen.words! : newFile(part, name, files, new Date().toISOString().slice(0, 10)))
   }
   return (
@@ -84,7 +86,7 @@ export function NewFileDialog({ files, like, groupsOn, onClose, onMake }: { file
           <SecondaryButton onClick={() => picker.current?.click()} data-choose-file="">{t('studio.code.newFile.choose')}</SecondaryButton>
           <p role="status" className="min-w-0 text-label-sm text-secondary wrap-anywhere">{chosen?.words != null && t('studio.code.newFile.chosen', { file: chosen.name })}</p>
           <p role="alert" className="basis-full text-label-sm text-destructive wrap-anywhere empty:hidden">
-            {chosen?.words === null ? t('studio.file.tooLarge', { file: chosen.name, size: formatBytes(L.fileBytes) }) : isTemplate && !chosen && isAsked && t('studio.code.newFile.templateNeeded')}
+            {chosen?.words === null ? t('studio.file.tooLarge', { file: chosen.name, size: formatBytes(L.fileBytes) }) : isTemplate && !isWrittenHere && !chosen && isAsked && t('studio.code.newFile.templateNeeded')}
           </p>
         </div>
       )}

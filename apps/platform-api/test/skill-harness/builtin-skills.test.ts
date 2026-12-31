@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringFlagsProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringUnusedProblem, reverseEngineeringFigureProblem, reverseEngineeringJobProblem, reverseEngineeringJobsProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_NIGHT, REVERSE_ENGINEERING_NIGHT_JOB, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, REVERSE_ENGINEERING_UNUSED, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringDepthProblem, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringFlagsProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringUnusedProblem, reverseEngineeringFigureProblem, reverseEngineeringJobProblem, reverseEngineeringJobsProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_NIGHT, REVERSE_ENGINEERING_NIGHT_JOB, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, REVERSE_ENGINEERING_UNUSED, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { parseNotLive } from '@nexgile/spec-model/feature-flags'
@@ -75,7 +75,7 @@ import { FLAGS_SHOP_NAMES } from '../../../../packages/code-graph/src/__tests__/
 import { flagReadsAnswer } from '../../src/specs/config-tables/flag-reads.ts'
 import { COUPON_SHOP, couponsFixture } from './tests-as-evidence.ts'
 import { candidatesAnswer } from '../../src/specs/config-tables/candidates.ts'
-import { cellSourcesFor, evidenceFor, featureMarkdown, SHOP_FEATURES, SHOP_FEATURES_WITH_CONCLUSIONS, statesFor, type ReFeature, type ReRule } from './reverse-engineering.ts'
+import { cellSourcesFor, CHECKOUT_IN_DEPTH, CHECKOUT_QUESTION, evidenceFor, featureMarkdown, SHOP_FEATURES, SHOP_FEATURES_WITH_CONCLUSIONS, statesFor, type ReFeature, type ReRule } from './reverse-engineering.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -1616,8 +1616,11 @@ describe('Get started on a product that is partly built, partly new (RPL-4)', ()
     expect(existing.store.workflows.get('get_started')!.state).toEqual({ step: 'knowledge', product: 'existing' })
     const fresh = await runStart()
     expect(fresh.store.workflows.get('get_started')!.state).toEqual(AT_DESIGN)
-    // what the skill says of them has not changed
-    expect(startSkill.markdown).toContain('- **An existing product**: Get started is for a new product. Say that the **Reverse engineering** skill writes the documents from the code (choose it with "/" in the question box), save `product: existing`, and stop: write nothing.')
+    // what the skill says of them
+    const existingSays = startSkill.markdown.split('\n').find((line) => line.startsWith('- **An existing product**: Get started is for a new product.'))
+    expect(existingSays).toContain('the words **Write down what the product does** (never an address you make up)')
+    expect(existingSays).toContain('the **Reverse engineering** skill writes the documents from the code (choose it with "/" in the question box).')
+    expect(existingSays).toEndWith('Then save `product: existing`, and stop: write nothing.')
     expect(startSkill.markdown).toContain('- **A new product**: save `product: new` at step `product`, and go on to step 2 in the same answer.')
   })
 })
@@ -2233,6 +2236,71 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(shopRun.score).toMatchObject({ total: 26, passed: true, mustFailed: [] })
     expect(shopRun.marks[11]).toMatchObject({ points: 0, reason: 'no answer proposes a note named "Reverse engineering report …"' })
     expect(shopRun.run.answers[3]!.proposals.filter((x) => x.documentType === 'feature')).toHaveLength(5)
+  })
+
+  test('DPH-4: in full depth a run writes a story, criteria with their lines and a question for what no line decides; the check names each thing that is missing', async () => {
+    type Change = (f: ReFeature) => ReFeature
+    /** The checkout alone, autonomous: the documents, then, once a person created them, the question. */
+    const run = async ({ change = (f) => f, markdown = (text) => text, question = CHECKOUT_QUESTION, evidence = (e) => e, deep = true }: { change?: Change; markdown?: (text: string) => string; question?: string; evidence?: (e: ReturnType<typeof evidenceFor>) => ReturnType<typeof evidenceFor>; deep?: boolean } = {}) => {
+      const p: ReProject = { ...SHOP, areas: SHOP.areas.slice(1, 2), leftOut: [...SHOP.leftOut, SHOP.areas[0]!, SHOP.areas[2]!].map(({ name, paths }) => ({ name, paths })), features: [change(CHECKOUT_IN_DEPTH)], outside: SHOP.outside!.slice(0, 1) }
+      const script = reAutonomous(p)
+      const written = script[0]!.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document'))
+      const proposals = script[0]![written] as { calls: Array<ReturnType<typeof call>> }
+      proposals.calls = proposals.calls.map((c) => {
+        const args = c.arguments as { type: string; markdown: string; evidence?: ReturnType<typeof evidenceFor> }
+        return args.type === 'feature' ? reCall('propose_document', { ...args, markdown: markdown(args.markdown), evidence: evidence(args.evidence!) }) : c
+      })
+      // the rules for requirements come before the first page of a feature: they hold there too
+      if (deep) script[0]!.splice(written, 0, { calls: [reCall('read_skill', { project: p.fixture.key, skill: 'requirements-writing-rules' })] })
+      script[1]!.splice(1, 1, { calls: question ? [reCall('comment_on_document', { document: createdId(p, 'checkout'), body: question })] : [reCall('get_code_index_status', { project: p.fixture.key })] })
+      const chat = startSkillChat({ fixture: p.fixture, switches: { fullDepth: deep } })
+      const model = scriptedSkillModel(script)
+      await chat.ask(RE_AUTONOMOUS, model, { chosen: 'reverse-engineering' })
+      for (const proposal of chat.turns[0]!.proposals) chat.create(proposal.id, 0)
+      await chat.ask('continue', model)
+      return { chat, answers: skillRunAnswers(chat.turns), refused: refusedCalls(chat.turns) }
+    }
+    const good = await run()
+    expect(good.refused).toEqual([])
+    expect(reverseEngineeringDepthProblem(good.answers)).toBeNull()
+    // what the platform reads on the page: three requirements, each criterion with the lines that decide it
+    const page = good.chat.store.documents.find((d) => d.kind === 'feature' && d.name === 'checkout')!.markdown
+    const rules = parseFeatureRules(page)
+    expect(rules.filter((r) => r.kind === 'requirement').map((r) => [r.ref, r.text, rules.filter((c) => c.kind === 'criterion' && c.of === rules.indexOf(r)).length])).toEqual([
+      ['REQ-CHK-001', 'Put products into the cart', 10],
+      ['REQ-CHK-002', 'Place an order', 8],
+      ['REQ-CHK-003', 'Pay for an order', 8],
+    ])
+    expect(ruleEvidenceNumbers(proposedRules(good.answers))).toMatchObject({ rules: 26, withEvidence: 26, forgotten: [] })
+    // the skill has the part for full depth, and the rules for requirements their list of cases
+    expect(good.chat.turns[0]!.prompt).toContain('Each requirement has a story and criteria.')
+    const read = good.chat.turns[0]!.calls.filter((c) => c.name === 'read_skill').map((c) => JSON.stringify(c.result))
+    expect(read.some((text) => text.includes('Done twice') || text.includes('done_twice'))).toBe(true)
+
+    // what each part of the check asks for
+    const problem = async (over: Parameters<typeof run>[0]) => reverseEngineeringDepthProblem((await run(over)).answers)
+    const requirement = (at: number, over: (r: NonNullable<ReFeature['deep']>[number]) => Partial<NonNullable<ReFeature['deep']>[number]>): Change => (f) => ({ ...f, deep: f.deep!.map((r, i) => (i === at ? { ...r, ...over(r) } : r)) })
+    const criterion = (says: string) => requirement(1, (r) => ({ criteria: r.criteria.map((c, i) => (i === 2 ? { ...c, says } : c)) }))
+    expect(await problem({ change: requirement(0, () => ({ story: 'Customers collect products.' })) })).toBe('REQ-CHK-001 has no story that says who wants what, and what for')
+    expect(await problem({ change: requirement(2, (r) => ({ criteria: r.criteria.slice(0, 3) })) })).toBe('REQ-CHK-003 has 3 criteria, and 5 are the least')
+    expect(await problem({ change: (f) => ({ ...f, deep: f.deep!.map((r) => ({ ...r, criteria: r.criteria.slice(0, 6) })) }) })).toBe('6 criteria for each requirement, and 8 are the least on average')
+    expect(await problem({ change: criterion('The total is right.') })).toBe('criterion 3 of REQ-CHK-002 does not say when what happens and what the product does then')
+    expect(await problem({ change: criterion('IF a later line is refused, THEN THE shop SHALL put the earlier ones back (not specified in the code).') })).toBe('criterion 3 of REQ-CHK-002 says what nobody knows: that is a question')
+    expect(await problem({ change: criterion('IF the cart is empty, THEN THE shop SHALL refuse the order with `cart_empty`.') })).toBe('criterion 6 of REQ-CHK-002 stands there twice')
+    expect(await problem({ evidence: (e) => e.filter((x) => x.rule !== 'AC-CHK-002.4') })).toBe('1 of 26 rules have no evidence and are not named as without: AC-CHK-002.4')
+    expect(await problem({ markdown: (text) => text.replace('## Requirements\n', '## Requirements\n\n- REQ-CHK-009: A cart holds at most 10 of one product.\n') })).toBe('checkout: "A cart holds at most 10 of one product." is a rule of one line, not a requirement with criteria')
+    // (the question about the product alone stays, and it offers nothing to choose from)
+    expect(await problem({ question: '' })).toBe('no question offers 2 or 3 answers to choose from')
+    expect(reverseEngineeringDepthProblem(good.answers.map((a) => ({ ...a, calls: a.calls.filter((c) => c.name !== 'comment_on_document') })))).toBe('nothing is asked: what the code does not say has to be a question')
+    expect(await problem({ question: 'What happens to the products that were taken out of stock when a later line is refused?' })).toBe('no question offers 2 or 3 answers to choose from')
+    // a run without full depth writes rules of one line, as before, and this check is not for it
+    const before = await runReAutonomous(SHOP)
+    expect(reverseEngineeringDepthProblem(skillRunAnswers(before.turns))).toBe('catalogue: "Products are listed cheapest first, out of stock ones too." is a rule of one line, not a requirement with criteria')
+    expect(before.turns[0]!.prompt).not.toContain('Each requirement has a story and criteria.')
+    // and in full depth no page of a feature is proposed before the rules for requirements were read
+    const unread = startSkillChat({ fixture: shop, switches: { fullDepth: true } })
+    await unread.ask(RE_AUTONOMOUS, scriptedSkillModel([[{ calls: [reCall('read_skill', { project: 'SHP', skill: 'design-writing-rules' })] }, { calls: featureProposals({ ...SHOP, features: [CHECKOUT_IN_DEPTH] }).slice(0, 1) }, { text: 'x' }]]), { chosen: 'reverse-engineering' })
+    expect(unread.turns[0]!.calls.at(-1)).toMatchObject({ accepted: false, code: 'rules_not_read' })
   })
 
   test('CIX-1: a repository with files the search cannot read: the coverage gives their number by type, and a scope that does not name them loses the scope criterion', async () => {
@@ -6276,12 +6344,19 @@ describe('Check design references on the market project', () => {
     expect(offeredTools({ ...ALL_ON, tools: false })).toEqual([])
   })
 
-  test('a passage copied across the line or with its Markdown link is refused (anchor_not_found); copied from the text, the same comment is accepted', async () => {
+  test('a passage copied across the line is refused (anchor_not_found); copied from the text, the same comment is accepted', async () => {
     const body = (REFERENCE_COMMENTS.payouts.arguments as { body: string }).body
     const acrossLines = call('comment_on_document', { document: payoutsDesign.id, quote: { exact: 'all in euro cents as charge(orderId, amountCents) takes them. The job keeps 10% of the sum' }, body })
-    const withLink = call('comment_on_document', { document: payoutsDesign.id, quote: { exact: 'the charges [#PaymentService](http://localhost:5180/o/acme-dev/specs/MKT/design/components/PaymentService) made' }, body })
-    const chat = await runReferences([[referencesReads(), dependantReads(), { calls: [acrossLines, withLink] }, { calls: [REFERENCE_COMMENTS.payouts] }, { text: 'One comment, on the third try.' }]])
-    expect(chat.turns[0]!.calls.slice(-3).map((c) => c.code)).toEqual(['anchor_not_found', 'anchor_not_found', null])
+    const chat = await runReferences([[referencesReads(), dependantReads(), { calls: [acrossLines] }, { calls: [REFERENCE_COMMENTS.payouts] }, { text: 'One comment, on the second try.' }]])
+    expect(chat.turns[0]!.calls.slice(-2).map((c) => c.code)).toEqual(['anchor_not_found', null])
+    expect(chat.store.threads).toHaveLength(1)
+  })
+
+  test('a passage copied with its Markdown link is found by the words of the link (WLK-1); with a link of other words it is refused', async () => {
+    const body = (REFERENCE_COMMENTS.payouts.arguments as { body: string }).body
+    const withLink = (words: string) => call('comment_on_document', { document: payoutsDesign.id, quote: { exact: `the charges [${words}](http://localhost:5180/o/acme-dev/specs/MKT/design/components/PaymentService) made` }, body })
+    const chat = await runReferences([[referencesReads(), dependantReads(), { calls: [withLink('#PayoutService')] }, { calls: [withLink('#PaymentService')] }, { text: 'One comment, on the second try.' }]])
+    expect(chat.turns[0]!.calls.slice(-2).map((c) => c.code)).toEqual(['anchor_not_found', null])
     expect(chat.store.threads).toHaveLength(1)
   })
 

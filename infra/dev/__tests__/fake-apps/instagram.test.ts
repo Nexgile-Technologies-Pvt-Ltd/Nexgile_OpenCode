@@ -196,7 +196,7 @@ describe('comments and messages', () => {
     expect((await says({ text: 'It is on its way' })).body).toMatchObject({ recipient_id: KIM, message_id: expect.any(String) })
     expect((await says({ attachments: { type: 'image', payload: { url: file('lamp.png') } } })).status).toBe(200)
     expect(await no(says({ text: 'ä'.repeat(501) }))).toEqual([400, 100, undefined])
-    expect(await no(says({ attachments: { type: 'image', payload: { url: file('gone.jpg') } } }))).toEqual([400, 9004, 2207052])
+    expect(await no(says({ attachments: { type: 'image', payload: { url: file('gone.jpg') } } }))).toEqual([400, 100, 2018008])
     expect(await no(says({ text: 'Hello' }, instagramPerson('fabrikam_lamps', 'una_oneill')))).toEqual([403, 10, 2534022])
     expect(await no(says({ text: 'Hello' }, instagramPerson('fabrikam_lamps', 'percy_100')))).toEqual([400, 100, 2534014])
     later(4 * HOUR)

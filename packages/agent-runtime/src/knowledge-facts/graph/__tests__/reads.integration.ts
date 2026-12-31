@@ -154,6 +154,11 @@ describe.each(FACT_PLACES)('A graph that was there, asked together with facts th
     const gone = await asked
     g().fake?.answers(true)
     expect([gone.said.cannot, gone.said.missing, g().problems]).toEqual(['graph_away', 'away', ['away']])
+    // it is left alone for half a minute, so that not every question waits for it, and is asked again then
+    if (g().fake) expect((await ask(base, 'M-17', 'needs part')).said).toMatchObject({ cannot: 'graph_away', missing: 'away' })
+    else g().connect(base, { reads: reads(), ...(place === 'here' ? { keeps: undefined } : {}) } as never)
+    w.later(31_000)
+    expect((await ask(base, 'M-17', 'needs part')).names).toEqual(['P-20'])
   })
 
   test('needs only an account that may read, and keeps every value apart from the text of the question', async () => {

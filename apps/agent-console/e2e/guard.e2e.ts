@@ -311,6 +311,7 @@ test('who sees what: every role on the pages and on their routes, and another ar
 })
 
 test('an area without the pages that change settings, and without the other parts for programs', async ({ page, context, bench }) => {
+  await bench.asWritten('tasset')
   await bench.signInAs(context, 'Adam Admin', { tasset: ['administrator'] })
   await page.goto(`${bench.address}/areas/tasset/programs`)
   await expect(page.getByRole('heading', { level: 1, name: 'For programs' })).toBeVisible()

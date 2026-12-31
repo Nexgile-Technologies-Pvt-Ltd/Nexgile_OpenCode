@@ -28,10 +28,14 @@ export interface VectorModel {
   readonly isHere: boolean
   /** What holds for all that it reads, by the settings of its connection, such as `eu`. */
   readonly labels: readonly string[]
+  /** The name of its connection in the settings, for the rules about classes such as PROTECTED. Missing: it has none, and is on this machine. */
+  readonly connection?: string
   /** A part that is less like the question than this says something else. Null: nobody has measured it for this model. */
   readonly least: number | null
   /** The same for a single sentence, such as what an agent remembers. Without it, `least`. */
   readonly leastOfSentence?: number
+  /** Two sentences that are less like each other than this neither say the same nor contradict each other. Without it, `leastOfSentence`. */
+  readonly leastAlike?: number
   /** What its likeness means as a number from 0 to 1. Null: nobody has measured it. */
   readonly scale: Scale | null
   /** Texts in one call, and calls at the same time. */

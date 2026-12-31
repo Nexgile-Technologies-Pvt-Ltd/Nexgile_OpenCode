@@ -98,6 +98,43 @@ describe('what a proposal takes', () => {
     expect([code(wrong), said(wrong)]).toEqual(['source_refused', expect.stringContaining('quote is not in REQ-ORD-')])
   })
 
+  test('words that a rule says are flagged at the rule, not over the section it stands in; a heading without such words may have one', async () => {
+    const { projectId, fileId } = await shop()
+    const turn = await s.turn(projectId)
+    const wide = await s.propose(turn, 'Cancel an order', pageOf(cancelRule, 'An email is sent.'), [flagOf(fileId, { at: '#requirements' })])
+    expect([code(wide), said(wide)]).toEqual(['source_refused', expect.stringMatching(/#requirements is a heading: name the rule that says these words, REQ-ORD-001\./)])
+    const whole = await s.propose(turn, 'Cancel an order', pageOf(cancelRule, 'An email is sent.'), [flagOf(fileId, { kind: 'missing', at: '#requirements', quote: undefined, other: undefined, answers: undefined, recommended: undefined, question: 'What about an order that is paid twice?' })])
+    expect([code(whole), said(whole)]).toEqual([null, expect.stringContaining('Its flag stands at its line')])
+  })
+
+  test('a piece that comes again with its questions: each stands there once, in its new words, and those of the other pieces stay (WHL-7)', async () => {
+    const { projectId, fileId } = await shop()
+    const turn = await s.turn(projectId)
+    const piece = (...criteria: string[]) => `## Requirements\n\n### REQ-ORD-001: Cancel an order\n\n#### Acceptance Criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`
+    const cancel = 'WHEN a customer cancels within 1 minute THEN THE shop SHALL give the money back.'
+    const told = 'WHEN an order is cancelled THEN THE shop SHALL tell the customer.'
+    const who = { at: 'AC-ORD-001.2', kind: 'missing', says: 'Nobody says how the customer is told.', question: 'How is the customer told?' }
+    const first = await s.propose(turn, 'Cancel an order', piece(cancel, told), [flagOf(fileId, { at: 'AC-ORD-001.1' }), who])
+    expect([code(first), said(first)]).toEqual([null, expect.stringContaining('Its 2 flags')])
+    const again = await s.propose(turn, 'Cancel an order', piece(cancel, told, 'IF the order is shipped THEN THE shop SHALL refuse.'), [
+      flagOf(fileId, { at: 'AC-ORD-001.1', question: 'How long may  a customer cancel?', says: 'The handbook has 15 minutes.' }),
+      { at: 'AC-ORD-001.3', kind: 'missing', says: 'Nobody says what is shipped.', question: 'When is an order shipped?' },
+    ], undefined, { goesOn: true })
+    expect(code(again)).toBe(null)
+    const items = ProposedFlags.parse((await proposed(turn)).body).items
+    expect(items.map((f) => [f.anchor, f.question, f.says])).toEqual([
+      ['AC-ORD-001.1', 'How long may  a customer cancel?', 'The handbook has 15 minutes.'],
+      ['AC-ORD-001.2', 'How is the customer told?', 'Nobody says how the customer is told.'],
+      ['AC-ORD-001.3', 'When is an order shipped?', 'Nobody says what is shipped.'],
+    ])
+    // what a person decided meanwhile stays decided, and is not asked anew
+    const settled = { as: 'nothing', text: null, why: null, by: s.people.editor.userId, at: new Date(s.w.clock.now).toISOString(), line: told, wrote: null, was: { quote: null, answers: [], recommended: null } }
+    await s.w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,flags,1,settled}', ${JSON.stringify(settled)}::text::jsonb) where id = ${turn.messageId}`
+    expect(code(await s.propose(turn, 'Cancel an order', piece(cancel, told, 'IF the order is shipped THEN THE shop SHALL refuse.'), [{ ...who, question: 'How is  the customer told?' }, who], undefined, { goesOn: true }))).toBe(null)
+    const [row] = await s.w.t.admin<Array<{ flags: Array<{ question: string; settled?: { as: string } }> }>>`select proposals -> 0 -> 'flags' as flags from spec_agent_chat_messages where id = ${turn.messageId}`
+    expect(row!.flags.filter((f) => f.question.startsWith('How is')).map((f) => [f.question, f.settled?.as])).toEqual([['How is the customer told?', 'nothing']])
+  })
+
   test('what does not hold refuses the page and names each; nothing is kept', async () => {
     const { projectId, fileId } = await shop()
     const turn = await s.turn(projectId)
@@ -220,6 +257,26 @@ describe('from the proposal to the page', () => {
     expect(((await s.w.t.admin`select count(*)::int as n from jobs where kind = 'specs.flags.raise' and payload->>'messageId' = ${turn.messageId}`) as Array<{ n: number }>)[0]!.n).toBe(1)
   })
 
+  test('whatever the other place is, a flag becomes a comment at its words: a ticket, a page, the code, a file of the chat (WLK-2)', async () => {
+    const { projectId, fileId } = await shop()
+    await s.tickets(projectId, 'SHOP', ['Orders are cancelled within 20 minutes, decided on Monday.'])
+    const other = await s.page(projectId, 'Paying', pageOf('A card is charged when the order is placed.'), [])
+    const turn = await s.turn(projectId)
+    const flags = [
+      flagOf(fileId, { question: 'What does the ticket mean?', other: { ticket: 'SHOP-1', quote: 'Orders are cancelled within 20 minutes' } }),
+      flagOf(fileId, { question: 'Which page counts?', other: { documentId: other, quote: 'A card is charged when the order is placed.' } }),
+      flagOf(fileId, { question: 'Is the code right?', other: { ...GRACE } }),
+      flagOf(fileId, { question: 'What do the notes say?' }),
+    ]
+    expect(code(await s.propose(turn, 'Cancel an order', pageOf(cancelRule), flags))).toBeNull()
+    const notes = { type: 'attachment', refId: Bun.randomUUIDv7(), name: 'notes.txt', quote: 'Fifteen minutes, said Kim.' }
+    await s.w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,flags,3,other}', ${notes}::jsonb) where id = ${turn.messageId}`
+    const { documentId, applied } = await s.create(turn)
+    expect(applied.flags).toEqual({ made: 4, known: 0, waiting: 0 })
+    const made = flagged(await s.threads(documentId))
+    expect(made.map((t) => [t.comments[0]!.body, t.other?.type ?? null]).toSorted()).toEqual([['Is the code right?', 'code'], ['What do the notes say?', 'attachment'], ['What does the ticket mean?', 'ticket'], ['Which page counts?', 'document']])
+  })
+
   test('the page is made and its flags fail: the card says so, and the next try makes them', async () => {
     const { projectId, fileId } = await shop()
     const turn = await s.turn(projectId)
@@ -262,6 +319,21 @@ describe('from the proposal to the page', () => {
     expect(Object.fromEntries(at)).toEqual({ 'How long may a customer cancel?': '1 minute', 'Who gets the email?': 'REQ-ORD-002: An email is sent.', 'When does it end?': null })
   })
 
+  test('the same question about one line stands there once, whatever words of the line each names; another one with other numbers stands beside it (WLK-2)', async () => {
+    const { projectId, fileId } = await shop()
+    s.w.clock.now += 3_601_000
+    const turn = await s.turn(projectId)
+    const flags = [
+      flagOf(fileId, { quote: undefined, question: 'How long may a customer cancel a paid order: 1 minute or 15 minutes?', answers: [keep, { ...take, quote: '1 minute' }] }),
+      flagOf(fileId, { question: 'May a customer cancel a paid order for 1 minute (code) or for 15 minutes (page 11)?' }),
+      flagOf(fileId, { question: 'How long may a customer cancel a paid order: 1 minute or 2 days?' }),
+    ]
+    expect(code(await s.propose(turn, 'Cancel an order', pageOf(cancelRule), flags))).toBeNull()
+    const { documentId, applied } = await s.create(turn)
+    expect(applied.flags).toEqual({ made: 2, known: 1, waiting: 0 })
+    expect(flagged(await s.threads(documentId)).map((t) => t.comments[0]!.body).toSorted()).toEqual([flags[2]!.question, flags[0]!.question].toSorted())
+  })
+
   test('a flag that somebody closed does not come back for the same words and the same source; other words do', async () => {
     const { projectId, fileId } = await shop()
     const first = await s.page(projectId, 'Cancel an order', pageOf(cancelRule, 'An email is sent.'), [flagOf(fileId), { at: 'REQ-ORD-002', kind: 'missing', says: 'Nobody says to whom.', question: 'Who gets the email?' }])
@@ -289,6 +361,53 @@ describe('from the proposal to the page', () => {
   })
 })
 
+describe('decided before the page was there (WHL-4)', () => {
+  const decided = (over: Record<string, unknown>) => ({ as: 'keep', text: '1 minute, as the code does', why: 'The shop team said so.', by: s.people.admin.userId, at: new Date(s.w.clock.now).toISOString(), line: '1 minute', wrote: null, was: { quote: '1 minute', answers: [], recommended: null }, ...over })
+  /** A page whose one flag somebody decided while it waited, and then created and accepted. */
+  async function created(projectId: string, fileId: string, title: string, settled: Record<string, unknown>) {
+    s.w.clock.now += 3_601_000
+    const turn = await s.turn(projectId)
+    expect(code(await s.propose(turn, title, pageOf(cancelRule), [flagOf(fileId)]))).toBeNull()
+    await s.w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,flags,0,settled}', ${JSON.stringify(decided(settled))}::text::jsonb) where id = ${turn.messageId}`
+    const { documentId, suggestionIds, applied } = await s.create(turn)
+    await s.accept(suggestionIds)
+    return { documentId, applied, thread: flagged(await s.threads(documentId))[0]! }
+  }
+
+  test('its comment is closed, with who decided it and why, and can be opened again', async () => {
+    const { projectId, fileId } = await shop()
+    const { documentId, applied, thread } = await created(projectId, fileId, 'Cancel an order', {})
+    expect(applied.flags).toMatchObject({ made: 1, known: 0 })
+    expect(thread).toMatchObject({ status: 'resolved', flag: { kept: true } })
+    const [question, answer, ...more] = thread.comments
+    expect(more).toEqual([])
+    expect(question!.body).toBe('How long may a customer cancel?')
+    expect(answer).toMatchObject({ body: '1 minute, as the code does\n\nThe shop team said so.', authorUserId: s.people.admin.userId })
+    expect(await s.markdown(documentId)).toContain('within 1 minute.')
+    expect((await s.deep.call(s.people.editor, 'POST', `${s.org()}/comment-threads/${thread.id}/reopen`, {})).status).toBe(200)
+    expect(flagged(await s.threads(documentId))[0]).toMatchObject({ status: 'open', flag: { kept: false } })
+  })
+
+  test('own words that the text does not say yet: the flag is open with them; other words that are in it, and nothing to decide: closed', async () => {
+    const { projectId, fileId } = await shop()
+    const words = await created(projectId, fileId, 'Cancel, in words', { as: 'words', text: 'Until it is packed', why: null })
+    expect(words.thread).toMatchObject({ status: 'open', flag: { kept: false } })
+    expect(words.thread.comments.map((c) => c.body)).toEqual(['How long may a customer cancel?', 'Until it is packed'])
+    const written = await created(projectId, fileId, 'Cancel, written', { as: 'written', text: '15 minutes', why: null })
+    expect(written.thread).toMatchObject({ status: 'resolved', flag: { kept: false } })
+    const nothing = await created(projectId, fileId, 'Cancel, nothing', { as: 'nothing', text: null, why: null })
+    expect(nothing.thread).toMatchObject({ status: 'resolved', resolvedBy: s.people.admin.userId, flag: { kept: false } })
+    expect(nothing.thread.comments).toHaveLength(1)
+  })
+
+  test('somebody who is not in the organisation any more is not its author', async () => {
+    const { projectId, fileId } = await shop()
+    const { thread } = await created(projectId, fileId, 'Cancel, long ago', { by: Bun.randomUUIDv7() })
+    expect(thread.status).toBe('resolved')
+    expect(thread.comments[1]).toMatchObject({ authorUserId: s.people.editor.userId })
+  })
+})
+
 describe('deciding', () => {
   test('the other side: the text changes, the flag is settled, the reason stands with it; taking it back opens it again', async () => {
     const { projectId, fileId } = await shop()
@@ -306,6 +425,37 @@ describe('deciding', () => {
     expect((await s.deep.call(s.people.editor, 'POST', `${s.org()}/documents/${documentId}/comment-threads/take-back`, { suggestionIds: [item!.suggestionId] })).status).toBe(200)
     expect(await s.markdown(documentId)).toContain('within 1 minute.')
     expect(flagged(await s.threads(documentId))[0]!.status).toBe('open')
+  })
+
+  test('an answer that adds a whole criterion makes it one of its own, after the line of the flag or the last one of its requirement (DPH-4)', async () => {
+    const projectId = await s.project()
+    const page = '## Overview\n\nLending of tools.\n\n## Requirements\n\n### REQ-LND-001: Lend a tool\n\n**User Story:** As a neighbour, I want to lend a tool, so that I need not buy it.\n\n#### Acceptance Criteria\n\n1. WHEN a neighbour asks for a tool THEN THE product SHALL reserve it.\n2. IF the tool is lent already THEN THE product SHALL show the day it comes back.\n'
+    const open = (over: Record<string, unknown>) => ({ kind: 'missing', says: 'Nobody says it.', ...over })
+    const adds = (text: string) => ({ title: 'Yes', change: 'insert', text })
+    const no = { title: 'No', change: 'keep' }
+    const turn = await s.turn(projectId)
+    const answer = await s.propose(turn, 'Lend a tool', page, [
+      open({ at: 'AC-LND-001.1', question: 'Is it told by email?', answers: [adds('2. WHEN a tool is reserved THEN THE product SHALL send an email to its owner.'), no] }),
+      open({ at: 'REQ-LND-001', question: 'May it be given back early?', answers: [adds('WHEN a neighbour gives a tool back early THEN THE product SHALL offer it again.'), no] }),
+      open({ at: 'AC-LND-001.2', question: 'Which day?', answers: [adds('The day is one of the calendar.'), no] }),
+    ])
+    expect([code(answer), said(answer)]).toEqual([null, expect.stringContaining('Its 3 flags stand at their lines')])
+    const { documentId } = await s.create(turn, 'p1')
+    const threads = flagged(await s.threads(documentId))
+    const at = (question: string) => threads.find((t) => t.flag!.question!.text === question)!
+    expect(at('May it be given back early?').anchor).toMatchObject({ quote: { exact: expect.stringContaining('IF the tool is lent already') } })
+    for (const question of ['Is it told by email?', 'May it be given back early?', 'Which day?']) expect((await s.decide('editor', documentId, at(question), 0, { accept: true }))[0]).toMatchObject({ state: 'accepted' })
+    const criteria = (await s.markdown(documentId)).split('\n').filter((line) => /^\d+\. /.test(line))
+    expect(criteria.map((line) => line.replace(/^\d+\. /, '')).toSorted()).toEqual([
+      'IF the tool is lent already THEN THE product SHALL show the day it comes back. The day is one of the calendar.',
+      'WHEN a neighbour asks for a tool THEN THE product SHALL reserve it.',
+      'WHEN a neighbour gives a tool back early THEN THE product SHALL offer it again.',
+      'WHEN a tool is reserved THEN THE product SHALL send an email to its owner.',
+    ])
+    expect(new Set(criteria.map((line) => line.split('.')[0])).size).toBe(4)
+    // over a heading nobody sees where the new words would go
+    const wide = await s.propose(await s.turn(projectId), 'Lend a tool twice', page.replaceAll('LND-001', 'LND-007'), [open({ at: 'Overview', question: 'Is it told?', answers: [adds('It is told by email.'), no] })])
+    expect([code(wide), said(wide)]).toEqual(['source_refused', expect.stringContaining('its answers add words, and #overview is a heading: name in at the criterion that they follow')])
   })
 
   test('both are right: the text stays, the flag is settled with the reason, and it can be opened again', async () => {
@@ -469,6 +619,22 @@ describe('who may', () => {
     const list = await s.tool(await s.turn(projectId), 'list_document_comments', { document: documentId })
     expect(JSON.stringify(list)).not.toContain(SECRET)
     expect(JSON.stringify(await s.tool(await s.turn(projectId, { who: 'owner' }), 'list_document_comments', { document: documentId }))).toContain(SECRET)
+  })
+
+  test('a guest of the page gets no words of a file, hears of no other page, and decides nothing', async () => {
+    const { projectId } = await shop()
+    const secret = await s.file(projectId, 'Contract.md', `The ${SECRET} contract says 45 minutes.`)
+    const flags = () => [flagOf(secret, { says: `The ${SECRET} contract has 45 minutes.`, other: { fileId: secret, quote: `The ${SECRET} contract says 45 minutes.` } }), { at: 'REQ-ORD-001', kind: 'missing', says: 'Nobody says who is told.', question: 'Who is told?' }]
+    const [before, other] = [await s.page(projectId, 'Cancel an order', pageOf(cancelRule), flags()), await s.page(projectId, 'Change an order', pageOf(cancelRule), flags())]
+    const guest = await s.guestOf(projectId, before)
+    const seen = await s.deep.call(guest, 'GET', `${s.org()}/documents/${before}/comment-threads?status=open`)
+    expect(seen.status).toBe(200)
+    expect(seen.text).not.toContain(SECRET)
+    expect(seen.text).not.toContain('45 minutes')
+    expect(seen.text).not.toContain(other)
+    const thread = flagged(await s.threads(before, 'owner'))[0]!
+    expect((await s.deep.call(guest, 'POST', `${s.org()}/documents/${before}/comment-threads/${thread.id}/decide`, { madeAt: thread.flag!.question!.madeAt, n: 1 })).status).toBe(404)
+    expect((await s.deep.call(guest, 'GET', `${s.org()}/documents/${other}/comment-threads?status=open`)).status).toBe(404)
   })
 })
 

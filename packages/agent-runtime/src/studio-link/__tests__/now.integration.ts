@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { LAW_SETS, PROOFS, SIGN_IN } from '@nexgile/agent-spec/content-rules'
-import { StudioLinkNow, StudioLinkNumbers, type StudioLinkAreaBudget, type StudioLinkNumber } from '@nexgile/agent-spec/studio-link'
+import { StudioLinkAgents, StudioLinkNow, StudioLinkNumbers, type StudioLinkAreaBudget, type StudioLinkNumber } from '@nexgile/agent-spec/studio-link'
 import { addAgentCounts, addStudioCounts, addStudioScore, deleteOldAgentDays, deleteOldStudioDays, putReceivers, type Store } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock, turn } from '../../testing/manual-clock.ts'
@@ -41,11 +41,12 @@ beforeEach(async () => {
   })
   await owner`delete from questions`
 })
-afterEach(async () => {
+const stopAll = async () => {
   const ending = Promise.all(programs.map((program) => program.stop(clock.now())))
   programs = []
   await ending
-})
+}
+afterEach(stopAll)
 
 const counted = async <T>(work: () => Promise<T>): Promise<T> => {
   busy++
@@ -142,12 +143,16 @@ test('what judges said stands with the day; what is kept back is marked, and the
   await count('failed')
   await count('done')
   await t.store.inArea('finance', async (tx) => {
-    await addStudioScore(tx, { day: DAY, package: 'refunds', score: '4' })
-    await addStudioScore(tx, { day: DAY, package: 'refunds', score: '2.5' })
+    await addStudioScore(tx, { day: DAY, package: 'refunds', agent: 'clerk', score: '4' })
+    await addStudioScore(tx, { day: DAY, package: 'refunds', agent: 'clerk', score: '2.5' })
   })
+  const marks = () => requests('/agents').flatMap((body) => StudioLinkAgents.parse(body).days).at(-1)
   program()
   await pass(MINUTE)
   expect(day()).toEqual({ ...LINE, started: 2, done: 1, failed: 1, costUsd: '1', quality: { judged: 2, sum: '6.5' } })
+  // of each agent too, also when Studio hears of its marks before its runs
+  const CLERK = { day: DAY, area: 'finance', package: 'refunds', agent: 'clerk', runs: 0, failed: 0, costUsd: '0', quality: { judged: 2, sum: '6.5' } }
+  expect(marks()).toEqual(CLERK)
 
   const expected = {
     runs: { started: 0, done: 0, failed: 1, costUsd: '1' }, failed: { failed: 0, started: 2, done: 1 }, cost: { costUsd: '0', started: 2 }, quality: { quality: null, started: 2 },
@@ -160,11 +165,14 @@ test('what judges said stands with the day; what is kept back is marked, and the
     await pass(MINUTE)
     expect([word, day()]).toEqual([word, expect.objectContaining({ ...line, keptBack: [word] })])
     for (const body of requests('/numbers')) expect(StudioLinkNumbers.safeParse(body).success).toBe(true)
+    // the lines of agents have no place that says what is kept back, so only the marks can miss in them
+    expect([word, marks()]).toEqual([word, word === 'quality' ? { ...CLERK, quality: null } : undefined])
   }
   // and back again: nothing is kept
   await Promise.all(programs.splice(0).map((one) => one.stop(clock.now())))
   program()
   await pass(MINUTE)
+  expect(marks()).toEqual(CLERK)
   expect(day()).toEqual({ ...LINE, started: 2, done: 1, failed: 1, costUsd: '1', quality: { judged: 2, sum: '6.5' } })
 }, 120_000)
 
@@ -193,6 +201,48 @@ test('what waits, the budget and the agents kept back: none of them leaves, and 
   expect(requests('/agents')).toEqual([])
   expect(studio.seen.some(({ body }) => body.includes('12.5'))).toBe(false)
   expect(day()).toMatchObject({ started: 1, costUsd: '0.5' })
+  expect(one.errors).toEqual([])
+}, 60_000)
+
+test('the models that judge by rules in words, with what they cost and how often they were right: each kept back by its own word, and only from an area that has such rules', async () => {
+  await pair()
+  const measured = { digest: 'a'.repeat(64), of: 50, right: 48, missed: 1, wrongAlarms: 1, notJudged: 0, p95Ms: 900, costUsd: '0.012', at: `${DAY}T05:00:00.000Z` }
+  const judgesOf: StudioLinkOptions['judgesOf'] = async (area, { withCost }) => (area === 'finance' ? [{ role: 'judge', prices: withCost ? { input: '1', output: '5' } : null, measured: [{ ...measured, costUsd: withCost ? '0.012' : null }] }] : null)
+  const told = async (...keepsBack: StudioLinkNumber[]) => {
+    const one = program(keepsBack, { judgesOf })
+    await pass(6 * MINUTE)
+    expect(one.errors).toEqual([])
+    await stopAll()
+    return now()!.areas.map(({ id, judges }) => [id, judges])
+  }
+  expect(await told()).toEqual([['finance', [{ role: 'judge', prices: { input: '1', output: '5' }, measured: [measured] }]], ['sales', undefined]])
+  expect(await told('cost')).toEqual([['finance', [{ role: 'judge', prices: null, measured: [{ ...measured, costUsd: null }] }]], ['sales', undefined]])
+  expect(await told('quality')).toEqual([['finance', undefined], ['sales', undefined]])
+}, 60_000)
+
+test('what programs can use goes to Studio only with the address of this Runtime, only from an area that has it, and at once when an administrator opens something more', async () => {
+  await pair()
+  const open = [{ kind: 'workflow' as const, package: 'refunds', name: 'refund', address: 'refunds-refund' }]
+  let asked = 0
+  const programsOf: StudioLinkOptions['programsOf'] = async (area) => {
+    asked++
+    return area === 'finance' ? { has: ['files', 'a2a'], open: [...open] } : null
+  }
+  const programsNow = () => now()!.areas.map(({ id, programs }) => [id, programs])
+  program([], { programsOf })
+  await pass(MINUTE)
+  expect([programsNow(), asked]).toEqual([[['finance', undefined], ['sales', undefined]], 0])
+  await stopAll()
+  const one = program([], { programsOf, console: 'https://agents.example.com' })
+  await pass(MINUTE)
+  expect(programsNow()).toEqual([['finance', { has: ['files', 'a2a'], open }], ['sales', undefined]])
+  // somebody who has the page open in Studio waits for it, so it does not wait for the next round of five minutes
+  const before = asked
+  await pass(MINUTE)
+  expect(asked).toBeGreaterThan(before)
+  open.push({ ...open[0]!, name: 'close', address: 'refunds-close' })
+  await pass(20_000)
+  expect(programsNow()).toEqual([['finance', { has: ['files', 'a2a'], open }], ['sales', undefined]])
   expect(one.errors).toEqual([])
 }, 60_000)
 

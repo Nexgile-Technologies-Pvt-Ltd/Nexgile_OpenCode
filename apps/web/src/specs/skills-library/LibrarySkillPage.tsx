@@ -18,7 +18,7 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { SPECS_BADGE as BADGE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LibrarySkillDetail, LibrarySkillVersion, OrgRole, Workspace } from '@nexgile/platform-client'
+import type { LibrarySkillDetail, LibrarySkillVersion, MemberStanding, Workspace } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { formatShortDateTime } from '../../settings/format'
@@ -55,7 +55,7 @@ export type LibraryAction =
 export interface LibrarySkillViewProps {
   orgId: string
   orgSlug: string
-  role: OrgRole
+  who: MemberStanding
   /** The signed-in person (their own versions say so next to Approve). */
   userId: string | null
   detail: LibrarySkillDetail
@@ -81,7 +81,7 @@ const workspacesOf = (p: Pick<LibrarySkillViewProps, 'workspaces'>) => (p.worksp
 function Version({ v, p }: { v: LibrarySkillVersion; p: LibrarySkillViewProps }) {
   const { t } = useTranslation()
   const id = useId()
-  const reviewer = mayReview(p.role)
+  const reviewer = mayReview(p.who)
   // A skill Nexgile ships (CAG-2) has no person: Nexgile published and approved it
   const shipped = v.publishedFrom.kind === 'nexgile'
   const person = (userId: string | null) =>
@@ -232,7 +232,7 @@ function Installs({ p }: { p: LibrarySkillViewProps }) {
           <ul aria-label={t('specs.skillsLibrary.installs.workspaces.title')} className="divide-y divide-border rounded-md border border-border" data-library-workspaces="">
             {shown.map((w) => {
               const here = installed.has(w.id)
-              const may = mayInstallIn(w, p.role)
+              const may = mayInstallIn(w, p.who)
               const working = p.busy?.kind === 'workspace' && p.busy.workspaceId === w.id
               return (
                 <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-library-workspace={w.id} data-library-installed={here ? 'yes' : 'no'}>
@@ -271,7 +271,7 @@ function ReviewControls({ p }: { p: LibrarySkillViewProps }) {
   const id = useId()
   const { skill } = p.detail
   const busy = p.busy !== null
-  if (!mayReview(p.role) || !isActive(skill)) return null
+  if (!mayReview(p.who) || !isActive(skill)) return null
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-3 rounded-md border border-border p-4" data-library-review-controls="">
       <h2 id={`${id}-heading`} className="text-label font-semibold">{t('specs.skillsLibrary.manage.title')}</h2>
@@ -324,7 +324,7 @@ export function LibrarySkillView(p: LibrarySkillViewProps) {
         <nav aria-label={t('specs.project.breadcrumb')} className="flex flex-wrap items-center gap-1 text-label-sm text-foreground/70">
           <ShellLink href={specsHomePath(p.orgSlug)} className="hover:text-accent">{t('specs.project.home.title')}</ShellLink>
           <span aria-hidden="true">/</span>
-          <ShellLink href={skillsLibraryPath(p.orgSlug)} className="hover:text-accent" data-library-back="">{t('specs.skillsLibrary.title')}</ShellLink>
+          <ShellLink href={skillsLibraryPath(p.orgSlug, p.detail.target)} className="hover:text-accent" data-library-back="">{t('specs.skillsLibrary.title')}</ShellLink>
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           <h1 ref={heading} tabIndex={-1} className="break-all font-mono text-title font-semibold outline-none">{skill.name}</h1>
@@ -466,7 +466,7 @@ export default function LibrarySkillPage({ skillId, client = platform }: { skill
     <LibrarySkillView
       orgId={org.orgId}
       orgSlug={org.slug}
-      role={org.role}
+      who={org}
       userId={userId}
       detail={state.detail}
       people={people}

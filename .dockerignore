@@ -2,7 +2,7 @@
 # Both patterns are required: `node_modules/` matches the top-level only,
 # `**/node_modules` catches the per-package + per-app nested copies that
 # Bun materialises in a monorepo. Without the second pattern the host's
-# `apps/cli/node_modules/@types/bun` (a real directory on macOS) overwrites
+# `apps/test-client/node_modules/@types/bun` (a real directory on macOS) overwrites
 # the symlink that `bun install --frozen-lockfile` creates inside the
 # container, triggering "cannot copy to non-directory" during `COPY . .`.
 node_modules/
@@ -63,9 +63,13 @@ Thumbs.db
 !/docs/agents/other-packages.md
 !/docs/agents/fairness-tests.md
 !/docs/agents/knowledge-bases.md
+!/docs/agents/protect.md
+!/docs/agents/written-files.md
 README*.md
 CONTRIBUTING*.md
 CHANGELOG*.md
+# Instructions for whoever works on this repository, not for an agent that runs in an image
+**/CLAUDE.md
 
 # Docker files (avoid recursive context)
 Dockerfile*
@@ -90,6 +94,13 @@ infra/
 !infra/runner/gitconfig
 !infra/runner/fonts/
 !infra/runner/screen/
+!infra/runner/system/
+# MCH-5: the changes and settings of the Linux that Docker runs in, and the notices of its programs
+!infra/runner/engine/
+!infra/notices/docker.txt
+# MCH-6: the script that gathers the databases beside a workspace, and the notices of their programs
+!infra/runner/databases/
+!infra/notices/databases.txt
 # ...and the AI provider hosts the egress gateway allows (RUN-11, egress-allow-list.ts)
 !infra/runner/security/provider-hosts.json
 # OPS-13: the abuse detector's blocklist (platform-api image)
@@ -120,6 +131,8 @@ infra/
 # SBX-1: the first program of a sealed box, its list of packages and the program that writes down their licences
 # (infra/agent-runtime/box/Dockerfile)
 !infra/agent-runtime/box/inside.py
+# APP-4: what runs around it on a machine at E2B, which the Runtime's command `boxes template` puts there
+!infra/agent-runtime/box/outside.py
 !infra/agent-runtime/box/notices.py
 !infra/agent-runtime/box/packages.txt
 # CNX-10: the sealed box with a browser: what drives it, and the same list of licences (infra/agent-runtime/browser/Dockerfile)

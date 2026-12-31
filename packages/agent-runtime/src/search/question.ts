@@ -21,7 +21,7 @@ export interface Asker {
 export interface QuestionVectorsParts {
   clock: Clock
   /** What of a text may go to a model over the network, by the rules of the area. Null: nothing of it. */
-  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called'>, release?: string): Promise<T | null>
+  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called' | 'connection'>, release?: string): Promise<T | null>
   /** Tests: less patience with a model. */
   withinMs?: number
 }

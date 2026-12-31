@@ -92,7 +92,7 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
   const { t, language } = useTexts()
   const id = useId()
   const now = useNow(1000)
-  const { step, title, image, takenBy, running, approval, mayTake } = workbench
+  const { step, title, image, takenBy, running, place, approval, mayTake } = workbench
   const state = isHeld && workbench.state !== 'over' ? 'held' : workbench.state
   const done = useActs(area.id, run, workbench, at)
   const isMine = state === 'taken' && takenBy?.id === me.id
@@ -131,7 +131,7 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
             <Pill tone="good">{t('workbenches.kernel')}</Pill>
             <Pill>{t(`workbenches.image.${image}`)}</Pill>
           </div>
-          <Shell title={title} acts={done.known?.acts ?? []} running={running} isOpen={state === 'works' || isMine} />
+          <Shell title={title} acts={done.known?.acts ?? []} running={running} isOpen={state === 'works' || isMine} place={place} />
           {isMine && <OwnCommand step={step} area={area.id} run={run} isBusy={running.some(({ by }) => by?.id === me.id)} at={at} refresh={again} />}
           <ul aria-label={t('workbenches.limits')} className="mt-3 flex flex-wrap gap-2 text-label tabular-nums">
             {[
@@ -145,7 +145,7 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
         </div>
         <div className="min-w-0 space-y-4">
           {workbench.repositories.length > 0 && <Repositories repositories={workbench.repositories} isGoing={isGoing && state !== 'over'} />}
-          {action !== null && <OpenPage<AsksOnBenchProps> key={action} page={ASKS} area={area} me={me} approval={action} times={times} refresh={again} hold={(isHeld) => setKept(isHeld ? action : null)} />}
+          {action !== null && <OpenPage<AsksOnBenchProps> key={action} page={ASKS} area={area} me={me} approval={action} repositories={workbench.repositories} times={times} refresh={again} hold={(isHeld) => setKept(isHeld ? action : null)} />}
           {asked !== null && !asked.isAction && (
             <Notice title={t('workbenches.asks')}>
               <p>{t('workbenches.asks.more')}</p>

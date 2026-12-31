@@ -12,7 +12,7 @@
  * A loopback address (`localhost`, `127.0.0.1`, a dev server inside the workspace, WEB-08 step 7)
  * opens in the session's Browser panel instead, because this browser cannot reach the runner;
  * without the panel's channels, or with no session to open it in, a notice says the address is
- * inside the workspace and nothing opens. A page of this very site (`/o/…`) opens in a new tab as everywhere else, also
+ * inside the workspace and nothing opens. A page of this very site (`/o/…`, `/account/…`) opens in a new tab as everywhere else, also
  * where the site itself runs on `localhost`.
  *
  * `openNotices` (Settings, "Open source notices"; OPS-14) opens the web app's own notices page, `/legal/notices`, in a
@@ -42,7 +42,7 @@ function actionOfPage(href: string): DeepLinkNavigation | null {
 /** A page of the web app that this browser shows: on somebody's own machine its address is a loopback one too. */
 function isOwnPage(url: string, here: string): boolean {
   const target = new URL(url.trim())
-  return target.origin === new URL(here).origin && target.pathname.startsWith('/o/')
+  return target.origin === new URL(here).origin && /^\/(o|account)\//.test(target.pathname)
 }
 
 export const openUrlMethods: WebHostMethods = ({ client, page, availability, workspace }) => {

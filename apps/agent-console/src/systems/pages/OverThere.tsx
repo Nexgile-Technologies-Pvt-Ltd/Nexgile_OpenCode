@@ -1,5 +1,5 @@
 /** What somebody does in the system before anything can be filled in here: they make a key, or register the Runtime as a program. */
-import { type Chosen, rightsNeeded } from '@nexgile/agent-connectors/rights'
+import { type Chosen, openedByFirst, openIn, rightsNeeded, rightsThere } from '@nexgile/agent-connectors/rights'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { agreePage, isInstalled, isKeyMadeThere, type PageThere, pageThere, setUpPage, type SignInWay } from '@nexgile/agent-connectors/settings'
 import type { ReactNode } from 'react'
@@ -30,8 +30,38 @@ function Step({ as: As, children }: Pick<OverThereProps, 'as'> & { children: Rea
   return <As className="space-y-2 text-label break-words">{children}</As>
 }
 
+/** The smallest key that is of use comes first. Whoever allows more reads here what the larger one has to have, and no more than that. */
+function SmallestKey({ as, app, own, chosen }: PropsOfWay) {
+  const { t, language } = useTexts()
+  const opened = openedByFirst(app)!
+  const [system, key] = [app.name, app.sign_in.key!.first!.title[language]]
+  const page = <PageOf app={app} page={setUpPage(app, 'key', own)} />
+  const { actions, starts } = openIn(app, chosen ?? { actions: new Set(opened), starts: new Set() })
+  const isEnough = [...(actions ?? Object.keys(app.actions))].every((id) => opened.includes(id)) && (starts?.size ?? Object.keys(app.starts ?? {}).length) === 0
+  if (isEnough) {
+    return (
+      <Step as={as}>
+        <p>
+          {t('connections.setUp.smallKey', { system, key, actions: opened.map((id) => app.actions[id]!.title[language]).join(', ') })} {page}
+        </p>
+        <p className="text-secondary">{t('connections.setUp.smallKey.more', { system })}</p>
+      </Step>
+    )
+  }
+  const words = t('connections.setUp.largerKey', { system, key })
+  return (
+    <Step as={as}>
+      <p>
+        {words} {page}
+      </p>
+      <CopyText text={rightsNeeded(app, chosen).join('\n')} name={words} label={t('connections.setUp.service_account.copy')} copied="connections.setUp.service_account.copied" notCopied="connections.setUp.copied.not" />
+    </Step>
+  )
+}
+
 function InSystem({ as, app, way, own, chosen }: PropsOfWay & { way: Exclude<SignInWay, 'channel' | 'service_account' | 'certificate'> }) {
   const { t, language } = useTexts()
+  if (way === 'key' && app.sign_in.key!.first) return <SmallestKey as={as} app={app} own={own} chosen={chosen} />
   const register = (
     <Step as={as}>
       <p>
@@ -42,7 +72,44 @@ function InSystem({ as, app, way, own, chosen }: PropsOfWay & { way: Exclude<Sig
       )}
     </Step>
   )
-  return way === 'program' ? <>{register}<OfProgram as={as} app={app} chosen={chosen} /></> : register
+  return (
+    <>
+      {register}
+      {way === 'program' && <OfProgram as={as} app={app} chosen={chosen} />}
+      <Needed as={as} app={app} way={way} chosen={chosen} />
+    </>
+  )
+}
+
+/** Which rights the actions need, what each is for, and who else has to agree to it: before somebody registers a program or makes a key without them. */
+function Needed({ as, app, way, chosen }: Omit<PropsOfWay, 'own'> & { way: SignInWay }) {
+  const { t, language } = useTexts()
+  const there = rightsThere(app, way, chosen)
+  if (there === null) return null
+  const words = t(`connections.setUp.rights.${there.how}`, { system: app.name })
+  const known = there.rights.flatMap((name) => (Object.hasOwn(app.rights, name) ? [{ name, ...app.rights[name]! }] : []))
+  const forOthers = known.filter((one) => one.by_administrator).length
+  return (
+    <Step as={as}>
+      <p>{words}</p>
+      <CopyText text={there.rights.join('\n')} name={words} label={t('connections.setUp.service_account.copy')} copied="connections.setUp.service_account.copied" notCopied="connections.setUp.copied.not" />
+      {forOthers > 0 && <p>{t('connections.setUp.rights.administrator', { count: forOthers, system: app.name })}</p>}
+      {known.length > 0 && (
+        <details>
+          <summary className="flex min-h-9 items-center underline underline-offset-2 pointer-coarse:min-h-11">{t('connections.setUp.rights.each')}</summary>
+          <ul className="space-y-1 pt-1">
+            {known.map(({ name, title, by_administrator, by_vendor }) => (
+              <li key={name}>
+                <code className="font-mono text-mono-ui wrap-anywhere">{name}</code> {title[language]}
+                {by_administrator && <span className="text-muted-foreground"> · {t('connections.actions.right.administrator')}</span>}
+                {by_vendor && <span className="text-muted-foreground"> · {t('connections.actions.right.vendor', { system: app.name })}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </Step>
+  )
 }
 
 const useCallback = (): string => `${location.origin}${useConsole().address.base}connect/callback`
@@ -92,6 +159,7 @@ function Certificate({ as, app, own, chosen }: PropsOfWay) {
       </Step>
       {account && <Step as={as}>{t('connections.setUp.certificate.account', { account: account.title[language] })}</Step>}
       <OfProgram as={as} app={app} chosen={chosen} />
+      <Needed as={as} app={app} way="certificate" chosen={chosen} />
     </>
   )
 }
@@ -126,13 +194,14 @@ function KeyThere({ as, app, own, typed }: PropsOfWay) {
 }
 
 /** The system makes the key of its app, and gives it out once. */
-function Installed({ as, app, own }: PropsOfWay) {
+function Installed({ as, app, own, chosen }: PropsOfWay) {
   const { t, language } = useTexts()
   return (
     <>
       <Step as={as}>
         {t('connections.setUp.installed.register', { system: app.name })} <PageOf app={app} page={setUpPage(app, 'certificate', own)} />
       </Step>
+      <Needed as={as} app={app} way="certificate" chosen={chosen} />
       <Step as={as}>{t('connections.setUp.installed.install', { account: app.sign_in.certificate!.account!.title[language] })}</Step>
     </>
   )

@@ -23,7 +23,7 @@ import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { casesOfRow, type CasesForProject } from './list.ts'
-import { requirementSha, type AnsweringCriterion } from './rows.ts'
+import { readSha, requirementSha, type AnsweringCriterion } from './rows.ts'
 
 const L = REQUIREMENT_CASE_LIMITS
 
@@ -104,6 +104,8 @@ const NOTHING = { state: 'unchecked', criteria: [], reason: null, source: null, 
 /** How one requirement stands with the cases that are on. */
 export function statesOf(page: Pick<CasedPage, 'cases' | 'rows'>, requirement: CasedRequirement): RequirementCaseState[] {
   let sha: string | null = null
+  const own = new Set(requirement.criteria.map((c) => c.anchor))
+  const shaOf = (row: StateRow) => (row.state === 'answered' && row.criteria.some((c) => !c.gone && !own.has(c.anchor)) ? readSha(requirement, row.criteria) : (sha ??= requirementSha(requirement)))
   const words = { title: requirement.title, story: requirement.story, criteria: requirement.criteria.map((c) => c.text) }
   return page.cases.map((one): RequirementCaseState => {
     const applies = caseApplies(one.id, words)
@@ -119,7 +121,7 @@ export function statesOf(page: Pick<CasedPage, 'cases' | 'rows'>, requirement: C
       byName: row.byName,
       at: row.at,
       threadId: row.state === 'question' ? row.threadId : null,
-      isOutdated: row.source === 'agent' && row.textSha !== null && row.textSha !== (sha ??= requirementSha(requirement)),
+      isOutdated: row.source === 'agent' && row.textSha !== null && row.textSha !== shaOf(row),
     }
   })
 }
@@ -219,7 +221,7 @@ export interface FoundCase {
   anchor: string
   caseId: string
   state: 'answered' | 'question' | 'not_needed' | 'missing'
-  /** The criteria that answer it, by their numbers in the text that was read. */
+  /** The criteria that answer it, by their numbers in the text that was read: its own, or ones of another requirement of the page that hold for it too. */
   criteria?: readonly string[]
   /** Why it is not needed, or what is asked. */
   reason?: string
@@ -258,27 +260,29 @@ async function keepThreads(tx: OrgTx, documentId: string, rows: readonly FoundRo
 }
 
 /**
- * Keeps what an agent found about the requirements of a page. An answer counts only with a criterion that is in the text;
- * one without is `missing`, and so is "not needed" without a reason. A requirement whose words are other ones than those
- * that were read (`read`, by anchor) is left out. What a person said stays as it is. What is only suggested yet
- * (`suggested`) is kept with it, and counts once the suggestion is accepted.
+ * Keeps what an agent found about the requirements of a page. An answer counts only with a criterion that is in the text,
+ * also under another requirement of the page (a rule for all of them stands once); one without is `missing`, and so is
+ * "not needed" without a reason. A requirement whose words are other ones than those that were read (`read`, by anchor)
+ * is left out. What a person said stays as it is. What is only suggested yet (`suggested`) is kept with it, and counts
+ * once the suggestion is accepted.
  */
 export async function recordFoundCases(tx: OrgTx, ctx: CasesContext, actor: SpecsChangeActor, documentId: string, found: readonly FoundCase[], read?: ReadonlyMap<string, string>): Promise<RecordedCases> {
   const page = await lockPage(tx, documentId)
   const byAnchor = new Map(page.requirements.map((r) => [r.anchor, { requirement: r, sha: requirementSha(r) }]))
   const known = new Set(page.cases.map((c) => c.id))
+  const written = page.requirements.flatMap((r) => r.criteria)
   const rows = new Map<string, FoundRow>()
   for (const f of found) {
     const isWhole = f.suggested?.isWhole === true
     const at = isWhole ? { requirement: f.suggested!.requirement, sha: requirementSha(f.suggested!.requirement) } : byAnchor.get(f.anchor)
     if (!at || !known.has(f.caseId) || (read && !isWhole && read.get(f.anchor) !== at.sha)) continue
-    const inText = f.state === 'answered' && !isWhole ? at.requirement.criteria.filter((c) => f.criteria?.includes(c.anchor)) : []
+    const inText = f.state === 'answered' && !isWhole ? written.filter((c) => f.criteria?.includes(c.anchor)) : []
     // as if they had been taken out of the text: they answer the case from the moment on in which a suggestion brings their words (`followRememberedAnchors`)
     const later = f.state === 'answered' ? (f.suggested?.criteria ?? []).map(({ anchor, text }) => ({ anchor, text, gone: true as const })) : []
     const criteria = [...inText, ...later].slice(0, L.criteria)
     const reason = f.state === 'answered' || f.state === 'missing' ? '' : await enforceText(tx, Array.from((f.reason ?? '').replace(/\s+/g, ' ').trim()).slice(0, L.reasonChars).join(''), L.reasonChars)
     const state = (f.state === 'answered' && criteria.length === 0) || (f.state === 'not_needed' && reason === '') ? 'missing' : f.state
-    const sha = later.length > 0 && inText.length === 0 ? requirementSha(f.suggested!.requirement) : at.sha
+    const sha = later.length > 0 && inText.length === 0 ? requirementSha(f.suggested!.requirement) : isWhole ? at.sha : readSha(at.requirement, inText)
     rows.set(`${isWhole} ${keyOf(f.anchor, f.caseId)}`, { id: Bun.randomUUIDv7(), anchor: f.anchor, text: at.requirement.title, caseId: f.caseId, state, criteria, reason, threadId: f.threadId ?? null, sha, isWhole })
   }
   if (rows.size === 0) return { recorded: 0, skipped: found.length }

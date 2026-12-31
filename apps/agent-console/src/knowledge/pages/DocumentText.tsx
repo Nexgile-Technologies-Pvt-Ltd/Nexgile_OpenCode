@@ -1,5 +1,5 @@
 /** The text of a document in its parts, as an agent gets it: each with the page or the chapter where it stands, and its tables as tables. */
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { changedWords } from '@nexgile/agent-spec/words'
 import { OutsideText } from '../../inbox/pages/Values.tsx'
@@ -17,8 +17,8 @@ interface PartOfText {
   text: string
 }
 
-/** `part`: the one that somebody has come for, from 1. The page begins there and marks it. */
-export function DocumentText({ texts, type, part = null }: { texts: readonly PartOfText[]; type: string; part?: number | null }) {
+/** `part`: the one that somebody has come for, from 1. The page begins there and marks it. `below`: more about the part with this number. */
+export function DocumentText({ texts, type, part = null, below }: { texts: readonly PartOfText[]; type: string; part?: number | null; below?(number: number): ReactNode }) {
   const all = useTexts()
   const { t } = all
   const [most, setMost] = useState(Math.max(FIRST_PARTS, part ?? 0))
@@ -48,6 +48,7 @@ export function DocumentText({ texts, type, part = null }: { texts: readonly Par
                 ),
               )}
             </div>
+            {below?.(index + 1)}
           </li>
         ))}
       </ol>
@@ -60,21 +61,23 @@ export function DocumentText({ texts, type, part = null }: { texts: readonly Par
   )
 }
 
-function TableOf({ head, rows }: { head: readonly string[]; rows: ReadonlyArray<readonly string[]> }) {
+function TableOf({ head, rows }: { head: readonly string[] | null; rows: ReadonlyArray<readonly string[]> }) {
   const { t } = useTexts()
   return (
     // a wide one scrolls in its own place, so the keyboard has to reach it
     <div tabIndex={0} role="region" aria-label={t('bases.document.table')} className="max-w-full overflow-x-auto">
       <table className="border-collapse text-start">
-        <thead>
-          <tr>
-            {head.map((cell, at) => (
-              <th key={at} scope="col" dir="auto" className="border border-subtle bg-fill-selected px-2 py-1 text-start align-top font-semibold">
-                {visible(cell)}
-              </th>
-            ))}
-          </tr>
-        </thead>
+        {head && (
+          <thead>
+            <tr>
+              {head.map((cell, at) => (
+                <th key={at} scope="col" dir="auto" className="border border-subtle bg-fill-selected px-2 py-1 text-start align-top font-semibold">
+                  {visible(cell)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
         <tbody>
           {rows.map((row, at) => (
             <tr key={at}>
@@ -111,11 +114,11 @@ export function Differences({ before, after }: { before: readonly PartOfText[]; 
         kind === 'same' ? (
           shortened(text, at === 0, at === pieces.length - 1).toWellFormed()
         ) : kind === 'removed' ? (
-          <del key={at} className="bg-destructive-tint">
+          <del key={at} className="bg-destructive-tint px-0.5">
             {text}
           </del>
         ) : (
-          <ins key={at} className="bg-success-tint font-semibold">
+          <ins key={at} className="bg-success-tint px-0.5 font-semibold">
             {text}
           </ins>
         ),

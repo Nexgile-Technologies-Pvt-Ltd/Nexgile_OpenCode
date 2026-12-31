@@ -357,7 +357,7 @@ describe('a model that does not do its work', () => {
     }
     expect(wordsOf(await ask('How many?'))).toEqual(['<count:0> runs.'])
     const said = told(model.requests[2]!)
-    for (const words of ['There is no tool "erp" in these runs. There are: list-invoices, book-refund.', '"by" is one of release, workflow', '"run" is the mark of a run', '"Friday" is not a time', 'More than 4 calls at once are not made']) expect(said).toContain(words)
+    for (const words of ['There is no tool "erp" in these runs. There are: book-refund, list-invoices.', '"by" is one of release, workflow', '"run" is the mark of a run', '"Friday" is not a time', 'More than 4 calls at once are not made']) expect(said).toContain(words)
   })
 })
 
@@ -416,7 +416,7 @@ test('no word of a question or an answer stands in the database, the log or the 
 
 test('with the part off, or without the page of the runs, there is nothing', async () => {
   for (const features of ['runs', 'run_questions']) {
-    const other = await createInstallation(settings(features))
+    const other = await createInstallation(settings(features), undefined, { off: 'as-written' })
     try {
       const quiet = await other.start({ clock, aroundModels: () => model, parts: () => [] })
       const ada = await addPerson(quiet, 'ada', { finance: ['administrator'] })

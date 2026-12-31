@@ -189,7 +189,9 @@ test('what is searched stands in the address, for the list, its groups and its f
   // the same weakness in several places, and from there to its list
   await page.locator('[data-more-filters]').click()
   await page.locator('[data-filter="by"]').selectOption('alike')
-  const alike = page.locator('[data-group]').first()
+  // not the groups that are repaired together, further down on the page
+  const groups = page.locator('[data-finding-groups] [data-group]')
+  const alike = groups.first()
   await expect(alike).toContainText(words('groups.found_other', { number: 3 }))
   await expect(alike).toContainText(words('groups.repositories_other', { number: 2 }))
   await inBothThemes(page)
@@ -198,10 +200,10 @@ test('what is searched stands in the address, for the list, its groups and its f
   await expect(rows(page)).toHaveCount(3)
   await expect(page.locator('[data-only-group]')).toBeVisible()
   await page.goBack()
-  await expect(page.locator('[data-group]').first()).toBeVisible()
+  await expect(groups.first()).toBeVisible()
   await page.locator('[data-filter="by"]').selectOption('repository')
-  await expect(page.locator('[data-group]')).toHaveCount(2)
-  await page.locator('[data-group]').filter({ hasText: `${workspace}/web` }).getByRole('link').click()
+  await expect(groups).toHaveCount(2)
+  await groups.filter({ hasText: `${workspace}/web` }).getByRole('link').click()
   await expect(rows(page)).toHaveCount(2)
 
   // the file has what the list shows
@@ -345,6 +347,29 @@ test('somebody else was faster, an answer is lost, and the service is away', asy
   await expect(dialog(page)).toHaveCount(0)
   await expect(detail(page).locator('[data-state-reason]')).toContainText('Behind our own door.')
 
+  // two presses, one right after the other, while the finding is only read again after some time
+  await step(page, 'new').click()
+  await expect(step(page, 'confirmed')).toBeVisible()
+  await page.route(`**/security/findings/${id}`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    await route.continue().catch(() => {})
+  })
+  await step(page, 'confirmed').click()
+  await expect(step(page, 'confirmed')).toHaveCount(0)
+  await step(page, 'take').click()
+  await expect(said(page)).toHaveText(words('say.assignee.done'))
+  await expect(page.locator('[data-refused]')).toHaveCount(0)
+  await page.unroute(`**/security/findings/${id}`)
+
+  // the people do not come: the window says so, and can be closed
+  await page.route('**/api/v1/orgs/*/members?**', (route) => route.abort())
+  await step(page, 'assignee').click()
+  await expect(dialog(page).locator('[data-refused]')).toBeVisible()
+  await expect(save(page)).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await page.unroute('**/api/v1/orgs/*/members?**')
+
   await page.route('**/api/v1/**/security/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'away', requestId: 'made-up' } }) }))
   await page.reload()
   await expect(page.locator('[data-not-read]').first()).toBeVisible()
@@ -398,6 +423,28 @@ test('10,000 findings stay quick', async ({ page, org }) => {
   await page.locator('[data-find]').fill('file-9875.ts')
   await expect(rows(page)).toHaveCount(1)
   await expect(rows(page).first()).toContainText('file-9875.ts')
+})
+
+test('1,000 findings are there within a second of the press on Security', async ({ page, org }) => {
+  test.slow()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { ids } = await connectRepositories(page.request, org, ['web'])
+  await takeIn(page.request, org, ids[0]!, sarifOf(many(1000)))
+  await page.goto(`/o/${org.slug}/agents`)
+  const times: number[] = []
+  for (let n = 0; n <= 20; n++) {
+    await expect(page.locator('[data-open-security]')).toBeVisible()
+    const begun = Date.now()
+    await page.locator('[data-open-security]').click()
+    await expect(page.locator('[data-found="1000"]')).toBeVisible()
+    await expect(detail(page)).toBeVisible()
+    // the first one loads the program of the page, which the development server puts together at that moment
+    if (n > 0) times.push(Date.now() - begun)
+    await page.goBack()
+  }
+  const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
+  console.log(`[security] 1,000 findings, from the press to the list and the first finding: p50 ${times[9]} ms, p95 ${p95} ms`)
+  expect(p95).toBeLessThan(1000)
 })
 
 test('with the switch off there is no page and no link, also when it is turned off while the page is open', async ({ page, org, consoleGuard }) => {

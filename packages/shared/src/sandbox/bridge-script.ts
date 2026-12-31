@@ -17,7 +17,8 @@
  * [::1]:<n>, and answers `OK\n` and pipes both ways, or answers `ERR\n` and
  * closes. Its own proxy port is not the command's, so it answers `ERR\n` for
  * it without connecting (RUN-22): the browser never gets the runner's egress
- * proxy through a sandbox. Any other first line, a longer one or none in time closes the
+ * proxy through a sandbox. The line `LIST\n` asks which ports a command listens on inside (SHW-2): the answer is
+ * `PORTS <n> <n>…\n`, from 1024 up, without its own. Any other first line, a longer one or none in time closes the
  * connection without connecting. At most 64 connections are open at once (the
  * next is closed at once), and a piped one idle for 10 minutes is closed. The
  * variable is removed from the command's environment.
@@ -33,6 +34,17 @@
  * - `env` and `java`: variables that let programs trust the relays' certificates, unless the command has its own.
  * What the proxy says about a refused connection (`X-Nexgile-Egress-Note`) is printed on the command's error output,
  * since most programs keep the answer to a `CONNECT` to themselves; PostgreSQL's clients get it as the server's error.
+ *
+ * Docker in the workspace (MCH-5): `NEXGILE_SANDBOX_DOCKER_PORTS` names a folder with a file for each open port of a
+ * container. The bridge listens on these ports of the sandbox and passes each connection on through `ports.sock` in that
+ * folder, with the line `PORT <n>\n` and the answer `OK\n` as above. It follows the folder while the command runs. A port
+ * that a program of the command has is left to it, and one below 1024 cannot be listened on.
+ *
+ * Databases beside the workspace (MCH-6): `NEXGILE_SANDBOX_SERVICES` names a folder with the same list of ports, and `NEXGILE_SANDBOX_DATABASE` the
+ * database that the command works with (`app` without it). `PORT <n> <database>\n` to `ports/ports.sock` is answered with `AT <path of the server's
+ * socket>\n`: the bridge connects there itself, and keeps the line open as long as the program is connected. `NO <kind> <why>\n` is told in the words of
+ * that server's protocol. A database has the port before a container has it. `variables.json` holds the variables in which programs look for an address,
+ * with `{database}` for the name; the command keeps those that it has already.
  *
  * With a port instead of a socket (`bin/bwrap` in the folder of the systems) the bridge stands in front of the proxy
  * that the Claude CLI's own sandbox has there: it waits for that one, and sends the command to itself instead.
@@ -53,6 +65,13 @@ delete env.NEXGILE_SANDBOX_INBOUND_SOCKET;
 const systemsPath = env.NEXGILE_SANDBOX_SYSTEMS_BRIDGE || '';
 delete env.NEXGILE_SANDBOX_SYSTEMS_BRIDGE;
 delete env.NEXGILE_SANDBOX_SYSTEMS;
+const dockerPorts = env.NEXGILE_SANDBOX_DOCKER_PORTS || '';
+delete env.NEXGILE_SANDBOX_DOCKER_PORTS;
+delete env.NEXGILE_SANDBOX_DOCKER;
+const services = env.NEXGILE_SANDBOX_SERVICES || '';
+delete env.NEXGILE_SANDBOX_SERVICES;
+const database = env.NEXGILE_SANDBOX_DATABASE || 'app';
+delete env.NEXGILE_SANDBOX_DATABASE;
 /** The port of the proxy that this one stands in front of; 0: the socket. */
 const frontOf = /^[0-9]+$/.test(socketPath) ? Number(socketPath) : 0;
 const FRONT_WAIT_MS = 10000;
@@ -114,6 +133,7 @@ function refusePostgres(client, text) {
   const timer = setTimeout(() => client.destroy(), 5000);
   client.on('close', () => { clearTimeout(timer); if (untold.delete(one)) say(text); });
   client.on('end', () => client.end());
+  if (client.readableEnded) client.end();
   client.on('data', (chunk) => {
     got = Buffer.concat([got, chunk]);
     while (got.length >= 8 && got.readInt32BE(0) === 8 && (got.readInt32BE(4) === 80877103 || got.readInt32BE(4) === 80877104)) {
@@ -129,6 +149,66 @@ function refusePostgres(client, text) {
     head.writeInt32BE(body.length + 4, 1);
     client.end(Buffer.concat([head, body]));
   });
+}
+/** Why a database cannot be had, as its server would say it; at the latest when the command ends, on the error output. */
+function refuseDatabase(client, kind, text) {
+  if (kind === 'postgres') { refusePostgres(client, text); return; }
+  const one = { text };
+  untold.add(one);
+  const timer = setTimeout(() => client.destroy(), 5000);
+  client.on('close', () => { clearTimeout(timer); if (untold.delete(one)) say(text); });
+  if (kind === 'mysql') {
+    // This server speaks first: an error in place of its greeting (1105: an unknown one)
+    const body = Buffer.concat([Buffer.from([0xff, 0x51, 0x04]), Buffer.from(text, 'utf8')]);
+    untold.delete(one);
+    client.resume();
+    client.end(Buffer.concat([Buffer.from([body.length & 255, body.length >> 8, 0, 0]), body]));
+    return;
+  }
+  client.once('data', () => { untold.delete(one); client.resume(); client.end('-ERR ' + text + '\r\n'); });
+  client.on('end', () => client.end());
+  // Whoever only looked whether somebody is there has left already
+  if (client.readableEnded) client.end();
+}
+function serveDatabase(client, target) {
+  client.on('error', () => client.destroy());
+  const lease = net.connect({ path: services + '/ports/ports.sock' });
+  let head = '';
+  const gone = () => { lease.destroy(); client.destroy(); };
+  const onData = (chunk) => {
+    head += chunk.toString('utf8');
+    const end = head.indexOf('\n');
+    if (end === -1) { if (head.length > HEAD_MAX) gone(); return; }
+    lease.removeListener('data', onData);
+    if (client.destroyed) { gone(); return; }
+    const no = /^NO ([a-z]+) (.*)$/.exec(head.slice(0, end));
+    if (no) {
+      client.removeListener('close', gone);
+      lease.removeListener('close', gone);
+      lease.destroy();
+      refuseDatabase(client, no[1], no[2]);
+      return;
+    }
+    const at = /^AT (\/.*)$/.exec(head.slice(0, end));
+    if (!at) { gone(); return; }
+    const out = net.connect({ path: at[1], allowHalfOpen: true });
+    out.once('connect', () => join(client, out));
+    out.on('error', gone);
+    // The line may end with the runner, the server's own connection says whether it is over
+    lease.removeListener('close', gone);
+    lease.resume();
+  };
+  lease.on('error', gone);
+  lease.on('close', gone);
+  lease.on('data', onData);
+  client.on('close', gone);
+  lease.write('PORT ' + target + ' ' + database + '\n');
+}
+function startVariables() {
+  if (!services) return;
+  let all = {};
+  try { all = JSON.parse(fs.readFileSync(services + '/variables.json', 'utf8')); } catch (_) {}
+  for (const name of Object.keys(all)) if (env[name] === undefined) env[name] = String(all[name]).split('{database}').join(database);
 }
 function serveSystem(client, system) {
   client.on('error', () => client.destroy());
@@ -205,12 +285,78 @@ function startSystems(done) {
   process.stderr.on('error', () => {});
   const systems = readSystems();
   if (systems) {
-    for (const key of Object.keys(systems.env || {})) if (!env[key]) env[key] = systems.env[key];
+    const inherited = systems.inherited || {};
+    for (const key of Object.keys(systems.env || {})) if (!env[key] || env[key] === inherited[key]) env[key] = systems.env[key];
     const java = env.JAVA_TOOL_OPTIONS || '';
     if (systems.java && java.indexOf('-Djavax.net.ssl.trustStore=') === -1) env.JAVA_TOOL_OPTIONS = (systems.java + ' ' + java).trim();
   }
   if (systemsPath) setInterval(() => { const next = readSystems(); if (next) listenFor(next.listeners || [], () => {}); }, LOOK_AGAIN_MS).unref();
   listenFor((systems && systems.listeners) || [], done);
+}
+/** A connection of the command to the port of a container. */
+function servePublished(client, target) {
+  client.on('error', () => client.destroy());
+  const out = net.connect({ path: dockerPorts + '/ports.sock', allowHalfOpen: true });
+  let head = Buffer.alloc(0);
+  const gone = () => { out.destroy(); client.destroy(); };
+  const onData = (chunk) => {
+    head = Buffer.concat([head, chunk]);
+    if (head.length < 3) return;
+    out.pause();
+    out.removeListener('data', onData);
+    out.removeListener('error', gone);
+    out.removeListener('end', gone);
+    client.removeListener('close', gone);
+    if (head.toString('latin1', 0, 3) !== 'OK\n' || client.destroyed) { out.on('error', () => {}); gone(); return; }
+    if (head.length > 3) client.write(head.subarray(3));
+    join(client, out);
+  };
+  out.on('error', gone);
+  out.on('end', gone);
+  out.on('data', onData);
+  client.on('close', gone);
+  out.write('PORT ' + target + '\n');
+}
+const published = new Map();
+/** Where open ports are listed, and who serves them; the first one that has a port keeps it. */
+const portFolders = [];
+if (services) portFolders.push({ folder: services + '/ports', serve: serveDatabase });
+if (dockerPorts) portFolders.push({ folder: dockerPorts, serve: servePublished });
+function readPorts(done) {
+  const wanted = new Map();
+  for (const { folder, serve } of portFolders) {
+    let names = [];
+    try { names = fs.readdirSync(folder); } catch (_) {}
+    for (const name of names) {
+      const target = /^[1-9][0-9]{0,4}$/.test(name) ? Number(name) : 0;
+      if (target > 0 && target < 65536 && target !== Number(port) && !wanted.has(target)) wanted.set(target, serve);
+    }
+  }
+  let open = 1;
+  const one = () => { open -= 1; if (open === 0) done(); };
+  for (const [key, old] of published) if (!wanted.has(old.target)) { published.delete(key); old.server.close(); }
+  for (const target of wanted.keys()) for (const host of ['127.0.0.1', '::1']) {
+    const key = host + ' ' + target;
+    const known = published.get(key);
+    if (known) { known.serve = wanted.get(target); continue; }
+    const mine = { target, serve: wanted.get(target), server: null };
+    const at = net.createServer({ allowHalfOpen: true }, (client) => mine.serve(client, target));
+    mine.server = at;
+    published.set(key, mine);
+    open += 1;
+    at.once('listening', () => { at.removeAllListeners('error'); at.on('error', () => {}); at.unref(); one(); });
+    at.once('error', () => { published.delete(key); one(); });
+    at.listen(target, host);
+  }
+  one();
+}
+function startPorts(done) {
+  startVariables();
+  if (portFolders.length === 0) { done(); return; }
+  const again = () => readPorts(() => {});
+  for (const { folder } of portFolders) try { const watcher = fs.watch(folder, again); watcher.on('error', () => {}); watcher.unref(); } catch (_) {}
+  setInterval(again, LOOK_AGAIN_MS).unref();
+  readPorts(done);
 }
 function connectInside(target, done) {
   const hosts = ['127.0.0.1', '::1'];
@@ -222,13 +368,15 @@ function connectInside(target, done) {
   };
   attempt(0);
 }
+// A program that sends its answer and closes: what is not written yet still goes out (SHW-6). A client that goes takes
+// its connection to the program with it at once.
 function pipeInbound(client, upstream, rest) {
   let timer = null;
-  const close = () => { if (timer) clearTimeout(timer); client.destroy(); upstream.destroy(); };
-  const touch = () => { if (timer) clearTimeout(timer); timer = setTimeout(close, INBOUND_IDLE_MS); };
+  const close = () => { clearTimeout(timer); client.destroy(); upstream.destroy(); };
+  const touch = () => { clearTimeout(timer); timer = setTimeout(close, INBOUND_IDLE_MS); };
   touch();
   upstream.on('error', close);
-  upstream.on('close', close);
+  upstream.on('close', () => { if (!client.writableEnded) close(); });
   client.on('close', close);
   upstream.on('data', touch);
   client.on('data', touch);
@@ -236,6 +384,20 @@ function pipeInbound(client, upstream, rest) {
   if (rest.length) upstream.write(rest);
   upstream.pipe(client);
   client.pipe(upstream);
+}
+// The kernel's own table of this network: state 0A is a socket that listens. Lower ports are not a command's.
+function listeningPorts() {
+  const found = new Set();
+  for (const table of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    let text = '';
+    try { text = fs.readFileSync(table, 'latin1'); } catch (_) { continue; }
+    for (const line of text.split('\n').slice(1)) {
+      const parts = line.trim().split(/ +/);
+      const target = parts[3] === '0A' ? parseInt((parts[1] || '').split(':')[1], 16) : 0;
+      if (target >= 1024 && target !== ownPort()) found.add(target);
+    }
+  }
+  return [...found].sort((a, b) => a - b).slice(0, 100);
 }
 function startInbound(done) {
   if (!inboundPath) { done(); return; }
@@ -261,7 +423,9 @@ function startInbound(done) {
       clearTimeout(timer);
       client.pause();
       client.removeListener('data', onData);
-      const match = /^PORT (.*)$/.exec(buffered.subarray(0, end).toString('latin1'));
+      const asked = buffered.subarray(0, end).toString('latin1');
+      if (asked === 'LIST') { client.end(['PORTS'].concat(listeningPorts()).join(' ') + '\n'); return; }
+      const match = /^PORT (.*)$/.exec(asked);
       if (!match) { client.destroy(); return; }
       const target = /^[0-9]{1,5}$/.test(match[1]) ? Number(match[1]) : 0;
       if (target < 1 || target > 65535 || target === ownPort()) { client.end('ERR\n'); return; }
@@ -314,7 +478,7 @@ function serve(client) {
 }
 const server = net.createServer(serve);
 server.on('error', (error) => fail('network bridge', error));
-server.listen(Number(port), '127.0.0.1', () => startInbound(() => startSystems(() => {
+server.listen(Number(port), '127.0.0.1', () => startInbound(() => startSystems(() => startPorts(() => {
   const child = spawn(file, args, { stdio: 'inherit', env });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, () => { try { child.kill(signal); } catch (_) {} });
@@ -329,5 +493,5 @@ server.listen(Number(port), '127.0.0.1', () => startInbound(() => startSystems((
     for (const one of untold) say(one.text);
     process.exit(code !== null ? code : 128 + ((os.constants.signals && os.constants.signals[signal]) || 1));
   });
-})));
+}))));
 `;

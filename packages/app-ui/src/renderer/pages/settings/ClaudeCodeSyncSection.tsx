@@ -5,6 +5,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { RefreshCw } from 'lucide-react'
@@ -149,7 +150,7 @@ export function ClaudeCodeSyncSection({ workspaceId }: { workspaceId: string }) 
             {running
               ? t('settings.plugins.claudeSync.syncing')
               : status.lastSyncAt
-                ? t('settings.plugins.claudeSync.lastSync', { time: new Date(status.lastSyncAt).toLocaleString() })
+                ? t('settings.plugins.claudeSync.lastSync', { time: new Date(status.lastSyncAt).toLocaleString(shownLocale()) })
                 : t('settings.plugins.claudeSync.neverSynced')}
             {status.watching ? ` · ${t('settings.plugins.claudeSync.watching')}` : ''}
           </div>

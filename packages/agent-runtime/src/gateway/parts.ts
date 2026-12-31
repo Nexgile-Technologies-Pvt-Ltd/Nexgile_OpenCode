@@ -2,8 +2,11 @@
  * What the gateway asks the other parts of the Runtime. Most of it are the shared interfaces of `../contracts`. What stands
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
+import type { RunConnections } from '../connection-choices/choose.ts'
+import type { PublicProof } from '@nexgile/agent-spec/public-agents'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef, WhyNotTo } from '../contracts/index.ts'
+import type { ClassDesk } from '../classes/index.ts'
 import type { RulesForFiles } from '../content-checks/index.ts'
 import type { Connectors } from '../connectors/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
@@ -14,6 +17,7 @@ import type { ReleaseIndex } from '../search/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
+import type { HeardCall } from './systems.ts'
 
 export interface RunFacts {
   workflowId: string
@@ -29,12 +33,16 @@ export interface RunFacts {
   isTry: boolean
   /** Somebody talks with an agent, in this run or in one above it, and waits for the answer. */
   isTalk: boolean
+  /** A schedule calls a web address by itself. */
+  isCall: boolean
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
   /** It has its end. What it asked for may still be on its way. */
   isOver: boolean
   /** Headers from its start, for the connections whose settings take them. */
   passOn: Readonly<Record<string, string>> | null
+  /** The connection of the area with which it works, where several stand under one name (`../connection-choices`). It never changes during a run. */
+  connections: RunConnections | null
   /** The database came back from a backup, so an action may be done already. `isOpened`: an operator has let actions leave again. */
   afterRestore: { id: string; isOpened: boolean } | null
 }
@@ -63,12 +71,15 @@ export interface GatewayFacts {
   person(areaId: string, personId: string): Promise<PersonFacts | null>
   /** Of these runs, those in which somebody talks with an agent, and those that such a run has started: whoever wrote the message. */
   talkers(areaId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, string>>
-  /** The connections that an agent or a workflow may use now, and those that anybody else in its package may use. */
-  accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }>
+  /**
+   * The connections that an agent or a workflow may use now, and those that anybody else in its package may use. `isFree`: this is an area for tests, and nobody
+   * has given it an identity, so it may use what the area has, by its name.
+   */
+  accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }, chosen: RunFacts['connections']): Promise<{ own: Accounts; others: Accounts; isFree?: boolean }>
   /** Whether the settings of the area mark this connection of it as one for tests. */
   isForTests(areaId: string, connection: string): Promise<boolean>
   /** Those of the entries that must not be used any more, with the state that they have now in the area. */
-  notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>>
+  notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[], chosen?: RunFacts['connections']): Promise<Array<{ entry: string; state: string; reason: string | null }>>
   /** The digest of what each observation of this run saw, in the order of `ids`; null for one that is not there. */
   digestsOf(scope: ActionRequest['scope'], ids: readonly string[]): Promise<Array<string | null>>
   /** Those of the observations that are reads of documents. `seenBy` as in `ActionRequest`, `namesPerson` as in `Observations.compare`. */
@@ -185,15 +196,19 @@ export interface CameAlongFiles {
    * For each of them, in their order, its number, or why nobody gets it. The same bytes at the same place of the same `key` give the same numbers.
    * `field`: where the number stands, for people. `types` and `maxBytes`: what the package takes there.
    */
-  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string; types?: readonly string[]; maxBytes?: number }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
+  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string; types?: readonly string[]; maxBytes?: number | null }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
   /** Takes a file from a connection while it comes (`ToolCall.takeFile`). `keep` gets its number then. */
   take?(areaId: string, connection: string, ...file: Parameters<TakeFile>): ReturnType<TakeFile>
+  /** The largest file that this area takes from a system (`ToolCall.mostOfAFile`). */
+  mostIn?(areaId: string): number
 }
 
 /** The files of a case for a system that opens them: `StoredFilesToSend` of `../people`. */
 export interface FilesToSend {
   /** Those of these that the case has. One that somebody still looks into, or that was refused, is not among them. */
   of(scope: ActionRequest['scope'], ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>>
+  /** Why one of these is not among them although the case has it: the Runtime has only a link to it (STP-7), and its bytes go nowhere from here. In words. Null: that is not why. */
+  elsewhere?(scope: ActionRequest['scope'], ids: readonly string[]): Promise<string | null>
   /** What stands in it, for the checks of the content. Null: nobody can read it. */
   textsOf(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<string[] | null>
   /** What the rules of the area and of the package do to a file that goes to a system. */
@@ -223,6 +238,26 @@ export interface RefusedSignIns {
 /** Whoever keeps when a connection was used the last time: `StoredUses` of `./uses.ts`. Nobody waits for it, and it never fails. */
 export interface ConnectionUses {
   note(areaId: string, connection: string): void
+}
+
+/** A person without an account for whom an agent works in a run (#2177). */
+export interface VisitorOfAgent {
+  id: string
+  conversation: string
+  turn: number
+  language: string
+}
+/** People without an account: what they have to prove before a word about a person goes any further. `VisitorProofs` of `../public-agents`. */
+export interface VisitorDesk {
+  /** Null: this run answers nobody without an account. */
+  of(scope: RunScope): Promise<VisitorOfAgent | null>
+  /**
+   * Whether this visitor has proven that they are whom the answer is about. If not, they are asked for it, and when there is an address, a code goes there.
+   * `value`: what stands in the field of the package. Undefined: the system knows no such thing, and then the visitor is asked in the same way.
+   */
+  hasProven(visitor: VisitorOfAgent, what: { areaId: string; tool: string; proof: PublicProof; value: Json | undefined }): Promise<boolean>
+  /** Whether a read has found something: a question for which there is nothing stands on the page of the administrator. */
+  noteRead(visitor: VisitorOfAgent, what: { areaId: string; isNothing: boolean }): Promise<void>
 }
 
 /** For what the answer to the agent does not say. Never holds an input, an answer of a system or a secret. */
@@ -257,9 +292,15 @@ export interface GatewayParts {
   aroundCalls?: AroundCalls
   /** Why no agent of this package may use this system of the catalogue, in a sentence, or null. Left out: nobody says anything about it. */
   whyNotApp?(packageName: string, app: string): string | null
+  /** Why nothing of a case may go to this connection, because of the class of the case (GRD-3). Without it, no case has a class. */
+  whyNotTo?: WhyNotTo
+  /** What of the documents of a package a work may not find because of their class, and what follows from those that it finds. */
+  classes?: Pick<ClassDesk, 'forWork' | 'tookClasses'>
   /** Without it, only the step that made the call says it. */
   signIns?: RefusedSignIns
   uses?: ConnectionUses
+  /** Without it, nobody without an account can prove anything, so no agent for them reads what is about a person. */
+  visitors?: VisitorDesk
   /** Without it, no system is used with the account of a person. */
   personAccess?: PeopleAccess
   /** Without it, nobody answers what a system asks back, and the call has failed. */
@@ -270,6 +311,8 @@ export interface GatewayParts {
   repairs?: Repairs
   /** Without it, a file in an answer is left out, and a note says so. */
   cameAlong?: CameAlongFiles
+  /** What came back from the calls that schedules make by themselves. Without it, nobody writes it down. */
+  calls?: { write(scope: RunScope, heard: HeardCall): Promise<void> }
   /** Without it, no file leaves. */
   filesToSend?: FilesToSend
   /** Not there: no system gets a link. */
@@ -278,7 +321,7 @@ export interface GatewayParts {
   pages?: ApprovedPages
   /** The index over the documents of releases, for a search by meaning. Without it, their words are compared. */
   documents?: ReleaseIndex
-  /** The tables in the CSV and Excel files that people add to a conversation. Without it, no question goes over one of them. */
+  /** The tables in the CSV, Excel and JSON files that people add to a conversation. Without it, no question goes over one of them. */
   caseFiles?: ReadsGivenTables
   /** Without them, what cannot be told after a restore is refused. */
   operators?: Operators

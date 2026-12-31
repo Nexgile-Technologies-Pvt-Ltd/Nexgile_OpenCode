@@ -38,13 +38,15 @@ When somebody unlocks, everybody who asked hears it (`studio.lock.ended`), and s
 | Write, answer, move or close a [note](notes.md) on the picture | refused | goes on, except when `notes/` itself is locked |
 | A commit from [Git](git.md) | waits, and is taken when the lock ends | the same, when a locked file is in it |
 | The [assistant](assistant.md) | takes no message. An answer that is being written reads on, and its draft is refused | keeps locked files out of its draft and says so |
-| Take a newer version from the [app store](app-store.md) or of a [shared text](shared-texts.md), turn a [judge](judges.md) on or off or take its newer version, make tests from the map or take a proposed one from a real case, take over a change that a Runtime has [tried](improve.md) | refused | refused when a locked file would change |
+| Take a newer version from the [app store](app-store.md) or of a [shared text](shared-texts.md), turn a [judge](judges.md) on or off or take its newer version, propose one of its judges to the organisation, take a [model](models.md) for an agent, let a model write the [texts of tools](tool-texts.md) or take them, make tests from the map or take a proposed one from a real case, accept [real runs](test-sets.md#sets-of-real-runs) for the project, take over a change that a Runtime has [tried](improve.md) | refused | refused when a locked file would change |
+| [Bring another branch into it](bring-into.md), say yes to one that waits, or bring back what came in. What waits stays as it was | refused | refused when a locked file would change |
+| Write another [value of a step](ways.md#values-of-a-step) for this branch | refused | refused when the value stands in a locked file |
 | Decide about an entry of the [business map](business-map.md) | refused | refused for the entry of a locked file |
 | Rename the project, change the settings of its map, let a program put finds into the map | refused | goes on |
 | Ask for, approve or sign a [release](studio-releases.md), allow an exception | refused | goes on: a release changes no file |
 | Delete the project | refused | refused |
 
-These go on in every case: read, compare, make a [branch](branches.md), which has no lock, copy into a new project, save as a file, try, pin an answer of a try, run tests, let simulated users talk with an agent, let a Runtime look at what goes wrong and try a change for it, test cases, measure a judge, comments of a review; withdraw or refuse a request for a release, take a release back, [send one to the trial Runtime](trial-runtime.md); say who sees the
+These go on in every case: read, compare, make a [branch](branches.md), which has no lock, bring it into another branch, copy into a new project, save as a file, try, pin an answer of a try, run tests, let simulated users talk with an agent, let a Runtime look at what goes wrong and try a change for it, test cases, measure a judge, comments of a review; withdraw or refuse a request for a release, take a release back, [send one to the trial Runtime](trial-runtime.md); say who sees the
 project; connect it with Git. A draft of the assistant from before the lock waits, and can be taken after it.
 
 Whoever is refused gets 409 `conflict` with `details.reason: locked`, the lock (by whom, why, until when) and the files that it is about, the first 20 of them. Nothing of the change is lost: the page

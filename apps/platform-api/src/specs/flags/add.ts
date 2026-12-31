@@ -8,25 +8,32 @@ import { wordOverlap, wordsOf } from '@nexgile/spec-model'
 import type { DocumentProposal } from '../agent-chat/proposals.ts'
 import { readMessage } from '../agent-chat/store.ts'
 import { lookAtFlagsLater } from './queue.ts'
-import { flagsOfProposal, type ProposalFlag, type WithFlags } from './stored.ts'
+import { allFlagsOf, type ProposalFlag, type WithFlags } from './stored.ts'
 import { keyOf } from './threads.ts'
 
 /** How alike two texts are that say the same. */
 const SAME = 0.5
 const alike = (a: string, b: string) => wordOverlap(wordsOf(a), wordsOf(b)) >= SAME
 
-/** Whether two flags are about the same difference: at one line, with the same words of the same place, or the same question. */
+/** A heading, or nothing: the agent did not say at which line. */
+const isLoose = (anchor: string) => anchor === '' || anchor.startsWith('#')
+
+/**
+ * Whether two flags are about the same difference: at one line, with the same words of the same place, or the same question. One that stands
+ * at a heading with words that another one has at a criterion of the page is that one. Of two runs only the same words are: the same question about
+ * a handbook that says 10 days today, and said 14 when somebody decided it, is another difference.
+ */
 export function sameFlag(a: ProposalFlag, b: ProposalFlag): boolean {
-  if (a.anchor !== b.anchor) return false
   const isOneOther = a.other !== null && b.other !== null && JSON.stringify(keyOf(a.other, true)) === JSON.stringify(keyOf(b.other, true))
-  return isOneOther || alike(a.question, b.question)
+  if (a.anchor !== b.anchor) return isOneOther && (isLoose(a.anchor) || isLoose(b.anchor))
+  return isOneOther || (a.run === b.run && alike(a.question, b.question))
 }
 
 const moreWaiting = (applied: AgentChatApplied, n: number): AgentChatApplied => ({ ...applied, flags: { made: 0, known: 0, ...applied.flags, waiting: (applied.flags?.waiting ?? 0) + n } })
 
 /** What became of the flags that the proposal had `before`: those that it got while they were made wait for the job. */
 export function withLater(applied: AgentChatApplied, before: AgentChatProposal, now: AgentChatProposal): AgentChatApplied {
-  const later = flagsOfProposal(now).length - flagsOfProposal(before).length
+  const later = allFlagsOf(now).length - allFlagsOf(before).length
   return later > 0 ? moreWaiting(applied, later) : applied
 }
 

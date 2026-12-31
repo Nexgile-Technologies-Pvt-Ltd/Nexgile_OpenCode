@@ -26,7 +26,7 @@
  * and a final job keeping no passage's text.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AgentJob, DocumentCaseStates, SpecCommentThreadList, type HeldText, type SpecCommentThread } from '@nexgile/platform-client'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -54,13 +54,14 @@ import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { putWritingStandard } from '../../templates.ts'
-import { agentJobTokenSeconds, agentJobWaitsIdle, handOnAgentJobs, registerAgentJobJobs, resetAgentJobShutdownForTests, sweepAgentJobs } from '../dispatcher.ts'
+import { agentJobTokenSeconds, agentJobWaitsIdle, handOnAgentJobs, killAgentJobWaitsForTests, registerAgentJobJobs, resetAgentJobShutdownForTests, sweepAgentJobs } from '../dispatcher.ts'
 import { agentJobsEnvOf } from '../env.ts'
 import { codeIndexEnvOf } from '../../../code-index/env.ts'
 import { searchCodeAcross } from '../../../code-index/search.ts'
 import { agentSpendToday, resetDailyCostRefusals } from '../limits.ts'
 import { forgetRunnerWorkspace } from '../runner-workspace.ts'
 import { cancelAgentJobWith, configureAgentJobs, createAgentJobWith, DISPATCH_JOB, WATCHDOG_JOB, type AgentJobsEnv, type CreateAgentJobInput } from '../service.ts'
+import { LOST_AT_MOST, STILL_THERE_MS } from '../turns.ts'
 import { readJob, type AgentJobRow } from '../store.ts'
 import { createTerm } from '../../terms.ts'
 import { createAgentKnowledgeSearch } from '../../../knowledge/agent-context.ts'
@@ -1462,14 +1463,17 @@ describe("the runner's failures", () => {
     { name: 'the cost cap', out: { ok: false, error: 'cost_limit', detail: 'over_cap', usage: { inputTokens: 90_000, outputTokens: 4000, costUsd: 1.0213, model: 'deepseek-chat' } }, status: 'failed', code: 'cost_limit', cost: 1.0213 },
     { name: "the runner's timeout", out: { ok: false, error: 'timeout' }, status: 'failed', code: 'timeout' },
     { name: 'a model error', out: { ok: false, error: 'turn_failed', detail: 'provider_5xx' }, status: 'failed', code: 'turn_failed', detail: 'provider_5xx' },
+    { name: 'the end of a budget in money', out: { ok: false, error: 'turn_failed', detail: 'budget_ended' }, status: 'failed', code: 'budget_ended', detail: 'budget_ended' },
+    { name: 'calls that failed again and again', out: { ok: false, error: 'turn_failed', detail: 'mistakes' }, status: 'failed', code: 'mistakes', detail: 'mistakes' },
     { name: 'a turn the runner cancelled', out: { ok: false, error: 'canceled' }, status: 'canceled', code: 'canceled' },
     { name: 'ok without a reply', out: { ok: true }, status: 'failed', code: 'turn_failed', detail: 'no_reply' },
   ]
-  for (const k of cases) {
+  for (const [at, k] of cases.entries()) {
     test(`${k.name}: ${k.status} / ${k.code}, no suggestion, usage kept`, async () => {
       const spec = await newSpec()
       script = () => k.out
-      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      // Two people take turns: one may ask for 30 jobs an hour, and the tests below ask as the owner too
+      const id = await created(at % 2 ? P.editor2 : P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
       await dispatchAll()
       const job = (await jobRow(id))!
       expect(job).toMatchObject({ status: k.status, errorCode: k.code, suggestionCount: 0 })
@@ -1578,16 +1582,63 @@ describe("the runner's failures", () => {
     expect(text).not.toMatch(/specs_agent_job_failures_total\{[^}]*error_code="canceled"/)
   })
 
-  test('the subscription is lost while the turn runs: failed / lost, the runner told to stop (C10)', async () => {
-    const spec = await newSpec()
-    script = () => null
-    const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
-    await runQueued()
-    expect((await jobRow(id))!.status).toBe('running')
-    runner.end('specs:agentJobFinished')
-    await agentJobWaitsIdle()
-    expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'lost' })
-    expect(stopsOf(id)).toHaveLength(1)
+  describe('the line to the runner is cut while the turn runs (C10)', () => {
+    /** The job is in the queue again and is given out. */
+    const again = async (id: string) => {
+      w.clock.now += 1_000
+      expect(await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status = 'queued' and payload->>'jobId' = ${id} returning id`).toHaveLength(1)
+      expect(await runQueued()).toEqual([null])
+    }
+    const cut = async () => {
+      runner.end('specs:agentJobFinished')
+      await agentJobWaitsIdle()
+    }
+
+    test('the job waits for the same turn again and gets its answer, with what it cost; nothing is stopped', async () => {
+      const spec = await newSpec()
+      script = () => null
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+      await runQueued()
+      expect((await jobRow(id))!.status).toBe('running')
+      const before = requests.length
+      await cut()
+      expect(await jobRow(id)).toMatchObject({ status: 'queued', startedAt: null, runnerSessionId: null, errorCode: null, costUsd: null })
+      script = () => ({ reply: DRAFT_REPLY })
+      await again(id)
+      await agentJobWaitsIdle()
+      expect(requests.slice(before).map((r) => r.jobId)).toEqual([id])
+      expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null })
+      expect((await jobRow(id))!.costUsd).toBeGreaterThan(0)
+      expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
+      expect(stopsOf(id), 'the turn went on').toHaveLength(0)
+    })
+
+    test('cut every time: failed / lost, and the runner is told to stop', async () => {
+      const spec = await newSpec()
+      script = () => null
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+      await runQueued()
+      for (let n = 1; n <= LOST_AT_MOST; n++) {
+        await cut()
+        expect((await jobRow(id))!.status, `cut ${n} times`).toBe('queued')
+        await again(id)
+        expect((await jobRow(id))!.status).toBe('running')
+      }
+      await cut()
+      expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'lost', errorDetail: 'disconnected:test_end' })
+      expect(stopsOf(id)).toHaveLength(1)
+    })
+
+    test('stopped by its person in the same moment: it stays stopped', async () => {
+      const spec = await newSpec()
+      script = () => null
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+      await runQueued()
+      await w.t.admin`update agent_jobs set status = 'canceled', error_code = 'canceled', finished_at = now() where id = ${id}`
+      await cut()
+      expect(await jobRow(id)).toMatchObject({ status: 'canceled', errorCode: 'canceled' })
+      expect(await w.t.admin`select 1 from jobs where kind = ${DISPATCH_JOB} and status = 'queued' and payload->>'jobId' = ${id}`).toHaveLength(0)
+    })
   })
 
   describe('a database that does not answer for a moment (#1288)', () => {
@@ -1610,6 +1661,36 @@ describe("the runner's failures", () => {
       expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null, costUsd: 0.0123 })
       expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
       expect(stopsOf(id), 'the runner was not told to stop').toHaveLength(0)
+    })
+
+    test('it goes away at each step of storing the answer: every suggestion is there once, as without it', async () => {
+      const stored: Array<{ job: unknown; suggestions: unknown[] }> = []
+      let steps: string[] = []
+      for (const isAway of [false, true]) {
+        const spec = await newSpec()
+        let answer = (_: Partial<SpecAgentJobResult>): void => {}
+        script = () => new Promise((resolve) => (answer = resolve))
+        const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+        expect(await runQueued()).toEqual([null])
+        // each kind of transaction is refused the first two times
+        const refusals = new Map<string, number>()
+        const refused = await whileDbAway(w.t.db, (name) => {
+          const n = refusals.get(name) ?? 0
+          refusals.set(name, n + 1)
+          return isAway && n < 2
+        }, async () => {
+          answer({ reply: DRAFT_REPLY })
+          await agentJobWaitsIdle()
+        })
+        if (isAway) steps = refused
+        const { status, errorCode, suggestionCount } = (await jobRow(id))!
+        stored.push({ job: { status, errorCode, suggestionCount }, suggestions: [...(await w.t.admin`select kind, status, after_text from spec_suggestions where document_id = ${spec.docs.requirements!} order by created_at, id`)] })
+      }
+      expect(steps).toContain('specs.suggestions.create')
+      expect(new Set(steps).size, 'steps that were refused').toBeGreaterThan(4)
+      expect(stored[0]!.job).toMatchObject({ status: 'succeeded', suggestionCount: stored[0]!.suggestions.length })
+      expect(stored[0]!.suggestions.length).toBeGreaterThan(0)
+      expect(stored[1]).toEqual(stored[0]!)
     })
 
     test('a wait that breaks for another reason ends the job at once, and the runner is told to stop', async () => {
@@ -2037,6 +2118,47 @@ describe('the concurrency limit', () => {
       await cancelActive()
     }
   })
+  test('a job that waits has the next place, also when the next step of a long run asks for it in the moment in which the last one ended (WLK-2)', async () => {
+    await cancelActive()
+    cfg.orgConcurrentJobs = 1
+    // the next look is ten seconds after the worker's clock, which stands still: here it comes when the test says so
+    const later = (id: string) => w.t.admin`update jobs set run_at = now() + interval '1 hour' where dedupe_key = ${`agent-job:${id}:1`}`
+    const look = (id: string, wait: number) => w.t.admin`update jobs set run_at = now() where dedupe_key = ${`agent-job:${id}:${wait}`}`
+    const end = async (id: string) => {
+      runner.push('specs:agentJobFinished', [ENGINE_WS, result(id, { reply: replyWith(`${ONE_LINE}\nDone.\n`) })])
+      await agentJobWaitsIdle()
+      expect((await jobRow(id))!.status).toBe('succeeded')
+    }
+    try {
+      const [s1, s2, s3] = await Promise.all([newSpec(), newSpec(), newSpec()])
+      script = () => null
+      const run = await created(P.owner, { kind: 'draft', target: 'requirements', specId: s1!.specId })
+      await runQueued()
+      const waits = await created(P.owner, { kind: 'draft', target: 'requirements', specId: s2!.specId })
+      await runQueued()
+      await later(waits)
+      expect([(await jobRow(run))!.status, (await jobRow(waits))!.status]).toEqual(['running', 'queued'])
+      // the place is free, and the next step of the run asks before the one that waits has looked again
+      await end(run)
+      const next = await created(P.owner, { kind: 'draft', target: 'requirements', specId: s3!.specId })
+      await runQueued()
+      await later(next)
+      expect([(await jobRow(waits))!.status, (await jobRow(next))!.status]).toEqual(['queued', 'queued'])
+      await look(waits, 1)
+      await runQueued()
+      expect([(await jobRow(waits))!.status, (await jobRow(next))!.status]).toEqual(['running', 'queued'])
+      await end(waits)
+      // it let the other one go first for one round, and no longer: a job that is stuck cannot hold it back
+      await w.t.admin`update agent_jobs set status = 'queued', finished_at = null, started_at = null where id = ${waits}`
+      await look(next, 1)
+      await runQueued()
+      expect((await jobRow(next))!.status).toBe('running')
+      await end(next)
+    } finally {
+      cfg.orgConcurrentJobs = DEFAULTS.orgConcurrentJobs
+      await cancelActive()
+    }
+  })
   test('20 jobs at once, dispatched by 5 workers in parallel: never more than 3 runner turns in flight, and every job ends (B9)', async () => {
     await cancelActive()
     expect(cfg.orgConcurrentJobs).toBe(3)
@@ -2090,6 +2212,8 @@ describe('the instance that waits for an answer stops (a deployment)', () => {
   /** The next instance: it takes the job as soon as the queue gives it out. */
   const nextInstance = async (id: string) => {
     resetAgentJobShutdownForTests()
+    // a job that is handed on waits a second in the queue
+    w.clock.now += 1_000
     expect(await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status = 'queued' and payload->>'jobId' = ${id} returning id`).toHaveLength(1)
     return dispatchAll()
   }
@@ -2115,8 +2239,8 @@ describe('the instance that waits for an answer stops (a deployment)', () => {
     expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null })
     expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
     expect(stopsOf(id), 'the runner was not told to stop').toHaveLength(0)
-    // Its new wait has a watchdog of its own
-    expect(await w.t.admin`select 1 from jobs where kind = ${WATCHDOG_JOB} and payload->>'jobId' = ${id}`).toHaveLength(2)
+    // Its new wait has watchdogs of its own: one for its time, and one for its instance
+    expect((await w.t.admin`select payload ? 'deadline' as "isTime" from jobs where kind = ${WATCHDOG_JOB} and payload->>'jobId' = ${id} order by 1`).map((r: { isTime: boolean }) => r.isTime)).toEqual([false, false, true, true])
   })
 
   test('a job that is just being dispatched is handed on too', async () => {
@@ -2129,6 +2253,86 @@ describe('the instance that waits for an answer stops (a deployment)', () => {
     expect((await jobRow(id))!.status).toBe('queued')
     script = () => ({ reply: DRAFT_REPLY })
     await nextInstance(id)
+    expect((await jobRow(id))!.status).toBe('succeeded')
+  })
+})
+
+describe('the instance that waits for an answer is killed', () => {
+  // A test that fails leaves a wait behind: the next one would wait for it without end
+  afterEach(killAgentJobWaitsForTests)
+
+  /** What looks whether an instance is still there, the last one last. The instance puts it into the queue beside its wait, so it comes a moment after the dispatch. */
+  const looks = async (id: string, count = 1) => {
+    const read = async () =>
+      (await w.t.admin`select id, payload, run_at as "runAt" from jobs where kind = ${WATCHDOG_JOB} and payload->>'jobId' = ${id} and payload ? 'since' order by created_at, id`) as Array<{ id: string; payload: Record<string, unknown>; runAt: Date }>
+    let all = await read()
+    await until(async () => (all = await read()).length >= count, `${count} looks at the instance`)
+    return all
+  }
+  const comes = async (look: { id: string; payload: Record<string, unknown> }) => {
+    const { logger: log, db } = w.deps
+    await registry.get(WATCHDOG_JOB)!.handler(look.payload, { jobId: look.id, kind: WATCHDOG_JOB, orgId: A, attempt: 1, maxAttempts: 3, log, signal: new AbortController().signal, db, queue, now: () => new Date(w.clock.now) })
+  }
+  const running = async () => {
+    const spec = await newSpec()
+    script = () => null
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+    await runQueued()
+    expect((await jobRow(id))!.status).toBe('running')
+    return { id, spec }
+  }
+  const nextInstance = async (id: string) => {
+    expect(await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status = 'queued' and payload->>'jobId' = ${id} returning id`).toHaveLength(1)
+  }
+
+  test('two minutes later the next one joins the same turn and gets the answer; nothing is asked twice, nothing stopped', async () => {
+    const { id, spec } = await running()
+    const before = requests.length
+    await killAgentJobWaitsForTests()
+    const [first] = await looks(id)
+    expect(first!.runAt.getTime()).toBe(w.clock.now + STILL_THERE_MS)
+    w.clock.now += STILL_THERE_MS
+    await comes(first!)
+    expect(await jobRow(id)).toMatchObject({ status: 'queued', startedAt: null, runnerSessionId: null, errorCode: null })
+    script = () => ({ reply: DRAFT_REPLY })
+    await nextInstance(id)
+    await dispatchAll()
+    expect(requests.slice(before).map((r) => r.jobId)).toEqual([id])
+    expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null })
+    expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
+    expect(stopsOf(id)).toHaveLength(0)
+  })
+
+  test('killed every time, the job ends; the watchdog of a wait that is over says nothing about the next one', async () => {
+    const { id } = await running()
+    for (let n = 1; n <= LOST_AT_MOST + 1; n++) {
+      const all = await looks(id, n)
+      expect(all).toHaveLength(n)
+      if (n > 1) {
+        await comes(all[0]!)
+        expect((await jobRow(id))!.status).toBe('running')
+      }
+      await killAgentJobWaitsForTests()
+      w.clock.now += STILL_THERE_MS
+      await comes(all.at(-1)!)
+      if (n > LOST_AT_MOST) break
+      await nextInstance(id)
+      await runQueued()
+    }
+    expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'lost', errorDetail: 'every_time' })
+  })
+
+  test('one that lives and was silent for too long hears that another one goes on, and leaves the turn to it', async () => {
+    const { id } = await running()
+    const [look] = await looks(id)
+    w.clock.now += STILL_THERE_MS
+    await comes(look!)
+    await agentJobWaitsIdle()
+    expect(await jobRow(id)).toMatchObject({ status: 'queued', errorCode: null })
+    expect(stopsOf(id)).toHaveLength(0)
+    script = () => ({ reply: DRAFT_REPLY })
+    await nextInstance(id)
+    await dispatchAll()
     expect((await jobRow(id))!.status).toBe('succeeded')
   })
 })

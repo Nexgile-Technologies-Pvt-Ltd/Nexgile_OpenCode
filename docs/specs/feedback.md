@@ -102,6 +102,8 @@ said ([apps/platform-api/README.md](../../apps/platform-api/README.md)).
 | Change status and theme, mark duplicates, add and remove links | no | yes |
 | Read quotes on items and themes | yes | yes |
 | Quote words of an item in a theme, remove a quote | no | yes |
+| Read what the team answered to a message | yes | yes |
+| Answer a message of somebody of your organisation, from [the list of what to do](outside-actions.md#an-answer-to-a-message-in-feedback) | no | yes |
 | Make and edit themes, create a work item or spec from a theme | no | yes |
 | Decide [what should happen](#what-should-happen) with a theme | no (they read it) | yes |
 | See that a theme [is live](#when-it-is-live), that it came back, and how many people were told | yes, without the message | yes |
@@ -170,6 +172,29 @@ theme each take at most 20 web addresses.
 
 **Quotes**: the parts of the text quoted in a theme are underlined, and the item's quotes are listed with their themes
 ([Quotes](#quotes)).
+
+## One message after the other
+
+At the top of a message stand two arrows and its place, **4 of 23**. They go through the list that you came from, with its filters,
+its search and its order: nobody has to go back to the list after each message.
+
+- **J** opens the next message and **K** the previous one, while you type in no field. Both stand in the list of keys (`?`). The next message is
+  read beforehand, so it is there at once.
+- **What you decide goes on by itself.** With **Theme and next**, **Close and next** and **Decline and next**, and with another status, the
+  message is decided and the next one opens. What no longer fits the filter leaves the list, and the count is right again. **Undo** takes it back into the
+  list. After the last one the page says so and leads back. Close makes it **Done**.
+- To stay on a message after a decision, switch off **When you decide, the next message opens by itself.** This browser keeps it.
+- **From a link** to a message, and in [What should happen?](#what-should-happen), the arrows go through all messages that are new, and the line says
+  **New messages**. In a theme they go through the messages of the theme. A message that is none of them, such as one that is planned already, has no place:
+  the line says how many there are, and the arrows lead on from where it would stand.
+- What you began to write in a message, a quote, a link or the key of a duplicate, is there again when you come back to it, also after a reload in the same tab.
+- A message that somebody deleted or closed to you meanwhile is passed over. One that cannot be loaded leaves you where you are, with a sentence and
+  **Try again**.
+- **Back** leaves the messages and stands in the list at the one that you read last. From more than 1,000 messages down, the list begins at its top.
+
+The address says what is gone through: `/feedback/FB-12?status=triaged&theme=…` holds the filters of the list, `/feedback/FB-12?view=list` the list without a
+filter, `/feedback/FB-12?in=THM-3` a theme. In the API: `GET /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-around?at=FB-12` with the
+same filters answers the place, how many there are, and up to 20 before and after.
 
 ## Themes
 
@@ -540,6 +565,8 @@ the charts, who is on duty and who is woken at night.
   [looks at the theme](#what-a-theme-is). An alarm is nobody: it does not count under "people behind it".
 - **Many at once**: from the 51st different alarm of a project within an hour on, they stand together in one item **Many alarms at once**
   with the list. After an hour without a further one it is over.
+- **Somebody who looks**: an [agent in Cowork](../cloud/alerts-and-incidents.md) can begin at an alarm, read the logs, and say in the channel of the
+  team what the likely cause is. The alarm's page then leads to what it found out.
 
 ### The address
 

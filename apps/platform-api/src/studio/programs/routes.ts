@@ -11,6 +11,7 @@ import { releaseEnvOf } from '../releases/routes.ts'
 import { reportOfRun } from '../releases/service.ts'
 import { isRunOver, progressOf, testRunOf } from './follow.ts'
 import { checkSent, sendPackage } from './send.ts'
+import { usedIn } from './used-in.ts'
 import { waitFor } from './wait.ts'
 
 const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
@@ -46,6 +47,10 @@ export function studioPipelineHandlers(deps: AppDeps): Handlers<typeof STUDIO_PI
       authz: VIEW, rateLimit: WAITS, audit: null,
       handle: (ctx, { params: { orgId, projectId, releaseId }, query: { wait, until } }) =>
         waitFor(deps, { ctx, action: VIEW.action, orgId, projectId, seconds: wait, look: (tx) => progressOf(env, tx, projectId, releaseId, until), isOver: ({ isOver }) => isOver }),
+    },
+    'studio.pipeline.places': {
+      authz: { action: VIEW.action, orgFrom: VIEW.orgFrom }, rateLimit: { key: 'user', limit: 240, windowSeconds: 60 }, audit: null,
+      handle: async (ctx, { params }) => ({ places: await usedIn(env, orgScope(ctx).tx, params.projectId) }),
     },
   }
 }

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { RECOVERY_DOING } from '@nexgile/platform-client'
 import { SPEC_AGENT_STEP_TOOLS } from '@nexgile/shared/specs/agent-chat-steps'
-import { doingNow, doingOfTool, howFar, onCards, THINKS_MS, type HelperNow } from '../run-doing.ts'
+import { doingNow, doingOfTool, howFar, howFarChecked, onCards, THINKS_MS, type HelperNow } from '../run-doing.ts'
 import { inNeed } from '../run-work.ts'
 import { withChanges } from '../waiting-page.ts'
 
@@ -57,6 +57,10 @@ describe('how far it is', () => {
   test('without a number of pages, and without files', () => {
     expect([far({ wanted: null }), far({ wanted: null, read: 20 }), far({ wanted: null, pages: 3 }), far({ files: 0 }), far({ files: 0, wanted: 0 })]).toEqual([0, 35, 50, 0, 0])
   })
+})
+
+test('the agents that compare the rules with the code: the rules that are looked at, of all; it ends when they do', () => {
+  expect([undefined, { all: 0, open: 0 }, { all: 197, open: 197 }, { all: 197, open: 161 }, { all: 197, open: 11 }, { all: 197, open: 0 }].map(howFarChecked)).toEqual([0, 0, 0, 18, 94, 97])
 })
 
 describe('which helpers have a card', () => {

@@ -55,11 +55,27 @@ export type Ask =
   | { do: 'faults'; none: true }
   /** Merge requests and pull requests: `source > target: title`. */
   | { do: 'requests'; server: 'gitlab' | 'bitbucket'; repository: string }
+  /** A new merge request with these files on a branch of its own: its number. */
+  | { do: 'open'; server: 'gitlab' | 'bitbucket'; repository: string; branch: string; files: Record<string, string> }
+  /** What the server has of a merge request (PRQ-3): `Commented`. */
+  | { do: 'commented'; server: 'gitlab' | 'bitbucket'; repository: string; number: number }
+  /** A person of the company answers under a comment: the number of the answer. */
+  | { do: 'answer'; server: 'gitlab' | 'bitbucket'; repository: string; number: number; comment: number; text: string }
   /** The server tells the relay of a push: the status of its answer. */
   | { do: 'tell'; server: 'gitlab' | 'bitbucket'; repository: string; to: string; secret: string; before: string; after: string }
   /** A branch with this many megabytes that cannot be made smaller: its commit. */
   | { do: 'fill'; server: ServerName; repository: string; branch: string; megabytes: number }
   | { do: 'elsewhere' }
+  /** An account of GitLab with this address and this key for signing (PRQ-7). */
+  | { do: 'signer'; email: string; key: string }
+
+export interface Commented {
+  /** Beside the lines: where each stands, and what its line says. */
+  placed: Array<{ path: string; line: number | null; text: string | null; body: string; isResolved: boolean; answers: string[]; signs: string[] }>
+  said: string[]
+  /** The checks of the newest commit, the oldest first. */
+  checks: Array<{ name: string; state: string }>
+}
 
 /** The repositories of each, and their numbers. */
 export const REPOSITORIES = { gitlab: { 'plant/control': 7, 'plant/read-me': 8, 'plant/pay': 9 }, bitbucket: { 'LINE/robot': 0, 'LINE/pay': 0 }, plain: { 'srv/tools': 0, 'srv/pay': 0 } } as const
@@ -199,6 +215,36 @@ if (import.meta.main) {
       server === 'gitlab'
         ? gitlab.mergeRequests(REPOSITORIES.gitlab[repository as 'plant/control']).map((m) => `${m.sourceBranch} > ${m.targetBranch}: ${m.title}`)
         : lines[repository]!.pullRequests.map((p) => `${p.source} > ${p.target}: ${p.title}`),
+    open({ server, repository, branch, files }) {
+      commit(dirOf(server, repository), branch, Object.entries(files))
+      return server === 'gitlab'
+        ? gitlab.openMergeRequest(REPOSITORIES.gitlab[repository as 'plant/control'], { source: branch, title: `The branch ${branch}` }).iid
+        : lines[repository]!.pullRequest({ source: branch, title: `The branch ${branch}` }).id
+    },
+    commented({ server, repository, number }): Commented {
+      if (server === 'gitlab') {
+        const id = REPOSITORIES.gitlab[repository as 'plant/control']
+        const mr = gitlab.mergeRequest(id, number)
+        const sha = headOf(gitlab.repositoryPath(id), mr.sourceBranch)
+        return {
+          placed: mr.discussions.flatMap(({ notes: [first, ...answers] }) => (first?.position ? [{ path: first.position.path, line: first.position.line ?? null, text: first.position.text ?? null, body: first.body, isResolved: first.resolved === true, answers: answers.map((a) => a.body), signs: [first, ...answers].flatMap((x) => x.emojis ?? []) }] : [])),
+          said: mr.discussions.flatMap((d) => (d.notes[0]?.position ? [] : d.notes.map((x) => x.body))),
+          checks: gitlab.statuses(id).filter((x) => x.sha === sha).map((x) => ({ name: x.name, state: x.status })),
+        }
+      }
+      const its = lines[repository]!
+      const pr = its.pullRequests.find((x) => x.id === number)!
+      return {
+        placed: pr.comments.flatMap((c) => (c.anchor ? [{ path: c.anchor.path, line: c.spot?.line ?? null, text: c.spot?.text ?? null, body: c.text, isResolved: c.resolved === true, answers: c.answers.map((a) => a.text), signs: [c, ...c.answers].flatMap((x) => x.reactions ?? []) }] : [])),
+        said: pr.comments.filter((c) => !c.anchor).map((c) => c.text),
+        checks: its.builds(its.git.head(pr.source)!).map((b) => ({ name: b.name, state: b.state })),
+      }
+    },
+    answer({ server, repository, number, comment, text }) {
+      if (server === 'gitlab') return gitlab.answerNote(REPOSITORIES.gitlab[repository as 'plant/control'], number, comment, { body: text, author: 'ada', authorId: 31 })
+      const its = lines[repository]!
+      return its.comment(number, text, bitbucket.user('ada'), { answers: its.pullRequests.find((x) => x.id === number)!.comments.find((c) => c.id === comment)! }).id
+    },
     async tell({ server, repository, to, secret, before, after }) {
       const { headers, body } = server === 'gitlab'
         ? (({ event, body: said }) => gitlabWebhook({ event, body: said, secretToken: secret, instance: gitlabAddress }))(gitlab.pushHook(REPOSITORIES.gitlab[repository as 'plant/control'], 'refs/heads/main', before, after))
@@ -213,6 +259,9 @@ if (import.meta.main) {
       return commit(dir, branch, files)
     },
     elsewhere: () => asksElsewhere,
+    signer({ email, key: signingKey }) {
+      gitlab.people.add({ id: 610, login: 'signer', name: 'Signer', email }).signingKeys.add(signingKey)
+    },
   }
   process.on('message', async ({ id, ask }: { id: number; ask: Ask }) => {
     const answer = await Promise.resolve().then(() => (done[ask.do] as (a: Ask) => unknown)(ask)).catch((err: Error) => ({ wrong: err.message }))

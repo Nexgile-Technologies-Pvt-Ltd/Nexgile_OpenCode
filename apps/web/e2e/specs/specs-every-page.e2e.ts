@@ -40,7 +40,7 @@ import { isInDocumentMenu } from './support/document-actions.ts'
 import { watchMotion } from './support/less-motion.ts'
 import { liesOver } from './support/lies-over.ts'
 import { openStill } from './support/measure.ts'
-import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, isInDepth, specsPaths, test } from './support/specs-fixtures.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { lostOnPaper } from './support/on-paper.ts'
 import { missedByThumb } from './support/thumb.ts'
@@ -93,7 +93,9 @@ interface Windows {
   /** The first is the one that axe reads. */
   sizes: readonly Size[]
   /** `widths`: only whether it fits. */
-  look: 'phone' | 'computer' | 'widths' | 'zoomed' | 'writing'
+  look: 'phone' | 'computer' | 'axe' | 'widths' | 'zoomed' | 'writing'
+  /** What axe says of these pages is a test of its own, whose `look` is `axe`. */
+  isAxeElsewhere?: true
   /** For a person who asked the system for less motion. */
   isCalm?: true
 }
@@ -102,7 +104,8 @@ const onComputer = (...widths: number[]): Windows => ({ sizes: widths.map((width
 /** Each is a test of its own: with Safari's engine every new width takes a second or two on GitHub's machines, and there are some 140 pages. */
 const WHOLE = {
   'is made for a thumb on a phone': onPhone(390, 320),
-  'is sound on a computer, on paper and with a contrast theme': onComputer(1280),
+  'is sound on a computer, on paper and with a contrast theme': { ...onComputer(1280), isAxeElsewhere: true },
+  'can be read aloud and has colours to read by, in the light and the dark look': { ...onComputer(1280), look: 'axe' },
   // opened in a wide window: in a narrow one the list of Knowledge lies over its page until somebody closes it
   'fits a window of every width': { ...onComputer(1280, 768, 1024, 1440, 2560), look: 'widths' },
 } as const satisfies Record<string, Windows>
@@ -193,7 +196,7 @@ const tracesOf = (page: Page, names: readonly string[]): Promise<string[]> =>
     return names.filter((name) => all.includes(name.toLowerCase()))
   }, names)
 
-async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look, isCalm }: Windows, { problems, outside }: Found, notTheirs: readonly string[]): Promise<void> {
+async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look, isCalm, isAxeElsewhere }: Windows, { problems, outside }: Found, notTheirs: readonly string[]): Promise<void> {
   const page = await context.newPage()
   const errors: string[] = []
   const refused: string[] = []
@@ -255,6 +258,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
       if (look === 'computer') say(first, 'one name for several', await sameNames(page))
       // Safari has no contrast theme: its engine answers the question of the style sheet in a test, and changes no colour
       if (look === 'computer' && !isSafari) say(first, 'with a contrast theme', await lostInHighContrast(page))
+      if (isAxeElsewhere) return
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
         await page.waitForFunction((isDark) => document.documentElement.classList.contains('dark') === isDark, colorScheme === 'dark')
@@ -354,9 +358,20 @@ test('a guest: what they see leads to pages that are there, nothing is refused, 
   // the guest came to the work and may begin a change, and to nothing about the people, the settings and the rest of the tools
   for (const path of ['/requirements', '/items', '/tests', '/knowledge', '/new']) expect([...ofGuest.seen]).toContain(path)
   expect([...ofGuest.seen].filter((path) => /^\/(tools|settings|automations|skills|history|security|results|changes|releases)/.test(path))).toEqual([])
-  expect([...ofGuest.outside].filter((path) => path.startsWith('/o/'))).toEqual([])
-  // a page of Knowledge is there to be read
+  // in full depth the search stands in the window's header, on a phone as a button to its page, which looks in what a guest may read
+  const search = `${specsPaths.home(team.orgSlug)}/search`
+  const inDepth = await isInDepth(team)
+  expect([...ofGuest.outside].filter((path) => path.startsWith('/o/'))).toEqual(inDepth ? [search] : [])
   const page = await guest.page.context().newPage()
+  if (inDepth) {
+    await openStill(page, `${search}?q=basket`)
+    await expect(page.locator('[data-search-results] a[href]').first()).toBeVisible()
+    // to the search, to the list of the projects, and into this one
+    const theirs = [search, specsPaths.home(team.orgSlug), specsPaths.project(team.orgSlug, project.key)]
+    const leads = await page.locator('#main a[href]').evaluateAll((all) => all.map((one) => (one as HTMLAnchorElement).pathname))
+    expect(leads.filter((path) => path.startsWith('/o/') && !theirs.includes(path) && !path.startsWith(`${theirs[2]}/`))).toEqual([])
+  }
+  // a page of Knowledge is there to be read
   await openStill(page, `${specsPaths.project(team.orgSlug, project.key)}/knowledge/${shop.files[0]}`)
   await expect(page.locator('[data-knowledge-file-page]')).toContainText('A saved basket is kept for 90 days.')
   await expect(page.locator('[data-knowledge-file-page] [contenteditable="true"]')).toHaveCount(0)
@@ -406,5 +421,10 @@ test('two teams with a part each: every page of a part is there for them, nothin
   expect(await isInDocumentMenu(page, '[data-document-action]')).toBe(true)
   await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/s/${main}/plan`)
   await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
-  for (const seen of [ofBasket.seen, ofPayments.seen]) expect([...seen].filter((path) => /^\/(tools|settings|automations|skills|security|results|changes|releases|feedback|design)/.test(path))).toEqual([])
+  // in full depth they have the map of the system, and on it the designs of their own features
+  const inDepth = await isInDepth(team)
+  const theirs = (part: string[]) => new Set(inDepth ? ['/design', ...part.map((name) => `/design/${name}`)] : [])
+  for (const [seen, part] of [[ofBasket.seen, basket], [ofPayments.seen, payment]] as const) {
+    expect([...seen].filter((path) => /^\/(tools|settings|automations|skills|security|results|changes|releases|feedback|design)/.test(path) && !theirs(part).has(path.replace(/\?.*$/, '')))).toEqual([])
+  }
 })

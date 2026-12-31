@@ -112,7 +112,7 @@ export async function startMongo({ port = 0, user = 'reader', password = 'made-u
           const own = collection?.indexes.get(index)
           // nothing is wrong for it when the index is not there
           if (!own) { found = []; break }
-          if (Date.now() < own.readyAt) throw new No(8, 'UnknownError', 'PlanExecutor error during aggregation :: caused by :: index is in INITIAL_SYNC state')
+          if (Date.now() < own.readyAt) throw new No(8, 'UnknownError', 'Executor error during aggregate command :: caused by :: cannot query vector index while in state INITIAL_SYNC')
           if (exact !== true && (typeof numCandidates !== 'number' || numCandidates < limit || numCandidates > 10_000)) throw new No(8, 'UnknownError', '"numCandidates" must be within bounds [limit, 10000]')
           const fields = listOf(own.definition.fields) as Fields[]
           const vector = fields.find((each) => each.type === 'vector' && each.path === path)
@@ -156,6 +156,7 @@ export async function startMongo({ port = 0, user = 'reader', password = 'made-u
       case 'ismaster':
       case 'isMaster':
         return { ismaster: true, isWritablePrimary: true, maxBsonObjectSize: 16_777_216, maxMessageSizeBytes: 48_000_000, maxWriteBatchSize: 100_000, localTime: new Date(), logicalSessionTimeoutMinutes: 30, connectionId: 1, minWireVersion: 0, maxWireVersion: 25, readOnly: false, saslSupportedMechs: ['SCRAM-SHA-256'], ok: 1 }
+      case 'buildInfo': return { version: '8.2.1', ok: 1 }
       case 'ping':
       case 'endSessions': return { ok: 1 }
       case 'saslStart': {

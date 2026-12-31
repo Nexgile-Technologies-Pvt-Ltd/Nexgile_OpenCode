@@ -4,20 +4,21 @@
  */
 import { type FileRow, noSheet, rowsOfFile, type RowsRead } from '@nexgile/agent-spec/data-step'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
+import type { FileBytes } from '@nexgile/file-readers/bytes'
 import { isOldOfficeType, OFFICE_COMMAND } from '@nexgile/file-readers/file-types'
 import { FileLocked } from '@nexgile/file-readers/locked'
 import { readableFile } from '@nexgile/file-readers/read-file'
 import { eachRowOfText, eachRowOfWorkbook, NoSuchSheet, TooManyTexts } from '@nexgile/file-readers/table-rows'
 import { notRead, type RowsOrder } from './table.ts'
 
-export async function readRows(file: Uint8Array, type: string, { table, timeZone }: RowsOrder): Promise<RowsRead> {
+export async function readRows(file: FileBytes, type: string, { table, timeZone, only }: RowsOrder): Promise<RowsRead> {
   try {
     const { bytes, contentType } = await readableFile(file, type)
     const sheet = table.sheet ?? 1
-    if (contentType === TYPES.xlsx) return rowsOfFile(table, timeZone, (take: (row: FileRow) => void) => eachRowOfWorkbook(bytes, sheet, take))
+    if (contentType === TYPES.xlsx) return rowsOfFile(table, timeZone, (take: (row: FileRow) => void) => eachRowOfWorkbook(bytes, sheet, take), only)
     // a text has one table, and no name for it
     if (typeof sheet === 'number' && sheet > 1) return noSheet(sheet, 1)
-    return rowsOfFile(table, timeZone, (take: (row: FileRow) => void) => eachRowOfText(bytes, take))
+    return rowsOfFile(table, timeZone, (take: (row: FileRow) => void) => eachRowOfText(bytes, take), only)
   } catch (error) {
     if (error instanceof NoSuchSheet) return noSheet(table.sheet ?? 1, error.sheets)
     if (error instanceof TooManyTexts) return notRead('too_much')

@@ -70,6 +70,7 @@ describe('auditRunnerEventSink', () => {
     expect([...AUDIT_RUNNER_EVENT_TYPES]).toEqual([
       'repository.trusted', 'repository.untrusted', 'llm_connection.saved', 'llm_connection.deleted',
       'browser_secret.set', 'browser_secret.deleted', 'browser_project_file.approved', 'browser_project_file.revoked',
+      'setup.taken', 'setup.keys_saved', 'setup.commands_allowed',
     ])
   })
 
@@ -82,6 +83,15 @@ describe('auditRunnerEventSink', () => {
     expect(rows[0]!.row.details).toEqual({ runner_event_id: EVENT, runner_instance_id: 'ri_1', slug: 'pi-api-key', provider_type: 'pi', access_method: 'api_key', host: 'api.deepseek.com' })
     expect(rows[1]!.row.details).toEqual({ runner_event_id: EVENT, runner_instance_id: 'ri_1', slug: 'anthropic-api', provider_type: 'anthropic', access_method: 'api_key' })
     expect(JSON.stringify(rows.map(r => r.row.details))).not.toContain('sk-should')
+  })
+
+  test('CLI-9: setup.taken keeps how many of each kind, never a name; keys and commands only that it was done', async () => {
+    const { rows, sink, ctx } = setup()
+    await sink(trusted({ type: 'setup.taken', data: { kinds: 'command 4, hook 1', names: 'fix, ship' } }), ctx)
+    await sink(trusted({ type: 'setup.keys_saved', data: { value: 'Key-42' } }), ctx)
+    await sink(trusted({ type: 'setup.commands_allowed', data: {} }), ctx)
+    expect(rows.map(r => r.row.action)).toEqual(['setup.taken', 'setup.keys_saved', 'setup.commands_allowed'])
+    expect(rows.map(r => r.row.details)).toEqual([{ kinds: 'command 4, hook 1' }, {}, {}].map(own => ({ runner_event_id: EVENT, runner_instance_id: 'ri_1', ...own })))
   })
 
   test('RUN-18: browser_secret.* keep the test account\'s key name, browser_project_file.* the path and content hash, never a value or content', async () => {

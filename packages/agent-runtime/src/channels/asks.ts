@@ -2,7 +2,7 @@
  * The approvals and questions that people answer on a card (CHN-5). They are those of the inbox: the same people, values, checks and record. A channel
  * only shows one of them to the person who is asked, and carries back what they press and type.
  */
-import type { AskCard, ChannelKind, Language } from './channel.ts'
+import type { AskCard, ChannelKind, Language } from '../chat/index.ts'
 
 /** One thing that waits, for one person who has shown who they are. */
 export interface AskedHere {
@@ -23,11 +23,13 @@ export type AskNow =
   /** It does not wait for this person any more. `link`: it does, but the settings do not let them answer it there. */
   | { kind: 'none'; link?: string }
   /** `said`: who said what, and when, in one sentence. `isOwn`: this person has. */
-  | { kind: 'over'; card: AskCard; said: string; isOwn: boolean; link: string }
+  | { kind: 'over'; card: AskCard; said: string; isOwn: boolean; link: string; caseId?: string }
   | {
       kind: 'open'
       card: AskCard
       link: string
+      /** The case of which it says something. Left out: it only names what waits. */
+      caseId?: string
       /** What the answer is about, as a text. With another one, nobody may answer with what they have seen before. */
       about: string
       /** Empty: this person has said what they can say, and waits for others, or everything does not fit there. */

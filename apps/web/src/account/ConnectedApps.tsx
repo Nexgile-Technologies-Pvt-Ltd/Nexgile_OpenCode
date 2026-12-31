@@ -9,12 +9,15 @@
  * - A notice names the apps Nexgile signed out in the last 30 days because a new one went past the limit of connected
  *   apps, until the person connects them again.
  * Organisation owners never see this page for other people: each person sees only their own grants.
+ *
+ * Above them, where an organisation has it (`cloud.personal_sign_ins`), the sources of its workspaces that ask for the person's own account (CTL-7).
  */
 import { formatDateTime } from '../format'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OAuthGrantItem, OAuthGrantsList } from '@nexgile/platform-client'
 import { Plug } from 'lucide-react'
+import { OwnSourcesCard } from '../cloud/source-sign-ins/OwnSourcesCard'
 import { OAUTH_SCOPE_KEYS } from '../oauth/consent'
 import { DangerButton, Notice, SecondaryButton } from '../pages/page-parts'
 import { SettingsCard } from '../settings/components/SettingsCard'
@@ -22,7 +25,9 @@ import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { ListEmpty } from '../settings/components/SettingsList'
 import { isHandledBySession } from '../shell/errors'
+import { useFlagInAny } from '../shell/flags'
 import { platform } from '../shell/platform'
+import { useKnownSession } from '../shell/session'
 import { useEverySpaceWording } from '../shell/space-wording'
 import { clientOriginKey, endedNames, grantsProblem, loadGrants, revokeGrant, type GrantsProblem } from './oauth-grants'
 
@@ -77,8 +82,10 @@ export default function ConnectedApps() {
   }
 
   const grants = state.status === 'ready' ? state.list.grants : []
+  const hasOwnSources = useFlagInAny('cloud.personal_sign_ins', useKnownSession().session?.memberships.filter(m => !m.suspended).map(m => m.orgId) ?? []) === 'on'
   return (
-    <div data-connected-apps="">
+    <div data-connected-apps="" className="flex min-w-0 flex-col gap-6">
+      {hasOwnSources && <OwnSourcesCard client={platform} />}
       <SettingsCard id={`${id}-heading`} title={t('web.oauth.connectedApps.heading')} subtitle={t('web.oauth.connectedApps.intro')} icon={Plug}>
 
         {state.status === 'loading' && <SettingsTableSkeleton />}

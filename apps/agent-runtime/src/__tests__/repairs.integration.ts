@@ -119,7 +119,7 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     await until('it waits for the checks', () => waits(run))
     await until('the box has gone', async () => desk.benches.count() === 0)
     expect(await repositoriesOf(run)).toEqual([{
-      connection: 'code', repository: name, folder, state: 'open', checks: 'running', branch, into: 'main', pullRequest: '215', address: `${desk.git.url}/${name}/pull/215`, tries: 0, mostTries: 3, waitsSince: expect.any(String), why: null,
+      connection: 'code', repository: name, folder, state: 'open', checks: 'running', branch, into: 'main', pullRequest: '215', address: `${desk.git.url}/${name}/pull/215`, tries: 0, mostTries: 3, waitsSince: expect.any(String), why: null, unsent: null,
     }])
 
     const { state, output, problem } = await ended(run)
@@ -230,6 +230,36 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     expect(told().at(-1)).toContain('The checks have not come to an end within the time that this work gives them.')
     expect([state, output.repositories]).toEqual(['done', [expect.objectContaining({ state: 'open', checks: 'not_answered' })]])
     expect(Date.now() + later - from).toBeGreaterThan(2 * 3_600_000)
+  })
+
+  test.each([
+    ['of calls to the model', ['max_model_calls: 120', 'max_model_calls: 7'], 'calls', /^The step may call its model 7 times, and has done so without a final answer\.$/],
+    ['of money', ['amount: "3.00"', 'amount: "0.13"'], 'money', /^The step may cost 0\.13 US dollars\. It has cost 0\.0\d+, and the next model call can cost up to 0\.\d+\.$/],
+  ] as const)('the limit %s is reached after the red check: the step ends in words, and it still says where the pull request is', async (_, change, id, words) => {
+    const name = `few-${id}`
+    await repairsIn(program, filesOfPackage('small-repair', ['small-repair', name], ['repair-issue', `repair-${name}`], change), { name, who: ['agent repairer', `workflow repair-${name}`] })
+    const at = desk.git.host.add({ ...SHOP, name: `acme/${name}` })
+    desk.world.script = steps(...repairs(name, '1.2'), OPENS, READS, ...Array.from({ length: 20 }, () => shell('echo more', { folder: name })))
+    const run = await begin({ repository: at.spec.name, issue: '214' }, `repair-${name}`)
+    const { state, problem, costUsd } = await ended(run)
+    expect([state, problem.message]).toEqual(['failed', expect.stringMatching(words)])
+    // what was spent is what the calls have cost, and nothing goes on afterwards
+    const { events } = (await call(program, who.olga, 'GET', `${AREA}/runs/${run}/events?limit=500`)).body
+    const costs = events.filter(({ event }: any) => event.type === 'model.called').map(({ event }: any) => Number(event.costUsd))
+    expect([costs.length, Number(costUsd).toFixed(6)]).toEqual([desk.world.heard.length, costs.reduce((sum: number, one: number) => sum + one, 0).toFixed(6)])
+    expect((await repositoriesOf(run))[0]).toMatchObject({ state: 'open', checks: 'red', pullRequest: at.pulls[0]!.number, address: `${desk.git.url}/${at.spec.name}/pull/${at.pulls[0]!.number}`, tries: 0, waitsSince: null })
+    expect([at.pushes.length, at.pulls.length, desk.benches.count()]).toEqual([1, 1, 0])
+  })
+
+  test('the model says 429, breaks off, asks for a tool that is not there, or says nothing right after the red check: it is asked again, and each push goes out once', async () => {
+    const BAD: Says[] = [{ status: 429 }, { pieces: ['I look at the ch'], breaks: true }, uses('merge_pull_request', { number: '215' }), '']
+    let bad = 0
+    const { at, run } = await repair((folder) => [...repairs(folder, '1.2'), OPENS, READS, ...repairs(folder), uses('push'), READS])
+    const good = desk.world.script
+    desk.world.script = (heard) => (at.pulls.length > 0 && heard.answers.some((text) => text.includes('The check is red') || text.includes('The checks are red')) ? BAD[bad++] : undefined) ?? good(heard)
+    const { state, output } = await ended(run)
+    expect(bad).toBeGreaterThanOrEqual(BAD.length)
+    expect([state, output.repositories[0].checks, at.pushes.length, at.pulls.length, at.pulls[0]!.state]).toEqual(['done', 'green', 2, 1, 'open'])
   })
 
   test('comments of people come to the agent as data, once, and it answers one of them', async () => {
@@ -377,6 +407,29 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     const tip = at.git.commit(at.tipOf(at.pulls[0]!.branch)!)
     expect([state, tip.message.trim(), at.pushes.length]).toEqual(['done', 'By hand', 1])
     expect(at.git.commit(tip.parents[0]!).message).toContain('The price of a lamp has the right tax')
+  })
+
+  test('a person commits by hand while the pull request waits for a yes: exactly what was asked goes out, the page says that there is more, and the agent sends that after it', async () => {
+    const { at, run, folder } = await repair((folder) => [...repairs(folder), OPENS, uses('push'), READS], { checks: [] })
+    const asked = await runs.approval(run, who.sam)
+    const unsent = async () => (await repositoriesOf(run))[0].unsent
+    expect(await unsent()).toBe(asked.input.commit)
+    const by = (what: string, body: JsonObject = {}) => runs.post(run, what, { step: 'repair', ...body })
+    expect((await by('take')).status).toBe(204)
+    expect(await runs.bench(run)).toMatchObject({ state: 'taken', place: `/work/${folder}` })
+    expect((await by('hand', { act: { do: 'run', command: "cd src && echo 'By hand.' >> ../README.md && git commit -qam 'By hand'" } })).status).toBe(204)
+    await until('the page knows the new commit', async () => (await unsent()) !== asked.input.commit)
+    const newer = await unsent()
+    // the line that waits for the next command stands where that one begins
+    expect(await runs.bench(run)).toMatchObject({ state: 'taken', place: `/work/${folder}/src` })
+    expect((await by('give-back')).status).toBe(204)
+    // the question is the same one as before
+    expect((await runs.approval(run, who.sam)).input.commit).toBe(asked.input.commit)
+    const { state } = await ended(run)
+    expect([state, at.pushes.map(({ commit }) => commit), at.pulls.length, await unsent()]).toEqual(['done', [asked.input.commit, newer], 1, null])
+    const [opened] = told().filter((text) => text.includes('The folder has newer commits that did not go out. Look at them, and send them with "push" when they belong to this work.'))
+    expect(opened).toContain('The server checks it now.')
+    expect(told().filter((text) => text.includes('The folder has newer commits'))).toHaveLength(1)
   })
 
   test('the area calls the connection otherwise than the package', async () => {

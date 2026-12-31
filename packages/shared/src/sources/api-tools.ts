@@ -130,7 +130,22 @@ export interface ExecuteApiRequestOptions {
   signal?: AbortSignal;
   /** Abort automatically after this many ms (composed with `signal`) */
   timeoutMs?: number;
+  /** Asked first. */
+  send?: ApiSend;
 }
+
+/** A request below the source's base address, with nothing in it that says who asks. */
+export interface ApiPlainRequest {
+  method: string;
+  /** With its query. */
+  path: string;
+  headers: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal;
+}
+
+/** Another way for a request than with the source's credential (`own-sign-ins.ts`). Null: with the credential, as ever. */
+export type ApiSend = (request: ApiPlainRequest) => Promise<Response | null>;
 
 /** Raw outcome of an API request (body not yet interpreted) */
 export interface ApiRequestOutcome {
@@ -149,6 +164,53 @@ export class ApiResponseTooLargeError extends Error {
     super(`Response too large: ${formatBytes(sizeBytes)} exceeds ${formatBytes(MAX_DOWNLOAD_SIZE)} limit. Use a streaming download tool for large files.`);
     this.name = 'ApiResponseTooLargeError';
   }
+}
+
+/** The method, headers and body of a request; `headers` get the type of the body. */
+function requestInit(method: string, headers: Record<string, string>, params: Record<string, unknown> | undefined, signal: AbortSignal | undefined): RequestInit & { headers: Record<string, string>; body?: string } {
+  const init: RequestInit & { headers: Record<string, string>; body?: string } = { method, headers, ...(signal ? { signal } : {}) };
+  // Add body for non-GET requests
+  if (method !== 'GET' && params && Object.keys(params).length > 0) {
+    // Support raw text bodies via _rawBody param (e.g., for endpoints expecting plain text)
+    if (typeof params._rawBody === 'string') {
+      init.body = params._rawBody;
+      headers['Content-Type'] = typeof params._contentType === 'string' ? params._contentType : 'text/plain';
+    } else {
+      init.body = JSON.stringify(params);
+    }
+  }
+  return init;
+}
+
+async function sendAsPerson(config: ApiConfig, { path, method, params }: ApiRequestInput, send: ApiSend | undefined, signal: AbortSignal | undefined): Promise<Response | null> {
+  if (!send) return null;
+  const base = config.baseUrl.replace(/\/$/, '');
+  const url = buildUrl(config.baseUrl, path, method, params, { type: 'none' }, '');
+  const { headers, body } = requestInit(method, buildHeaders({ type: 'none' }, '', config.defaultHeaders), params, signal);
+  return send({ method, path: url.slice(base.length), headers, ...(body !== undefined ? { body } : {}), ...(signal ? { signal } : {}) });
+}
+
+async function sendWithCredential(config: ApiConfig, credential: ApiCredentialSource, { path, method, params }: ApiRequestInput, signal: AbortSignal | undefined): Promise<Response> {
+  // Resolve credential — if a getter, call it to get a fresh credential.
+  // A null result (vault has nothing for this source) is normalized to an
+  // empty string; buildHeaders / buildUrl already treat that as "no auth",
+  // letting the upstream API surface its own 401.
+  const rawCredential = isTokenGetter(credential)
+    ? await credential()
+    : credential;
+  const resolvedCredential: ApiCredential = rawCredential ?? '';
+
+  const url = buildUrl(config.baseUrl, path, method, params, config.auth, resolvedCredential);
+  const init = requestInit(method, buildHeaders(config.auth, resolvedCredential, config.defaultHeaders), params, signal);
+
+  // Never log the full URL: for query-auth sources buildUrl embeds the
+  // credential (`?api_key=…`), and GET params may carry sensitive values too.
+  debug(`[api-tools] ${config.name}: ${method} ${redactUrlForLog(url)}`);
+  // Header VALUES are never logged — Authorization and friends are live
+  // credentials and this line used to put them in main.log under NEXGILE_DEBUG.
+  debug(`[api-tools] ${config.name}: headerNames=[${Object.keys(init.headers).join(', ')}], bodyLength=${init.body?.length ?? 0}`);
+
+  return fetch(url, init);
 }
 
 /**
@@ -170,50 +232,13 @@ export async function executeApiRequest(
 ): Promise<ApiRequestOutcome> {
   const { path, method, params } = request;
 
-  // Resolve credential — if a getter, call it to get a fresh credential.
-  // A null result (vault has nothing for this source) is normalized to an
-  // empty string; buildHeaders / buildUrl already treat that as "no auth",
-  // letting the upstream API surface its own 401.
-  const rawCredential = isTokenGetter(credential)
-    ? await credential()
-    : credential;
-  const resolvedCredential: ApiCredential = rawCredential ?? '';
-
-  const url = buildUrl(config.baseUrl, path, method, params, config.auth, resolvedCredential);
-  const headers = buildHeaders(config.auth, resolvedCredential, config.defaultHeaders);
-
-  // Never log the full URL: for query-auth sources buildUrl embeds the
-  // credential (`?api_key=…`), and GET params may carry sensitive values too.
-  debug(`[api-tools] ${config.name}: ${method} ${redactUrlForLog(url)}`);
-
   // Compose caller signal with the timeout signal (either aborts the fetch)
   const signals: AbortSignal[] = [];
   if (options?.signal) signals.push(options.signal);
   if (options?.timeoutMs !== undefined) signals.push(AbortSignal.timeout(options.timeoutMs));
+  const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
 
-  const fetchOptions: RequestInit = {
-    method,
-    headers,
-    ...(signals.length > 0 ? { signal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) } : {}),
-  };
-
-  // Add body for non-GET requests
-  if (method !== 'GET' && params && Object.keys(params).length > 0) {
-    // Support raw text bodies via _rawBody param (e.g., for endpoints expecting plain text)
-    if (typeof params._rawBody === 'string') {
-      fetchOptions.body = params._rawBody;
-      (fetchOptions.headers as Record<string, string>)['Content-Type'] =
-        typeof params._contentType === 'string' ? params._contentType : 'text/plain';
-    } else {
-      fetchOptions.body = JSON.stringify(params);
-    }
-  }
-
-  // Header VALUES are never logged — Authorization and friends are live
-  // credentials and this line used to put them in main.log under NEXGILE_DEBUG.
-  debug(`[api-tools] ${config.name}: headerNames=[${Object.keys(headers).join(', ')}], bodyLength=${fetchOptions.body ? String(fetchOptions.body).length : 0}`);
-
-  const response = await fetch(url, fetchOptions);
+  const response = await sendAsPerson(config, request, options?.send, signal) ?? await sendWithCredential(config, credential, { path, method, params }, signal);
 
   // OOM safety: reject before loading into memory
   const contentLength = response.headers.get('content-length');
@@ -272,13 +297,15 @@ export function buildToolDescription(config: ApiConfig): string {
  * @param credential - API credential source (string for API key/token, BasicAuthCredential for basic auth,
  *                     empty string for public APIs, or async function for OAuth token refresh)
  * @param sessionPath - Optional path to session folder for saving large responses
+ * @param send - Another way for its requests, asked before the credential
  * @returns SDK tool that can be included in an MCP server
  */
 export function createApiTool(
   config: ApiConfig,
   credential: ApiCredentialSource,
   sessionPath?: string,
-  summarize?: SummarizeCallback
+  summarize?: SummarizeCallback,
+  send?: ApiSend
 ) {
   const toolName = `api_${config.name}`;
   debug(`[api-tools] Creating flexible tool: ${toolName}`);
@@ -298,7 +325,7 @@ export function createApiTool(
       const { path, method, params, _intent } = args;
 
       try {
-        const outcome = await executeApiRequest(config, credential, { path, method, params });
+        const outcome = await executeApiRequest(config, credential, { path, method, params }, send ? { send } : undefined);
 
         // Check for error responses first (errors are always text)
         if (!outcome.ok) {
@@ -353,17 +380,19 @@ export function createApiTool(
  * @param credential - API credential source (string for API key/token, BasicAuthCredential for basic auth,
  *                     empty string for public APIs, or async function for OAuth token refresh)
  * @param sessionPath - Optional path to session folder for saving large responses
+ * @param send - Another way for its requests, asked before the credential
  * @returns SDK MCP server that can be passed to query()
  */
 export function createApiServer(
   config: ApiConfig,
   credential: ApiCredentialSource,
   sessionPath?: string,
-  summarize?: SummarizeCallback
+  summarize?: SummarizeCallback,
+  send?: ApiSend
 ): ReturnType<typeof createSdkMcpServer> {
   debug(`[api-tools] Creating server for ${config.name}${sessionPath ? ` (session: ${sessionPath})` : ''}`);
 
-  const apiTool = createApiTool(config, credential, sessionPath, summarize);
+  const apiTool = createApiTool(config, credential, sessionPath, summarize, send);
 
   return createSdkMcpServer({
     name: `api_${config.name}`,

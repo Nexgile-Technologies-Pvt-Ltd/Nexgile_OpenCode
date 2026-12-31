@@ -128,11 +128,11 @@ const order = w.data('order', (data) => {
     needed: { heading: 'Needed by', type: 'date', optional: true },
     remark: { heading: 'Remark', optional: true },
   }, { sheet: 'Order', language: 'de' }) // some customers write numbers as text, and they do it as in German
-  // This sheet has two rows with headings, and no name above the numbers of the parts.
+  // This sheet has two rows with headings, and no name above the numbers of the parts. Of all prices, only those of this order are taken.
   const prices = data.rows('prices', w.input.file, {
     number: { column: 'A' },
     price: { heading: 'Price, net', type: 'decimal' },
-  }, { sheet: 2, header: 2 })
+  }, { sheet: 2, header: 2, where: { number: lines.pick('part') } })
   const priced = data.each('priced', lines.mergedWith(prices, 'part = number', 'both'), (line) => ({ total: line.pieces.times(line.price) }))
   const total = data.result('total', priced.sum('total'))
   return { priced, total, without_price: lines.length().minus(priced.length()) }
@@ -148,11 +148,11 @@ lines = order.rows("lines", w.input.file, {
     "needed": column("Needed by", type="date", optional=True),
     "remark": column("Remark", optional=True),
 }, sheet="Order", language="de")  # fmt: skip # some customers write numbers as text, and they do it as in German
-# This sheet has two rows with headings, and no name above the numbers of the parts.
+# This sheet has two rows with headings, and no name above the numbers of the parts. Of all prices, only those of this order are taken.
 prices = order.rows("prices", w.input.file, {
     "number": column(letter="A"),
     "price": column("Price, net", type="decimal"),
-}, sheet=2, header=2)  # fmt: skip
+}, sheet=2, header=2, where={"number": pick(lines, "part")})  # fmt: skip
 priced = order.each("priced", merge(lines, prices, "part = number", "both"), {"total": order.item.pieces * order.item.price})
 order.result("total", sum_of(priced, "total"))
 order.result("without_price", length(lines) - length(priced))
@@ -178,7 +178,7 @@ An order comes as an Excel file, a price book as CSV. A step can take the rows o
         pieces: { heading: Pieces, type: whole }
         needed: { heading: Needed by, type: date, optional: true }
         remark: { heading: Remark, optional: true }
-    # This sheet has two rows with headings, and no name above the numbers of the parts.
+    # This sheet has two rows with headings, and no name above the numbers of the parts. Of all prices, only those of this order are taken.
     prices:
       rows_of: ${input.file}
       sheet: 2
@@ -186,6 +186,7 @@ An order comes as an Excel file, a price book as CSV. A step can take the rows o
       columns:
         number: { column: A }
         price: { heading: "Price, net", type: decimal }
+      where: { number: 'pick(${steps.order.output.lines}, "part")' }
     priced:
       each: 'merge(${steps.order.output.lines}, ${steps.order.output.prices}, "part = number", "both")'
       fields: { total: "${item.pieces} * ${item.price}" }
@@ -202,6 +203,7 @@ An order comes as an Excel file, a price book as CSV. A step can take the rows o
 | `header` | The number of the row with the headings. Without it, the first row that has all headings of `columns` is taken. It has to be among the first 100 rows that hold something, so a title and an address may stand above the table |
 | `language` | How numbers are written that stand in the file as text: `de` for `1.234,50`. A number that Excel keeps as a number needs none |
 | `columns` | A field for each column that is needed. All others are left out |
+| `where` | Only the rows in which these fields have this value, or one of this list. [See below](#only-the-rows-that-are-needed) |
 
 | Field of a column | What it says |
 | --- | --- |
@@ -227,6 +229,27 @@ An order comes as an Excel file, a price book as CSV. A step can take the rows o
 - **Days** before 1900 do not exist in Excel, and workbooks whose days count from 1904 are read as they are meant. A day that somebody typed in another way, such as `31.01.2027`, is a text: take the column as `text` and read it with `parse_date`.
 - **Formulas** are never calculated: their last result in the file counts. Macros are not run and links to other files are not followed.
 - **Files that are read:** Excel (`.xlsx`, `.xlsm`), CSV and other tables that are written as text. Old Excel (`.xls`) and OpenDocument (`.ods`) are read where the Runtime [can open them](files.md#what-an-agent-reads-of-a-file). A file with a password is not read.
+
+### Only the rows that are needed
+
+A price book can have a million rows, and an order needs ten of them. With `where`, a step says which ones:
+
+```yaml
+prices:
+  rows_of: ${input.price_book}
+  columns:
+    number: { heading: Part }
+    price: { heading: "Price, net", type: decimal }
+  where:
+    number: 'pick(${steps.order.output.lines}, "part")'
+```
+
+Each field of `where` is one of the `columns`, and behind it stands an expression: one value, or a list of which one has to be there. With several fields, a row has to fit in all of them. Values are compared as `==` does it: `12.5` and `12.50` are the same number, and a moment is the same in every time zone. A text has to be the same in each letter.
+
+- **The other rows are passed over while the file is read.** They take no room, and nothing is said about a cell of theirs that is not what its column says. Only the cells that `where` looks at have to be right in every row.
+- **At most 200,000 rows come out,** and the file can have as many as Excel allows: 1,048,576. A file with a million rows was read in 12 to 20 seconds with 130 MB of memory.
+- **No row fits:** the list is empty, and the step goes on. Ask with `len(…) == 0` when that is a mistake.
+- **In Studio,** the form for the rows of a file asks for it under **Which rows**.
 
 The area needs `files` among its `features` ([Files in runs](files.md)). Everything that was taken out of a file goes through the [content checks](content-checks.md) of the area before another step gets it, and the record says which file and which sheet was read, and how many rows came out.
 
@@ -343,14 +366,17 @@ A pattern that nearly everybody gets wrong once, such as `DD` for the day or `mm
 | `parse_json(${input.json})` | `{ "gift": true, "discount": "2.50" }` |
 | `parse_csv(${input.file}, "part = Part number, price = Price: decimal", ";", "de")` | `[{ "part": "P-10", "price": "1234.50" }, { "part": "P-20", "price": "3.00" }]` |
 | `to_csv(${input.prices}, "number = Part, price = Price", ";", "de")` | `"Part;Price\r\nP-10;12,50\r\nP-30;3,00\r\n"` |
+| `to_short_table(${input.prices})` | `"[2]{number,price}:\n  P-10,\"12.50\"\n  P-30,\"3.00\""` |
+| `parse_short_table("parts[2]{id,price}:\n  007,12.50\n  \"8\",3")` | `{ "parts": [{ "id": "007", "price": "12.50" }, { "id": "8", "price": 3 }] }` |
 | `format_number(${input.amount}, "de")` | `"1.234,50"` |
 | `format_number(${input.amount}, "en", 0)` | `"1,235"` |
 | `parse_number("1.234,50", "de")` | `"1234.50"` |
 
 - **JSON and CSV** come from somebody else. So write down what they have to hold: `schema` beside `value` for JSON, and the columns with their types for CSV. A `?` behind the type says that a cell may be empty: `price = Price: decimal?`.
+- **The short form** names the fields once and writes one line for each entry, for a model that reads the text. An agent gets its lists like this without a step before it: [Long lists in a short form](short-lists.md).
 - **A number with digits after the point** becomes a text such as `"2.50"`, as amounts are everywhere in a package.
 - **A table for a spreadsheet:** write a language, such as `"de"`. Its numbers are then written as people there write them, and a text that begins like a formula, such as `=1+1`, gets an apostrophe in front, because the program would do what it says. Without a language the table is for another program, and each text stays as it is.
-- **A text that was opened**, by `parse_json`, `parse_csv`, `base64_decode` or `url_decode`, was never looked at by the [content checks](content-checks.md) of the area. So only a step `data` may use these four: there the area looks at what came out before anybody else gets it. The check says so in every other place.
+- **A text that was opened**, by `parse_json`, `parse_csv`, `parse_short_table`, `base64_decode` or `url_decode`, was never looked at by the [content checks](content-checks.md) of the area. So only a step `data` may use these five: there the area looks at what came out before anybody else gets it. The check says so in every other place.
 
 ## Sign a text for a partner
 
@@ -363,6 +389,8 @@ Some partners want proof that a message comes from you: a number out of the text
   results:
     signature: hash(${steps.supplier-list.output.table}, "partner")
 ```
+
+For a signature with a key pair, a file, or a key that an administrator gives on a page and renews, take the step [Protect](protect.md) instead.
 
 The package has only the name. The key itself stands in the settings of the area, in one of the [places for secrets](secrets.md#where-a-secret-can-lie):
 
@@ -393,6 +421,7 @@ areas:
 | Results of one step | 50 |
 | Fields of `each` | 100 |
 | Items of a list that a function or a result gives, and rows of a file | 200,000 |
+| Rows that the file itself has | As many as it holds. When more than 200,000 of them are asked for, [say which ones are needed](#only-the-rows-that-are-needed) |
 | All results of a step together | 20 million characters, as [every value of a run](interpreter.md#how-much-a-run-may-hold) |
 | Text that a function opens or writes | 5 million characters |
 | Depth of a text in JSON | 100 values inside each other |

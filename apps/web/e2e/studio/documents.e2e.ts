@@ -13,7 +13,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { filesOf } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { closeStudio, expectNoSidewaysScroll, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -123,6 +123,7 @@ test('a workbook and slides become documents too, behind the switch (FIL-3)', as
   const fixture = (name: string) => readFileSync(join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures', name))
   const files = [file('fees.xlsx', fixture('excel-hidden.xlsx'), ''), file('slides.pptx', fixture('slides-notes.pptx'), '')]
   const project = await makeProject(page.request, org, 'Office', example('refund'))
+  await noGaps(page.request, org)
   await page.goto(documentsPath(org, project))
   await give(page, ...files)
   await expect(page.getByText(en('studio.documents.errors.type'))).toHaveCount(2)
@@ -197,6 +198,7 @@ test('fits on a phone, and a person who may only look sees no way to change it',
 })
 
 test('whether questions are compared by what they mean is one choice, behind its switch', async ({ page, org, addMember }) => {
+  await noGaps(page.request, org)
   const project = await makeProject(page.request, org, 'Shop', example('refund'))
   const compared = async () => [...(await filesOf(page, org, project)).files].filter(([name, text]) => /^ontology\/reads\//.test(name) && text.includes('search:')).map(([, text]) => /\bby: (\w+)/.exec(text)?.[1] ?? 'words')
   await page.goto(documentsPath(org, project))
@@ -242,5 +244,68 @@ test('whether questions are compared by what they mean is one choice, behind its
   } finally {
     await signInAs(page, org.owner.email, '/account')
     await setGaps(page.request, org, 'kbs', false)
+  }
+})
+
+test('a document says its class, a marking in its text counts when it is higher, and a person who may only look reads it (GRD-3)', async ({ page, org, addMember }) => {
+  await noGaps(page.request, org)
+  const project = await makeProject(page.request, org, 'Shop', [
+    ...example('refund'),
+    { path: 'documents/visit.md', content: '---\nid: visit\ntitle: The visit\n---\nPROTECTED\n\nThe visit is on Friday.\n\nPROTECTED\n' },
+    { path: 'documents/hours.md', content: '---\nid: hours\ntitle: Opening hours\n---\nThe shop opens at nine.\n' },
+  ])
+  const mark = (id: string) => page.locator(`[data-document="${id}"] [data-class-mark]`)
+  const field = page.locator('[data-rules-choice="document-class"]')
+  const headOf = async () => (await filesOf(page, org, project)).files.get('documents/hours.md')!.split('---')[1]
+  // without the switch nothing of it is there
+  await page.goto(documentsPath(org, project))
+  await expect(documents(page)).toHaveCount(2)
+  await expect(page.locator('[data-class-mark]')).toHaveCount(0)
+  await documents(page).filter({ hasText: 'The visit' }).getByRole('link').click()
+  await expect(page.locator('#document-title')).toBeVisible()
+  await expect(field).toHaveCount(0)
+
+  try {
+    await setGaps(page.request, org, 'saf', true)
+    await page.goto(documentsPath(org, project))
+    await expect(mark('visit')).toHaveText('PROTECTED')
+    await expect(mark('hours')).toHaveCount(0)
+    await documents(page).filter({ hasText: 'The visit' }).getByRole('link').click()
+    // the text says more than the field
+    await expect(field).toHaveValue('none')
+    await expect(page.locator('[data-document-marked="protected"]')).toHaveText(en('studio.documents.one.classMarked', { class: 'PROTECTED' }))
+    await field.selectOption({ label: 'OFFICIAL' })
+    await expect(page.locator('[data-document-marked="protected"]')).toBeVisible()
+    await field.selectOption({ label: 'SECRET' })
+    await expect(page.locator('[data-document-marked]')).toHaveCount(0)
+    await expect(page.locator('[data-open-document] [data-class-mark]')).toHaveText('SECRET')
+    await page.locator('[data-documents-back]').click()
+    await expect(mark('visit')).toHaveText('SECRET')
+
+    // the other one, with the keyboard, and back again
+    await documents(page).filter({ hasText: 'Opening hours' }).getByRole('link').click()
+    await field.focus()
+    await page.keyboard.press('O')
+    await expect(field).toHaveValue('official')
+    await expect.poll(headOf).toContain('class: official')
+    for (const [colorScheme, width] of [['light', 1440], ['dark', 390], ['light', 320]] as const) {
+      await page.emulateMedia({ colorScheme })
+      await page.setViewportSize({ width, height: 900 })
+      await expectNoSeriousViolations(page)
+      await expectNoSidewaysScroll(page, `a document at ${width}`)
+      await page.screenshot({ path: test.info().outputPath(`document-class-${width}.png`), fullPage: true })
+    }
+    await field.selectOption({ index: 0 })
+    await expect.poll(headOf).not.toContain('class')
+    await expect(page.locator('[data-class-mark]')).toHaveCount(0)
+
+    await addMember(org, VIEWER, 'viewer')
+    await signInAs(page, VIEWER, documentsPath(org, project), { fresh: true })
+    await documents(page).filter({ hasText: 'The visit' }).getByRole('link').click()
+    await expect(page.locator('[data-open-document] [data-class-mark]')).toHaveText('SECRET')
+    await expect(field).toHaveCount(0)
+  } finally {
+    await signInAs(page, org.owner.email, '/account')
+    await setGaps(page.request, org, 'saf', false)
   }
 })

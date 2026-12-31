@@ -60,8 +60,8 @@
   flex-direction: column;
   align-items: center;
   gap: .25rem;
-  /* The middle of the first button is the middle of the title: 1.25rem to the text, and half of its line */
-  padding-block: calc(2.4375rem - var(--press) / 2) .1875rem;
+  /* The middle of the first button is the middle of the title: .8125rem to the text, and half of its line */
+  padding-block: calc(1.875rem - var(--press) / 2) .1875rem;
   border-inline-start: 1px solid var(--border);
   background: var(--surface-raised);
 
@@ -97,12 +97,33 @@
 
 /* Its name and its buttons come from the tree itself (TreeHead.tsx) */
 .frame-tree-head {
+  container: tree-head / inline-size;
   display: flex;
   min-width: 0;
   flex: 1;
   align-items: center;
 
   & > .frame-button[data-on] { background: var(--accent-tint); color: var(--accent-text); }
+}
+
+/* How much a long tree has: the words in a wide tree, the number in one that is less wide. In a narrow one only a screen reader
+   and the hint of the tree's name say it, so that the name is read whole. */
+.frame-tree-count {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  & > [aria-hidden] { display: none; }
+}
+@container tree-head (min-width: 12rem) {
+  .frame-tree-count { margin-inline-end: .25rem; }
+  .frame-tree-count > [aria-hidden] { display: inline; }
+}
+@container tree-head (min-width: 15rem) {
+  .frame-tree-count > [aria-hidden] { display: none; }
+  .frame-tree-count > .sr-only { position: static; width: auto; height: auto; overflow: visible; clip: auto; clip-path: none; margin: 0; }
 }
 
 .frame-tree > .frame-head {
@@ -178,6 +199,8 @@
 @container panel-head (width < 21.5rem) {
   .frame-panel .frame-tabs > button[aria-selected=false] {
     padding-inline: .5rem;
+    flex-grow: var(--picture-grow, 0);
+    max-width: var(--picture-most, none);
 
     & > svg { display: block; }
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
@@ -187,16 +210,21 @@
 @container panel-head (width < 33rem) {
   .frame-panel .frame-tabs[data-passing] > button[aria-selected=false] {
     padding-inline: .5rem;
+    flex-grow: var(--picture-grow, 0);
+    max-width: var(--picture-most, none);
 
     & > svg { display: block; }
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
   }
 }
-/* Beside a page of requirements the first three have their words, and the last two are pictures until they are open */
+/* Beside a page of requirements the first three have their words, and the last two are pictures until they are open: then theirs takes the room */
 .frame-panel .frame-tabs[data-depth]:is([data-marked='0'], [data-marked='1']) > button { padding-inline: .4375rem; }
 @container panel-head (width < 30rem) {
-  .frame-panel .frame-tabs[data-depth] > button[aria-selected=false]:is([data-frame-tab=connections], [data-frame-tab=history]) {
+  .frame-panel .frame-tabs[data-depth] > button[aria-selected=false]:is([data-frame-tab=connections], [data-frame-tab=history]),
+  .frame-panel:is([data-tab=connections], [data-tab=history]) .frame-tabs[data-depth] > button[aria-selected=false] {
     padding-inline: .375rem;
+    flex-grow: var(--picture-grow, 0);
+    max-width: var(--picture-most, none);
 
     & > svg { display: block; }
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
@@ -205,10 +233,17 @@
 @container panel-head (width < 24.5rem) {
   .frame-panel .frame-tabs:is([data-marked='3'], [data-marked='4'], [data-marked='5']) > button[aria-selected=false] {
     padding-inline: .5rem;
+    flex-grow: var(--picture-grow, 0);
+    max-width: var(--picture-most, none);
 
     & > svg { display: block; }
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
   }
+}
+
+/* A tab that is a picture gets as wide as a thumb where there is room for it. One with a mark is wide enough. */
+@media (pointer: coarse) {
+  .frame-panel .frame-tabs > button[aria-selected=false]:not(:has(.frame-mark)) { --picture-grow: 1; --picture-most: 2.75rem; justify-content: center; }
 }
 
 /* What is open or new in a tab (SideTabMarks.tsx) */
@@ -258,6 +293,7 @@
 }
 
 /* The results are wider than the tree, and lie over the text */
+.frame-search:empty { display: none; }
 .frame-search {
   flex: none;
   padding: .5rem;
@@ -360,13 +396,25 @@
 .frame-agent { display: flex; flex-direction: column; }
 .frame-agent[hidden] { display: none; }
 .frame-agent-seat { min-height: 0; flex: 1; }
-.frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
+/* `position`: words for a screen reader lie outside of the flow, and would make the page behind the panel longer */
+.frame-agent > [data-frame-slot] { position: relative; max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
 .frame-agent > [data-frame-slot]:empty { display: none; }
 /* Whoever fills in what the agent has to do sees the whole form with its button */
 .frame-agent > [data-frame-slot]:has(> .frame-agent-job form) { max-height: none; flex: 1; }
 .frame-agent > [data-frame-slot]:has(> .frame-agent-job form) ~ .frame-agent-seat { display: none; }
 /* What a meeting decided is what the person came for (KNW-4); the box for a question stays whole under it (`agent-seat` in agent-drawer.css: 17rem and the edge) */
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: max(50%, min(68%, 100% - 18.5rem)); }
+
+/* A small phone and a phone that was turned have no room for both: while something of the meeting waits to be taken over, the panel is its own, with the
+   button in sight (#2231). The chat comes back under it when that is done. It has to go, not to scroll: it lies over its seat (AgentDrawer.tsx) */
+@media (height < 600px) {
+  .frame-agent > [data-frame-slot]:has(> .meeting-panel .meeting-buttons) {
+    max-height: none;
+    flex: 1;
+
+    & ~ .frame-agent-seat { display: none; }
+  }
+}
 
 .frame-agent-job {
   position: relative;
@@ -580,7 +628,7 @@
 
   &:empty { display: none; }
   & > nav { min-width: 0; flex: 1; }
-  & > .frame-phases-wait { height: 3rem; }
+  & > .frame-phases-wait { height: 2.5rem; }
   & ol { display: flex; min-width: 0; align-items: center; gap: .125rem; padding-inline: .5625rem; }
   & li { display: flex; min-width: 0; align-items: center; }
   & li > :is(a, span) {
@@ -605,8 +653,10 @@
     & > svg { width: .75rem; height: .75rem; flex: none; }
   }
   & li > [aria-current=page] { color: var(--foreground); font-weight: 650; }
-  & [data-phase-line] {
-    & ol { gap: .375rem; padding: .375rem 1rem; }
+  /* The documents of a spec and the way back to a list (`PlaceLine`) are equally high: from one to the other the text does not move */
+  & :is([data-phase-line], [data-place-line]) {
+    /* Close to its edges: the first line of the text stands above 160 pixels */
+    & ol { gap: .375rem; padding: .125rem 1rem; }
     & li > :is(a, span) {
       min-height: 2.25rem;
       padding-inline: .75rem;
@@ -631,7 +681,7 @@
   }
 }
 
-.document-frame[data-phone] [data-phase-line] {
+.document-frame[data-phone] :is([data-phase-line], [data-place-line]) {
   & ol { gap: .25rem; padding: .25rem .5rem; }
   & li > :is(a, span) { padding-inline: .5rem; font-size: var(--fs-label-sm); }
 }
@@ -641,8 +691,16 @@
 @media (max-height: 30rem) {
   .document-frame .frame-phases {
     & > .frame-phases-wait { height: 1.75rem; }
-    & [data-phase-line] ol { padding-block: .125rem; }
-    & [data-phase-line] li > :is(a, span) { min-height: 1.5rem; }
+    & :is([data-phase-line], [data-place-line]) ol { padding-block: .125rem; }
+    & :is([data-phase-line], [data-place-line]) li > :is(a, span) { min-height: 1.5rem; }
+  }
+  /* The buttons beside the text stand close together, and those that have no room any more can be scrolled to */
+  .frame-edge {
+    gap: 0;
+    padding-block: .125rem;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    @media (pointer: fine) { & > .frame-button { height: 1.75rem; } }
   }
 }
 
@@ -656,15 +714,15 @@
 
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
 
-  /* Project lists and specs use the pane. Leave the reading column for notes and inline comments. */
+  /* Project lists, specs and the documents beside them use the pane, all with the same edges. Leave the reading column for notes and inline comments. */
   &:not([data-has-margin]) > .frame-column:is(
     [data-wide]:not(:has(> .map-room)),
-    :has(div[data-spec-page], div[data-knowledge-home], div[data-knowledge-folder-page], div[data-knowledge-search-page])
+    :has(div[data-spec-page], div[data-project-doc], section[data-component-page], div[data-knowledge-home], div[data-knowledge-folder-page], div[data-knowledge-search-page])
   ) {
     box-sizing: border-box;
     max-width: 100%;
     margin-inline: 0;
-    padding: 1.125rem 1.125rem 4rem;
+    padding: .8125rem 1.125rem 4rem;
   }
   &[data-has-margin] > .frame-column { margin-inline-start: var(--frame-pair); }
 }
@@ -1050,8 +1108,8 @@
       &:not(:first-child) { margin-block-start: .5rem; }
       & > .tree-arrow { inset-inline: auto .25rem; }
     }
-    /* found only for what is below it */
-    &[data-on-the-way] > .tree-name { color: var(--text-tertiary); }
+    /* found only for what is below it, or not written yet */
+    &[data-on-the-way] > .tree-name, &[data-empty]:not([aria-current=page]) > .tree-name { color: var(--text-tertiary); }
     &[aria-current=location] { color: var(--foreground); font-weight: 600; }
     &[aria-current=page] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
     &[data-drop=inside] { background: var(--accent-tint); outline: 2px solid var(--accent-solid); outline-offset: -2px; }
@@ -1193,10 +1251,11 @@
   .tree-reading-ring { animation: none; }
 }
 
-/* How many files are on their way: below the files, which stay where they are when it comes and goes */
+/* How many files are on their way: below the files, which stay where they are when it comes and goes. It stands on the
+   edge of the column: over the padding of `.frame-tree-body`, or half a file would look out below it. */
 .tree-reading {
   position: sticky;
-  inset-block-end: 0;
+  inset-block-end: -1rem;
   display: flex;
   align-items: center;
   gap: .375rem;
@@ -1249,6 +1308,20 @@
       &:has(button[data-state=open]) { opacity: 1; pointer-events: auto; }
     }
   }
+}
+/* two numbers or more: where they would leave the name too little room to be read, they stand below it, at the end */
+.document-tree > li:has(> .tree-marks) {
+  flex-wrap: wrap;
+  row-gap: 0;
+
+  & > .tree-name { flex: 1 1 5.5rem; }
+}
+.tree-marks {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .5rem;
+  margin-inline-start: auto;
 }
 /* so the sign of a file stays at the end of its row */
 @media (pointer: fine) { :root:not([data-finger]) .document-tree > li > .tree-name ~ :not(.tree-menu) { order: 1; } }

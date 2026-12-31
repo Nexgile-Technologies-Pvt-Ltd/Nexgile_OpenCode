@@ -3,6 +3,7 @@
  * and who works with it. What stands between, each kind draws itself. The page of an agent of another platform (`../../other-agents`) uses it too.
  */
 import { type ReactNode, useEffect, useId, useState } from 'react'
+import { questionsPath } from '../../asking/address.ts'
 import { ChangesStrip } from '../../connections/pages/ChangesStrip.tsx'
 import { CopyTo } from '../../connections/pages/CopyTo.tsx'
 import { useFrame } from '../../connections/pages/Frame.tsx'
@@ -10,7 +11,8 @@ import { SecretTimes } from '../../connections/pages/SecretTimes.tsx'
 import { TakeOver } from '../../connections/pages/TakeOver.tsx'
 import { TestCard } from '../../connections/pages/TestCard.tsx'
 import type { TextKey } from '../../i18n/index.ts'
-import { type AreaOfMe, type ConsolePageProps, maySee } from '../../pages/index.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { SHARED_SECRET } from '../../secrets/shared.ts'
 import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
@@ -18,7 +20,8 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown as Asked, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
-import { Link } from '../../ui/Link.tsx'
+import { CARD } from '../../ui/card.ts'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -26,6 +29,7 @@ import { CertificateLine, Kept } from './Secret.tsx'
 import type { EditProps, Held } from './use-edit.tsx'
 
 /** It asks for its own answer, and stands below everything else. */
+const LAST_PROOF = { path: 'connections/last-proof', load: async () => (await withLateTexts(import('../../proofs/LastProof.tsx'), 'connections.check', 'proofs', 'proofs.last')).LastProof }
 const USED_BY = { path: 'connections/used-by', load: async () => (await import('../../systems/pages/UsedBy.tsx')).UsedBy }
 
 interface ReadPageProps extends Pick<ConsolePageProps, 'area'> {
@@ -187,9 +191,12 @@ export function Shown({ area, name, data, now, elsewhere = null, children }: Sho
 /** Its test, who has changed what, and who works with it. */
 function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: AreaOfMe; name: string; about: string; data: Held; isUnsaved: boolean; hasTest: boolean; refresh(): Promise<void> }) {
   const { t } = useTexts()
+  const proof = data.kind === 'sql' ? 'database' : data.kind === 'index' && isHere({ feature: 'outside_index' }, area) ? 'index' : null
   return (
     <div className="max-w-4xl space-y-4">
       {!hasTest && <TestCard area={area} name={name} system={about} held={data} isUnsaved={isUnsaved} refresh={refresh} />}
+      {data.kind === 'sql' && isHere({ feature: 'questions' }, area) && <InPlainLanguage area={area.id} name={name} />}
+      {proof !== null && maySee({ needs: 'proofs.look' }, area.roles) && <OpenPage page={LAST_PROOF} area={area.id} kind={proof} name={name} />}
       <ChangesStrip area={area} name={name} timeZone={data.timeZone} />
       <section className="space-y-2 pt-2">
         <h2 className="text-title">{t('connections.tab.uses')}</h2>
@@ -201,12 +208,28 @@ function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: 
   )
 }
 
+/** The page on which somebody sees what the tables mean, and asks. */
+function InPlainLanguage({ area, name }: { area: string; name: string }) {
+  const { t } = useTexts()
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className={`${CARD} flex flex-wrap items-center justify-between gap-3`}>
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 id={id} className="text-title">{t('connect.asking')}</h2>
+        <p className="text-label text-secondary">{t('connect.asking.what')}</p>
+      </div>
+      <LinkButton to={questionsPath(area, name)}>{t('connect.asking.open')}</LinkButton>
+    </section>
+  )
+}
+
 /** Which agents and workflows can no longer work, before somebody removes it. */
 function Losing({ area, name, kind }: { area: string; name: string; kind: string | undefined }) {
   const { t, language } = useTexts()
   const known = useAnswer('connections.uses', { params: { area, connection: name } })
   const titles = (known.data?.packages ?? []).filter(({ isActive }) => isActive).map(({ title }) => visible(title))
   const bases = (known.data?.bases ?? []).map(({ title }) => visible(title))
+  const schedules = (known.data?.schedules ?? []).map(({ title }) => visible(title))
   const index = known.data?.index
   return (
     <KnownPart known={known} isSecond>
@@ -215,6 +238,7 @@ function Losing({ area, name, kind }: { area: string; name: string; kind: string
         {titles.length === 0 ? !index && t('connect.remove.unused') : t('connect.remove.used', { packages: new Intl.ListFormat(language).format(titles), count: titles.length })} {t('connect.remove.secret')}
       </p>
       {bases.length > 0 && <p className="mt-2 text-label wrap-anywhere">{t(kind === 'document_system' ? 'connect.remove.documents' : 'connect.remove.bases', { bases: new Intl.ListFormat(language).format(bases), count: bases.length })}</p>}
+      {schedules.length > 0 && <p className="mt-2 text-label wrap-anywhere">{t('connect.remove.schedules', { schedules: new Intl.ListFormat(language).format(schedules), count: schedules.length })}</p>}
     </KnownPart>
   )
 }

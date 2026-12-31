@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
 
 /** Where a thread came from. */
-export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli'] as const
+export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli', 'security', 'ticket', 'alert'] as const
 export type CoworkThreadDoor = (typeof COWORK_THREAD_DOORS)[number]
 
 /**
@@ -32,8 +32,11 @@ export type CoworkThreadPermissionMode = (typeof COWORK_THREAD_PERMISSION_MODES)
  */
 export const COWORK_THREAD_WAITS = ['active_runs', 'workspace', 'threads'] as const
 
-/** What a thread that needs somebody waits for. A message answers `question` and `blocked`; the others are decided in the app. */
-export const COWORK_THREAD_NEEDS = ['question', 'blocked', 'approval', 'folder', 'budget', 'setup', 'other_thread'] as const
+/**
+ * What a thread that needs somebody waits for. A message answers `question` and `blocked`; the others are decided in the app.
+ * `trust`: its workspace's owner has not trusted the repository yet; the thread begins once they did.
+ */
+export const COWORK_THREAD_NEEDS = ['question', 'blocked', 'approval', 'folder', 'budget', 'setup', 'other_thread', 'trust'] as const
 
 /** How the workspace was found. */
 export const COWORK_THREAD_WORKSPACE_CHOICES = ['named', 'holds_repository', 'made'] as const
@@ -63,8 +66,13 @@ export const COWORK_THREAD_LIMITS = {
   /** Threads of an organisation that wait for a place, and messages of a thread that wait for its runner. */
   waitingPerOrg: 100,
   waitingMessages: 20,
+  /** Steps of a plan, and characters of one. */
+  planSteps: 20,
+  planStep: 200,
   sources: 100,
   page: 100,
+  /** A thread from outside is the first level; one that such a thread starts from its workspace is the second, and starts no other (DOR-3). */
+  levels: 2,
 } as const
 
 /**
@@ -73,13 +81,13 @@ export const COWORK_THREAD_LIMITS = {
  */
 export const COWORK_THREAD_ERRORS = [
   'feature_disabled', 'runner_unavailable', 'quota_exceeded', 'workspace_unavailable', 'workspace_gone', 'workspace_too_old', 'person_gone', 'access_lost', 'repository_gone', 'start_failed',
-  'threads_off', 'invalid_input', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'thread_gone', 'moved',
+  'threads_off', 'invalid_input', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'thread_gone', 'moved', 'message_rules',
   'thread_failed', 'stopped_by_person', 'budget_reached', 'thread_stopped', 'silent',
 ] as const
 export type CoworkThreadError = (typeof COWORK_THREAD_ERRORS)[number]
 
 /** Why a thread that is `working` does nothing for a while: its AI model did not answer, and it asks again by itself. */
-export const COWORK_THREAD_PAUSES = ['ai_limit', 'ai_failed'] as const
+export const COWORK_THREAD_PAUSES = ['ai_limit', 'ai_failed', 'ai_budget'] as const
 
 export const CoworkThreadQuestion = z.strictObject({
   needs: z.enum(COWORK_THREAD_NEEDS),
@@ -88,6 +96,11 @@ export const CoworkThreadQuestion = z.strictObject({
   choices: z.array(z.string().max(COWORK_THREAD_LIMITS.choice)).max(COWORK_THREAD_LIMITS.choices),
 })
 export type CoworkThreadQuestion = z.infer<typeof CoworkThreadQuestion>
+
+/** A step of the plan of a thread whose door shows it (DOR-7: a ticket): the agent's own to-do list. */
+export const COWORK_THREAD_PLAN_STATES = ['waits', 'now', 'done'] as const
+export const CoworkThreadPlanStep = z.strictObject({ text: z.string().min(1).max(COWORK_THREAD_LIMITS.planStep), state: z.enum(COWORK_THREAD_PLAN_STATES) })
+export type CoworkThreadPlanStep = z.infer<typeof CoworkThreadPlanStep>
 
 export const CoworkThreadPullRequest = z.strictObject({
   url: z.string().max(2_000),
@@ -103,7 +116,7 @@ export const CoworkThread = z.strictObject({
   state: z.enum(COWORK_THREAD_STATES),
   /** Since when it is in this state. */
   since: Timestamp,
-  /** Rises with each change: two answers with the same version say the same. */
+  /** Rises with each change: two answers with the same version say the same, but for what it cost (`costUsd`, `updatedAt`), which grows while it works. */
   version: z.int().min(1),
   door: z.enum(COWORK_THREAD_DOORS),
   /** The token, channel or tool it came from, and a page to go back to. */
@@ -115,7 +128,7 @@ export const CoworkThread = z.strictObject({
   workspace: z.strictObject({ id: Id, name: z.string(), choice: z.enum(COWORK_THREAD_WORKSPACE_CHOICES) }),
   /** `owner/name`; null: the repository was removed. */
   repository: z.string().nullable(),
-  /** The page of the thread in the app; null until it is there. */
+  /** The page of the thread in the app, null until it is there; of one that waits for `trust`, the page of its workspace. */
   link: z.string().nullable(),
   /** Of a queued one. */
   waitsFor: z.enum(COWORK_THREAD_WAITS).nullable(),
@@ -133,6 +146,8 @@ export const CoworkThread = z.strictObject({
   pullRequest: CoworkThreadPullRequest.nullable(),
   budgetUsd: z.number(),
   costUsd: z.number(),
+  /** False: its model has no price. Then `costUsd` says nothing, and the budget does not stop it. */
+  costKnown: z.boolean(),
   createdAt: Timestamp,
   startedAt: Timestamp.nullable(),
   /** Of one that has an end now. */

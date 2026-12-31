@@ -389,6 +389,15 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ shows: { ...shows, as: { name: 'Acme lamps', handle: '@acme-lamps' } } }) }))).toContain('It goes out as @acme-lamps.')
     const isNow = words(show({ ask: approval({ shows: { ...shows, parts: [{ to: null, title: 'Policy.docx', text: null, files: [] }], others: [], versions: [{ version: '5.0', by: 'Mia', at: null, comment: null, isNow: true }, { version: '4.0', by: 'Lee', at: null, comment: null, isNow: false }], rights: { rows: [{ who: 'Everybody', about: null, before: 'read', after: null }, { who: 'Finance', about: null, before: 'Approve', after: 'Approve' }], more: 2, moreChanges: 1 } } }) }))
     for (const part of ['What it changes', 'Policy.docx', 'Version 5.0 by Mia, the one of now', 'Version 4.0 by Lee', 'Everybody: may read, afterwards nothing', 'Finance: Approve, as before', 'And 2 more. A right changes for 1 of them.']) expect(isNow, part).toContain(part)
+    // a line that is no single person says so
+    const people = words(show({ ask: approval({ shows: { ...shows, rights: { rows: ([['Sales', 'everybody'], ['Olivia', 'us'], ['Finance', 'group']] as const).map(([who, standsFor]) => ({ who, about: null, standsFor, before: 'read', after: null })), more: 0, moreChanges: 0 } } }) }))
+    expect(people).toContain('Everybody who may open Sales: may read, afterwards nothing')
+    expect(people).not.toMatch(/studio\.try|undefined/)
+    // words that take the place of others: people read both, and which is which
+    const other = show({ ask: approval({ shows: { ...shows, parts: [{ to: null, title: null, before: 'It costs <i>5</i> EUR.', text: 'It costs 6 EUR.', files: [] }], others: [], people: null, leftOut: [], facts: [{ kind: 'stands_in', value: 'Offer' }] } }) })
+    expect(words(other)).toMatch(/What it changes .*As it is now It costs <i>5<\/i> EUR\. As it will be then It costs 6 EUR\./)
+    expect(words(other)).not.toContain('What goes out')
+    expect(other).not.toContain('<i>5')
     expect(show({ ask: approval() })).not.toContain('data-try-comes')
   })
   test('whether an agent may press something on its computer: what, why a person is asked, the form, and where it goes, and nothing of the page is markup', () => {

@@ -1,6 +1,7 @@
 /** What all databases have in common for a read. Each system has a file with its `Session`, and stands in `systems.ts`. */
 import type { Asked } from '@nexgile/agent-ontology/from-sql'
 import type { WrittenPipeline } from '@nexgile/agent-ontology/questions'
+import type { Socket } from 'node:net'
 import type { ReadUse } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { Allowed } from './stated.ts'
@@ -24,7 +25,13 @@ export type Question =
       /** It may go through a whole table, where the system asks for a yes to that. */
       wholeTable?: boolean
     }
-  | { kind: 'query'; parts: ReadonlyArray<string | { parameter: string }>; values: ReadonlyMap<string, Scalar | Scalar[] | null> }
+  | {
+      kind: 'query'
+      parts: ReadonlyArray<string | { parameter: string }>
+      values: ReadonlyMap<string, Scalar | Scalar[] | null>
+      /** A program has read it with a parser of this SQL and has written it anew, so nobody looks at its words here once more (WIS-4). Such an answer can have two columns with one name. */
+      isRead?: true
+    }
 
 /** A question of a model to a database of documents. A program of ours has made it of steps that only read (`writePipeline` of `agent-ontology`). */
 export type PipelineQuestion = Pick<WrittenPipeline, 'collection' | 'stages' | 'first' | 'others' | 'names'>
@@ -90,7 +97,15 @@ export interface Around {
   kept: Map<string, unknown>
   /** Whose connection it is. */
   area: string
+  /**
+   * An open line to a machine, for a database that is not asked over HTTPS. Without it, this program goes there by itself. Whoever serves many companies looks at the
+   * address first, or goes through the relay of the company. Rejects with an error that has the code of the network (`ECONNREFUSED`), or with a `SqlFailure`.
+   */
+  connect?(place: { host: string; port: number }, signal: AbortSignal): Promise<Socket>
 }
+
+/** A table by its whole name, with the database in front where the system has one. */
+export type TablePath = readonly string[]
 
 /** One connection to a database. It does one read at a time. */
 export interface Session {
@@ -105,6 +120,11 @@ export interface Session {
    * the tables are like now. It reads no row of a table.
    */
   catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs?: number): Promise<Array<Record<string, unknown>>>
+  /**
+   * So many bytes a query would read, as the system says it before it runs. Nothing is read for it. Null: the system does not say it for this one.
+   * Rejects with a `SqlFailure`, also when something is wrong with the query. `tables`: those that it reads.
+   */
+  estimate?(question: Extract<Question, { kind: 'query' }>, tables: readonly TablePath[], signal: AbortSignal): Promise<number | null>
   /** For the same readers, of a system that says at addresses of its own what is in it. */
   service?: { place(): { database: string; schema: string | null }; ask(asked: Asked, signal: AbortSignal): Promise<unknown> }
   /** The columns that a question gives, as the database says it, without reading a row. Rejects with a `SqlFailure`. */
@@ -114,6 +134,12 @@ export interface Session {
    * when the database let it. Then the table is taken away again.
    */
   tryToWrite(table: string, signal: AbortSignal): Promise<boolean>
+  /**
+   * Runs one statement that changes something: for `connection:prove` alone, whose user gives a second login that may make a schema for the check (RDY-4,
+   * docs/agents/check-a-connection.md). The Runtime never calls it, which `scripts/__tests__/agent-gateway.test.ts` holds. For a database of documents it
+   * is one command as JSON.
+   */
+  change(statement: string, signal: AbortSignal): Promise<void>
   /** Ends the connection at once, also in the middle of a read. */
   destroy(): void
   /** False when the connection cannot be used for another read. */
@@ -135,3 +161,5 @@ export interface AccountReport {
 export const MAX_ANSWER_BYTES = 4 * 1024 * 1024
 /** The longest time that a database works on one read. */
 export const MAX_READ_MS = 5_000
+/** 100,000 rows of the check are written in one statement. */
+export const MAX_CHANGE_MS = 120_000

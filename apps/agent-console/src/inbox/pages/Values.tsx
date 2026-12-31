@@ -200,7 +200,9 @@ interface LongTextProps {
   first?: number
 }
 
-export function LongText({ text, label = '', nameFile, first = FIRST_SIGNS }: LongTextProps) {
+export function LongText({ text: given, label = '', nameFile, first = FIRST_SIGNS }: LongTextProps) {
+  // a question over several lines ends with a line break in its package, and that says nothing to a person
+  const text = nameFile ? given.replace(/\n$/, '') : given
   const { t } = useTexts()
   const [isWhole, setWhole] = useState(false)
   const isLong = text.length > first * 1.5

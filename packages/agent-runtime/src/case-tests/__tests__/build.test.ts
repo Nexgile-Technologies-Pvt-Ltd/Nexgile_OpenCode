@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { RunEvent } from '../../contracts/index.ts'
 import { buildCase } from '../build.ts'
+import { type MadeUpCase, notesOf } from '../made-up-case.ts'
 import { PackageTexts } from '../package-texts.ts'
 import type { SeenAsk, SeenCase, SeenRun, SeenStep } from '../seen.ts'
 
@@ -69,6 +70,15 @@ describe('what a person has to know of it', () => {
     const notes = (own: Partial<SeenStep>) => built(seen(run({ steps: [step({ key: 'paid', step: 'paid', kind: 'wait', ...own })] }))).notes
     expect(notes({ state: 'failed', problem: { code: 'output', message: 'It brought something else' } })).toEqual(['waited_for_event'])
     expect([notes({ output: {} }), notes({ state: 'failed', problem: { code: 'no_event', message: 'It did not come' } }), notes({ state: 'skipped' })]).toEqual([[], [], []])
+  })
+  test('that something came in locked or signed, because a test has other keys', () => {
+    const pkg = { ...PACKAGE, workflows: { letter: { ...PACKAGE.workflows.letter!, steps: [...(['decrypt', 'check', 'encrypt', 'sign'] as const).map((does) => ({ id: does, kind: 'protect', do: does, way: 'openpgp', key: 'north', value: '${input.letter}' })), { id: 'end', kind: 'end', result: 'sent' }] } } } as unknown as AgentPackage
+    const notes = (id: string, own: Partial<SeenStep> = {}) => {
+      const made = buildCase(pkg, seen(run({ steps: [step({ key: id, step: id, kind: 'protect', ...own })] })), { rolesOfStarter: [] })
+      return 'problem' in made ? made.problem : made.notes
+    }
+    expect([notes('decrypt'), notes('check'), notes('decrypt', { state: 'failed', problem: { code: 'not_opened', message: 'It cannot be opened' } })]).toEqual([['encrypted'], ['encrypted'], ['encrypted']])
+    expect([notes('encrypt'), notes('sign'), notes('decrypt', { state: 'skipped' })]).toEqual([[], [], []])
   })
   test('that nobody knows how an action ended', () => {
     const { notes, shape } = built(seen(run({ events: [asked('s1', { to: 'x' }, 1, 'action')] })))
@@ -290,5 +300,20 @@ describe('what stands in the package itself', () => {
     expect([texts.hasWord('family'), texts.hasWord('klein')]).toEqual([true, false])
     const { all, withoutDocuments } = texts.days('day_first', { y: 2026, m: 11, d: 2 })
     expect([all.length, withoutDocuments.length]).toEqual([2, 1])
+  })
+})
+
+/** The place of the first made-up value. */
+const MARK = '\uE0000\uE001'
+describe('a text in letters without capitals', () => {
+  const pkg = { ...PACKAGE, facts: { hello: { value: 'أهلا وسهلا' } } } as unknown as AgentPackage
+  const notes = (letter: string, more: object = {}) => notesOf({ notes: ['long_file'] } as never, { data: { input: { letter, ...more } } } as unknown as MadeUpCase, pkg)
+  test('is one in which nobody has looked for names', () => {
+    for (const letter of ['Kind regards, ليلى الحسيني', '王小明', 'こんにちは、山田太郎です。', '김민준', 'שלום, דנה לוי', 'สมชาย ใจดี', 'अमित शर्मा', 'রহিম উদ্দিন', `${MARK} (王小明)`])
+      expect([letter, notes(letter)]).toEqual([letter, ['long_file', 'names_not_found']])
+    expect(notes('Hello', { 王小明: true })).toEqual(['long_file', 'names_not_found'])
+  })
+  test('and one of others is not, nor what the package itself says, nor a single sign', () => {
+    for (const letter of ['Kind regards, Zoë Müller-Şahin', 'С уважением, Иван Петров', 'Γιώργος Παπαδόπουλος', 'أهلا وسهلا', '', 'The 1st, 2nº and 3ª of 40 円 😀', MARK]) expect([letter, notes(letter)]).toEqual([letter, ['long_file']])
   })
 })

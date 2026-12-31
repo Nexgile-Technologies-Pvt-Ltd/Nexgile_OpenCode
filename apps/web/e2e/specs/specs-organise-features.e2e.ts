@@ -44,9 +44,10 @@ import type { ScriptedModel, StartScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { answerQuestions } from './support/question-card.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -64,7 +65,12 @@ type Call = [tool: string, args: Record<string, unknown>]
 interface Step {
   text?: string
   calls?: Call[]
+  /** The step that reads the writing rules: what they say is not among `script.results`. */
+  isRules?: true
 }
+
+/** A turn that writes on a feature reads the rules for requirements first (DPH-4: in full depth a write is refused with `rules_not_read` until then). */
+const readingRules = (project: string): Step => ({ calls: [['read_skill', { project, skill: 'requirements-writing-rules' }]], isRules: true })
 
 /** How many of the model's steps with tool calls this turn already holds (after the last message of the person). */
 function stepInTurn(body: unknown): number {
@@ -90,7 +96,7 @@ async function organiseModel(scriptedModel: StartScriptedModel) {
     (body) => {
       if (!JSON.stringify((body as { messages?: unknown })?.messages ?? []).includes(QUESTION)) return undefined
       const at = stepInTurn(body)
-      if (at > 0) script.results = toolResults(body)
+      if (at > 0) script.results = toolResults(body).slice(script.turn[0]?.isRules ? 1 : 0)
       const step = script.turn[at]
       if (!step) return { content: lastMessageRole(body) === 'tool' ? 'Done.' : 'Nothing to do.' }
       const calls = (step.calls ?? []).map(([tool, args]) => ({ tool, name: offeredToolName(body, new RegExp(`__${tool}$`)), arguments: args }))
@@ -168,6 +174,7 @@ function firstTurn(o: Organise): Step[] {
 function applyAllTurn(o: Organise, closing: string): Step[] {
   const card = o.id('card-payments')
   return [
+    readingRules(o.project.key),
     {
       calls: [
         ['suggest_spec_change', { document: card, kind: 'insert', quote: { exact: '- A buyer pays with a Visa or Mastercard card.' }, text: '\n- American Express cards are accepted too.', note: 'From Paying for tickets, merged into this feature.' }],
@@ -279,9 +286,10 @@ test.describe('Organise features with runner containers', () => {
     expect(level2, 'each level further in').toBeGreaterThan(level1)
     expect(level3, 'each level further in').toBeGreaterThan(level2)
     // the card: three options, Apply all recommended
-    await expect(card(page).locator('[data-question-option^="q1:"]').filter({ hasNot: page.locator('[data-question-other-text]') })).toHaveCount(4)
+    // and a place for own words: an option "Other", or its own field where one question comes at a time (EAS-2)
+    await expect(card(page).locator('[data-question-option^="q1:"], [data-course-own]').filter({ hasNot: page.locator('[data-question-other-text]') })).toHaveCount(4)
     for (const label of ['Apply all', 'Apply some', 'Change the structure']) await expect(card(page)).toContainText(label)
-    await expect(card(page).locator('[data-question-option="q1:a"]')).toContainText(`Apply all ${en('specs.agent.chat.questions.recommended')}`)
+    await expect(card(page).locator('[data-question-option="q1:a"]')).toContainText(new RegExp(`Apply all\\s*${en('specs.agent.chat.questions.recommended')}`))
     await expectNoSeriousViolations(page)
 
     // 320 px: nothing scrolls sideways, the deepest feature and the card fit
@@ -299,7 +307,7 @@ test.describe('Organise features with runner containers', () => {
     await applyAll.focus()
     await page.keyboard.press('Space')
     await expect(applyAll).toBeChecked()
-    const submit = card(page).locator('[data-questions-submit]')
+    const submit = card(page).locator('[data-questions-submit], [data-course-take]')
     for (let i = 0; i < 10 && !(await submit.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
     await expect(submit).toBeFocused()
     await page.keyboard.press('Enter')
@@ -615,9 +623,11 @@ test.describe('GRN-5.2: applying a reorganisation, with runner containers', () =
 
     // Change the structure, with a note: the sections again and a new card; still nothing proposed
     script.turn = [{ text: librarySections(LIBRARY_CHANGES.slice(0, 3), ['- **Lending**', '  - **Due-date reminders**', '- **Tool catalogue**']), calls: [ORGANISE_CARD] }]
-    await card(page).locator('[data-question-option="q1:c"] input').check()
-    await card(page).locator('[data-questions-note]').fill('Keep the photos in the catalogue for now 📷')
-    await card(page).locator('[data-questions-submit]').click()
+    const isOneByOne = (await card(page).locator('[data-one-question]').count()) > 0
+    if (!isOneByOne) await card(page).locator('[data-question-option="q1:c"] input').check()
+    // one question at a time takes an option or own words, and has no note beside the option (EAS-2)
+    await card(page).locator('[data-questions-note], [data-course-own]').fill(isOneByOne ? 'Change the structure: keep the photos in the catalogue for now 📷' : 'Keep the photos in the catalogue for now 📷')
+    await card(page).locator('[data-questions-submit], [data-course-take]').click()
     await expect(page.locator('[data-chat-questions]')).toHaveCount(2, { timeout: 300_000 })
     await expect(card(page)).toHaveAttribute('data-questions-state', 'open')
     await expect(page.locator('[data-chat-questions]').first()).toHaveAttribute('data-questions-state', 'answered')
@@ -625,9 +635,8 @@ test.describe('GRN-5.2: applying a reorganisation, with runner containers', () =
     expect(await treeOf(team, projectId)).toEqual(LIBRARY_TREE)
 
     // Apply all: the six calls accepted, four proposals and three suggestions; nothing renamed, moved, made or deleted
-    script.turn = [{ calls: libraryApplyAll(lib.id) }, { text: 'I proposed the changes; nothing changes until you apply them.' }]
-    await card(page).locator('[data-question-option="q1:a"] input').check()
-    await card(page).locator('[data-questions-submit]').click()
+    script.turn = [readingRules('TL'), { calls: libraryApplyAll(lib.id) }, { text: 'I proposed the changes; nothing changes until you apply them.' }]
+    await answerQuestions(card(page), { q1: 'a' })
     await expect(page.locator('[data-chat-proposal]')).toHaveCount(4, { timeout: 300_000 })
     await expect(answer(page).last()).toHaveAttribute('data-answer-status', 'done')
     expect(script.results.filter((r) => /"error"|forbidden|not_found|invalid_input/.test(r)), 'every call accepted').toEqual([])
@@ -646,14 +655,16 @@ test.describe('GRN-5.2: applying a reorganisation, with runner containers', () =
     await dialogOf(page).locator('button[type="submit"]').click()
     await expect(move.locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
 
-    // Create: Tool photos under Tool catalogue, its title only, its sections as suggestions
+    // Create: Tool photos under Tool catalogue. In full depth with its text (BIG-2), before that its title only and its sections as suggestions
     const create = proposalOf(page, LIBRARY_SUMMARIES.create)
     await create.locator('[data-proposal-apply]').click()
     await expect(create.locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
     const photos = (await clientOf(team).call('specs.features.tree', { params: { orgId: team.orgId, projectId } })).items.find((n) => n.title === 'Tool photos')!
-    expect(await storedMarkdown(team, photos.id)).toBe('# Tool photos\n')
+    const withText = await isInDepth(team)
+    if (withText) expect(await storedMarkdown(team, photos.id)).toMatch(/^# Tool photos\n\n## Overview\n\nThe photos of a tool\.\n[^]*\n## Requirements\n/)
+    else expect(await storedMarkdown(team, photos.id)).toBe('# Tool photos\n')
     const pendingOf = async (documentId: string) => (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
-    expect((await pendingOf(photos.id)).map((x) => x.afterText.split('\n')[0])).toEqual(['Overview', 'Requirements'])
+    expect((await pendingOf(photos.id)).map((x) => x.afterText.split('\n')[0])).toEqual(withText ? [] : ['Overview', 'Requirements'])
     expect(await pendingOf(lib.id['tool-catalogue'])).toHaveLength(1)
 
     // the delete of Loans, confirmed; the tree is the proposed tree; the suggestions wait for the team
@@ -683,7 +694,7 @@ test.describe('GRN-5.2: applying a reorganisation, with runner containers', () =
     const calls = libraryApplyAll(lib.id).filter(([tool]) => tool.startsWith('propose_'))
     const askAs = async (email: string) => {
       const page = team.people[email]!.page
-      script.turn = [{ calls }, { text: 'I proposed what your role allows.' }]
+      script.turn = [readingRules('TR'), { calls }, { text: 'I proposed what your role allows.' }]
       await page.goto(`${specsPaths.project(team.orgSlug, 'TR')}/ask`)
       await page.locator('[data-agent-chat] [data-chat-question]').fill(`${QUESTION} Apply all of it.`)
       await page.locator('[data-agent-chat] [data-chat-send]').click()

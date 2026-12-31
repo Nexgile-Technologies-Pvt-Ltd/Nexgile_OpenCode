@@ -1,7 +1,10 @@
 /** A second model reads the best parts again, each together with the question, and says how well it answers. It comes in time or not at all. */
+import { highestClass } from '@nexgile/agent-spec/classes'
 import { Finder, wordsOf } from '@nexgile/agent-spec/documents'
+import { whoseTexts, withTextsOf } from '../classes/index.ts'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
+import type { FoundDocumentRow } from '../store/index.ts'
 import type { VectorModels } from './models.ts'
 import type { Asker } from './question.ts'
 import { pieceFor } from './sorting.ts'
@@ -14,11 +17,18 @@ const TRY_WITHIN_MS = 10_000
 export type NotSorted = 'no_model' | 'away' | 'late' | 'kept'
 export type ReadAgain = { scores: number[]; model: string } | { why: NotSorted }
 
+/** `of`: the document in which it stands. */
+export interface ToRead {
+  place: string
+  text: string
+  of?: Pick<FoundDocumentRow, 'class'>
+}
+
 export interface SecondReaderParts {
   clock: Clock
   models: Pick<VectorModels, 'sorting'>
   /** What of a text, or of several together, may go to a model over the network. Null: nothing of it. */
-  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called'>, release?: string): Promise<T | null>
+  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called' | 'connection'>, release?: string): Promise<T | null>
   onNotSorted?(areaId: string, why: NotSorted, details: string): void
   /** Tests: less patience with a model. */
   withinMs?: number
@@ -28,7 +38,7 @@ export class SecondReader {
   constructor(private readonly parts: SecondReaderParts) {}
 
   /** `isTry`: somebody waits for it on a page, and rather a little longer. */
-  async read({ areaId, forRelease }: Asker, question: string, hits: ReadonlyArray<{ place: string; text: string }>, isTry: boolean, signal?: AbortSignal): Promise<ReadAgain> {
+  async read({ areaId, forRelease }: Asker, question: string, hits: ReadonlyArray<ToRead>, isTry: boolean, signal?: AbortSignal): Promise<ReadAgain> {
     const not = (why: NotSorted, details: string): ReadAgain => {
       this.parts.onNotSorted?.(areaId, why, details)
       return { why }
@@ -40,13 +50,15 @@ export class SecondReader {
       const heading = place === '' ? '' : `${place}\n`
       return heading + (model.letters === null ? text : pieceFor(words, text, Math.max(model.letters / 2, model.letters - heading.length)))
     })
+    // the documents can have a higher class than the case that asks
+    const ofClass = highestClass([whoseTexts().ofClass, ...hits.map(({ of }) => of?.class)])
     const within = this.parts.withinMs ?? (isTry ? Math.max(TRY_WITHIN_MS, model.withinMs) : model.withinMs)
     const over = new AbortController()
     const late = pause(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
     const asked = async (): Promise<{ scores: number[]; model: string } | { why: NotSorted; details: string }> => {
       try {
         // one look at all of it: what the rules of the area hide in one of the texts is hidden, and what they refuse is not sent
-        const may = model.isHere ? { question, texts } : await this.parts.forVendor(areaId, { question, texts }, model, forRelease)
+        const may = model.isHere ? { question, texts } : await withTextsOf({ ...whoseTexts(), ...(ofClass && { ofClass }) }, () => this.parts.forVendor(areaId, { question, texts }, model, forRelease))
         if (may === null) return { why: 'kept', details: '' }
         return { scores: await model.scores(may.question, may.texts, over.signal), model: model.name }
       } catch (err) {

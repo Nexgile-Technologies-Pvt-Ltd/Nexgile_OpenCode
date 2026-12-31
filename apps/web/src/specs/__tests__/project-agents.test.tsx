@@ -109,6 +109,12 @@ describe('the words of a line', () => {
     expect(new Set(stands).size).toBe(6)
     expect(said({ ...WORK.recovery_run, state: 'needs_you', waitsFor: 'start' })).toBe('The plan to write the specs from the code')
     expect(said({ ...WORK.recovery_run, of: 'check', state: 'needs_you', waitsFor: 'start' })).toBe('The plan to check the specs against the code')
+    // WLK-1: a whole product from one tree may have no code at all, so nothing says "from the code"
+    const whole = { ...WORK.recovery_run, isWhole: true as const }
+    expect([said({ ...whole, state: 'needs_you', waitsFor: 'start' }), said({ ...whole, step: 'reading' }), said({ ...whole, writing: { written: 1, all: 8, helpers: 1 } }), said({ ...whole, state: 'done', step: null })]).toEqual(['The tree of the whole product', 'Making the tree of the whole product', 'Writing the specification of the product', 'Wrote the specification of the product'])
+    // WLK-5: without the numbers of its pages, as they are not told of a run that is over or where the switch is off
+    const stopped = { ...whole, state: 'stopped' as const, step: null }
+    expect([said(whole), said(stopped), said({ ...stopped, progress: null }), said({ ...stopped, isWhole: undefined })]).toEqual(['Writing the specification of the product', 'Writing the specification of the product', 'Making the tree of the whole product', 'Writing the specs from the code'])
   })
 
   test('the agent asks its person: one question, three, and about what', () => {

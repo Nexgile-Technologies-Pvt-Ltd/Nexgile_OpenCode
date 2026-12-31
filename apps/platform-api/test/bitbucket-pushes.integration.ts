@@ -121,7 +121,7 @@ beforeEach(() => {
   w.clock.now += 7_201_000
 })
 
-interface Repo extends Omit<ConnectedBitbucketRepository, 'workspace' | 'repository'> {
+interface Repo extends Omit<ConnectedBitbucketRepository, 'workspace' | 'repository' | 'account'> {
   repository: ConnectedBitbucketRepository['repository'] | ConnectedServerRepository['repository']
   /** Posts an event of its webhook; null without one. */
   send: ((key: string, event: object, id?: string) => Promise<number>) | null

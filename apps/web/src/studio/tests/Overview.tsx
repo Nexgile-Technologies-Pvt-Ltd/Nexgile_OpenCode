@@ -25,6 +25,8 @@ interface OverviewProps {
   hrefOf(to: Partial<TestsPlace>): string
   /** Where somebody checks a rule or an action, named as in `made_from`: `rule:refund-allowed`. */
   checkHref(entry: string): string
+  /** Where the tests run. */
+  runHref: string
   onMove(): void
   heading: RefObject<HTMLHeadingElement>
   tests: StudioTests
@@ -40,11 +42,16 @@ interface OverviewProps {
   onReload(): Promise<void>
 }
 
-export function Overview({ client, params, place, hrefOf, checkHref, onMove, heading, tests, version, mayEdit, hasQuality, classSteps, onChanged, onReload }: OverviewProps) {
+export function Overview({ client, params, place, hrefOf, checkHref, runHref, onMove, heading, tests, version, mayEdit, hasQuality, classSteps, onChanged, onReload }: OverviewProps) {
   const { t } = useTranslation()
+  const hasTests = tests.package.byHand + tests.package.made + tests.sets.length > 0
   return (
     <>
-      <h2 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.tests.title')}</h2>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.tests.title')}</h2>
+        {/* they run where the release asks for their report: whoever has tests finds the way there first */}
+        {hasTests && <ShellLink href={runHref} className={SECONDARY_BUTTON_CLASS} data-to-run-tests="">{t('studio.trend.toRelease')}</ShellLink>}
+      </div>
       <Section title={t('studio.tests.sets.title')} name="sets">
         <p className="text-secondary">{t('studio.tests.sets.about')}</p>
         {tests.sets.length === 0 && <p className="text-label-sm text-secondary" data-no-sets="">{t('studio.tests.sets.none')}</p>}
@@ -53,7 +60,12 @@ export function Overview({ client, params, place, hrefOf, checkHref, onMove, hea
             {tests.sets.map((set) => <SetLine key={set.id} set={set} title={tests.tested.find(({ kind, id }) => kind === set.tests.kind && id === set.tests.id)?.title ?? set.tests.id} href={hrefOf({ set: set.id })} onMove={onMove} />)}
           </ul>
         )}
-        {mayEdit && <ShellLink href={hrefOf({ page: 'new' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-new-set="">{t('studio.tests.sets.new')}</ShellLink>}
+        {mayEdit && (
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <ShellLink href={hrefOf({ page: 'new' })} onClick={onMove} className={SECONDARY_BUTTON_CLASS} data-new-set="">{t('studio.tests.sets.new')}</ShellLink>
+            {hasQuality && <ShellLink href={hrefOf({ page: 'saved' })} onClick={onMove} className={SECONDARY_BUTTON_CLASS} data-take-in="">{t('studio.tests.saved.new')}</ShellLink>}
+          </div>
+        )}
       </Section>
       {hasQuality && (
         <div className="grid min-w-0 gap-4 lg:grid-cols-2 xl:grid-cols-4">
@@ -93,6 +105,7 @@ export function Overview({ client, params, place, hrefOf, checkHref, onMove, hea
 function SetLine({ set, title, href, onMove }: { set: StudioTestSet; title: string; href: string; onMove(): void }) {
   const { t } = useTranslation()
   const { ready, open } = set.cases
+  if (set.runs) return <RunsLine set={set} runs={set.runs} href={href} onMove={onMove} />
   return (
     <li className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-3" data-test-set={set.id}>
       <h4 dir="auto" className="font-semibold wrap-anywhere"><ShellLink href={href} onClick={onMove} className={LINK.replace('text-label-sm ', '')}>{set.title}</ShellLink></h4>
@@ -104,8 +117,23 @@ function SetLine({ set, title, href, onMove }: { set: StudioTestSet; title: stri
           ...(open > 0 ? [t('studio.tests.sets.questions', { count: open, number: formatNumber(open) })] : []),
         ].join(', ')}
       </p>
+      {set.isThere && set.allWithRelease && <p className="text-label-sm text-secondary" data-set-all-run="">{t('studio.tests.sets.allWithRelease')}</p>}
       {!set.isThere && <p className="text-destructive" data-set-not-there="">{t('studio.tests.set.notThere')}</p>}
       {set.isThere && set.results && ready + set.locked > 0 && <p data-set-results="">{t('studio.tests.results.now', { results: resultWords(t, { passed: set.results.open.passed + set.results.locked.passed, failed: set.results.open.failed + set.results.locked.failed, couldNotRun: set.results.open.couldNotRun + set.results.locked.couldNotRun }) })}</p>}
+    </li>
+  )
+}
+
+/** A set out of real runs (EVA-6): whether somebody has to look at them, and what is on its way into the project. */
+function RunsLine({ set, runs: { from, counts, asked }, href, onMove }: { set: StudioTestSet; runs: NonNullable<StudioTestSet['runs']>; href: string; onMove(): void }) {
+  const { t } = useTranslation()
+  const said = (['decided', 'wait', 'rows', 'files'] as const).map((key) => [key, key === 'wait' ? counts.toLookAt : counts[key]] as const).filter(([, count]) => count > 0)
+  return (
+    <li className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-3" data-test-set={set.id} data-of-runs="">
+      <h4 dir="auto" className="font-semibold wrap-anywhere"><ShellLink href={href} onClick={onMove} className={LINK.replace('text-label-sm ', '')}>{set.title}</ShellLink></h4>
+      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{from ? t('studio.tests.runs.from', { runtime: from.runtime }) : t('studio.tests.runs.fromFile')} {set.owner ? t('studio.tests.sets.owner', { name: set.owner.name ?? t('studio.tests.somebody') }) : t('studio.tests.sets.noOwner')}</p>
+      {said.length > 0 && <p>{said.map(([key, count]) => t(`studio.tests.runs.into.${key}`, { count, number: formatNumber(count) })).join(' ')}</p>}
+      {asked && <p className="font-medium" data-set-asked={asked.for}>{t('studio.tests.runs.waits', { name: asked.by?.name ?? t('studio.registry.somebody') })}</p>}
     </li>
   )
 }

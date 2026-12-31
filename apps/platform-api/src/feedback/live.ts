@@ -17,10 +17,11 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { type MarkThemeLiveBody, THEME_LIVE_LIMITS, themeKey, type ThemeLiveSource, type ThemeLiveState, type ThemeStatus, feedbackKey } from '@nexgile/platform-client'
 import { cameBack, type CameBack } from '@nexgile/spec-model/feedback-verdict'
+import { memberMay } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
-import { findLiveProject, isReadOnly } from '../specs/authz.ts'
+import { findLiveProject, isReadOnly, runsProjectRow } from '../specs/authz.ts'
 import { dayOf, markCaseShipped } from './cases.ts'
 import type { FeedbackActor } from './service.ts'
 import { readTheme, type ThemeRow } from './store.ts'
@@ -283,8 +284,8 @@ async function whoLooksAfter(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'projectId'
         when m.user_id = ${theme.assigneeId}::uuid then 0
         when m.user_id = (select a.decided_by from feedback_theme_answers a where a.org_id = ${tx.orgId} and a.theme_id = ${theme.id} order by a.decided_at desc, a.id desc limit 1) then 1
         when m.user_id = (select coalesce(l.told_by, l.marked_by) from feedback_theme_lives l where l.org_id = ${tx.orgId} and l.theme_id = ${theme.id} order by l.made_at desc, l.id desc limit 1) then 2
-        when p.role in ('owner', 'admin') then 3
-        when m.role in ('owner', 'admin') then 4
+        when ${runsProjectRow(tx, tx.fragment`p`)} then 3
+        when ${memberMay(tx, 'specs.manage')} then 4
         -- somebody else is asked only when the theme is theirs in some way
         else 5 end as rank
     from memberships m left join spec_project_members p on p.org_id = m.org_id and p.project_id = ${theme.projectId} and p.user_id = m.user_id

@@ -255,6 +255,8 @@ describe('the page is the one that came of accepting every suggestion', () => {
         { anchor: 'REQ-CO-001.2', anchorText: 'IF the order is shipped THEN THE SYSTEM SHALL say so.', concluded: 'The button is gone once a parcel number is there.' },
         { anchor: 'REQ-CO-001.1', anchorText: 'WHEN a customer cancels an order that is not shipped THE SYSTEM SHALL cancel it.', code: linesOf(repository, 'src/cancel.ts') },
         { anchor: '#nowhere', anchorText: 'Nowhere', fileId: file, section: 'Orders', quote: 'An order can be cancelled until it is shipped.' },
+        // the same lines once more, as a later piece of the page named them: they have their place, and are not counted as left out
+        { anchor: 'REQ-CO-001.1', anchorText: 'WHEN a customer cancels an order that is not shipped THE SYSTEM SHALL cancel it.', code: { ...linesOf(repository, 'src/cancel.ts'), checkedAt: '2027-01-05T09:00:00.000Z' } },
       ]
       const at = await proposed(projectId, [card({ title: 'Cancel an order', name: 'cancel-an-order', markdown, sources })])
       const applied = old ? await madeTheOldWay(at) : await created(at)
@@ -750,6 +752,10 @@ describe('the pages that wait for a person', () => {
     // the colleague sees the same run the other way round
     const turned = PagesToTake.parse((await pagesOf(P.other)).body)
     expect(turned.items.map((p) => p.state).sort()).toEqual(['not_yours', 'not_yours', 'not_yours', 'waits'])
+    // a viewer is told who has the pages, and not that everybody who may write could take them over
+    const names = (await w.t.admin`select display_name as name from users where id in (${P.editor.userId}, ${P.other.userId})`) as Array<{ name: string }>
+    const seen = PagesToTake.parse((await pagesOf(P.viewer)).body)
+    expect([seen.mayTake, seen.whoMay.toSorted()]).toEqual([false, names.map((n) => n.name).toSorted()])
     // a page that the colleague made is a page of the project
     const made = await created(theirs, 'p1', {}, P.other)
     expect(PagesToTake.parse((await pagesOf(P.editor)).body).items.find((p) => p.title === 'Of a colleague')).toMatchObject({ state: 'taken', created: { id: made.created.id } })

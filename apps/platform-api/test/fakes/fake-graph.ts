@@ -25,6 +25,7 @@
  *   `{site}/_api/web/sitegroups/getbyid({id})/users`, for a token of `https://{host}/.default`. SharePoint takes such a
  *   token only when the app signed in with a certificate, and only with a permission of SharePoint's own
  *   (`sharePointPermissions`).
+ * - **Notices:** subscriptions to a library or a list (`fake-graph-notices.ts`, `graph.notices`).
  * - **Writing:** an upload session, a new file and a changed name, for an app that may write; 403 for one that may not.
  *
  * What Microsoft's pages leave open is marked `Not documented` where it is decided here.
@@ -32,6 +33,7 @@
 import { createHash, createHmac } from 'node:crypto'
 import { assertionHolds } from './certificate.ts'
 import { siteContent, type SiteContent } from './fake-graph-lists.ts'
+import { type FakeGraphNotices, graphNotices } from './fake-graph-notices.ts'
 import { graphPeople, type FakeGraphPeople, type FileOfLibrary, type PersonClaims } from './fake-graph-people.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
@@ -49,8 +51,11 @@ const DOWNLOAD_LIFETIME_MS = 5 * 60_000
 export type SiteRole = 'read' | 'write' | 'owner' | 'fullcontrol'
 const ROLE_ORDER: readonly SiteRole[] = ['read', 'write', 'owner', 'fullcontrol']
 
-/** Bytes, text, or a file made when it is read; `size` may say more than the bytes hold (a preview of large files). */
-export type FileContent = string | Uint8Array | { size?: number; bytes: () => Uint8Array }
+/**
+ * Bytes, text, or a file made when it is read; `size` may say more than the bytes hold (a preview of large files). With `part`, a file of some
+ * gigabytes lies in no memory: the bytes from `from` up to `to` are made for each question.
+ */
+export type FileContent = string | Uint8Array | { size?: number; bytes: () => Uint8Array; part?: (from: number, to: number) => Uint8Array }
 
 export interface FakePerson {
   id: string
@@ -126,6 +131,7 @@ interface Item {
   /** Neither a file nor a folder: a notebook, whose sections are in it, or a shortcut. */
   other: 'notebook' | 'shortcut' | null
   words: string | null
+  onlyWhole: boolean
 }
 
 export interface AddFile {
@@ -135,6 +141,11 @@ export interface AddFile {
   published?: boolean
   /** What the search finds in it, for a file whose bytes are no text, such as a PDF. */
   words?: string
+  /**
+   * "If the range can't be generated the Range header may be ignored and an HTTP 200 response would be returned with the full contents of the file":
+   * https://learn.microsoft.com/en-us/graph/api/driveitem-get-content#partial-range-downloads
+   */
+  onlyWhole?: boolean
 }
 
 export interface FillLibrary {
@@ -244,6 +255,8 @@ export interface FakeGraph extends SourceFake {
   revokeTokens(): void
   /** What people do and see with their own accounts. */
   readonly asPerson: FakeGraphPeople
+  /** Who is told when something was changed. */
+  readonly notices: FakeGraphNotices
   /** The app that signed in for this request, or the documented refusal; `audience`: another host than Graph's. */
   signedIn(request: SourceRequest, audience?: string): FakeGraphApp | SourceAnswer
   /** Whether `$expand=listItem(…)` is answered; otherwise it is refused with 400. */
@@ -273,6 +286,32 @@ const MIME: Record<string, string> = {
 export const mimeTypeOf = (name: string) => MIME[name.split('.').at(-1)?.toLowerCase() ?? ''] ?? 'application/octet-stream'
 
 export const bytesOf = (content: FileContent): Uint8Array => (typeof content === 'string' ? new TextEncoder().encode(content) : content instanceof Uint8Array ? content : content.bytes())
+const partOf = (content: FileContent): ((from: number, to: number) => Uint8Array) | undefined => (typeof content === 'object' && !(content instanceof Uint8Array) ? content.part : undefined)
+/**
+ * The answer to a question for a file, with its `Range` or without. A file whose parts are made is sent piece by piece when somebody asks for all of it.
+ * One range: https://www.rfc-editor.org/rfc/rfc9110.html#section-14.2
+ */
+export function bytesAnswer(content: FileContent, asked: string | undefined, headers: Record<string, string>): SourceAnswer {
+  const part = partOf(content)
+  const size = part ? sizeOf(content) : bytesOf(content).byteLength
+  const make = part ?? ((from: number, to: number) => bytesOf(content).subarray(from, to))
+  const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(asked ?? '') ?? []
+  if (first !== undefined) {
+    const from = Number(first)
+    const to = Math.min(last ? Number(last) : size - 1, size - 1)
+    if (from >= size || from > to) return { status: 416, headers: { 'content-range': `bytes */${size}` }, body: '' }
+    return { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${size}` }, body: make(from, to + 1) }
+  }
+  if (!part) return { status: 200, headers, body: bytesOf(content) }
+  let at = 0
+  const pull = (out: ReadableStreamDefaultController<Uint8Array>) => {
+    if (at >= size) return out.close()
+    const to = Math.min(at + 1024 * 1024, size)
+    out.enqueue(make(at, to))
+    at = to
+  }
+  return { status: 200, headers, body: new ReadableStream<Uint8Array>({ pull }) }
+}
 const sizeOf = (content: FileContent): number => (typeof content === 'object' && !(content instanceof Uint8Array) && content.size !== undefined ? content.size : bytesOf(content).byteLength)
 
 /** `https://learn.microsoft.com/en-us/graph/errors`: `code`, `message`, `innerError` with the request's id and date. */
@@ -297,6 +336,18 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
   let tokenCount = 0
 
   const system: FakePerson = { id: guidOf('person:system'), name: 'System Account', email: `system@${tenantName}`, signInName: `system@${tenantName}`, guest: false, enabled: true }
+
+  /** Names in an address may be encoded: the sender's own way of writing them stays. */
+  const refusalOf = (clientId: string, resource: string): SourceAnswer | null => {
+    const [, drive, site, list] = /^\/(?:drives\/([^/]+)\/root|sites\/([^/]+)\/lists\/([^/]+))$/.exec(resource) ?? []
+    // "subscriptions on a folder other than the root are supported only for OneDrive personal"
+    if (drive === undefined && site === undefined) return graphError(400, 'ValidationError', `Resource '${resource}' is not supported.`, now())
+    const at = drive === undefined ? [...sites.values()].find((one) => one.id === site) : (drives.get(drive)?.site as SiteState | undefined)
+    if (!at || (list !== undefined && !at.content.has(list))) return graphError(404, 'itemNotFound', 'The resource could not be found.', now())
+    const app = apps.get(clientId.toLowerCase())
+    return app && roleOn(app, at) ? null : graphError(403, 'accessDenied', 'Access denied', now())
+  }
+  const notices = graphNotices({ now, tenantId, error: (status, code, message) => graphError(status, code, message, now()), refusal: refusalOf })
 
   // ── libraries ────────────────────────────────────────────────────────────
 
@@ -341,13 +392,14 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     let made = 0
     const newItem = (parent: Item | null, itemName: string, folder: boolean, by: FakePerson, mimeType = ''): Item => ({
       id: itemIdOf(id, made++), name: itemName, parent, children: folder ? new Map() : null, mimeType, createdAt: now(), modifiedAt: now(), createdBy: by, modifiedBy: by,
-      versions: [], checkedOutBy: null, approval: null, fields: {}, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, closed: false, other: null, words: null,
+      versions: [], checkedOutBy: null, approval: null, fields: {}, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, closed: false, other: null, words: null, onlyWhole: false,
     })
     const root = newItem(null, 'root', true, system)
     root.grants = siteGrants(site.name)
     const changed = (item: Item) => {
       item.seq = ++lib.seq
       lib.feed.push({ seq: item.seq, item, shared: false })
+      notices.changed(`/drives/${id}/root`)
     }
     const find = (path: string): Item => {
       let at: Item | undefined = root
@@ -393,6 +445,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
         const item = newItem(parent, file, false, by, o.mimeType ?? mimeTypeOf(file))
         item.versions.push({ id: nextVersion(item, !drafts || o.published !== false), content, size: sizeOf(content), at: now(), by })
         item.words = o.words ?? null
+        item.onlyWhole = o.onlyWhole ?? false
         parent.children!.set(file.toLowerCase(), item)
         lib.items.set(item.id, item)
         changed(item)
@@ -509,6 +562,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
         item.grants = grants
         item.sharedSeq = ++lib.seq
         lib.feed.push({ seq: item.sharedSeq, item, shared: true })
+        notices.changed(`/drives/${id}/root`, { rights: true })
       },
       expireMarkers(code = 'resyncChangesApplyDifferences') {
         lib.markerFrom = lib.markerCount
@@ -529,7 +583,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const at = hostOf(clean)
     const id = `${at},${guidOf(`site:${clean}`)},${guidOf(`web:${clean}`)}`
     const address = `https://${at}${clean === '/' ? '' : clean}`
-    const content = siteContent({ id, address }, { now, graph: GRAPH, iso, guidOf, system, identity, error: (status, code, message, headers) => graphError(status, code, message, now(), headers), listOf, permissionsJson: (grants, of) => (grants ?? siteGrants(name)).map((grant, i) => permissionJson(site, b64(`${of}:${i}`), grant)) })
+    const content = siteContent({ id, address }, { changed: (list) => notices.changed(`/sites/${id}/lists/${list}`), now, graph: GRAPH, iso, guidOf, system, identity, error: (status, code, message, headers) => graphError(status, code, message, now(), headers), listOf, permissionsJson: (grants, of) => (grants ?? siteGrants(name)).map((grant, i) => permissionJson(site, b64(`${of}:${i}`), grant)) })
     const site: SiteState = {
       id, path: clean, name, address, content, list: content.list, page: content.page, closePages: content.closePages, grants: new Map(), libs: [], siteGroups: [], people: [], createdAt: now(),
       grant(clientId, role) {
@@ -1072,14 +1126,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const item = drives.get(driveId!)?.items.get(itemId!)
     const found = item?.versions.find((v) => v.id === version)
     if (!item || item.deleted || !found) return { status: 404, headers: { 'content-type': 'text/plain' }, body: 'Not Found' }
-    const bytes = bytesOf(found.content)
-    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '')
-    if (range) {
-      const from = Number(range[1])
-      const to = Math.min(range[2] ? Number(range[2]) : bytes.byteLength - 1, bytes.byteLength - 1)
-      return { status: 206, headers: { 'content-type': item.mimeType, 'content-range': `bytes ${from}-${to}/${bytes.byteLength}` }, body: bytes.subarray(from, to + 1) }
-    }
-    return { status: 200, headers: { 'content-type': item.mimeType, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}` }, body: bytes }
+    return bytesAnswer(found.content, item.onlyWhole ? undefined : request.headers.range, { 'content-type': item.mimeType, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}` })
   }
 
   // ── people with their own accounts ───────────────────────────────────────
@@ -1118,6 +1165,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
 
   const fake: FakeGraph = {
     asPerson,
+    notices,
     tenantId,
     tenantName,
     answersListItems: true,
@@ -1132,6 +1180,8 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       if (isAnswer(found)) return found
       if (found.claims.idtyp === 'user') return asPerson.answer(request, found.claims)
       const { app } = found
+      const asked = /^\/v1\.0\/subscriptions(\/[^/]+)?$/.exec(request.url.pathname)
+      if (asked) return notices.answer(request, app.clientId, asked[1] ?? '')
       const m = /^\/v1\.0\/(sites|drives|groups|users)(\/.*)?$/.exec(request.url.pathname)
       if (!m) return graphError(400, 'BadRequest', `Resource not found for the segment '${request.url.pathname.split('/')[2] ?? ''}'.`, now())
       const rest = m[2] ?? ''

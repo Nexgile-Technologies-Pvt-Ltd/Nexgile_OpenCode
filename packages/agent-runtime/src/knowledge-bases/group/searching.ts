@@ -4,21 +4,21 @@
  *
  * Every base keeps its own rights. One in which this person may not search is not asked, and nothing here names it.
  */
-import type { FixedCondition } from '@nexgile/agent-spec/documents'
-import type { BasesAsOne, SearchWay } from '@nexgile/agent-spec/schema'
+import type { AgeSetting, FixedCondition } from '@nexgile/agent-spec/documents'
+import type { BasesAsOne, SearchAge, SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../../contracts/index.ts'
 import { dayOf } from '../../ledger/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
-import { type FoundPart, MOST_PARTS_ASKED, type NotSorted, type OutsideOfBases, type WithoutMeaning } from '../../search/index.ts'
+import { againByAge, type FoundPart, MOST_PARTS_ASKED, type NotSorted, type OutsideOfBases, standsFor, type WithoutMeaning } from '../../search/index.ts'
 import {
-  type AreaTx, type BaseRow, basesOfGroup, findKnownQuestion, getArea, getChoosing, getPersonInArea, getVersion, hiddenThere, type Mark, type SearchSettings, sourcesWithRights, type Store, versionTimes,
+  type AreaTx, type BaseRow, basesOfGroup, countDays, type DaysInBase, findKnownQuestion, getArea, getChoosing, getPersonInArea, getRebuild, getVersion, hiddenThere, type Mark, type SearchSettings, sourcesWithRights, type Store, versionTimes,
 } from '../../store/index.ts'
 import { BaseRefused, editionFor, settingsOutside } from '../allowed.ts'
 import { approvedOn } from '../approval.ts'
 import { choose } from '../for-decision.ts'
 import { actorOf, madeByOf } from '../of-version.ts'
 import { type Asker, type BaseRights, NO_READER, readerOf, rightsOf } from '../rights.ts'
-import { type FoundInBase, type SearchAs, shownFor } from '../searching.ts'
+import { type FoundInBase, type SearchAs, settingsToken, shownFor } from '../searching.ts'
 import { ONLY_HERE, type RightsThere } from '../there.ts'
 import { askGroup, type AskedBase, type GroupParts } from './ask.ts'
 import type { ChosenBases } from './chooser.ts'
@@ -75,10 +75,15 @@ export interface SearchedGroup {
   ms: number
 }
 
+/** `seen`: whoever sends it along changes nothing that they have not seen. Null: this one may not change how the base is searched. */
+export type AgesOfGroup = Array<{ id: string; age: AgeSetting | null; days: DaysInBase | null; seen: string | null }>
+
 export interface AskedOfGroup {
   question: string
   by?: SearchWay
   limit?: number
+  /** For all of them, in place of what the settings of each base say. */
+  age?: SearchAge
   where?: readonly FixedCondition[]
   /** Of these bases another version than the one that answers. */
   versions?: Readonly<Record<string, number>>
@@ -114,14 +119,17 @@ export class GroupSearching {
 
   async search(areaId: string, asker: Asker, group: BasesAsOne, { question, versions = {}, as, isForDecision = false, signal, ...own }: AskedOfGroup): Promise<SearchedGroup> {
     const { store, clock } = this.parts
-    const { all, choosing, day } = await store.inArea(areaId, async (tx) => {
-      const day = dayOf(clock.now(), (await getArea(tx))!.timeZone)
+    const { all, choosing, day, timeZone } = await store.inArea(areaId, async (tx) => {
+      const { timeZone } = (await getArea(tx))!
+      const day = dayOf(clock.now(), timeZone)
       const open = await openIn(tx, asker, group, as === undefined ? 'search' : 'set', as === 'nobody')
       const person = as === undefined || as === 'nobody' ? null : await this.personAs(tx, asker, as.person, group)
       const reader = ({ base }: { base: BaseRow }): readonly string[] | null => (as === undefined ? readerOf(asker) : as === 'nobody' ? NO_READER : rightsOf(base, person!).search ? readerOf(person!) : null)
       const all: Seen[] = []
-      for (const one of open) all.push({ ...one, reader: reader(one), ...(await this.versionOf(tx, areaId, one, versions[one.base.id], { question, day, isForDecision })) })
-      return { all, day, choosing: await getChoosing(tx) }
+      // a base can be called `constructor`
+      const asked = new Map(Object.entries(versions))
+      for (const one of open) all.push({ ...one, reader: reader(one), ...(await this.versionOf(tx, areaId, one, asked.get(one.base.id), { question, day, isForDecision })) })
+      return { all, day, timeZone, choosing: await getChoosing(tx) }
     }, 'bases.may_search_as_one')
 
     const seen = new Map(all.map((one) => [one.base.id, one]))
@@ -131,7 +139,7 @@ export class GroupSearching {
 
     const limit = own.limit === undefined ? undefined : Math.min(own.limit, MOST_PARTS_ASKED)
     const answer = await askGroup({ ...this.parts.group, clock }, {
-      areaId, bases: toAsk, choosing, question, day, isForDecision, ...(own.by !== undefined && { by: own.by }), ...(limit !== undefined && { limit }), ...(own.where && { where: own.where }), ...(signal && { signal }),
+      areaId, bases: toAsk, choosing, question, day, timeZone, isForDecision, ...(own.by !== undefined && { by: own.by }), ...(own.age && { age: own.age }), ...(limit !== undefined && { limit }), ...(own.where && { where: own.where }), ...(signal && { signal }),
     })
     const { chosen: given } = choose({ parts: answer.parts }, answer.limit, isForDecision)
     const { parts, alike, onlyOwn } = as === undefined || as === 'nobody' ? { parts: given as JoinedPart[], alike: answer.alike, onlyOwn: [] } : await this.ownOnly(areaId, asker, answer.asked.map(({ base }) => seen.get(base)!.base), given as JoinedPart[], answer.alike)
@@ -150,6 +158,27 @@ export class GroupSearching {
       parts: shown.slice(0, parts.length), alike: shown.slice(parts.length), found: isInPart ? parts.length : answer.found, more: !isInPart && (answer.more || answer.parts.length > given.length),
       sortedBy: answer.sortedBy, notSorted: answer.notSorted, onlyOwn, ms: answer.ms,
     }
+  }
+
+  /**
+   * How the age of a document counts in each base of the group, and which days its documents have: of the version that answers, and only of those that this one
+   * may read. `days` is null where they stand in an index of the company: nobody has counted them.
+   */
+  days(areaId: string, asker: Asker, group: BasesAsOne): Promise<AgesOfGroup> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const bases: AgesOfGroup = []
+      for (const { base, may } of await openIn(tx, asker, group, 'change', true)) {
+        const seen = may.change ? settingsToken(base, await getRebuild(tx, base.id)) : null
+        if (this.parts.outside?.of(areaId, base.id)) {
+          bases.push({ id: base.id, seen, age: (await settingsOutside(tx, base))?.age ?? null, days: null })
+          continue
+        }
+        const age = base.inUse === base.startsAfter ? base.settings?.age : (await getVersion(tx, base.id, base.inUse))!.settings?.age
+        const names = await (this.parts.there ?? ONLY_HERE).namesOf(tx, base, readerOf(asker))
+        bases.push({ id: base.id, seen, age: age ?? null, days: await countDays(tx, base.shelf, { edition: base.inUse, reader: may.change ? null : names, readerThere: names }) })
+      }
+      return bases
+    }, 'bases.days_as_one')
   }
 
   private async versionOf(tx: AreaTx, areaId: string, { base, may }: Pick<Seen, 'base' | 'may'>, wanted: number | undefined, { question, day, isForDecision }: { question: string; day: string; isForDecision: boolean }): Promise<Pick<Seen, 'version' | 'settings' | 'marks' | 'isHeld'>> {
@@ -188,11 +217,11 @@ export class GroupSearching {
         const alsoInBases = part.alsoInBases.filter(({ base, of }) => isOpen(base, of))
         if (isOpen(part.base, part.of)) return [{ ...part, alsoIn, alsoInBases }]
         const [next, ...rest] = alsoIn
-        if (next) return [{ ...part, of: next, document: next.id, alsoIn: rest, alsoInBases }]
+        if (next) return [{ ...standsFor(part, next), alsoIn: rest, alsoInBases }]
         const [other, ...others] = alsoInBases
-        return other ? [{ ...part, base: other.base, of: other.of, document: other.of.id, alsoIn: [], alsoInBases: others }] : []
+        return other ? [{ ...standsFor(part, other.of), base: other.base, alsoIn: [], alsoInBases: others }] : []
       })
-      return { parts: own(parts), alike: own(alike), onlyOwn }
+      return { parts: againByAge(own(parts)), alike: own(alike), onlyOwn }
     }, 'bases.only_own_of_all')
   }
 

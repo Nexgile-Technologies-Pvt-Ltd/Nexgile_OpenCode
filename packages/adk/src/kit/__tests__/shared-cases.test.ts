@@ -79,6 +79,10 @@ const WRITTEN: Record<string, (input: any) => unknown> = {
   'exchange-103': (i) => i.noLines.asCsv('part'),
   'exchange-109': (i) => i.price.writtenIn('de'),
   'exchange-118': (i) => i.orderLines.mergedWith(i.priceList, 'part = number', 'both').length().above(2),
+  'exchange-119': (i) => i.orderLines.asShortTable(),
+  'exchange-120': (i) => i.groups.asShortTable(),
+  'exchange-121': (i) => i.noLines.asShortTable(),
+  'exchange-125': (i) => i.orderLines.asShortTable().asShortRows(),
 }
 
 const input = () => root('input', dataOfType(types.input, { type: 'string' })!, 'the input')

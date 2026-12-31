@@ -10,9 +10,9 @@
  * What the check has made it also takes away where the settings let nobody delete, and when nobody is an administrator any more: else it would stay. The
  * check itself sees to it that nothing else goes (`Check` of `@nexgile/agent-connectors/proof`).
  */
-import type { DoorNeeds, Doors } from '@nexgile/agent-connectors/proof'
+import type { DoorNeeds, Doors, Order } from '@nexgile/agent-connectors/proof'
 import { doorsOver, type WayOut } from '../connectors/app/index.ts'
-import { CHANGED_SINCE } from '../connectors/index.ts'
+import { type Allowed, CHANGED_SINCE } from '../connectors/index.ts'
 import { untilItAnswers } from '../ledger/index.ts'
 import type { GatewayParts } from './parts.ts'
 import type { Systems } from './systems.ts'
@@ -40,23 +40,40 @@ const CONNECTION_IS: Readonly<Record<string, CheckHeld>> = { [CHANGED_SINCE]: 'c
 /** Of a call that did not go out for a reason that is not about it. */
 const NOT_SENT = { kind: 'not_sent', message: 'The check has ended.' } as const
 
-export function doorsOfCheck({ stops, facts, connectors, clock }: Pick<GatewayParts, 'stops' | 'facts' | 'connectors' | 'clock'>, systems: Systems, way: CheckWay, needs: DoorNeeds): Doors {
-  const { areaId, connection, by, of, signal } = way
-  if (!connectors.ofCheck) throw new TypeError('Nobody has given the gateway a connector for a check.')
-  const usual = connectors.ofCheck({ ...needs, of, takesAway: false })
-  const away = connectors.ofCheck({ ...needs, of, takesAway: true })
+/** Whose check it is, and whether it may change something. `by` null: only what an earlier check has made is taken away. */
+export interface OfCheck {
+  areaId: string
+  by: string | null
+  isAreaForTests: boolean
+  /** The connection of it. Null: it has none in the area, and only a stop for the area holds it. */
+  connection: string | null
+}
+/** Why a call of a check does not go out now. Null: it may. */
+export async function whyHeld({ stops, facts }: Pick<GatewayParts, 'stops' | 'facts'>, { areaId, connection, by, isAreaForTests }: OfCheck, isChange: boolean): Promise<Extract<CheckHeld, 'stop' | 'no_role' | 'not_for_tests'> | null> {
+  if (await stops.covering({ areaId, ...(connection !== null && { connection }) })) return 'stop'
+  if (by === null) return null
+  if ((await facts.person(areaId, by))?.roles.includes('administrator') !== true) return 'no_role'
+  return isChange && !(isAreaForTests && connection !== null && (await facts.isForTests(areaId, connection))) ? 'not_for_tests' : null
+}
 
-  const whyNot = async (isChange: boolean): Promise<CheckHeld | null> => {
-    if (await stops.covering({ areaId, connection })) return 'stop'
-    if (by === null) return null
-    if ((await facts.person(areaId, by))?.roles.includes('administrator') !== true) return 'no_role'
-    return isChange && !(way.isAreaForTests && (await facts.isForTests(areaId, connection))) ? 'not_for_tests' : null
+export function doorsOfCheck({ stops, facts, connectors, clock }: Pick<GatewayParts, 'stops' | 'facts' | 'connectors' | 'clock'>, systems: Systems, way: CheckWay, needs: DoorNeeds): Doors {
+  const { of, signal } = way
+  if (!connectors.ofCheck) throw new TypeError('Nobody has given the gateway a connector for a check.')
+  const usual = connectors.ofCheck({ ...needs, of, takesAway: null })
+  // a check does one thing after the other
+  let next: Allowed = {}
+  const away = connectors.ofCheck({ ...needs, of, takesAway: () => next })
+  const wayOf = ({ action, allowed, takesAway }: Order) => {
+    if (!takesAway) return usual
+    next = { [action]: allowed }
+    return away
   }
+
   /** Asks first whether it may go, and hears afterwards whether the connection was still there. */
   const through = async <T extends object, No extends object>(isChange: boolean, send: () => Promise<T>, no: (code: string) => No): Promise<T | No> => {
     if (signal.aborted) return no('ended')
     // a database that is away for a moment ends no check
-    const why = await untilItAnswers({ clock, signal }, () => whyNot(isChange))
+    const why = await untilItAnswers({ clock, signal }, () => whyHeld({ stops, facts }, way, isChange))
     if (why !== null) {
       way.held(why)
       return no(why)
@@ -70,11 +87,11 @@ export function doorsOfCheck({ stops, facts, connectors, clock }: Pick<GatewayPa
   const notOk = (code: string) => ({ ok: false as const, code, message: NOT_SENT.message })
 
   const out: WayOut = {
-    read: (call, { takesAway }) => through(false, () => systems.ofCheck('read', takesAway ? away : usual, call, signal), notSent),
-    write: (call, { takesAway }) => through(!takesAway, () => systems.ofCheck('write', takesAway ? away : usual, call, signal), notSent),
-    shows: (call, { takesAway }) => through(false, () => systems.ofCheck('shows', takesAway ? away : usual, call, signal), notSent),
+    read: (call, order) => through(false, () => systems.ofCheck('read', wayOf(order), call, signal), notSent),
+    write: (call, order) => through(!order.takesAway, () => systems.ofCheck('write', wayOf(order), call, signal), notSent),
+    shows: (call, order) => through(false, () => systems.ofCheck('shows', wayOf(order), call, signal), notSent),
     // it asks and changes nothing, and what it says is no outcome of a call
-    findWrite: (call, { takesAway }) => through(false, async () => (await (takesAway ? away : usual).findWrite!(call, signal)) ?? { kind: 'not_known' as const, code: 'no_mark', message: '' }, (code) => ({ kind: 'not_known' as const, code, message: NOT_SENT.message })),
+    findWrite: (call, order) => through(false, async () => (await wayOf(order).findWrite!(call, signal)) ?? { kind: 'not_known' as const, code: 'no_mark', message: '' }, (code) => ({ kind: 'not_known' as const, code, message: NOT_SENT.message })),
     account: (area, name, person) => through(false, () => usual.account(area, name, person, signal), notOk),
     happened: (asked) => through(false, () => usual.happened(asked, signal), notOk),
     choices: (area, name, person, asked) => through(false, () => usual.choices(area, name, person, asked, signal), notOk),

@@ -3,10 +3,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SQL } from 'bun'
-import { FolderObjects, giveFilesToRun, listTroubles, sha256, type FileGiver, type FileRow } from '../../store/index.ts'
+import { FolderObjects, giveFilesToRun, listTroubles, sha256, StoreError, type FileGiver, type FileRow } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { type FileRefused, Files, type FilesOptions, type FileRules, MOST_OF_A_FILE, scannerAt, USUAL_FILE_RULES } from '../index.ts'
+import { type FileRefused, Files, type FilesOptions, type FileRules, MOST_OF_A_FILE, scannerAt, USUAL_FILE_RULES, USUAL_MOST_OF_AN_AREA } from '../index.ts'
 import { TEST_VIRUS, type TestScanner, testClamd } from '../testing/index.ts'
 
 const HOUR = 3_600_000
@@ -131,6 +131,28 @@ describe('a file comes in', () => {
     expect(await receive(file, pieces(bytes.subarray(1_500_000)), 1_500_000)).toMatchObject({ kind: 'received', file: { state: 'ready' } })
   })
 
+  test.each(['full', 'unreachable'] as const)('the store of the bytes is %s in the middle: the parts that are here stay, and the sender goes on behind them', async (code) => {
+    const bytes = pdf(4_500_000, 7)
+    const file = await begun(bytes.length)
+    const [objects, parts] = [t.store.objects, [] as string[]]
+    const put = objects.put.bind(objects)
+    objects.put = (key, sealed, digest) => {
+      if (parts.length === 2) return Promise.reject(new StoreError(code, 'Nothing was written.'))
+      parts.push(key)
+      return put(key, sealed, digest)
+    }
+    try {
+      // it may come once more while nothing changed: nothing is lost by that either
+      for (const from of [0, 2 * 1_048_576]) await expect(receive(file, pieces(bytes.subarray(from)), from)).rejects.toMatchObject({ name: 'StoreError', code })
+    } finally {
+      objects.put = put
+    }
+    expect(await files.get(area, file.id, MIA)).toMatchObject({ state: 'coming', received: 2 * 1_048_576 })
+    expect(bytesHere(file.id).length).toBe(2)
+    expect(await receive(file, pieces(bytes.subarray(2 * 1_048_576)), 2 * 1_048_576)).toMatchObject({ kind: 'received', file: { received: bytes.length } })
+    expect(await files.whenLookedAt(area, (await files.get(area, file.id, MIA))!, 10_000)).toMatchObject({ state: 'ready', digest: sha256(bytes) })
+  })
+
   test('two lines with the same file: it is there once, and right', async () => {
     const bytes = pdf(3_000_000, 9)
     const file = await begun(bytes.length)
@@ -143,8 +165,8 @@ describe('a file comes in', () => {
 
   test('0 bytes, exactly the limit, one byte more', async () => {
     expect(problemOf(await files.begin({ areaId: area, by: MIA, name: 'a.pdf', size: 0 }))).toBe('file_empty')
-    expect(problemOf(await files.begin({ areaId: area, by: MIA, name: 'a.pdf', size: MOST_OF_A_FILE + 1 }))).toBe('file_too_large')
-    const largest = await handedIn(pdf(MOST_OF_A_FILE), { size: MOST_OF_A_FILE })
+    expect(problemOf(await files.begin({ areaId: area, by: MIA, name: 'a.pdf', size: USUAL_MOST_OF_AN_AREA + 1 }))).toBe('file_too_large')
+    const largest = await handedIn(pdf(USUAL_MOST_OF_AN_AREA), { size: USUAL_MOST_OF_AN_AREA })
     expect([largest.state, largest.parts.length]).toEqual(['ready', 50])
     const bytes = pdf(2_000)
     const file = await begun(bytes.length)
@@ -152,6 +174,24 @@ describe('a file comes in', () => {
     const short = await begun(bytes.length)
     expect(await receive(short, pieces(bytes.subarray(0, 1_999)))).toMatchObject({ kind: 'received', file: { state: 'coming', received: 1_999 } })
   }, 60_000)
+
+  test('an area can take files of 100 MB, and none that is larger by a byte', async () => {
+    await under({ sizes: { file: MOST_OF_A_FILE, start: null } }, async () => {
+      expect(await files.begin({ areaId: area, by: MIA, name: 'a.pdf', size: MOST_OF_A_FILE + 1 })).toMatchObject({ kind: 'refused', reason: 'file_too_large', message: 'This file is larger than 100 MB, and nothing takes such a file here.' })
+      const largest = await handedIn(pdf(MOST_OF_A_FILE), { size: MOST_OF_A_FILE })
+      expect([largest.state, largest.type, largest.parts.length]).toEqual(['ready', 'application/pdf', 100])
+    })
+  }, 60_000)
+
+  test('an area can take less than usual from people, programs, events and for its knowledge bases, and what a run at work gets still comes in', async () => {
+    await under({ sizes: { file: 10_000_000, start: null } }, async () => {
+      const begins = (by: FileGiver, size: number, forBase = false) => files.begin({ areaId: area, by, name: 'a.pdf', size, forBase }).then(problemOf)
+      for (const by of [MIA, { kind: 'api', id: 'key-less' }, { kind: 'event', id: 'orders' }] as FileGiver[]) expect([by.kind, await begins(by, 10_000_000), await begins(by, 10_000_001)]).toEqual([by.kind, 'begun', 'file_too_large'])
+      expect(await begins(MIA, 10_000_001, true)).toBe('file_too_large')
+      const connection: FileGiver = { kind: 'connection', id: 'shop' }
+      expect([await begins(connection, USUAL_MOST_OF_AN_AREA), await begins(connection, USUAL_MOST_OF_AN_AREA + 1)]).toEqual(['begun', 'file_too_large'])
+    })
+  })
 
   test('a sender who does not know the size says where it ends', async () => {
     const file = await begun(1_000_000)
@@ -195,7 +235,7 @@ describe('who may do what with a file', () => {
     expect(many.find((one) => one.kind === 'refused')).toMatchObject({ reason: 'too_many_files' })
     expect(problemOf(await files.begin({ areaId: area, by: MIA, name: 'a.pdf', size: 1 }))).toBe('begun')
     const large: FileGiver = { kind: 'api', id: 'key-large' }
-    const sizes = await Promise.all(Array.from({ length: 41 }, () => files.begin({ areaId: area, by: large, name: 'a.pdf', size: MOST_OF_A_FILE })))
+    const sizes = await Promise.all(Array.from({ length: 41 }, () => files.begin({ areaId: area, by: large, name: 'a.pdf', size: USUAL_MOST_OF_AN_AREA })))
     expect(sizes.filter((one) => one.kind === 'begun').length).toBe(40)
     // one that goes makes room
     const { file } = many.find((one) => one.kind === 'begun') as { file: FileRow }

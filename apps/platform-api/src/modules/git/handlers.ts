@@ -17,6 +17,7 @@
  */
 import { REPOSITORY_SYNC_MIN_SECONDS, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -29,6 +30,8 @@ import { completeLink, isLinkCallback } from './github/identity-link.ts'
 import { completeInstall, startInstall } from './github/install.ts'
 import { linkEndLocation } from './person/places.ts'
 import { PersonGit } from './person/service.ts'
+import { metaOf } from './person/sign-in-handlers.ts'
+import { leaveServers } from './person/sign-ins.ts'
 import { claimSyncRequest, getInstallation, getRepository, listInstallations, listRepositories, removeInstallation, type InstallationRow, type RepositoryRow } from './github/store.ts'
 import { tokenBranches } from './connections.ts'
 import { relayedProblem, type RelayedCredential } from './relay-connection.ts'
@@ -73,6 +76,7 @@ export function connectionJson(c: CredentialRow, now: number, isFull = false) {
     credentialState: c.state,
     tokenExpiresAt: c.tokenExpiresAt ? iso(c.tokenExpiresAt) : null,
     validatedAt: iso(c.validatedAt),
+    rotatedAt: c.rotatedAt ? iso(c.rotatedAt) : null,
     lastError: c.lastError,
     webhook: c.webhook,
     ...(isFull ? { limitReached: true as const } : {}),
@@ -172,8 +176,7 @@ export function githubUnavailable(err: unknown, now: number): never {
 }
 
 function actorOf(ctx: RequestContext) {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  return { userId: actingPerson(ctx), requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
 }
 
 /** Where an owner of the GitHub account uninstalls the App (detaching here does not uninstall it). */
@@ -244,7 +247,7 @@ export function gitHandlers(deps: AppDeps): {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         // PRQ-6: a state with an organisation in it is an account linked for commits in the person's name
         if (ctx.principal.kind === 'user' && PersonGit.isState(query.state)) {
-          const end = await deps.personGit.finish(ctx.principal.userId, query, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) })
+          const end = await deps.personGit.finish(ctx.principal.userId, query, metaOf(ctx))
           if ('error' in end) ctx.log.warn('Git account link refused', { event: 'git.person_link_refused', provider: 'github', result: end.error, reason: end.reason })
           return { location: linkEndLocation(end) }
         }
@@ -290,6 +293,8 @@ export function gitHandlers(deps: AppDeps): {
             // somebody else detached it at the same moment: one of the two did it
             if (!removed?.first) throw new ApiError('not_found')
             if (credential) await deleteCredential(tx, inst.id)
+            // PRQ-6: with the last connection to a server, what people allowed there
+            const people = await leaveServers(deps, tx, { type: 'user', id: actor.userId }, metaOf(ctx))
             if (removed.repositoryIds.length > 0) await enqueueRepositoriesRemoved(git, tx, inst.id, removed.removedAt, 'detached', actor.userId)
             await deps.auditSink.record(
               {
@@ -305,10 +310,11 @@ export function gitHandlers(deps: AppDeps): {
               },
               tx,
             )
-            return { inst, credential, repositoriesRemoved: removed.repositoryIds.length }
+            return { inst, credential, people, repositoriesRemoved: removed.repositoryIds.length }
           },
           { userId: actor.userId, name: 'git.installation.detach' },
         )
+        deps.personGit.giveAllBack(result.people)
         if (result.inst.provider === 'github') git.tokens?.forgetInstallation(result.inst.id)
         const url = result.credential ? tokenSettingsUrl(result.inst, result.credential) : uninstallUrl(git.github.webUrl, result.inst)
         return { uninstallUrl: url, repositoriesRemoved: result.repositoriesRemoved }

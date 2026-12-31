@@ -21,6 +21,7 @@ test('one package, and no other', () => {
 
 test('of platform-api what both sides say to each other, and how runners are started with Docker', () => {
   expect(inputs.filter((path) => path.startsWith('apps/platform-api/')).map((path) => path.slice('apps/platform-api/src/'.length)).toSorted()).toEqual([
+    'modules/own-machines/wire/http.ts',
     'modules/own-machines/wire/messages.ts',
     'modules/own-machines/wire/mux.ts',
     'modules/own-machines/wire/release.ts',

@@ -6,9 +6,11 @@
  *   the scopes any client may ask for, so a client that asks for every scope it reads is not refused.
  * - `GET /.well-known/oauth-authorization-server` (RFC 8414): the issuer, the endpoints under `/api/v1/oauth/`, public
  *   clients with PKCE S256 only, client ID metadata documents and `iss` in the authorization response (RFC 9207).
+ * DOR-3: the scopes of Cowork's threads are named for `/mcp` and by the server while `cloud.start_outside` is on for anybody here (`cowork`).
+ * CLI-1: signing in with a code (RFC 8628) is named while `cloud.terminal_program` is on for anybody here (`device`).
  * The SDK's `OAuthProtectedResourceMetadataSchema` and `OAuthMetadataSchema` parse both (metadata.test.ts).
  */
-import { DEFAULT_OAUTH_SCOPES, GATEWAY_OAUTH_SCOPE, OAUTH_PATHS, type OAuthAuthorizationServerMetadata, type OAuthProtectedResourceMetadata, type OAuthResourcePath } from '@nexgile/platform-client'
+import { COWORK_OAUTH_SCOPES, DEFAULT_OAUTH_SCOPES, DEVICE_GRANT_TYPE, GATEWAY_OAUTH_SCOPE, OAUTH_PATHS, type OAuthAuthorizationServerMetadata, type OAuthProtectedResourceMetadata, type OAuthResourcePath } from '@nexgile/platform-client'
 import { resourceUrl } from './resources.ts'
 
 /** `Cache-Control` of the three documents. */
@@ -24,17 +26,20 @@ export function issuerOf(publicUrl: string): string {
   return publicUrl.replace(/\/+$/, '')
 }
 
-export function protectedResourceMetadata(publicUrl: string, path: OAuthResourcePath): OAuthProtectedResourceMetadata {
+/** What any client may ask for. */
+export const scopesOf = (cowork: boolean) => [...DEFAULT_OAUTH_SCOPES, ...(cowork ? COWORK_OAUTH_SCOPES : [])]
+
+export function protectedResourceMetadata(publicUrl: string, path: OAuthResourcePath, cowork = false): OAuthProtectedResourceMetadata {
   return {
     resource: resourceUrl(publicUrl, path),
     authorization_servers: [issuerOf(publicUrl)],
-    scopes_supported: path === '/gateway' ? [GATEWAY_OAUTH_SCOPE] : [...DEFAULT_OAUTH_SCOPES],
+    scopes_supported: path === '/gateway' ? [GATEWAY_OAUTH_SCOPE] : scopesOf(cowork && path === '/mcp'),
     bearer_methods_supported: ['header'],
     resource_name: path === '/gateway' ? GATEWAY_RESOURCE_NAME : RESOURCE_NAME,
   }
 }
 
-export function authorizationServerMetadata(publicUrl: string): OAuthAuthorizationServerMetadata {
+export function authorizationServerMetadata(publicUrl: string, cowork = false, device = false): OAuthAuthorizationServerMetadata {
   const issuer = issuerOf(publicUrl)
   return {
     issuer,
@@ -42,12 +47,13 @@ export function authorizationServerMetadata(publicUrl: string): OAuthAuthorizati
     token_endpoint: `${issuer}${OAUTH_PATHS.token}`,
     registration_endpoint: `${issuer}${OAUTH_PATHS.register}`,
     revocation_endpoint: `${issuer}${OAUTH_PATHS.revoke}`,
+    ...(device ? { device_authorization_endpoint: `${issuer}${OAUTH_PATHS.deviceAuthorization}` } : {}),
     response_types_supported: ['code'],
-    grant_types_supported: ['authorization_code', 'refresh_token'],
+    grant_types_supported: ['authorization_code', 'refresh_token', ...(device ? [DEVICE_GRANT_TYPE] as const : [])],
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
     revocation_endpoint_auth_methods_supported: ['none'],
-    scopes_supported: [...DEFAULT_OAUTH_SCOPES],
+    scopes_supported: scopesOf(cowork),
     client_id_metadata_document_supported: true,
     authorization_response_iss_parameter_supported: true,
   }

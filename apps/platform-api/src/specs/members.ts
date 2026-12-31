@@ -12,9 +12,10 @@
  * Whoever leaves the organisation loses their roles on its projects (`startProjectMembers`).
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, SPECS_ROUTES } from '@nexgile/platform-client'
+import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import { guestsOfDocument, guestsReach, guestsWithRole } from '../authz/guest.ts'
+import { type Standing, standingOfRow } from '../authz/own-roles.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -23,7 +24,7 @@ import { registerOnMemberRemoved } from '../modules/orgs/hooks.ts'
 import { createSpecsNotifier } from '../notifications/producers.ts'
 import type { SpecsEventContext } from './activity.ts'
 import { forgetApprover, withdrawStaleApprovals } from './approvals.ts'
-import { combineRoles, lowerRole, type SpecsRole } from './authz.ts'
+import { combineRoles, lowerRole, type SpecsRole, writesWorkItems } from './authz.ts'
 import { areasOn } from './areas/reach.ts'
 import { peopleWithParts } from './areas/store.ts'
 import { actorOf, memberJson, noteLastOwner, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
@@ -102,17 +103,15 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
 
 /** Writes down, before their role on a project becomes `role`, what a member can look after no longer. Their role there from then on. */
 async function rememberLeft(deps: AppDeps, tx: OrgTx, projectId: string, userId: string, at: Date, role: SpecsRole | null): Promise<SpecsRole | null> {
-  const [who] = await tx.named('specs.member.leaving')<{ name: string | null; orgRole: OrgRole; visibility: 'private' | 'organisation' }>`
-    select left(u.display_name, 200) as name, m.role as "orgRole", p.visibility from memberships m join users u on u.id = m.user_id
+  const [who] = await tx.named('specs.member.leaving')<{ name: string | null; who: Standing; visibility: 'private' | 'organisation' }>`
+    select left(u.display_name, 200) as name, ${standingOfRow(tx)} as who, p.visibility from memberships m join users u on u.id = m.user_id
     join spec_projects p on p.org_id = m.org_id and p.id = ${projectId} where m.org_id = ${tx.orgId} and m.user_id = ${userId}::uuid`
   if (!who) return null
   // what the organisation lets them do there counts too
-  const still = combineRoles(who.orgRole, role, who.visibility)
-  if (deps.flags.isEnabled('specs.handover', { orgId: tx.orgId })) await recordDeparture(tx, { userId, name: who.name, at, projectId, still: { orgRole: who.orgRole, projectRole: still } })
+  const still = combineRoles(who.who, role, who.visibility)
+  if (deps.flags.isEnabled('specs.handover', { orgId: tx.orgId })) await recordDeparture(tx, { userId, name: who.name, at, projectId, still: { who: who.who, projectRole: still } })
   return still
 }
-
-const WRITERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
 
 /** Takes a person out of a project, in the request's transaction. */
 export async function takeOutOfProject(deps: AppDeps, ctx: RequestContext, projectId: string, userId: string): Promise<void> {
@@ -128,7 +127,7 @@ export async function endRole(deps: AppDeps, ctx: RequestContext, projectId: str
   const at = new Date(deps.now())
   const still = await rememberLeft(deps, tx, projectId, userId, at, null)
   await end()
-  const writes = still !== null && WRITERS.includes(still)
+  const writes = writesWorkItems(still)
   // SPC-10: and is unassigned from their open work items there (history source `system`, no notification)
   if (!writes) await unassignRemovedMember(tx, workItemsContext(deps, ctx), projectId, userId)
   // TST-1: and stops being the default assignee of test cases, unless the organisation still gives them a writer's role

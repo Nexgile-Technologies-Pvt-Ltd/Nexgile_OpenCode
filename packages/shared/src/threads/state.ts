@@ -6,6 +6,7 @@
  * Browser-safe.
  */
 
+import { waitsForMachine } from './machines.ts'
 import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
 
 export const THREAD_STATES = [
@@ -74,9 +75,22 @@ export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou'
   return 'working'
 }
 
-/** Whether a thread takes one of the project's places (Threads at once): working, not waiting on the person. */
-export function takesPlace(thread: Parameters<typeof threadState>[0]): boolean {
-  return threadState(thread) === 'working'
+/** Whether a thread waits for money, because a budget is used up (CTL-1): Working, but nothing of it runs until the next day, week or month. */
+export function waitsForBudget(thread: Partial<Pick<ThreadRecord, 'retry' | 'running' | 'resolvedAt'>>): boolean {
+  return !!thread.running && !thread.resolvedAt && thread.retry?.kind === 'budget'
+}
+
+/** Whether a thread takes one of the project's places (Threads at once): working, not waiting on the person nor for money. */
+export function takesPlace(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'retry' | 'machine'>>): boolean {
+  const state = threadState(thread)
+  // MCH-2: one that was given a machine of its own has its place, although the machine has not started
+  return (state === 'working' && !waitsForBudget(thread)) || (state === 'queued' && waitsForMachine(thread))
+}
+
+/** What whoever waits for a thread outside its workspace hears: one that a set of rules stopped (CTL-6) goes on by itself, as a Queued one. */
+export function stateToTell(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'heldBack'>>): ThreadState {
+  const state = threadState(thread)
+  return state === 'stopped' && thread.stopped?.reason === 'rules' && thread.heldBack ? 'queued' : state
 }
 
 /** How many threads are in each state. */

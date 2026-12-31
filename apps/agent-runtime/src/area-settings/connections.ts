@@ -14,21 +14,26 @@
  */
 import { resolveSrv } from 'node:dns/promises'
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
+import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
+import type { LinkPlaces } from '@nexgile/agent-runtime/files'
+import { givesParts, placesThatNeed } from './link-places.ts'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type LookUp, lookUp, type NotOutside, overHttpsProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
 import type { Mirror } from '@nexgile/agent-runtime/connectors/web'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
+import { type AreaSchedules, whyNoCall } from '@nexgile/agent-runtime/schedules'
 import { isPlaceOfPage, nameIn, SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
-import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, isConnectionCheckAtWork, lockReleases, type PersonInArea, putConnection } from '@nexgile/agent-runtime/store'
+import { type AreaTx, countOpenRunsWithChoice, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, isConnectionCheckAtWork, isConnectionProofAtWork, lockReleases, type PersonInArea, putConnection } from '@nexgile/agent-runtime/store'
 import { mirrorSecret } from '@nexgile/agent-connectors/secrets'
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, isAsBot, keepPlace, OF_THE_FILE, secretNames, setConnection } from '../connectors-part.ts'
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
 import { allowsMore, identityOf, isOfMachine, isOpenField, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
+import { choicesThatNeed } from './connection-choices.ts'
 import type { ActiveReleases } from './model-users.ts'
-import type { ModelRules } from './not-allowed.ts'
+import type { ModelRules, PlaceRules } from './not-allowed.ts'
 import type { AroundSecrets } from './secrets.ts'
 
 /** Of one area, those of the file included. */
@@ -38,12 +43,15 @@ type OfArea = Pick<AreaSettings, 'connections' | 'connectionHosts' | 'features' 
 const NO_AREA: OfArea = { connections: [], connectionHosts: [], features: [], mcpServers: { offered: null, others: true, hosts: [] } }
 
 const nameIt = (kind: string): string => `Whoever runs the Runtime can name the host in the settings file, under "${kind === 'mcp' ? 'mcpServers.hosts' : 'connectionHosts'}" of the area`
-const WORDS: Record<NotOutside, (kind: string) => string> = {
+const WORDS: Record<NotOutside, (kind: string, host: string) => string> = {
   not_encrypted: (kind) => (kind === 'sql' || kind === DATABASE ? 'has to be "verify" for a database outside of the network of the Runtime: the certificate is what proves that it is the right one' : 'has to begin with "https:"'),
   inside: (kind) => `leads into the network of the Runtime. ${nameIt(kind)}`,
   never: () => 'leads to a place that the Runtime never calls',
-  unknown: (kind) => `leads to a host that nobody knows here. Look whether it is written right. ${nameIt(kind)}`,
+  // an address that a page puts together from the name of a company stands in no field, so the host is said
+  unknown: (kind, host) => `leads to a host that nobody knows here (${host}). Look whether it is written right. ${nameIt(kind)}`,
 }
+
+const hostIn = (address: string): string => (URL.canParse(address) ? plainHost(new URL(address).host) : address).slice(0, 253)
 
 /** The servers of the list that this area offers. */
 export const serversFor = ({ offered }: McpServersSettings): WellKnownServer[] => WELL_KNOWN_SERVERS.filter(({ id }) => offered?.includes(id) ?? true)
@@ -81,12 +89,12 @@ export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'de
     const { connectionHosts, mcpServers } = byId.get(areaId) ?? NO_AREA
     return { hosts: kind === 'mcp' ? [...connectionHosts, ...mcpServers.hosts] : connectionHosts, isOpen: development !== null, isOverProxy }
   }
-  const words = (problem: NotOutside | null, kind: string): string | null => problem && WORDS[problem](kind)
+  const words = (problem: NotOutside | null, kind: string, address: string): string | null => problem && WORDS[problem](kind, hostIn(address))
   return {
-    check: (areaId, address, kind = 'mcp') => words(whyNotOutside(address, reachOf(areaId, kind)), kind),
+    check: (areaId, address, kind = 'mcp') => words(whyNotOutside(address, reachOf(areaId, kind)), kind, address),
     async look(areaId, address, kind = 'mcp', servers) {
       const leads: LookUp = servers === undefined ? ask : async () => (await Promise.all((await serversOf(servers)).map((name) => ask(name)))).flat()
-      return words(await whereItLeads(address, reachOf(areaId, kind), leads), kind)
+      return words(await whereItLeads(address, reachOf(areaId, kind), leads), kind, servers ?? address)
     },
   }
 }
@@ -153,6 +161,8 @@ export interface AroundConnections extends AroundSecrets {
   activeReleases?: ActiveReleases
   /** What the rules of the organisation say to a model. Without it, nobody asks them when somebody chooses one. */
   modelRules?: ModelRules
+  /** The same to a connection that somebody adds, or that leads somewhere else from now on. */
+  placeRules?: PlaceRules
   /** Whom roles and addresses reach in the area. Without it, nobody asks whether they are there. */
   peopleFor?(areaId: string, who: { roles: readonly string[]; people: readonly string[] }): Promise<PersonInArea[]>
 }
@@ -208,8 +218,11 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
     async look(id, value) {
       return (await Promise.all(addressesOf(value).map(async ({ path, address, servers, ...one }) => ({ path, message: address === null ? null : await rules.look(id, address, inWords(value.kind, one), servers) })))).filter(isProblem)
     },
-    needs(id, would, _now, key) {
+    needs(id, would, now, key) {
       const own = would[key]
+      const before = (now('connections') as Readonly<Record<string, ConnectionSettings>>)[key]
+      const chosen = before === undefined || before.kind === own?.kind ? [] : choicesThatNeed(now('connectionChoices') as ConnectionChoices, key)
+      const places = own && givesParts(own) ? [] : placesThatNeed(now('linkPlaces') as LinkPlaces, key)
       const others = Object.values(would).filter(({ name }) => name !== key)
       // each secret of the area has one name, and those of a worker have one of their own
       const isTaken = own !== undefined && others.some(({ moreSecrets = [] }) => moreSecrets.some(({ name }) => name === key))
@@ -217,6 +230,8 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       const base = own && BY_BASE.includes(own.kind) ? others.find(({ kind, settings }) => kind === own.kind && settings.base === own.settings.base) : undefined
       const twice = (own?.moreSecrets ?? []).filter(({ name }) => taken.has(name))
       return [
+        ...(chosen.length > 0 ? [{ path: own ? ['kind'] : [], message: `${own ? 'cannot change' : `The connection "${key}" cannot go`}: starts can choose it, as ${chosen.slice(0, 5).join(', ')}${chosen.length > 5 ? ` and ${chosen.length - 5} more` : ''}. Take it out of these choices first` }] : []),
+        ...(places.length > 0 ? [{ path: own ? ['kind'] : [], message: `${own ? 'cannot change' : `The connection "${key}" cannot go`}: links to files are taken from ${places.slice(0, 5).join(', ')}${places.length > 5 ? ` and ${places.length - 5} more` : ''} over it. Take these places away first` }] : []),
         ...(base ? [{ path: ['settings', 'base'], message: `is the knowledge base "${String(base.settings.base)}", which has its ${base.kind} at the connection "${base.name}" already` }] : []),
         ...(isTaken ? [{ path: [], message: `cannot be called "${key}": a secret of a worker has this name already` }] : []),
         ...twice.map(({ name, field }) => ({ path: ['secrets', field], message: `makes the name "${name}", which another connection or secret of this area has already` })),
@@ -230,11 +245,20 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
           hold: lockReleases,
           async problems(tx: AreaTx, { key: name, before, after }: { key: string; before: ConnectionSettings | undefined; after: ConnectionSettings | undefined }) {
             // what the check has made over there would stay, and nobody would know where
-            if (!after && (await isConnectionCheckAtWork(tx, name, clock.now()))) return [{ path: [], message: `The connection "${name}" is being checked at the moment. Stop the check on its page first: then it takes away what it has made.` }]
+            if (!after && ((await isConnectionCheckAtWork(tx, name, clock.now())) || (await isConnectionProofAtWork(tx, name, clock.now())))) return [{ path: [], message: `The connection "${name}" is being checked at the moment. Stop the check on its page first: then it takes away what it has made.` }]
             // what a release needs stays as it is, whatever else of the connection changes
             if (after && before?.kind === after.kind) return []
+            // somebody can have taken the choice away since: a run stays with what it began with
+            const open = await countOpenRunsWithChoice(tx, name)
+            if (open > 0) return [{ path: after ? ['kind'] : [], message: `${open === 1 ? 'A run that is' : `${open} runs that are`} not over ${open === 1 ? 'works' : 'work'} with the connection "${name}", which ${open === 1 ? 'its' : 'their'} start has chosen. Let ${open === 1 ? 'it' : 'them'} come to an end first, or stop ${open === 1 ? 'it' : 'them'}.` }]
             const said = sayNeeds(name, await needsIn(tx, name), after?.kind ?? null)
             return said === null ? [] : [{ path: [], message: said }]
+          },
+          async doubts(_tx: AreaTx, { key: name, before, after }: { key: string; before: ConnectionSettings | undefined; after: ConnectionSettings | undefined }, now: (of: string) => unknown) {
+            if (whyNoCall(before) !== null || whyNoCall(after) === null || !areaOf(id).features.includes('schedules')) return []
+            const calls = Object.values(now('schedules') as AreaSchedules).filter(({ call }) => call?.connection === name).map(({ title }) => `"${title}"`)
+            const named = calls.length > 5 ? `${calls.slice(0, 5).join(', ')} and ${calls.length - 5} more` : calls.join(', ')
+            return calls.length === 0 ? [] : [{ code: 'schedules_call', message: `${calls.length === 1 ? `The schedule ${named} calls` : `These schedules call`} an address over it${calls.length === 1 ? ' and stops' : `, and stop: ${named}`}.` }]
           },
         }
       },

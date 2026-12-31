@@ -128,6 +128,18 @@ test('what was written into a cache costs more until somebody reads it, and with
   expect(await saved({ cacheRead: 1_000, cacheWrite: 0 }, { model: 'nobody-knows-it', prices: undefined })).toBeNull()
 })
 
+test('a request that is shorter than it could be says what the rest would have cost, and all others say nothing', async () => {
+  const shorter = async (more: Record<string, unknown>, of: Record<string, unknown> = {}) => {
+    vendors.plan({ kind: 'text', usage: { input: 1_000, output: 45, cacheRead: 0 } })
+    return isAnswer(await make('chat', {}, of).client.call(request(more)))
+  }
+  expect((await shorter({ shorterBy: 500 })).shorterUsd).toBe('0.0015')
+  expect(await shorter({})).not.toHaveProperty('shorterUsd')
+  expect((await shorter({ shorterBy: 500 }, { model: 'nobody-knows-it', prices: undefined })).shorterUsd).toBeNull()
+  // the number is for the record: the vendor never sees it
+  expect(JSON.stringify(vendors.seen.map(({ body }) => body))).not.toContain('shorter')
+})
+
 test('a model without a price: how much it thought is there, and nobody says what that cost', async () => {
   vendors.plan({ kind: 'text', usage: { input: 10, output: 20, thinking: 15 } })
   expect(of(await make('chat', {}, { model: 'nobody-knows-it', prices: undefined }).client.call(request()))).toMatchObject({ thinking: 15, thinkingUsd: null })

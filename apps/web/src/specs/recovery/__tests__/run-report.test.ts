@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { setupI18n, i18n } from '@nexgile/shared/i18n'
 import { decidedWords } from '@nexgile/spec-model/run-report-words'
 import { RECOVERY_REPORT_KINDS, type RecoveryReport, type RecoveryReportLine } from '@nexgile/platform-client'
-import { aboutOf, answersOf, askable, elsewhereHref, headline, isMoving, linesOf, moved, nextOpen, pageHref, pageOfLine, reportProblem, RunReportStore, sideHref, withReport } from '../run-report'
-import { BASKET, KIM, line, LINES, ORDERS, pageAt, report, ReportService, RETURNS, runSummary, RUN } from './report-fixtures'
+import { aboutOf, answersOf, askable, askedOf, elsewhereHref, headline, isMoving, linesOf, moved, nextOpen, othersOf, pageHref, pageOfLine, reportProblem, RunReportStore, sideHref, withReport } from '../run-report'
+import { BASKET, KIM, line, LINES, ME, ORDERS, pageAt, report, ReportService, RETURNS, runSummary, RUN } from './report-fixtures'
 import { refusedWith, treeId } from './tree-fixtures'
 
 setupI18n([])
@@ -43,6 +43,15 @@ describe('the lines', () => {
     expect([waits.length, asked.map((l) => l.title), decided.map((l) => l.title)]).toEqual([5, [LINES[3]!.title], [LINES[1]!.title]])
     expect(linesOf(lines, 'nobody').open).toHaveLength(3)
   })
+  test('that this person was asked are theirs, and nobody else\'s; one that is decided or stands with another one is none', () => {
+    const asked = (person: typeof KIM) => ({ state: 'asked' as const, asked: { person, at: '2026-12-30T08:00:00.000Z' } })
+    const lines = LINES.map((l, i) => (i === 0 ? { ...l, ...asked(ME) } : i === 1 ? { ...l, ...asked(KIM) } : i === 2 ? { ...l, ...asked(ME), sameAs: LINES[0]!.id } : i === 3 ? { ...l, ...asked(ME), state: 'decided' as const } : l))
+    expect(askedOf(lines, ME.id).map((l) => l.title)).toEqual([LINES[0]!.title])
+    expect([askedOf(lines, null), askedOf(LINES, ME.id)]).toEqual([[], []])
+    const now = report({ lines })
+    expect(headline(now, t, ME.id)).toBe('The shop is written down. 7 things need you.')
+    expect(headline(now, t)).toBe('The shop is written down. 6 things need you.')
+  })
   test('that are not shown say what most of them are about', () => {
     const about = (name: string | null, n: number) => line({ n, kind: 'contradicts', title: `${n}`, about: name })
     expect(aboutOf([about('Basket', 1), about('Search', 2), about('Search', 3), about(null, 4), about('Names', 5), about('Login', 6)])).toEqual(['Search', 'Basket', 'Names'])
@@ -57,6 +66,19 @@ describe('the lines', () => {
     expect(nextOpen(now, by(/gift card/).id)?.title).toMatch(/paid order/)
     expect(nextOpen(report({ lines: [LINES[0]!] }), LINES[0]!.id)).toBeNull()
     expect(nextOpen(now, 'promise:gone')?.title).toMatch(/paid order/)
+  })
+  test('that ask the same as another one stand with it, and nowhere else', () => {
+    const [paid, item, sets, basket] = [by(/paid order/), by(/One item/), by(/Who sets/), by(/longest time/)]
+    const lines = LINES.map((l) => (l.id === item.id ? { ...l, sameAs: paid.id } : l.id === basket.id ? { ...l, sameAs: sets.id } : l))
+    const now = report({ lines })
+    expect(now.counts).toMatchObject({ differs: { open: 6 }, nobody: { open: 2 } })
+    expect(linesOf(lines, 'differs').open.map((l) => l.id)).not.toContain(item.id)
+    expect(othersOf(lines, paid).map((l) => l.id)).toEqual([item.id])
+    expect(othersOf(lines, item)).toEqual([])
+    expect(askable(lines).map((l) => l.id)).not.toContain(basket.id)
+    // on from the line itself, and from one that stands with it, goes to the next one of the list
+    expect(nextOpen(now, paid.id)?.title).toMatch(/card charged/)
+    expect(nextOpen(now, item.id)?.title).toMatch(/card charged/)
   })
   test('that nobody could answer can be asked together, without those that somebody was asked already', () => {
     expect(askable(LINES)).toHaveLength(3)
@@ -86,6 +108,23 @@ describe('the answers to a line', () => {
   })
   test('to a promise without code are to build it or to correct the document', () => {
     expect(answersOf(by(/invoice/), t).map((a) => `${a.choice}: ${a.label}`)).toEqual(['paper: The product should do this', 'code: The document is out of date', 'other: Something else', 'nothing: There is nothing to decide'])
+  })
+  test('to a flag of a page that nobody accepted yet are those of the agent, each with what the page says then (WHL-4)', () => {
+    const flag = line({
+      n: 30, kind: 'contradicts', title: 'For how long is a basket kept?', paper: '14 days', does: 'waiting', page: pageAt(RETURNS.title, 'send-something-back'), pages: [RETURNS],
+      options: [{ id: '1', label: '14 days, as the handbook says', isRecommended: true, text: { is: 'writes', line: 'The shop keeps it for 14 days.' } }, { id: '0', label: '30 days, as the code does', isRecommended: false, text: { is: 'keeps' } }],
+    })
+    expect(answersOf(flag, t).map((a) => [a.id, a.label, a.says, a.isInPage ?? false])).toEqual([
+      ['option:1', '14 days, as the handbook says', 'The page says then: The shop keeps it for 14 days.', true],
+      ['option:0', '30 days, as the code does', 'The page keeps its words.', true],
+      ['other', 'Something else', null, false],
+      ['nothing', 'There is nothing to decide', null, true],
+    ])
+    // what the handbook says is no answer of its own there: nobody knows which words of the page would change
+    expect(answersOf({ ...flag, options: [] }, t).map((a) => a.label)).toEqual(['In my words', 'There is nothing to decide'])
+    // it waits like the others: for whoever goes through them, and for somebody who may know
+    expect(nextOpen(report({ lines: [flag] }), 'none')?.id).toBe(flag.id)
+    expect(askable([{ ...flag, group: 'nobody' }])).toHaveLength(1)
   })
   test('to a question are those of the agent, the one it recommends marked', () => {
     expect(answersOf(by(/Who sets/), t).map((a) => [a.id, a.choice, a.isRecommended ?? false])).toEqual([['option:a', 'other', true], ['option:b', 'other', false], ['other', 'other', false], ['nothing', 'nothing', false]])
@@ -125,6 +164,13 @@ describe('the first sentence', () => {
       expect(headline(report({ early, state: 'stopped' }), t)).toMatch(new RegExp(`^The shop is written in part: .*${words}.*\\. 10 things need you\\.$`))
     expect(headline(report({ state: 'paused', endedAt: null }), t)).toStartWith('The shop is written in part: the run is paused.')
     expect(headline(report({ early: 'budget', written: { ...report().written, features: 0, designs: 0 } }), t)).toStartWith('Nothing of The shop is written.')
+  })
+  test('of a run that had no page to write, because every feature has one, says that and not that nothing is written (#2420)', () => {
+    const none = { ...report().written, features: 0, designs: 0, products: 0, requirements: 0, criteria: 0, edges: 0, taken: 0, waiting: 0, gone: 0 }
+    expect(headline(report({ state: 'done', early: null, missing: [], written: none }), t)).toBe('The shop: every feature has a page already. 10 things need you.')
+    // pages that were deleted since, pages that are missing, and a run that stopped or waits are something else
+    for (const over of [{ written: { ...none, gone: 2 } }, { missing: [{ what: 'areas_failed' as const, count: 1, names: ['src'] }] }, { state: 'stopped' as const, early: 'person' as const }, { state: 'paused' as const, endedAt: null }])
+      expect(headline(report({ state: 'done', early: null, missing: [], written: none, ...over }), t)).toStartWith('Nothing of The shop is written.')
   })
 })
 

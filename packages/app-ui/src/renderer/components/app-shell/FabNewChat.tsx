@@ -2,6 +2,7 @@ import { createPortal } from "react-dom"
 import { Plus } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
+import { useRightsAllow } from "@/host"
 
 interface FabNewChatProps {
   onClick: () => void
@@ -21,18 +22,21 @@ interface FabNewChatProps {
  */
 export function FabNewChat({ onClick, className }: FabNewChatProps) {
   const { t } = useTranslation()
-  if (typeof document === 'undefined') return null
+  const mayStart = useRightsAllow('sessions:create')
+  if (typeof document === 'undefined' || !mayStart) return null
   return createPortal(
     <button
       type="button"
       onClick={onClick}
       aria-label={t("menu.newChat")}
       className={cn(
-        "fixed right-4 z-30 size-14 rounded-full",
+        // Left of what the host shows beside the app (TitleBar's hostRight)
+        "fixed right-[calc(1rem+var(--host-right-inset,0px))] z-30 size-14 rounded-full",
         // The one primary treatment (spec D5): solid accent with its solved label color, floating elevation
         "state-overlay motion-press bg-accent-solid text-on-accent shadow-elev-2",
         "flex items-center justify-center",
-        "bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)]",
+        // Above a bar that the host has at the bottom of the window (the web app's products)
+        "bottom-[calc(env(safe-area-inset-bottom,0px)+var(--host-bottom-bar,0px)+1rem)]",
         className,
       )}
     >

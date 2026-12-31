@@ -19,6 +19,7 @@
  *   `workspace=<the new id>` added, once the workspace's page had them trust the repositories.
  */
 import { browserTimeZone, currentZoneName } from '../../format'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName, type Workspace } from '@nexgile/platform-client'
 import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import { codeOf, invalidFields, isHandledBySession, reasonOf, retryAfterOf } from '../../shell/errors'
@@ -83,7 +84,7 @@ export function timeZoneChoices(preset: string, supported: () => string[] = () =
   } catch {
     names = []
   }
-  return [...new Set([...names.map(currentZoneName), 'UTC', preset])].filter(isTimeZone).sort((a, b) => a.localeCompare(b))
+  return [...new Set([...names.map(currentZoneName), 'UTC', preset])].filter(isTimeZone).sort((a, b) => a.localeCompare(b, shownLocale()))
 }
 
 /** "GitHub account" while the organisation's code is on GitHub only, else "Git account". */
@@ -219,6 +220,8 @@ export interface CreateValues {
   repositories: readonly WorkspaceRepository[]
   timeZone: string
   size: ResourceClassName
+  /** MCH-9: only where there is a choice; without it the platform decides. */
+  place?: { runsOn: 'cloud' | 'own_machines' } | { poolId: string }
 }
 
 export interface NewWorkspaceFormDeps {
@@ -269,6 +272,7 @@ export class NewWorkspaceForm {
         repositoryIds: values.repositories.slice(0, WORKSPACE_REPOSITORIES_MAX).map(r => r.id),
         timeZone: isTimeZone(values.timeZone) ? values.timeZone : 'UTC',
         resourceClass: values.size,
+        ...values.place,
       }
       const { workspace } = await this.deps.client.call('workspaces.create', { params: { orgId: this.deps.orgId }, body }, { idempotencyKey: this.key })
       this.key = this.newKey()

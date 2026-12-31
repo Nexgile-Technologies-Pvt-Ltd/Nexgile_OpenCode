@@ -5,7 +5,7 @@
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { OrgHomeWelcomeEntry, OrgRole } from '@nexgile/platform-client'
+import { memberAllows, type MemberStanding, type OrgHomeWelcomeEntry } from '@nexgile/platform-client'
 import { ShellLink } from '../shell/ShellLink'
 import { ownDocPath, specPath } from '../specs/paths'
 import { studioProjectPath } from '../studio/paths'
@@ -15,12 +15,14 @@ import './welcome.css'
 type Start = NonNullable<OrgHomeWelcomeEntry['start']>
 type Kind = Start['kind']
 
-/** What they may do there, by the role: an administrator approves too, a viewer only reads. */
+/** What they may do there, by their rights: an administrator approves too, a viewer only reads. */
 const MAY: Readonly<Record<Kind, Readonly<Record<'reads' | 'writes' | 'runs', string>>>> = {
   spec: { reads: 'web.home.welcome.spec.reads', writes: 'web.home.welcome.spec.writes', runs: 'web.home.welcome.spec.runs' },
   document: { reads: 'web.home.welcome.spec.reads', writes: 'web.home.welcome.spec.writes', runs: 'web.home.welcome.document.runs' },
   agent: { reads: 'web.home.welcome.agent.reads', writes: 'web.home.welcome.agent.writes', runs: 'web.home.welcome.agent.runs' },
 }
+/** What it takes to do more there than to write. */
+const RUNS: Readonly<Record<Kind, string>> = { spec: 'specs.manage', document: 'specs.manage', agent: 'studio.release.approve' }
 const OPEN: Readonly<Record<Kind, Readonly<Record<'reads' | 'writes', string>>>> = {
   spec: { reads: 'web.home.welcome.spec.read', writes: 'web.home.welcome.spec.open' },
   document: { reads: 'web.home.welcome.document.read', writes: 'web.home.welcome.document.open' },
@@ -34,14 +36,14 @@ export interface WelcomeCardProps {
   kind: Kind
   name: string
   mayWrite: boolean
-  role: OrgRole
+  who: MemberStanding
   /** Above the name when the page has no other place for it. */
   line?: string
   /** Where it leads; without it the card is a picture. */
   href?: string
 }
 
-export function WelcomeCard({ kind, name, mayWrite, role, line, href }: WelcomeCardProps) {
+export function WelcomeCard({ kind, name, mayWrite, who, line, href }: WelcomeCardProps) {
   const { t } = useTranslation()
   const id = useId()
   const area = kind === 'agent' ? 'studio' : 'specs'
@@ -52,7 +54,7 @@ export function WelcomeCard({ kind, name, mayWrite, role, line, href }: WelcomeC
       <p className="welcome-product"><Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />{t(product)}</p>
       <h2 id={id}>{name}</h2>
       {line && <p>{line}</p>}
-      <p>{t(MAY[kind][!mayWrite ? 'reads' : role === 'admin' || role === 'owner' ? 'runs' : 'writes'])}</p>
+      <p>{t(MAY[kind][!mayWrite ? 'reads' : memberAllows(who, RUNS[kind]) ? 'runs' : 'writes'])}</p>
       {href ? <ShellLink href={href} className="welcome-open" data-welcome-open="">{open}</ShellLink> : <span className="welcome-open" data-welcome-picture="">{open}</span>}
     </section>
   )

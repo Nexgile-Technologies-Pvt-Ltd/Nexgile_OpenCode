@@ -33,7 +33,7 @@ export const runnerFakeLlm: DevSeed = {
   },
   async run(ctx: SeedContext) {
     // Loaded here, so cloud:status and cloud:doctor never load the CLI client or the renderer hook.
-    const { CliRpcClient } = await import('../../../apps/cli/src/client.ts')
+    const { CliRpcClient } = await import('../../../apps/test-client/src/client.ts')
     const { apiSetupMethodToConnectionSetup } = await import('@nexgile/app-ui/renderer/hooks/useOnboarding.ts')
     const client = new CliRpcClient(ctx.runnerUrl, { token: ctx.runnerToken, requestTimeout: 60_000, connectTimeout: 15_000 })
     await client.connect()

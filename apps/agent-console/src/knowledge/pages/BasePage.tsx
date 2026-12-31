@@ -1,5 +1,5 @@
 /** One knowledge base, in the parts that its tabs name. */
-import type { ComponentType } from 'react'
+import { type ComponentType, useEffect } from 'react'
 import { type TextKey, withLateTexts } from '../../i18n/index.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -14,9 +14,9 @@ import { Pill } from '../../ui/Pill.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { basePath, basesPath, isTab, sourcePath, type Tab, TABS } from '../address.ts'
 import { type Kept, useKept } from '../kept.ts'
+import { useBaseDesk } from '../use-base-desk.ts'
 import { type OneBase, standsOutside, stateOf } from '../words.ts'
-import { useBaseDesk } from './AddFiles.tsx'
-import { Documents } from './Documents.tsx'
+import { BackToBases } from './BackToBases.tsx'
 import { Decision } from './Decision.tsx'
 import { StandsOutside } from './IndexPlace.tsx'
 import { ReadBefore } from './ReadBefore.tsx'
@@ -37,13 +37,14 @@ export interface OfBase {
 }
 
 const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases.tab.sources', how: 'bases.tab.how', test: 'bases.tab.test', facts: 'bases.tab.facts', who: 'bases.tab.who', versions: 'bases.tab.versions' }
-/** What one sees first comes with the page, and each other part when somebody opens it. */
+/** Each part comes when somebody opens it, so none makes the others larger. */
+const DOCUMENTS = { path: 'knowledge-bases/documents', load: async () => (await withLateTexts(import('./Documents.tsx'), 'bases', 'inside', 'sending')).Documents }
 const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).Sources }
-const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.test', 'inside', 'sending', 'starts.form')).HowSearched }
-const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.test', 'documents', 'inbox.problem', 'inside', 'sending', 'starts.form')).TestSearch }
-const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending', 'starts.form')).KnownQuestions }
-const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending', 'starts.form')).OneMeasurement }
-const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'agents.stop', 'bases', 'bases.facts', 'inbox.problem', 'inside', 'sending')).Facts }
+const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.age', 'bases.test', 'inside', 'pieces', 'sending')).HowSearched }
+const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.age', 'bases.test', 'documents', 'inbox.problem', 'inside', 'pieces', 'sending')).TestSearch }
+const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending')).KnownQuestions }
+const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'pieces', 'sending')).OneMeasurement }
+const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'agents.stop', 'bases', 'bases.age', 'bases.facts', 'inbox.problem', 'inside', 'sending')).Facts }
 const FACT_PAGES: Readonly<Record<string, typeof FACTS>> = {
   waiting: { path: 'knowledge-bases/facts-waiting', load: async () => (await withLateTexts(import('./WaitingFacts.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).WaitingFacts },
   names: { path: 'knowledge-bases/facts-names', load: async () => (await withLateTexts(import('./SameNames.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).SameNames },
@@ -52,23 +53,14 @@ const FACT_PAGES: Readonly<Record<string, typeof FACTS>> = {
   changes: { path: 'knowledge-bases/facts-changes', load: async () => (await withLateTexts(import('./ChangedThere.tsx'), 'bases', 'bases.facts', 'bases.graph')).ChangedThere },
 }
 const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'inside', 'sending')).WhoMay }
-const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'inside', 'sending')).Versions }
-const PARTS: Record<Exclude<Tab, ''>, { path: string; load(): Promise<ComponentType<OfBase>> }> = { sources: SOURCES, how: HOW, test: TEST, facts: FACTS, who: WHO, versions: VERSIONS }
+const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'bases.age', 'bases.test', 'inside', 'pieces', 'sending')).Versions }
+const PARTS: Record<Tab, { path: string; load(): Promise<ComponentType<OfBase>> }> = { '': DOCUMENTS, sources: SOURCES, how: HOW, test: TEST, facts: FACTS, who: WHO, versions: VERSIONS }
 
 /** The page of its own that stands behind the name of the tab, for `questions`, the number of a measurement, or what belongs to the facts. */
-const partOf = (tab: Exclude<Tab, ''>, part: string) => (tab === 'facts' ? (FACT_PAGES[part] ?? FACTS) : tab !== 'test' || part === '' ? PARTS[tab] : part === 'questions' ? QUESTIONS : MEASUREMENT)
+const partOf = (tab: Tab, part: string) => (tab === 'facts' ? (FACT_PAGES[part] ?? FACTS) : tab !== 'test' || part === '' ? PARTS[tab] : part === 'questions' ? QUESTIONS : MEASUREMENT)
 
 /** The facts are read out of documents that the Runtime keeps itself, and are for whoever may do something with them. */
 const hasFacts = (area: AreaOfMe, base: OneBase): boolean => isHere({ feature: 'knowledge_facts' }, area) && !standsOutside(base) && (base.may.search || base.may.change)
-
-export function BackToBases({ area }: { area: string }) {
-  const { t } = useTexts()
-  return (
-    <Link to={basesPath(area)} className="inline-flex min-h-8 items-center gap-1 text-label underline-offset-2 hover:underline pointer-coarse:min-h-11">
-      <span aria-hidden>←</span> {t('bases.title')}
-    </Link>
-  )
-}
 
 export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: string; id: string; tab: string; part: string }) {
   const texts = useTexts()
@@ -77,6 +69,10 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
   const known = useAnswer('knowledge_bases.get', { params: { area: area.id, base: id } }, { every: (last) => (last?.state === 'reads' ? 3_000 : 30_000) })
   const { adding } = useBaseDesk(area.id, id, me)
   const kept = useKept(known)
+  // the documents are what most people come for: their page is on its way while the Runtime still answers about the base
+  useEffect(() => {
+    if (tab === '') void DOCUMENTS.load().catch(() => {})
+  }, [tab])
   const { data: base } = kept
   if ((kept.isGone && !kept.isKept) || !isTab(tab))
     return (
@@ -104,6 +100,13 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
               <Worse area={area.id} base={base.id} worse={base.worse} />
             </div>
           )}
+          {base.withoutDays !== null && (
+            <div className="mt-3 mb-4">
+              <Notice kind="bad" title={t('bases.withoutDays', { field: visible(base.withoutDays) })}>
+                <p>{t('bases.withoutDays.more', { tab: t('bases.tab.how') })}</p>
+              </Notice>
+            </div>
+          )}
           {base.slow && (
             <div className="mt-3 mb-4">
               <Slow slow={base.slow} timeZone={base.timeZone} />
@@ -119,8 +122,6 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
             <StandsOutside area={area} base={base} />
           ) : standsOutside(base) && tab === 'test' && part !== '' ? (
             <StandsOutside area={area} base={base}>{t('bases.outside.questions')}</StandsOutside>
-          ) : tab === '' ? (
-            <Documents {...of} />
           ) : standsOutside(base) && tab === 'facts' ? (
             <StandsOutside area={area} base={base}>{t('bases.outside.facts')}</StandsOutside>
           ) : tab === 'test' && part !== '' && !base.may.change ? (
@@ -136,17 +137,18 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
   )
 }
 
-/** How the base stands, and on its sources what somebody comes for: more documents, or another place from which they come. */
+/** How the base stands, and on its sources what somebody comes for: more documents, or another place from which they come. An empty one names that place too, beside its files. */
 function Actions({ area, base, tab, part, state: { tone, text } }: { area: string; base: OneBase; tab: Tab; part: string; state: ReturnType<typeof stateOf> }) {
   const { t } = useTexts()
   const pill = <Pill tone={tone}>{text}</Pill>
-  if (tab !== 'sources' || part !== '' || standsOutside(base)) return pill
+  const isEmpty = tab === '' && base.latest === 0
+  if ((tab !== 'sources' && !isEmpty) || part !== '' || standsOutside(base)) return pill
   return (
     <div className="flex flex-wrap items-center gap-2">
       {pill}
-      {base.may.change && <LinkButton to={basePath(area, base.id)}>{t('bases.add')}</LinkButton>}
+      {base.may.change && !isEmpty && <LinkButton to={basePath(area, base.id)}>{t('bases.add')}</LinkButton>}
       {base.may.set && (
-        <LinkButton look="main" to={sourcePath(area, base.id, 'new')}>
+        <LinkButton look={isEmpty ? 'usual' : 'main'} to={sourcePath(area, base.id, 'new')}>
           <Icon name="plus" className="size-4" />
           {t('bases.addSource')}
         </LinkButton>

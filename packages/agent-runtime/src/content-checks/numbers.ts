@@ -4,7 +4,6 @@
  * them (docs/agents/content-checks.md).
  */
 
-import type { ContentShape } from '../contracts/index.ts'
 import {
   austrianInsuranceNumberValid,
   belgianRegisterNumberValid,
@@ -34,33 +33,10 @@ import {
   swissAhvNumberValid,
   taxpayerNumberValid,
 } from './check-digits.ts'
+import { DRIVING, HEALTH, IDENTITY, INSURANCE, type NumberShape, PASSPORT, PLATE, says, shape, TAX } from './number-shape.ts'
+import { MORE_NUMBER_SHAPES } from './numbers-more.ts'
 
-export interface NumberShape {
-  kind: ContentShape
-  /** ISO 3166-1 alpha-2; `''` for all countries. */
-  country: string
-  name: string
-  pattern: RegExp
-  /** Of the value in capitals, without spaces, dots, dashes and slashes. */
-  valid?(compact: string): boolean
-  /** It counts only beside one of `words`. */
-  weak?: true
-  words: RegExp
-}
-
-const START = String.raw`(?<![\p{LC}\p{N}_.+/-])`
-const END = String.raw`(?![\p{LC}\p{N}_]|[./-]\p{N})`
-const shape = (body: string) => new RegExp(`${START}(?:${body})${END}`, 'gu')
-/** Words that stand alone: `BIC`, not the middle of `Arabica`. */
-const says = (body: string) => new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${body})(?![\p{Ll}])`, 'giu')
-
-const TAX = String.raw`steuer-?\s?(?:id|identifikation\w*|nummer|nr)|steueridentifikationsnummer|identifikationsnummer|idnr|id-nr|tax\s?(?:id|payer|number|no|reference)\w*|taxpayer\s?(?:id|number)|tin|utr|unique\s?taxpayer|num[ée]ro\s?fiscal|r[ée]f[ée]rence\s?fiscale|identifiant\s?fiscal|spi|codice\s?fiscale|partita\s?iva|n[úu]mero\s?(?:de\s?identificaci[óo]n\s?)?fiscal|nip|pan(?:\s?card)?|itin|fiscal\s?(?:code|number)|belasting\w*|numer\s?identyfikacji\s?podatkowej`
-const INSURANCE = String.raw`(?:sozial|renten|kranken|sv-?|pensions)?-?versicherungs?(?:-?(?:nummer|nr|nummern))|sv-?(?:nummer|nr)|svnr|vsnr|krankenversicherten-?(?:nummer|nr)|kvnr|versichertennummer|versicherten-?nr|e-?card`
-const HEALTH = String.raw`${INSURANCE}|kvid(?:-?10)?|nhs(?:\s?(?:no|number|nr))?|health\s?(?:insurance|card|id|identifier|number)\w*|medicare|mbi|ihi|abha|tarjeta\s?sanitaria|cip|sip|n[úu]mero\s?de\s?(?:la\s?)?(?:seguridad\s?social|afiliaci[óo]n)|seguridad\s?social|nuss|tessera\s?sanitaria|carte\s?vitale|zorgverzekering\w*|versichertenkarte|gesundheitskarte|krankenkasse\w*|ehic`
-const IDENTITY = String.raw`personalausweis\w*|ausweis-?(?:nummer|nr)?|id-?(?:karte|card|number|no|nr)|identity\s?(?:card|number|no)|national\s?id|carte\s?(?:nationale\s?)?d['’]identit[ée]|cni|carta\s?d['’]identit[àa]|cie|identiteitskaart|identit[äa]tskarte|dow[óo]d\w*(?:\s?osobist\w*)?|documento\s?(?:nacional\s?)?de\s?identidad|dni|nie|nif`
-const PASSPORT = String.raw`(?:reise)?pass-?(?:nummer|nr)|reisepass\w*|passport\w*|passeport\w*|pasaporte\w*|passaporto|paspoort\w*|paszport\w*|travel\s?document|pass`
-const DRIVING = String.raw`f[üu]hrerschein\w*|fahrerlaubnis\w*|f[üu]hrerausweis\w*|driv(?:ing|er['’]?s?)\s?licen[cs]e\w*|dl\s?(?:no|number)|permis(?:\s?de\s?conduire)?|patente(?:\s?di\s?guida)?|carn[ée]t?\s?de\s?conducir|permiso\s?de\s?conducir|rijbewijs\w*|prawo\s?jazdy|prawa\s?jazdy`
-const PLATE = String.raw`kennzeichen|kfz\S*|nummernschild|autonummer|kontrollschild|fahrzeug|auto|pkw|lkw|wagen|(?:licen[cs]e|number|registration)\s?plate|plate|registration|reg\.?\s?(?:no|number)|vehicle|car|van|truck|(?:plaque|num[ée]ro)\s?d['’]immatriculation|immatricul\w*|plaque|voiture|v[ée]hicule|matr[íi]cula|coche|veh[íi]culo|targa|targata|veicolo|kenteken\w*|numer\s?rejestracyjny|rejestracj\w*`
+export type { NumberShape } from './number-shape.ts'
 
 export const NUMBER_SHAPES: readonly NumberShape[] = [
   // ── tax ──
@@ -88,7 +64,7 @@ export const NUMBER_SHAPES: readonly NumberShape[] = [
   { kind: 'national_id', country: 'PL', name: 'Dowód osobisty', pattern: shape(String.raw`[A-Z]{3} ?\d{6}`), valid: polishIdentityCardValid, weak: true, words: says(IDENTITY) },
   { kind: 'national_id', country: 'GB', name: 'National insurance number', pattern: shape(String.raw`[A-Z]{2} ?\d{2} ?\d{2} ?\d{2} ?[A-D]`), valid: nationalInsuranceNumberValid, words: says(String.raw`nino?|ni\s?(?:no|number)|national\s?insurance\w*`) },
   { kind: 'national_id', country: 'IE', name: 'PPS number', pattern: shape(String.raw`\d{7} ?[A-W][A-IW]?`), valid: irishPpsNumberValid, weak: true, words: says(String.raw`ppsn?(?:\s?(?:no|number))?|personal\s?public\s?service\w*`) },
-  { kind: 'national_id', country: 'IN', name: 'Aadhaar', pattern: shape(String.raw`[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}`), valid: indianAadhaarValid, weak: true, words: says(String.raw`aa?dhaa?r|uidai|uid`) },
+  { kind: 'national_id', country: 'IN', name: 'Aadhaar', pattern: shape(String.raw`[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}`), valid: indianAadhaarValid, weak: true, words: says(String.raw`aa?dhaa?r|uidai|uid|national\s?id\w*|identity\s?(?:card|number|no)`) },
   { kind: 'national_id', country: 'BE', name: 'Rijksregisternummer', pattern: shape(String.raw`\d{2}\.\d{2}\.\d{2}-\d{3}\.\d{2}`), valid: belgianRegisterNumberValid, words: says(String.raw`rijksregister\w*|registre\s?national|insz|niss`) },
   { kind: 'national_id', country: 'SE', name: 'Personnummer', pattern: shape(String.raw`(?:19|20)?\d{6}[-+]?\d{4}`), valid: swedishPersonalNumberValid, weak: true, words: says(String.raw`personnummer|personal\s?(?:identity\s?)?number`) },
   { kind: 'national_id', country: 'CN', name: 'Resident identity number', pattern: shape(String.raw`[1-8]\d{5}(?:19|20)\d{9}[\dXx]`), valid: chineseIdValid, words: /身份/giu },
@@ -127,4 +103,5 @@ export const NUMBER_SHAPES: readonly NumberShape[] = [
   { kind: 'bank_code', country: 'FR', name: 'Code banque', pattern: shape(String.raw`\d{5}`), weak: true, words: says(String.raw`code\s?(?:banque|guichet)`) },
   { kind: 'bank_code', country: 'IT', name: 'ABI and CAB', pattern: shape(String.raw`\d{5}`), weak: true, words: says('abi|cab') },
   { kind: 'bank_code', country: '', name: 'Account number', pattern: shape(String.raw`\d{6,18}|\d{2,8}(?:[ -]\d{1,8}){1,5}`), valid: (id) => /^\d{6,18}$/.test(id), weak: true, words: says(String.raw`(?:bank|giro|spar|gehalts)konto(?:[- ]?(?:nummer|nr))?|kontonummern?|konto-?nr|kto\.?(?:[- ]?nr)?|bank[ _-]?(?:account|acct)(?:[ _]?(?:no|number|nr))?|(?:num[ée]ro|n°) de compte|compte bancaire|n[úu]mero de cuenta|cuenta bancaria|numero di conto|conto corrente|rekeningnummer|numer konta`) },
+  ...MORE_NUMBER_SHAPES,
 ]

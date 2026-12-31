@@ -97,6 +97,8 @@ export function copiesSteps(world: () => { call: ReturnType<typeof steps>['call'
     }
     throw new Error(`${what}: ${JSON.stringify(await copies())}`)
   }
+  /** A test can take longer than a sign-in counts as a new one. */
+  const signedInNow = async (): Promise<void> => void (await world().w.t.admin`update user_sessions set authenticated_at = now()`)
   const change = async (method: string, rest: string, body: unknown, who?: Person): Promise<StudioHostedCopies> => {
     const { status, body: said, text } = await world().call(method, rest, body, who)
     if (status >= 300) throw new Error(`${method} ${rest} answered ${status} ${text}`)
@@ -119,7 +121,7 @@ export function copiesSteps(world: () => { call: ReturnType<typeof steps>['call'
       return now.update === null && now.lastUpdate?.to === to && now
     }, most)
   }
-  return { change, copies, restoreIs, until, updateNow }
+  return { change, copies, restoreIs, signedInNow, until, updateNow }
 }
 
 /** Somebody of the customer, signed in to their Runtime. */
@@ -132,7 +134,7 @@ export class AtRuntime {
       ...(body !== undefined && { body: isFile ? body : JSON.stringify(body) }),
     })
     if (status >= 300) throw new Error(`${method} ${rest} answered ${status} ${text}`)
-    return JSON.parse(text)
+    return text === '' ? (null as T) : JSON.parse(text)
   }
   here = <T = any>(method: string, rest: string, body?: unknown): Promise<T> => this.call(method, `/areas/service${rest}`, body)
 }

@@ -5,22 +5,28 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioWatch } from '@nexgile/platform-client'
-import { browserTimeZone, formatDateTime, formatDollars, zoneName } from '../../format'
+import { browserTimeZone, formatDateTime, formatDollars, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ProgressBar } from '../../specs/rule-checks/ProgressBar'
 import { SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
-import { NotAll, Refused } from '../improve/parts'
-import { improveProblem } from '../improve/words'
+import { NotAll } from '../improve/parts'
+import { findingsProblem, Refused } from './problems'
 import { FIELD, Labelled, Switch } from '../judges/parts'
 import { CARD, SECTION_TITLE } from '../layout'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
-import { agentName, amounts, PROPOSE_FROM, PROPOSES, rhythmKey, rhythms, rhythmWords, WATCH_PROBLEMS } from './words'
+import { agentName, amounts, nextLookWords, PROPOSE_FROM, PROPOSES, rhythmKey, rhythms, rhythmWords, WATCH_PROBLEMS } from './words'
 
-type Set = Pick<StudioWatch, 'every' | 'afterLow' | 'monthUsd' | 'proposeFrom'>
-const setOf = ({ every, afterLow, monthUsd, proposeFrom }: Set): Set => ({ every, afterLow, monthUsd, proposeFrom })
-const isSame = (a: Set, b: Set): boolean => rhythmKey(a) === rhythmKey(b) && Number(a.monthUsd) === Number(b.monthUsd) && a.proposeFrom === b.proposeFrom
+interface Set extends Pick<StudioWatch, 'every' | 'afterLow' | 'monthUsd' | 'proposeFrom'> {
+  /** The limit that it shares with other agents holds, and `monthUsd` counts for nothing (EVA-8). */
+  isShared: boolean
+}
+const setOf = ({ every, afterLow, monthUsd, proposeFrom, shared }: StudioWatch): Set => ({ every, afterLow, monthUsd, proposeFrom, isShared: shared !== null })
+const isSame = (a: Set, b: Set): boolean => rhythmKey(a) === rhythmKey(b) && a.isShared === b.isShared && (a.isShared || Number(a.monthUsd) === Number(b.monthUsd)) && a.proposeFrom === b.proposeFrom
+/** In the list of amounts: the one that it shares. */
+const SHARED = 'shared'
 
 interface WatchCardProps {
   client: StudioClient
@@ -38,9 +44,9 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
   const id = useId()
   const [typed, setTyped] = useState<Set | null>(null)
   const [said, setSaid] = useState<'on' | 'off' | 'saved' | null>(null)
-  const { busy, error, run } = useStep(onChanged, improveProblem)
+  const { busy, error, run } = useStep(onChanged, findingsProblem)
   const now = typed ?? setOf(watch)
-  const isChanged = !isSame(now, watch)
+  const isChanged = !isSame(now, setOf(watch))
   const change = (over: Partial<Set>) => {
     setSaid(null)
     setTyped({ ...now, ...over })
@@ -48,16 +54,21 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
   const save = (isOn: boolean) => void run(isOn === watch.isOn ? 'save' : 'switch', async () => {
     setSaid(null)
     const { runtime, area, agent, version } = watch
+    const { isShared, ...set } = now
     // whoever sets it first says by whose clock its days begin. Somebody elsewhere who changes the money does not move them
     const timeZone = version === 0 ? (browserTimeZone() ?? watch.timeZone) : watch.timeZone
-    await client.call('studio.watches.set', { params, body: { runtimeId: runtime.id, area, agent, isOn, ...now, timeZone, version } })
+    await client.call('studio.watches.set', { params, body: { runtimeId: runtime.id, area, agent, isOn, ...set, timeZone, version, ...(isShared && { staysShared: true as const }) } })
     setTyped(null)
     setSaid(isOn === watch.isOn ? 'saved' : isOn ? 'on' : 'off')
     onChanged()
   })
   const usd = (amount: string) => formatDollars(Number(amount), { short: true })
-  const used = t('studio.findings.watch.used', { usd: formatDollars(Number(watch.spentUsd)) })
+  const { shared } = watch
+  const money = shared ?? watch
+  const used = t(shared ? 'studio.findings.watch.usedTogether' : 'studio.findings.watch.used', { usd: formatDollars(Number(money.spentUsd)) })
+  const together = shared && t('studio.findings.watch.together', { count: shared.agents, number: formatNumber(shared.agents), usd: usd(shared.monthUsd) })
   const isBusy = busy !== null
+  const next = nextLookWords(t, watch, serverNow())
   const name = agentName(watch) ?? watch.agent
   const Title = `h${level}` as const
   return (
@@ -77,13 +88,14 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
           </div>
           <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2">
             <Labelled id={`${id}-usd`} label={t('studio.findings.watch.most')}>
-              <select id={`${id}-usd`} value={String(Number(now.monthUsd))} disabled={isBusy} onChange={({ target }) => change({ monthUsd: target.value })} className={`${FIELD} h-10 w-full`} data-watch-usd="">
+              <select id={`${id}-usd`} value={now.isShared ? SHARED : String(Number(now.monthUsd))} disabled={isBusy} onChange={({ target }) => change(target.value === SHARED ? { isShared: true } : { monthUsd: target.value, isShared: false })} className={`${FIELD} h-10 w-full`} data-watch-usd="">
+                {together && <option value={SHARED}>{together}</option>}
                 {amounts(watch.monthUsd).map((one) => <option key={one} value={one}>{t('studio.findings.watch.aMonth', { usd: usd(one) })}</option>)}
               </select>
             </Labelled>
             <div className="flex min-w-0 flex-col gap-1 pb-1">
-              <ProgressBar done={Math.min(Number(watch.spentUsd), Number(watch.monthUsd))} of={Number(watch.monthUsd)} label={t('studio.findings.watch.usedOf')} text={used} />
-              <p className="text-label-sm text-secondary tabular-nums" data-watch-used={watch.spentUsd}>{used}</p>
+              <ProgressBar done={Math.min(Number(money.spentUsd), Number(money.monthUsd))} of={Number(money.monthUsd)} label={t('studio.findings.watch.usedOf')} text={used} />
+              <p className="text-label-sm text-secondary tabular-nums" data-watch-used={money.spentUsd}>{used}</p>
             </div>
           </div>
           <Labelled id={`${id}-from`} label={t('studio.findings.watch.propose')}>
@@ -92,6 +104,7 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
               <option value="">{t('studio.findings.watch.from.never')}</option>
             </select>
           </Labelled>
+          {shared && <p className="text-label-sm text-secondary" data-watch-shared={shared.id}>{t(now.isShared ? 'studio.findings.watch.sharedAbout' : 'studio.findings.watch.leavesShared')}</p>}
           {isChanged && (
             <div className="flex min-w-0 flex-wrap items-center gap-2" data-watch-unsaved="">
               <PrimaryButton onClick={() => save(watch.isOn)} disabled={isBusy} data-watch-save="">{t(busy === 'save' ? 'studio.findings.watch.saving' : 'studio.findings.watch.save')}</PrimaryButton>
@@ -104,9 +117,9 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
         </>
       ) : (
         <>
-          <p data-watch-words="">{watch.isOn ? t('studio.findings.watch.says', { often: rhythmWords(t, watch), usd: usd(watch.monthUsd) }) : t('studio.findings.watch.saysOff')}</p>
-          {watch.isOn && <ProgressBar done={Math.min(Number(watch.spentUsd), Number(watch.monthUsd))} of={Number(watch.monthUsd)} label={t('studio.findings.watch.usedOf')} text={used} />}
-          {watch.isOn && <p className="text-label-sm text-secondary tabular-nums" data-watch-used={watch.spentUsd}>{used}</p>}
+          <p data-watch-words="">{watch.isOn ? t(shared ? 'studio.findings.watch.saysTogether' : 'studio.findings.watch.says', { often: rhythmWords(t, watch), usd: usd(money.monthUsd) }) : t('studio.findings.watch.saysOff')}</p>
+          {watch.isOn && <ProgressBar done={Math.min(Number(money.spentUsd), Number(money.monthUsd))} of={Number(money.monthUsd)} label={t('studio.findings.watch.usedOf')} text={used} />}
+          {watch.isOn && <p className="text-label-sm text-secondary tabular-nums" data-watch-used={money.spentUsd}>{used}</p>}
         </>
       )}
       {watch.isOn && watch.problem && <NotAll name={watch.problem}>{t(WATCH_PROBLEMS[watch.problem])}</NotAll>}
@@ -114,7 +127,7 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
         {[
           t('studio.findings.watch.where', { area: watch.area, runtime: watch.runtime.name }),
           ...(watch.isLooking ? [t('studio.findings.watch.looking')] : watch.lookedAt ? [t('studio.findings.watch.last', { time: formatDateTime(watch.lookedAt) })] : []),
-          ...(watch.isOn && watch.nextAt && !watch.isLooking ? [t('studio.findings.watch.next', { time: formatDateTime(watch.nextAt), zone: zoneName(watch.timeZone) })] : []),
+          ...(next ? [next] : []),
           ...(watch.version > 0 ? [t('studio.findings.watch.setBy', { name: nameOr(t, watch.setBy) })] : []),
         ].join(' ')}
       </p>

@@ -1,6 +1,6 @@
 # refund 1.0.0 passed its tests
 
-On 2026-12-25, 14 cases ran with made-up-large-2 (version 2026-11-30) as "main". 9 of them have to pass before a release, and 4 are locked: the people who improve the agent do not see what is in them. No version was active then, so there is nothing to compare with.
+On 2026-12-25, 14 cases ran with made-up-large-2 (version 2026-11-30) as "main". 9 of them have to pass before a release, and 4 are outside the package, as each locked case is: this report has only their numbers. No version was active then, so there is nothing to compare with.
 
 ## The rules
 

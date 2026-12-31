@@ -123,7 +123,7 @@ describe('the rules and words', () => {
   test("a project's Editors and above and the organisation's Owners and Admins change files", () => {
     expect((['owner', 'admin', 'editor', 'commenter', 'viewer'] as const).map((r) => canManageKnowledge({ projectRole: r }))).toEqual([true, true, true, false, false])
     expect(canManageKnowledge({ projectRole: null })).toBe(false)
-    expect((['owner', 'admin', 'editor', 'viewer'] as const).map((r) => canManageKnowledge({ orgRole: r }))).toEqual([true, true, false, false])
+    expect((['owner', 'admin', 'editor', 'viewer'] as const).map((r) => canManageKnowledge({ org: { role: r } }))).toEqual([true, true, false, false])
   })
 
   test('each status and each reason has its words; a refusal names the rule and line only', () => {
@@ -408,6 +408,11 @@ describe('the parts of the page', () => {
     const snippet = '## Notice\n1\\. We tell the supplier **within one hour**.\nsnake\\_case, 2 \\* 3, `__init__`'
     expect(passageWords({ name: 'contract.docx', snippet })).toBe('Notice\n1. We tell the supplier within one hour.\nsnake_case, 2 * 3, `__init__`')
     expect(passageWords({ name: 'patterns.txt', snippet })).toBe(snippet)
+    // a table: the cells of each row, without the signs around them; one that was cut in a row, one with an empty cell, one with a bar in a cell
+    const table = 'The deposit.\n\n| Group | Deposit in euros |\n| --- | ---: |\n| Hand tools | 20 |\n| Drills |  |\n| a \\| b | 3 |\n| Machines with'
+    expect(passageWords({ name: 'handbook.docx', snippet: table })).toBe('The deposit.\n\nGroup | Deposit in euros\nHand tools | 20\nDrills |\na | b | 3\n| Machines with')
+    expect(passageWords({ name: 'handbook.docx', snippet: 'Before\n---\nAfter --- all' })).toBe('Before\n---\nAfter --- all')
+    expect(passageWords({ name: 'prices.csv', snippet: table })).toBe(table)
   })
 
   test('SRC-6.3: the search names the sources that did not say who may open their files, and says nothing when all did', () => {
@@ -671,7 +676,7 @@ describe('the parts of the page', () => {
 
   test('the organisation settings page', () => {
     const page = orgSettingsRegistry.page('knowledge')!
-    expect([page.titleKey, page.order, page.action, page.minRole]).toEqual(['specs.knowledge.org.title', 200, undefined, undefined])
+    expect([page.titleKey, page.order, page.action]).toEqual(['specs.knowledge.org.title', 200, undefined])
     expect(en(page.titleKey)).toBe('Knowledge')
   })
 })

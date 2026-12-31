@@ -4,7 +4,8 @@ PLT-11 measures what each organisation uses, gives every organisation a plan wit
 where work is created or started. The code is `apps/platform-api/src/modules/usage/`; the tables are migration
 `0021_usage.sql`; the routes are `packages/platform-client/src/schemas/usage.ts`. Billing (PLT-16) reads the same
 meters; nothing here charges anyone. What an organisation and its people may spend in money, whoever pays the model, is in
-[budgets in money](budgets.md).
+[budgets in money](budgets.md); what one person used of it, for themself, is
+[there too](budgets.md#what-a-person-used).
 
 ## Meters
 
@@ -66,6 +67,14 @@ longest in the period: workspace, who started it, size, seconds up to now and co
 nothing about what a thread is for: that is told in its workspace, to the people of the workspace. The cost is the seconds at the price of
 `RUNNER_HOUR_PRICES_USD`, and `null` without one; it is not a line of the invoice.
 
+### Docker in workspaces
+
+[Docker in a workspace](docker-in-a-workspace.md) runs on the workspace's own machine and in its time, so it costs nothing beside that and is no meter. For
+people who want to know what takes a workspace's memory and disk, `usage.containers` answers with the 100 workspaces whose Docker ran longest in the period:
+for how long, the most memory and disk that it took at once, and how many system packages were added with what they take. The runners tell it
+(`containers.used`), at least every 10 minutes while Docker runs; `workspace_container_days` keeps it by the day (UTC). The machines of a workspace's threads
+count to the workspace.
+
 ### Reconciliation and retention
 
 - **`usage.reconcile`** (daily) recomputes the `usage_daily` rows of the last 3 days from `usage_events`, one query
@@ -74,7 +83,7 @@ nothing about what a thread is for: that is told in its workspace, to the people
   `usage_rollup_drift`, with the organisation, meter, day and both values.
 - **`usage.retention`** (daily) deletes, in batches of 5000:
   - `usage_events` after 400 days;
-  - `usage_daily` after 25 months;
+  - `usage_daily` and `workspace_container_days` after 25 months;
   - `quota_notices` after 13 months.
 
 ## Plans
@@ -96,6 +105,7 @@ checked.
 | `specs.agent_jobs.daily` | `specs.agent_jobs` today (UTC) | null |
 | `storage.bytes.max` | bytes of counted objects (PLT-17) | `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` (10 GiB) |
 | `api_tokens.service.max` | active service tokens (PLT-14) | 50 |
+| `code_index.repositories.max` | repositories whose code index lies on the platform (WIS-1, [code-index-on-the-platform.md](code-index-on-the-platform.md)); null: every connected one | null |
 | `quota.grace_percent` | how far past 100% a monthly limit may go before running workspaces stop | 10 |
 
 - **Effective limits.** These are the plan's limits with the organisation's overrides on top; null means no limit. On
@@ -124,6 +134,7 @@ in the same transaction.
 | Inviting a guest, and sending an invitation again (SGN-2) | `guests.max` |
 | Upload before signing (PLT-17's `StorageQuotaPolicy`) | `storage.bytes.max`, adding the declared size |
 | Service token create (PLT-14) | `api_tokens.service.max`, wired when PLT-14 lands |
+| Which repositories have a code index on the platform (WIS-1) | `code_index.repositories.max`: nothing is refused, the others say that the plan has no room for them |
 | Agent job dispatch (SAG-01) | `specs.agent_jobs.daily`, `ai.cost_estimate_microusd.monthly`, wired by SAG-01 |
 
 A refusal is 402 `quota_exceeded` with `details: { limitKey, limit, used, resetsAt }`. `resetsAt` is the end of the

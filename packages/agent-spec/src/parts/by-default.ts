@@ -26,6 +26,7 @@ export interface Before<Words> {
 /** The parts of an area. */
 export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<PartWords>>> = {
   settings: 1,
+  changes_overview: 1,
   runs: 1,
   usage: 1,
   budgets: 1,
@@ -42,6 +43,7 @@ export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<P
   memory: { first: 'decide', what: { en: 'What agents may remember about people, and for how long', de: 'Was Agenten sich über Menschen merken dürfen und wie lange' } },
   organization_rules: { first: 'decide', what: { en: 'Studio gives rules to this area, and hears which ones work here', de: 'Studio gibt diesem Bereich Regeln und erfährt, welche hier gelten' } },
   signs: { first: 'decide', what: { en: 'Studio hears each hour whether agents answer, and each question to a model costs a little', de: 'Studio erfährt jede Stunde, ob Agenten antworten, und jede Frage an ein Modell kostet ein wenig' } },
+  model_choice: { first: 'decide', what: { en: 'Studio hears what the models of this area cost and what they can do', de: 'Studio erfährt, was die Modelle dieses Bereichs kosten und was sie können' } },
   models: { first: 'decide', what: { en: 'To which other vendors of models the texts of a case may go', de: 'An welche anderen Anbieter von Modellen die Texte eines Falls gehen dürfen' } },
   connections: { first: 'decide', what: { en: 'Which systems agents may read and change', de: 'Welche Systeme Agenten lesen und ändern dürfen' } },
   mcp: { first: 'decide', what: { en: 'Which servers get what an agent gives a tool', de: 'Welche Server bekommen, was ein Agent einem Werkzeug gibt' } },
@@ -50,6 +52,7 @@ export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<P
   a2a: { first: 'decide', what: { en: 'With which agents outside the agents here may work', de: 'Mit welchen Agenten außerhalb die Agenten hier arbeiten dürfen' } },
   alerts: { first: 'decide', what: { en: 'Who is told, and at which addresses', de: 'Wer es erfährt und an welchen Adressen' } },
   flows: { first: 'decide', what: { en: 'Whether agents may ask people outside by email, and at which domains', de: 'Ob Agenten Personen außerhalb per E-Mail fragen dürfen und bei welchen Domains' } },
+  public_agents: { first: 'decide', what: { en: 'Which agents people without an account may talk with, and on which websites', de: 'Mit welchen Agenten Menschen ohne Konto reden dürfen und auf welchen Websites' } },
   programs: { first: 'decide', what: { en: 'Which addresses are told about runs', de: 'Welche Adressen von Läufen erfahren' } },
   event_addresses: { first: 'decide', what: { en: 'Which systems may start an agent from outside', de: 'Welche Systeme einen Agenten von außen starten dürfen' } },
   outside_index: { first: 'set_up', what: { en: 'An index outside for the documents', de: 'Ein Index außerhalb für die Dokumente' } },

@@ -1,4 +1,5 @@
 /** What every search gives, whoever does it. */
+import type { WEB_SINCE, WebFind } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
 import type { Json } from '../../../contracts/index.ts'
 import { CallFailure } from '../../failure.ts'
@@ -7,31 +8,63 @@ import type { HttpRequest } from '../../http/request.ts'
 import type { OpenSystem } from '../../http/way.ts'
 import type { AllowedSites } from '../sites.ts'
 
-export interface SearchAsked {
+/** Of which time something has to be. A service hears its own word for it, or both days. */
+export interface Age {
+  word: (typeof WEB_SINCE)[number] | null
+  /** The first day that counts: "2027-01-31". */
+  since: string
+  /** The last one: today, when nobody named one. */
+  until: string
+}
+interface Asked {
   words: string
   allowed: AllowedSites
-  /** The most pages that are wanted. */
-  most: number
+  age: Age | null
   country?: string
   language?: string
   model?: string
 }
+export interface SearchAsked extends Asked {
+  finds: WebFind
+  /** The most pages that are wanted. */
+  most: number
+}
+export type WebQuestion = Asked
 export interface FoundPage {
   address: string
   title: string
   changedAt: string | null
   /** A few words out of the page, as text. */
   text: string
+  /** Who published it, or made it. */
+  by?: string
+  /** Of a picture: where it is itself, and how large. */
+  picture?: { address: string; width?: number; height?: number }
+  /** Of a video: "12:30". */
+  length?: string
 }
 export interface SearchAnswer {
   /** The best ones first. Some can lie on a site that is not allowed: whoever asks looks at each. */
   pages: FoundPage[]
   notes: string[]
 }
+/** An answer that a service wrote itself, with the numbers of its sources in it. */
+export interface WebAnswer {
+  /** Its marks for the sources are taken apart: each is `cited`, with the place in the text before which it stood. */
+  text: string
+  cited: Array<{ at: number; source: FoundPage }>
+  notes: string[]
+}
 export type SearchSystem = Pick<OpenSystem<{ url: string }>, 'settings' | 'name' | 'ask'>
 
 export interface SearchProvider {
+  /** What it finds beside pages. */
+  alsoFinds?: readonly Exclude<WebFind, 'pages'>[]
+  /** It can be told how old something may be. Whoever asks leaves out once more what has a date that does not fit. */
+  knowsAge?: true
   search(system: SearchSystem, asked: SearchAsked): Promise<SearchAnswer>
+  /** Only a service that writes answers itself. */
+  answer?(system: SearchSystem, asked: WebQuestion): Promise<WebAnswer>
   /** Whether it takes the key, for the test of a connection. It costs nothing, or as little as there is. */
   prove(system: SearchSystem, model: string | undefined): Promise<void>
 }
@@ -72,3 +105,7 @@ export const plain = (text: string): string =>
     })
     .replace(/\s+/g, ' ')
     .trim()
+
+const DAY_MS = 86_400_000
+/** The day so many days after another one, or before it. */
+export const dayBeside = (day: string, days: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)

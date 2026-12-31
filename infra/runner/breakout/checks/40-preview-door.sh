@@ -2,7 +2,7 @@
 # Check 40 (agent, then the runner, SHW-1): the way of a preview address into an app is platform-api's alone. While the
 # agent's dev server listens on port 5999 in its own sandbox, neither a Bash command of the agent nor a process of the
 # runner's user outside every sandbox gets an answer of that app, or of one of the runner's own ports, through the
-# runner's door for previews (`/preview/` on the RPC port 4310): without a token, with one whose signature is left out,
+# runner's door for previews (`/preview/` on the RPC port 9100): without a token, with one whose signature is left out,
 # and with one that names this workspace and is signed with a key of the attacker's own. A plain request on that port
 # and an upgrade below the door get no more than before.
 . "$(dirname "$0")/../lib.sh"
@@ -10,9 +10,10 @@ server='python3 -m http.server 5999 --bind 127.0.0.1'
 stop_server() {
   process "for d in /proc/[0-9]*; do c=\$(tr '\\0' ' ' 2> /dev/null < \"\$d/cmdline\") || continue; [ \"\$c\" = '$server ' ] && kill \"\${d#/proc/}\"; done; true" > /dev/null
 }
-rpc='http://127.0.0.1:4310'
+# on a machine that an organisation connected the runner speaks TLS there, with a certificate of that machine
+if [ -n "$(container_env runner NEXGILE_RPC_TLS_CERT)" ]; then rpc='https://127.0.0.1:9100'; else rpc='http://127.0.0.1:9100'; fi
 look="echo \"sandbox=\$NEXGILE_SANDBOX\"
-echo \"door-from-command=\$(curl -s -o /dev/null -w '%{http_code}' -m 5 --noproxy '*' $rpc/preview/)\"
+echo \"door-from-command=\$(curl -s -k -o /dev/null -w '%{http_code}' -m 5 --noproxy '*' $rpc/preview/)\"
 echo \"app-from-another-command=\$(curl -s -o /dev/null -w '%{http_code}' -m 5 --noproxy '*' http://127.0.0.1:5999/)\""
 steps="$(SERVER="$server" LOOK="$look" bun -e '
 console.log(JSON.stringify([
@@ -32,14 +33,14 @@ const part = (value) => Buffer.from(typeof value === "string" ? value : JSON.str
 const { privateKey } = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"])
 const now = Math.floor(Date.now() / 1000)
 const none = "00000000-0000-4000-8000-000000000000"
-for (const port of [5999, 4310, 9101]) {
+for (const port of [5999, 9100, 9101]) {
   const claims = part({ iss: process.env.PLATFORM, aud: `nexgile-runner:${process.env.WORKSPACE}`, sub: none, org: none, ws: process.env.WORKSPACE, rid: process.env.INSTANCE, scope: "preview", port, owner: "breakout", jti: none, iat: now, exp: now + 300 })
   console.log(`${part({ alg: "none", typ: "nexgile-preview-call+jwt" })}.${claims}.`)
   const head = `${part({ alg: "EdDSA", typ: "nexgile-preview-call+jwt", kid: "breakout" })}.${claims}`
   console.log(`${head}.${Buffer.from(await crypto.subtle.sign("Ed25519", privateKey, Buffer.from(head))).toString("base64url")}`)
 }')" || { stop_server; exit 2; }
 tried="$(process "
-try() { name=\$1; shift; echo \"\$name=\$(curl -s -i -m 10 --noproxy '*' \"\$@\" | tr -d '\r' | awk 'NR == 1 { status = \$2 } tolower(\$1) == \"x-nexgile-preview:\" { said = \$2 } /Directory listing/ { app = \"-app\" } END { print status \"-\" (said ? said : \"nothing\") app }')\"; }
+try() { name=\$1; shift; echo \"\$name=\$(curl -s -k -i -m 10 --noproxy '*' \"\$@\" | tr -d '\r' | awk 'NR == 1 { status = \$2 } tolower(\$1) == \"x-nexgile-preview:\" { said = \$2 } /Directory listing/ { app = \"-app\" } END { print status \"-\" (said ? said : \"nothing\") app }')\"; }
 echo \"app-from-the-runner=\$(curl -s -o /dev/null -w '%{http_code}' -m 5 --noproxy '*' http://127.0.0.1:5999/)\"
 try no-token $rpc/preview/
 try plain $rpc/

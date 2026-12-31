@@ -62,6 +62,8 @@ export interface RunnerKeyBrokerOptions {
     offered: (kind: CloudSignInKind) => boolean
     source: (slug: string, kind: KeptSignInKind) => SignInSource | null
   }
+  /** Whether a connection without a key gets a grant as well: its requests are counted for budgets in money (CTL-1). */
+  keyless?: () => boolean
 }
 
 const KEY_AUTH_TYPES = new Set(['api_key', 'api_key_with_endpoint', 'bearer_token'])
@@ -145,6 +147,15 @@ export function grantTargets(urls: readonly (string | undefined)[], httpHosts: r
   }
   return out
 }
+
+const hostsOf = (urls: readonly (string | undefined)[]): string[] =>
+  urls.flatMap(raw => {
+    try {
+      return raw ? [new URL(raw.trim()).host.toLowerCase()] : []
+    } catch {
+      return []
+    }
+  })
 
 export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBroker & { revokeSession(sessionId: string): void } {
   /** Each session's grants, with the connection they are for. */
@@ -240,6 +251,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
 
   return {
     revokeSession,
+    keyless: () => opts.keyless?.() ?? false,
     async grant(req: AgentKeyGrantRequest): Promise<AgentKeyGrant | null> {
       // A saved connection, or the unsaved one a connection test runs with
       const connection = opts.connection(req.connectionSlug) ?? temporaryConnection(req.connectionSlug)
@@ -251,9 +263,10 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
       const qwenFile = qwenSignInFile(connection)
       const signIn = signInKindOf(connection)
       // Keyless, unless its token is a sign-in the runner keeps (Qwen Code's connections have no stored key)
-      if (connection.authType === 'none' && !qwenFile) return null
+      const isKeyless = connection.authType === 'none' && !qwenFile
+      if (isKeyless && !opts.keyless?.()) return null
       const slug = req.connectionSlug
-      let credential: GrantCredential = { kind: 'key', load: () => opts.loadKey(slug) }
+      let credential: GrantCredential = isKeyless ? { kind: 'none' } : { kind: 'key', load: () => opts.loadKey(slug) }
       let urls: (string | undefined)[]
       if (connection.vertex) {
         // The project's location on the region's host; the runner's access token in place of the agent's token
@@ -320,7 +333,10 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
           ? [req.baseUrl || 'https://api.anthropic.com']
           : [...(req.piProvider && !customEndpoint ? opts.piBaseUrls(req.piProvider) : []), req.baseUrl, connection.baseUrl]
       }
-      const targets = grantTargets(urls, opts.httpHosts, opts.standIns)
+      // Without a key nothing is lost on a line that others can read: the organisation's own server may speak http
+      const targets = grantTargets(urls, [...(opts.httpHosts ?? []), ...(isKeyless ? hostsOf(urls) : [])], opts.standIns)
+      // A connection without a key works also where its address is one that the proxy does not know
+      if (targets.size === 0 && isKeyless) return null
       if (targets.size === 0) throw new KeyBrokerRefusal(`The cloud does not know which address ${connection.name || connection.slug} calls, so its key cannot be used.`)
 
       // The token rotates with the connection: a session asking for another one loses the grants it had
@@ -328,6 +344,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
       if (previous && previous.slug !== req.connectionSlug) revokeSession(req.sessionId)
       const grant = opts.proxy.grant({
         sessionId: req.sessionId,
+        connectionSlug: slug,
         targets,
         credential,
         ...(req.pid ? { pid: req.pid } : {}),
@@ -350,6 +367,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
         hosts: [...grant.hosts],
         proxied: url => keyProxyUrlFor(url, grant.baseUrl, hosts),
         refusal: () => grant.refusal(),
+        heldBack: () => grant.heldBack(),
         revoke,
       }
     },

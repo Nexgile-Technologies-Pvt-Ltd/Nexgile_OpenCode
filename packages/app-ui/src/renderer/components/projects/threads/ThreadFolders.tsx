@@ -11,6 +11,8 @@ import { useTranslation } from 'react-i18next'
 import { FolderCheck, FolderGit2, FolderLock, FolderX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { WaitsForOthers } from '@/components/WaitsForOthers'
+import { useRightsAllow } from '@/host'
 import { deniedOnlyChange, mayChangeFolder, mayReadFolder } from '@nexgile/shared/threads/folders'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 
@@ -18,6 +20,7 @@ import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/typ
 export function ThreadFolderRequest({ thread, workspaceId, projectSlug }: { thread: ThreadRecord; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
+  const mayAnswer = useRightsAllow('threads:answerFolderRequest')
   const request = thread.folderRequest
   if (!request) return null
   const mayRead = mayReadFolder(thread, request.path)
@@ -45,7 +48,7 @@ export function ThreadFolderRequest({ thread, workspaceId, projectSlug }: { thre
           <div className="text-label-sm text-tertiary">{t(mayRead ? 'threads.folders.onlyYouChange' : 'threads.folders.onlyYou')}</div>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2 pl-5">
+      {!mayAnswer ? <WaitsForOthers className="pl-5" /> : <div className="flex flex-wrap gap-2 pl-5">
         {!mayRead && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer('read')} data-testid="thread-folder-allow-read">{t('threads.folders.allowRead')}</Button>}
         {request.access === 'change' && (
           <Button
@@ -60,7 +63,7 @@ export function ThreadFolderRequest({ thread, workspaceId, projectSlug }: { thre
           </Button>
         )}
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer('deny')} data-testid="thread-folder-deny">{t('threads.folders.deny')}</Button>
-      </div>
+      </div>}
     </div>
   )
 }

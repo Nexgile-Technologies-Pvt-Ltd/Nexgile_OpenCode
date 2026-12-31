@@ -1,10 +1,11 @@
 /**
  * Finds the personal data of a case with the content checks of the Runtime (SHP-3), as strictly as they can: every kind, whatever the area does
- * with it otherwise, because this text leaves the company. The words and patterns of the area count too, and what it wants to read as it is stays.
+ * with it otherwise, because this text leaves the company. Dates move together in `replace.ts`, so they are not looked for here, and nor are
+ * times and ages, which a test needs to say the same as the case. Links, numbers of devices, towns, countries, regions, organisations and jobs count where the area does something with them. The words and patterns of the area count too, and what it wants to read as it is stays.
  */
 import { createContentChecks, type ContentPolicy, DEFAULT_CONTENT_POLICY, type MeaningFinder, MemoryHiddenValues } from '../content-checks/index.ts'
 import { newTag, signsIn } from '../content-checks/signs.ts'
-import { CONTENT_PLACES, CONTENT_SHAPES, type ContentKind, type Json } from '../contracts/index.ts'
+import { CONTENT_PLACES, CONTENT_SHAPES, type ContentKind, type ContentShape, type Json, PLACE_MEANINGS, USUAL_SHAPES } from '../contracts/index.ts'
 
 export interface Found {
   /** With a sign in every place where something stands. */
@@ -14,17 +15,23 @@ export interface Found {
 }
 export type Finder = (value: Json, signal?: AbortSignal) => Promise<Found>
 
-const HIDE_ALL = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, 'hide'])) as ContentPolicy['places']['input']
-const EVERYWHERE = Object.fromEntries(CONTENT_PLACES.map((place) => [place, HIDE_ALL])) as ContentPolicy['places']
+/** What of the rules of an area counts here too. Without `places` and `hiddenAs`: no kind that an area asks for by its name. */
+export type RulesForTests = Pick<ContentPolicy, 'own' | 'readable'> & Partial<Pick<ContentPolicy, 'places' | 'hiddenAs'>>
+const BY_CHOICE = ['link', 'device_number', ...PLACE_MEANINGS] as const satisfies readonly ContentShape[]
 
-export const strictPolicy = ({ own, readable }: Pick<ContentPolicy, 'own' | 'readable'>): ContentPolicy => ({
-  ...DEFAULT_CONTENT_POLICY,
-  places: EVERYWHERE,
-  own: own.map((rule) => ({ ...rule, places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, 'hide'])) as typeof rule.places })),
-  readable,
-})
+export function strictPolicy({ own, readable, places, hiddenAs = DEFAULT_CONTENT_POLICY.hiddenAs }: RulesForTests): ContentPolicy {
+  const chosen = BY_CHOICE.filter((kind) => CONTENT_PLACES.some((place) => (places?.[place][kind] ?? 'let_through') !== 'let_through'))
+  const rules = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, USUAL_SHAPES.includes(kind) || chosen.some((one) => one === kind) ? 'hide' : 'let_through'])) as ContentPolicy['places']['input']
+  return {
+    ...DEFAULT_CONTENT_POLICY,
+    places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, rules])) as ContentPolicy['places'],
+    hiddenAs: { ...DEFAULT_CONTENT_POLICY.hiddenAs, link: hiddenAs.link },
+    own: own.map((rule) => ({ ...rule, places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, 'hide'])) as typeof rule.places })),
+    readable,
+  }
+}
 
-export function strictFinder(policy: Pick<ContentPolicy, 'own' | 'readable'>, meanings: MeaningFinder): Finder {
+export function strictFinder(policy: RulesForTests, meanings: MeaningFinder): Finder {
   const ref = { areaId: 'case-test', caseId: 'case-test' }
   return async (value, signal) => {
     const kept = new MemoryHiddenValues(newTag)

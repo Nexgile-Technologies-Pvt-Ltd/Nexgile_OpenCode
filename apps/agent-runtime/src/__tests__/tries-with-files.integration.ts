@@ -112,7 +112,7 @@ models:
   areas:
     with-files: ${model}
     without: ${model}
-`)
+`, undefined, { off: { without: ['files'] } })
   program = await t.start({ env: t.env })
   studio.codes.set('1111-BBBB-CCCC-DDDD', 'Acme GmbH')
   expect(await studioCommand(readStudioCommand(['pair', '--code', '1111-BBBB-CCCC-DDDD'])!, t.settings(), { out: () => {}, err: (text) => console.error(text) }, t.env)).toBe(0)

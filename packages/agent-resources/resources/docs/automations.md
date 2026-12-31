@@ -445,6 +445,16 @@ app.post('/contact', express.urlencoded({ extended: false }), async (req, res) =
 
 The page of the task lists what came in and what became of each message, and can start the task again from one of the last ten. It can also ask for a signature, choose the fields that a run gets, and name the field or header that holds the id of a message. While the workspace cannot start, messages wait for up to a day.
 
+### Limits of a Task
+
+Every scheduled task has limits: what one run may cost, runs in an hour and in a day, what it may cost in a month, how many runs work at the same time, and after how many starts in a row that were skipped or failed it switches itself off. They stand on the task's page under **At most**, with what it used so far. A task without `limits` has the standards: 5 US dollars for a run, 12 runs in an hour, 50 in a day and 100 US dollars in a month; one that something from outside starts has 2, 6, 20 and 60. They are never less than its schedule needs.
+
+```json
+{ "limits": { "runUsd": 2, "perHour": 6, "perDay": 20, "monthUsd": 60, "atOnce": 2, "offAfter": 100, "whenFull": "skip" } }
+```
+
+`null` is no limit, `0` lets nothing start, and `whenFull` is `skip` or `wait`. Only the person who owns the workspace changes them, on the page or in this file. **Never change `limits` yourself, and never switch a task on again that switched itself off:** say what you saw, and ask the person. **Raise for today** on the page makes room until midnight. When a run was skipped, the history of the task says which limit was reached.
+
 ## Conditions
 
 Conditions are optional filters that run **after** the matcher/cron matches but **before** actions fire. All conditions in the array must pass (implicit AND). If the array is empty or omitted, actions fire unconditionally.

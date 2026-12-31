@@ -118,8 +118,12 @@ export interface SessionScopedToolCallbacks {
   codeHistoryFn?: (args: Record<string, unknown>) => Promise<string>;
   /** The wiki of that repository (`read_repository_wiki`, WIS-3) */
   repositoryWikiFn?: (args: Record<string, unknown>) => Promise<string>;
+  /** The organisation's databases (`database_*`, WIS-4) */
+  databasesFn?: (tool: string, args: Record<string, unknown>) => Promise<string>;
   /** Fetch a file kept in Git LFS (`fetch_large_file`, RPO-11) */
   fetchLargeFileFn?: (path: string) => Promise<string>;
+  /** Pictures of a 3D model (`look_at_3d_model`, SHW-8) */
+  lookAt3dModelFn?: (args: import('@nexgile/session-tools-core').LookAt3dModelToolArgs) => Promise<import('@nexgile/session-tools-core').ToolPictures>;
   /** batch_start_workers (MSH-09): a /batch plan's workers, each in its own worktree */
   startBatchWorkersFn?: (input: { units: Array<{ title: string; brief: string; branch?: string }> }) => Promise<import('@nexgile/session-tools-core').BatchStartWorkersToolResult>;
   /** Rerun saved journeys per environment (BRW-09 `run_journeys`) */
@@ -245,6 +249,16 @@ export function threadHasRunSteps(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.get(sessionId)?.step !== undefined;
 }
 
+/** Whether the session runs a thread that looks into an alarm (AUT-6: it is offered `report_incident`). */
+export function threadLooksIntoAlarm(sessionId: string | undefined): boolean {
+  return !!sessionId && threadReportCallbacks.get(sessionId)?.incident !== undefined;
+}
+
+/** Whether the session runs a thread whose repair is proved by a number (SCN-5: it is offered `measure`). */
+export function threadMeasures(sessionId: string | undefined): boolean {
+  return !!sessionId && threadReportCallbacks.get(sessionId)?.measure !== undefined;
+}
+
 /** Whether the session runs a thread whose change can be tried out in the running application (CWK-4: it is offered `try_it_out`). */
 export function threadTriesOut(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.get(sessionId)?.tryOut !== undefined;
@@ -304,6 +318,19 @@ export function setSessionForSpecsAgent(sessionId: string, forSpecsAgent: boolea
 /** Whether the session writes answers of the Specs agent (`setSessionForSpecsAgent`). */
 export function isSpecsAgentSession(sessionId: string | undefined): boolean {
   return !!sessionId && specsAgentSessions.has(sessionId);
+}
+
+/**
+ * How many calls of a Specs agent may fail one after another before its turn stops, when its AI connection says nothing about it. Nobody
+ * watches it, and a model that makes the same broken call again and again would go on until its time is over (#2417). A few refused calls in a
+ * row are usual: a page is refused for its sources, or a page that is not there is looked for under other names.
+ */
+export const SPECS_AGENT_MISTAKE_LIMIT = 20;
+
+/** How many tool calls of the session may fail in a row (PRV-04): what its AI connection says, also 0 for no limit, and for a Specs agent 20 without that. */
+export function mistakeLimitOf(sessionId: string | undefined, settings: { consecutiveMistakeLimit?: number } | undefined): number {
+  const limit = settings?.consecutiveMistakeLimit ?? (isSpecsAgentSession(sessionId) ? SPECS_AGENT_MISTAKE_LIMIT : 0);
+  return limit > 0 ? limit : 0;
 }
 
 // LIV-3: how the answer that a session writes now asks its helpers (`ask_helpers`). Set with each turn of a chat whose
@@ -493,7 +520,7 @@ const threadBranchNames = new Map<string, import('../threads/approvals.ts').Thre
 
 /** Set (or, with undefined, clear) the branches of a thread's session, and the worktrees it has them in. */
 export function setThreadBranches(sessionId: string, own: import('../threads/approvals.ts').ThreadOwnBranches | undefined): void {
-  if (own) threadBranchNames.set(sessionId, { branches: [...own.branches], worktrees: [...own.worktrees] });
+  if (own) threadBranchNames.set(sessionId, { branches: [...own.branches], worktrees: [...own.worktrees], ...(own.onto ? { onto: { ...own.onto } } : {}) });
   else threadBranchNames.delete(sessionId);
 }
 
@@ -625,13 +652,33 @@ export function noteDelegatedModelTurn(sessionId: string | undefined | null): vo
   const cap = delegatedTurnCaps.get(sessionId);
   if (!cap || cap.reached) return;
   cap.turns += 1;
-  if (cap.turns <= cap.maxTurns) return;
+  if (cap.turns > cap.maxTurns) reachTurnCap(cap);
+}
+
+function reachTurnCap(cap: DelegatedTurnCap): void {
   cap.reached = true;
   try {
     cap.onReached();
   } catch {
     // the host's stop failed: the tool refusal still holds the run
   }
+}
+
+/** How often the session's main agent may still ask the model, or undefined without a limit. */
+export function delegatedTurnsLeft(sessionId: string | undefined | null): number | undefined {
+  const cap = sessionId ? delegatedTurnCaps.get(sessionId) : undefined;
+  return cap && Math.max(0, cap.maxTurns - cap.turns);
+}
+
+/**
+ * The tools of a turn are done, and the model would be asked again: true when it may not be, and then the run is over now, before
+ * a request that would be paid for.
+ */
+export function endDelegatedTurnsWhenSpent(sessionId: string | undefined | null): boolean {
+  const cap = sessionId ? delegatedTurnCaps.get(sessionId) : undefined;
+  if (!cap || cap.turns < cap.maxTurns) return false;
+  if (!cap.reached) reachTurnCap(cap);
+  return true;
 }
 
 /** Whether a delegated sub-task is past its turn limit (its tool calls are refused while it stops). */

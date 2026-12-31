@@ -6,19 +6,21 @@ import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { BookOpen, Circle, CircleCheck, CircleHelp, CodeXml, FileText, LoaderCircle, MessageSquare, Mic, NotebookText, Plus, SquareCheckBig, Text, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { type ProjectModelWords, type RecoveryTree, type RecoveryTreeRead } from '@nexgile/platform-client'
+import type { RecoveryTree, RecoveryTreeRead } from '@nexgile/platform-client'
 import type { ProductTreeEstimate } from '@nexgile/spec-model/product-tree'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { mayChooseModel } from '../model-words/model-words'
+import { mayChooseModel, type PriceByWord } from '../model-words/model-words'
+import type { ModelWordsHere } from '../model-words/use-model-words'
 import { Field } from '../parity/parts'
 import { AmountInput } from './dialogs'
-import { costRange, money, readWords, roughly, sourceTitle, timeRoughly, todoKey, todoOf, type FoundDifference, type ModelChoice, type TreePlan } from './product-tree'
+import { TheRest } from './parts'
+import { costRange, money, readInOrder, readWords, roughly, sourceTitle, timeRoughly, todoKey, todoOf, type FoundDifference, type ModelChoice, type TreePlan } from './product-tree'
 import { wordHint } from './work-model'
-import { WeakerTick, WordSegments } from './WorkModel'
+import { WeakerTick, WorkWord } from './WorkModel'
 
 export const TREE_CARD = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`
 /** What many sources or differences show of themselves before somebody asks for all of them. */
@@ -35,7 +37,7 @@ export function Card({ title, children, className = '', ...data }: { title: Reac
 }
 
 /** The name of a source with how many files it has. The guides of a repository have its id, beside the row of its code. */
-const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
+export const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
   if (r.kind === 'description' || r.kind === 'answers') return sourceTitle({ kind: r.kind, title: r.name }, t)
   if (r.kind === 'page') return t('specs.recovery.tree.read.page', { name: r.name })
   const said = { name: r.name, count: r.files, number: formatNumber(r.files) }
@@ -44,13 +46,13 @@ const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
   return r.files > (r.kind === 'repository' ? 0 : 1) ? t('specs.recovery.tree.read.withFiles', said) : r.name
 }
 
-const iconOf = ({ kind, amount }: RecoveryTreeRead): LucideIcon => (amount?.unit === 'minutes' ? Mic : { repository: CodeXml, documents: BookOpen, knowledge: FileText, tickets: SquareCheckBig, page: NotebookText, description: Text, answers: MessageSquare }[kind])
+export const sourceIcon = ({ kind, amount }: RecoveryTreeRead): LucideIcon => (amount?.unit === 'minutes' ? Mic : { repository: CodeXml, documents: BookOpen, knowledge: FileText, tickets: SquareCheckBig, page: NotebookText, description: Text, answers: MessageSquare }[kind])
 
 /** Each source, with how much of it is read; `isBefore`: nobody read it yet, so only what will not be read has a word. */
 export function SourceRows({ read, isNew = false, isBefore = false }: { read: readonly RecoveryTreeRead[]; isNew?: boolean; isBefore?: boolean }) {
   const { t } = useTranslation()
   const line = (r: RecoveryTreeRead, i: number) => {
-    const Icon = iconOf(r)
+    const Icon = sourceIcon(r)
     const { much, why } = readWords(r, t, isNew)
     return (
       <li key={i} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5" data-tree-read={r.kind}>
@@ -65,10 +67,9 @@ export function SourceRows({ read, isNew = false, isBefore = false }: { read: re
     <>
       <ul className="flex min-w-0 flex-col divide-y divide-border text-label-sm">{read.slice(0, SHOWN).map(line)}</ul>
       {read.length > SHOWN && (
-        <details className="min-w-0 text-label-sm">
-          <summary className="cursor-pointer py-1.5 font-medium">{t('specs.recovery.tree.read.more', { count: read.length - SHOWN, number: formatNumber(read.length - SHOWN) })}</summary>
+        <TheRest words={t('specs.recovery.tree.read.more', { count: read.length - SHOWN, number: formatNumber(read.length - SHOWN) })}>
           <ul className="flex min-w-0 flex-col divide-y divide-border">{read.slice(SHOWN).map((r, i) => line(r, SHOWN + i))}</ul>
-        </details>
+        </TheRest>
       )}
     </>
   )
@@ -78,23 +79,23 @@ export function WhatWasRead({ read, closed, addHref, isNew = false }: { read: re
   const { t } = useTranslation()
   return (
     <Card title={t('specs.recovery.tree.read.title')} data-tree-card="read">
-      <SourceRows read={read} isNew={isNew} />
+      <SourceRows read={readInOrder(read)} isNew={isNew} />
       {closed > 0 && <p className="text-label-sm text-secondary" data-tree-read-closed={closed}>{t('specs.recovery.tree.read.closed', { count: closed, number: formatNumber(closed) })}</p>}
       {addHref && <ShellLink href={addHref} className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-md border border-border px-3 text-label-sm font-medium hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11" data-tree-add-source=""><Plus aria-hidden="true" className="size-4" />{t('specs.recovery.tree.read.add')}</ShellLink>}
     </Card>
   )
 }
 
-/** `isMine`: the person who reads can approve the tree. `isNew`: the product has no code. */
-export function ToDo({ isMine, isNew = false }: { isMine: boolean; isNew?: boolean }) {
+/** `isMine`: the person who reads can approve the tree. `product`: the product has no code (`newOf`). */
+export function ToDo({ isMine, product }: { isMine: boolean; product?: { pages: number } | undefined }) {
   const { t } = useTranslation()
   return (
     <Card title={t('specs.recovery.tree.todo.title')} data-tree-card="todo">
       <ol className="flex min-w-0 flex-col gap-1.5 text-label-sm">
-        {todoOf().map(({ step, state }) => (
+        {todoOf(product).map(({ step, state }) => (
           <li key={step} className="flex min-w-0 items-start gap-2" data-tree-todo={step} data-tree-todo-state={state}>
             {state === 'done' ? <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" /> : state === 'now' ? <LoaderCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /> : <Circle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" />}
-            <span className={`min-w-0 flex-1 wrap-anywhere ${state === 'now' ? 'font-semibold' : 'text-secondary'}`}>{t(todoKey(step, isNew))}<span className="sr-only"> {t(state === 'done' ? 'specs.recovery.tree.todo.isDone' : state === 'now' ? 'specs.recovery.tree.todo.isNow' : 'specs.recovery.tree.todo.isOpen')}</span></span>
+            <span className={`min-w-0 flex-1 wrap-anywhere ${state === 'now' ? 'font-semibold' : 'text-secondary'}`}>{t(todoKey(step, product !== undefined))}<span className="sr-only"> {t(state === 'done' ? 'specs.recovery.tree.todo.isDone' : state === 'now' ? 'specs.recovery.tree.todo.isNow' : 'specs.recovery.tree.todo.isOpen')}</span></span>
             {state === 'now' && isMine && <span className="shrink-0 text-secondary">{t('specs.recovery.tree.todo.you')}</span>}
           </li>
         ))}
@@ -114,7 +115,7 @@ export function useWillWords() {
 }
 
 export interface WhatItWillBeProps {
-  tree: Pick<RecoveryTree, 'rates' | 'spentUsd'>
+  tree: Pick<RecoveryTree, 'rates' | 'spentUsd' | 'isNew' | 'designPages'>
   plan: TreePlan
   /** Something several features share gets a page of design, and the map comes, only with the whole. */
   isWhole: boolean
@@ -125,6 +126,8 @@ export interface WhatItWillBeProps {
   kept: number
   /** Nothing else is to write than so many pages of the system's design; null: features are. */
   designsOnly: number | null
+  /** #2420: files and tickets that are new since the pages were written, where every feature has one: they are laid beside these. */
+  compares: number
   /** The field for the most it may cost; null for who may not say it. */
   amount: { id: string; typed: string; fault: string | null; onType(typed: string): void } | null
   /** The budget is not enough: what can be done about it. */
@@ -133,7 +136,7 @@ export interface WhatItWillBeProps {
   children?: ReactNode
 }
 
-export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, designsOnly, amount, onChooseWithin, onRaise, children }: WhatItWillBeProps) {
+export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, designsOnly, compares, amount, onChooseWithin, onRaise, children }: WhatItWillBeProps) {
   const { t } = useTranslation()
   const { estimate: e, within } = plan
   const time = timeRoughly(e.minutes)
@@ -141,14 +144,20 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
   const { low, high } = costRange(e)
   const cost = budget === null ? t('specs.recovery.tree.will.range', { low, high }) : t('specs.recovery.tree.will.rangeOf', { low, high, budget: money(budget) })
   const all: Array<[string, string, string]> = [
+    ...(e.product > 0 ? [['product', t('specs.recovery.tree.new.will.product'), formatNumber(e.product)] as [string, string, string]] : []),
     ['pages', t('specs.recovery.tree.will.pages'), formatNumber(e.pages)],
     ['requirements', t('specs.recovery.tree.will.requirements'), about(e.requirements)],
     ['criteria', t('specs.recovery.tree.will.criteria'), about(e.criteria)],
-    ['designs', t('specs.recovery.tree.will.designs'), isWhole && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)],
+    // the map is drawn from code
+    ['designs', t('specs.recovery.tree.will.designs'), isWhole && !tree.isNew && tree.designPages !== 0 && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)],
     ['time', t('specs.recovery.tree.will.time'), t(time.key, time.values)],
     ...(isUnpriced ? [] : [['cost', t('specs.recovery.tree.will.cost'), cost] as [string, string, string]]),
   ]
-  const rows = designsOnly === null ? all : designsOnly === 0 ? [] : [['designs', t('specs.recovery.tree.will.designs'), formatNumber(designsOnly)] as const]
+  const only: Array<[string, string, string]> = [
+    ...((designsOnly ?? 0) > 0 ? [['designs', t('specs.recovery.tree.will.designs'), formatNumber(designsOnly!)] as [string, string, string]] : []),
+    ...(compares > 0 ? [['compares', t('specs.recovery.tree.will.compares'), formatNumber(compares)] as [string, string, string]] : []),
+  ]
+  const rows = designsOnly === null ? all : only
   return (
     <Card title={t(isWhole ? 'specs.recovery.tree.will.title' : 'specs.recovery.tree.will.titlePart')} data-tree-card="will">
       {rows.length > 0 && <dl className="flex min-w-0 flex-col divide-y divide-border text-label-sm" aria-live="polite">
@@ -160,8 +169,9 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
         ))}
       </dl>}
       {kept > 0 && <p className="text-label-sm" data-tree-kept={kept}>{t('specs.recovery.tree.built.kept', { count: kept, number: formatNumber(kept) })}</p>}
-      {isUnpriced && designsOnly !== 0 && <p className="text-label-sm" data-tree-no-price=""><WithoutPrice of={amount ? 'amount' : 'run'} /></p>}
+      {isUnpriced && rows.length > 0 && <p className="text-label-sm" data-tree-no-price=""><WithoutPrice of={amount ? 'amount' : 'run'} /></p>}
       {!isUnpriced && designsOnly === null && <p className="text-label-sm text-secondary" data-tree-basis={tree.rates.basis}>{t(tree.rates.basis === 'measured' ? 'specs.recovery.tree.will.measured' : 'specs.recovery.tree.will.assumed')}</p>}
+      {designsOnly === null && e.pages > 0 && <p className="text-label-sm text-secondary" data-tree-proposed="">{t('specs.recovery.tree.will.proposed')}</p>}
       {tree.spentUsd > 0 && <p className="text-label-sm text-secondary" data-tree-spent={tree.spentUsd}>{t('specs.recovery.tree.will.spent', { spent: money(tree.spentUsd) })}</p>}
       {amount && (
         <Field id={amount.id} label={t('specs.recovery.tree.will.most')} hint={t('specs.recovery.tree.will.mostHint')} fault={amount.fault}>
@@ -182,13 +192,16 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
   )
 }
 
-export function HowItWorks({ helpers, words, model, onModel, weaker = false, onWeaker = null }: { helpers: number; words: ProjectModelWords | null; model: ModelChoice; /** Null for who cannot approve. */ onModel: ((word: ModelChoice) => void) | null; /** TIM-3: a weaker model may go on while the one for a step is away. */ weaker?: boolean; onWeaker?: ((weaker: boolean) => void) | null }) {
+export function HowItWorks({ helpers, words, prices, model, onModel, weaker = false, onWeaker = null }: { /** Null: nothing is written, so no helpers share the work. */ helpers: number | null; words: ModelWordsHere | null; /** What the run costs by each word. */ prices?: PriceByWord | null; model: ModelChoice; /** Null for who cannot approve. */ onModel: ((word: ModelChoice) => void) | null; /** TIM-3: a weaker model may go on while the one for a step is away. */ weaker?: boolean; onWeaker?: ((weaker: boolean) => void) | null }) {
   const { t } = useTranslation()
   const isChoice = mayChooseModel(words)
+  const many = helpers === null ? null : t('specs.recovery.tree.how.helpers', { count: helpers, number: formatNumber(helpers) })
+  if (!isChoice && many === null) return null
   return (
     <Card title={t('specs.recovery.tree.how.title')} data-tree-card="how">
-      {isChoice && <WordSegments words={words} value={model} onChange={onModel} />}
-      <p className="text-label-sm text-secondary" aria-live="polite">{isChoice && `${t(wordHint(model))} `}{t('specs.recovery.tree.how.helpers', { count: helpers, number: formatNumber(helpers) })}</p>
+      {isChoice
+        ? <WorkWord words={words} value={model} prices={prices} hint={[t(wordHint(model)), many].filter(Boolean).join(' ')} onChange={onModel} />
+        : <p className="text-label-sm text-secondary">{many}</p>}
       {isChoice && onWeaker && <WeakerTick value={weaker} onChange={onWeaker} />}
     </Card>
   )
@@ -206,13 +219,15 @@ export function WhatNobodyWrote({ needs }: { needs: readonly string[] }) {
   )
 }
 
-export function WhereTheyDiffer({ found, isKept = false, onShow }: { found: readonly FoundDifference[]; /** Nothing is written, so nothing gets a flag. */ isKept?: boolean; onShow(id: string): void }) {
+export function WhereTheyDiffer({ found, known = 0, isKept = false, onShow }: { found: readonly FoundDifference[]; /** So many that earlier runs found: their reports have them. */ known?: number; /** Nothing is written, so nothing gets a flag. */ isKept?: boolean; onShow(id: string): void }) {
   const { t } = useTranslation()
-  if (found.length === 0) return null
+  const earlier = known > 0 && <p className="text-label-sm text-secondary wrap-anywhere" data-tree-known={known}>{t('specs.recovery.tree.differences.known', { count: known, number: formatNumber(known) })}</p>
+  if (found.length === 0) return earlier || null
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-xl border border-info/50 bg-info-tint p-4" aria-label={t('specs.recovery.tree.differences.label')} data-tree-card="differences" data-tree-differences={found.length}>
       <h3 className="flex min-w-0 items-start gap-2 text-label font-semibold"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" /><span className="min-w-0 wrap-anywhere">{t('specs.recovery.tree.differences.title', { count: found.length, number: formatNumber(found.length) })}</span></h3>
       <p className="text-label-sm">{t(isKept ? 'specs.recovery.tree.built.differ' : 'specs.recovery.tree.differences.text')}</p>
+      {earlier}
       <details className="min-w-0 text-label-sm">
         <summary className="cursor-pointer py-1.5 font-medium">{t('specs.recovery.tree.differences.show')}</summary>
         <ul className="flex min-w-0 flex-col divide-y divide-border">

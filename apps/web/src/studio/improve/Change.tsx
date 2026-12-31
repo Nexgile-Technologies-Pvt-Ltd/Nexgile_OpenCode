@@ -14,13 +14,14 @@ import { LINK, SaidHere } from '../changes/parts'
 import { BADGE, FIELD, Labelled } from '../judges/parts'
 import { CARD, ICON_TILE, SECTION_TITLE, SUMMARY } from '../layout'
 import { studioProjectPath } from '../paths'
+import { bringPath } from '../promotions/words'
 import { nameOr } from '../release/words'
 import { dollars } from '../runtimes/runtime-words'
 import { Fell, Table } from './Compared'
 import { titlesOf } from './Dialogs'
 import { amountOf, changedOf, comparedOf, type Doing, doingOf, goodOf, type GroupLine, isOpen, mayDo, proposalOf, triedOf } from './improve'
 import { Detail, MostUsd, NotAll, Refused } from './parts'
-import { CAUSES, editWords, ENDS, groupWords, LEFT, MISSING, VERDICTS } from './words'
+import { CAUSES, editWords, ENDS, groupWords, LEFT, MISSING, tookWords, VERDICTS } from './words'
 
 export interface Proposing {
   ways: number
@@ -45,6 +46,10 @@ interface ChangeProps {
   onPropose(asked: Proposing): void
   onStop(orderId: string): void
   onTake(): void
+  /** Into another branch. Null: this Studio has none, or the person may not change the project. */
+  onTakeInto: (() => void) | null
+  /** Only those who may release the project change this branch, and this person is not one of them: what they take over goes into another one. */
+  isProtected: boolean
   onChangeFirst(): void
   onRefuse(): void
   onAllow(decisionId: string): void
@@ -59,7 +64,7 @@ const PLAIN = 'flex min-w-0 flex-col gap-3'
 const FEW = 3
 
 export function Change(props: ChangeProps) {
-  const { group, look, canPropose, mayEdit, busy, error, orgSlug, projectId, model, newestVersion, heading, onStop, onTake, onChangeFirst, onRefuse, onAllow, isInCard = false, isOpenStill = false } = props
+  const { group, look, canPropose, mayEdit, busy, error, orgSlug, projectId, model, newestVersion, heading, onStop, onTake, onTakeInto, isProtected, onChangeFirst, onRefuse, onAllow, isInCard = false, isOpenStill = false } = props
   const { t } = useTranslation()
   const state = useMemo(() => triedOf(look), [look])
   const way = proposalOf(state)
@@ -70,12 +75,20 @@ export function Change(props: ChangeProps) {
   const may = look ? mayDo(look, way, mayEdit) : null
   const where = { orgSlug, projectId, model }
   const decision = look?.decision ?? null
+  /** Where the version is that it became. Null: that branch is gone. */
+  const hasIt = decision?.branch ? decision.branch.id : projectId
+  const isWaiting = decision?.branch != null && decision.branch.arrivedIn === null
   const isBusy = busy !== null
   const box = isInCard ? PLAIN : CARD
+  // it can be taken over, and is not what the page asks for
+  const helpsNobody = change?.verdict === 'worse' || change?.verdict === 'same'
   const presses = may ? [
-    may.take && (change!.verdict === 'worse'
-      ? <SecondaryButton key="take" onClick={onTake} disabled={isBusy} data-take="worse">{t(busy === 'take' ? 'studio.improve.taking' : 'studio.improve.takeAnyway', { version: formatNumber(newestVersion + 1) })}</SecondaryButton>
+    may.take && !isProtected && (helpsNobody
+      ? <SecondaryButton key="take" onClick={onTake} disabled={isBusy} data-take={change!.verdict}>{t(busy === 'take' ? 'studio.improve.taking' : 'studio.improve.takeAnyway', { version: formatNumber(newestVersion + 1) })}</SecondaryButton>
       : <PrimaryButton key="take" onClick={onTake} disabled={isBusy} data-take="">{t(busy === 'take' ? 'studio.improve.taking' : 'studio.improve.takeOver', { version: formatNumber(newestVersion + 1) })}</PrimaryButton>),
+    may.take && onTakeInto && (isProtected && !helpsNobody
+      ? <PrimaryButton key="into" onClick={onTakeInto} disabled={isBusy} data-take-into="">{t('studio.improve.into.open')}</PrimaryButton>
+      : <SecondaryButton key="into" onClick={onTakeInto} disabled={isBusy} data-take-into="">{t('studio.improve.into.open')}</SecondaryButton>),
     may.change && canPropose && <SecondaryButton key="change" onClick={onChangeFirst} disabled={isBusy} data-change-first="">{t('studio.improve.changeFirst')}</SecondaryButton>,
     may.refuse && <SecondaryButton key="no" onClick={onRefuse} disabled={isBusy} data-say-no="">{t('studio.improve.no.press')}</SecondaryButton>,
   ] : []
@@ -99,11 +112,12 @@ export function Change(props: ChangeProps) {
         {change?.ended && change.ended !== 'all' && <NotAll name={change.ended}>{t(ENDS[change.ended], { usd: dollars(change.usd) })}</NotAll>}
         {look?.isOutdated && <NotAll name="outdated">{t('studio.improve.refused.outdated')}</NotAll>}
         {way?.edits && !isWorking && group.cases < FEW && <NotAll name="few">{t('studio.improve.change.few', { count: group.cases, number: formatNumber(group.cases) })}</NotAll>}
+        {way?.edits && !isWorking && !decision && change?.verdict === 'same' && <NotAll name="same">{t(VERDICTS.same)}</NotAll>}
         {way?.missing && (
           <div className="flex min-w-0 flex-col gap-1" data-missing={way.missing.kind}>
             <p>{t(MISSING[way.missing.kind])}</p>
             <p dir="auto" className="font-medium wrap-anywhere">{written(way.missing.what)}</p>
-            {mayEdit && !decision && (
+            {mayEdit && !isProtected && !decision && (
               <ShellLink href={studioProjectPath(orgSlug, projectId, way.missing.kind === 'document' ? 'documents' : 'assistant')} className={`${LINK} mt-1 w-fit`} data-to-missing="">
                 {t(way.missing.kind === 'document' ? 'studio.improve.missing.toDocuments' : 'studio.improve.missing.toAssistant')}
               </ShellLink>
@@ -119,7 +133,7 @@ export function Change(props: ChangeProps) {
         {look?.isOutdated && way?.edits && <ul role="list" className="flex min-w-0 flex-col gap-1.5">{way.edits.map((edit, index) => <li key={index} dir="auto" className="wrap-anywhere">{written(editWords(t, edit, titlesOf(model)))}</li>)}</ul>}
         {way && way.why !== '' && <p dir="auto" className="text-secondary wrap-anywhere" data-why=""><span className="font-semibold text-foreground">{t('studio.improve.change.why')}</span> {written(way.why)}</p>}
         {change === null && <p className="text-secondary" data-cause={group.cause}>{t(CAUSES[group.cause].long)} {mayEdit && canPropose && t('studio.improve.change.how')}</p>}
-        {mayEdit && canPropose && !isWorking && (change === null || (way === null && may?.again) || look?.isOutdated || (isOpenStill && look?.decision)) && <Propose {...props} isAgain={change !== null} />}
+        {mayEdit && canPropose && !isWorking && (change === null || (way === null && may?.again) || look?.isOutdated || (isOpenStill && look?.decision && !isWaiting)) && <Propose {...props} isAgain={change !== null} />}
         {mayEdit && !canPropose && !isWorking && (change === null || way === null) && <p className="text-label-sm text-secondary" data-cannot-propose="">{t('studio.improve.change.lookFirst')}</p>}
       </section>
       {numbers && !isWorking && <Table {...where} numbers={numbers} version={change!.version} cases={group.cases} isInCard={isInCard} />}
@@ -127,13 +141,13 @@ export function Change(props: ChangeProps) {
       {decision && (
         <section aria-label={t('studio.improve.decision')} className={isInCard ? `${PLAIN} border-t border-border pt-3` : CARD} data-decision={decision.decision}>
           <p dir="auto" className="wrap-anywhere">
-            {decision.decision === 'taken' ? t('studio.improve.took', { name: nameOr(t, decision.by), time: formatDateTime(decision.at), version: formatNumber(decision.version!) }) : t('studio.improve.saidNo', { name: nameOr(t, decision.by), time: formatDateTime(decision.at) })}
+            {decision.decision === 'taken' ? tookWords(t, decision) : t('studio.improve.saidNo', { name: nameOr(t, decision.by), time: formatDateTime(decision.at) })}
           </p>
           {decision.reason && <blockquote dir="auto" className="border-s-2 border-border ps-3 whitespace-pre-line wrap-anywhere">{written(decision.reason)}</blockquote>}
-          {decision.version !== null && (
+          {decision.version !== null && (hasIt !== null || decision.branch?.arrivedIn != null) && (
             <p className="flex flex-wrap gap-x-4 gap-y-1">
-              <ShellLink href={studioProjectPath(orgSlug, projectId, 'versions', { from: String(decision.version - 1), to: String(decision.version) })} className={LINK} data-to-version="">{t('studio.improve.toVersion')}</ShellLink>
-              <ShellLink href={studioProjectPath(orgSlug, projectId, 'releases')} className={LINK} data-to-release="">{t('studio.improve.toRelease')}</ShellLink>
+              {hasIt !== null && <ShellLink href={studioProjectPath(orgSlug, hasIt, 'versions', { from: String(decision.version - 1), to: String(decision.version) })} className={LINK} data-to-version="">{t('studio.improve.toVersion')}</ShellLink>}
+              {isWaiting && hasIt !== null ? <ShellLink href={bringPath(orgSlug, hasIt, { into: projectId })} className={LINK} data-to-bring="">{t('studio.improve.into.toBring')}</ShellLink> : <ShellLink href={studioProjectPath(orgSlug, projectId, 'releases')} className={LINK} data-to-release="">{t('studio.improve.toRelease')}</ShellLink>}
             </p>
           )}
           {decision.decision === 'refused' && mayEdit && <SecondaryButton onClick={() => onAllow(decision.id)} disabled={isBusy} className="w-fit" data-allow-again="">{t('studio.improve.allowAgain')}</SecondaryButton>}

@@ -193,7 +193,8 @@ async function archive(paths: string[], isFinal: boolean): Promise<void> {
   if (noSpace(tookErr)) throw new CopyError('no_space', 'no space left for the copy')
   if (took !== 0) throw new CopyError('failed', `tar could not write the copy: ${tookErr.slice(0, 300)}`)
   // While the workspace works, a file may go or grow under tar's hands: the next pass has it. In the last one nothing may.
-  if (made !== 0 && (isFinal || !/No such file|file changed|shrank|removed before/i.test(madeErr))) throw new CopyError('failed', `tar could not read the workspace: ${madeErr.slice(0, 300)}`)
+  // tar ends with 1 when a file only changed, and says nothing of it (--warning=no-file-changed)
+  if (made !== 0 && (isFinal || !(made === 1 || /No such file|file changed|shrank|removed before/i.test(madeErr)))) throw new CopyError('failed', `tar could not read the workspace: ${madeErr.slice(0, 300)}`)
 }
 
 async function first(): Promise<Before> {

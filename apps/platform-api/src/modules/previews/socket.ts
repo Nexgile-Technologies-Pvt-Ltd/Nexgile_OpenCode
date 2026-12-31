@@ -8,6 +8,7 @@
 import type { ServerWebSocket } from 'bun'
 import { PREVIEW_CALL_PREFIX } from '@nexgile/platform-client/internal'
 import type { UpgradeMeta, WebSocketData, WebSocketRoute } from '../../server.ts'
+import type { CameFrom } from '../address-lists/came-from.ts'
 import type { PreviewsDoor, Visitor } from './door.ts'
 import type { PreviewResult } from './metrics.ts'
 
@@ -31,11 +32,11 @@ class Link {
   private readonly early: Array<string | Buffer> = []
   private earlyBytes = 0
   private isOver = false
-  private readonly timers: Array<ReturnType<typeof setInterval>> = []
+  private readonly stops: Array<() => void> = []
   /** Closed by the app before the visitor's side was open. */
   private ended: { code: number; reason: string } | null = null
 
-  constructor(private readonly door: PreviewsDoor, readonly app: WebSocket, private readonly who: { visitor: Visitor; pass: string }, private readonly giveBack: () => void) {
+  constructor(private readonly door: PreviewsDoor, readonly app: WebSocket, private readonly who: { visitor: Visitor; pass: string; from: CameFrom }, private readonly giveBack: () => void) {
     app.binaryType = 'nodebuffer'
     app.addEventListener('message', ({ data }: MessageEvent) => this.toVisitor(data as string | Buffer))
     app.addEventListener('close', ({ code, reason }) => this.end(code, reason))
@@ -49,11 +50,13 @@ class Link {
       this.closeVisitor(this.ended.code, this.ended.reason)
       return
     }
-    this.timers.push(
-      setInterval(() => { if (this.app.readyState === WebSocket.OPEN) (this.app as WebSocket & { ping(): void }).ping() }, PING_MS),
-      setInterval(() => {
-        this.door.visitor(this.who.visitor.preview.name, this.who.pass).then((still) => { if (!still) this.stop(CLOSE.policy, 'This preview is not open for you any more') }, () => {})
-      }, this.door.recheckMs),
+    const pings = setInterval(() => { if (this.app.readyState === WebSocket.OPEN) (this.app as WebSocket & { ping(): void }).ping() }, PING_MS)
+    const { preview } = this.who.visitor
+    this.stops.push(
+      () => clearInterval(pings),
+      this.door.watch(preview.id, () => {
+        this.door.visitor(preview.name, this.who.pass, this.who.from).then((still) => { if (!still) this.stop(CLOSE.policy, 'This preview is not open for you any more') }, () => {})
+      }),
     )
   }
 
@@ -72,10 +75,10 @@ class Link {
       if (this.earlyBytes > MOST_WAITING_BYTES) this.stop(CLOSE.tooMuch, 'Too much at once')
       return
     }
-    // 0: it was not taken, so what follows would miss it
     const sent = ws.send(message)
     this.count(message, 'down')
-    if (sent === 0 || ws.getBufferedAmount() > MOST_WAITING_BYTES) this.stop(CLOSE.tooMuch, 'The visitor does not read')
+    // 0: it was not taken, so what follows would miss it. An empty message answers 0 as well, and that one is well
+    if ((sent === 0 && message.length > 0) || ws.getBufferedAmount() > MOST_WAITING_BYTES) this.stop(CLOSE.tooMuch, 'The visitor does not read')
   }
 
   private count(message: string | Buffer, direction: 'up' | 'down'): void {
@@ -118,7 +121,7 @@ class Link {
   over(): void {
     if (this.isOver) return
     this.isOver = true
-    for (const timer of this.timers) clearInterval(timer)
+    for (const stop of this.stops) stop()
     this.giveBack()
   }
 }

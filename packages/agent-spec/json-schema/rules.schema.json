@@ -227,8 +227,8 @@
             "max_bytes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 52428800,
-              "description": "The largest file, in bytes."
+              "maximum": 104857600,
+              "description": "The largest file, in bytes, up to 104857600 (100 MB). An area takes 50 MB until its administrator changes that."
             },
             "types": {
               "minItems": 1,
@@ -239,6 +239,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [
@@ -592,6 +601,451 @@
         }
       ]
     },
+    "Variant": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The name of the variant, so that a run can say which one decided."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "values": {
+          "minItems": 1,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            ]
+          },
+          "description": "The values of the field \"by\" for which it holds. Large and small letters are the same."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "A sentence about this variant for people."
+        },
+        "cells": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/ChangedRow"
+          },
+          "description": "What is different in the rows of the basis, by the id of the row."
+        },
+        "rows": {
+          "minItems": 1,
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OwnRow"
+          },
+          "description": "Rows that only this variant has."
+        },
+        "without": {
+          "minItems": 1,
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "description": "The rows of the basis that this variant does not have."
+        },
+        "otherwise": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangedOtherwise"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What is different when no row fits. null: this variant has no \"otherwise\", so a case without a row is an error."
+        },
+        "owner": {
+          "type": "string",
+          "pattern": "^(role:[a-z0-9][a-z0-9-]*|person:.+)$",
+          "description": "Who approves this variant. Without it, the owner of the rule."
+        },
+        "source": {
+          "description": "Where this variant comes from, when it is not where the rule comes from.",
+          "$ref": "#/$defs/Source"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "tested",
+            "approved",
+            "outdated"
+          ],
+          "description": "Only an approved variant may lead to an action."
+        },
+        "approved": {
+          "description": "Who approved this variant. Written by the program, not by hand.",
+          "$ref": "#/$defs/Approved"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "values",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "ChangedRow": {
+      "type": "object",
+      "properties": {
+        "when": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Cell"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "The conditions that are different, by the input. null: it can be anything here."
+        },
+        "then": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {},
+          "description": "The results that are different, by the field of the output. null: the row does not give it here."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Why it is different, for people."
+        },
+        "basis": {
+          "type": "object",
+          "properties": {
+            "when": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Cell"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "description": "Its conditions, by the input."
+            },
+            "then": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "Its results, by the field of the output."
+            }
+          },
+          "additionalProperties": false,
+          "description": "What the basis said in these cells when this was written. When it says something else now, Studio and the check name the cell, so that somebody looks whether the own value still holds."
+        }
+      },
+      "additionalProperties": false
+    },
+    "OwnRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The name of the row, so that a run can say which one decided."
+        },
+        "when": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Cell"
+          },
+          "description": "For each input that matters its condition. All of them have to be true."
+        },
+        "then": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {},
+          "description": "The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "A sentence about this row for people."
+        },
+        "before": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The row of the basis above which it stands. Without it, it stands at the end."
+        }
+      },
+      "required": [
+        "id",
+        "when",
+        "then"
+      ],
+      "additionalProperties": false
+    },
+    "ChangedOtherwise": {
+      "type": "object",
+      "properties": {
+        "then": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {},
+          "description": "The results that are different."
+        },
+        "basis": {
+          "type": "object",
+          "properties": {
+            "then": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "Its results, by the field of the output."
+            }
+          },
+          "required": [
+            "then"
+          ],
+          "additionalProperties": false,
+          "description": "What the basis said there when this was written."
+        }
+      },
+      "required": [
+        "then"
+      ],
+      "additionalProperties": false
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "document",
+            "database",
+            "service",
+            "tool",
+            "code",
+            "person"
+          ],
+          "description": "Where it was found: a document, a database, a described service, a tool server, code, or a person who said it."
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Which one: the name of the file, the table, the service or the person."
+        },
+        "place": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Where in it: \"page 4\", \"invoices.status\", \"POST /refunds\"."
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "The words of the source, copied exactly."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The digest of the text of the source. When it changes, the entry is looked at again."
+        },
+        "read_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the source was read."
+        },
+        "found_by": {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "key",
+                "match",
+                "description",
+                "model",
+                "person"
+              ],
+              "description": "How it was found: a key of the database, matching values, a description of a service, a model, or a person."
+            },
+            "share": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "For \"match\": the values that match, in percent."
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "For \"model\": its exact name."
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "For \"model\": the version of the instructions it got."
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "additionalProperties": false,
+          "description": "How a machine found it."
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "Approved": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string",
+          "pattern": "^person:[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$",
+          "description": "The person who approved exactly this content."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When that person approved."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The digest of the content that was approved. Another content is not approved."
+        },
+        "tested": {
+          "type": "boolean",
+          "description": "Whether the automatic checks had passed at that moment."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "What that person wrote about it."
+        }
+      },
+      "required": [
+        "by",
+        "at",
+        "digest",
+        "tested"
+      ],
+      "additionalProperties": false
+    },
+    "Variants": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string",
+          "maxLength": 260,
+          "pattern": "^[^.\\s]+(?:\\.[^.\\s]+){0,3}$",
+          "description": "The field of the input that chooses the variant: \"region\", or \"customer.plan\" for a field inside another one."
+        },
+        "when_none": {
+          "type": "string",
+          "enum": [
+            "basis",
+            "refuse"
+          ],
+          "description": "What happens when no variant has the value, and when the value is missing. \"basis\": the basis decides. \"refuse\": the table decides nothing, and the run says why. \"basis\" when nothing is written."
+        },
+        "of": {
+          "minItems": 1,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Variant"
+          },
+          "description": "The variants."
+        }
+      },
+      "required": [
+        "by",
+        "of"
+      ],
+      "additionalProperties": false
+    },
     "Table": {
       "type": "object",
       "properties": {
@@ -703,99 +1157,14 @@
           },
           "additionalProperties": {},
           "description": "What a row would give when no row fits. Without it, that is an error, an empty list, or 0."
+        },
+        "variants": {
+          "description": "What is different for a region, a customer or a plan. The rows above are the basis of all of them.",
+          "$ref": "#/$defs/Variants"
         }
       },
       "required": [
         "rows"
-      ],
-      "additionalProperties": false
-    },
-    "Source": {
-      "type": "object",
-      "properties": {
-        "kind": {
-          "type": "string",
-          "enum": [
-            "document",
-            "database",
-            "service",
-            "tool",
-            "code",
-            "person"
-          ],
-          "description": "Where it was found: a document, a database, a described service, a tool server, code, or a person who said it."
-        },
-        "ref": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 1000,
-          "description": "Which one: the name of the file, the table, the service or the person."
-        },
-        "place": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 1000,
-          "description": "Where in it: \"page 4\", \"invoices.status\", \"POST /refunds\"."
-        },
-        "quote": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4000,
-          "description": "The words of the source, copied exactly."
-        },
-        "digest": {
-          "type": "string",
-          "pattern": "^sha256:[0-9a-f]{64}$",
-          "description": "The digest of the text of the source. When it changes, the entry is looked at again."
-        },
-        "read_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "When the source was read."
-        },
-        "found_by": {
-          "type": "object",
-          "properties": {
-            "method": {
-              "type": "string",
-              "enum": [
-                "key",
-                "match",
-                "description",
-                "model",
-                "person"
-              ],
-              "description": "How it was found: a key of the database, matching values, a description of a service, a model, or a person."
-            },
-            "share": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 100,
-              "description": "For \"match\": the values that match, in percent."
-            },
-            "model": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "description": "For \"model\": its exact name."
-            },
-            "prompt": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "description": "For \"model\": the version of the instructions it got."
-            }
-          },
-          "required": [
-            "method"
-          ],
-          "additionalProperties": false,
-          "description": "How a machine found it."
-        }
-      },
-      "required": [
-        "kind",
-        "ref"
       ],
       "additionalProperties": false
     },
@@ -823,43 +1192,6 @@
       "required": [
         "from",
         "until"
-      ],
-      "additionalProperties": false
-    },
-    "Approved": {
-      "type": "object",
-      "properties": {
-        "by": {
-          "type": "string",
-          "pattern": "^person:[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$",
-          "description": "The person who approved exactly this content."
-        },
-        "at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "When that person approved."
-        },
-        "digest": {
-          "type": "string",
-          "pattern": "^sha256:[0-9a-f]{64}$",
-          "description": "The digest of the content that was approved. Another content is not approved."
-        },
-        "tested": {
-          "type": "boolean",
-          "description": "Whether the automatic checks had passed at that moment."
-        },
-        "note": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 1000,
-          "description": "What that person wrote about it."
-        }
-      },
-      "required": [
-        "by",
-        "at",
-        "digest",
-        "tested"
       ],
       "additionalProperties": false
     }

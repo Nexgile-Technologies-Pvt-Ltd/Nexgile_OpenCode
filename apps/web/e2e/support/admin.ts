@@ -24,18 +24,22 @@ const ENV_FILE = '--env-file=../../infra/.env.local'
 // pools and two workers' scripts at once the stack's PostgreSQL (100 connections) answered "too many clients"
 const platformEnv = (): NodeJS.ProcessEnv => ({ ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT, DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '4' })
 
-export async function platformScript(args: string[]): Promise<string> {
-  const { stdout } = await run('bun', [ENV_FILE, ...args], { cwd: PLATFORM_DIR, env: platformEnv(), timeout: 60_000 })
+export async function platformScript(args: string[], { timeout = 60_000 }: { timeout?: number } = {}): Promise<string> {
+  const { stdout } = await run('bun', [ENV_FILE, ...args], { cwd: PLATFORM_DIR, env: platformEnv(), timeout })
   return stdout
 }
 
-/** One for each worker: a start of the CLI costs more than two seconds of a processor, and a test sets several flags. */
-let flags: ReturnType<typeof oneProgram> | undefined
-
-export function setFlag(key: string, ...options: string[]): Promise<string> {
-  flags ??= oneProgram('bun', [ENV_FILE, 'scripts/flags-program.ts'], { cwd: PLATFORM_DIR, env: platformEnv() })
-  return flags([key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test'])
+/** One for each worker: a start costs two to five seconds of a processor, and a test sets several switches and texts. */
+let program: ReturnType<typeof oneProgram> | undefined
+const ask = (...args: string[]): Promise<string> => {
+  program ??= oneProgram('bun', [ENV_FILE, 'scripts/e2e-program.ts'], { cwd: PLATFORM_DIR, env: platformEnv() })
+  return program(args)
 }
+
+export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test')
+
+/** `seed`, `seed-all` and `lock` of platform-api's `scripts/spec-document.ts`. */
+export const documentTexts = (command: 'seed' | 'seed-all' | 'lock', ...options: string[]): Promise<string> => ask(command, ...options)
 
 /** The value `key` has in `infra/.env.local` (the stack's settings and generated secrets), or undefined. */
 export function stackSetting(key: string): string | undefined {

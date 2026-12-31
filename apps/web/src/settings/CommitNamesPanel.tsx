@@ -4,7 +4,8 @@
  * account, and remind the others (`git.settings.remind`).
  *
  * A choice is saved at once. One that takes something away asks first: with our bot every linked account is unlinked, and with the
- * person beside it our access to them is deleted.
+ * person beside it our access to them is deleted. Under a choice with a name of people stands how they sign in at the servers that are
+ * not GitHub (`GitSignInsPanel.tsx`). The page shows the last commits with the name that each has under it (`LastCommitsPanel.tsx`).
  */
 import { useEffect, useId, useState } from 'react'
 import { ArrowUpRight, UserPen } from 'lucide-react'
@@ -12,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import type { CommitIdentity, OrgGitSettings } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { Notice, SecondaryButton } from '../pages/page-parts'
+import { hasRoute } from '../account/AccountLayout'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { ChoiceCards } from './components/ChoiceCards'
@@ -20,6 +22,7 @@ import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
 import { SettingsLoading } from './components/SettingsLoading'
 import { SettingsSwitch } from './components/SettingsSwitch'
+import { GitSignInsPanel } from './GitSignInsPanel'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
@@ -47,7 +50,13 @@ const problemOf = (error: unknown): SettingsProblem => {
   return problem
 }
 
-export function CommitNamesPanel({ canEdit }: { canEdit: boolean }) {
+export function CommitNamesPanel({ canEdit, connections, onNames }: {
+  canEdit: boolean
+  /** How many Git connections the page shows. */
+  connections: number
+  /** Whether a person's name stands on commits, so that there are commits to show. */
+  onNames(hasNames: boolean): void
+}) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const [commits, setCommits] = useState<Commits | null>(null)
@@ -58,6 +67,8 @@ export function CommitNamesPanel({ canEdit }: { canEdit: boolean }) {
   const [asks, setAsks] = useState<{ next: CommitIdentity; what: 'accounts' | 'access' } | null>(null)
   const [round, setRound] = useState(0)
   const params = { orgId: org.orgId }
+  const hasNames = commits !== null && commits.identity !== 'bot'
+  useEffect(() => { onNames(hasNames) }, [hasNames, onNames])
 
   useEffect(() => {
     let isCurrent = true
@@ -88,6 +99,9 @@ export function CommitNamesPanel({ canEdit }: { canEdit: boolean }) {
     }
   }
 
+  /** The numbers again, without a word when it fails: what is shown stays. */
+  const readAgain = () => void platform.call('git.settings.get', { params }).then(answer => setCommits(answer.commits ?? null), () => {})
+
   if (loadProblem) {
     return (
       <div className="flex flex-col gap-2">
@@ -113,6 +127,8 @@ export function CommitNamesPanel({ canEdit }: { canEdit: boolean }) {
         onRequire={required => void run(() => save(commits.identity, required))}
         onRemind={() => void run(async () => setSaid({ kind: 'reminded', people: (await platform.call('git.settings.remind', { params })).people }))}
       />
+      {/* nobody signs in anywhere while everything is our bot's */}
+      {canEdit && hasNames && hasRoute('git.signIns.list') && <GitSignInsPanel connections={connections} onPeople={readAgain} />}
       {asks && (
         <ConfirmDialog
           name="commit-names"

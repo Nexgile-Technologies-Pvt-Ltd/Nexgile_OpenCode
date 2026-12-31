@@ -83,12 +83,15 @@ import {
   isArtifactsNavigation,
   isWorkflowsNavigation,
   isWorkItemsNavigation,
+  isAllWorkNavigation,
   DEFAULT_NAVIGATION_STATE,
 } from '../../shared/types'
 import { addSessionAtom, forceSessionMessagesReloadAtom, sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
 import { sourcesAtom } from '@/atoms/sources'
 import { showChatNotStarted } from '@/lib/chat-not-started'
 import { MCP_INSTALL_ACTION, requestMcpInstall } from '@/lib/mcp-install-request'
+import { BRING_CHAT_ACTION, cloudChatOf } from '@nexgile/shared/chat-moves/to-computer'
+import { askedChatAtom } from '@/atoms/chats-to-computer'
 import { OPEN_SHARED_ARTIFACT_ACTION, requestOpenSharedArtifact } from '@/components/artifacts/artifact-share'
 import { skillsAtom } from '@/atoms/skills'
 import { routeAfterSkillDelete, routeAfterSourceDelete } from './after-delete'
@@ -113,7 +116,7 @@ const alwaysActive = () => true
 const noSubscription = () => () => {}
 
 export type { NavigationState, SessionFilter }
-export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isSpecsNavigation, isSteeringNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation, isArtifactsNavigation, isWorkflowsNavigation, isWorkItemsNavigation }
+export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isSpecsNavigation, isSteeringNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation, isArtifactsNavigation, isWorkflowsNavigation, isWorkItemsNavigation, isAllWorkNavigation }
 
 // =============================================================================
 // Context
@@ -1241,6 +1244,13 @@ export function NavigationProvider({
       // nexgilecode://mcp/install (#69): ask before installing, never navigate
       if (nav.action === MCP_INSTALL_ACTION) {
         requestMcpInstall({ name: nav.actionParams?.name, config: nav.actionParams?.config })
+        return
+      }
+      // nexgilecode://cloud-chat/… (CLI-6): only the question opens; its button brings the chat
+      if (nav.action === BRING_CHAT_ACTION) {
+        const chat = cloudChatOf(nav.actionParams ?? {})
+        if (chat) store.set(askedChatAtom, { chat })
+        else toast.error(t('toast.invalidLink'), { description: t('toast.invalidLinkDesc') })
         return
       }
       // ART-41: a shared artifact file the system opened the app with (sent only by the main process)

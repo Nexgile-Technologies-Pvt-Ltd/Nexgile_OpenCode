@@ -17,6 +17,9 @@
   &[aria-pressed="true"]:not([data-features-part="all"]) { background: var(--accent-tint); box-shadow: 0 0 0 .1875rem var(--accent-tint); color: var(--accent-text); font-weight: 600; }
 }
 
+/* Where a feature went: below the rows, so that none of them moves away from the pointer, and in sight in a long tree */
+.in-depth-said { position: sticky; bottom: 0; z-index: 2; order: 1; padding: .5rem 1rem; border-top: 1px solid var(--border); background: var(--surface-raised); }
+
 .in-depth-row {
   position: relative;
   min-height: 2.5rem;
@@ -46,8 +49,8 @@
   flex: none;
   align-items: center;
   gap: .75rem;
-  /* "55 requirements, 500 criteria" and "12 minutes ago" stay on one line, also where the letters are wide: a second line makes the row higher */
-  --counts: max(11.5rem, 24ch);
+  /* "960 requirements, 3,840 criteria" and "12 minutes ago" stay on one line, also where the letters are wide: a second line makes the row higher */
+  --counts: max(13.25rem, 28ch);
   grid-template-columns: var(--counts) 4.5rem 4.25rem 7.75rem;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
@@ -79,10 +82,22 @@
 }
 @container (max-width: 40rem) {
   .in-depth-row { min-height: 2.75rem; }
-  .in-depth-name { flex: 1 1 0; }
+  .in-depth-name { flex: 1 1 0; hyphens: auto; }
+  /* "Catalogue" stays one word beside an unread comment; the details say how many are below */
+  .in-depth-row[data-unread] > [data-features-below] { display: none; }
   .in-depth-cells, .in-depth-cells[data-changed] { display: flex; justify-content: flex-end; gap: .375rem; }
   .in-depth-cells > .in-depth-work, .in-depth-sentence, .in-depth-letters { display: none; }
 }
+/* A phone, and a window at 400 %: beside the depth and its flags a name would break after every few letters, so the depth stands below it */
+@container (max-width: 26rem) {
+  .in-depth-row { flex-wrap: wrap; row-gap: 0; padding-bottom: .375rem; }
+  /* its words begin where those of the name do */
+  .in-depth-cells, .in-depth-cells[data-changed] { order: 1; flex: 0 0 100%; justify-content: flex-start; padding-inline-start: 1.8125rem; }
+  .in-depth-flags:empty { display: none; }
+}
+
+/* Paper has no window to point at: what stands behind the dots is written out */
+@media print { :is(.in-depth-sentence, .in-depth-places) { overflow: visible; overflow-wrap: anywhere; white-space: normal; } }
 
 /* Details: what a fact is beside what it says, one above the other where there is no room. */
 .in-depth-about {

@@ -2,6 +2,7 @@
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { looksRight } from './support/looks-right.ts'
 import { saidByFrame } from './support/said.ts'
 
 const BANNER = 'After a restore, no action leaves this area'
@@ -84,12 +85,53 @@ test('while the other Runtime works nobody can open it, and when somebody was fa
   await expect(banner.getByRole('button')).toHaveCount(0)
 })
 
+test('an answer that is late, is refused or never comes leaves what was typed, and the area is opened once', async ({ context, bench }) => {
+  await bench.tell('restored', { area: 'finance', notThere: 1 })
+  await bench.signInAs(context, 'Olga', { finance: ['operator'] })
+  const page = await context.newPage()
+  let way: 'refused' | 'lost' | 'late' = 'refused'
+  let asked = 0
+  await page.route('**/recovery/open', async (route) => {
+    asked++
+    if (way === 'refused') return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong here.' } } })
+    if (way === 'lost') return route.abort()
+    await new Promise((resolve) => setTimeout(resolve, 5_000))
+    return route.continue()
+  })
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  const banner = page.getByRole('region', { name: BANNER })
+  await banner.getByRole('button', { name: 'Open the area…' }).click()
+  const [field, send] = [banner.getByRole('textbox'), banner.getByRole('button', { name: 'Open the area now' })]
+  const said = 'Compared the refunds of 24 December: none is missing.'
+  await field.fill(said)
+  await send.click()
+  await expect(banner.getByRole('alert')).not.toBeEmpty()
+  await expect(field).toHaveValue(said)
+  await expectAccessible(page)
+
+  way = 'lost'
+  await send.click()
+  // the page asks what holds as soon as the line is there again, and then it knows
+  await expect(banner.getByRole('alert')).toContainText('No answer came, and it was not done. You can send it again.')
+  await expect(field).toHaveValue(said)
+
+  way = 'late'
+  await send.dblclick()
+  await expect(send).toBeDisabled()
+  await expect(field).toHaveValue(said)
+  await expect(saidByFrame(page).getByText('The area is open again.')).toBeVisible({ timeout: 15_000 })
+  await expect(banner).toBeHidden()
+  expect(asked).toBe(3)
+})
+
 /** What was done outside after the moment, as a hosted Runtime tells it: one row for each minute before the end. */
 const actions = (count: number) =>
   Array.from({ length: count }, (_, n) => ({
     at: new Date(Date.parse('2026-12-24T09:00:00Z') - n * 1_000).toISOString(),
     action: 'book-refund',
-    key: `INV-${n}`,
+    about: [`INV-${n}`, '2026'],
+    // what the finance system got, of which 40 signs are the digest
+    key: n === 2 ? null : `nxg-${String(n).padStart(40, '3a71f0c036')}`,
     runId: crypto.randomUUID(),
     isSure: n !== 1,
   }))
@@ -105,7 +147,9 @@ test('the banner lists what was done outside after the moment, for whoever compa
   await list.click()
   const rows = banner.getByRole('table', { name: '1,204 actions were done outside after that moment' }).getByRole('row')
   await expect(rows).toHaveCount(51)
-  await expect(rows.nth(1)).toContainText('INV-0')
+  await expect(rows.nth(1)).toContainText('INV-0, 2026')
+  await expect(rows.nth(1)).toContainText('nxg-3a71f0c0363a71f0c0363a71f0c0363a71f0c030')
+  await expect(rows.nth(3)).toContainText('None')
   await expect(rows.nth(1)).toContainText('Done')
   await expect(rows.nth(2)).toContainText('Sent, but no answer came')
   await expectAccessible(page)
@@ -114,7 +158,7 @@ test('the banner lists what was done outside after the moment, for whoever compa
   await banner.getByRole('button', { name: 'Show more' }).click()
   await expect(rows).toHaveCount(121)
   await expect(banner.getByRole('button', { name: 'Show more' })).toHaveCount(0)
-  await expect(banner).toContainText('The newest 120 stand here.')
+  await expect(banner).toContainText('The oldest 120 stand here.')
 
   // on a phone, in German
   const phone = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
@@ -122,7 +166,7 @@ test('the banner lists what was done outside after the moment, for whoever compa
   const small = await phone.newPage()
   await small.goto(`${bench.address}/areas/finance/overview`)
   await small.getByText('1.204 Aktionen sind nach diesem Zeitpunkt außerhalb geschehen', { exact: true }).first().click()
-  await expect(small.getByRole('table').first()).toContainText('Schlüssel: INV-0')
+  await expect(small.getByRole('table').first()).toContainText('Für: INV-0, 2026')
   await fits(small)
   await expectAccessible(small)
   await phone.close()
@@ -138,6 +182,64 @@ test('the banner lists what was done outside after the moment, for whoever compa
   await bench.tell('restored', { area: 'finance', since: { count: 0, actions: [] } })
   await page.reload()
   await expect(banner).toContainText('Nothing was done outside after that moment.')
+})
+
+test('a thousand of them come at once, can be searched, and show every name as it was written', async ({ browser, context, bench }) => {
+  const many = actions(1_000)
+  const long = `Müller & Söhne <b>🚲</b> שלום ${'x'.repeat(170)}`
+  Object.assign(many[0]!, { about: [long], at: '2026-10-25T00:30:00Z' })
+  // the clocks went back: half past two was twice on this night in Berlin
+  Object.assign(many[1]!, { about: ['INV-second'], at: '2026-10-25T01:30:00Z' })
+  await bench.tell('restored', { area: 'finance', since: { count: 1_204, actions: many } })
+  await bench.signInAs(context, 'Olga', { finance: ['operator'] })
+  const page = await context.newPage()
+  const [banner, summary] = [page.getByRole('region', { name: BANNER }), page.getByText('1,204 actions were done outside after that moment', { exact: true }).first()]
+  const rows = banner.getByRole('table').getByRole('row')
+  const took: number[] = []
+  for (let time = 0; time < 20; time++) {
+    const from = Date.now()
+    await page.goto(`${bench.address}/areas/finance/overview`)
+    await summary.click()
+    await expect(rows).toHaveCount(51)
+    took.push(Date.now() - from)
+  }
+  const p95 = took.sort((a, b) => a - b)[18]!
+  console.log(`1,000 actions after a restore: p50 ${took[10]} ms, p95 ${p95} ms`)
+  expect(p95).toBeLessThan(1000)
+
+  await expect(rows.nth(1)).toContainText(long)
+  await expect(page.locator('b')).toHaveCount(0)
+  await expect(rows.nth(1).getByRole('cell').nth(2)).toHaveText(/25 October 2026.*02:30/)
+  await expect(rows.nth(2).getByRole('cell').nth(2)).toHaveText(/25 October 2026.*02:30/)
+  await looksRight(page)
+
+  // only with the keyboard: the field, a number of an invoice, and nothing that fits
+  const field = banner.getByRole('searchbox', { name: 'Find by action, field or key' })
+  await summary.focus()
+  await page.keyboard.press('Tab')
+  await expect(field).toBeFocused()
+  await page.keyboard.type('inv-99')
+  await expect(rows).toHaveCount(12)
+  await expect(banner.getByText('11 actions found.')).toBeVisible()
+  await expect(saidByFrame(page).getByText('11 actions found.')).toHaveCount(1)
+  await expect(banner).toContainText('The oldest 1,000 stand here.')
+  await field.fill('nothing like this')
+  await expect(banner.getByText('0 actions found.')).toBeVisible()
+  await expect(banner.getByRole('table')).toHaveCount(0)
+  await expectAccessible(page)
+  await field.fill('')
+  await expect(rows).toHaveCount(51)
+
+  const phone = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 }, colorScheme: 'dark' })
+  await bench.signInAs(phone, 'Olga', { finance: ['operator'] })
+  const small = await phone.newPage()
+  await small.goto(`${bench.address}/areas/finance/overview`)
+  await small.getByText('1.204 Aktionen sind nach diesem Zeitpunkt außerhalb geschehen', { exact: true }).first().click()
+  await small.getByRole('searchbox', { name: 'Nach Aktion, Feld oder Schlüssel suchen' }).fill('müller')
+  await expect(small.getByText('1 Aktion gefunden.')).toBeVisible()
+  await fits(small)
+  await expectAccessible(small)
+  await phone.close()
 })
 
 test('a copy to look at says so over every page, and says why nothing can be changed', async ({ context, bench }) => {

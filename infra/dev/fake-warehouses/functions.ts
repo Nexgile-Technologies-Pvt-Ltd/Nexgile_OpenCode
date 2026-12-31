@@ -5,9 +5,9 @@ import type { Vendor } from './tokens.ts'
 const EVERYWHERE = 'count sum min max avg coalesce nullif upper lower trim ltrim rtrim abs round floor ceil sign mod power sqrt concat replace left right greatest least row_number rank dense_rank lag lead first_value last_value ntile extract substring reverse lpad rpad exists stddev variance'
 
 export const NATIVE: Readonly<Record<Vendor, ReadonlySet<string>>> = {
-  snowflake: new Set(`${EVERYWHERE} length to_char split_part regexp_instr regexp_replace substr`.split(' ')),
-  databricks: new Set(`${EVERYWHERE} length char_length split_part regexp_replace substr`.split(' ')),
-  bigquery: new Set(`${EVERYWHERE} length char_length strpos substr`.split(' ')),
+  snowflake: new Set(`${EVERYWHERE} length to_char split_part regexp_instr regexp_replace substr repeat`.split(' ')),
+  databricks: new Set(`${EVERYWHERE} length char_length split_part regexp_replace substr repeat`.split(' ')),
+  bigquery: new Set(`${EVERYWHERE} length char_length strpos substr repeat`.split(' ')),
   redshift: new Set(`${EVERYWHERE} length char_length strpos split_part to_char to_date to_timestamp regexp_replace substr btrim md5 repeat initcap chr ascii trunc random date_trunc date_part quote_ident quote_literal pg_backend_pid pg_get_constraintdef pg_get_userbyid obj_description array_to_string current_schema`.split(' ')),
 }
 
@@ -22,6 +22,7 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.to_varchar(a anyelement) returns text stable language sql as $$ select a::text $$;
     create function $s.to_json(a jsonb) returns text immutable language sql as $$ select replace(replace(pg_catalog.to_json(a)::text, '": ', '":'), ', "', ',"') $$;
     create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
+    create function $s.to_binary(a text, format text) returns bytea immutable language sql as $$ select decode(a, lower(format)) $$;
     create function $s.regexp_like(a text, b text) returns boolean immutable language sql as $$ select a ~ ('^(?:' || b || ')$') $$;
     create function $s.dateadd(part text, n numeric, at timestamptz) returns timestamptz stable language sql as $$ select at + n * ${PARTS} $$;
     create function $s.dateadd(part text, n numeric, at timestamp) returns timestamp immutable language sql as $$ select at + n * ${PARTS} $$;
@@ -67,6 +68,7 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.is_account_group_member(name text) returns boolean stable language sql as $$ select name = any(string_to_array(current_setting('wh.groups'), ',')) $$;`,
   bigquery: `
     create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
+    create function $s.from_hex(a text) returns bytea immutable language sql as $$ select decode(a, 'hex') $$;
     create function $s.starts_with(a text, b text) returns boolean immutable language sql as $$ select pg_catalog.starts_with(a, b) $$;
     create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
     create function $s.to_json_string(a jsonb) returns text immutable language sql as $$ select replace(replace(a::text, '": ', '":'), ', "', ',"') $$;

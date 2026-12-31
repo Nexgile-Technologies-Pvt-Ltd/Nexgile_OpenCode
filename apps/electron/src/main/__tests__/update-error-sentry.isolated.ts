@@ -34,7 +34,7 @@ mock.module('@nexgile/shared/config', () => ({
 // Resolved from this file, as auto-update's import('./menu') is from its own: the real menu imports the half-mocked config
 mock.module('../menu', () => ({ rebuildMenu: () => {} }))
 // DSK-15: the download passes the check against the signed SHA256SUMS (update-gating.isolated.ts tests a failure)
-mock.module('../update-verify', () => ({
+mock.module('@nexgile/shared/version/update-verify', () => ({
   verifyDownloadedUpdate: async () => ({ ok: true, keyId: '0123456789abcdef', sha256: 'a'.repeat(64) }),
 }))
 

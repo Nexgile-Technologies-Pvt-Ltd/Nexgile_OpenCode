@@ -11,6 +11,7 @@ import { cancelJobAndStop } from '../agent-jobs/cancel.ts'
 import { documentActions, specsResolver, type SpecsAction } from '../authz.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, traceProject } from '../http.ts'
+import { readerOf } from '../requirement-sources.ts'
 import { depthCheckEnv } from './check-env.ts'
 import { checkDetail, documentCheck } from './check-read.ts'
 import { beginCheck, startForDocument } from './check-start.ts'
@@ -52,7 +53,7 @@ async function ownCheck(tx: OrgTx, checkId: string, userId: string, action: Spec
 export function depthCheckHandlers(deps: AppDeps): Handlers<typeof SPECS_DEPTH_ROUTES> {
   let own: ReturnType<typeof depthCheckEnv> | null = null
   const envOf = () => (own ??= depthCheckEnv(deps))
-  const isOn = (ctx: RequestContext, orgId: string) => envOf().isOn({ orgId, userId: actorOf(ctx).userId })
+  const isOn = (ctx: RequestContext, orgId: string) => envOf().isOn({ orgId, userId: readerOf(ctx.principal).userId })
   const requireOn = (ctx: RequestContext, orgId: string) => {
     if (!isOn(ctx, orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: FULL_DEPTH_FLAG } })
   }
@@ -65,7 +66,7 @@ export function depthCheckHandlers(deps: AppDeps): Handlers<typeof SPECS_DEPTH_R
       audit: null,
       handle: (ctx, { params }) => {
         requireOn(ctx, params.orgId)
-        return documentCheck(orgScope(ctx).tx, params.documentId, { userId: actorOf(ctx).userId, isOn: true })
+        return documentCheck(orgScope(ctx).tx, params.documentId, { userId: readerOf(ctx.principal).userId, isOn: true })
       },
     },
 
@@ -76,7 +77,7 @@ export function depthCheckHandlers(deps: AppDeps): Handlers<typeof SPECS_DEPTH_R
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         requireOn(ctx, params.orgId)
-        const check = await startForDocument(envOf(), params.orgId, { documentId: params.documentId, userId: actorOf(ctx).userId, began: 'person' })
+        const check = await startForDocument(envOf(), params.orgId, { documentId: params.documentId, userId: readerOf(ctx.principal).userId, began: 'person' })
         if (!check) throw new ApiError('invalid_target', 'This page has no requirement to look at.', { details: { reason: 'no_requirements' } })
         traceProject(ctx, check.projectId)
         return checkJson(check)
@@ -90,7 +91,7 @@ export function depthCheckHandlers(deps: AppDeps): Handlers<typeof SPECS_DEPTH_R
       async handle(ctx, { params }) {
         requireOn(ctx, params.orgId)
         const { tx } = orgScope(ctx)
-        const check = await ownCheck(tx, params.checkId, actorOf(ctx).userId, 'document.read')
+        const check = await ownCheck(tx, params.checkId, readerOf(ctx.principal).userId, 'document.read')
         traceProject(ctx, check.projectId)
         return checkDetail(tx, check)
       },

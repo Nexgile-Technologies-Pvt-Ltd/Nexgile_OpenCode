@@ -23,13 +23,6 @@ beforeEach(async () => {
 })
 afterAll(async () => w?.close())
 
-/** A release that was made of a version of the project. That its key is made up does not matter here. */
-const release = (version: string, projectVersion: number) => w.j.m.w.t.admin.begin(async (tx: typeof w.j.m.w.t.admin) => {
-  await tx`set local session_replication_role = replica`
-  await tx`
-  insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, state, asked_at, asked_words, reviewed_at, reviewed_words, statement, taken_back_at, taken_back_words, published_at, signed_with, file_digest, file_bytes)
-  values (${Bun.randomUUIDv7()}, ${w.org}, ${w.project}, ${projectVersion}, ${`refund-${w.project}`}, ${version}, ${'a'.repeat(64)}, 'taken_back', now(), 'x', now(), 'x', 'x', now(), 'x', now(), gen_random_uuid(), ${'b'.repeat(64)}, 1)`
-})
 const history = async (id: string) => (await w.get(id)).events.map(({ what }) => what)
 /** Eddie took the change of `finding` over, and the project has the version with it. */
 async function takeOver(groupId: string): Promise<{ changeId: string; version: number }> {
@@ -139,7 +132,7 @@ describe('that is repaired', () => {
     const one = w.group(NAME, [2, 3])
     await w.look([one])
     const { finding: { id } } = await w.finding(NAME)
-    await release('1.0.0', 1)
+    await w.released('1.0.0', { projectVersion: 1 })
     const { version } = await takeOver(one.id)
     expect((await w.get(id)).finding).toMatchObject({ state: 'repaired', repairedIn: version })
     // the old release still does it until the new one is there: no surprise
@@ -147,7 +140,7 @@ describe('that is repaired', () => {
     const old = w.group(NAME, [2, 3, 4])
     await w.look([{ ...old, id: one.id }])
     expect((await w.get(id)).finding).toMatchObject({ state: 'repaired', cases: 9 })
-    await release('1.1.0', version)
+    await w.released('1.1.0', { projectVersion: version })
     await w.after(DAY_MS)
     const last = new Date(w.j.m.w.clock.now - 60_000).toISOString()
     const back = w.group(NAME, [2, 3, 4, 1], {}, { versions: [{ version: '1.1.0', cases: 1, last }, { version: '1.0.0', cases: 9, last: old.more!.last }] })
@@ -158,6 +151,25 @@ describe('that is repaired', () => {
     expect(events.map(({ what }) => what)).toEqual(['back', 'taken', 'proposal', 'severity', 'opened'])
     expect(events[1]).toMatchObject({ by: { id: w.A.editor.userId }, version })
     expect((await w.list()).findings.map((found) => found.id)).toEqual([id])
+  })
+
+  test('opens again when the release with the repair is taken back and the older one goes on with it', async () => {
+    const one = w.group(NAME, [2, 3])
+    await w.look([one])
+    const { finding: { id } } = await w.finding(NAME)
+    await w.released('1.0.0', { projectVersion: 1 })
+    const { version } = await takeOver(one.id)
+    await w.released('1.1.0', { projectVersion: version, takenBack: true })
+    const at = w.j.m.w.clock.now
+    const with10 = (last: number) => ({ ...w.group(NAME, [2, 3, 1], {}, { versions: [{ version: '1.0.0', cases: 6, last: new Date(last).toISOString() }] }), id: one.id })
+    await w.after(DAY_MS)
+    // it was done before that release went
+    await w.look([with10(at - 60_000)])
+    expect((await w.get(id)).finding).toMatchObject({ state: 'repaired', repairedIn: version })
+    await w.look([with10(at + 60_000)])
+    const { finding, events } = await w.get(id)
+    expect(finding).toMatchObject({ state: 'back', repairedIn: null })
+    expect(events[0]).toMatchObject({ what: 'back', back: 'taken_back', release: '1.0.0' })
   })
 
   test('somewhere else, such as in a document, is back with the next case', async () => {
@@ -198,18 +210,25 @@ test('a change that helps no case, or makes a test worse, is no proposal', async
   await w.look([one])
   const run = (result: 'good' | 'not_good') => ({ result, usd: '0.01', ms: 900 })
   const tests = (after: 'good' | 'not_good') => [{ id: 'reads-the-sum', title: 'Reads the sum', of: 'package' as const, before: [run('good')], after: [run(after)], why: null }]
-  const tried = async (over: object) => {
+  const tried = async (over: object, end?: 'no_way' | 'money') => {
     const { look } = await w.j.ok(w.A.viewer, 'GET', `/projects/${w.project}/improve`)
     await w.j.ok(w.A.editor, 'POST', `/projects/${w.project}/improve/changes`, { lookId: look.id, group: one.id, version: 1, usd: '1.00', ways: 1 }, 201)
-    await w.tried(await w.order<Improve>('improve'), over)
+    await w.tried(await w.order<Improve>('improve'), over, end)
     return w.finding(NAME)
   }
+  /** How many wait for a yes or no. */
+  const waiting = async () => (await w.list(`projectId=${w.project}&proposal=yes`)).findings.length
   const worse = await tried({ tests: tests('not_good') })
   expect([worse.finding.state, worse.finding.change?.verdict, worse.events[0]!.what]).toEqual(['new', 'worse', 'nothing_helped'])
   const same = await tried({ tests: tests('good'), before: [run('good'), run('good')] })
   expect([same.finding.state, same.finding.change?.verdict, same.events[0]!.what]).toEqual(['new', 'same', 'nothing_helped'])
+  // no way was found, or the money was used up before one was: there is nothing to say yes or no to
+  for (const end of ['no_way', 'money'] as const) {
+    const none = await tried({ ways: [], best: null, tests: [], testsOf: 0 }, end)
+    expect([none.finding.state, none.events[0]!.what, await waiting()]).toEqual(['new', 'nothing_helped', 0])
+  }
   const better = await tried({ tests: tests('good') })
-  expect([better.finding.state, better.finding.change?.verdict, better.events[0]!.what]).toEqual(['working', 'better', 'proposal'])
+  expect([better.finding.state, better.finding.change?.verdict, better.events[0]!.what, await waiting()]).toEqual(['working', 'better', 'proposal', 1])
 })
 
 test('a change can be tried for a finding, also when the newest look is about something else', async () => {
@@ -357,7 +376,7 @@ test('a release in the middle of a look, and two looks at the same moment, open 
   const groups = [w.group(NAME, [3]), w.group('Forgets the number', [2])]
   await w.j.ok(w.A.editor, 'POST', `/projects/${w.project}/improve/looks`, { runtimeId: w.runtime.id, area: 'finance', days: 14, usd: '1.50' }, 201)
   const order = await w.order<Groups>('groups')
-  await release('1.0.0', 1)
+  await w.released('1.0.0', { projectVersion: 1 })
   await w.j.m.save(w.project, [{ path: 'agents/refunds.yaml', content: (await w.j.files(w.project)).files.get('agents/refunds.yaml')!.replace('Refunds', 'Refunds now') }])
   // the answer goes out twice, because the first one was not confirmed
   await Promise.all([w.found(order, groups), w.found(order, groups), w.found(order, groups)])

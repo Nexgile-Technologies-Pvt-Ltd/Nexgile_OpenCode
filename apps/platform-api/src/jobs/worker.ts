@@ -7,12 +7,13 @@
  * its jobs `running`; another claims them when the lock passes. At shutdown it stops claiming and waits for the
  * jobs it is running (the shutdown hook has the rest of PLATFORM_SHUTDOWN_GRACE_MS). Kinds with `places` of their own
  * (registry.ts) are claimed after the others, or before them with `isFirst`, and never hold more than those places.
+ * A job queued with `isSoon` is claimed at once: the database tells every worker of it.
  *
  * Log events: `worker_started`, `worker_stopped`, `job_failed` (kind, id, attempt), `job_dead` (the last attempt),
- * `worker_poll_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
+ * `worker_poll_failed`, `worker_listen_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
  * `jobs_queue_depth{kind}` (sampled every 30 s).
  */
-import { createJobQueue, isDbUnavailable, scheduleKey, type ClaimedJob, type Db, type JobQueue } from '@nexgile/db'
+import { createJobQueue, isDbUnavailable, JOBS_SOON_CHANNEL, scheduleKey, type ClaimedJob, type Db, type JobQueue, type JobsRan } from '@nexgile/db'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import type { JobsConfig } from '../config.ts'
@@ -26,6 +27,32 @@ export const QUEUE_DEPTH_INTERVAL_MS = 30_000
 export const MAX_POLL_BACKOFF_MS = 30_000
 /** How soon the worker looks again after a job has finished: its place is free, and more may be waiting. */
 export const SOON_MS = 50
+
+/** So long at least, and at most twice as long, a job that has ended counts for the turn of its organisation (jobs.ts of @nexgile/db). */
+export const RAN_MS = 10_000
+
+/** What a worker has just run. Quick jobs are over before a claim can see them running, so it tells the claim of them. */
+export function createRanJobs(now: () => number = Date.now) {
+  let [lately, earlier] = [new Map<string, JobsRan>(), new Map<string, JobsRan>()]
+  let since = now()
+  const turn = () => {
+    const past = now() - since
+    if (past < RAN_MS) return
+    ;[lately, earlier] = [new Map(), past < 2 * RAN_MS ? lately : new Map()]
+    since = now()
+  }
+  return {
+    add({ orgId, kind }: Pick<ClaimedJob, 'orgId' | 'kind'>): void {
+      turn()
+      const key = `${orgId ?? ''} ${kind}`
+      lately.set(key, { orgId, kind, jobs: (lately.get(key)?.jobs ?? 0) + 1 })
+    },
+    all(): JobsRan[] {
+      turn()
+      return [...earlier.values(), ...lately.values()]
+    },
+  }
+}
 
 /** So long a job waits that found no room on the disk of the database. */
 export const DISK_FULL_AGAIN_MS = 60_000
@@ -91,6 +118,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   }
 
   const running = new Map<string, Promise<void>>()
+  const ran = createRanJobs()
   /** Jobs running now in each kind of shared places. */
   const taken = new Map<JobPlaces, number>()
   let stopping = false
@@ -140,7 +168,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         let free = Math.min(places, concurrency - running.size)
         while (kinds.length > 0 && free > 0 && !stopping) {
           const ask = Math.min(free, half)
-          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds)
+          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all())
           for (const job of jobs) startJob(job)
           if (jobs.length < ask) return
           free -= ask
@@ -225,6 +253,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       } finally {
         clearInterval(heartbeat)
         running.delete(job.id)
+        ran.add(job)
         if (places) taken.set(places, (taken.get(places) ?? 1) - 1)
         // A free slot: look for more work soon instead of waiting for the next poll.
         if (ticking) freed = true
@@ -249,6 +278,16 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   logger.info('Worker started', { event: 'worker_started', worker_id: workerId, kinds: registry.names, concurrency, poll_ms: pollMs, lock_seconds: lockSeconds })
   schedulePoll(0)
 
+  // While the worker looks already, `freed` lets it look again soon: that look may have begun before the job was there
+  const lookNow = () => {
+    if (ticking) freed = true
+    else schedulePoll(0)
+  }
+  const listening = Promise.resolve().then(() => db.listen(JOBS_SOON_CHANNEL, lookNow)).catch((err: unknown) => {
+    logger.warn('Worker cannot listen for jobs that somebody waits for; it finds them at its next look', { event: 'worker_listen_failed', err })
+    return null
+  })
+
   let stopped: Promise<void> | null = null
   const handle: WorkerHandle = {
     get running() {
@@ -263,6 +302,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         stopping = true
         if (pollTimer) clearTimeout(pollTimer)
         clearInterval(depthTimer)
+        void listening.then((subscription) => subscription?.unlisten()).catch(() => {})
         const waiting = running.size
         await Promise.allSettled([...running.values()])
         logger.info('Worker stopped', { event: 'worker_stopped', worker_id: workerId, jobs_finished_at_stop: waiting })

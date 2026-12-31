@@ -19,7 +19,7 @@ import { platformClient } from '../support/platform.ts'
 import { askedRow, startTablesRuntime } from './support/asked.ts'
 import { mapPath } from './support/map.ts'
 import { makeProject } from './support/projects.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 import { triesPath } from './support/tries.ts'
 
 test.use({ actionTimeout: 20_000 })
@@ -341,6 +341,9 @@ test('from the tables of a database to answers that are right, for who may see a
     })
     await test.step('switched off, the map and the conversation are as they were before', async () => {
       await setGaps(page.request, org, 'dat', false)
+      await noGaps(page.request, org)
+      // the conversation itself is of another group
+      await setGaps(page.request, org, 'cht', true)
       await page.goto(questions)
       await expect(page.locator('[data-map-view="all"][data-ready]')).toBeVisible()
       await expect(page.locator('[data-open-view], [data-open-page="asking"], [data-open-page="database"], [data-open-page="number"], [data-open-add-tables]')).toHaveCount(0)

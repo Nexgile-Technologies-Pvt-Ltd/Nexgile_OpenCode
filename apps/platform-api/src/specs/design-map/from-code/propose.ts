@@ -102,11 +102,11 @@ export function boxesOfParts(parts: readonly FoundPart[], map: SystemMap): Map<s
   // what an agent concludes from one place is the same thing, whatever it calls it this time
   pair((p, b) => p.concludedFrom !== undefined && b.block?.kind === 'component' && b.kind === p.kind && (b.block.concludedFrom ?? []).some((at) => isConcludedFrom(p, at)))
 
-  pair((p, b) => b.code.some((at) => p.code.some((c) => c.path !== '' && placeKey(c) === placeKey(at))))
+  pair((p, b) => b.home.some((at) => p.code.some((c) => c.path !== '' && placeKey(c) === placeKey(at))))
   // a service's document links files: the part whose folder is the closest around all of them
   const folders = parts.flatMap((p) => p.code.map((c) => ({ p, c })))
   const around = (b: MapBox): FoundPart | null => {
-    const at = b.code.map((place) => folders.filter(({ c }) => isAround(c, place)).sort((x, y) => y.c.path.length - x.c.path.length)[0]?.p ?? null)
+    const at = b.home.map((place) => folders.filter(({ c }) => isAround(c, place)).sort((x, y) => y.c.path.length - x.c.path.length)[0]?.p ?? null)
     return at.length > 0 && at.every((p) => p !== null && p === at[0]) ? at[0]! : null
   }
   pair((p, b) => b.level === 'part' && !isOutsideWhatRuns(b.kind) && around(b) === p)

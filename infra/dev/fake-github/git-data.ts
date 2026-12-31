@@ -109,19 +109,19 @@ function treeEntries(dir: string, treeSha: string, recursive: boolean, api: stri
 }
 
 /** The texts of many commits by one call of Git: a page of 100 takes no longer than one. */
-function commitTexts(dir: string, shas: readonly string[]): string[] {
+function commitTexts(dir: string, shas: readonly string[]): Buffer[] {
   const out = gitBytes(dir, ['cat-file', '--batch'], { input: `${shas.join('\n')}\n` }).stdout
   let at = 0
   return shas.map(() => {
     const line = out.indexOf(10, at)
     const size = Number(out.subarray(at, line).toString('utf8').split(' ')[2])
     at = line + 1 + size + 1
-    return out.subarray(line + 1, line + 1 + size).toString('utf8').trim()
+    return out.subarray(line + 1, line + 1 + size)
   })
 }
 
-function commitJson(dir: string, sha: string, api: string, web: string, raw = ok(dir, ['cat-file', 'commit', sha])) {
-  const [head, ...body] = raw.split('\n\n')
+function commitJson(s: FakeState, dir: string, sha: string, api: string, web: string, raw: Buffer = gitBytes(dir, ['cat-file', 'commit', sha]).stdout) {
+  const [head, ...body] = raw.toString('utf8').trim().split('\n\n')
   const lines = (head ?? '').split('\n')
   const tree = lines.find((l) => l.startsWith('tree '))!.slice(5)
   const parents = lines.filter((l) => l.startsWith('parent ')).map((l) => l.slice(7))
@@ -139,7 +139,7 @@ function commitJson(dir: string, sha: string, api: string, web: string, raw = ok
     message: body.join('\n\n').replace(/\n$/, ''),
     tree: { sha: tree, url: `${api}/git/trees/${tree}` },
     parents: parents.map((p) => ({ sha: p, url: `${api}/git/commits/${p}`, html_url: `${web}/commit/${p}` })),
-    verification: { verified: false, reason: 'unsigned', signature: null, payload: null },
+    verification: s.signatures.verification(sha, raw),
   }
 }
 
@@ -154,6 +154,15 @@ function treeOf(dir: string, ref: string): string | null {
 
 /** GitHub lists at most this many files of a comparison (the first page). */
 export const COMPARE_MAX_FILES = 300
+
+/** Commits as a list of them has them. */
+function commitsJson(s: FakeState, dir: string, shas: string[], api: string, web: string) {
+  const texts = shas.length > 0 ? commitTexts(dir, shas) : []
+  return shas.map((sha, i) => {
+    const { message, author, committer, tree, parents, verification } = commitJson(s, dir, sha, api, web, texts[i])
+    return { sha, url: `${api}/commits/${sha}`, html_url: `${web}/commit/${sha}`, commit: { message, author, committer, tree, verification }, parents }
+  })
+}
 
 /** `GET /repos/:owner/:repo/compare/:base...:head` (see the file comment). */
 function compareJson(s: FakeState, fullName: string, basehead: string, b: Bases, paging: { perPage: number; page: number } | null): Response {
@@ -177,7 +186,8 @@ function compareJson(s: FakeState, fullName: string, basehead: string, b: Bases,
   const files = page <= 1 ? changedFilesJson(s, fullName, mergeBase, head, b, { patches: true }).slice(0, COMPARE_MAX_FILES) : []
   // the commits from the merge base, oldest first: the newest 250 without per_page or page, else that page of them
   const all = ok(dir, ['rev-list', '--reverse', ...(paging ? [] : ['--max-count=250']), `${mergeBase}..${head}`]).split('\n').filter(Boolean)
-  const commits = (paging ? all.slice((paging.page - 1) * paging.perPage, paging.page * paging.perPage) : all).map((sha) => ({ sha, url: `${api}/commits/${sha}` }))
+  const shown = paging ? all.slice((paging.page - 1) * paging.perPage, paging.page * paging.perPage) : all
+  const commits = commitsJson(s, dir, shown, api, web)
   return json({
     url: `${api}/compare/${basehead}`,
     html_url: `${web}/compare/${basehead}`,
@@ -209,12 +219,7 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     const api = `${b.api}/repos/${fullName}`
     const web = `${b.web}/${fullName}`
     const shas = log.split('\n').filter(Boolean)
-    const texts = shas.length > 0 ? commitTexts(dir, shas) : []
-    const list = shas.map((sha, i) => {
-      const { message, author, committer, tree, parents } = commitJson(dir, sha, api, web, texts[i])
-      return { sha, url: `${api}/commits/${sha}`, html_url: `${web}/commit/${sha}`, commit: { message, author, committer, tree }, parents }
-    })
-    return json(list)
+    return json(commitsJson(s, dir, shas, api, web))
   }
 
   if (req.method === 'GET' && rest[0] === 'compare' && rest.length >= 2) {
@@ -331,7 +336,7 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
 
   if (method === 'GET' && rest[1] === 'commits' && rest.length === 3) {
     if (typeOf(dir, rest[2]!) !== 'commit') return notFound()
-    return json(commitJson(dir, rest[2]!, api, web))
+    return json(commitJson(s, dir, rest[2]!, api, web))
   }
 
   if (method === 'GET' && rest[1] === 'ref' && rest[2] === 'tags' && rest.length >= 4) {
@@ -362,7 +367,7 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     const date = `${Math.floor(s.now() / 1000)} +0000`
     const env = { GIT_AUTHOR_NAME: who.name, GIT_AUTHOR_EMAIL: who.email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com', GIT_COMMITTER_DATE: date }
     const sha = ok(dir, ['commit-tree', b0.tree, ...(parents as string[]).flatMap((p) => ['-p', p]), '-F', '-'], { input: b0.message, env })
-    return json(commitJson(dir, sha, api, web), 201)
+    return json(commitJson(s, dir, s.signatures.byGitHub(sha), api, web), 201)
   }
 
   if (method === 'POST' && rest[1] === 'refs' && rest.length === 2) {
@@ -435,11 +440,11 @@ async function putFile(s: FakeState, req: Request, fullName: string, path: strin
     ok(dir, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env: index })
     const date = `${Math.floor(s.now() / 1000)} +0000`
     const author = { GIT_AUTHOR_NAME: s.botLogin, GIT_AUTHOR_EMAIL: `${s.app.botUserId}+${s.botLogin}@users.noreply.github.com`, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com', GIT_COMMITTER_DATE: date }
-    const commit = ok(dir, ['commit-tree', ok(dir, ['write-tree'], { env: index }), ...(parent ? ['-p', parent] : []), '-F', '-'], { input: message, env: author })
+    const commit = s.signatures.byGitHub(ok(dir, ['commit-tree', ok(dir, ['write-tree'], { env: index }), ...(parent ? ['-p', parent] : []), '-F', '-'], { input: message, env: author }))
     // the ref moved meanwhile: GitHub answers 409
     if (gitBytes(dir, ['update-ref', ref, commit, parent ?? '']).code !== 0) return json({ message: `is at another commit than expected`, documentation_url: 'https://docs.github.com/rest' }, 409)
     const api = `${b.api}/repos/${fullName}`
-    return json({ content: { name: path.split('/').at(-1), path, sha: blob, url: `${api}/contents/${path}?ref=${name}` }, commit: commitJson(dir, commit, api, `${b.web}/${fullName}`) }, there ? 200 : 201)
+    return json({ content: { name: path.split('/').at(-1), path, sha: blob, url: `${api}/contents/${path}?ref=${name}` }, commit: commitJson(s, dir, commit, api, `${b.web}/${fullName}`) }, there ? 200 : 201)
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
@@ -450,6 +455,16 @@ function joinedTree(dir: string, ours: string, theirs: string, from?: string): s
   if (!from && isAncestor(dir, ours, theirs)) return ok(dir, ['rev-parse', `${theirs}^{tree}`])
   const merged = gitBytes(dir, ['merge-tree', '--write-tree', ...(from ? [`--merge-base=${from}`] : []), ours, theirs])
   return merged.code === 0 ? merged.stdout.toString('utf8').split('\n')[0]!.trim() : null
+}
+
+/** The commits of a branch that are not verified, while the branch it goes to wants signed commits (`required_signatures`). */
+export function unverifiedFor(s: FakeState, fullName: string, base: string, headSha: string | null): string[] {
+  if (headSha === null || !s.rulesets.has(fullName, base, 'required_signatures')) return []
+  const dir = s.gitDir(fullName)
+  const baseSha = revParse(dir, `refs/heads/${base}`)
+  const shas = ok(dir, ['rev-list', headSha, ...(baseSha ? [`^${baseSha}`] : [])]).split('\n').filter(Boolean)
+  const texts = shas.length > 0 ? commitTexts(dir, shas) : []
+  return shas.filter((sha, i) => !s.signatures.verification(sha, texts[i]!).verified)
 }
 
 /** What a merge at GitHub is made of. */
@@ -475,7 +490,7 @@ export function mergedCommit(s: FakeState, fullName: string, of: MergeOf, method
   if (!baseSha || typeOf(dir, of.headSha) !== 'commit') return null
   const date = `${Math.floor(s.now() / 1000)} +0000`
   const byGitHub = { GIT_AUTHOR_NAME: 'GitHub', GIT_AUTHOR_EMAIL: 'noreply@github.com', GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com', GIT_COMMITTER_DATE: date }
-  const commitOf = (tree: string, parents: string[], message: string, env = byGitHub): string => ok(dir, ['commit-tree', tree, ...parents.flatMap((parent) => ['-p', parent]), '-F', '-'], { input: message, env })
+  const commitOf = (tree: string, parents: string[], message: string, env = byGitHub): string => s.signatures.byGitHub(ok(dir, ['commit-tree', tree, ...parents.flatMap((parent) => ['-p', parent]), '-F', '-'], { input: message, env }))
   const commits = method === 'merge' ? [] : ok(dir, ['rev-list', '--reverse', '--no-merges', `${baseSha}..${of.headSha}`]).split('\n').filter(Boolean)
   const textOf = (commit: string): string => ok(dir, ['show', '-s', '--format=%B', commit]).trim()
 

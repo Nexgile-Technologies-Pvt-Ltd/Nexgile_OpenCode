@@ -538,6 +538,8 @@ test('QAL-2: a new item is for a feature that the product has and for one of its
   await expect(rules.locator('option')).toHaveCount(3)
   await expect(rules).toHaveValue('')
   await rules.selectOption('REQ-PRL-001')
+  // what is checked is typed with the rest of the text, and stands as lines of the item afterwards
+  await page.locator('[data-new-item-purpose]').fill('People missed the day.\n\n## Done when\n\n- [ ] The letter names the day\n- The day is in bold')
   await expectNoSeriousViolations(page, { include: '[data-settings-dialog="new-work-item"]' })
   await page.locator('[data-new-item-create]').press('Enter')
 
@@ -547,5 +549,7 @@ test('QAL-2: a new item is for a feature that the product has and for one of its
   await expect(page.locator('[data-context-link]')).toContainText('Lapse')
   const made = await itemOf(team, 'CON-1')
   expect({ specId: made.specId, requirementIds: made.requirementIds, title: made.title }).toEqual({ specId: null, requirementIds: ['REQ-PRL-001'], title: 'Letters name the day' })
+  expect(made.description).toMatchObject({ purpose: 'People missed the day.', acceptance: ['The letter names the day', 'The day is in bold'] })
+  await expect(workItem(page)).toContainText('The day is in bold')
   expect((await client.call('specs.workItems.context', { params: { orgId: team.orgId, key: 'CON-1' } })).links.map((l) => l.kind)).toEqual(['document'])
 })

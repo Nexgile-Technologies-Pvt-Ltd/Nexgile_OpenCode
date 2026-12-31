@@ -10,6 +10,7 @@ import {
   agentsOfTeam,
   type AnswerSources,
   type BusinessObject,
+  type DataOfAgent,
   durationMs,
   filePath,
   type Helper,
@@ -25,6 +26,7 @@ import {
   type GitAction,
   isGitCall,
   PACKAGE_LIMITS,
+  type PageRules,
   PICTURE_KIND,
   type Rule,
   type Workbench,
@@ -35,7 +37,7 @@ import {
 import { sourcesRuleOf, underSourcesRule } from '@nexgile/agent-spec/content-rules'
 import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, type ExprType, type ExprValues, fillFromInput, type RunPerson } from '@nexgile/agent-spec/expr'
 import { bytesOfWords } from '@nexgile/agent-spec/files'
-import { freeNames, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
+import { freeNames, htmlRules, type HtmlRules, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
 import { placeOf } from '@nexgile/agent-spec/mcp'
 import { typesForFilesOf } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
@@ -56,7 +58,7 @@ import type { StepMemory } from './memory-step.ts'
 import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepPrompt, StepTool } from './types.ts'
-import type { StepTemplate } from './write-step.ts'
+import type { StepData, StepTemplate } from './write-step.ts'
 import { repositoriesOfWork, type RepositoryOfWork } from '../workbenches/work.ts'
 
 /** What counts when the agent's file says nothing. The descriptions in `agents.ts` of the package format name the same numbers. */
@@ -179,12 +181,14 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.write_files && {
         writes: {
           kinds: (agent.write_files.kinds ?? []).filter((kind) => kind !== PICTURE_KIND),
+          ...(agent.write_files.data && { data: agent.write_files.data.map((one) => dataOf(agent, one, valuesOfRun)) }),
           ...(agent.write_files.kinds?.includes(PICTURE_KIND) && { pictures: true }),
-          templates: (agent.write_files.templates ?? []).map((one) => templateOf(pkg, agent, one, valuesOfRun)),
+          templates: (agent.write_files.templates ?? []).map((one) => templateOf(pkg, agent, one, valuesOfRun, input.isTrial === true)),
           ...(agent.write_files.language !== undefined && { language: agent.write_files.language }),
         },
       }),
       ...(agent.chat?.sheets && { sheets: agent.chat.sheets }),
+      ...(agent.chat?.public && { isPublic: { proof: agent.chat.public.tools.some(({ proof }) => proof !== undefined), handsOver: agent.chat.public.hand_over !== undefined } }),
       ...sourcesOf(agent, input),
       ...(agent.team && {
         team: {
@@ -197,6 +201,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       writtenNames: [...names].filter(([written]) => mentions(words, written)).map(([written, name]) => ({ written, name })),
       output: agent.output,
       outputSchema: jsonSchemaOf(agent.output),
+      ...(agent.lists && { lists: agent.lists }),
       maxOutputTokens: agent.max_answer_tokens ?? DEFAULTS.answerTokens,
       limits: limitsOf(agent, dollarsFor),
     },
@@ -256,12 +261,25 @@ function memoryOf(pkg: AgentPackage, { id: agentId, model }: Pick<Agent, 'id' | 
 type TemplateInFile = NonNullable<NonNullable<Agent['write_files']>['templates']>[number]
 
 /** A template that the agent fills: what a program puts in out of the input of the agent and the run, and what is left for the agent. */
-function templateOf(pkg: AgentPackage, agent: Agent, given: TemplateInFile, values: ExprValues): StepTemplate {
-  const { template: id, as } = given
+function templateOf(pkg: AgentPackage, agent: Agent, given: TemplateInFile, values: ExprValues, isTrial: boolean): StepTemplate {
+  const { template: id, as, html } = given
   const kind = kindOfTemplate(id)!
   const { type, free } = placesFor(pkg, agent, given)
-  return { id, kind, words: pkg.templates[id]!, as: as ?? kind, free, given: filledWith(agent, given, type, values) }
+  return { id, kind, words: pkg.templates[id]!, as: as ?? kind, free, given: filledWith(agent, given, type, values), ...(html && { html: rulesOfPage(html, isTrial) }) }
 }
+
+/** Nobody has said yes to the scripts of a draft, so a page of a try has none. */
+export const rulesOfPage = (html: PageRules, isTrial: boolean): HtmlRules => htmlRules(isTrial ? { ...html, scripts: undefined } : html)
+
+/** A file of JSON that the agent fills. */
+function dataOf(agent: Agent, { id, description, shape, name, with: written = {}, as = 'json', amounts, layout }: DataOfAgent, values: ExprValues): StepData {
+  const given = filledWith(agent, { name, with: written }, UNKNOWN, values)
+  return {
+    id, ...(description !== undefined && { description }), as, shape, filled: Object.keys(written), given: typeof given === 'string' ? given : { name: given.name, data: given.data },
+    ...((amounts !== undefined || layout !== undefined) && { how: { ...(amounts !== undefined && { amounts }), ...(layout !== undefined && { layout }) } }),
+  }
+}
+const UNKNOWN: ExprType = { kind: 'unknown' }
 
 /** The repositories on its own workbench, out of its input. */
 function repositoriesOf(agent: Agent, named: NonNullable<Workbench['repositories']>, values: ExprValues): RepositoryOfWork[] | { problem: string } {
@@ -278,7 +296,7 @@ function repositoriesOf(agent: Agent, named: NonNullable<Workbench['repositories
   return problem === null ? all : { problem }
 }
 
-function filledWith(agent: Agent, { name, with: written = {} }: TemplateInFile, type: ExprType, values: ExprValues): StepTemplate['given'] {
+function filledWith(agent: Agent, { name, with: written = {} }: Pick<TemplateInFile, 'name' | 'with'>, type: ExprType, values: ExprValues): StepTemplate['given'] {
   const types = typesForFilesOf(agent)
   const [checkedName, checkedValues] = [checkTemplate(name, types).template, checkValue(written, types).value]
   if (!checkedName || !checkedValues) return 'What the package gives to it has a mistake.'

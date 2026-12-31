@@ -2,10 +2,12 @@
  * The signed-in person (PLT-03): who they are, the CSRF token of cookie mode, and their sessions; their
  * organisations and the session's current organisation (PLT-04).
  */
+import { AppLanguageSchema, MyLanguages } from './languages.ts'
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Slug, Timestamp } from './common.ts'
 import { Org } from './orgs.ts'
+import { GivenRights } from './own-roles.ts'
 import { OrgRoleSchema } from './roles.ts'
 
 export const MembershipItem = z.strictObject({
@@ -21,6 +23,8 @@ export const MembershipItem = z.strictObject({
   studioApprover: z.literal(true).optional(),
   /** Present when an administrator lets the person read the audit log, whatever their role (`AUDITOR_ACTIONS`). */
   auditor: z.literal(true).optional(),
+  /** The rights that own roles of the organisation give the person on top of their role (CTL-3), by themselves or through a group. Absent: none. */
+  rights: GivenRights.optional(),
 })
 
 /** What a person mostly does. It decides what their home page shows first, and gives no rights. */
@@ -38,6 +42,8 @@ export const MeResponse = z.strictObject({
     workArea: WorkAreaSchema.nullable().optional(),
     /** RVW-4: their press on the change that a finding offers accepts it too, where they may. Older servers omit it. */
     acceptsAtOnce: z.boolean().optional(),
+    /** CTL-12: the sign at the box where they write is there only near the end of their budget, not from the warning on. Older servers omit it. */
+    quietUseSign: z.boolean().optional(),
   }),
   /** Send it as `X-CSRF-Token` on POST, PUT, PATCH and DELETE in cookie mode. New at every sign-in. */
   csrfToken: z.string().min(1).max(512),
@@ -56,6 +62,8 @@ export const MeResponse = z.strictObject({
     'cloud.cowork.direct': z.boolean().optional(),
     'cloud.ai': z.boolean().optional(),
   })).optional(),
+  /** EVR-5: the languages that count for them. Absent while `cloud.languages` is off for them, and from older servers. */
+  languages: MyLanguages.optional(),
   /** The organisation this session last chose (`PUT /api/v1/me/current-org`), or null. */
   currentOrgId: Id.nullable(),
   /** They run the product (`PLATFORM_OPERATORS`): the menu has the page of the connections (specs-connection-tries.ts). Absent for everybody else. */
@@ -75,12 +83,12 @@ export const DisplayName = z
   .regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
   .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
-/** What to change: the name, the work area (null takes it back), whether offered changes are accepted at once, or several of them. */
+/** What to change: the name, the work area (null takes it back), whether offered changes are accepted at once, when the sign of the own use is there, the language of the app, or several of them. */
 export const UpdateMeBody = z
-  .strictObject({ displayName: DisplayName.optional(), workArea: WorkAreaSchema.nullable().optional(), acceptsAtOnce: z.boolean().optional() })
-  .refine((body) => Object.values(body).some((value) => value !== undefined), { message: 'needs displayName, workArea or acceptsAtOnce' })
+  .strictObject({ displayName: DisplayName.optional(), workArea: WorkAreaSchema.nullable().optional(), acceptsAtOnce: z.boolean().optional(), quietUseSign: z.boolean().optional(), /** EVR-5: null takes the choice back. */ language: AppLanguageSchema.nullable().optional(), /** What the app takes from their browser. */ browserLanguage: AppLanguageSchema.optional() })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), { message: 'needs displayName, workArea, acceptsAtOnce, quietUseSign, language or browserLanguage' })
 /** All of them as they are now. */
-export const UpdateMeResponse = z.strictObject({ displayName: z.string().max(200).nullable(), workArea: WorkAreaSchema.nullable().optional(), acceptsAtOnce: z.boolean().optional() })
+export const UpdateMeResponse = z.strictObject({ displayName: z.string().max(200).nullable(), workArea: WorkAreaSchema.nullable().optional(), acceptsAtOnce: z.boolean().optional(), quietUseSign: z.boolean().optional(), language: AppLanguageSchema.nullable().optional() })
 
 export const CurrentOrgBody = z.strictObject({ orgId: Id })
 export const CurrentOrgResponse = z.strictObject({ currentOrgId: Id })

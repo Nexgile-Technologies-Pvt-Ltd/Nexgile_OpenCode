@@ -101,6 +101,8 @@ export interface ToolResultEvent {
   toolInput?: Record<string, unknown>
   /** Lines a Write / MultiEdit really added and removed (from the file's baseline) */
   toolDiffStats?: { additions: number; deletions: number }
+  /** What the organisation's rules for messages did with it (CTL-13) */
+  underRules?: Message['underRules']
   /** What an artifact tool wrote (ART-13), read by the server from the tool's result */
   artifact?: import('@nexgile/core/types').ArtifactToolRef
 }
@@ -225,7 +227,7 @@ export interface SessionStatusChangedEvent {
 export interface SessionMetadataChangedEvent {
   type: 'session_metadata_changed'
   sessionId: string
-  changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'additionalDirectories' | 'modeLocked'>>
+  changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'moves' | 'additionalDirectories' | 'modeLocked'>>
 }
 
 /**
@@ -286,6 +288,13 @@ export interface GitAccountEvent {
   message: Message
 }
 
+/** A sign-in at a source that the chat waits for (CTL-7): added, then replaced once it is there or not needed */
+export interface SourceSignInEvent {
+  type: 'source_sign_in'
+  sessionId: string
+  message: Message
+}
+
 /** What a skill's or command's `!` commands did (SKL-07): the chat's "Ran N commands for X" row */
 export interface SkillCommandsRanEvent {
   type: 'skill_commands_ran'
@@ -337,6 +346,8 @@ export interface InfoEvent {
   level?: 'info' | 'warning' | 'error' | 'success'
   /** Timestamp from main process for consistent ordering */
   timestamp?: number
+  /** A budget in money was used up (CTL-1). */
+  budgetEnd?: Message['budgetEnd']
 }
 
 /**
@@ -671,6 +682,7 @@ export type AgentEvent =
   | HookConfirmEvent
   | SkillProposalEvent
   | GitAccountEvent
+  | SourceSignInEvent
   | SkillCommandsRanEvent
   | StatusEvent
   | InfoEvent

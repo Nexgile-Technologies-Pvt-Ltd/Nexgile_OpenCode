@@ -118,6 +118,17 @@ describe('more is riskier, less is safer', () => {
     says(ACTION, [['owner: role:finance-head', 'owner: person:mia@acme.test']], ['neutral entry.owner changed'])
   })
 
+  test('a new agent is riskier when it may act, and when people without an account can talk with it (#2211)', () => {
+    const lamps = example('v1/lamp-help')
+    const help = 'agents/help.yaml'
+    const added = (text: string) => between(refund, new Map(refund).set('agents/second.yaml', bytes(text.replace(/^id: .*$/m, 'id: second')))).changes.filter(({ key }) => key === 'agent').map(line)
+    const reads = textOf(lamps, help)
+    expect(reads).toMatch(/^mode: read$/m)
+    expect(added(reads)).toEqual(['riskier agent added'])
+    expect(added(textOf(refund, AGENT))).toEqual(['neutral agent added'])
+    expect(added(textOf(refund, AGENT).replace('mode: read', 'mode: act'))).toEqual(['riskier agent added'])
+  })
+
   test('an agent that may act, and a tool that writes', () => {
     says(AGENT, [['mode: read', 'mode: act']], ['riskier agent.mode changed'])
     says(AGENT, [['  - read:get-invoice\nknows', '  - read:get-invoice\n  - action:book-refund\n  - read:get-refund\nknows']], ['riskier agent.tools added', 'neutral agent.tools added'])

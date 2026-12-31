@@ -42,22 +42,29 @@
  * (**Move to a thread**) is taken up as a thread here; **Move back to my folder** lets one go.
  */
 
+import type { BudgetEndNotice, MessageAuthor } from '@nexgile/core/types'
+import { budgetEndText } from '../sessions/session-manager/budget-end'
+import { BudgetTimers, endOfBudget } from './budget-waits'
 import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve as resolvePath } from 'node:path'
 import { expandPath, LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
 import { buildGoalDirective, goalConditionOf } from '@nexgile/shared/slash-commands/goal'
-import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
+import { loadWorkspaceProjects, saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { builtinSkillsDir } from '@nexgile/shared/skills'
+import { builtinSkillsDir, invalidateSkillsCache, offerIncidentSkill, offerMeasuringSkills } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
-import { isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText } from '@nexgile/shared/threads/outside'
-import type { SendMessageOptions } from '@nexgile/shared/protocol'
+import { PREVIEW_COMMENTS_KEPT, withPreviewLink } from '@nexgile/shared/threads/previews'
+import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText, outsidePlanOf } from '@nexgile/shared/threads/outside'
+import { CodedError, type SendMessageOptions } from '@nexgile/shared/protocol'
+import { ONLY_OWNERS_RAISE } from '../handlers/task-limit-rights'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
 import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import { getSecretCommandEnv } from '@nexgile/shared/agent/extra-env'
+import { setSessionLimits } from '@nexgile/shared/agent/session-limits'
+import { readIncidentReport } from '@nexgile/shared/threads/incident-report'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import type { ThreadReviewRequest } from '@nexgile/shared/agent'
 import { conversationRewoundNote, noteDoneWhenTurn, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, takeBackAsked, type RewindMessage } from '@nexgile/shared/threads/rewind'
@@ -84,12 +91,13 @@ import {
   updateThreads,
   updateThreadsIndex,
   type ThreadAsk,
+  type ThreadHeldBack,
   type ThreadRecord,
   type ThreadReport,
   type ThreadDeliveredCopy,
   type ThreadStopReason,
 } from '@nexgile/shared/threads'
-import { takesPlace, threadState } from '@nexgile/shared/threads/state'
+import { takesPlace, threadState, waitsForBudget } from '@nexgile/shared/threads/state'
 import { setupBlocksStart, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import {
   doneWhenOverLimit,
@@ -109,21 +117,25 @@ import {
 import { RUN_CHECK_BUDGET_SHARE } from '@nexgile/shared/threads/run-check'
 import { isModelFailure, nextRunModel, type GivenRunModel, type RunModelRole, type RunModels, type RunModelUse } from '@nexgile/shared/threads/run-models'
 import { TRY_OUT_MODE_SLUG } from '@nexgile/shared/threads/try-out'
-import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadPr } from '@nexgile/shared/threads/types'
+import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadGoal, type ThreadPr } from '@nexgile/shared/threads/types'
 import {
   isPrAddress,
   requestName,
   prBaseBranch,
   landingForReviewer,
   landingOfThread,
+  requestHostOf,
   THREAD_PR_INSTRUCTIONS,
-  threadPrBody,
+  THREAD_PR_SIGNATURE,
+  prRepoOf,
   threadPrButtons,
   threadPrInstruction,
   type ThreadPrButton,
 } from '@nexgile/shared/threads/pull-requests'
+import { DESCRIPTION_ROOM } from '@nexgile/shared/threads/pr-template'
+import { withCodeCheck, type CodeCheck } from '@nexgile/shared/threads/code-check'
 import { insightsReason, isPersonsWords } from '@nexgile/shared/threads/pane'
-import { THREAD_MERGE_GRANT_MS, openPr } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets, type ThreadPrTarget } from '@nexgile/shared/threads/pr-watch'
 import {
   approvedBudget,
   budgetReached,
@@ -136,7 +148,7 @@ import {
   waitsMet as waitsMetShared,
 } from '@nexgile/shared/threads/waits'
 import { idleMinutes, nextRetry, retryMessage } from '@nexgile/shared/threads/limits'
-import { appClosedThreads, resumable, resumeRefusal, resumeText } from '@nexgile/shared/threads/lifecycle'
+import { appClosedThreads, resumable, resumeRefusal, resumeText, unreadAtStop } from '@nexgile/shared/threads/lifecycle'
 import {
   closedFolders,
   folderAnswerText,
@@ -158,11 +170,15 @@ import {
 } from '@nexgile/shared/threads/folders'
 import { placeRunContracts } from './contract-files'
 import { RunStepsKeeper, type RunStepCheckRequest } from './run-steps'
+import { Measures } from './measures'
+import { withMeasurement } from '@nexgile/shared/security-scan/measure'
 import { runCheckOfChange, wantedOf, type RunCheckAsk } from './run-check'
 import { RUN_SUMMARY_SYSTEM, runSummaryQuestion, writeRunSummary } from './run-summary'
 import { criteriaOfItemFile, keptRunFiles, placedRunFiles, placeRunFiles } from './run-files'
 import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
 import { runStepsSection } from '@nexgile/shared/threads/run-steps-prompt'
+import type { PullRequestName } from '@nexgile/shared/git/person-git'
+import { isScheduledContinue, type ScheduledRunTrigger } from '@nexgile/shared/threads/scheduled-tasks'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -173,20 +189,34 @@ import { modeGroupNames } from '@nexgile/shared/modes/tool-groups'
 import type { DoneWhenProgressToolInput, MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { nobodySince, throughService, type SessionWork } from '../sessions/session-manager/turn-persons'
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
+import type { ThreadAppToShare, ThreadPreviewHost } from './preview-host'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
+import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
+import type { ShownPrText } from '@nexgile/shared/threads/pr-template'
+import { CARD_IS_OLD, cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type CardPr, type OwnRequest } from './failed-checks'
+import { keepCodeCheck } from './code-check'
+import { cardPrText, descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
+import type { PrToCreate } from './github'
 import { ThreadReviewGit } from './review'
+import { workstreamChat } from '@nexgile/shared/message-rules'
+import { lookAtWords } from '../message-rules/words'
+import { addToGivenWords, takeGivenWords } from './given-words'
+import { heldBackBy, heldBackRefusal, heldBackText, mayUseModel, threadFrom } from './rules'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
 import { tryFilmsPath } from './work-item-events'
 import {
   nextRecordings,
   pageFiles,
+  readsItsFiles,
   screenshotsSentBackMessage,
   THREAD_APP_ANSWER_MS,
   THREAD_SCREENSHOTS_MAX,
   threadAppCommand,
+  threadAppOwner,
   threadAppPort,
   threadAppRefusal,
   threadAppRefusalText,
@@ -199,7 +229,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith' | 'modelNotAllowedNow'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -240,9 +270,9 @@ export interface ThreadChecks {
  */
 export type ThreadWorkBase = (thread: ThreadRecord) => { folder: string; base: string } | undefined
 
-/** A thread's worktree and the branch it started from, while the worktree is there. */
+/** A thread's worktree and the branch it started from, while the worktree is there. DOR-9: where that branch stood, when its commits go onto it. */
 export const threadWorkBase: ThreadWorkBase = thread =>
-  thread.worktree && thread.base && !thread.worktreeRemovedAt ? { folder: thread.workDir ?? thread.worktree, base: thread.base } : undefined
+  thread.worktree && thread.base && !thread.worktreeRemovedAt ? { folder: thread.workDir ?? thread.worktree, base: thread.landsOn?.from ?? thread.base } : undefined
 
 export interface ThreadRunnerHost {
   sessions: ThreadRunnerSessions
@@ -268,6 +298,14 @@ export interface ThreadRunnerHost {
    * reaches new threads only); undefined forgets it once the thread is done.
    */
   setSessionTools?(sessionId: string, tools: LoadedProject['config']['tools'] | null | undefined): void
+  /**
+   * MCH-2: this is the machine of one thread (threads/far/). The project's other threads are there to be read, and nothing is done for
+   * them here: what this one has to say to them, and what follows for them from its report, is its workspace's.
+   */
+  only?: {
+    threadId: string
+    messageProject(sessionId: string, input: MessageProjectToolInput): Promise<{ message: string }>
+  }
   /** THR-06: the project's Verify / Second opinion settings (absent: both off). */
   checks?(project: LoadedProject): ThreadChecks
   /** THR-06: where a thread's own changes are, for Second opinion (absent: its worktree and base, `threadWorkBase`). */
@@ -283,11 +321,17 @@ export interface ThreadRunnerHost {
   github?: ThreadGitHost
   /** THR-16: a thread has a pull request new to it, or one that was open is merged or closed now: the PR watcher reads it at once. */
   prFound?(workspaceId: string, project: LoadedProject, threadId: string): void
+  /** SHW-2: gives the thread's app an address that others can open (`preview-host.ts`). Absent, or undefined: this app has none to give. */
+  sharePreview?(app: ThreadAppToShare): ReturnType<ThreadPreviewHost> | undefined
   /**
    * THR-10: something the coordinator is told about a thread: a `thread_message` it wrote to the
    * coordinator, or `budget_reached`.
    */
   onThreadEvent?(workspaceId: string, project: LoadedProject, thread: ThreadRecord, type: ThreadEventType, text: string, quiet?: boolean): void
+  /** AUT-7: how much more the goal gives a thread that has used what it was given; null: its goal is not known any more (`GoalRounds`). Absent: nobody here knows. */
+  goalMoney?(project: LoadedProject, thread: ThreadRecord): { usd: number; resetsAt: string; timeZone: string } | null
+  /** AUT-7: what one request of a thread of the goal cost, in USD. */
+  goalStep?(project: LoadedProject, thread: ThreadRecord, usd: number): void
   /** THR-10: what a thread's session has spent, in USD (absent: its session's cost). */
   spentUsd?(sessionId: string): number | undefined
   /** Tests: the clock, for the messaging limits. */
@@ -321,6 +365,19 @@ function isPinned(thread: ThreadRecord): boolean {
   return (thread as ThreadRecord & { pinned?: boolean }).pinned === true
 }
 
+/** What one thread writes to another. */
+export interface MessageBetweenThreads {
+  from: string
+  title: string
+  text: string
+  /** The same as its reader is given it. */
+  words: string
+  options: SendMessageOptions
+  /** It may run its reader again. */
+  run: boolean
+  at: string
+}
+
 /** A session that runs one of a project's threads. */
 interface ThreadSession {
   workspaceId: string
@@ -328,14 +385,20 @@ interface ThreadSession {
   threadId: string
   /** What `report_to_project` said during the current turn. */
   report?: ThreadReport
-  /** The person asked it to stop; `paused`: Threads: Pause stopped it; `coordinator`: stop_thread. */
-  stopping?: boolean | 'paused' | 'archived' | 'coordinator'
+  /** The person asked it to stop; `paused`: Threads: Pause stopped it; `coordinator`: stop_thread; `rules`: a set of rules has no place for it any more (CTL-6). */
+  stopping?: boolean | 'paused' | 'archived' | 'coordinator' | 'rules'
   /** THR-06: its finish is being checked (Verify threads, Second opinion). */
   checking?: boolean
   /** The folder it works in. */
   folder?: string
-  /** THR-10: it was stopped at its budget: its end asks the person instead of reporting. */
-  budgetStop?: boolean
+  /** THR-10: it was stopped at its budget: its end asks the person instead of reporting. AUT-7: or at the end of what its workstream's goal gave it: it waits. */
+  budgetStop?: 'thread' | 'goal'
+  /** AUT-7: what it had spent at its last request, while it works for a goal. */
+  goalSpent?: number
+  /** It reached its budget with the request of the step that it is in (its id, or true): it stops when the calls of that step have ended. */
+  lastStep?: string | true
+  /** The calls of its chat that work now, by their ids. */
+  openCalls?: Set<string>
   /** What it had spent when the pages were last told (`SPEND_SAID_USD`). */
   spendSaid?: number
   offActivity?: () => void
@@ -347,6 +410,8 @@ interface ThreadSession {
    * (`done_when_progress`) and whether it was reminded to.
    */
   checklist?: { steps: number; said?: boolean; reminded?: boolean }
+  /** SCN-5: numbers of its repair are kept (`measure`). */
+  isMeasured?: boolean
   /** Its "Done when" lines that were met when this turn began. */
   metBefore?: readonly string[]
   /** Its turn ended without a word and without a report, and it was asked to go on (`GO_ON_MESSAGE`). */
@@ -385,6 +450,8 @@ const SUBTASK_CHECK_MS = 5000
 const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task|try_it_out)$/.test(tool ?? '')
 /** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
 const SPEND_SAID_USD = 0.01
+/** How often the PR watcher looks for the pull request of a report whose lookup failed: every 30 seconds, so for ten minutes. */
+const PR_LOOKUPS = 20
 /** RUN-19: how long a report waits for the merge request that the app opens for its thread, before it is passed on without one. */
 const REQUEST_OPENED_WITHIN_MS = 20_000
 /** The sentence on a run's pull request (CWK-7) holds its last step up no longer than this, for each model that is asked. */
@@ -397,19 +464,29 @@ const RUN_ROLE_OF_MODE: Partial<Record<string, RunModelRole>> = { [EXPLORE_MODE_
  */
 const FROM_THE_APP = { sender: 'app' } as const
 
+/** For whom a run of a scheduled task works: nobody, and which kind of start it was. */
+export const nobodyBehind = (trigger: ScheduledRunTrigger): string => nobodySince(trigger === 'schedule' || trigger === 'run_now' ? 'schedule' : 'event')
+
 /** DOR-1: where a thread came from, as its messages keep it. */
 const outsideOf = ({ door, from, service }: NonNullable<ThreadRecord['outside']>): NonNullable<SendMessageOptions['outside']> => ({ door, ...(from ? { from } : {}), ...(service ? { service: true } : {}) })
 /**
  * The same for a message that carries `notes`; one that holds the person's own words stays theirs. With words from outside among them it is
  * marked as from there, whatever else it holds.
  */
-const fromTheApp = (notes: readonly string[], thread?: Pick<ThreadRecord, 'outside'>): Pick<SendMessageOptions, 'sender' | 'author' | 'outside'> | undefined => {
-  if (thread?.outside && notes.some(isOutsideHeld)) return { author: thread.outside.person, outside: outsideOf(thread.outside) }
+const fromTheApp = (notes: readonly string[], thread?: Pick<ThreadRecord, 'outside' | 'scheduled'>): Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'actsFor'> | undefined => {
+  const held = thread?.outside ? notes.filter(isOutsideHeld) : []
+  if (thread?.outside && held.length > 0) {
+    const { person } = thread.outside
+    // what somebody else or an integration sent is worked on with the rights of the thread's person, and not in their name (PRQ-6)
+    return { author: person, outside: outsideOf(thread.outside), ...(held.every(note => isHeldFrom(note, person)) ? {} : { actsFor: [throughService(person.id)] }) }
+  }
+  // a run that waited is still nobody's: it does not go on in the name of whoever wrote before it (PRQ-6)
+  if (thread?.scheduled && notes.some(isScheduledContinue)) return { ...FROM_THE_APP, actsFor: [nobodyBehind(thread.scheduled.trigger)] }
   return notes.some(note => isPersonsWords({ role: 'user', content: note })) ? undefined : FROM_THE_APP
 }
 
 /** DOR-1: words from outside are the thread's now: the same ones do not come again. */
-function takeOutside(thread: ThreadRecord, id: string, waiting?: string): void {
+export function takeOutside(thread: ThreadRecord, id: string, waiting?: string): void {
   if (!thread.outside) return
   thread.outside.taken = [...(thread.outside.taken ?? []).filter(known => known !== id), id].slice(-OUTSIDE_MESSAGES_KEPT)
   if (waiting !== undefined) thread.outside.waiting = [...(thread.outside.waiting ?? []), { id, text: waiting }]
@@ -446,6 +523,18 @@ export function outsideWordsUnread(thread: Pick<ThreadRecord, 'outside'>, messag
 /** How long a report's summary made from a turn's last message may be. */
 const SUMMARY_MAX = 600
 
+/** What a session's event says of its model: it answers, or takes a step. */
+const HEARD_EVENTS: ReadonlySet<string> = new Set(['text_delta', 'text_complete', 'tool_start', 'tool_result'])
+
+/** What kind of work a thread is where money is counted (CTL-1), and what asked for it. */
+export function threadWork(thread: Pick<ThreadRecord, 'workItem' | 'cloudTask' | 'scheduled' | 'outside' | 'from'>): SessionWork {
+  const runId = thread.workItem?.runId ?? thread.cloudTask?.runId
+  const sources = threadFrom(thread)
+  const from = sources.length ? { from: sources } : {}
+  if (runId) return { kind: 'cloud_run', askedBy: `run:${runId}`, goesOnBy: 'thread', ...from }
+  return { kind: thread.scheduled ? 'automation' : 'thread', goesOnBy: 'thread', ...(thread.outside ? { askedBy: thread.outside.person.id } : {}), ...from }
+}
+
 /**
  * The mode a thread runs in: its own when it is one of the app's modes a person can pick, else
  * Code. Never a hidden mode (Coordinator, the Explore helper, Greenfield): those are started by
@@ -471,7 +560,7 @@ function requeueUnstarted(thread: ThreadRecord): void {
  * looks. Only a later turn of a thread that already reported Finished (it answered the person's
  * question in its pane, say) keeps Finished, with its last message, as before.
  */
-export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText' | 'refused' | 'errorText'>, stoppedByPerson: boolean): ThreadReport {
+export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText' | 'refused' | 'errorText' | 'waitsFor'>, stoppedByPerson: boolean): ThreadReport {
   const text = evt.finalText?.trim() ?? ''
   const base = { asked: cutText(thread.task, 300), assumed: [], couldNotReach: [], doneWhen: [] }
   // stopped by the app at the time limit of one turn: that is no person's Stop
@@ -486,6 +575,8 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
       : cutText(['Its turn failed before it reported.', evt.errorText].filter(Boolean).join(' '), SUMMARY_MAX)
     return { ...base, outcome: 'failed', summary: failed, did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
+  // It said why it stopped, and goes on by itself
+  if (evt.waitsFor) return { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : evt.waitsFor, did: '', waitsOn: evt.waitsFor }
   if (thread.lastReport?.report.outcome === 'finished') {
     return { ...base, outcome: 'finished', summary: text ? cutText(text, SUMMARY_MAX) : 'Finished without a summary.', did: '' }
   }
@@ -588,10 +679,12 @@ function threadMessageText(title: string, id: string, text: string): string {
 }
 
 export class ThreadRunner {
-  private readonly bySession = new Map<string, ThreadSession>()
+  protected readonly bySession = new Map<string, ThreadSession>()
   /** THR-11: turns being started (where each starts is kept before its message goes), for `settled()`. */
   private readonly turnsStarting = new Set<Promise<void>>()
   private readonly startingByThread = new Map<string, Promise<void>>()
+  /** The person's words that wait for the turn being started to have its message, by thread: the last ones. */
+  private readonly wordsBehind = new Map<string, Promise<void>>()
   /** RUN-19: reports that are passed on once the app has opened the thread's merge request, for `settled()`. */
   private readonly telling = new Set<Promise<void>>()
   /** THR-21: the working thread sessions of projects that keep the computer awake. */
@@ -612,23 +705,40 @@ export class ThreadRunner {
   readonly review: ThreadReviewGit
   /** CWK-2: the steps of the threads of cloud runs. */
   readonly runSteps: RunStepsKeeper
+  /** SCN-5: what the chats of threads saw programs count. */
+  private readonly measures = new Measures()
   /** CWK-4: tries the changes of cloud runs out in the running application. */
   readonly tryOuts: TryOuts
   /** Where a thread with steps is, by its id (`runSteps` knows threads only). */
   private readonly withSteps = new Map<string, { workspaceId: string; projectId: string }>()
   private readonly github: ThreadGitHost
   /** THR-15: a thread's PR lookups, one after another (`<projectId>/<threadId>`). */
-  private readonly prRefresh = new Map<string, Promise<ThreadRecord | undefined>>()
+  private readonly prRefresh = new Map<string, Promise<unknown>>()
   /** THR-13: the sets of linked PRs whose bodies already link each other (this run of the app). */
   private readonly linkedPrs = new Set<string>()
+  /** SHW-2: what the text of each thread's pull request says of its app now. */
+  private readonly linkedPreviews = new Map<string, string>()
+  /** SHW-2: the commit for which each shared app was started again last. */
+  private readonly shownCommits = new Map<string, string>()
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** CTL-1: the threads that wait for money. Their turn comes when they get a place again (`goOnAfterBudget`). */
+  private readonly budgetWaits = new BudgetTimers<{ workspaceId: string; projectId: string; threadId: string; sessionId: string }>((_key, wait) => void this.schedule(wait.workspaceId, wait.projectId))
   /** THR-24: the sessions whose failed request was sent again and has no answer yet. */
   private readonly sentAgain = new Set<string>()
   /** THR-24: projects whose chat already says the cost limit holds new threads back. */
   private readonly costLimitSaid = new Set<string>()
-  /** Why the coordinator stopped a thread (`stop_thread`), until its stop is recorded. */
-  private readonly coordinatorStops = new Map<string, string>()
+  /** Why the coordinator (`stop_thread`) or a set of rules (CTL-6) stopped a thread, until its stop is recorded. */
+  protected readonly stopReasons = new Map<string, string>()
+  /** CTL-6: the model of a thread that stops because a set of rules does not allow it, by thread. */
+  private readonly ruledOutModels = new Map<string, string>()
+  /** The threads whose model is allowed again, until they go on. Only a change of the rules (or the start) puts one here, so none is tried again and again. */
+  private readonly modelsBack = new Set<string>()
+  private readonly lookedForModels = new Set<string>()
+  /** CTL-6: places that threads were given and whose records do not say so yet (`<projectId>/<threadId>`), and until when that is believed. */
+  private readonly placesGiven = new Map<string, number>()
+  /** CTL-6: the workstreams in which a thread waits because of a set of rules, and since when its oldest one is there. */
+  private readonly heldIn = new Map<string, { workspaceId: string; since: string }>()
   /** THR-07: the person's messages to a thread being taken in, one after another (by thread id). */
   private readonly personSends = new Map<string, Promise<unknown>>()
   /** Chats of threads that condense themselves now (`/compact`), and when each is done: no turn of the thread. */
@@ -641,8 +751,8 @@ export class ThreadRunner {
   private readonly handing = new Map<string, Promise<void>>()
 
   constructor(
-    private readonly host: ThreadRunnerHost,
-    private readonly resolve: (workspaceId: string, projectIdOrSlug: string) => LoadedProject,
+    protected readonly host: ThreadRunnerHost,
+    protected readonly resolve: (workspaceId: string, projectIdOrSlug: string) => LoadedProject,
   ) {
     this.worktrees = host.worktrees ?? new ThreadWorktrees({ log: line => host.log?.info(line) })
     this.github = host.github ?? defaultThreadGitHost()
@@ -680,7 +790,7 @@ export class ThreadRunner {
           runCommand: project.config.environment?.runCommand ?? null,
           basePort: project.config.environment?.basePort ?? null,
           env: (await host.setupEnv?.(workspaceId, project).catch(() => ({}))) ?? {},
-          threads: readThreadsIndex(project.workspaceRootPath, project.config.slug).threads,
+          threads: this.here(readThreadsIndex(project.workspaceRootPath, project.config.slug).threads),
         }
       },
       clear: async thread => {
@@ -745,7 +855,8 @@ export class ThreadRunner {
       return
     }
     for (const thread of threads) {
-      if (!thread.runSteps) continue
+      // MCH-2: of a thread on a machine of its own they are kept there
+      if (!thread.runSteps || thread.machine) continue
       this.withSteps.set(thread.id, { workspaceId, projectId: project.config.id })
       this.runSteps.follow(thread, this.spentOf(thread), this.modelsUsed(thread))
     }
@@ -776,9 +887,32 @@ export class ThreadRunner {
    * two names the project is called: the page says its slug, the scheduler its id.
    */
   schedule(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    const fill = () => this.inTurn(workspaceId, projectIdOrSlug, () => this.fill(workspaceId, projectIdOrSlug))
+    if (this.heldIn.size === 0) return fill()
+    // CTL-6: a place counts for the whole workspace, so whoever waited longest for one is asked first
+    const id = this.projectId(workspaceId, projectIdOrSlug)
+    const since = this.heldIn.get(id)?.since
+    const others = [...this.heldIn].filter(([other]) => other !== id).map(([other, held]) => ({ ...held, fill: () => this.inTurn(held.workspaceId, other, () => this.fill(held.workspaceId, other)) }))
+    const longer = others.filter(held => !since || held.since < since)
+    if (longer.length === 0) return fill().then(async () => { await Promise.all(others.map(held => held.fill())) })
+    return Promise.all(longer.map(held => held.fill())).then(fill).then(async () => { await Promise.all(others.filter(held => !longer.includes(held)).map(held => held.fill())) })
+  }
+
+  /**
+   * Marks the threads that a stop of the app cut off, and starts none. For who needs their true states now and not the time that
+   * its Queued threads take to start, which can be many (`schedule` does that).
+   */
+  markCutOff(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    return this.inTurn(workspaceId, projectIdOrSlug, async () => {
+      this.ensureListening()
+      await this.closeCutOff(workspaceId, this.resolve(workspaceId, projectIdOrSlug))
+    })
+  }
+
+  private inTurn(workspaceId: string, projectIdOrSlug: string, work: () => Promise<void>): Promise<void> {
     const key = `${workspaceId}:${this.projectId(workspaceId, projectIdOrSlug)}`
     const previous = this.scheduling.get(key) ?? Promise.resolve()
-    const next = previous.then(() => this.fill(workspaceId, projectIdOrSlug)).catch((error: unknown) => {
+    const next = previous.then(work).catch((error: unknown) => {
       this.host.log?.warn(`[threads] could not start threads: ${error instanceof Error ? error.message : String(error)}`)
     })
     this.scheduling.set(key, next)
@@ -831,15 +965,23 @@ export class ThreadRunner {
     }
   }
 
+  /**
+   * A thread is Working from the moment it is started, its turn only once its first message is taken in. A Stop
+   * between the two finds no turn to end, so it is done here, when the turn is there.
+   */
+  private stopIfAsked(sessionId: string): void {
+    if (this.bySession.get(sessionId)?.stopping) void this.host.sessions.cancelProcessing(sessionId).catch(() => {})
+  }
+
   // ─── Worktrees (THR-05) ───────────────────────────────────────────────────
 
-  private threadOf(project: LoadedProject, threadId: string): ThreadRecord {
+  protected threadOf(project: LoadedProject, threadId: string): ThreadRecord {
     const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === threadId)
     if (!thread) throw new Error(`Thread not found: ${threadId}`)
     return thread
   }
 
-  private patch(project: LoadedProject, threadId: string, change: (th: ThreadRecord) => void): ThreadRecord | undefined {
+  protected patch(project: LoadedProject, threadId: string, change: (th: ThreadRecord) => void): ThreadRecord | undefined {
     updateThreads(project.workspaceRootPath, project.config.slug, threads => {
       const th = threads.find(t => t.id === threadId)
       if (th) change(th)
@@ -881,15 +1023,7 @@ export class ThreadRunner {
           th.rewindPoints = undefined
         }) ?? current
       }
-      // THR-10: a resolved thread lets the threads that wait for it start.
-      this.refreshWaiters(workspaceId, project)
-      // A thread it waited for that finished with nothing left stayed open while it went on: once no
-      // open thread waits for it, it is resolved by itself too.
-      for (const waitedId of current.waitsFor) {
-        void this.resolveIfNothingLeft(workspaceId, project.config.id, waitedId).catch((error: unknown) => {
-          this.host.log?.warn(`[threads] ${project.config.slug}: could not resolve finished thread ${waitedId}: ${error instanceof Error ? error.message : String(error)}`)
-        })
-      }
+      this.resolved(workspaceId, project, current)
       // THR-14: a resolved thread runs nothing.
       await this.apps.stop(threadId).catch(() => false)
       if (current.worktree && !current.worktreeRemovedAt) current = (await this.releaseWorktree(workspaceId, project, current)) ?? current
@@ -900,6 +1034,19 @@ export class ThreadRunner {
     } finally {
       this.resolving.delete(key)
       released()
+    }
+  }
+
+  /** What a resolved thread means for the others. */
+  protected resolved(workspaceId: string, project: LoadedProject, thread: ThreadRecord): void {
+    // THR-10: a resolved thread lets the threads that wait for it start.
+    this.refreshWaiters(workspaceId, project)
+    // A thread it waited for that finished with nothing left stayed open while it went on: once no
+    // open thread waits for it, it is resolved by itself too.
+    for (const waitedId of thread.waitsFor) {
+      void this.resolveIfNothingLeft(workspaceId, project.config.id, waitedId).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] ${project.config.slug}: could not resolve finished thread ${waitedId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
     }
   }
 
@@ -1009,7 +1156,7 @@ export class ThreadRunner {
    * made under Max Worktrees and the setup command is awaited), so the words never reach a thread
    * whose worktree is still being set up.
    */
-  private async reopenForPerson(project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord> {
+  protected async reopenForPerson(project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord> {
     let current = this.patch(project, thread.id, th => {
       th.resolvedAt = undefined
       th.resolvedBy = undefined
@@ -1150,7 +1297,7 @@ export class ThreadRunner {
    * The person's message the coordinator passes on is the person's request to this thread as well: its record keeps
    * it, and auto mode's reviewer, which reads the coordinator's own words as an agent's, is shown it as the person's.
    */
-  private keepPassedOnWords(project: LoadedProject, thread: ThreadRecord, words: string): void {
+  protected keepPassedOnWords(project: LoadedProject, thread: ThreadRecord, words: string): void {
     this.patch(project, thread.id, th => { th.personSaid = keepPersonSaid(th.personSaid, words, new Date().toISOString(), { passedOn: true }) })
     if (!thread.sessionId || !this.bySession.has(thread.sessionId)) return // read when its chat is taken up again
     const current = this.threadOf(project, thread.id)
@@ -1167,18 +1314,9 @@ export class ThreadRunner {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { config } = project
     const thread = this.threadOf(project, threadId)
-    const reason = why.replace(/\s+/g, ' ').trim().slice(0, 300)
-    if (!reason) throw new Error('Say why it stops, in one sentence.')
-    if (thread.resolvedAt) throw new Error(`"${thread.title}" is resolved: there is nothing to stop.`)
-    if (!thread.running && thread.stopped?.reason === 'person') throw new Error(`The person stopped "${thread.title}": it stays theirs.`)
-    if (!thread.running && thread.stopped?.reason === 'coordinator') throw new Error(`"${thread.title}" is stopped already.`)
-    const state = threadState(thread)
+    const reason = this.assertCoordinatorMayStop(thread, why, this.retryTimers.has(`${config.id}/${threadId}`))
     const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
-    const waiting = this.retryTimers.has(`${config.id}/${threadId}`)
-    if (!thread.running && !waiting && state !== 'queued' && state !== 'needs_you') {
-      throw new Error(`"${thread.title}" is not working (it is ${state}): there is nothing to stop.`)
-    }
-    this.coordinatorStops.set(threadId, reason)
+    this.stopReasons.set(threadId, reason)
     this.host.log?.info(`[threads] ${config.slug}: the coordinator stops thread ${threadId}`)
     // THR-24: Stop ends a wait to try a failed request again.
     if (this.clearRetry(config.id, threadId)) {
@@ -1201,6 +1339,20 @@ export class ThreadRunner {
     void this.schedule(workspaceId, config.id)
   }
 
+  /** Throws when `stop_thread` has nothing to stop, or may not. Returns why it stops, as it is kept. `waiting`: it waits to try again. */
+  protected assertCoordinatorMayStop(thread: ThreadRecord, why: string, waiting = !!thread.retry): string {
+    const reason = why.replace(/\s+/g, ' ').trim().slice(0, 300)
+    if (!reason) throw new Error('Say why it stops, in one sentence.')
+    if (thread.resolvedAt) throw new Error(`"${thread.title}" is resolved: there is nothing to stop.`)
+    if (!thread.running && thread.stopped?.reason === 'person') throw new Error(`The person stopped "${thread.title}": it stays theirs.`)
+    if (!thread.running && thread.stopped?.reason === 'coordinator') throw new Error(`"${thread.title}" is stopped already.`)
+    const state = threadState(thread)
+    if (!thread.running && !waiting && state !== 'queued' && state !== 'needs_you') {
+      throw new Error(`"${thread.title}" is not working (it is ${state}): there is nothing to stop.`)
+    }
+    return reason
+  }
+
   // ─── Resolving by itself (as Claude) ──────────────────────────────────────
 
   /**
@@ -1212,7 +1364,7 @@ export class ThreadRunner {
    */
   async resolveIfNothingLeft(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<boolean> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
-    if (!projectThreadSettings(project.config).autoResolve || this.isPaused(project)) return false
+    if (!projectThreadSettings(project.config).autoResolve || this.isPaused(project) || this.host.only) return false
     const all = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
     const thread = all.find(t => t.id === threadId)
     if (!thread || !finishedWithNothingLeft(thread, all)) return false
@@ -1226,8 +1378,14 @@ export class ThreadRunner {
     return true
   }
 
+  /** `changedNothing` for a thread by its id; false where it cannot be told. */
+  async leftNoChange(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<boolean> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    return this.changedNothing(project, this.threadOf(project, threadId)).catch(() => false)
+  }
+
   /** Whether a thread left no change to review: its worktree (each of them) has none since its base. */
-  private async changedNothing(project: LoadedProject, thread: ThreadRecord): Promise<boolean> {
+  protected async changedNothing(project: LoadedProject, thread: ThreadRecord): Promise<boolean> {
     const base = this.workBaseOf(thread)
     if (!base) {
       // Working in the folder itself, its changes cannot be told from the person's: only a thread
@@ -1310,6 +1468,11 @@ export class ThreadRunner {
 
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
   private setCallbacks(sessionId: string, live: ThreadSession, thread: ThreadRecord): void {
+    if (thread.outside?.tellsIncident && offerIncidentSkill()) invalidateSkillsCache()
+    live.isMeasured = thread.outside?.tellsMeasured === true
+    if (live.isMeasured && offerMeasuringSkills()) invalidateSkillsCache()
+    // AUT-6: only the secrets, and the commands that read, which were named with its start; one that looks into an alarm asks nobody. They stay when it ends.
+    if (thread.outside) setSessionLimits(sessionId, { secrets: thread.outside.secrets, readCommands: thread.outside.readCommands, asksNobody: thread.outside.tellsIncident })
     setThreadReportCallbacks(sessionId, {
       // A run of a scheduled task: its artifacts are made in a scheduled run as well as in this thread.
       place: { projectId: live.projectId, threadId: live.threadId, ...(thread.scheduled ? { scheduledTaskId: thread.scheduled.taskId } : {}) },
@@ -1329,11 +1492,14 @@ export class ThreadRunner {
       },
       message: async (input) => this.messageProject(sessionId, input),
       progress: async (input) => this.doneWhenProgress(sessionId, input),
+      failedChecks: async (input) => ({ message: await failedChecksAnswer(this.github, this.ownRequests(live), input) }),
       requestFolder: async (input) => this.requestFolder(sessionId, input),
       runApp: async (input) => this.runAppFromThread(sessionId, input?.restart === true),
       journeysRan: (run) => this.noteRecordings(sessionId, run),
       shownRecordings: () => this.shownRecordings(sessionId),
       ...(thread.runSteps ? { step: input => this.runSteps.report(live.threadId, input) } : {}),
+      ...(thread.outside?.tellsIncident ? { incident: async input => this.incidentFound(live, input) } : {}),
+      ...(thread.outside?.tellsMeasured ? { measure: async input => this.measured(live, input) } : {}),
       ...(this.triesOut(thread) ? { tryOut: input => this.tryOuts.fromAgent(live.threadId, input) } : {}),
     })
     try {
@@ -1352,7 +1518,7 @@ export class ThreadRunner {
    * turn starts is kept before the message goes; `turnStarted(threadId)` resolves once it is and
    * the message is handed over.
    */
-  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside'>): boolean {
+  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'turnNote' | 'actsFor' | 'hidden'>): boolean {
     const sessionId = thread.sessionId!
     if (this.holdForBudget(workspaceId, project, thread, message)) return false
     // THR-24: while the project is paused the message waits; Resume runs the thread with it.
@@ -1360,7 +1526,14 @@ export class ThreadRunner {
       this.holdNote(project, thread.id, message)
       return false
     }
+    // CTL-6: so it does while a set of rules has no place for the thread
+    if (this.holdBack(workspaceId, project, thread)) {
+      this.holdNote(project, thread.id, message)
+      this.host.changed(workspaceId, project.config.id)
+      return false
+    }
     this.noteIdle(project, thread)
+    this.keepFrom(thread)
     // A thread this process did not start (the app was restarted) is taken up again.
     if (!this.bySession.has(sessionId)) {
       this.attach(workspaceId, project, thread, sessionId, thread.worktree ? (thread.workDir ?? thread.worktree) : this.prPlace(project, thread))
@@ -1368,6 +1541,7 @@ export class ThreadRunner {
     this.patch(project, thread.id, th => {
       th.running = true
       th.stopped = undefined
+      th.heldBack = undefined
       th.lastActivityAt = new Date().toISOString()
     })
     this.host.changed(workspaceId, project.config.id)
@@ -1394,8 +1568,22 @@ export class ThreadRunner {
   }
 
   /** THR-11: resolves once the turn `wake` last started for the thread has its message (see `trackTurnStart`). */
-  private async turnStarted(threadId: string): Promise<void> {
+  async turnStarted(threadId: string): Promise<void> {
     await this.startingByThread.get(threadId)
+  }
+
+  /** MCH-2: resolves once whatever was just said to the thread was given to its chat, or will not be. */
+  async handed(threadId: string): Promise<void> {
+    await this.personSends.get(threadId)?.catch(() => undefined)
+    await this.startingByThread.get(threadId)?.catch(() => undefined)
+    await this.handing.get(threadId)?.catch(() => undefined)
+    await this.wordsBehind.get(threadId)?.catch(() => undefined)
+  }
+
+  /** Runs a thread that does not work with these words, its chat followed. False: they wait. */
+  protected runWith(workspaceId: string, project: LoadedProject, thread: ThreadRecord, words: string, options?: Pick<SendMessageOptions, 'sender' | 'actsFor'>): boolean {
+    this.track(workspaceId, project, thread, thread.sessionId!)
+    return this.wake(workspaceId, project, thread, words, options)
   }
 
   // ─── Waits, messages and budgets (THR-10) ─────────────────────────────────
@@ -1405,7 +1593,8 @@ export class ThreadRunner {
    * failed or was stopped holds it on the person; once that one works again or finishes, it waits
    * as before.
    */
-  private refreshWaiters(workspaceId: string, project: LoadedProject): void {
+  protected refreshWaiters(workspaceId: string, project: LoadedProject): void {
+    if (this.host.only) return
     const { workspaceRootPath: root, config } = project
     const blockedOf = (threads: readonly ThreadRecord[], th: ThreadRecord) => {
       for (const id of th.waitsFor) {
@@ -1526,6 +1715,40 @@ export class ThreadRunner {
     })
   }
 
+  /**
+   * AUT-7: whether a thread that works for the workstream's goal has used what the goal gave it. The goal is asked for more first, and gives it while its week has
+   * some. On a machine of its own the thread cannot ask: its workspace gives it more in time (`GoalRounds.give`).
+   */
+  private isAtGoalsEnd(project: LoadedProject, thread: ThreadRecord): boolean {
+    if (!thread.goal || (this.spentOf(thread) ?? 0) < thread.goal.usd) return false
+    const more = this.host.goalMoney?.(project, thread)
+    if (!more) return true
+    const spent = this.spentOf(thread) ?? 0
+    this.patch(project, thread.id, th => {
+      if (th.goal) th.goal = { ...th.goal, usd: more.usd > 0 ? Math.round((Math.max(th.goal.usd, spent) + more.usd) * 10_000) / 10_000 : th.goal.usd, resetsAt: more.resetsAt, timeZone: more.timeZone }
+    })
+    return more.usd <= 0
+  }
+
+  /** AUT-7: the goal's money is used: the thread waits as for any other budget, and goes on by itself. */
+  private waitForGoal(workspaceId: string, project: LoadedProject, threadId: string): void {
+    const thread = this.threadOf(project, threadId)
+    if (!thread.goal || !thread.sessionId) return
+    this.waitForBudget(workspaceId, project, thread, thread.sessionId, { scope: 'goal', work: 'all', period: 'week', amountUsd: null, resetsAt: thread.goal.resetsAt, timeZone: thread.goal.timeZone, isCut: true })
+  }
+
+  /** AUT-7: there may be more money of the goal: these threads look again. */
+  goalMoneyCame(workspaceId: string, project: LoadedProject, threadIds: readonly string[]): void {
+    const keys = new Set(threadIds.map(id => `${project.config.id}/${id}`))
+    this.budgetWaits.lookNow(key => keys.has(key))
+  }
+
+  /** AUT-7: the goal gives a thread on a machine of its own so much. */
+  giveGoalMoney(workspaceId: string, project: LoadedProject, threadId: string, goal: ThreadGoal): void {
+    this.patch(project, threadId, th => { if (th.goal) th.goal = goal })
+    this.host.changed(workspaceId, project.config.id)
+  }
+
   /** Records what a thread with a budget has spent; returns the thread as it is now. */
   private noteSpend(project: LoadedProject, thread: ThreadRecord): ThreadRecord {
     if (!thread.budget || !thread.sessionId) return thread
@@ -1566,25 +1789,31 @@ export class ThreadRunner {
    */
   private holdForBudget(workspaceId: string, project: LoadedProject, thread: ThreadRecord, words: string, also?: (thread: ThreadRecord) => void): boolean {
     const current = this.noteSpend(project, thread)
-    if (!current.budget || current.running || !budgetReached(current.budget)) return false
+    const isAtBudget = !!current.budget && budgetReached(current.budget)
+    if (current.running || !(isAtBudget || this.isAtGoalsEnd(project, current))) return false
     this.patch(project, thread.id, th => {
       th.pendingNotes = [...(th.pendingNotes ?? []), words].slice(-20)
       also?.(th)
     })
-    this.askBudget(workspaceId, project, thread.id)
+    if (isAtBudget) this.askBudget(workspaceId, project, thread.id)
+    else {
+      this.track(workspaceId, project, current, current.sessionId!)
+      this.waitForGoal(workspaceId, project, thread.id)
+    }
     return true
   }
 
   /**
    * The person's **Approve** or **Deny** for a thread at its budget. Approve lets it spend as much
    * again as it was given and it goes on (with what was written to it meanwhile); Deny stops it
-   * (Stopped at its budget).
+   * (Stopped at its budget). AUT-5: more for a run of a task is above the task's limit, which only an owner raises.
    */
-  async answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean): Promise<ThreadRecord> {
+  async answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean, by?: { mayRaiseTaskLimits: boolean }): Promise<ThreadRecord> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { config } = project
     const thread = this.threadOf(project, threadId)
     if (!thread.budget?.ask) throw new Error('This thread is not waiting on its budget.')
+    if (approve && thread.scheduled && by?.mayRaiseTaskLimits === false) throw new CodedError('FORBIDDEN_ROLE', ONLY_OWNERS_RAISE)
     const before = thread.budget
     if (!approve) {
       this.patch(project, threadId, th => {
@@ -1617,7 +1846,7 @@ export class ThreadRunner {
    * for it): one at work reads it at its next step; any other finds it in its inbox at its next
    * run, which this never starts. True: it was at work.
    */
-  private noteToThread(project: LoadedProject, thread: ThreadRecord, from: string, text: string): boolean {
+  protected noteToThread(project: LoadedProject, thread: ThreadRecord, from: string, text: string): boolean {
     const at = new Date().toISOString()
     if (thread.running && thread.sessionId && this.bySession.has(thread.sessionId)) {
       const target = thread.sessionId
@@ -1642,7 +1871,7 @@ export class ThreadRunner {
    * report ("check whether your work still fits"). One not at work is not run for it; the
    * coordinator is told, quietly, to message it if its work must change.
    */
-  private tellWaiters(workspaceId: string, project: LoadedProject, thread: ThreadRecord, report: ThreadReport): void {
+  protected tellWaiters(workspaceId: string, project: LoadedProject, thread: ThreadRecord, report: ThreadReport): void {
     const waiters = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
       .filter(w => w.waitsFor.includes(thread.id) && w.sessionId && !w.resolvedAt)
     if (waiters.length === 0) return
@@ -1758,6 +1987,12 @@ export class ThreadRunner {
   async messageProject(sessionId: string, input: MessageProjectToolInput): Promise<{ message: string }> {
     const live = this.bySession.get(sessionId)
     if (!live) throw new Error('This thread is not running in this app.')
+    if (this.host.only) return this.host.only.messageProject(sessionId, input)
+    return this.messageProjectFrom(live, input)
+  }
+
+  /** `message_project` of the thread at `live`, wherever it works. */
+  async messageProjectFrom(live: Pick<ThreadSession, 'workspaceId' | 'projectId' | 'threadId'>, input: MessageProjectToolInput): Promise<{ message: string }> {
     const project = this.resolve(live.workspaceId, live.projectId)
     const { workspaceRootPath: root, config } = project
     const text = String(input.message ?? '').trim()
@@ -1802,9 +2037,14 @@ export class ThreadRunner {
     const fromThread: SendMessageOptions = { sender: 'thread', ...this.sentFor(sender) }
 
     let delivery: 'steered' | 'ran' | 'held'
-    let heldWhy: 'budget' | 'paused' | 'runs' | 'not_started' | 'not_running' = 'not_running'
+    let heldWhy: 'budget' | 'paused' | 'rules' | 'runs' | 'not_started' | 'not_running' = 'not_running'
+    const waitsNow = (otherwise: 'budget' | 'runs') => (this.isPaused(project) ? 'paused' : this.threadOf(project, recipient.id).heldBack ? 'rules' : otherwise)
     const working = !!recipient.running && !!recipient.sessionId && this.bySession.has(recipient.sessionId)
-    if (working) {
+    const elsewhere = this.toThreadElsewhere(live.workspaceId, project, recipient, { from: sender.id, title: sender.title, text, words, options: fromThread, run: allowance.mayRun, at })
+    if (elsewhere) {
+      delivery = elsewhere
+      if (delivery === 'held') heldWhy = waitsNow('runs')
+    } else if (working) {
       const target = recipient.sessionId!
       void Promise.resolve().then(() => this.host.sessions.sendMessage(target, words, undefined, undefined, fromThread)).catch((error: unknown) => {
         this.host.log?.warn(`[threads] could not message thread ${recipient.id}: ${error instanceof Error ? error.message : String(error)}`)
@@ -1815,7 +2055,7 @@ export class ThreadRunner {
     } else if (recipient.sessionId && allowance.mayRun) {
       // At its budget the words wait for the person's Approve; THR-24: while the project is paused, for Resume.
       delivery = 'held'
-      heldWhy = this.isPaused(project) ? 'paused' : 'budget'
+      heldWhy = waitsNow('budget')
     } else {
       heldWhy = !recipient.sessionId ? 'not_started' : 'runs'
       if ((recipient.inbox?.length ?? 0) >= MESSAGE_LIMITS.inbox) throw new Error(`"${recipient.title}" already has ${MESSAGE_LIMITS.inbox} messages waiting. Write to the coordinator instead.`)
@@ -1832,6 +2072,7 @@ export class ThreadRunner {
     if (delivery === 'ran') return { message: `Sent: "${recipient.title}" had stopped and works again with it.` }
     if (heldWhy === 'budget') return { message: `Kept for "${recipient.title}", which waits on the person at its budget: it reads it only after they answer, so do not wait for it.` }
     if (heldWhy === 'paused') return { message: `Kept for "${recipient.title}": the project is paused, and it reads it when the project resumes.` }
+    if (heldWhy === 'rules') return { message: `Kept for "${recipient.title}": ${heldBackText(this.threadOf(project, recipient.id).heldBack ?? { atOnce: 0, sets: [] })}, and it reads it when it goes on.` }
     if (heldWhy === 'not_started') return { message: `Kept for "${recipient.title}": it reads it once it starts.` }
     // Two threads cannot keep running each other: the first time a pair reaches the limit in an
     // hour, the project chat says so and the coordinator is told (quietly).
@@ -1844,6 +2085,11 @@ export class ThreadRunner {
       this.host.changed(live.workspaceId, config.id)
     }
     return { message: `Kept for "${recipient.title}": your messages already ran it again ${MESSAGE_LIMITS.runsPerHour} times in the last hour, so this one does not run it; it reads it when it next runs.` }
+  }
+
+  /** MCH-2: a thread's message to one that works on a machine of its own. Undefined: that one works here. */
+  protected toThreadElsewhere(_workspaceId: string, _project: LoadedProject, _recipient: ThreadRecord, _message: MessageBetweenThreads): 'steered' | 'ran' | 'held' | undefined {
+    return undefined
   }
 
   /**
@@ -1901,7 +2147,7 @@ export class ThreadRunner {
   private async makeWorktreeRoom(workspaceId: string, project: LoadedProject, thread: ThreadRecord, repoRoot: string): Promise<boolean> {
     const { workspaceRootPath: root, config } = project
     const others = readThreadsIndex(root, config.slug).threads
-      .filter(th => th.id !== thread.id && th.worktree && !th.worktreeRemovedAt)
+      .filter(th => th.id !== thread.id && th.worktree && !th.worktreeRemovedAt && !th.machine)
       .map(th => ({ ...th, pinned: isPinned(th) }))
     const room = await this.worktrees.makeRoom(repoRoot, config.id, others)
     if (room.removed.length) {
@@ -2027,22 +2273,16 @@ export class ThreadRunner {
     }
     const { workspaceRootPath: root, config } = project
     this.ensureListening()
-
-    // A thread marked running that no session of this process runs was cut off (the app closed).
-    const stale = readThreadsIndex(root, config.slug).threads.filter(th => th.running && (!th.sessionId || !this.bySession.has(th.sessionId)))
-    for (const th of stale) {
-      if (await this.cutOffAtStart(project, th)) continue
-      this.finish(workspaceId, project, th.id, {
-        ...fallbackReport(th, { reason: 'interrupted' }, true),
-        summary: 'Stopped when Nexgile Code stopped, before it reported.',
-      }, 'app_closed')
-    }
+    await this.closeCutOff(workspaceId, project)
 
     // THR-24: a paused project starts nothing; THR-23: nor does an archived one.
     if (this.isPaused(project)) return
+    this.heldIn.delete(config.id)
+    await this.goOnAfterBudget(workspaceId, project)
+    await this.goOnAfterRules(workspaceId, project)
     // THR-24: Cost limit: no new thread starts while the project's spend is at its limit. The
     // project chat says so once (again after the limit was raised and reached again).
-    const queued = readThreadsIndex(root, config.slug).threads.some(th => threadState(th) === 'queued')
+    const queued = this.here(readThreadsIndex(root, config.slug).threads).some(th => threadState(th) === 'queued' && !th.machine)
     if (queued && this.host.sessions.getProjectUsage) {
       const usage = await this.host.sessions.getProjectUsage(workspaceId, config.id).catch(() => null)
       if (usage?.reached) {
@@ -2063,15 +2303,191 @@ export class ThreadRunner {
     const max = projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
     for (;;) {
       const threads = readThreadsIndex(root, config.slug).threads
-      if (threads.filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
-      const next = threads
+      if (this.here(threads).filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
+      const next = this.here(threads)
         // THR-08: a thread of a plan starts once each thread it waits for has finished.
-        .filter(th => threadState(th) === 'queued' && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, threads))
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
+        .filter(th => threadState(th) === 'queued' && !th.machine && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, threads))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        // CTL-6: one for which a set of rules has no place lets the others go first
+        .find(th => !this.holdBack(workspaceId, project, th))
       if (!next) return
       const folder = this.workFolder(project, next)
       if (folder === null) return // no folder or not trusted: everything stays Queued
-      if (!(await this.launch(workspaceId, project, next, folder))) return
+      const key = this.givePlace(project, next.id, Infinity)
+      try {
+        if (await this.startsElsewhere(workspaceId, project, next, folder)) continue
+        if (!(await this.launch(workspaceId, project, next, folder))) return
+      } finally {
+        this.placesGiven.delete(key)
+      }
+    }
+  }
+
+  // ─── Sets of rules (CTL-6) ────────────────────────────────────────────────
+
+  /** What a thread comes from, for the sets of rules that hold for it: its record, and the people behind its chat now. */
+  protected comesFrom(thread: ThreadRecord): string[] {
+    return [...new Set([...threadFrom(thread), ...(thread.sessionId ? this.host.sessions.comesFrom?.(thread.sessionId) ?? [] : [])])]
+  }
+
+  /** Its chat works for whatever its record names too: a run of a task that goes on in it may have come through another door than the one before. */
+  private keepFrom(thread: ThreadRecord): void {
+    const from = threadFrom(thread)
+    if (thread.sessionId && from.length) this.host.sessions.alsoFrom?.(thread.sessionId, from)
+  }
+
+  /** The thread has a place until its record says so, or `until`. */
+  protected givePlace(project: LoadedProject, threadId: string, until: number): string {
+    const key = `${project.config.id}/${threadId}`
+    this.placesGiven.set(key, until)
+    return key
+  }
+
+  /** The threads that work now or were given a place, in all workstreams of the workspace. */
+  private working(root: string): Set<string> {
+    const now = Date.now()
+    for (const [key, until] of this.placesGiven) if (until < now) this.placesGiven.delete(key)
+    const keys = new Set([...this.settingUp.keys(), ...this.placesGiven.keys()])
+    for (const { config } of loadWorkspaceProjects(root)) {
+      let threads: ThreadRecord[] = []
+      try {
+        threads = readThreadsIndex(root, config.slug).threads
+      } catch { /* an unreadable workstream runs nothing */ }
+      for (const th of threads) {
+        // One that is being stopped for a rule gave its place back
+        if (takesPlace(th) && !(th.sessionId && this.bySession.get(th.sessionId)?.stopping === 'rules')) keys.add(`${config.id}/${th.id}`)
+      }
+    }
+    return keys
+  }
+
+  /** Why a set of rules has no place for the thread now. A thread on a machine of its own has its place from its workspace. */
+  heldByRules(project: LoadedProject, thread: ThreadRecord): ThreadHeldBack | undefined {
+    if (this.host.only) return undefined
+    return heldBackBy(this.comesFrom(thread), () => {
+      const working = this.working(project.workspaceRootPath)
+      working.delete(`${project.config.id}/${thread.id}`)
+      return working.size
+    })
+  }
+
+  /** The same, and its record says it: the thread goes on by itself once there is a place (`goOnAfterRules`). */
+  protected holdBack(workspaceId: string, project: LoadedProject, thread: ThreadRecord): ThreadHeldBack | undefined {
+    const { config } = project
+    const held = this.heldByRules(project, thread)
+    const { heldBack } = thread
+    if (held) {
+      const since = this.heldIn.get(config.id)?.since
+      this.heldIn.set(config.id, { workspaceId, since: since && since < thread.createdAt ? since : thread.createdAt })
+    }
+    if (held ? held.atOnce !== heldBack?.atOnce || held.sets.join('\n') !== heldBack.sets.join('\n') : heldBack && !thread.sessionId) {
+      this.patch(project, thread.id, th => { th.heldBack = held && { ...th.heldBack, ...held } })
+      if (held) this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} waits: ${heldBackText(held)}`)
+      this.host.changed(workspaceId, config.id)
+    }
+    return held
+  }
+
+  /** The threads that a set of rules held back, or stopped, before anything new starts: each goes on as soon as there is a place for it. */
+  private async goOnAfterRules(workspaceId: string, project: LoadedProject): Promise<void> {
+    const { workspaceRootPath: root, config } = project
+    // For a thread on a machine of its own the workspace looks
+    if (!this.host.only && !this.lookedForModels.has(config.id)) this.lookForModels(project)
+    const read = () => readThreadsIndex(root, config.slug).threads
+    const waits = (th: ThreadRecord | undefined): th is ThreadRecord => !!th?.sessionId && !th.running && !th.resolvedAt && (!!th.heldBack || this.modelsBack.has(th.id))
+    const max = projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
+    for (const { id } of this.here(read()).filter(waits).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+      const threads = read()
+      const thread = threads.find(th => th.id === id)
+      if (!waits(thread)) continue
+      if (this.here(threads).filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
+      if (this.holdBack(workspaceId, project, thread)) continue
+      this.modelsBack.delete(id)
+      this.host.log?.info(`[threads] ${config.slug}: thread ${id} goes on, a set of rules held it back`)
+      await this.goOnFromRules(workspaceId, project, thread)
+    }
+  }
+
+  /** Which threads of the project stopped because a set of rules did not allow their model, and may use it now. */
+  private lookForModels({ workspaceRootPath: root, config }: LoadedProject): void {
+    this.lookedForModels.add(config.id)
+    for (const thread of readThreadsIndex(root, config.slug).threads) {
+      const { id, stopped, sessionId } = thread
+      const isBack = stopped?.reason === 'rules' && !!stopped.model && !thread.running && !thread.resolvedAt
+        && mayUseModel(this.comesFrom(thread), stopped.model) && !(sessionId && this.host.sessions.modelNotAllowedNow?.(sessionId))
+      if (isBack) this.modelsBack.add(id)
+      else this.modelsBack.delete(id)
+    }
+  }
+
+  protected async goOnFromRules(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<void> {
+    if (thread.stopped?.reason === 'rules') await this.resumeStopped(workspaceId, project.config.id, [thread.id])
+    else if (thread.pendingNotes?.length) this.wakeWithWaiting(workspaceId, project, thread)
+    else {
+      this.patch(project, thread.id, th => { th.heldBack = undefined })
+      this.host.changed(workspaceId, project.config.id)
+    }
+  }
+
+  /**
+   * The sets of rules say something else now. The newest threads beyond how many may work at the same time stop, each with the reason, and go on
+   * by themselves once there is a place; those that waited look again.
+   */
+  async rulesChanged(workspaceId: string, projects: readonly LoadedProject[]): Promise<void> {
+    if (this.host.only || projects.length === 0) return
+    const root = projects[0]!.workspaceRootPath
+    const working = this.working(root)
+    const newest = projects.flatMap(project => readThreadsIndex(root, project.config.slug).threads.map(thread => ({ project, thread })))
+      .filter(({ project, thread }) => takesPlace(thread) && working.has(`${project.config.id}/${thread.id}`))
+      .sort((a, b) => b.thread.createdAt.localeCompare(a.thread.createdAt))
+    let others = working.size - 1
+    for (const { project, thread } of newest) {
+      const held = heldBackBy(this.comesFrom(thread), () => others)
+      if (!held) continue
+      others--
+      this.patch(project, thread.id, th => { th.heldBack = held })
+      this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} stops: ${heldBackText(held)}`)
+      await this.stopForRules(workspaceId, project, thread, `${heldBackText(held)}. It goes on by itself once there is a place for it.`)
+    }
+    for (const project of projects) this.lookForModels(project)
+    await Promise.all(projects.map(({ config }) => this.schedule(workspaceId, config.id)))
+  }
+
+  /** It stops at its step, says why, and goes on with **Resume** or by itself. */
+  protected async stopForRules(workspaceId: string, project: LoadedProject, thread: ThreadRecord, why: string): Promise<void> {
+    this.stopReasons.set(thread.id, why)
+    await this.stopOne(workspaceId, project, thread, 'rules')
+    this.host.changed(workspaceId, project.config.id)
+  }
+
+  /** The threads that work on this machine or wait for a place: all of the project's, or the one that this machine is for. Its app has the port that the first thread's app has. */
+  protected here(threads: readonly ThreadRecord[]): ThreadRecord[] {
+    const { only } = this.host
+    return only ? threads.filter(th => th.id === only.threadId) : [...threads]
+  }
+
+  /** MCH-2: a thread that is to work on a machine of its own is given one. False: it works here. */
+  protected async startsElsewhere(_workspaceId: string, _project: LoadedProject, _thread: ThreadRecord, _folder: string): Promise<boolean> {
+    return false
+  }
+
+  /** A thread marked running that no session of this process runs was cut off (the app closed). */
+  private async closeCutOff(workspaceId: string, project: LoadedProject): Promise<void> {
+    const { workspaceRootPath: root, config } = project
+    const stale = this.here(readThreadsIndex(root, config.slug).threads).filter(th => th.running && !th.machine && (!th.sessionId || !this.bySession.has(th.sessionId)))
+    for (const th of stale) {
+      if (await this.cutOffAtStart(project, th)) continue
+      // One that waits for money still does (its workspace slept meanwhile)
+      if (waitsForBudget(th) && th.sessionId && !this.isPaused(project)) {
+        this.attach(workspaceId, project, th, th.sessionId, th.worktree ? (th.workDir ?? th.worktree) : this.prPlace(project, th))
+        this.budgetWaits.set(`${config.id}/${th.id}`, { workspaceId, projectId: config.id, threadId: th.id, sessionId: th.sessionId }, th.retry!.until, false)
+        this.setAwake(th.sessionId, false)
+        continue
+      }
+      this.finish(workspaceId, project, th.id, {
+        ...fallbackReport(th, { reason: 'interrupted' }, true),
+        summary: 'Stopped when Nexgile Code stopped, before it reported.',
+      }, 'app_closed')
     }
   }
 
@@ -2107,8 +2523,75 @@ export class ThreadRunner {
     return false
   }
 
+  /** CTL-1: the threads whose wait for money is over, before anything new starts: each takes a place again, and goes on where it stopped. */
+  private async goOnAfterBudget(workspaceId: string, project: LoadedProject): Promise<void> {
+    const { workspaceRootPath: root, config } = project
+    const max = projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
+    for (const [key, wait] of this.budgetWaits.dueNow()) {
+      if (wait.workspaceId !== workspaceId || wait.projectId !== config.id) continue
+      const threads = readThreadsIndex(root, config.slug).threads
+      const thread = threads.find(th => th.id === wait.threadId)
+      if (!thread || !waitsForBudget(thread) || thread.sessionId !== wait.sessionId || !this.bySession.has(wait.sessionId)) {
+        this.budgetWaits.clear(key)
+        continue
+      }
+      if (this.here(threads).filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
+      if (this.holdBack(workspaceId, project, thread)) continue
+      if (this.isAtGoalsEnd(project, thread)) {
+        this.waitForGoal(workspaceId, project, thread.id)
+        continue
+      }
+      const went = await this.host.sessions.goOnWith?.(wait.sessionId) ?? { state: 'nothing' as const }
+      if (went.state === 'ended') {
+        this.waitForBudget(workspaceId, project, thread, wait.sessionId, went.end)
+        continue
+      }
+      this.budgetWaits.clear(key)
+      this.setAwake(wait.sessionId, projectThreadSettings(config).keepAwake)
+      this.patch(project, thread.id, th => {
+        th.retry = undefined
+        th.heldBack = undefined
+        th.lastActivityAt = new Date().toISOString()
+      })
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} goes on, there is money again`)
+      this.host.changed(workspaceId, config.id)
+      if (went.state === 'started') continue
+      void this.sendToThread(root, config.slug, thread.id, wait.sessionId, retryMessage({ kind: 'budget', attempt: 1 }), { hidden: true, ...FROM_THE_APP }).catch((error: unknown) => {
+        if (!this.bySession.has(wait.sessionId)) return
+        this.ended({ sessionId: wait.sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
+      })
+    }
+  }
+
+  /** A budget was changed: the threads that wait for money look now. */
+  budgetsChanged(): void {
+    this.budgetWaits.lookNow()
+  }
+
+  /**
+   * CTL-1: a budget in money is used up. The thread stays Working and waits for the next day, week or month, or until somebody raises the budget. It takes
+   * no place meanwhile, and its workspace may sleep.
+   */
+  private waitForBudget(workspaceId: string, project: LoadedProject, thread: ThreadRecord, sessionId: string, end: BudgetEndNotice): void {
+    const { config } = project
+    const isAgain = thread.retry?.kind === 'budget'
+    this.clearRetry(config.id, thread.id)
+    const isSame = isAgain && thread.retry?.until === end.resetsAt
+    if (!isSame) {
+      this.patch(project, thread.id, th => {
+        th.retry = { kind: 'budget', attempt: 1, since: isAgain ? thread.retry!.since : new Date().toISOString(), until: end.resetsAt, detail: budgetEndText(end), budgetEnd: endOfBudget(end) }
+        th.running = true
+        th.lastActivityAt = new Date().toISOString()
+      })
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} waits for money until ${end.resetsAt}`)
+      this.host.changed(workspaceId, config.id)
+    }
+    this.budgetWaits.set(`${config.id}/${thread.id}`, { workspaceId, projectId: config.id, threadId: thread.id, sessionId }, end.resetsAt, true)
+    this.setAwake(sessionId, false)
+  }
+
   /** Where a thread works: the project's trusted folder; 'none' only for a Chat thread of a project with none. Null: it cannot start. */
-  private workFolder(project: LoadedProject, thread: ThreadRecord): string | null {
+  protected workFolder(project: LoadedProject, thread: ThreadRecord): string | null {
     const raw = (thread.folder || project.config.workingDirectory || '').trim()
     // The same rule start_thread tells the coordinator by (#337)
     if (threadFolderWait({ folder: raw, chatMode: threadModeSlug(thread.mode) === 'chat', trusted: f => this.host.isFolderTrusted(expandPath(f)) })) return null
@@ -2180,6 +2663,7 @@ export class ThreadRunner {
         return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }
       }
       if (made && made.kind === 'worktree') {
+        const landsOn = thread.landsOn && await this.worktrees.landing(made, thread.landsOn.branch)
         updateThreads(root, config.slug, threads => {
           const th = threads.find(t => t.id === thread.id)
           if (!th) return
@@ -2188,8 +2672,10 @@ export class ThreadRunner {
           th.branch = made.branch
           th.base = made.base
           th.startedFrom = made.startedFrom
+          th.landsOn = landsOn
           th.setup = undefined
         })
+        this.worktrees.isKnown(made.worktree)
         this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} works in ${made.worktree} on ${made.branch} (from ${made.startedFrom?.join(' + ') ?? made.base})`)
         this.host.changed(workspaceId, config.id)
       }
@@ -2205,7 +2691,7 @@ export class ThreadRunner {
     current = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? current
     if (!current.worktree || !current.branch || !current.base) return { kind: 'failed', detail: 'Its worktree could not be made' }
     // A thread that only reads needs nothing installed.
-    const setupCommand = threadModeSlug(current.mode) === 'chat' ? undefined : config.environment?.setupCommand?.trim()
+    const setupCommand = threadModeSlug(current.mode) === 'chat' || current.outside?.tellsIncident ? undefined : config.environment?.setupCommand?.trim()
     if (setupCommand && (!current.setup || current.setup.state === 'running')) {
       this.startSetup(workspaceId, project, current, setupCommand, true)
       return { kind: 'wait' }
@@ -2285,12 +2771,19 @@ export class ThreadRunner {
   }
 
   /** For whom a new thread works, where several people share the workspace: whose message it was started for, or whose the thread that asked for it. */
-  private personBehind(root: string, slug: string, thread: ThreadRecord): string | undefined {
-    if (thread.outside) return thread.outside.person.id
+  protected personBehind(root: string, slug: string, thread: ThreadRecord): string | undefined {
+    if (thread.outside) return thread.outside.service ? throughService(thread.outside.person.id) : thread.outside.person.id
     const entry = thread.fromEntryId ? readProjectChat(root, slug).find(e => e.id === thread.fromEntryId) : undefined
     if (entry?.kind === 'user_message') return entry.author?.id
     const asking = thread.askedBy && readThreadsIndex(root, slug).threads.find(t => t.id === thread.askedBy!.threadId)
-    return asking ? this.sentFor(asking).actsFor?.[0] : undefined
+    if (asking) return this.sentFor(asking).actsFor?.[0]
+    return thread.scheduled ? nobodyBehind(thread.scheduled.trigger) : undefined
+  }
+
+  /** The person whom a thread works for, as far as it is known. */
+  protected personOfThread(thread: ThreadRecord): string | undefined {
+    if (thread.outside) return thread.outside.person.id
+    return this.sentFor(thread).actsFor?.[0]
   }
 
   /** Words of a thread are sent for the person it works for. */
@@ -2336,11 +2829,12 @@ export class ThreadRunner {
         ...(threadsRunInAutoMode(settings.approvals) ? { permissionMode: 'guarded' as const } : {}),
         // HND-02: an automation's cloud task uses only the sources its restrictions allow
         ...(thread.sources ? { enabledSourceSlugs: [...thread.sources] } : {}),
-      }, person || thread.outside ? {
+      }, {
         ...(person ? { worksFor: person } : {}),
         // DOR-1: what a door asked for only narrows how the workstream's threads work
-        ...(thread.outside ? { permissionModeAtMost: thread.outside.permissionMode === 'ask' ? 'ask' as const : 'guarded' as const } : {}),
-      } : undefined)
+        ...(thread.outside ? { permissionModeAtMost: thread.outside.tellsIncident ? 'safe' as const : thread.outside.permissionMode === 'ask' ? 'ask' as const : 'guarded' as const } : {}),
+        work: threadWork(thread),
+      })
       sessionId = session.id
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
@@ -2365,12 +2859,15 @@ export class ThreadRunner {
       th.asks = undefined
       th.allowAll = undefined
       th.stopped = undefined
+      th.heldBack = undefined
       th.waitFailed = undefined
       th.inbox = undefined
       th.lastActivityAt = at
     })
     this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} "${thread.title}" started in ${modeSlug} mode (session ${sessionId})`)
     this.host.changed(workspaceId, config.id)
+    // Its first message needs the repository's host and a snapshot of its folder: meanwhile its agent starts
+    const warm = this.host.sessions.warmAgent?.(sessionId)
 
     const personMessage = thread.fromEntryId
       ? readProjectChat(root, config.slug).find(e => e.id === thread.fromEntryId && e.kind === 'user_message')
@@ -2391,7 +2888,7 @@ export class ThreadRunner {
     const runCommand = threadAppCommand(config)
     const appSection = runCommand && modeSlug !== 'chat' && place.dir !== 'none' && this.apps.available()
       ? threadAppSection({
-        port: threadAppPort(config, thread.id, all),
+        port: threadAppPort(config, thread.id, this.here(all)),
         command: runCommand,
         // Only the person's own words or the project instructions ask for accessibility.
         accessibilityAsked: accessibilityAsked([personMessage?.kind === 'user_message' ? personMessageText(personMessage, 'thread') : passedOn, config.details]),
@@ -2405,10 +2902,11 @@ export class ThreadRunner {
     // the branch its work lands from: its worktree's, or the first one of a repository without a commit
     const own = place.kind === 'worktree' ? place : place.first
     const requests = own ? await requestsByOf(this.github, place.dir) : 'agent'
-    const firstMessage = (taskFile?: string): string => [buildThreadFirstMessage({
+    const given = goal ? { task: buildGoalDirective(goal), shown: thread.outside?.text } : takeGivenWords(thread)
+    const firstMessage = (taskFile?: string, task = given.task): string => [buildThreadFirstMessage({
       projectName: config.name,
       title: thread.title,
-      task: goal ? buildGoalDirective(goal) : thread.task,
+      task,
       personMessage: personMessage?.kind === 'user_message' ? personMessageText(personMessage, 'thread') : passedOn,
       ...(askedIn ? { personMessageIn: askedIn.title } : {}),
       instructions: config.details,
@@ -2418,7 +2916,7 @@ export class ThreadRunner {
       ...(own
         // THR-17: an attempt leaves its work uncommitted and opens no pull request: no landing for it.
         // HND-02: a work item thread's PR title starts with the item's key; a cloud run without a PR has no landing.
-        ? { worktree: { branch: own.branch, base: own.base, trailer: threadTrailer(config.id, thread.id), ...(place.kind === 'folder' ? { first: true } : {}) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...landingOfThread(config, thread), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests !== 'agent' ? { requests } : {}) } }) }
+        ? { worktree: { branch: own.branch, base: own.base, trailer: threadTrailer(config.id, thread.id), ...(place.kind === 'folder' ? { first: true } : {}) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...landingOfThread(config, started), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests !== 'agent' ? { requests } : {}) } }) }
         : { plainFolder: place.kind === 'folder' && place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
       waitedFor,
@@ -2427,16 +2925,22 @@ export class ThreadRunner {
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
       ...(taskFile ? { taskFile } : {}),
     }), ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, checks: started.runSteps.steps.some(row => row.step === 'check'), triesOut: this.triesOut(started), files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
-    const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage)
+    const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage, goal ? given.task : thread.task)
     await this.markTurnStart(workspaceId, project, thread.id)
+    await warm
     // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
     // The first thread started for a message in the project chat shows that message in its place.
     // One from outside shows what came from there (DOR-1).
     const { outside } = thread
-    const shownAs = outside ? outside.text : personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : (passedOn ?? '')
+    const shownAs = outside ? given.shown ?? outside.text : personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : (passedOn ?? '')
     const shownAuthor = outside ? outside.person : personMessage?.kind === 'user_message' ? personMessage.author : undefined
+    // Stop was pressed while its folder and its first message were made ready: nothing is sent.
+    if (this.bySession.get(sessionId)?.stopping) {
+      this.ended({ sessionId, workspaceId, reason: 'interrupted' })
+      return true
+    }
     void Promise.resolve()
-      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true, ...(shownAs ? { shownAs } : {}), ...(shownAs && shownAuthor ? { author: shownAuthor } : person ? { actsFor: [person] } : {}), ...(outside ? { outside: outsideOf(outside) } : {}) }))
+      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true, ...(shownAs ? { shownAs } : {}), ...(shownAs && shownAuthor ? { author: shownAuthor } : person ? { actsFor: [person] } : {}), ...(outside ? { outside: outsideOf(outside) } : {}) }, undefined, undefined, () => this.stopIfAsked(sessionId)))
       .catch((error: unknown) => {
         if (!this.bySession.has(sessionId)) return
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
@@ -2449,12 +2953,13 @@ export class ThreadRunner {
    * the thread has its task word for word after its chat was shortened (#1730). When the file cannot be written, the
    * message is sent without it.
    */
-  private keptAsFile(sessionFolder: string, firstMessage: (taskFile?: string) => string): string {
+  private keptAsFile(sessionFolder: string, firstMessage: (taskFile?: string, task?: string) => string, kept: string): string {
     const file = join(sessionFolder, LONG_RESPONSES_DIR, 'task.md')
     const message = firstMessage(file)
     try {
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, message)
+      // CTL-13: what a person is still asked about is not in the file
+      writeFileSync(file, firstMessage(file, kept))
       return message
     } catch (error) {
       this.host.log?.info(`[threads] the task was not written to ${file}: ${error instanceof Error ? error.message : String(error)}`)
@@ -2530,7 +3035,7 @@ export class ThreadRunner {
       ...(person ? { person } : {}),
       ...(saidInApp?.length ? { personSaid: saidInApp.map(said => said.text) } : {}),
       ...(current.branch && current.base && !thread.attempt && !thread.noPullRequest
-        ? { landing: landingForReviewer({ ...landingOfThread(config, thread), branch: current.branch, base: current.base }) }
+        ? { landing: landingForReviewer({ ...landingOfThread(config, current), branch: current.branch, base: current.base }) }
         : {}),
     }
   }
@@ -2559,6 +3064,7 @@ export class ThreadRunner {
       return await run
     } finally {
       if (this.personSends.get(threadId) === run) this.personSends.delete(threadId)
+      this.placesGiven.delete(`${this.projectId(workspaceId, projectIdOrSlug)}/${threadId}`)
     }
   }
 
@@ -2616,7 +3122,13 @@ export class ThreadRunner {
     if (!words) throw new Error('A message needs words.')
     // What waits for the thread's next turn says itself where it came from: the note beside a message goes with that message only
     const origin = outside && { ...outside, person: extra?.author ?? { id: '', name: '' } }
-    const held = origin ? outsideHeldWords(origin, words) : words
+    // CTL-13: whatever keeps them here has signs in the place of what a rule for messages hides. A chat gets them as they are: it looks for itself, and asks.
+    const { texts: [kept = ''], isAsked } = await lookAtWords([words], {
+      chat: thread.sessionId ?? workstreamChat(config.id),
+      work: [...threadFrom(thread), ...(extra?.author ? [`person:${extra.author.id}`] : [])],
+      ...(thread.sessionId ? { isNoted: false as const } : {}),
+    })
+    const held = origin ? outsideHeldWords(origin, kept) : kept
     // THR-24: a paused project starts nothing, also not by the person's own words: they go back into the box, as in the
     // project chat. One that has not started takes them: they wait in its task.
     if (thread.sessionId) this.assertTakesWords(project)
@@ -2628,13 +3140,15 @@ export class ThreadRunner {
     if (thread.sessionId) await this.compacting.get(thread.sessionId)?.catch(() => undefined)
     const at = new Date().toISOString()
     // Its record keeps what the person wrote: the coordinator's table shows it, Verify threads weighs it.
-    const said = keepPersonSaid(thread.personSaid, words, at, { outside: !!outside })
+    const said = keepPersonSaid(thread.personSaid, kept, at, { outside: !!outside })
     if (!thread.sessionId) {
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === threadId)
         if (!th) return
-        if (origin) th.task = `${th.task.trimEnd()}\n\n${outsideAddedToTask(origin, words)}`
-        else th.task = `${th.task.trimEnd()}\n\nThe person added${extra?.replyTo ? ` (replying to: "${replyPreviewText(extra.replyTo.text, 300)}")` : ''}:\n${words}`
+        const added = (text: string) => origin ? `\n\n${outsideAddedToTask(origin, text)}` : `\n\nThe person added${extra?.replyTo ? ` (replying to: "${replyPreviewText(extra.replyTo.text, 300)}")` : ''}:\n${text}`
+        const task = th.task.trimEnd() + added(kept)
+        addToGivenWords(th, task, added(words), isAsked ?? false)
+        th.task = task
         th.personSaid = said
         if (outside) takeOutside(th, outside.id)
         // Stopped before it started: their words put it back in the queue, as the coordinator's do
@@ -2652,6 +3166,10 @@ export class ThreadRunner {
       return 'added'
     }
     const sessionId = thread.sessionId
+    // CTL-6: a set of rules has no place for it now. A person keeps their words; whoever wrote from outside does not see that, so those wait.
+    const noPlace = thread.running && this.bySession.has(sessionId) ? undefined : this.heldByRules(project, thread)
+    if (noPlace && (!outside || extra?.chat)) throw new Error(heldBackRefusal(noPlace))
+    if (!noPlace) this.givePlace(project, threadId, Infinity)
     // THR-05: a worktree that went (resolved, or Max Worktrees took it) must be able to come back
     // before anything changes: with no room the send is refused, so the person keeps their words.
     // At its budget the words wait for Approve instead, and room is made then.
@@ -2664,7 +3182,7 @@ export class ThreadRunner {
     // as a chat does (sets the goal, shows /goal). A running turn gets the words mid-way, where a typed
     // /goal is not read: the goal is set here and the thread is told what it is and how it is checked.
     if (working) {
-      const goal = this.applyGoal(sessionId, words, config.slug, threadId)
+      const goal = this.applyGoal(sessionId, kept, config.slug, threadId)
       if (goal) words = buildGoalDirective(goal)
     }
     // THR-10: at its budget, resuming it asks the person again; the words wait for Approve. On the page of its chat they
@@ -2678,6 +3196,16 @@ export class ThreadRunner {
       if (outside) takeOutside(th, outside.id)
     })) {
       return 'budget'
+    }
+    if (noPlace && outside) {
+      this.patch(project, threadId, th => {
+        th.personSaid = said
+        takeOutside(th, outside.id)
+      })
+      this.holdNote(project, threadId, held)
+      this.holdBack(workspaceId, project, this.threadOf(project, threadId))
+      this.host.changed(workspaceId, config.id)
+      return 'added'
     }
     updateThreads(root, config.slug, threads => {
       const th = threads.find(t => t.id === threadId)
@@ -2694,10 +3222,12 @@ export class ThreadRunner {
         th.asks = undefined
         th.allowAll = undefined
         th.stopped = undefined
+        th.heldBack = undefined
       }
     })
     if (!working) {
       this.noteIdle(project, thread)
+      this.keepFrom(thread)
       // Its worktree's path (THR-05: brought back first when Max Worktrees took it), never the
       // person's own checkout.
       const live = this.attach(workspaceId, project, thread, sessionId, thread.worktree ? (thread.workDir ?? thread.worktree) : thread.folder || undefined)
@@ -2749,11 +3279,22 @@ export class ThreadRunner {
       })
     }
     if (working) {
-      // Written while the turn being started still waits for its worktree: after its message,
-      // never before it into a folder still being set up.
-      const starting = this.handing.get(threadId)
-      if (starting) void starting.then(() => { void send().catch(fail) }, keep)
-      else void send().catch(fail)
+      // Written while a turn is being started: after its message, never before it. Its worktree may still be
+      // set up (`handing`), and before that where it starts is kept with Git, which takes a moment: words that
+      // overtook it there began a turn of their own, and the turn after them reported over their answer.
+      const starting = this.startingByThread.get(threadId)?.then(() => {
+        const handing = this.handing.get(threadId)
+        if (handing) return handing
+        // That turn could not start. A thread that would try again later goes on with the words now, as with any
+        // written while it waits for that; for one that stopped there they wait for its next turn.
+        if (this.clearRetry(config.id, threadId)) this.patch(project, threadId, th => { th.retry = undefined })
+        else if (!this.threadOf(project, threadId).running) throw new Error('The turn before these words did not start.')
+      }) ?? this.handing.get(threadId)
+      if (starting) {
+        const behind = starting.then(() => { void send().catch(fail) }, keep)
+        this.wordsBehind.set(threadId, behind)
+        void behind.catch(() => undefined).finally(() => { if (this.wordsBehind.get(threadId) === behind) this.wordsBehind.delete(threadId) })
+      } else void send().catch(fail)
       return 'steered'
     }
     this.handOver(threadId, ready, send, fail, keep)
@@ -2816,7 +3357,7 @@ export class ThreadRunner {
     const env = (await this.host.setupEnv?.(workspaceId, project).catch(() => ({}))) ?? {}
     const { status, reused } = await this.apps.start({
       thread,
-      threads: readThreadsIndex(root, config.slug).threads,
+      threads: this.here(readThreadsIndex(root, config.slug).threads),
       config,
       cwd: cwd!,
       env,
@@ -2960,7 +3501,45 @@ export class ThreadRunner {
     return this.prPlace(project, thread)
   }
 
-  private prPlace(project: LoadedProject, thread: ThreadRecord): string | undefined {
+  /** PRQ-8: the threads whose Fix CI reads the logs now. */
+  private readonly readsLogs = new Set<string>()
+
+  /** PRQ-8: the pull requests of a thread as its record has them now, each with the folder of its checkout. */
+  private ownRequests(live: Pick<ThreadSession, 'workspaceId' | 'projectId' | 'threadId'>): OwnRequest[] {
+    const project = this.resolve(live.workspaceId, live.projectId)
+    const thread = this.threadOf(project, live.threadId)
+    return threadPrTargets(thread).flatMap((target) => {
+      const cwd = this.targetPlace(project, thread, target)
+      return cwd ? [{ cwd, pr: target.pr }] : []
+    }).reverse()
+  }
+
+  /** PRQ-8: the lines around the failure of a job that a card of the thread names; `folder`: the card of another repository of its. */
+  async prJobLog(workspaceId: string, projectIdOrSlug: string, threadId: string, asked: CardJob): Promise<ShownJobLog> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    const pr = asked.folder ? thread.repos?.find(r => r.folder === asked.folder)?.pr : thread.pr
+    return cardJobLog(this.github, this.ownRequests({ workspaceId, projectId: project.config.id, threadId }), { ...asked, repo: pr?.number === asked.number ? pr.repo : '' })
+  }
+
+  /** PRQ-11: what the pull request of a card says; `folder`: the card of another repository of the thread. */
+  async prText(workspaceId: string, projectIdOrSlug: string, threadId: string, asked: CardPr): Promise<ShownPrText> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    const target = threadPrTargets(thread).find(t => t.folder === asked.folder && t.pr.number === asked.number)
+    const cwd = target && this.targetPlace(project, thread, target)
+    if (!cwd) throw new Error(CARD_IS_OLD)
+    return cardPrText(this.github, cwd, target.pr, {
+      titles: [target.pr.title ?? thread.title, thread.title], ...(target.branch ? { head: target.branch } : {}), ...(target.base ? { base: prBaseBranch(target.base) } : {}),
+    }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+  }
+
+  /** The checkout of one of a thread's pull requests. */
+  private targetPlace(project: LoadedProject, thread: ThreadRecord, target: ThreadPrTarget): string | undefined {
+    return target.folder ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder) : this.prPlace(project, thread)
+  }
+
+  protected prPlace(project: LoadedProject, thread: ThreadRecord): string | undefined {
     if (thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)) return thread.worktree
     const folder = (thread.folder || project.config.workingDirectory || '').trim()
     return folder ? expandPath(folder) : undefined
@@ -2979,23 +3558,48 @@ export class ThreadRunner {
     } catch {
       return Promise.resolve(undefined)
     }
+    return this.afterLookups(project, threadId, () => this.lookUpPr(workspaceId, project, threadId))
+  }
+
+  /** One after another for one thread. */
+  private afterLookups<T>(project: LoadedProject, threadId: string, work: () => Promise<T>): Promise<T> {
     const key = `${project.config.id}/${threadId}`
     const previous = this.prRefresh.get(key) ?? Promise.resolve(undefined)
-    const next = previous.catch(() => undefined).then(() => this.lookUpPr(workspaceId, project, threadId))
+    const next = previous.catch(() => undefined).then(work)
     this.prRefresh.set(key, next)
     void next.catch(() => undefined).finally(() => { if (this.prRefresh.get(key) === next) this.prRefresh.delete(key) })
     return next
   }
 
   private async lookUpPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
-    const own = await this.lookUpOwnPr(workspaceId, project, threadId)
+    const report = this.recordOf(project, threadId)?.lastReport?.at
+    const failed: unknown[] = []
+    const own = await this.shareWithRequest(workspaceId, project, await this.lookUpOwnPr(workspaceId, project, threadId, failed))
+    if (own?.preview) await this.linkPreview(project, own)
     // THR-13: the PRs of its other repositories, and the links between them all.
-    if (!own?.repos?.length) return own
-    return this.lookUpRepoPrs(workspaceId, project, own)
+    const thread = own?.repos?.length ? await this.lookUpRepoPrs(workspaceId, project, own, failed) : own
+    // not for a report that came while this one looked: that one looks again
+    if (thread?.prLookup === undefined || thread.lastReport?.at !== report) return thread
+    const saved = this.patch(project, threadId, (th) => {
+      const tries = (th.prLookup ?? 0) + 1
+      th.prLookup = failed.length > 0 && tries < PR_LOOKUPS ? tries : undefined
+    })
+    // DOR-2: that it finished waits for this at the platform (outside-events.ts)
+    if (saved?.outside && saved.prLookup === undefined) this.host.changed(workspaceId, project.config.id)
+    return saved
+  }
+
+  /** PRQ-11: looks again for the PR of a thread whose lookup a restart cut short, or its host did not answer. Nothing while one looks. */
+  async lookUpMissedPr(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void> {
+    if (!this.prRefresh.has(`${this.resolve(workspaceId, projectIdOrSlug).config.id}/${threadId}`)) await this.refreshPr(workspaceId, projectIdOrSlug, threadId)
+  }
+
+  protected recordOf(project: LoadedProject, threadId: string): ThreadRecord | undefined {
+    return readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === threadId)
   }
 
   /** THR-13: each other repository's PR (from its branch there), new ones carded; then they are linked. */
-  private async lookUpRepoPrs(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord> {
+  private async lookUpRepoPrs(workspaceId: string, project: LoadedProject, thread: ThreadRecord, failed: unknown[]): Promise<ThreadRecord> {
     const { workspaceRootPath: root, config } = project
     for (const repo of thread.repos ?? []) {
       const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
@@ -3009,7 +3613,7 @@ export class ThreadRunner {
             th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: { ...found, title: found.title ?? r.pr?.title ?? th.title }, pushed: true } : r)
           })
           if (isNew) {
-            appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId: thread.id, number: found.number, url: found.url, repo: repo.folder })
+            appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId: thread.id, number: found.number, url: found.url, repo: repo.folder, ...this.nameOfPr(thread, repo.branch, found) })
             this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} has pull request #${found.number} in ${repo.folder}`)
           }
           if (ended) this.host.prFound?.(workspaceId, project, thread.id)
@@ -3022,6 +3626,7 @@ export class ThreadRunner {
           }
         }
       } catch (error) {
+        failed.push(error)
         this.host.log?.warn(`[threads] ${config.slug}: could not look up the pull request of ${repo.branch} in ${repo.folder}: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
@@ -3061,9 +3666,112 @@ export class ThreadRunner {
     if (done) this.linkedPrs.add(key)
   }
 
-  private async lookUpOwnPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
+  /**
+   * SHW-2: the address at which others open the thread's app, in the text of its open pull request, with the commit that the app shows. Read and written
+   * when the address or the commit changed, not at each look. False when the text could not be read or written.
+   */
+  protected async linkPreview(project: LoadedProject, thread: ThreadRecord): Promise<boolean> {
+    const { pr, preview } = thread
+    const cwd = this.prPlace(project, thread)
+    if (!pr || !openPr(pr) || !cwd || !existsSync(cwd)) return true
+    const key = `${project.config.id}/${thread.id}`
+    try {
+      const commit = preview ? (await this.shownCommit(thread, cwd)) || undefined : undefined
+      const wanted = `${pr.url} ${preview?.url ?? ''} ${preview?.until ?? ''} ${commit ?? ''}`
+      if (this.linkedPreviews.get(key) === wanted) return true
+      const address = { number: pr.number, url: pr.url, repo: pr.repo || prRepoOf(pr.url) || '' }
+      const body = await this.github.prBody(cwd, address)
+      const next = withPreviewLink(body, preview, commit, DESCRIPTION_ROOM[requestHostOf(pr.url) ?? 'github'])
+      if (next.trim() !== body.trim()) {
+        await this.github.prEditBody(cwd, address, next)
+        this.host.log?.info(`[threads] ${project.config.slug}: #${pr.number} ${preview ? 'has' : 'no longer has'} the address of the app of thread ${thread.id}`)
+      }
+      this.linkedPreviews.set(key, wanted)
+      return true
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${project.config.slug}: the pull request of thread ${thread.id} does not say how its app is shared now: ${error instanceof Error ? error.message : String(error)}`)
+      return false
+    }
+  }
+
+  /** SHW-2: where the workstream says so, a thread whose pull request is open shares its app, once. */
+  protected async shareWithRequest(workspaceId: string, project: LoadedProject, thread: ThreadRecord | undefined): Promise<ThreadRecord | undefined> {
+    const { config, workspaceRootPath: root } = project
+    if (!thread?.pr || !openPr(thread.pr) || !thread.sessionId || thread.preview || thread.previewShared || !projectThreadSettings(config).previewInPullRequest) return thread
+    if (threadAppRefusal(config, thread, this.appPlace(project, thread))) return thread
+    try {
+      const app = { sessionId: thread.sessionId, owner: threadAppOwner(thread.id), port: threadAppPort(config, thread.id, readThreadsIndex(root, config.slug).threads), title: thread.title, command: threadAppCommand(config)!, ...(thread.branch && { branch: thread.branch }) }
+      const asked = this.host.sharePreview?.(app)
+      if (!asked) return thread
+      const preview = await asked
+      const saved = this.patch(project, thread.id, th => { Object.assign(th, { previewShared: true, ...(preview && { preview }) }) })
+      if (preview) await this.noteShownCommit(project, thread.id)
+      this.host.log?.info(`[threads] ${config.slug}: the app of thread ${thread.id} was ${preview ? 'shared' : 'not shared: its people may not'}`)
+      this.host.changed(workspaceId, config.id)
+      return (preview && this.recordOf(project, thread.id)) || (saved ?? thread)
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${config.slug}: the app of thread ${thread.id} could not be shared now: ${error instanceof Error ? error.message : String(error)}`)
+      return thread
+    }
+  }
+
+  /**
+   * SHW-2: whoever opens the address of a thread's app sees its newest commit. An app that does not read its files again by itself, such as one that was
+   * built first, is started once more when there is a commit that is newer than its start.
+   */
+  private async showNewState(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
+    const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === threadId)
+    const cwd = thread?.preview && this.appPlace(project, thread)
+    const app = cwd ? await this.apps.status(threadId) : undefined
+    if (!cwd || !app?.running) return
+    let scripts: Record<string, unknown> = {}
+    try {
+      scripts = (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { scripts?: Record<string, unknown> }).scripts ?? {}
+    } catch {
+      // no package.json, or none that can be read
+    }
+    if (readsItsFiles(app.command, scripts)) return
+    const [commit = '', seconds = ''] = (await gitText(cwd, ['log', '-1', '--format=%H %ct']).catch(() => '')).trim().split(' ')
+    if (!commit || Number(seconds) * 1000 <= app.startedAt || this.shownCommits.get(threadId) === commit) return
+    // A commit whose clock is ahead starts it once, not after each turn
+    this.shownCommits.set(threadId, commit)
+    this.host.log?.info(`[threads] ${project.config.slug}: the shared app of thread ${threadId} starts again to show ${commit.slice(0, 7)}`)
+    await this.runApp(workspaceId, project.config.id, threadId, 'thread', true)
+  }
+
+  /** The commit that the thread's app shows: the one of its folder. */
+  protected async shownCommit(_thread: ThreadRecord, cwd: string): Promise<string> {
+    return (await gitText(cwd, ['rev-parse', 'HEAD'])).trim()
+  }
+
+  /** SHW-2: which commit the address shows now, for the thread's report. A thread whose folder is gone keeps the last one. */
+  private async noteShownCommit(project: LoadedProject, threadId: string): Promise<boolean> {
+    const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === threadId)
+    const cwd = thread?.preview && this.appPlace(project, thread)
+    const commit = cwd ? await this.shownCommit(thread, cwd).catch(() => '') : ''
+    if (!commit || commit === thread!.preview!.commit) return false
+    this.patch(project, threadId, th => { if (th.preview) th.preview = { ...th.preview, commit } })
+    return true
+  }
+
+  /** SHW-2: the address of the thread's app, for its report and its pull request; null takes it out of both. Fails while an address that ended still stands there. */
+  async keepPreview(workspaceId: string, projectIdOrSlug: string, threadId: string, preview: ThreadRecord['preview'] | null): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.patch(project, threadId, th => { th.preview = preview ?? undefined })
+    if (preview) await this.noteShownCommit(project, threadId)
+    this.host.changed(workspaceId, project.config.id)
+    // One that goes in is tried again whenever the pull request is looked at; nobody looks for one that ended
+    if (thread && !(await this.linkPreview(project, thread)) && !preview) throw new Error('The address still stands in the pull request.')
+  }
+
+  /** SHW-2: a comment from the address of its app is the thread's now: the same one does not come again. */
+  previewCommentTaken(workspaceId: string, projectIdOrSlug: string, threadId: string, id: string): void {
+    this.patch(this.resolve(workspaceId, projectIdOrSlug), threadId, th => { th.previewComments = [...(th.previewComments ?? []).filter(known => known !== id), id].slice(-PREVIEW_COMMENTS_KEPT) })
+  }
+
+  private async lookUpOwnPr(workspaceId: string, project: LoadedProject, threadId: string, failed: unknown[]): Promise<ThreadRecord | undefined> {
     const { config } = project
-    const thread = readThreadsIndex(project.workspaceRootPath, config.slug).threads.find(th => th.id === threadId)
+    const thread = this.recordOf(project, threadId)
     if (!thread?.branch) return thread
     const cwd = this.prPlace(project, thread)
     if (!cwd || !existsSync(cwd) || !(await this.worktrees.hasHostedRemote(cwd))) return thread
@@ -3073,21 +3781,28 @@ export class ThreadRunner {
       const pushed = await this.github.branchOnRemote(cwd, thread.branch)
       // RUN-19: a host that opens the requests itself does it once the branch is pushed, when the project opens one
       if (pushed && (await this.hostOpensRequest(project, thread, cwd))) {
-        const created = await this.github.prCreate(cwd, {
+        const created = await this.openRequest(workspaceId, project, thread, cwd, {
           head: thread.branch,
           ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
           title: thread.workItem && !thread.title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${thread.title}` : thread.title,
-          body: threadPrBody(thread),
+          body: await this.prDescription(project, thread, cwd, { head: thread.branch, base: thread.base }),
           ...(thread.sessionId ? { by: { sessionId: thread.sessionId } } : {}),
         })
         this.host.log?.info(`[threads] ${config.slug}: opened ${requestName(created.url, created.number)} for thread ${threadId}`)
         return this.adoptPr(workspaceId, project, threadId, created)
       }
-      if (pushed === (thread.pushed ?? false)) return thread
-      const saved = this.patch(project, threadId, th => { th.pushed = pushed || undefined })
+      // DOR-9: its commits go onto the branch of a pull request that is open already
+      const landed = thread.landsOn && await this.worktrees.landedCommit(cwd, thread.landsOn, threadTrailer(config.id, threadId))
+      if (pushed === (thread.pushed ?? false) && landed === thread.landsOn?.commit) return thread
+      const saved = this.patch(project, threadId, th => {
+        th.pushed = pushed || undefined
+        if (th.landsOn && landed) th.landsOn = { ...th.landsOn, commit: landed }
+      })
+      if (landed && landed !== thread.landsOn?.commit) this.host.log?.info(`[threads] ${config.slug}: commit ${landed.slice(0, 8)} of thread ${threadId} is on ${thread.landsOn!.branch}`)
       this.host.changed(workspaceId, config.id)
       return saved
     } catch (error) {
+      failed.push(error)
       this.host.log?.warn(`[threads] ${config.slug}: could not look up the pull request of ${thread.branch}: ${error instanceof Error ? error.message : String(error)}`)
       return thread
     }
@@ -3115,8 +3830,88 @@ export class ThreadRunner {
     clearTimeout(timer)
   }
 
+  /**
+   * Opens a pull request for a thread. SCN-7: its new lines are compared with public code first, where the host does that. What was found goes into the
+   * description; where it has to be written anew, or nobody could compare and the organisation wants that, nothing is opened, and the thread is told, once for each commit.
+   */
+  private async openRequest(workspaceId: string, project: LoadedProject, thread: ThreadRecord, cwd: string, options: PrToCreate): Promise<ThreadPr> {
+    // what the Git server has of the branch, as it is known here; without it nobody can compare, and the description says so
+    const commit = this.github.codeCheck ? await this.branchHead(cwd, options.head) : ''
+    const checked = await this.github.codeCheck?.(cwd, { branch: options.head, ...(options.base ? { base: options.base } : {}), head: commit })
+    if (!checked) return this.github.prCreate(cwd, options)
+    if (checked.refusal) {
+      // what nobody could compare now is asked again at the next look; the thread has nothing to do about it
+      if (!checked.isOpen && !this.recordOf(project, thread.id)?.codeTold?.includes(commit) && this.tellFromApp(workspaceId, project.config.id, thread.id, checked.refusal)) {
+        this.patch(project, thread.id, th => { th.codeTold = [...(th.codeTold ?? []), commit].slice(-10) })
+      }
+      throw new Error(checked.refusal)
+    }
+    const host = requestHostOf((await gitText(cwd, ['remote', 'get-url', 'origin']).catch(() => '')).trim()) ?? 'github'
+    return this.github.prCreate(cwd, { ...options, body: withCodeCheck(options.body, checked.section, DESCRIPTION_ROOM[host]) })
+  }
+
+  private async branchHead(cwd: string, branch: string): Promise<string> {
+    for (const ref of [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`]) {
+      const found = await gitText(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).catch(() => '')
+      if (found.trim()) return found.trim()
+    }
+    return ''
+  }
+
+  /** What the app itself has to say about a thread's pull request. False when the thread is not there for it any more. */
+  tellFromApp(workspaceId: string, projectId: string, threadId: string, text: string): boolean {
+    try {
+      this.wakeWithNote(workspaceId, projectId, threadId, text, FROM_THE_APP)
+      return true
+    } catch (error) {
+      this.host.log?.info(`[threads] thread ${threadId} was not told about its pull request: ${error instanceof Error ? error.message : String(error)}`)
+      return false
+    }
+  }
+
+  /** SCN-7: the new lines of a pull request that is open, for the PR watcher at each new commit; undefined where nobody looks. */
+  followCode(workspaceId: string, projectId: string, threadId: string, target: ThreadPrTarget, at: { base?: string; head: string }): Promise<CodeCheck | undefined> {
+    const project = this.resolve(workspaceId, projectId)
+    return this.afterLookups(project, threadId, async () => {
+      const thread = this.threadOf(project, threadId)
+      const cwd = this.targetPlace(project, thread, target)
+      const branch = target.folder ? thread.repos?.find(r => r.folder === target.folder)?.branch : thread.branch
+      if (!cwd || !branch) return undefined
+      const checked = await this.github.codeCheck?.(cwd, { branch, ...at, pr: { number: target.pr.number, url: target.pr.url } })
+      if (checked && (!checked.isOpen || checked.section)) await keepCodeCheck(this.github, cwd, target.pr, checked.section)
+      return checked
+    })
+  }
+
+  /** PRQ-11: what a pull request that the app opens says: the team's template filled in, else the thread's own words. */
+  private prDescription(project: LoadedProject, thread: ThreadRecord, cwd: string, { head, base }: { head: string; base?: string }): Promise<string> {
+    return descriptionFor(this.github, cwd, thread, { head, title: thread.title, ...(base ? { base: prBaseBranch(base) } : {}) }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+  }
+
+  /**
+   * PRQ-11: puts the description of a pull request that the thread opened itself under the team's template, for the PR watcher. It takes its turn
+   * among the thread's lookups, whose links between several requests are in the same text.
+   */
+  followTemplate(workspaceId: string, projectIdOrSlug: string, threadId: string, target: ThreadPrTarget, base: string | undefined): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    // the requests of the other hosts are opened by the app
+    if (requestHostOf(target.pr.url)) return Promise.resolve()
+    return this.afterLookups(project, threadId, async () => {
+      const thread = this.threadOf(project, threadId)
+      const cwd = this.targetPlace(project, thread, target)
+      const head = target.folder ? thread.repos?.find(r => r.folder === target.folder)?.branch : thread.branch
+      if (!cwd || !head) return
+      const changed = await putUnderTemplate(this.github, {
+        cwd, pr: target.pr, facts: thread,
+        change: { head, title: target.pr.title ?? thread.title, ...(base ? { base } : {}) },
+        isOurs: body => body.includes(THREAD_PR_SIGNATURE),
+      }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+      if (changed) this.host.log?.info(`[threads] ${project.config.slug}: the description of #${target.pr.number} follows the team's template now`)
+    })
+  }
+
   /** Puts `found` on the thread's record; a PR new to the thread gets its card (`by`: the person's Create PR opened it). */
-  private adoptPr(workspaceId: string, project: LoadedProject, threadId: string, found: ThreadPr, by?: 'person'): ThreadRecord | undefined {
+  protected adoptPr(workspaceId: string, project: LoadedProject, threadId: string, found: ThreadPr, by?: 'person', personId?: string): ThreadRecord | undefined {
     const { workspaceRootPath: root, config } = project
     let isNew = false
     let ended = false
@@ -3127,7 +3922,7 @@ export class ThreadRunner {
       // THR-07: a review that now asks for changes (it did not before) is trouble worth a look.
       changesRequested = found.review === 'changes_requested' && (isNew || th.pr?.review !== 'changes_requested')
       // THR-16: the person's switches on the PR card stay while it is the same PR.
-      const kept = !isNew && th.pr ? { ...(th.pr.watch === false ? { watch: false as const } : {}), ...(th.pr.mergeWhenReady ? { mergeWhenReady: true as const } : {}) } : {}
+      const kept = !isNew && th.pr ? { ...(th.pr.watch === false ? { watch: false as const } : {}), ...(th.pr.mergeWhenReady ? { mergeWhenReady: true as const, ...(th.pr.mergeWhenReadyBy ? { mergeWhenReadyBy: th.pr.mergeWhenReadyBy } : {}) } : {}) } : {}
       th.pr = { ...found, title: found.title ?? th.pr?.title ?? th.title, ...kept }
       th.pushed = true
     })
@@ -3143,6 +3938,7 @@ export class ThreadRunner {
         number: found.number,
         url: found.url,
         ...(by ? { by } : {}),
+        ...(saved?.branch ? this.nameOfPr(saved, saved.branch, found, personId) : {}),
       })
       this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} has pull request #${found.number}`)
     }
@@ -3156,6 +3952,13 @@ export class ThreadRunner {
     return saved
   }
 
+  /** PRQ-6: whose name a new pull request has, for its card. `personId`: who pressed Create PR. */
+  private nameOfPr(thread: ThreadRecord, branch: string, pr: ThreadPr, personId?: string): { name?: PullRequestName } {
+    const by = personId ? { personId } : thread.sessionId ? { sessionId: thread.sessionId } : undefined
+    const name = by && this.host.sessions.pullRequestName?.(by, { url: pr.url, head: branch, ...(pr.isBots ? { isBots: true } : {}) })
+    return name ? { name } : {}
+  }
+
   /** Whether the person opened the thread's pull request with **Create PR**: its card in the chat keeps it (`by`). */
   private openedByPerson(root: string, slug: string, threadId: string, number: number): boolean {
     return readProjectChat(root, slug).some(e => e.kind === 'pr_card' && e.threadId === threadId && !e.repo && e.number === number && e.by === 'person')
@@ -3165,13 +3968,16 @@ export class ThreadRunner {
    * The person's click on one of a thread's PR buttons. A button the thread does not show now (a
    * stale card) is refused. **Review PR** gives the address to open; **Create PR** opens the PR
    * from the thread's pushed branch with its last report as the body; the others send the thread
-   * that instruction as the person's message.
+   * that instruction as the message of the person who pressed (`author`), whose rights hold for it.
    */
-  async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton, personId?: string): Promise<ThreadPrActionResult> {
+  async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton, personId?: string, author?: MessageAuthor): Promise<ThreadPrActionResult> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
-    const thread = this.threadOf(project, threadId)
-    const shown = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
-    if (!shown.includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
+    const withButton = () => {
+      const th = this.threadOf(project, threadId)
+      if (!threadPrButtons({ state: threadState(th), pr: th.pr, branch: th.branch, pushed: th.pushed }).includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
+      return th
+    }
+    const thread = withButton()
     const pr = thread.pr
     if (action === 'review_pr') {
       if (!isPrAddress(pr!.url)) throw new Error(`${pr!.url} is not the address of a pull request, so it was not opened.`)
@@ -3180,14 +3986,14 @@ export class ThreadRunner {
     if (action === 'create_pr') {
       const cwd = this.prPlace(project, thread)
       if (!cwd) throw new Error('This thread has no folder to open a pull request from.')
-      const created = await this.github.prCreate(cwd, {
+      const created = await this.openRequest(workspaceId, project, thread, cwd, {
         head: thread.branch!,
         ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
         title: thread.title,
-        body: threadPrBody(thread),
+        body: await this.prDescription(project, thread, cwd, { head: thread.branch!, base: thread.base }),
         ...(personId ? { by: { personId } } : {}),
       })
-      this.adoptPr(workspaceId, project, threadId, created, 'person')
+      this.adoptPr(workspaceId, project, threadId, created, 'person', personId)
       // THR-13: one in each other repository whose branch is pushed, each linking the others.
       if (thread.repos?.length) await this.createRepoPrs(workspaceId, project, threadId, personId)
       return { pr: created }
@@ -3212,9 +4018,24 @@ export class ThreadRunner {
     }
     if (!thread.sessionId) throw new Error('This thread has no chat to send the instruction to.')
     const instruction = threadPrInstruction(action, pr, thread.base, requests)!
+    // PRQ-8: on a host whose logs the thread cannot read itself, Fix CI brings them, for this turn; the chat shows the person's words alone
+    let logs = ''
+    if (action === 'fix_ci' && requests !== 'agent' && cwd) {
+      const key = `${project.config.id}/${threadId}`
+      // pressed again while they are read: the first press asks the thread
+      if (this.readsLogs.has(key)) return { asked: true }
+      this.readsLogs.add(key)
+      try {
+        logs = await failedLogs(this.github, { cwd, pr }, { warn: text => this.host.log?.warn(`[threads] ${project.config.slug}: the logs of #${pr.number} could not be read: ${text}`) })
+      } finally {
+        this.readsLogs.delete(key)
+      }
+      // the request may have changed meanwhile
+      withButton()
+    }
     // THR-16: Merge it allows this one merge, of this PR, for an hour.
     if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, until: Date.now() + THREAD_MERGE_GRANT_MS })
-    if (this.wake(workspaceId, project, thread, instruction)) await this.turnStarted(threadId)
+    if (this.wake(workspaceId, project, thread, instruction, author || logs ? { ...(author ? { author } : {}), ...(logs ? { turnNote: logs } : {}) } : undefined)) await this.turnStarted(threadId)
     this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
     return { asked: true }
   }
@@ -3227,11 +4048,11 @@ export class ThreadRunner {
       if (repo.pr) continue
       const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
       if (!(await this.github.branchOnRemote(cwd, repo.branch).catch(() => false))) continue
-      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: threadPrBody(thread), ...(personId ? { by: { personId } } : {}) })
+      const created = await this.openRequest(workspaceId, project, thread, cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: await this.prDescription(project, thread, cwd, { head: repo.branch, base: repo.base }), ...(personId ? { by: { personId } } : {}) })
       this.patch(project, threadId, th => {
         th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: created, pushed: true } : r)
       })
-      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId, number: created.number, url: created.url, by: 'person', repo: repo.folder })
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId, number: created.number, url: created.url, by: 'person', repo: repo.folder, ...this.nameOfPr(thread, repo.branch, created, personId) })
     }
     this.host.changed(workspaceId, config.id)
     await this.linkPullRequests(project, this.threadOf(project, threadId))
@@ -3283,7 +4104,7 @@ export class ThreadRunner {
    * end of its task, and in a paused project they wait for Resume. A resolved thread takes none.
    * `sender`: a script's text is the app's to hand on, never a bubble of the person's.
    */
-  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender'>): 'sent' | 'added' | 'held' | 'woken' {
+  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender' | 'actsFor' | 'hidden'>): 'sent' | 'added' | 'held' | 'woken' {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) throw new Error('The thread is resolved')
@@ -3335,7 +4156,10 @@ export class ThreadRunner {
   private activity(sessionId: string, event?: SessionActivityEvent): void {
     const live = this.bySession.get(sessionId)
     if (!live) return
+    // CTL-1: somebody had it go on in its own chat, with a model that costs nothing
+    if (event && HEARD_EVENTS.has(event.type) && this.budgetWaits.clear(`${live.projectId}/${live.threadId}`)) this.requestAnswered(live)
     if (event && this.withSteps.has(live.threadId)) this.runSteps.heard(live.threadId, sessionId, event)
+    if (event && live.isMeasured) this.measures.heard(live.threadId, event)
     if (event?.type === 'tool_start' && !live.subtaskChecks && startsSubtasks(event.toolName)) {
       live.subtaskChecks = setInterval(() => this.checkWaiting(sessionId), SUBTASK_CHECK_MS)
       live.subtaskChecks.unref?.()
@@ -3346,6 +4170,14 @@ export class ThreadRunner {
     if (event?.type === 'tool_start' && !event.parentToolUseId) {
       this.countStep(sessionId, live)
       if (this.sentAgain.delete(sessionId)) this.requestAnswered(live)
+      if (event.toolName === 'TodoWrite') this.planWritten(live, event.input)
+    }
+    // What the request cost is counted while this event is handled, right after its announcement
+    if (event?.type === 'usage_update') queueMicrotask(() => this.stopAtBudget(sessionId, event))
+    if (event?.toolUseId && !event.parentToolUseId) {
+      const open = (live.openCalls ??= new Set())
+      if (event.type === 'tool_start') open.add(event.toolUseId)
+      else if (event.type === 'tool_result' && open.delete(event.toolUseId) && open.size === 0 && live.lastStep) this.stopAtBudget(sessionId)
     }
     if (live.activityCheck) return
     live.activityCheck = setTimeout(() => {
@@ -3369,6 +4201,41 @@ export class ThreadRunner {
     }
     this.patch(project, live.threadId, th => { th.retry = undefined })
     this.host.changed(live.workspaceId, live.projectId)
+  }
+
+  /** DOR-7: the to-do list of a thread whose door shows the steps of its plan goes to that door with the thread's next change. */
+  private planWritten(live: ThreadSession, input: Record<string, unknown> | undefined): void {
+    const plan = outsidePlanOf(input)
+    if (!plan) return
+    let project: LoadedProject
+    try {
+      project = this.resolve(live.workspaceId, live.projectId)
+      const { outside } = this.threadOf(project, live.threadId)
+      if (!outside?.tellsPlan || JSON.stringify(outside.plan ?? []) === JSON.stringify(plan)) return
+    } catch {
+      return
+    }
+    this.patch(project, live.threadId, th => { if (th.outside) th.outside.plan = plan })
+    this.host.changed(live.workspaceId, live.projectId)
+  }
+
+  /** AUT-6: what a thread found out about its alarm: kept with the thread, and with the platform by its next change. */
+  private incidentFound(live: ThreadSession, input: unknown): { message: string } {
+    const report = readIncidentReport(input, Date.now())
+    const project = this.resolve(live.workspaceId, live.projectId)
+    this.patch(project, live.threadId, th => { if (th.outside) th.outside.incident = report })
+    this.host.changed(live.workspaceId, live.projectId)
+    return { message: `Taken. People read it now${report.found ? '' : ', and that the cause is not known'}. Call report_incident again when you know more; else report with report_to_project and end your turn.` }
+  }
+
+  /** SCN-5: a number of the thread's repair, read from what a program said in its chat: kept with the thread, and with the platform by its next change. */
+  private measured(live: ThreadSession, input: unknown): { message: string } {
+    const project = this.resolve(live.workspaceId, live.projectId)
+    const thread = this.threadOf(project, live.threadId)
+    const kept = this.measures.take(live.threadId, input, thread.outside?.measured ?? [], { folder: thread.worktree, now: new Date() })
+    this.patch(project, live.threadId, th => { if (th.outside) th.outside.measured = withMeasurement(th.outside.measured ?? [], kept) })
+    this.host.changed(live.workspaceId, live.projectId)
+    return { message: Measures.said(kept) }
   }
 
   /**
@@ -3395,6 +4262,57 @@ export class ThreadRunner {
     })
   }
 
+  /**
+   * THR-10: at its budget a thread's turn stops; its end asks the person. Notes what it spent; true: it was stopped.
+   *
+   * It stops with the step that reached the budget (#2352): the request of that step is paid, so its calls end first, and its report
+   * among them holds. The next request is not waited for, nor are sub-agents, which ask on and on. `counted`: a request was just counted.
+   */
+  private stopAtBudget(sessionId: string, counted?: SessionActivityEvent): boolean {
+    const live = this.bySession.get(sessionId)
+    if (!live) return false
+    let project: LoadedProject
+    try {
+      project = this.resolve(live.workspaceId, live.projectId)
+    } catch {
+      return false
+    }
+    const { workspaceRootPath: root, config } = project
+    const thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
+    // One that waits for money has stopped already: a stop noted now would never end, and count nothing once it goes on
+    if (!(thread?.budget || thread?.goal) || !thread.running || waitsForBudget(thread) || live.budgetStop || live.stopping) return false
+    const now = this.noteSpend(project, thread)
+    const { budget } = now
+    const isAtBudget = !!budget && budgetReached(budget)
+    if (thread.goal && counted) this.goalStepSeen(project, now, live)
+    if (isAtBudget || this.isAtGoalsEnd(project, now)) {
+      const goesOn = counted
+        ? !counted.parentToolUseId && (live.lastStep === undefined || (counted.requestId !== undefined && counted.requestId === live.lastStep))
+        : live.lastStep !== undefined && !!live.openCalls?.size && !live.subtaskChecks
+      if (goesOn) {
+        live.lastStep ??= counted?.requestId ?? true
+        return false
+      }
+      live.budgetStop = isAtBudget ? 'thread' : 'goal'
+      void this.host.sessions.cancelProcessing(sessionId).catch(() => {})
+      return true
+    }
+    live.lastStep = undefined
+    const spent = budget?.spentUsd ?? 0
+    if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD || !!budget?.withoutPrice !== !!thread.budget?.withoutPrice) {
+      live.spendSaid = spent
+      this.host.changed(live.workspaceId, config.id)
+    }
+    return false
+  }
+
+  /** AUT-7: what the last request of the thread cost, so that the goal knows how much one step may be. */
+  private goalStepSeen(project: LoadedProject, thread: ThreadRecord, live: ThreadSession): void {
+    const spent = this.spentOf(thread) ?? 0
+    if (live.goalSpent !== undefined && spent > live.goalSpent) this.host.goalStep?.(project, thread, spent - live.goalSpent)
+    live.goalSpent = spent
+  }
+
   private checkWaiting(sessionId: string): void {
     const live = this.bySession.get(sessionId)
     if (!live) return
@@ -3406,22 +4324,8 @@ export class ThreadRunner {
       return
     }
     const { workspaceRootPath: root, config } = project
-    let thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
-    // THR-10: at its budget its turn stops; its end asks the person.
-    if (thread?.budget && thread.running && !live.budgetStop && !live.stopping) {
-      const wasUnknown = !!thread.budget.withoutPrice
-      thread = this.noteSpend(project, thread)
-      if (thread.budget && budgetReached(thread.budget)) {
-        live.budgetStop = true
-        void this.host.sessions.cancelProcessing(sessionId).catch(() => {})
-        return
-      }
-      const spent = thread.budget?.spentUsd ?? 0
-      if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD || !!thread.budget?.withoutPrice !== wasUnknown) {
-        live.spendSaid = spent
-        this.host.changed(live.workspaceId, config.id)
-      }
-    }
+    if (this.stopAtBudget(sessionId)) return
+    const thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
     if (!thread || !thread.running) return
     // THR-22: what it asks, so its row and pane can answer it. **Allow for this thread** answers
     // each new ask it covers at once.
@@ -3506,7 +4410,7 @@ export class ThreadRunner {
       const worktree = thread.worktree!
       top = await this.review.topOf(worktree)
       if (!top) throw new RewindRefusal('no_files', 'Its worktree is not there: rewind its conversation only.')
-      undo = await this.review.rewindWorktree({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), published: !!thread.pushed || !!thread.pr })
+      undo = await this.review.rewindWorktree({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), ...(thread.landsOn ? { landsOn: thread.landsOn.branch } : {}), published: !!thread.pushed || !!thread.pr })
     }
     try {
       // The message goes back into the box of whoever rewound, if it is a person's: what the app, the
@@ -3601,7 +4505,7 @@ export class ThreadRunner {
     const top = await this.review.topOf(thread.worktree!)
     if (!top) return undefined
     try {
-      const changes = await this.review.rewindChanges({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), published: !!thread.pushed || !!thread.pr })
+      const changes = await this.review.rewindChanges({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), ...(thread.landsOn ? { landsOn: thread.landsOn.branch } : {}), published: !!thread.pushed || !!thread.pr })
       return changes.map(change => ({ ...change, full: join(top, change.path) }))
     } catch (error) {
       if (error instanceof RewindRefusal) return undefined
@@ -3767,7 +4671,7 @@ export class ThreadRunner {
     return readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId) ?? thread
   }
 
-  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode'>): void {
+  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode' | 'budgetEnd' | 'waitsFor'>): void {
     const live = this.bySession.get(evt.sessionId)
     if (!live || this.compacting.has(evt.sessionId)) return
     if (live.subtaskChecks) {
@@ -3793,11 +4697,27 @@ export class ThreadRunner {
     if (live.checking) return
     // CWK-4: nobody waits any more for what this turn wanted tried out
     this.tryOuts.cancel(thread.id)
+    // CTL-6: a set of rules does not allow its model now: it stops with the reason, and goes on by itself once it is allowed again.
+    const ruledOut = evt.reason !== 'complete' && !live.stopping && !live.report && !thread.resolvedAt ? this.host.sessions.modelNotAllowedNow?.(evt.sessionId) : undefined
+    if (ruledOut?.isBySet) {
+      live.stopping = 'rules'
+      this.stopReasons.set(thread.id, ruledOut.why)
+      this.ruledOutModels.set(thread.id, ruledOut.model)
+    }
     // THR-10: a thread with a budget: what it spent; at its budget (stopped there mid-turn too) without a report of its
     // own, it waits on the person's Approve or Deny instead of reporting. With a report it is done: nothing is asked.
     const spent = this.noteSpend(project, thread)
+    const isAtGoal = live.budgetStop === 'goal'
     const budgetStop = !!live.budgetStop
     live.budgetStop = undefined
+    live.lastStep = undefined
+    live.openCalls = undefined
+    // AUT-7: the goal's money is used: it asks nobody
+    if (isAtGoal && !live.stopping && !live.report) {
+      this.waitForGoal(live.workspaceId, project, thread.id)
+      void this.schedule(live.workspaceId, project.config.id)
+      return
+    }
     if (spent.budget && !live.stopping && !live.report && (budgetStop || (evt.reason === 'complete' && budgetReached(spent.budget)))) {
       this.askBudget(live.workspaceId, project, thread.id)
       void this.schedule(live.workspaceId, project.config.id)
@@ -3810,8 +4730,15 @@ export class ThreadRunner {
       void this.schedule(live.workspaceId, project.config.id)
       return
     }
-    const stoppedByPerson = !!live.stopping || (evt.reason === 'interrupted' && !budgetStop && !evt.errorText)
-    const stopReason: ThreadStopReason = live.stopping === 'paused' || live.stopping === 'archived' || live.stopping === 'coordinator' ? live.stopping : 'person'
+    const stoppedByPerson = !!live.stopping || (evt.reason === 'interrupted' && !budgetStop && !evt.budgetEnd && !evt.errorText)
+    const stopReason: ThreadStopReason = typeof live.stopping === 'string' ? live.stopping : 'person'
+    // CTL-1: a budget in money is used up: it waits, and goes on by itself. A scheduled run that did not begin is left out, as one over the Daily cap is.
+    const isLeftOut = evt.refused && thread.scheduled && !this.host.sessions.getSessionSnapshot?.(evt.sessionId)?.tokenUsage?.outputTokens
+    if (evt.budgetEnd && !stoppedByPerson && !live.report && !thread.resolvedAt && !isLeftOut) {
+      this.waitForBudget(live.workspaceId, project, thread, evt.sessionId, evt.budgetEnd)
+      void this.schedule(live.workspaceId, project.config.id)
+      return
+    }
     // CWK-7: its model did not answer, and its run names another one: that goes on, once
     const nextModel = evt.reason === 'error' && !evt.refused && !stoppedByPerson && !live.report && !thread.resolvedAt && this.host.sessions.updateSessionModel && isModelFailure({ code: evt.errorCode, text: evt.errorText || evt.finalText })
       ? nextRunModel(thread.runModels?.builder)
@@ -3831,7 +4758,7 @@ export class ThreadRunner {
     const budgetSpent = !!spent.budget && budgetReached(spent.budget)
     const wasAsked = live.askedToGoOn
     live.askedToGoOn = undefined
-    if (evt.reason === 'complete' && !evt.finalText?.trim() && !live.report && !stoppedByPerson && !wasAsked && !budgetSpent && !thread.resolvedAt && !this.isPaused(project)) {
+    if (evt.reason === 'complete' && !evt.finalText?.trim() && !evt.waitsFor && !live.report && !stoppedByPerson && !wasAsked && !budgetSpent && !thread.resolvedAt && !this.isPaused(project)) {
       live.askedToGoOn = true
       this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} ended its turn without a word, and is asked to go on`)
       void this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, GO_ON_MESSAGE, FROM_THE_APP).catch((error: unknown) => {
@@ -3866,7 +4793,7 @@ export class ThreadRunner {
           })
           this.host.changed(live.workspaceId, project.config.id)
           const port = (await this.apps.status(thread.id).catch(() => undefined))?.port
-            ?? threadAppPort(project.config, thread.id, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads)
+            ?? threadAppPort(project.config, thread.id, this.here(readThreadsIndex(project.workspaceRootPath, project.config.slug).threads))
           live.sentBack = report
           this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} sent back for screenshots of ${files.length} page file(s)`)
           await this.markTurnStart(live.workspaceId, project, thread.id)
@@ -4017,6 +4944,7 @@ export class ThreadRunner {
       this.patch(project, thread.id, th => {
         th.repos = [...(th.repos ?? []), { folder: normalFolder(made.repoRoot), worktree: made.worktree, ...(made.workDir !== made.worktree ? { workDir: made.workDir } : {}), branch: made.branch, base: made.base }]
       })
+      this.worktrees.isKnown(made.worktree)
       this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} also works in ${made.worktree} on ${made.branch} (from ${made.base})`)
       this.host.changed(workspaceId, config.id)
     }
@@ -4115,6 +5043,7 @@ export class ThreadRunner {
       th.folderGrants = [...(th.folderGrants ?? []), { path: request.path, access, at, ...(given ? { worktree: given.worktree, branch: given.branch } : {}) }].slice(-50)
       th.lastActivityAt = at
     }) ?? thread
+    if (repo) this.worktrees.isKnown(repo.worktree)
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'folder_answer', threadId, folder: request.path, detail: access === 'denied' && couldRead ? 'changeDenied' : access })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} ${access === 'denied' ? 'was denied' : `may ${access}`} ${request.path}`)
     if (saved.sessionId) this.fenceFolders(saved.sessionId, project, saved)
@@ -4156,7 +5085,7 @@ export class ThreadRunner {
    * Whether the project is held: paused (Threads: Pause), or archived (THR-23: no thread starts
    * and messages wait in each thread's inbox until it is back).
    */
-  private isPaused(project: LoadedProject): boolean {
+  protected isPaused(project: LoadedProject): boolean {
     return this.pausedFlag(project) || !!project.config.archivedAt
   }
 
@@ -4167,21 +5096,21 @@ export class ThreadRunner {
   }
 
   /** Whether the project is paused (Threads: Pause) itself. */
-  private pausedFlag(project: LoadedProject): boolean {
+  protected pausedFlag(project: LoadedProject): boolean {
     return !!readThreadsIndex(project.workspaceRootPath, project.config.slug).paused
   }
 
-  /** A message that waits for the thread's next message from the app (the project is paused). */
-  private holdNote(project: LoadedProject, threadId: string, text: string): void {
+  /** A message that waits for the thread's next message from the app (the project is paused, or a set of rules has no place for the thread). */
+  protected holdNote(project: LoadedProject, threadId: string, text: string): void {
     this.patch(project, threadId, th => { th.pendingNotes = [...(th.pendingNotes ?? []), text].slice(-20) })
-    this.host.log?.info(`[threads] ${project.config.slug}: a message waits for thread ${threadId} until the project resumes`)
+    this.host.log?.info(`[threads] ${project.config.slug}: a message waits for thread ${threadId} until it may go on`)
   }
 
   /**
    * Running a thread again after an hour or more idle reads its whole conversation again: the
    * project chat says how long it sat idle and about how many tokens that is.
    */
-  private noteIdle(project: LoadedProject, thread: ThreadRecord): void {
+  protected noteIdle(project: LoadedProject, thread: ThreadRecord): void {
     const minutes = idleMinutes(thread, Date.now())
     if (minutes === null) return
     const usage = thread.sessionId ? this.host.sessions.getSessionSnapshot?.(thread.sessionId)?.tokenUsage : undefined
@@ -4194,8 +5123,9 @@ export class ThreadRunner {
   }
 
   /** Ends a thread's wait to try again; true when it was waiting. */
-  private clearRetry(projectId: string, threadId: string): boolean {
+  protected clearRetry(projectId: string, threadId: string): boolean {
     const key = `${projectId}/${threadId}`
+    if (this.budgetWaits.clear(key)) return true
     const timer = this.retryTimers.get(key)
     if (!timer) return false
     clearTimeout(timer)
@@ -4315,20 +5245,25 @@ export class ThreadRunner {
   }
 
   /** Stops every working thread of the project, for Pause or Archive. */
-  private async stopWorking(workspaceId: string, project: LoadedProject, reason: 'paused' | 'archived'): Promise<void> {
+  protected async stopWorking(workspaceId: string, project: LoadedProject, reason: 'paused' | 'archived'): Promise<void> {
     const { workspaceRootPath: root, config } = project
     for (const thread of readThreadsIndex(root, config.slug).threads) {
-      if (!thread.running || thread.resolvedAt) continue
-      const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
-      if (this.clearRetry(config.id, thread.id) || !live) {
-        this.finish(workspaceId, project, thread.id, fallbackReport(thread, { reason: 'interrupted' }, true), reason)
-        continue
-      }
-      live.stopping = reason
-      this.runSteps.stopCheck(thread.id)
-      if (!live.checking) await this.host.sessions.cancelProcessing(thread.sessionId!).catch(() => {})
+      // MCH-2: one on a machine of its own stops there, once that hears of it
+      if (!thread.running || thread.resolvedAt || thread.machine) continue
+      await this.stopOne(workspaceId, project, thread, reason)
     }
     this.host.changed(workspaceId, config.id)
+  }
+
+  private async stopOne(workspaceId: string, project: LoadedProject, thread: ThreadRecord, reason: 'paused' | 'archived' | 'rules'): Promise<void> {
+    const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
+    if (this.clearRetry(project.config.id, thread.id) || !live) {
+      this.finish(workspaceId, project, thread.id, fallbackReport(thread, { reason: 'interrupted' }, true), reason)
+      return
+    }
+    live.stopping = reason
+    this.runSteps.stopCheck(thread.id)
+    if (!live.checking) await this.host.sessions.cancelProcessing(thread.sessionId!).catch(() => {})
   }
 
   /**
@@ -4365,7 +5300,9 @@ export class ThreadRunner {
       })
       const live = this.bySession.get(thread.sessionId!)
       if (live) live.report = undefined
-      const message = [resumeText(thread.stopped?.reason, { automatic: options.automatic }), ...notes].join('\n\n')
+      // Read from its file, as `readStoredSession` above: a stop may cut a turn off before its agent has the words that began it
+      const unread = unreadAtStop(readStoredSession(root, thread.sessionId!)?.messages ?? [], notes)
+      const message = [resumeText(thread.stopped?.reason, { automatic: options.automatic, unread }), ...notes].join('\n\n')
       if (!this.wake(workspaceId, project, thread, message, fromTheApp(notes, thread))) continue
       await this.turnStarted(thread.id)
       resumed.push(thread.id)
@@ -4389,19 +5326,24 @@ export class ThreadRunner {
     this.host.log?.info(`[threads] ${config.slug}: resumed`)
     this.host.changed(workspaceId, config.id)
     for (const thread of readThreadsIndex(root, config.slug).threads) {
-      if (thread.running || thread.resolvedAt || !thread.sessionId || !thread.pendingNotes?.length) continue
-      let notes: string[] = []
-      this.patch(project, thread.id, th => {
-        notes = th.pendingNotes ?? []
-        th.pendingNotes = undefined
-        th.verification = undefined
-        th.secondOpinion = undefined
-      })
-      const live = this.bySession.get(thread.sessionId)
-      if (live) live.report = undefined
-      this.wake(workspaceId, project, thread, notes.join('\n\n'), fromTheApp(notes, thread))
+      if (thread.running || thread.resolvedAt || thread.machine || !thread.sessionId || !thread.pendingNotes?.length) continue
+      this.wakeWithWaiting(workspaceId, project, thread)
     }
     await this.schedule(workspaceId, config.id)
+  }
+
+  /** The thread runs again to read what waited for it. */
+  private wakeWithWaiting(workspaceId: string, project: LoadedProject, thread: ThreadRecord): void {
+    let notes: string[] = []
+    this.patch(project, thread.id, th => {
+      notes = th.pendingNotes ?? []
+      th.pendingNotes = undefined
+      th.verification = undefined
+      th.secondOpinion = undefined
+    })
+    const live = this.bySession.get(thread.sessionId!)
+    if (live) live.report = undefined
+    this.wake(workspaceId, project, thread, notes.join('\n\n'), fromTheApp(notes, thread))
   }
 
   // ─── Checks (THR-06) ──────────────────────────────────────────────────────
@@ -4478,7 +5420,7 @@ export class ThreadRunner {
   private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: SendMessageOptions & { person?: 'turn' | 'steer'; deliver?: ThreadChatSend['deliver'] }): Promise<void> {
     const { person, deliver, ...rest } = options ?? {}
     const sendOptions = Object.keys(rest).length > 0 ? rest : undefined
-    const send = (message: string, opts: SendMessageOptions | undefined = sendOptions) => deliver ? deliver(message, opts) : opts ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, opts) : this.host.sessions.sendMessage(sessionId, message)
+    const send = (message: string, opts: SendMessageOptions | undefined = sendOptions) => deliver ? deliver(message, opts) : this.host.sessions.sendMessage(sessionId, message, undefined, undefined, opts, undefined, undefined, () => this.stopIfAsked(sessionId))
     if (person === 'steer') return send(text)
     let notes: string[] = []
     let thread: ThreadRecord | undefined
@@ -4632,14 +5574,16 @@ export class ThreadRunner {
   }
 
   /** Records a thread's report: on the thread, and under its card in the chat. */
-  private finish(workspaceId: string, project: LoadedProject, threadId: string, written: ThreadReport, stopped?: ThreadStopReason): void {
+  protected finish(workspaceId: string, project: LoadedProject, threadId: string, written: ThreadReport, stopped?: ThreadStopReason): void {
     const { workspaceRootPath: root, config } = project
     this.clearRetry(config.id, threadId)
     const at = new Date().toISOString()
-    // `stop_thread`: why the coordinator stopped it, on its record and in its report.
-    const why = stopped === 'coordinator' ? this.coordinatorStops.get(threadId) : undefined
-    this.coordinatorStops.delete(threadId)
-    const given: ThreadReport = why && written.outcome === 'stopped' ? { ...written, summary: `Stopped by the coordinator: ${why}` } : written
+    // `stop_thread`, or a set of rules (CTL-6): why it was stopped, on its record and in its report.
+    const why = stopped === 'coordinator' || stopped === 'rules' ? this.stopReasons.get(threadId) : undefined
+    this.stopReasons.delete(threadId)
+    const model = stopped === 'rules' ? this.ruledOutModels.get(threadId) : undefined
+    this.ruledOutModels.delete(threadId)
+    const given: ThreadReport = why && written.outcome === 'stopped' ? { ...written, summary: `${stopped === 'rules' ? 'Stopped by a set of rules' : 'Stopped by the coordinator'}: ${why}` } : written
     // THR-14: its recordings come from its own reruns, never its words; its screenshots and the
     // recordings' videos are kept in the Library, so the card still shows them once its worktree goes.
     const recordings = given.outcome === 'stopped' ? undefined : readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)?.recordings
@@ -4663,7 +5607,11 @@ export class ThreadRunner {
       th.allowAll = undefined
       th.lastActivityAt = at
       th.lastReport = { at, report }
-      th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}) } : undefined
+      // its lookup may be cut short: the PR watcher makes up for it
+      th.prLookup = (th.branch && !th.pr) || th.repos?.some(r => !r.pr) ? 0 : undefined
+      th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}), ...(model ? { model } : {}) } : undefined
+      // CTL-6: only what a set of rules stopped goes on by itself
+      if (stopped !== 'rules') th.heldBack = undefined
       // THR-10: a report ends what it waited on.
       th.waitFailed = undefined
       if (th.budget?.ask) th.budget = { ...th.budget, ask: undefined }
@@ -4689,13 +5637,25 @@ export class ThreadRunner {
     if (reason) appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'insights_offer', threadId, reason })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} reported ${report.outcome}`)
     this.host.changed(workspaceId, config.id)
+    this.afterReport(workspaceId, project, threadId, report)
+  }
+
+  /** What follows from a thread's report, once it is on the thread: for the threads that wait for it, its pull request, its steps, the coordinator. */
+  protected afterReport(workspaceId: string, project: LoadedProject, threadId: string, report: ThreadReport): void {
+    const { workspaceRootPath: root, config } = project
     // THR-10: the threads that wait for it start (finished), or wait on the person (failed, stopped);
     // those already started hear its new report (before the coordinator's wake, so it reads both).
     this.refreshWaiters(workspaceId, project)
     const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
-    if (thread) this.tellWaiters(workspaceId, project, thread, report)
+    if (thread && !this.host.only) this.tellWaiters(workspaceId, project, thread, report)
     // THR-15: the PR it may have opened from its branch, or its branch pushed (THR-13: in each of its repositories).
     const looked = thread?.branch || thread?.repos?.length ? this.refreshPr(workspaceId, config.id, threadId) : undefined
+    if (thread?.preview) {
+      void this.noteShownCommit(project, threadId).then(isNew => { if (isNew) this.host.changed(workspaceId, project.config.id) }).catch(() => { /* the report says the commit before */ })
+      void this.showNewState(workspaceId, project, threadId).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] ${config.slug}: the shared app of thread ${threadId} was not started again: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
     // CWK-2: its steps end with what is true of them now, the pull request once it was looked for.
     if (thread?.runSteps) {
       void this.runSteps.settle(threadId, report.outcome)
@@ -4729,7 +5689,7 @@ export class ThreadRunner {
    * THR-19: copies the files a thread's report delivered into the project's Library, with its id
    * and title. Only files where it works (its worktree, else its folder), or that its session's tools
    * made (the session's folder, and what its browser kept: a recording, a download), of at most
-   * 480 MB; any other is left out and logged. Never fails the report.
+   * 1 GB; any other is left out and logged. Never fails the report.
    */
   private deliverToLibrary(project: LoadedProject, threadId: string, files: readonly string[]): ThreadDeliveredCopy[] {
     const { workspaceRootPath: root, config } = project
@@ -4757,7 +5717,7 @@ export class ThreadRunner {
     }
   }
 
-  private forget(sessionId: string): void {
+  protected forget(sessionId: string): void {
     const live = this.bySession.get(sessionId)
     live?.offActivity?.()
     if (live?.subtaskChecks) clearInterval(live.subtaskChecks)

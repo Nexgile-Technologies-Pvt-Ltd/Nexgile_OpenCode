@@ -399,6 +399,8 @@ export type BrowserPanelMenuAction = 'reload' | 'copyLink' | 'openExternal' | 'i
 
 export interface ElectronAPI {
   sessionPopupName?: string
+  /** Desktop: dictation in every language is switched on, NEXGILE_FEATURE_DICTATION_LANGUAGES (EVR-3). */
+  isDictationOn?: boolean
   revealSessionPopup(name: string): void
   showBrowserPanelMenu(x: number, y: number, hasTab: boolean, hasUrl: boolean): Promise<BrowserPanelMenuAction | null>
   // Session management
@@ -1083,6 +1085,9 @@ export interface ElectronAPI {
   /** Agent reactions: the agent reacts to the person's messages with one emoji its utility model picks */
   getAgentReactions(): Promise<boolean>
   setAgentReactions(enabled: boolean): Promise<void>
+  /** Hints for a first message that leaves out something important (EVR-6) */
+  getPromptHints(): Promise<boolean>
+  setPromptHints(enabled: boolean): Promise<void>
   /** Voice input: the connections that can transcribe speech, the default connection first. */
   getVoiceEngines(): Promise<import('@nexgile/server-core/services').VoiceEngine[]>
   /** Voice input: one recording to text, through a connection's speech-to-text endpoint. */
@@ -1182,6 +1187,15 @@ export interface ElectronAPI {
   getProjectMemory(workspaceId: string, projectId: string): Promise<import('@nexgile/shared/memory').ProjectMemoryView | null>
   updateMemoryEntry(workspaceId: string, entry: { projectId: string; id: string; content: string }): Promise<import('@nexgile/shared/memory').MemoryEntry | null>
   clearProjectMemory(workspaceId: string, projectId: string): Promise<number>
+  /** WIS-7: what the look through the notes of a memory found and changed; null where notes are not looked through. */
+  getMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope): Promise<import('@nexgile/shared/memory/tidy/types').TidyView | null>
+  lookMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  /** `text`: the words of the person for a joined or corrected note; absent: the proposal as it is. */
+  answerMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, findingId: string, answer: import('@nexgile/shared/memory/tidy/types').TidyAnswer, text?: string): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  undoMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, changeId: string): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  setMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, settings: import('@nexgile/shared/memory/tidy/types').TidyChoices): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  /** `memory`: the id of the project, or `account`. */
+  onMemoryTidyChanged(callback: (workspaceId: string, memory: string) => void): () => void
 
   // Appearance settings
   getRichToolDescriptions(): Promise<boolean>
@@ -1245,8 +1259,42 @@ export interface ElectronAPI {
   listCloudWorkspaces(): Promise<import('@nexgile/shared/cloud/types').CloudWorkspaceList>
   /** The cloud account's own sign-in, before opening a cloud workspace (HND-05) */
   signInToCloudAccount(): Promise<import('@nexgile/shared/cloud/types').CloudAccountSignInResult>
+  /** The cloud account's sign-in with a code that is typed in any browser, at this address or the one in force (CLI-1) */
+  signInToCloudWithCode(address?: string): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
+  /** How that sign-in stands: answers when it ends, or after a while */
+  waitForCloudCode(): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
   /** Adds a cloud workspace to this computer's list (HND-05) */
   addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
+  /** CLI-5: a chat of this computer goes on in the cloud. The desktop app only: on its own server these are not there */
+  // Bring your setup (CLI-9): `home` is a home folder that was sent, for a workspace in the cloud
+  lookAtSetup(workspaceId: string, workingDirectory?: string, home?: import('@nexgile/shared/setup-import/types').SetupHome, keys?: import('@nexgile/shared/setup-import/types').SetupKeys): Promise<import('@nexgile/shared/setup-import/types').SetupLook>
+  takeSetup(workspaceId: string, workingDirectory: string | undefined, choices: import('@nexgile/shared/setup-import/types').SetupChoice[], home?: import('@nexgile/shared/setup-import/types').SetupHome, keys?: import('@nexgile/shared/setup-import/types').SetupKeys): Promise<import('@nexgile/shared/setup-import/types').SetupTakeResult>
+  setSetupKeys(workspaceId: string, workingDirectory: string | undefined, id: string, values: Array<{ place: string; name: string; value: string }>): Promise<import('@nexgile/shared/setup-import/types').SetupWaitingSource[]>
+  letSetupRun(workspaceId: string, workingDirectory: string | undefined, id: string, print: string): Promise<import('@nexgile/shared/setup-import/types').SetupSwitchedOff[]>
+  /** The home folder of this computer without its keys, for a workspace elsewhere; `repository` is its name */
+  collectHomeSetup(repository?: string): Promise<import('@nexgile/shared/setup-import/types').SetupHome>
+  getChatsToCloud(): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveOverview>
+  lookAtChatToCloud(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').ChatToCloudLook>
+  getChatToCloudTargets(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveTargets>
+  sendChatToCloud(request: import('@nexgile/shared/chat-moves/to-cloud').MoveRequest): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay>
+  goOnWithChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
+  stopChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
+  onChatsToCloudChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview) => void): () => void
+  /** CLI-8: the list of all work, of this computer and of the cloud workspaces of its cloud account. The desktop app only */
+  getAllWork(isOpen: boolean): Promise<import('@nexgile/shared/all-work/change').WorkList>
+  findWork(words: string): Promise<import('@nexgile/shared/all-work/cloud').FoundWork>
+  replyToWork(key: string, askId: string, answer: import('@nexgile/shared/all-work/types').WorkAnswer): Promise<import('@nexgile/shared/all-work/change').WorkReply>
+  readAllWorkAgain(): Promise<void>
+  onAllWorkChanged(callback: (change: import('@nexgile/shared/all-work/change').WorkChange) => void): () => void
+  /** CLI-6: a chat of a cloud workspace comes to this computer. The desktop app only */
+  getChatsToComputer(): Promise<import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview>
+  lookAtCloudChat(chat: import('@nexgile/shared/chat-moves/to-computer').CloudChat): Promise<import('@nexgile/shared/chat-moves/to-computer').ToComputerAnswer>
+  lookInFolderForCloudChat(chat: import('@nexgile/shared/chat-moves/to-computer').CloudChat, folder: string): Promise<import('@nexgile/shared/chat-moves/to-computer').FolderAnswer>
+  bringCloudChat(request: import('@nexgile/shared/chat-moves/to-computer').BringRequest): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat>
+  goOnWithCloudChat(id: string): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat | null>
+  stopStepOfCloudChat(id: string): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat | null>
+  stopCloudChat(id: string): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat | null>
+  onChatsToComputerChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview) => void): () => void
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems(workspaceId: string, filter?: import('@nexgile/shared/cloud/work-items').WorkItemsListFilter): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsListResult>
@@ -1302,7 +1350,7 @@ export interface ElectronAPI {
   onBadgeDrawWindows(callback: (data: { count: number }) => void): () => void
   getWindowFocusState(): Promise<boolean>
   onWindowFocusChange(callback: (isFocused: boolean) => void): () => void
-  onNotificationNavigate(callback: (data: { workspaceId: string; sessionId: string; projectSlug?: string }) => void): () => void
+  onNotificationNavigate(callback: (data: { workspaceId: string; sessionId: string; projectSlug?: string; taskId?: string }) => void): () => void
 
   // Theme preferences sync across windows
   broadcastThemePreferences(preferences: { mode: string; colorTheme: string; font: string; motion?: string }): Promise<void>
@@ -1317,6 +1365,8 @@ export interface ElectronAPI {
   chatContextStatus(request: import('@nexgile/shared/protocol').ChatContextStatusRequest): Promise<import('@nexgile/shared/protocol').ChatContextStatus | null>
   suggestChatContextArguments(request: import('@nexgile/shared/protocol').ChatContextSuggestRequest): Promise<import('@nexgile/shared/protocol').ChatContextArgumentSuggestion[]>
   checkChatContextFiles(request: import('@nexgile/shared/protocol').ChatContextCheckFilesRequest): Promise<import('@nexgile/shared/protocol').ChatContextIgnoredFile[]>
+  /** How a project's files, functions and packages are written, for dictation */
+  chatContextNames(request: import('@nexgile/shared/protocol').ChatContextNamesRequest): Promise<string[]>
   workbenchReadTextFile(path: string): Promise<import('@nexgile/shared/protocol').WorkbenchTextFile>
   workbenchWriteTextFile(path: string, content: string, eol?: 'LF' | 'CRLF', options?: import('@nexgile/shared/protocol').WorkbenchWriteOptions): Promise<import('@nexgile/shared/protocol').WorkbenchWriteResult>
   /** Replace the set of files this window watches (its open editor tabs) */
@@ -1330,6 +1380,8 @@ export interface ElectronAPI {
   onWorkbenchFoldersChanged(callback: (folders: string[]) => void): () => void
   /** Search view: find text in a folder's files; a newer call from this window cancels the running one */
   workbenchSearchText(query: import('@nexgile/shared/protocol').WorkbenchSearchQuery): Promise<import('@nexgile/shared/protocol').WorkbenchSearchResult>
+  /** What could come next at the cursor (SHW-7); a newer question of this window ends the one before */
+  workbenchCompleteCode(request: import('@nexgile/shared/protocol').CodeCompletionRequest): Promise<import('@nexgile/shared/protocol').CodeCompletionAnswer>
   /** Search view: replace matches (or preview with `dryRun`); files with unsaved edits go in `skipPaths` */
   workbenchReplaceText(request: import('@nexgile/shared/protocol').WorkbenchReplaceRequest): Promise<import('@nexgile/shared/protocol').WorkbenchReplaceResult>
 
@@ -1422,7 +1474,13 @@ export interface ElectronAPI {
     /** Record a GIF of the browser from the panel's toolbar, or stop (any) recording and save it (BRW-08) */
     record(id: string, op: 'start' | 'stop'): Promise<import('@nexgile/shared/protocol').BrowserRecordingSummary | null>
     /** Select an element (BRW-07): the picker runs in the page until a click (the element) or a cancel (null) */
-    pickElement(id: string): Promise<import('@nexgile/shared/protocol').BrowserPickResult | null>
+    pickElement(id: string, options?: { edit?: boolean }): Promise<import('@nexgile/shared/protocol').BrowserPickResult | null>
+    /** Changes by hand (SHW-5): an element of the list again, with its values; null puts the ring around it away */
+    lookAtElement(id: string, path: import('@nexgile/shared/protocol').PageEditStep[] | null): Promise<import('@nexgile/shared/protocol').PageEditLook | null>
+    /** The list of the changes, the whole list instead of the one with this number, and the page without and with them */
+    pageEdits(id: string): Promise<import('@nexgile/shared/protocol').PageEdits>
+    editPage(id: string, rev: number, edits: import('@nexgile/shared/protocol').PageEdit[]): Promise<import('@nexgile/shared/protocol').PageEdits & { isLate?: true }>
+    editPictures(id: string): Promise<import('@nexgile/shared/protocol').PageEditPictures>
     cancelPick(id: string): Promise<void>
     /** The element under a point of the page (fractions of the viewport), for an annotation mark (BRW-07) */
     elementAt(id: string, x: number, y: number): Promise<import('@nexgile/shared/protocol').BrowserPickedElement | null>
@@ -1481,6 +1539,32 @@ export interface ElectronAPI {
     onFrame(callback: (frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
   }
 
+  /** Docker and the system packages of a cloud workspace (MCH-5). The desktop's main process answers none of these. */
+  containers: {
+    state(): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    /** The switch of this workspace; off ends Docker and its containers */
+    setOn(isOn: boolean): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    /** Deletes all images, containers and volumes */
+    reset(): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    /** Resolves once they are installed; rejects with what the installation said */
+    addPackages(names: string[]): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    removePackages(names: string[]): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    /** The system of the image again, without any package that was added. */
+    resetPackages(): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    onStateChanged(callback: (state: import('@nexgile/shared/protocol').WorkspaceMachineState) => void): () => void
+  }
+
+  /** The databases beside a cloud workspace (MCH-6). The desktop's main process answers none of these. */
+  sideServices: {
+    state(): Promise<import('@nexgile/shared/protocol').SideServicesState>
+    /** Answers at once; the state says how it goes on. `seen`: what the person had before them; when somebody else changed it meanwhile, it is refused */
+    set(kind: import('@nexgile/shared/protocol').SideServiceKind, choice: import('@nexgile/shared/protocol').SideServiceChoice, seen?: import('@nexgile/shared/protocol').SideServiceChoice): Promise<import('@nexgile/shared/protocol').SideServicesState>
+    /** Deletes what is in it, of all threads, and fills it again */
+    empty(kind: import('@nexgile/shared/protocol').SideServiceKind): Promise<import('@nexgile/shared/protocol').SideServicesState>
+    log(kind: import('@nexgile/shared/protocol').SideServiceKind): Promise<import('@nexgile/shared/protocol').SideServiceLog>
+    onStateChanged(callback: (state: import('@nexgile/shared/protocol').SideServicesState) => void): () => void
+  }
+
   // Cookie import into the built-in browser (issue #74)
   browserCookies: {
     listSources(): Promise<CookieImportSource[]>
@@ -1508,7 +1592,7 @@ export interface ElectronAPI {
     /** THR-02: New project's "Before you start": is `gh` installed and signed in (run in `folder` when it can be read). */
     checkGitHubCli(workspaceId: string, folder?: string): Promise<import('@nexgile/shared/threads/types').GitHubCliCheck>
     /** THR-03: the person's message in the project chat; the coordinator answers it. `files`: the absolute paths **Attach files** picked. */
-    sendMessage(workspaceId: string, projectIdOrSlug: string, text: string, files?: string[], replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
+    sendMessage(workspaceId: string, projectIdOrSlug: string, text: string, files?: string[], replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef, said?: import('@nexgile/shared/protocol').AboutRules): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
     /** THR-03: the project page opened; a new project's first open may take a first look. */
     openProject(workspaceId: string, projectIdOrSlug: string): Promise<{ firstLook: boolean }>
     /** THR-04: stop a thread (a Working one is interrupted, a Queued one leaves the queue). */
@@ -1565,6 +1649,17 @@ export interface ElectronAPI {
     sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef): Promise<'steered' | 'resumed' | 'added' | 'budget'>
     /** THR-07: Profile of this thread: its own connection (before it starts) and effort. */
     setThreadProfile(workspaceId: string, projectIdOrSlug: string, threadId: string, profile: import('@nexgile/shared/threads/project-settings').ProjectModelChoice): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** MCH-2: where a thread that did not start will work; null: as its workstream says. One that waits for a machine may still work here. */
+    setThreadMachine(workspaceId: string, projectIdOrSlug: string, threadId: string, worksOn: import('@nexgile/shared/threads/machines').ThreadWorksOn | null): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** MCH-2: a note of a thread on a machine of its own goes into the workstream's memory, or away. */
+    answerMemoryNote(workspaceId: string, projectIdOrSlug: string, threadId: string, noteId: string, isKept: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** AUT-7: the goal of the workstream that is a number; null where there are no such goals. */
+    getGoal(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/goals').GoalView | null>
+    /** AUT-7: sets a goal (`version` null), or changes the one of this version. */
+    setGoal(workspaceId: string, projectIdOrSlug: string, goal: import('@nexgile/shared/threads/goals').GoalInput, version: number | null): Promise<import('@nexgile/shared/threads/goals').GoalView>
+    actOnGoal(workspaceId: string, projectIdOrSlug: string, action: import('@nexgile/shared/threads/goals').GoalAction, version: number): Promise<import('@nexgile/shared/threads/goals').GoalView>
+    /** AUT-7: measures once and keeps nothing. */
+    tryGoal(workspaceId: string, projectIdOrSlug: string, goal: import('@nexgile/shared/threads/goals').GoalInput): Promise<import('@nexgile/shared/threads/goals').GoalTried>
     /** THR-07: What went wrong?: one request over the thread; its answer is kept on the thread. */
     runInsights(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: Use this change: What went wrong?'s change made to the project's instructions. */
@@ -1575,6 +1670,10 @@ export interface ElectronAPI {
     prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: import('@nexgile/shared/threads/pull-requests').ThreadPrButton): Promise<{ openUrl?: string; asked?: true; pr?: import('@nexgile/shared/threads/types').ThreadPr }>
     /** THR-16: a PR card's switch: `watch` (Tell the thread about failing checks and review comments) or `mergeWhenReady`. */
     setPrSwitch(workspaceId: string, projectIdOrSlug: string, threadId: string, name: 'watch' | 'mergeWhenReady', on: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** PRQ-8: the lines around the failure of a job that the PR card names (`ThreadPr.failing`); `folder`: the card of another repository of the thread. */
+    getPrJobLog(workspaceId: string, projectIdOrSlug: string, threadId: string, job: { number: number; name: string; url?: string; folder?: string }): Promise<import('@nexgile/shared/threads/failed-jobs').ShownJobLog>
+    /** PRQ-11: what the pull request on a card says, and the team's template that it follows; `folder`: the card of another repository of the thread. */
+    getPrText(workspaceId: string, projectIdOrSlug: string, threadId: string, pr: { number: number; folder?: string }): Promise<import('@nexgile/shared/threads/pr-template').ShownPrText>
     /** THR-20: Copy wake link: the link a script opens to start a run of the project's scheduled task. */
     /** THR-20: a scheduled task's wake link, or with kind 'thread' a thread's own. */
     getWakeLink(workspaceId: string, projectIdOrSlug: string, id: string, kind?: 'task' | 'thread'): Promise<string>
@@ -1589,7 +1688,7 @@ export interface ElectronAPI {
     /** THR-23: the project page this window shows (null: none), so a project on screen sends no notifications. */
     setViewing(workspaceId: string, projectIdOrSlug: string | null): Promise<void>
     /** THR-09: Edit one of the person's messages: the coordinator reads it again, marked edited (null: nothing changed). */
-    editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[]): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
+    editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[], said?: import('@nexgile/shared/protocol').AboutRules): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
     /** THR-09: Delete one of the person's messages. */
     deleteMessage(workspaceId: string, projectIdOrSlug: string, entryId: string): Promise<void>
     /** An emoji reaction from the person on a project chat message, added or taken back: the entry as it is now, or null when nothing changed. */
@@ -1762,6 +1861,9 @@ export interface ElectronAPI {
   /** Model of prompt and verifier hooks (MSH-13). */
   getHookModel(): Promise<'fast' | 'session'>
   setHookModel(model: 'fast' | 'session' | null): Promise<void>
+  /** Suggestions while somebody types (SHW-7) */
+  getCodeCompletion(): Promise<import('@nexgile/shared/protocol').CodeCompletionState>
+  setCodeCompletion(changes: Partial<import('@nexgile/shared/protocol').CodeCompletionSettings>): Promise<import('@nexgile/shared/protocol').CodeCompletionState>
   /** Smart intent detection: a message read as a question is answered without changes (default on). */
   getIntentDetection(): Promise<boolean>
   setIntentDetection(enabled: boolean): Promise<void>
@@ -1932,10 +2034,18 @@ export interface ElectronAPI {
   /** PRJ-06 Edit: change a scheduled task's name, prompt and schedule in place */
   updateProjectSchedule(input: UpdateProjectScheduleInput): Promise<{ id: string; matcherIndex: number }>
   /** THR-20: Run now: one run of a scheduled task at once; its next run stays. A project's starts a thread while Threads is on. */
-  runScheduleNow(workspaceId: string, taskId: string): Promise<{ threadId?: string; sessionId?: string; skipped?: string }>
+  runScheduleNow(workspaceId: string, taskId: string): Promise<{ threadId?: string; sessionId?: string; skipped?: string; limit?: { by: import('@nexgile/shared/automations/task-limits').TaskLimitName; until: string | null; waits: boolean } }>
+  /** AUT-5: what a task may use at most and what it used; null when it is gone */
+  getTaskLimits(workspaceId: string, taskId: string): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView | null>
+  /** AUT-5: `from`: the limits the person saw; others have changed them since when it fails with TASK_LIMITS_CHANGED */
+  setTaskLimits(workspaceId: string, taskId: string, limits: import('@nexgile/shared/automations/task-limits').TaskLimits, from: import('@nexgile/shared/automations/task-limits').TaskLimits): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView>
+  /** AUT-5: "Raise for today"; null ends it */
+  raiseTaskLimits(workspaceId: string, taskId: string, raised: import('@nexgile/shared/automations/task-limits').RaisedLimits | null): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView>
 
   // Automations change listener
   onAutomationsChanged(callback: (workspaceId: string) => void): () => void
+  /** AUT-5: what a task used, or whether it is full, changed */
+  onTaskLimitsChanged(callback: (workspaceId: string, taskId: string) => void): () => void
 
   // Hooks (.nexgile/hooks/<id>.json, global hooks, automations.json agent events)
   listHooks(workspaceId: string, workingDirectory?: string): Promise<HooksListResult>
@@ -2162,12 +2272,20 @@ export interface WorkItemsNavigationState {
   rightSidebar?: RightSidebarPanel
 }
 
+/** Full-width view: every chat and thread of the person, of this computer and of the cloud (CLI-8). What is selected is the page's own. */
+export interface AllWorkNavigationState {
+  navigator: 'allWork'
+  details: null
+  rightSidebar?: RightSidebarPanel
+}
+
 /**
  * Unified navigation state
  */
 export type NavigationState =
   | WorkflowsNavigationState
   | WorkItemsNavigationState
+  | AllWorkNavigationState
   | SessionsNavigationState
   | SourcesNavigationState
   | SettingsNavigationState
@@ -2230,6 +2348,10 @@ export const isWorkflowsNavigation = (
 export const isWorkItemsNavigation = (
   state: NavigationState
 ): state is WorkItemsNavigationState => state.navigator === 'workItems'
+
+export const isAllWorkNavigation = (
+  state: NavigationState
+): state is AllWorkNavigationState => state.navigator === 'allWork'
 
 export const DEFAULT_NAVIGATION_STATE: NavigationState = {
   navigator: 'sessions',
@@ -2300,6 +2422,7 @@ export const getNavigationStateKey = (state: NavigationState): string => {
     }
     return 'workflows'
   }
+  if (state.navigator === 'allWork') return 'all-work'
   if (state.navigator === 'workItems') {
     if (state.details?.type === 'item') return `work-items/item/${state.details.organisation}/${state.details.key}`
     return 'work-items'
@@ -2417,6 +2540,8 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
     }
     return { navigator: 'workflows', details: null }
   }
+
+  if (key === 'all-work') return { navigator: 'allWork', details: null }
 
   // Handle work items
   if (key === 'work-items') return { navigator: 'workItems', details: null }

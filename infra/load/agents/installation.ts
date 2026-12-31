@@ -67,8 +67,8 @@ export interface InstallationOptions {
   around?: { connections: string; modelUrl: string; modelKey?: string; env: Record<string, string> }
   /** The file that runs a program, in place of `main.ts run`. It gets `--settings <file>` too. */
   main?: string
-  /** What this installation says in its settings beyond the usual ones, and what they need in the environment. */
-  settings?: (settings: string) => string
+  /** What each program says in its settings beyond the usual ones, and what they need in the environment. */
+  settings?: (settings: string, program: Pick<Program, 'grpcPort'>) => string
   env?: Record<string, string>
   /** What an administrator allows before the release is there. */
   allows?: (installation: Installation) => Promise<void>
@@ -104,6 +104,10 @@ export interface Program {
   address: string
   pid: number
   logFile: string
+  /** From its last start until it was ready. */
+  startedInSeconds: number
+  /** Of the gRPC interface, where the settings open it. */
+  grpcPort: number
 }
 
 function withLogin(url: string, user: string, password: string, database: string): string {
@@ -115,11 +119,20 @@ function withLogin(url: string, user: string, password: string, database: string
 }
 
 /** Runs `pg_dump` or `pg_restore`. The password goes in the environment, because everybody on a machine can read the arguments. */
-function copyTool(tool: 'pg_dump' | 'pg_restore', url: string, args: string[]): void {
+function toolEnv(url: string): Record<string, string> {
   const { hostname, port, username, password, pathname } = new URL(url)
-  const env = { PATH: process.env.PATH ?? '', PGHOST: hostname.replace(/^\[|\]$/g, ''), PGPORT: port || '5432', PGUSER: decodeURIComponent(username), PGPASSWORD: decodeURIComponent(password), PGDATABASE: pathname.slice(1) }
-  const { status, stderr, error } = spawnSync(tool, args, { env, encoding: 'utf8' })
+  return { PATH: process.env.PATH ?? '', PGHOST: hostname.replace(/^\[|\]$/g, ''), PGPORT: port || '5432', PGUSER: decodeURIComponent(username), PGPASSWORD: decodeURIComponent(password), PGDATABASE: pathname.slice(1) }
+}
+type CopyTool = 'pg_dump' | 'pg_restore'
+function copyTool(tool: CopyTool, url: string, args: string[]): void {
+  const { status, stderr, error } = spawnSync(tool, args, { env: toolEnv(url), encoding: 'utf8' })
   if (status !== 0) throw new Error(`${tool} failed: ${error?.message ?? stderr.slice(0, 500)}`)
+}
+/** The same, while this process goes on. */
+async function copyToolMeanwhile(tool: CopyTool, url: string, args: string[]): Promise<void> {
+  const child = Bun.spawn([tool, ...args], { env: toolEnv(url), stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' })
+  const said = await new Response(child.stderr).text()
+  if ((await child.exited) !== 0) throw new Error(`${tool} failed: ${said.slice(0, 500)}`)
 }
 
 async function freePort(): Promise<number> {
@@ -149,7 +162,7 @@ interface Place {
   port: number
   processors: string | undefined
   env: Record<string, string>
-  from: Version | undefined
+  from: Version | null
   child: Bun.Subprocess | null
 }
 
@@ -196,7 +209,17 @@ class OwnDatabase {
     return async () => void (await this.server.unsafe(`drop role ${before}`))
   }
 
+  /** It gets another name, and an empty one takes its place, with the same login. Answers its address for its owner. */
+  async goAside(): Promise<string> {
+    const aside = `${this.name}_before`
+    await this.server.unsafe(`select pg_terminate_backend(pid) from pg_stat_activity where datname = '${this.name}'`)
+    await this.server.unsafe(`alter database ${this.name} rename to ${aside}`)
+    await this.server.unsafe(`create database ${this.name}`)
+    return Object.assign(new URL(this.urls.owner), { pathname: `/${aside}` }).toString()
+  }
+
   async remove(): Promise<void> {
+    await this.server.unsafe(`drop database if exists ${this.name}_before with (force)`)
     await this.server.unsafe(`drop database if exists ${this.name} with (force)`)
     for (const login of [this.name, `${this.name}_2`]) await this.server.unsafe(`drop role if exists ${login}`)
     await this.server.close()
@@ -214,6 +237,8 @@ export class Installation {
   private readonly places = new Map<Program, Place>()
   private readonly after: Array<() => Promise<unknown> | unknown> = [() => rmSync(this.folder, { recursive: true, force: true })]
   private readonly secrets = { LOAD_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), LOAD_SYSTEM: crypto.randomUUID(), LOAD_EVENTS: crypto.randomUUID(), LOAD_VAULT: 't-root' }
+  /** The sign-ins and access keys that somebody got here, with the name of each. */
+  private readonly handedOut = new Map<string, string>()
   /** The last one is in use. There is a second one only while the database moves. */
   private readonly databases: OwnDatabase[] = []
   private address = ''
@@ -224,7 +249,35 @@ export class Installation {
   private ahead = 0
   private databaseClock!: Awaited<ReturnType<typeof movesDatabaseClock>>
 
-  private constructor(private readonly options: InstallationOptions) {}
+  /** What a new program and a command run from, where nothing else is said. Null: the sources of this folder. */
+  private from: Version | null
+
+  private constructor(private readonly options: InstallationOptions) {
+    this.from = options.from ?? null
+  }
+
+  /** From now on, new programs are of this version, and commands too. Null: of the sources of this folder. */
+  runsFrom(version: Version | null): void {
+    this.from = version
+  }
+
+  /** Every key, password and sign-in of this installation by a name. None of them may stand anywhere as it is. */
+  get hidden(): ReadonlyMap<string, string> {
+    const given = { ...this.secrets, ...this.options.env, 'the password of the database': this.password }
+    // the token of the made-up Vault is a word, and no secret
+    return new Map([...Object.entries(given).filter(([name]) => name !== 'LOAD_VAULT'), ...[...this.handedOut].map(([secret, name]) => [name, secret] as const)])
+  }
+
+  /** All rows of the database as text. `ended` fails when it could not be read to its end. */
+  textOfDatabase(): { text: ReadableStream<Uint8Array>; ended: Promise<void> } {
+    const child = Bun.spawn(['pg_dump', '--data-only', '--no-owner'], { env: toolEnv(this.database.urls.owner), stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+    const said = new Response(child.stderr).text()
+    const ended = child.exited.then(async (code) => {
+      if (code !== 0) throw new Error(`pg_dump failed: ${(await said).slice(0, 500)}`)
+    })
+    ended.catch(() => {})
+    return { text: child.stdout, ended }
+  }
 
   get eventSecret(): string {
     return this.secrets.LOAD_EVENTS
@@ -312,13 +365,13 @@ export class Installation {
   }
 
   /** One more program on the same database. `env` and `from`: for this one alone. */
-  async addProgram(env: Record<string, string> = {}, from = this.options.from): Promise<Program> {
+  async addProgram(env: Record<string, string> = {}, from: Version | null = this.from): Promise<Program> {
     const { folder, options, places } = this
-    const [number, port] = [places.size + 1, await freePort()]
+    const [number, port, grpcPort] = [places.size + 1, await freePort(), await freePort()]
     this.address ||= `http://127.0.0.1:${port}`
     const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, from, child: null }
-    writeFileSync(place.settings, (options.settings ?? String)(settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails })))
-    const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`) }
+    writeFileSync(place.settings, (options.settings ?? String)(settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails }), { grpcPort }))
+    const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`), startedInSeconds: 0, grpcPort }
     places.set(program, place)
     await this.startUntilItStays(program)
     this.programs.push(program)
@@ -350,13 +403,15 @@ export class Installation {
     const pin = place.processors === undefined || process.platform !== 'linux' ? [] : ['taskset', '-c', place.processors]
     const out = openSync(program.logFile, 'a')
     const env = this.environment(place)
-    const command = place.from ? inContainer(place, env, 'run') : [...pin, 'bun', '--no-env-file', ...(this.options.movesClock ? ['--preload', MOVED_CLOCK] : []), ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run'])]
+    const from = performance.now()
+    const command = place.from ? inContainer(place, env, 'run') : [...pin, 'bun', '--no-env-file', ...(env.MOVED_CLOCK ? ['--preload', MOVED_CLOCK] : []), ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run'])]
     const child = (place.child = Bun.spawn([...command, '--settings', place.settings], { cwd: place.folder, stdin: 'ignore', stdout: out, stderr: out, env }))
     program.pid = child.pid
     await until(`the program (${program.logFile})`, async () => {
       if (child.exitCode !== null) throw new Error(`The program ended with ${child.exitCode}: ${lastWords(readFileSync(program.logFile, 'utf8'))}`)
       return fetch(`${program.address}/health/ready`).then(({ ok }) => ok, () => false)
     }, 5 * 60_000)
+    program.startedInSeconds = (performance.now() - from) / 1000
   }
 
   private async stop(program: Program, signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
@@ -370,6 +425,13 @@ export class Installation {
     const late = setTimeout(kill, 40_000)
     await child.exited
     clearTimeout(late)
+  }
+
+  /** One more program, on a machine whose clock is wrong by so many minutes. Not for a program from an image. */
+  async addProgramWithWrongClock(minutes: number): Promise<void> {
+    const file = join(this.folder, `clock-${this.places.size + 1}`)
+    writeFileSync(file, `${minutes * 60_000} 0`)
+    await this.addProgram({ MOVED_CLOCK: file }, null)
   }
 
   /** Ends one program at once, as a machine does that loses its power. The others go on. */
@@ -386,9 +448,8 @@ export class Installation {
   async restart(at: number): Promise<number> {
     const program = this.programs[at]!
     await this.stop(program, 'SIGTERM')
-    const from = performance.now()
     await this.start(program)
-    return (performance.now() - from) / 1000
+    return program.startedInSeconds
   }
 
   /** Changes the settings of every program and starts one after the other again, so that one always answers. */
@@ -425,6 +486,13 @@ export class Installation {
     return file
   }
 
+  /** The same, while this process goes on. */
+  async backUpMeanwhile(): Promise<string> {
+    const file = join(this.folder, `copy-${crypto.randomUUID()}.dump`)
+    await copyToolMeanwhile('pg_dump', this.database.urls.owner, ['--format=custom', '--no-owner', `--file=${file}`])
+    return file
+  }
+
   /** Waits until the programs have left a mark after this moment. Only then they notice a copy that was made before it. */
   async nextMark(): Promise<void> {
     const beat = async () => Number((await this.owner<Array<{ beat: string }>>`select beat::text as beat from installation`)[0]?.beat ?? 0)
@@ -442,6 +510,24 @@ export class Installation {
     this.connect()
     // after a restore nobody is signed in any more
     await this.signInAgain()
+  }
+
+  /**
+   * Takes the database back to a copy, on a server that has room for both: the one of before stays beside it under another name. `look` gets its address, before
+   * the programs start. Answers the seconds without a program.
+   */
+  async bringBackBeside(file: string, look: (before: string) => Promise<void>): Promise<number> {
+    const from = performance.now()
+    await this.stopAll()
+    const before = await this.database.goAside()
+    const { owner } = this.database.urls
+    await copyToolMeanwhile('pg_restore', owner, ['--no-owner', '--exit-on-error', '--jobs=4', `--dbname=${this.databaseName}`, file])
+    rmSync(file)
+    await look(before)
+    for (const program of this.programs) await this.start(program)
+    this.connect()
+    await this.signInAgain()
+    return (performance.now() - from) / 1000
   }
 
   private async stopAll(): Promise<void> {
@@ -472,12 +558,25 @@ export class Installation {
   }
 
   /** Runs one command of the program with the settings of the installation, such as `record check`. `input`: what stands on its standard input. */
-  command(args: string[], from = this.options.from, input = ''): { status: number | null; said: string } {
-    const place = [...this.places.values()].at(-1)!
-    const env = this.environment(place)
-    const [first, ...rest] = [...(from ? inContainer({ ...place, port: 0, from }, env, ...args) : ['bun', '--no-env-file', join(REPO, 'apps/agent-runtime/src/main.ts'), ...args]), '--settings', place.settings]
-    const { status, stdout, stderr } = spawnSync(first!, rest, { cwd: place.folder, encoding: 'utf8', env, input })
+  command(args: string[], from: Version | null = this.from, input = ''): { status: number | null; said: string } {
+    const { line: [first, ...rest], options } = this.commandLine(args, from)
+    const { status, stdout, stderr } = spawnSync(first!, rest, { ...options, encoding: 'utf8', input })
     return { status, said: stdout + stderr }
+  }
+
+  /** The same, for a command that asks something of this process, such as a made-up Studio. */
+  async commandMeanwhile(args: string[], from: Version | null = this.from, more: Record<string, string> = {}): Promise<{ status: number; said: string; out: string }> {
+    const { line, options } = this.commandLine(args, from, more)
+    const child = Bun.spawn(line, { ...options, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+    const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+    return { status: await child.exited, said: out + err, out }
+  }
+
+  private commandLine(args: string[], from: Version | null, more: Record<string, string> = {}): { line: string[]; options: { cwd: string; env: Record<string, string> } } {
+    const place = [...this.places.values()].at(-1)!
+    const env = { ...this.environment(place), ...more }
+    const line = from ? inContainer({ ...place, port: 0, from }, env, ...args) : ['bun', '--no-env-file', join(REPO, 'apps/agent-runtime/src/main.ts'), ...args]
+    return { line: [...line, '--settings', place.settings], options: { cwd: place.folder, env } }
   }
 
   /** Three people with their roles, and a key for the program that starts the runs. Only with columns that every version has had: see `from`. */
@@ -501,24 +600,29 @@ export class Installation {
 
   /** The program that starts the runs has another access key from now on. */
   useKey(key: string): void {
+    this.handedOut.set(key, 'an access key')
     this.headers.program = { authorization: `Bearer ${key}` }
   }
 
   /** More people of the area with one role, all of them signed in: what their browsers send. */
   async crowd(count: number, role: string): Promise<Array<Record<string, string>>> {
-    const at = new Date(this.now())
     const crowd: Array<Record<string, string>> = []
-    for (let number = 1; number <= count; number++) {
-      const id = `${role}-${number}`
-      await this.owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
-      await this.owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, ${id}, ${role}, 'hand', 'load', ${at})`
-      crowd.push(await this.signIn(id))
-    }
+    for (let number = 1; number <= count; number++) crowd.push(await this.personOf(`${role}-${number}`, AREA, [role]))
     return crowd
   }
 
-  private async signIn(personId: string): Promise<Record<string, string>> {
+  /** Somebody new with these roles, signed in: what their browser sends. */
+  async personOf(id: string, area: string, roles: readonly string[]): Promise<Record<string, string>> {
+    const at = new Date(this.now())
+    await this.owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
+    for (const role of roles) await this.owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${area}, ${id}, ${role}, 'hand', 'load', ${at})`
+    return this.signIn(id)
+  }
+
+  /** What the browser of this person sends from now on. */
+  async signIn(personId: string): Promise<Record<string, string>> {
     const [token, at] = [newSessionToken(), new Date(this.now())]
+    this.handedOut.set(token, `a sign-in of ${personId}`)
     await this.owner`
       insert into sign_ins (id, person_id, token_hash, started_at, checked_at, last_seen_at, ends_at)
       values (${`sign-in-${crypto.randomUUID()}`}, ${personId}, ${sha256(token)}, ${at}, ${at}, ${at}, ${new Date(at.getTime() + 30 * DAY)})`
@@ -547,18 +651,22 @@ export class Installation {
   /** Each agent and each workflow may use every connection that its package names. The program writes it: an older one has other columns. */
   private async giveAccess({ manifest, agents, workflows, connections }: AgentPackage): Promise<void> {
     const until = new Date(this.now() + 300 * DAY).toISOString().slice(0, 10)
-    const names = Object.fromEntries(Object.keys(connections?.connections ?? {}).map((name) => [name, name]))
+    // a knowledge base says itself which packages may search in it
+    const names = Object.fromEntries(Object.entries(connections?.connections ?? {}).filter(([, { kind }]) => kind !== 'knowledge').map(([name]) => [name, name]))
     for (const who of [...Object.keys(agents).map((id) => `agent/${manifest.name}/${id}`), ...Object.keys(workflows).map((id) => `workflow/${manifest.name}/${id}`)]) {
       const { status, body } = await this.call('operator', 'PUT', `/identities/${who}`, { sponsor: 'otto', until, connections: names })
       if (status !== 200) throw new Error(`${who} got no access: ${status} ${JSON.stringify(body)}`)
     }
   }
 
+  /** What the browser of a person sends, or the program that starts the runs. */
+  headersOf = (who: Who): Readonly<Record<string, string>> => this.headers[who]
+
   /** A request to the area, to the programs in turn. */
-  async call(who: Who, method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
+  async call(who: Who, method: string, path: string, body?: unknown, area = AREA): Promise<{ status: number; body: unknown }> {
     const { address } = this.programs[this.next++ % this.programs.length]!
     const isFile = body instanceof Uint8Array
-    const response = await fetch(`${address}/api/v1/areas/${AREA}${path}`, {
+    const response = await fetch(`${address}/api/v1/areas/${area}${path}`, {
       method,
       headers: { ...this.headers[who], ...(body === undefined ? {} : { 'content-type': !isFile ? 'application/json' : path === '/releases' ? 'application/gzip' : 'application/octet-stream' }) },
       ...(body === undefined ? {} : { body: isFile ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }),
@@ -568,6 +676,9 @@ export class Installation {
   }
 
   books = async (): Promise<Books> => (await fetch(`${this.companyUrl}/_books`)).json() as Promise<Books>
+
+  /** Each booking of the finance system: the key that came with the call, and the invoice. */
+  bookings = async (): Promise<Array<[key: string, invoiceId: string]>> => (await fetch(`${this.companyUrl}/_keys`)).json() as Promise<Array<[string, string]>>
 
   async set(behaviour: Partial<Behaviour>): Promise<void> {
     await fetch(`${this.companyUrl}/_set`, { method: 'POST', body: JSON.stringify(behaviour) })

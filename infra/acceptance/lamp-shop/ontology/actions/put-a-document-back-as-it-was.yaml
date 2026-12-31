@@ -1,0 +1,38 @@
+id: put-a-document-back-as-it-was
+title: Put a document back as it was
+object: minutes
+connection: google-workspace
+call: { action: put-text-back, version: "1" }
+input:
+  type: object
+  properties:
+    document: { type: string, title: "The document: its number, or its address", maxLength: 500 }
+    before:
+      type: object
+      title: What takes the change back
+      properties:
+        steps: { type: string, title: "What to do for it, as the action has written it down", maxLength: 200000 }
+        isTooLong: { type: boolean, title: It was too much to keep. A person finds it in the history of versions }
+        lost: { type: string, title: What nobody but a person can bring back, maxLength: 5000 }
+  required: [document, before]
+output:
+  type: object
+  properties:
+    document: { type: string, title: Number of the document }
+  required: [document]
+effect: final
+undo: null
+key: ["${run.caseId}", "${input.document}"]
+key_sent_as: connection
+check: { read: find-in-minutes, with: { document: "${input.document}", find: "Minutes" }, expect: "${output.count} >= 0" }
+limit: { count_of: actions, max: 20, per: day, for: person }
+approval:
+  when: always
+  by: role:service
+  deadline: 24h
+  stand_in: role:service-head
+  own: { reason: Whoever wrote into the minutes may take it out again., only: true }
+state: approved
+source: { kind: service, ref: google-workspace, place: put-text-back }
+owner: role:service-head
+valid: { from: 2026-12-31, until: null }

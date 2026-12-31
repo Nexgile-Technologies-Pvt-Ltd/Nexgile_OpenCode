@@ -6,7 +6,7 @@ import { createCapturingLogger } from '../../observability/logger.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
 import { fakeDb } from '../../../test/helpers/fake-db.ts'
 import { JobRegistry, RetryJobAt } from '../registry.ts'
-import { DISK_FULL_AGAIN_MS, startWorker } from '../worker.ts'
+import { createRanJobs, DISK_FULL_AGAIN_MS, RAN_MS, startWorker } from '../worker.ts'
 
 describe('worker', () => {
   test('logs worker_started, registers its shutdown hook, and stops once', async () => {
@@ -40,13 +40,14 @@ describe('worker', () => {
   })
 
   /** A queue in memory with `waiting` jobs; each claim takes `claimMs`, as a database does. */
-  function memoryQueue(waiting: number, claimMs: number): { queue: JobQueue; done: () => number } {
+  function memoryQueue(waiting: number, claimMs: number): { queue: JobQueue; done: () => number; add: (jobs: number) => void } {
     let next = 0
     let done = 0
     const queue: JobQueue = {
       schedules: [],
       schedule: () => {},
       enqueue: async () => 'job',
+      putOff: async () => true,
       enqueueDue: async () => {},
       claim: async (_worker, kinds, limit) => {
         const jobs: ClaimedJob[] = []
@@ -64,7 +65,7 @@ describe('worker', () => {
       deleteFinished: async () => 0,
       depth: async () => ({}),
     }
-    return { queue, done: () => done }
+    return { queue, done: () => done, add: (jobs) => void (waiting += jobs) }
   }
 
   test('jobs that are done before the poll is do not leave the others waiting for the next full pause', async () => {
@@ -162,5 +163,81 @@ describe('worker', () => {
     await w.stop()
     expect(done()).toBe(3)
     expect(claims).toBeLessThan(10)
+  })
+
+  test('each claim hears what ran here in the last seconds, by organisation and kind, also what failed', async () => {
+    const registry = new JobRegistry()
+    registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+    registry.register('bad.job', { handler: () => Promise.reject(new Error('no')), samplePayload: {} })
+    const job = (id: string, kind: string, orgId: string | null) => ({ id, kind, orgId, payload: {}, attempt: 1, maxAttempts: 8 })
+    const given = [[job('1', 'quick.job', 'a'), job('2', 'quick.job', 'a')], [job('3', 'bad.job', 'a'), job('4', 'quick.job', null)]]
+    const heard: unknown[] = []
+    const queue: JobQueue = { ...memoryQueue(0, 1).queue, claim: async (_worker, _kinds, _limit, _lock, ran) => (heard.push(ran), given.shift() ?? []), fail: async () => null }
+    const w = startWorker({ logger: createCapturingLogger().logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5, concurrency: 2, lockSeconds: 5 }, registry })
+    for (let i = 0; i < 200 && heard.length < 6; i++) await Bun.sleep(5)
+    await w.stop()
+    expect(heard[0]).toEqual([])
+    expect(new Set(heard.at(-1) as unknown[])).toEqual(new Set([
+      { orgId: 'a', kind: 'quick.job', jobs: 2 },
+      { orgId: 'a', kind: 'bad.job', jobs: 1 },
+      { orgId: null, kind: 'quick.job', jobs: 1 },
+    ]))
+  })
+
+  test('what ran counts for ten to twenty seconds, however long the worker had nothing to do after it', () => {
+    let at = 0
+    const ran = createRanJobs(() => at)
+    ran.add({ orgId: 'a', kind: 'quick.job' })
+    at = RAN_MS - 1
+    ran.add({ orgId: 'a', kind: 'quick.job' })
+    at = RAN_MS
+    ran.add({ orgId: 'b', kind: 'quick.job' })
+    expect(ran.all()).toEqual([{ orgId: 'a', kind: 'quick.job', jobs: 2 }, { orgId: 'b', kind: 'quick.job', jobs: 1 }])
+    at = 2 * RAN_MS
+    expect(ran.all()).toEqual([{ orgId: 'b', kind: 'quick.job', jobs: 1 }])
+    at = 5 * RAN_MS
+    expect(ran.all()).toEqual([])
+  })
+
+  test('a job that somebody waits for is claimed when the database says so, not at the next look', async () => {
+    const { logger, entries } = createCapturingLogger()
+    const registry = new JobRegistry()
+    registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+    const heard: Array<(payload: string) => void> = []
+    let unlistened = 0
+    const db = { ...fakeDb(), listen: async (channel: string, fn: (payload: string) => void) => (expect(channel).toBe('jobs_soon'), heard.push(fn), { unlisten: async () => void (unlistened += 1) }) }
+    const { queue, done, add } = memoryQueue(0, 20)
+    const until = async (n: number) => { for (let i = 0; i < 200 && done() < n; i++) await Bun.sleep(5) }
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db, queue, jobs: { pollMs: 60_000, concurrency: 4, lockSeconds: 5 }, registry })
+    await Bun.sleep(100)
+    add(1)
+    heard[0]!('quick.job')
+    await until(1)
+    expect(done()).toBe(1)
+    // told in the middle of a look that did not see it
+    await Bun.sleep(150)
+    heard[0]!('quick.job')
+    await Bun.sleep(25)
+    add(1)
+    heard[0]!('quick.job')
+    await until(2)
+    expect(done()).toBe(2)
+    await w.stop()
+    expect(heard).toHaveLength(1)
+    await Bun.sleep(1)
+    expect(unlistened).toBe(1)
+    expect(entries().filter((e) => e.event === 'worker_listen_failed')).toHaveLength(0)
+  })
+
+  test('a worker that cannot listen says so once and works on', async () => {
+    const { logger, entries } = createCapturingLogger()
+    const registry = new JobRegistry()
+    registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+    const { queue, done } = memoryQueue(3, 1)
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 20, concurrency: 2, lockSeconds: 5 }, registry })
+    for (let i = 0; i < 200 && done() < 3; i++) await Bun.sleep(5)
+    await w.stop()
+    expect(done()).toBe(3)
+    expect(entries().filter((e) => e.event === 'worker_listen_failed')).toHaveLength(1)
   })
 })

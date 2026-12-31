@@ -37,6 +37,7 @@ type Mutation {
   disablePullRequestAutoMerge(input: DisablePullRequestAutoMergeInput!): DisablePullRequestAutoMergePayload
   resolveReviewThread(input: ResolveReviewThreadInput!): ResolveReviewThreadPayload
   unresolveReviewThread(input: UnresolveReviewThreadInput!): UnresolveReviewThreadPayload
+  addReaction(input: AddReactionInput!): AddReactionPayload
 }
 
 interface Node {
@@ -183,7 +184,14 @@ type Repository implements Node {
   pushedAt: DateTime
   ref(qualifiedName: String!): Ref
   pullRequest(number: Int!): PullRequest
+  pullRequestTemplates: [PullRequestTemplate!]
   pullRequests(states: [PullRequestState!], headRefName: String, baseRefName: String, labels: [String!], first: Int, last: Int, after: String, before: String, orderBy: IssueOrder): PullRequestConnection!
+}
+
+type PullRequestTemplate {
+  body: String
+  filename: String
+  repository: Repository!
 }
 
 type Ref implements Node {
@@ -728,6 +736,22 @@ input UnresolveReviewThreadInput {
 type UnresolveReviewThreadPayload {
   clientMutationId: String
   thread: PullRequestReviewThread
+}
+
+input AddReactionInput {
+  subjectId: ID!
+  content: ReactionContent!
+  clientMutationId: String
+}
+
+type AddReactionPayload {
+  clientMutationId: String
+  reaction: Reaction
+}
+
+type Reaction {
+  id: ID!
+  content: ReactionContent!
 }
 
 input DisablePullRequestAutoMergeInput {

@@ -18,6 +18,7 @@ import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { chatSubject, whereInLine } from '../../modules/runners/line/work.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { fitText } from '../fit-text.ts'
+import { asksPerson } from './asked.ts'
 import { endHelpers } from './helpers.ts'
 import type { QueuedStart } from './queue.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, checkedProposals, finishTurnIn, roundUsd, turnOnHostedModel, type AgentChatEnv, type AgentChatTurnStart, type FinishedTurn, type FinishTurnInput } from './service.ts'
@@ -86,7 +87,7 @@ export async function goOnIn(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRow, m
       status: input.status,
       errorCode: input.errorCode,
       partOver: input.partOver,
-      asked: message.questions !== null,
+      asked: asksPerson(message),
       writingLeft: lines.some((l) => l.state === 'open' && plansToWrite([l.words])),
     },
     seen,
@@ -181,7 +182,7 @@ async function startPart(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRow, messa
     throw err
   }
   await lockOrgAgentJobs(tx)
-  if (await budgetEnded(tx, { userId: chat.userId, work: 'specs' })) return { ends: 'day' }
+  if (await budgetEnded(tx, { userId: chat.userId, work: 'specs' })) return { ends: 'budget' }
   const { limitUsd } = await agentDayLimit(tx, env, hosted)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: hosted })
   // the day has this answer as what it may cost now: what its parts cost counts, and the rest is asked for again
@@ -232,7 +233,7 @@ const LINE_BEGINS_MS = 4 * 60_000
 
 /** How an answer ends that waited for its next part, which cannot begin. */
 const CODE_OF: Record<AgentWorkEnd, AgentChatErrorCode> = {
-  done: 'turn_failed', stopped: 'turn_failed', time: 'timeout', cost: 'cost_limit', day: 'cost_limit', plan: 'plan_limit', rights: 'turn_failed', signed_out: 'turn_failed', stuck: 'timeout', failed: 'runner_unavailable',
+  done: 'turn_failed', stopped: 'turn_failed', time: 'timeout', cost: 'cost_limit', day: 'cost_limit', plan: 'plan_limit', budget: 'budget_ended', rights: 'turn_failed', signed_out: 'turn_failed', stuck: 'timeout', mistakes: 'mistakes', failed: 'runner_unavailable',
 }
 export const codeOfWorkEnd = (why: AgentWorkEnd): AgentChatErrorCode => CODE_OF[why]
 

@@ -1,4 +1,5 @@
 /** What the page of the models says, in the words of the reader. */
+import { isOld, makerAt, nameOfMaker } from '@nexgile/agent-spec/model-makers'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import { dateIn, dayIn } from '../ui/time.ts'
@@ -15,11 +16,14 @@ export function secondsIn(language: Texts['language'], ms: number): string {
 const listIn = (language: Texts['language'], words: readonly string[], type: 'conjunction' | 'disjunction'): string => new Intl.ListFormat(tagOf(language), { type }).format(words)
 
 const KINDS: Readonly<Record<string, TextKey>> = {
-  anthropic: 'models.kind.anthropic', 'azure-openai': 'models.kind.azure', 'amazon-bedrock': 'models.kind.bedrock', 'google-vertex': 'models.kind.vertex', 'openai-compatible': 'models.kind.compatible',
+  anthropic: 'models.kind.anthropic', 'azure-openai': 'models.kind.azure', 'amazon-bedrock': 'models.kind.bedrock', 'google-vertex': 'models.kind.vertex', 'google-gemini': 'models.kind.gemini', 'openai-compatible': 'models.kind.compatible',
 }
 /** `Azure, example.openai.azure.com`. */
 export function whereOf({ t }: Pick<Texts, 't'>, connection: Connection | undefined): string {
   if (!connection) return ''
+  // the host says whose it is, and the maker is what a person knows
+  const its = connection.kind === 'openai-compatible' ? makerAt(`https://${connection.at}`) : null
+  if (its) return `${nameOfMaker(its.maker)}, ${visible(connection.at)}`
   const kind = KINDS[connection.kind]
   return kind ? t(kind, { at: visible(connection.at) }) : visible(connection.at)
 }
@@ -58,12 +62,15 @@ export const dollarsIn = (language: Texts['language'], price: string): string =>
   new Intl.NumberFormat(tagOf(language), { minimumFractionDigits: 2, maximumFractionDigits: 9 }).format(price as `${number}`)
 export const amountsOf = ({ language }: Pick<Texts, 'language'>, { input, output }: { input: string; output: string }) => ({ input: dollarsIn(language, input), output: dollarsIn(language, output) })
 
-/** `USD 2.50 in, 10.00 out (list of 21 Dec 2026)`, and no line ends between an amount and its words. `listDay`: the day of the list that comes with the Runtime. */
-export function priceText(texts: Texts, price: Price, listDay: string, timeZone: string): string {
+/** `list of 21 Dec 2026`. `today`: whoever reads it learns when the list is so old that it may be wrong by now (BLD-1). */
+export const listText = ({ t, language }: Texts, day: string, today: string | null): string => t(today !== null && isOld(day, today) ? 'models.price.from.list.old' : 'models.price.from.list', { day: dayIn(language, day) })
+
+/** `USD 2.50 in, 10.00 out (list of 21 Dec 2026)`, and no line ends between an amount and its words. `listDay`: when somebody has read the list that has this price. */
+export function priceText(texts: Texts, price: Price, listDay: string, timeZone: string, today: string | null = null): string {
   const { t, language } = texts
   const from =
     price.from === 'new' ? t('models.price.from.new')
-    : price.from === 'list' ? t('models.price.from.list', { day: dayIn(language, listDay) })
+    : price.from === 'list' ? listText(texts, listDay, today)
     : price.changed ? t('models.price.from.page', { day: dateIn(language, Date.parse(price.changed.at), timeZone) })
     : t('models.price.from.file')
   const isFree = Number(price.input) === 0 && Number(price.output) === 0

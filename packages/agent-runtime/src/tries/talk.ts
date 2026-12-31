@@ -9,6 +9,7 @@
  * What the person has changed by hand in the sheets beside it comes with the next message, because Studio reaches the Runtime only with an order (TLK-1,
  * docs/agents/sheets.md#in-studio). Each change is a version of its own before the message is answered, and goes through the same checks as in the Console.
  */
+import { type ConnectionChoices, usualFor } from '../connection-choices/index.ts'
 import { type ChatAgent, chatAgentOf } from '@nexgile/agent-spec/chats'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { StudioLinkFile, TryChat, TrySheetChange } from '@nexgile/agent-spec/studio-link'
@@ -43,6 +44,8 @@ export interface TalkOptions {
   files: TryFiles
   clock: Clock
   budgets?: BudgetDesk
+  /** `TriesOptions.choices` */
+  choices?(areaId: string): ConnectionChoices
 }
 
 export interface MessageOfTry {
@@ -106,6 +109,7 @@ export class TryTalks {
       await forget()
       throw refuse(checked.refusal.message)
     }
+    const connections = usualFor(this.options.choices?.(areaId), pkg, { part: 'agents', id: agent.id })
     const caseKey = before?.caseKey ?? newCaseKey()
     const sheet = before && (await this.takeSheets(areaId, before.row, { open: checked.sheet, changes }, { release: draft.digest, agent: agent.id }))
     const { sheet: _, ...words } = checked
@@ -127,7 +131,7 @@ export class TryTalks {
         await setCaseKey(tx, caseId, wrapCaseKey(keys, { areaId, caseId }, caseKey))
       }
       const input = await store.keep(areaId, `runs/${runId}`, inputOfTurn({ conversation, turn, first: held?.firstRunId ?? runId, said: sha256(said), ...(files.length > 0 && { files: files.map(({ id }) => id) }) }))
-      await addRun(tx, { id: runId, caseId, releaseId, package: name, workflow, state: 'queued', startedBy, isTest: true, input, at, deadlineAt })
+      await addRun(tx, { id: runId, caseId, releaseId, package: name, workflow, state: 'queued', startedBy, isTest: true, input, connections, at, deadlineAt })
       // it says for whom the run works. This program gives the run to the engine itself: whoever looks for starts that nobody has given does not know that it is a try
       await addStart(tx, { runId, triggerId: null, forPerson: person.id, accessKey: null, content: checked.note as unknown as Json, at, waits: false })
       await markStartsGiven(tx, [runId], at)

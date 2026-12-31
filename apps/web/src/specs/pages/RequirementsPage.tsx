@@ -9,7 +9,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
-import { PROJECT_REFRESH_MS, WithProject } from './ProjectHomePage'
+import { PROJECT_REFRESH_MS, WithProject } from './WithProject'
 import { SpecsSection, type Creating } from './SpecsSection'
 
 function Requirements({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {

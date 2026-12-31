@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'fs'
 import { join } from 'path'
+import { cloudChatLink } from '@nexgile/shared/chat-moves/to-computer'
 import { parseDeepLink } from '../deep-link'
 
 // The app's deep-link scheme is nexgilecode:// (renamed from the upstream
@@ -29,6 +30,20 @@ describe('parseDeepLink nexgilecode:// scheme', () => {
       rightSidebar: undefined,
     })
     expect(parseDeepLink('nexgilecode://mcp/other')).toBeNull()
+  })
+
+  it('parses the link of a chat of the cloud, which only asks (CLI-6)', () => {
+    const link = cloudChatLink({ address: 'https://cloud.test', organisation: 'acme-dev', workspaceId: 'ws-1', chatId: '261231-brave-otter' })
+    expect(parseDeepLink(link)).toEqual({
+      workspaceId: undefined,
+      action: 'bring-chat',
+      actionParams: { organisation: 'acme-dev', workspace: 'ws-1', chat: '261231-brave-otter', at: 'https://cloud.test' },
+      windowMode: undefined,
+      rightSidebar: undefined,
+    })
+    // What is missing is missing for the window too, which says that the link is none
+    expect(parseDeepLink('nexgilecode://cloud-chat/acme-dev')).toMatchObject({ action: 'bring-chat', actionParams: { organisation: 'acme-dev' } })
+    expect(parseDeepLink('nexgilecode://cloud-chat/%zz')).toBeNull()
   })
 
   it('parses action routes with and without a workspace', () => {

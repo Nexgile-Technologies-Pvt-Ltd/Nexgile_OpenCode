@@ -1,7 +1,10 @@
 /** What the bot itself says, in the language of the person who wrote. An answer of an agent has its own language. */
-import type { Language } from './channel.ts'
+import { CHANNEL_WORDS, type Language, withValues } from '../chat/index.ts'
+
+export { isNew, isStop, plain } from '../chat/index.ts'
 
 const EN = {
+  ...CHANNEL_WORDS.en,
   sign_in: 'First we have to know who you are. Sign in once with your company account, within the next 10 minutes. Until then you get no answers here.',
   sign_in_button: 'Sign in',
   wrote_privately: '{name}, I have written to you alone: first I have to know who you are.',
@@ -29,6 +32,7 @@ const EN = {
   for_person: 'A person has to decide something before I can go on. The answer comes here as soon as they have.',
   held: 'The agent is stopped for a while. The answer comes here when it goes on.',
   further_down: 'The answer stands further down.',
+  only_in_console: 'The answer may not leave the Console, because of the class of its case. You read it there.',
   no_source: 'no source says this',
   question_deleted: 'The question was deleted, so I have stopped.',
   file_not_read: 'I could not open what you have sent. Send it once more, or write in words what is in it.',
@@ -51,16 +55,6 @@ const EN = {
   help_alone: 'Write your question to me here. You can ask: {agents}.',
   added: 'Hello. Here you can ask the agents of the area {area}. They look things up in the systems of your company, with your rights, and say where an answer comes from. Write your question to me here. Before the first answer I have to know who you are, and ask you for that then. "stop" stops an answer, and "/new" begins another conversation.',
   added_known: 'Hello. Here you can ask the agents of the area {area}: {agents}. Write your question to me here. "stop" stops an answer, and "/new" begins another conversation.',
-  command_taken: 'I answer you in our own chat.',
-  home_ask: 'Ask me something: write to me under "Messages", or name me in a channel. In a channel I use only what everybody there may see, and my answer stays in the thread of the question.',
-  home_who: 'First we have to know who you are. Press the button, and I send you a link to sign in.',
-  home_no_role: 'You have no role in this area any more, so nobody answers you here.',
-  home_waiting: 'Waits for you',
-  home_nothing_waits: 'Nothing waits for you.',
-  home_until: 'until {at}',
-  home_more: 'and {count} more',
-  home_inbox: 'Open the inbox',
-  home_agents: 'Who answers here',
   card_for_nobody: 'This does not wait for you any more.',
   card_in_console: 'This cannot be answered here any more. It still waits for you in the Console.',
   card_over: 'This does not wait for an answer any more.',
@@ -75,6 +69,7 @@ const EN = {
 export type Words = Record<keyof typeof EN, string>
 
 const DE: Words = {
+  ...CHANNEL_WORDS.de,
   sign_in: 'Zuerst müssen wir wissen, wer Sie sind. Melden Sie sich in den nächsten 10 Minuten einmal mit Ihrem Firmenkonto an. Bis dahin bekommen Sie hier keine Antworten.',
   sign_in_button: 'Anmelden',
   wrote_privately: '{name}, ich habe Ihnen allein geschrieben: Zuerst muss ich wissen, wer Sie sind.',
@@ -102,6 +97,7 @@ const DE: Words = {
   for_person: 'Zuerst muss ein Mensch etwas entscheiden. Sobald das geschehen ist, kommt die Antwort hierher.',
   held: 'Der Agent ist gerade angehalten. Die Antwort kommt hierher, wenn er weitermacht.',
   further_down: 'Die Antwort steht weiter unten.',
+  only_in_console: 'Die Antwort darf die Konsole nicht verlassen, wegen der Klasse ihres Falls. Sie lesen sie dort.',
   no_source: 'das sagt keine Quelle',
   question_deleted: 'Die Frage wurde gelöscht, darum habe ich aufgehört.',
   file_not_read: 'Ich konnte nicht öffnen, was Sie geschickt haben. Schicken Sie es noch einmal, oder schreiben Sie in Worten, was darin steht.',
@@ -124,16 +120,6 @@ const DE: Words = {
   help_alone: 'Schreiben Sie mir hier Ihre Frage. Sie können fragen: {agents}.',
   added: 'Guten Tag. Hier können Sie die Agenten des Bereichs {area} fragen. Sie schlagen in den Systemen Ihrer Firma nach, mit Ihren Rechten, und sagen, woher eine Antwort kommt. Schreiben Sie mir hier Ihre Frage. Vor der ersten Antwort muss ich wissen, wer Sie sind, und frage Sie dann danach. „stop“ hält eine Antwort an, und „/neu“ beginnt ein anderes Gespräch.',
   added_known: 'Guten Tag. Hier können Sie die Agenten des Bereichs {area} fragen: {agents}. Schreiben Sie mir hier Ihre Frage. „stop“ hält eine Antwort an, und „/neu“ beginnt ein anderes Gespräch.',
-  command_taken: 'Ich antworte Ihnen in unserem eigenen Chat.',
-  home_ask: 'Fragen Sie mich etwas: Schreiben Sie mir unter „Nachrichten“, oder nennen Sie mich in einem Kanal. In einem Kanal verwende ich nur, was dort alle sehen dürfen, und meine Antwort bleibt im Thread der Frage.',
-  home_who: 'Zuerst müssen wir wissen, wer Sie sind. Drücken Sie den Knopf, dann schicke ich Ihnen einen Link zum Anmelden.',
-  home_no_role: 'Sie haben in diesem Bereich keine Rolle mehr, darum antwortet Ihnen hier niemand.',
-  home_waiting: 'Wartet auf Sie',
-  home_nothing_waits: 'Nichts wartet auf Sie.',
-  home_until: 'bis {at}',
-  home_more: 'und {count} weitere',
-  home_inbox: 'Posteingang öffnen',
-  home_agents: 'Wer hier antwortet',
   card_for_nobody: 'Das wartet nicht mehr auf Sie.',
   card_in_console: 'Das lässt sich hier nicht mehr beantworten. In der Console wartet es weiter auf Sie.',
   card_over: 'Das wartet nicht mehr auf eine Antwort.',
@@ -146,18 +132,6 @@ const DE: Words = {
   test: 'Das ist eine Testnachricht des Bereichs {area}. {person} hat sie aus der Console geschickt.',
 }
 
-/** What a person has chosen as a name is not read as Markdown, and calls nobody. */
-export const plain = (value: string): string => value.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/[\\`*_{}[\]()<>#+\-.!|~@]/g, '\\$&')
-
-/** A message that says nothing but this ends the answer that is on its way. In some chat programs people write such a word as `/stop`. */
-const STOP_WORDS: ReadonlySet<string> = new Set(['stop', 'cancel', 'stopp', 'stoppen', 'halt', 'abbrechen', 'abbruch'])
-const bare = (text: string): string => text.trim().toLowerCase().replace(/(?<![.!])[.!]+$/, '').replace(/\s+/g, ' ')
-export const isStop = (text: string): boolean => STOP_WORDS.has(bare(text).replace(/^\//, ''))
-
-/** The same for whoever wants to talk about something else. `new` alone can be an answer, such as to "Is it a new one or a used one?", so it goes to the agent. */
-const NEW_WORDS: ReadonlySet<string> = new Set(['/new', '/neu', 'new conversation', 'new chat', 'neues gespräch', 'neue unterhaltung', 'neuer chat'])
-export const isNew = (text: string): boolean => NEW_WORDS.has(bare(text))
-
 export function say(language: Language, word: keyof Words, values: Record<string, string> = {}): string {
-  return (language === 'de' ? DE : EN)[word].replace(/\{(\w+)\}/g, (all, name: string) => (Object.hasOwn(values, name) ? plain(values[name]!) : all))
+  return withValues((language === 'de' ? DE : EN)[word], values)
 }

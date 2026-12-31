@@ -15,7 +15,7 @@ const AT = { orgSlug: 'acme', projectKey: 'SHOP' }
 const file = (n: number, over: Partial<RecoverySourceFile> = {}): RecoverySourceFile => ({ id: uid(700 + n), name: `File ${n}.pdf`, kind: 'document', day: '2023-05-04', dated: true, pages: 24, seconds: null, counts: 'working', state: 'read', why: null, chapters: null, ...over })
 const left = (n: number, why: RecoveryNotRead, over: Partial<RecoverySourceFile> = {}) => file(n, { state: 'not_read', why, ...over })
 const promise = (n: number, over: Partial<RecoveryPromise> = {}): RecoveryPromise => ({ id: uid(800 + n), says: `Promise ${n}.`, quote: `The words ${n}.`, file: { id: uid(701), name: 'Handbook.pdf', version: 2, headings: ['Shop', 'Gift cards'] }, ticket: null, area: 'src/orders', ...over })
-const sources = (over: Partial<RecoverySources> = {}): RecoverySources => ({ files: [], moreFiles: 0, closed: { files: 0, read: 0 }, tickets: [], onPaper: [], moreOnPaper: 0, closedOnPaper: 0, ...over })
+const sources = (over: Partial<RecoverySources> = {}): RecoverySources => ({ written: [], files: [], moreFiles: 0, closed: { files: 0, read: 0 }, tickets: [], onPaper: [], moreOnPaper: 0, closedOnPaper: 0, ...over })
 
 const AREAS = [done(1, { files: 30 }), done(2, { files: 20 }), area(3, { files: 10, state: 'left_out' })]
 const card = (over: Partial<RecoverySources>, r: Partial<RecoveryRun> = {}, mayAdd = true, areas = AREAS) => render(createElement(WhatIRead, { run: run({ withSources: true, ...r }), areas, sources: sources(over), at: AT, mayAdd }))
@@ -39,6 +39,14 @@ describe('what I read', () => {
     expect(text).toContain('Add a source')
   })
 
+  test('WLK-1: of a product without code, what people wrote for it in the project stands first, and Knowledge is then not said to be empty', () => {
+    const html = card({ written: [{ kind: 'page', name: 'Problem and goals' }, { kind: 'description', name: 'Description' }, { kind: 'answers', name: 'Answers in Get started' }], files: [file(1, { name: 'Brief.pdf' })] }, { isNew: true, repositories: [] }, true, [])
+    const text = textOf(html)
+    expect(text).toMatch(/Page “Problem and goals”.*Brief\.pdf/)
+    expect(counted(html, 'data-source-written=')).toBe(3)
+    expect(card({ written: [{ kind: 'page', name: 'Users' }] }, { isNew: true, repositories: [] }, true, [])).not.toContain('data-sources-none')
+  })
+
   test('two trackers of one kind are told apart by their keys, and who may not add a file has no button', () => {
     const jira = (n: number, key: string) => ({ id: uid(900 + n), kind: 'jira_cloud' as const, key, name: key, tickets: 1, read: 0 })
     const text = textOf(card({ tickets: [jira(1, 'SHOP'), { ...jira(2, 'BANK'), kind: 'jira_datacenter' }, { ...jira(3, 'x'), kind: 'azure_devops' }] }, {}, false))
@@ -55,6 +63,10 @@ describe('what I read', () => {
     expect(text).toMatch(/shop, 7 files/)
     expect(text).not.toMatch(/all read|of 7 read|not read|read in full|The run read/)
     expect(text).toContain('2 files in Knowledge are closed to you.')
+    // what the person left out is not among them
+    const html = card({ files: [left(1, 'waiting'), left(2, 'left_out')] }, planned)
+    expect(textOf(html.slice(0, html.indexOf('data-sources-not-read')))).not.toContain('File 2.pdf')
+    expect(textOf(html)).toMatch(/1 file will not be read, and why ?File 2\.pdf ?It is left out of this run\./)
   })
 
   test('while it runs a file that nobody came to waits in the list, not among those that were left', () => {
@@ -139,6 +151,12 @@ describe('the words', () => {
   test('a repository without an area, and one that could not be listed, are not said to be read', () => {
     const r = run({ repositories: [repository(), repository({ ...BANK, files: 9 }), repository({ id: uid(52), fullName: 'acme/gone', error: 'reading_files' })] })
     expect(repositoriesRead(r, [done(1), area(2), area(3, { repository: BANK, state: 'left_out' })])).toEqual([{ id: SHOP.id, name: 'shop', files: 40, read: 20 }])
+  })
+
+  test('a run that writes only pages of the design about a repository read all of its code, not 0 files', () => {
+    const page = { kind: 'part' as const, name: 'orders-part', documentId: null, suggested: 0 }
+    const r = run({ repositories: [repository({ files: 16 })] })
+    expect(repositoriesRead(r, [done(1, { files: 0, page }), area(2, { files: 0, page })])).toEqual([{ id: SHOP.id, name: 'shop', files: 16, read: 16 }])
   })
 
   test('files that were left are told from those that the run still comes to', () => {

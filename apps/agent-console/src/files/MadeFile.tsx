@@ -22,7 +22,7 @@ export interface MadeFileProps {
 const EVERY_MS = 600_000
 
 /** Whoever wants to read one opens it: an answer stays short. */
-const WITH_PAGES: readonly string[] = ['word', 'powerpoint', 'pdf', 'text']
+const WITH_PAGES: readonly string[] = ['word', 'powerpoint', 'pdf', 'text', 'web', 'json', 'xml']
 const WRITTEN = { path: 'files/written', load: async () => (await withLateTexts(import('./WrittenLook.tsx'), 'inbox.problem', 'made', 'paper', 'written')).WrittenLook }
 
 /** With its name below it, as it stands under an answer. */
@@ -74,11 +74,11 @@ export function TableLook({ area, file: { id, name } }: { area: string; file: Pi
   const { data, error } = useAnswer('files.table', { params: { area, file: id }, query: { sheet } }, { every: EVERY_MS })
   if (error && !data) return <p className="text-label text-secondary">{t('made.table.lost')}</p>
   if (!data) return <Waiting />
-  const { sheets, rows, count, columns } = data
+  const { sheets, rows, count, columns, isWhole } = data
   const number = (value: number): string => new Intl.NumberFormat(language).format(value)
   const shown = rows[0]?.cells.length ?? 0
   const said = [
-    count > rows.length ? t('made.table.rowsShown', { shown: number(rows.length), all: number(count) }) : t('made.table.rows', { count }),
+    !isWhole ? t('made.table.begin', { shown: number(rows.length) }) : count > rows.length ? t('made.table.rowsShown', { shown: number(rows.length), all: number(count) }) : t('made.table.rows', { count }),
     columns > shown && t('made.table.columnsShown', { shown: number(shown), all: number(columns) }),
   ].filter(Boolean).join(', ')
   return (

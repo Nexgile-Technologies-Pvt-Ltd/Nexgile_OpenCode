@@ -3,7 +3,7 @@ import { type AppSummary, loadSummaries, type SystemSummary } from '@nexgile/age
 import { type Group, GROUPS } from '@nexgile/agent-connectors/schema'
 import { Fragment, memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { addPath, connectionsPath, onePath } from '../../connections/address.ts'
-import { kindName } from '../../connections/kinds.ts'
+import { kindName } from '../../connections/kind-names.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
@@ -16,7 +16,8 @@ import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { cataloguePath, systemPath } from '../address.ts'
 import { Mark, StatePill } from '../parts.tsx'
-import { type Card, Catalogue, connectedIn, type Connected, systemState } from '../state.ts'
+import { type Card, Catalogue } from '../catalogue.ts'
+import { connectedIn, type Connected, isFree, systemState } from '../state.ts'
 import { isWebFound, placeOfWeb, websIn, webState } from '../web.ts'
 import { AskForSystem } from './AskForSystem.tsx'
 import { SystemPanel } from './SystemPanel.tsx'
@@ -179,7 +180,7 @@ const SystemCard = memo(function SystemCard({ area, catalogue, card: { app, foun
         <span className="min-w-0">
           <span className="block font-semibold break-words">{app.name}</span>
           <span className="mb-1.5 block text-label break-words text-secondary">{app.short[language]}</span>
-          <StatePill state={systemState(connections)} />
+          <StatePill state={systemState(connections)} isFree={isFree(app)} />
         </span>
       </button>
       {found.length > 0 && (

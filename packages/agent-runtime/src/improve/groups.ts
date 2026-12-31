@@ -34,7 +34,7 @@ export interface WrongGroupsOptions extends CaseWordsOptions {
   models: ModelClient
   modelOf(areaId: string, role: string): string | null
   /** The rules of the area, for what counts as data of a person there. */
-  policyOf(areaId: string): Promise<Pick<ContentPolicy, 'own' | 'readable'>>
+  policyOf(areaId: string): Promise<Pick<ContentPolicy, 'own' | 'readable'> & Partial<Pick<ContentPolicy, 'places' | 'hiddenAs'>>>
   meanings: MeaningFinder
 }
 
@@ -129,8 +129,8 @@ class Look {
     const { store } = this.options
     this.of = (await store.inArea(this.areaId, (tx) => countWrong(tx, this.work), 'improve.count')).waiting
     if (this.of === 0) return 'all'
-    const { own, readable } = await this.options.policyOf(this.areaId)
-    const find = strictFinder({ own, readable: [...readable, ...NO_PERSON] }, this.options.meanings)
+    const { own, readable, places, hiddenAs } = await this.options.policyOf(this.areaId)
+    const find = strictFinder({ own, places, hiddenAs, readable: [...readable, ...NO_PERSON] }, this.options.meanings)
     const next = async (): Promise<boolean> => {
       this.signal.throwIfAborted()
       if (this.end !== 'all') return false

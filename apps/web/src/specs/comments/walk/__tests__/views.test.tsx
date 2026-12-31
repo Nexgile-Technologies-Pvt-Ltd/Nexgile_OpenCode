@@ -11,7 +11,7 @@ import { NOBODY } from '../../model'
 import type { Offers } from '../../useOffers'
 import type { Finding } from '../../kinds'
 import type { WalkState } from '../store'
-import { ownText, WalkCard, type WalkCardProps } from '../WalkCard'
+import { WalkCard, type WalkCardProps } from '../WalkCard'
 import { mayWalk } from '../useWalk'
 import { phaseOf, WalkPanel } from '../WalkPanel'
 import { WalkStart, type WalkStartProps } from '../WalkStart'
@@ -80,7 +80,6 @@ describe('a card', () => {
     expect([...own().matchAll(/<input[^>]*data-walk-own-change="(\w+)"[^>]*>/g)].map(([input, change]) => [change, input.includes('checked')])).toEqual([['insert', true], ['replace', false]])
     expect([...own({ finding: finding({ kind: 'unclear' }) as Finding }).matchAll(/<input[^>]*data-walk-own-change="(\w+)"[^>]*>/g)].map(([input, change]) => [change, input.includes('checked')])).toEqual([['insert', false], ['replace', true]])
     expect(card({ draft: '   ' })).not.toContain('data-walk-own-where')
-    expect([ownText('It stays', 'insert'), ownText('“It” stays', 'insert'), ownText(', for 30 days', 'insert'), ownText(' It stays ', 'replace')]).toEqual([' It stays', ' “It” stays', ', for 30 days', 'It stays'])
   })
 
   test('without a place in the text there is the field alone, and it says that the answer becomes a comment', () => {

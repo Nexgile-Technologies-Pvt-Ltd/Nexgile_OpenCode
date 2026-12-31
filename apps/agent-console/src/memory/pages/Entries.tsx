@@ -1,4 +1,4 @@
-/** What agents and programs have written in this area, the entry that was written last first: what it says, its kind, whom it is about, and where it comes from. */
+/** What agents and programs have written in this area, the entry that was written last first: what it says, its kind, whom it is about, how much it counts today, and where it comes from. */
 import type { Answer } from '../../api/client.ts'
 import { LongText } from '../../inbox/pages/Values.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -9,6 +9,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn } from '../../ui/time.ts'
 import { aboutText, fromProgram, kindText } from '../words.ts'
+import { WeightCell } from './Weight.tsx'
 
 type Entry = Answer<'memory.entries'>['entries'][number]
 
@@ -17,11 +18,14 @@ export function Entries({ area, entries, timeZone }: { area: string; entries: re
   return (
     <Table
       label={t('memories.list')}
+      // five columns, and three of them hold whole sentences
+      look="many"
       columns={[
         { id: 'entry', name: t('memories.list.entry') },
-        { id: 'kind', name: t('memories.list.kind'), className: 'w-[14%]' },
-        { id: 'about', name: t('memories.list.about'), className: 'w-1/5' },
-        { id: 'from', name: t('memories.list.from'), className: 'w-1/5' },
+        { id: 'kind', name: t('memories.list.kind'), className: 'w-[13%]' },
+        { id: 'about', name: t('memories.list.about'), className: 'w-[17%]' },
+        { id: 'weight', name: t('memories.weight.today'), className: 'w-[18%]' },
+        { id: 'from', name: t('memories.list.from'), className: 'w-[19%]' },
       ]}
     >
       {entries.map((entry) => (
@@ -49,6 +53,7 @@ function OneEntry({ area, entry, timeZone }: { area: string; entry: Entry; timeZ
           <bdi>{aboutText(texts, entry.about, entry.agent === '')}</bdi>
         </Link>
       </Cell>
+      <Cell of="weight">{entry.weight === null ? null : <WeightCell weight={entry.weight} />}</Cell>
       <Cell of="from">
         <From area={area} entry={entry} timeZone={timeZone} />
       </Cell>

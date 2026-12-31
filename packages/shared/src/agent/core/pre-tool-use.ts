@@ -55,10 +55,12 @@ import {
 } from '../mode-manager.ts';
 import { evaluateApiEndpointPolicy, evaluateMcpToolPolicy } from '../source-policy.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
+import { asksNobody, readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
 import { withHookEnv } from '../../hooks/env-file.ts';
+import { withoutVariables } from '../extra-env.ts';
 import { alwaysAskBlockReason, alwaysAskPromptDescription, getAlwaysAskMatch, type AlwaysAskKind } from './always-ask.ts';
 import {
   evaluatePermissionRules,
@@ -112,7 +114,11 @@ import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
-import { ownerSettingsRefusal } from './owner-settings-guard.ts';
+import { engineFolderRefusal } from './engine-folder-guard.ts';
+import { appRecordsRefusal, ownerSettingsRefusal } from './owner-settings-guard.ts';
+import { sharedChatRefusal } from './shared-chat-guard.ts';
+import { personToolRefusal } from './person-rights.ts';
+import { approvalByRules, approvalWords, refusedByRules, type RuledCall } from './rule-checks.ts';
 
 // ============================================================
 // TYPES
@@ -778,6 +784,8 @@ export interface PreToolUseInput {
    * Pi applies them in its shell tool instead and leaves this unset.
    */
   hookEnvDir?: string;
+  /** CTL-6, Claude: secrets that a set of rules took away since its process started. Bash and Monitor commands begin without them; Pi leaves them out itself. */
+  variablesTakenAway?: readonly string[];
   /** Claude: its file tools write every file as UTF-8, so they do not write one in another character set (charset-guard.ts) */
   fileToolsWriteUtf8?: boolean;
   /** Set by `checkDevServerCall`: this Bash call is the command a `dev_server` start runs */
@@ -863,13 +871,48 @@ export function projectSkillOffReason(slug: string): string {
 }
 
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const result = checked(ctx);
+  // AUT-6: an agent that looks into an alarm never stands still because of a question that nobody reads at night
+  return result.type === 'prompt' && asksNobody(ctx.sessionId) ? { type: 'block', reason: NOBODY_IS_ASKED } : result;
+}
+
+/** For the agent. What it could not look at belongs into its report. */
+export const NOBODY_IS_ASKED = 'Refused: this is not known to only read, and nobody is asked here. Do not try it again in another form. Find it out with what you may read, or write into your report what you could not look at.';
+
+function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
-  const result = runChecks(ctx);
+  const result = askedByRules(ctx, runChecks(ctx));
   // #342: a thread in auto mode asks the person what it would ask in a chat (Needs you, Approve or
   // Deny); it is no longer refused at once.
   if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
   return withPromptOptions(result, ctx);
+}
+
+function ruledCall({ toolName, input, sessionId, workspaceRootPath }: PreToolUseInput): RuledCall {
+  const [, slug = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
+  return { toolName, input, sessionId, workspaceRootPath, ...(tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(slug) ? { source: { slug, tool: tool.join('__') } } : {}) };
+}
+
+/** A folder without a permissions.json. */
+const NO_WORKSPACE = '/nonexistent/workspace';
+/** Nothing was allowed before: what a set of rules asks for, it asks for each time. */
+const NOTHING_ALLOWED: PermissionManagerLike = { isCommandWhitelisted: () => false, getBaseCommand: command => command, isDomainWhitelisted: () => false };
+
+/**
+ * CTL-6: a call that a person says yes to each time, because a set of rules of this chat says so. Every mode and every earlier "always allow" ends here; what is
+ * refused stays refused, and a question that is asked anyway is asked for this one time.
+ */
+function askedByRules(ctx: PreToolUseInput, result: PreToolUseCheckResult): PreToolUseCheckResult {
+  if (result.type !== 'allow' && result.type !== 'modify' && (result.type !== 'prompt' || result.alwaysAsk || result.promptType === 'admin_approval')) return result;
+  // Judged without the workspace's own permissions.json, which an editor of the workspace can write
+  const approval = approvalByRules(ruledCall(ctx), () => shouldPromptInAskMode(ctx.toolName, ctx.input, NOTHING_ALLOWED, { workspaceRootPath: NO_WORKSPACE }, ctx.plansFolderPath) !== null);
+  if (!approval) return result;
+  const why = approvalWords(ctx.sessionId, approval);
+  if (!canAskPerson(ctx)) return { type: 'block', reason: `${why}, and nobody watches this session to answer. Leave this step to a person.` };
+  if (result.type === 'prompt') return { ...result, description: `${why} · ${result.description}`, alwaysAsk: 'rules', remember: undefined, denyRule: undefined };
+  const asked = forceHookPermissionPrompt(result, ctx.toolName, ctx.input, why) as Extract<PreToolUseCheckResult, { type: 'prompt' }>;
+  return { ...asked, description: `${why} · ${asked.command}`, alwaysAsk: 'rules' };
 }
 
 /**
@@ -1055,7 +1098,7 @@ function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
       // A rewrite of the Bash input (timeouts, rtk) does not apply to the tool's input
       return shell.byRule ? { type: 'allow', byRule: shell.byRule } : { type: 'allow' };
     case 'prompt':
-      return { ...shell, description: `Start a dev server: ${command}`, modifiedInput: undefined };
+      return { ...shell, description: shell.alwaysAsk === 'rules' ? shell.description : `Start a dev server: ${command}`, modifiedInput: undefined };
     default:
       return { type: 'allow' };
   }
@@ -1143,6 +1186,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const permissionsContext: PermissionsContext = {
     workspaceRootPath,
     activeSourceSlugs,
+    readCommands: readCommandsOf(sessionId),
   };
 
   // Canonical mode source of truth for this session.
@@ -1167,10 +1211,36 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (cloudFileToolRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, sessionId, sessionPath: getSessionPath(workspaceRootPath, sessionId) })) {
     return { type: 'block', reason: CLOUD_PATH_REFUSAL };
   }
+  // CLI-1: whoever has the engine's token answers approvals, so the agent never sees it
+  const engineOnly = engineFolderRefusal(toolName, input, workingDirectory ?? workspaceRootPath);
+  if (engineOnly) return { type: 'block', reason: engineOnly };
   // What only the workspace's owner may change (its sources, scheduled tasks, permissions) stays theirs
   // when somebody else asks the agent for it (#1116)
   const ownersOnly = ownerSettingsRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, workspaceRootPath, sessionId });
   if (ownersOnly) return { type: 'block', reason: ownersOnly };
+  // AUT-7: the goal of a workstream and the money of its threads change on a page, by a person
+  const appsOwn = appRecordsRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, workspaceRootPath, sessionId });
+  if (appsOwn) return { type: 'block', reason: appsOwn };
+  // SHW-4: somebody with whom this chat is shared alone asks, and has nothing else of the workspace, in every mode
+  const notForReaders = sharedChatRefusal(toolName, input, { sessionId, cwd: workingDirectory ?? workspaceRootPath });
+  if (notForReaders) {
+    onDebug?.(`Shared chat: blocking ${toolName}`);
+    return { type: 'block', reason: notForReaders };
+  }
+  // CTL-3: what whoever the turn works for may not do themselves, in every mode
+  const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
+  const isSource = tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server);
+  const notTheirs = personToolRefusal(sessionId, isSource ? { source: server, tool: tool.join('__'), input } : { command: input.command });
+  if (notTheirs) {
+    onDebug?.(`Person's rights: blocking ${toolName}`);
+    return { type: 'block', reason: notTheirs };
+  }
+  // CTL-6: what the sets of rules of this chat leave out, in every mode
+  const ruledOut = refusedByRules(ruledCall(ctx));
+  if (ruledOut) {
+    onDebug?.(`Sets of rules: blocking ${toolName}`);
+    return { type: 'block', reason: ruledOut };
+  }
 
   // ============================================================
   // 0. PERMISSION RULES: deny (issue #13)
@@ -1538,6 +1608,11 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       wasModified = true;
     }
   }
+  // 5g5. The same for secrets that a set of rules took away (CTL-6)
+  if (ctx.variablesTakenAway?.length && (toolName === 'Bash' || toolName === 'Monitor') && typeof currentInput.command === 'string') {
+    currentInput = { ...currentInput, command: withoutVariables(currentInput.command, ctx.variablesTakenAway) };
+    wasModified = true;
+  }
 
   // ============================================================
   // 5h. ALWAYS-ASK CLASS (issue #12): permanent deletion and protected paths
@@ -1548,8 +1623,8 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     workingDirectory: workingDirectory ?? workspaceRootPath,
     workspaceRootPath,
   });
-  const protectedLeftToMode = alwaysAsk?.kind === 'protected_path'
-    && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all');
+  const leftToMode = (alwaysAsk?.kind === 'protected_path' && effectivePermissionMode === 'guarded')
+    || ((alwaysAsk?.kind === 'protected_path' || alwaysAsk?.kind === 'own_rights') && effectivePermissionMode === 'allow-all');
   // #347: a thread deleting only what it made itself (untracked files in its own worktree, its own
   // temp files) is not asked; the line is still checked below like any other.
   const ownCleanup = alwaysAsk?.kind === 'deletion' && effectivePermissionMode !== 'safe'
@@ -1559,7 +1634,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       protectedFolders: [resolveConfigDir(), workspaceRootPath],
     });
   if (ownCleanup) onDebug?.(`Always-ask (deletion) skipped: the thread deletes only what it made (${toolName})`);
-  if (alwaysAsk && !protectedLeftToMode && !ownCleanup) {
+  if (alwaysAsk && !leftToMode && !ownCleanup) {
     if (effectivePermissionMode === 'safe' && !planAsks) {
       const reason = alwaysAskBlockReason(alwaysAsk, PERMISSION_MODE_CONFIG.safe.displayName);
       onDebug?.(`Always-ask (${alwaysAsk.kind}) blocked in Explore: ${toolName}`);

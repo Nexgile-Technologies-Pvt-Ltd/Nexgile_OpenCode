@@ -25,6 +25,8 @@ import type { RunnerControl } from '../src/modules/runners/control.ts'
 import { createObjectsService } from '../src/modules/storage/objects-service.ts'
 import { createMemoryStore } from '../src/modules/storage/local-stores.ts'
 import { createRunFilms } from '../../cloud-runner/src/run-films.ts'
+import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
+import { HOME, OFFICE, onlyFromOffice } from './helpers/address-list.ts'
 import { handoffWorld, type HandoffWorld } from './helpers/handoff-world.ts'
 import { addMember, BASE, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
@@ -510,6 +512,19 @@ describe('who may see it', () => {
     expect((await find(null)).status).toBe(401)
     expect((await find(h.P.dana, Bun.randomUUIDv7())).status).toBe(404)
     expect((await find(h.P.dana, 'x')).status).toBe(400)
+    // CTL-4: from an address that the organisation did not list, who may see it hears that alone, and everybody else nothing new
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map(['specs.run_steps', 'cloud.ip_list'].map((name) => [name, { enabled: true, percent: 100 }]))), logger: h.w.deps.logger })
+    const copy = h.w.app({ deps: { objectStore: store, flags } })
+    await onlyFromOffice(h.w, h.A, 'on', [copy])
+    try {
+      const from = async (ip: string, who: Person) => copy.call(who, 'GET', `/api/v1/me/cloud-runs/${run.id}`, undefined, { 'x-test-ip': ip })
+      const refused = await from(HOME, h.P.dana)
+      expect([refused.status, refused.body.error.code, refused.text.includes(key)]).toEqual([403, 'address_refused', false])
+      expect([(await from(OFFICE, h.P.dana)).status, (await from(HOME, colleague)).body.error.code, (await from(HOME, h.P.outsider)).body.error.code]).toEqual([200, 'not_found', 'not_found'])
+    } finally {
+      await onlyFromOffice(h.w, h.A, null, [copy])
+      flags.stop()
+    }
   })
 })
 

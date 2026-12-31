@@ -51,10 +51,10 @@ export interface Texts {
 /** By the id of the answer: what the judge said each time. */
 export type Reasons = Record<string, string[]>
 
-export async function seal(env: JudgeEnv, tx: OrgTx, label: string, id: string, value: unknown): Promise<Uint8Array> {
+export async function seal(env: Pick<JudgeEnv, 'encryptForOrg'>, tx: OrgTx, label: string, id: string, value: unknown): Promise<Uint8Array> {
   return packEncrypted(await env.encryptForOrg(tx, { label, id }, JSON.stringify(value)))
 }
-export async function unseal<T>(env: JudgeEnv, tx: OrgTx, label: string, id: string, value: Uint8Array): Promise<T> {
+export async function unseal<T>(env: Pick<JudgeEnv, 'decryptForOrg'>, tx: OrgTx, label: string, id: string, value: Uint8Array): Promise<T> {
   return JSON.parse(new TextDecoder().decode(await env.decryptForOrg(tx, { label, id }, unpackEncrypted(new Uint8Array(value))))) as T
 }
 
@@ -96,7 +96,7 @@ const readyAnswer = (counts: StudioJudgeCounts, results: db.Results | null, { id
 export async function measured(tx: OrgTx, id: string): Promise<{ of: db.Of; version: number; name: string; counts: StudioJudgeCounts; file: Awaited<ReturnType<typeof openJudge>>['file'] }> {
   const { row, name, version, file } = await openJudge(tx, id)
   const counts = row ? { kind: row.kind, least: row.least, most: row.most, goodFrom: row.goodFrom } : countsOf(readyOf(id)!.judge)
-  if (counts.kind === 'program') throw new ApiError('validation_failed', 'A program judges here. It says the same every time, so there is nothing to compare with people.', { details: { reason: 'program' } })
+  if (counts.kind === 'program' || file.code) throw new ApiError('validation_failed', 'A program judges here. It says the same every time, so there is nothing to compare with people.', { details: { reason: 'program' } })
   return { of: ofId(id), version, name, counts, file }
 }
 

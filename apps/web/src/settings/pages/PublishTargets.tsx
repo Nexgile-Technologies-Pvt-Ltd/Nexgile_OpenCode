@@ -9,6 +9,7 @@
  * removing works, and the section is gone when there is no place.
  */
 import { useEffect, useRef, useState } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { BookUp, ExternalLink, Plus } from 'lucide-react'
 import type { KnowledgeConnection, PublishTarget } from '@nexgile/platform-client'
@@ -101,7 +102,7 @@ export function PublishTargetCard({ target, relay, locale, now, checking, enable
   )
 }
 
-const byName = (a: PublishTarget, b: PublishTarget) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+const byName = (a: PublishTarget, b: PublishTarget) => a.name.localeCompare(b.name, shownLocale()) || a.id.localeCompare(b.id, shownLocale())
 
 /** Read by the page: its relays say which of their spaces were added, and what goes when one of them is removed. */
 export const usePublishTargets = (orgId: string): [PagedListSnapshot<PublishTarget>, PagedList<PublishTarget>] =>

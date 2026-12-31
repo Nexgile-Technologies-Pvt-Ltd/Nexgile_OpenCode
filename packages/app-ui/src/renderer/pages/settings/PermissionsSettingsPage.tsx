@@ -41,7 +41,8 @@ import { routes } from '@/lib/navigate'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { AgentIgnoreSettings } from './AgentIgnoreSettings'
 import { WorkspacePermissionSettings } from './WorkspacePermissionSettings'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useRulesOfHost } from '@/host'
+import i18n from 'i18next'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -110,7 +111,7 @@ function buildDefaultPermissionsData(config: PermissionsConfigFile | null): Perm
   // Write paths
   config.allowedWritePaths?.forEach((item) => {
     const { pattern, comment } = extractPatternInfo(item)
-    rows.push({ access: 'allowed', type: 'tool', pattern: `Write to: ${pattern}`, comment })
+    rows.push({ access: 'allowed', type: 'tool', pattern: i18n.t('settings.permissions.rule.writeTo', { pattern }), comment })
   })
 
   return rows
@@ -155,7 +156,7 @@ function buildCustomPermissionsData(config: PermissionsConfigFile, fallbackLabel
     const pattern = typeof item === 'string' ? item : item.pattern
     const comment = typeof item === 'string' ? fallbackLabels.writePath : (item.comment || fallbackLabels.writePath)
     // Show as a special "tool" type since it's about Write/Edit operations
-    rows.push({ access: 'allowed', type: 'tool', pattern: `Write to: ${pattern}`, comment })
+    rows.push({ access: 'allowed', type: 'tool', pattern: i18n.t('settings.permissions.rule.writeTo', { pattern }), comment })
   })
 
   // Permission rules (issue #13) have their own section with Remove buttons: SavedPermissionRules
@@ -169,6 +170,8 @@ export default function PermissionsSettingsPage() {
   const activeWorkspace = useActiveWorkspace()
   // Trusted folders are the desktop's until the cloud runner offers them (WEB-02, RUN-05)
   const canTrustFolders = useHostCapabilities().isMethodAvailable('listTrustedFolders')
+  // CTL-6: what sets of rules and the organisation say to this workspace
+  const Rules = useRulesOfHost()?.List
   const [permissionScope, setPermissionScope] = useState<'workspace' | 'global'>('workspace')
   const scopeDescriptionId = React.useId()
 
@@ -304,6 +307,11 @@ export default function PermissionsSettingsPage() {
                 <div role="region" aria-label={t('settings.permissions.workspaceScope', { name: activeWorkspace?.name ?? '' })} data-testid="workspace-permissions-scope">
                   <div className="space-y-6">
                     <PermissionScopeSummary scope="workspace" workspaceName={activeWorkspace?.name} />
+                    {Rules && (
+                      <SettingsSection title={t('settings.permissions.rulesHere')} description={t('settings.permissions.rulesHereDesc')}>
+                        <SettingsCard divided={false} className="p-4"><Rules /></SettingsCard>
+                      </SettingsSection>
+                    )}
                     <WorkspacePermissionSettings key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
                     {/* Preset (issue #13) */}
                     {activeWorkspaceId && (

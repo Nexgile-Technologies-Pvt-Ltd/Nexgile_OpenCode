@@ -100,15 +100,18 @@ export interface FoundOptions {
   refusal?: { code: string; reason: string | null }
   /** Only these decisions. */
   only?(short: string): boolean
+  /** What a page says now; without it a page of the made-up shop. */
+  statementOf?(page: string, id: string | null): string | null
 }
 
 const text = (value: string | null | undefined) => (value == null ? 'null' : literal(value))
 const array = (values: readonly string[]) => `array[${values.map(literal).join(', ')}]::text[]`
 
+const saysInShop = (page: string, id: string | null) => SHOP_PAGES.find((p) => p.title === page)?.statements?.find((s) => s.id === id)?.text ?? null
+
 /** What an agent found in a meeting, as the platform keeps it after its answer. A reading that somebody started has it from now on. */
-export async function putFound(shop: MeetingShop, fileId: string, meeting: MadeUpMeeting, { parts = 1, partsRead = parts, refusal, only = () => true }: FoundOptions = {}): Promise<void> {
+export async function putFound(shop: Pick<MeetingShop, 'params' | 'pages' | 'phases'>, fileId: string, meeting: MadeUpMeeting, { parts = 1, partsRead = parts, refusal, only = () => true, statementOf = saysInShop }: FoundOptions = {}): Promise<void> {
   const { orgId, projectId } = shop.params
-  const statementOf = (page: string, id: string | null) => SHOP_PAGES.find((p) => p.title === page)?.statements?.find((s) => s.id === id)?.text ?? null
   const lengthOf = meeting.lines.at(-1)![0].split(':').reduce((sum, n) => sum * 60 + Number(n), 0)
   const headings = passagesOf(meeting).map((p) => p.headingPath[0]!)
   const headingAt = (second: number) => headings.filter((h) => h.split(' ')[0]!.split(':').reduce((sum, n) => sum * 60 + Number(n), 0) <= second).at(-1) ?? headings[0]!

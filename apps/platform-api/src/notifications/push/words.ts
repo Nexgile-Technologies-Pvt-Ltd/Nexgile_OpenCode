@@ -38,11 +38,21 @@ export interface PushWords {
   answers: readonly [string, string] | null
 }
 
+/** What a name says, as it was typed. */
 const oneLine = (text: string, max: number): string => {
-  const line = text.replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim()
+  const line = text.replace(/\s+/g, ' ').trim()
   const letters = [...line]
   return letters.length <= max ? line : `${letters.slice(0, max - 1).join('').trimEnd()}…`
 }
+
+/** An agent writes its question in Markdown, which a phone would show as it stands: the signs around the words go, those in them stay. */
+const withoutMarks = (text: string): string =>
+  text
+    .slice(0, 2_000)
+    .replace(/^ {0,3}(?:#{1,6}|>|[-*+]) +/gm, '')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\[([^[\]\n]+)\]\([^()\s]+\)/g, '$1')
 
 /** The two answers that a question offers, when they are short enough to press. */
 export function shortAnswers(wait: ThreadWait | null): readonly [string, string] | null {
@@ -79,7 +89,7 @@ export function pushWords(group: string, items: readonly PushItem[], shows: Push
   const { subject, about, path } = renderLine(last.type, last.payload, given as RenderContext)
   const page = path ?? '/inbox'
   if (shows === 'waits') return { title: say(`one.${last.kind}`), body: say('open'), path: page, answers: null }
-  const question = wait?.text ? oneLine(wait.text, TITLE_MAX) : ''
+  const question = wait?.text ? oneLine(withoutMarks(wait.text), TITLE_MAX) : ''
   if (question !== '') return { title: question, body: oneLine(nameOf(last) ?? ctx.orgName, BODY_MAX), path: page, answers: shortAnswers(wait) }
   return { title: oneLine(subject, TITLE_MAX), body: oneLine(about ?? (ctx.personal ? say('open') : ctx.orgName), BODY_MAX), path: page, answers: null }
 }

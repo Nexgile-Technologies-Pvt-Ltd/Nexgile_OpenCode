@@ -1,0 +1,19 @@
+# What a workspace needs to run all tests of this repository (docs/cloud/environments.md in Nexgile's own repository)
+name: parcels
+packages: [openjdk-21-jdk-headless, maven]
+path: [~/.dotnet]
+steps:
+  - name: Install .NET
+    run: curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0 --install-dir ~/.dotnet
+  - name: The packages of Node.js
+    run: npm ci --no-audit --no-fund
+    folder: parcels-node
+  - name: The libraries of Java
+    run: mvn -q test-compile
+    folder: parcels-java
+  - name: The packages of .NET
+    run: dotnet build
+    folder: parcels-dotnet
+  - name: The images
+    run: docker compose build && docker compose pull --ignore-buildable
+check: cd parcels-node && npm test

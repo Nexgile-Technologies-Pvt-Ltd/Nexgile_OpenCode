@@ -100,7 +100,36 @@ describe('registerBrowserPaneHandlers', () => {
   it('registers exactly HANDLED_CHANNELS', () => {
     const { handlers } = setup()
     expect([...handlers.keys()].sort()).toEqual([...HANDLED_CHANNELS].sort())
-    expect(HANDLED_CHANNELS.length).toBe(32)
+    expect(HANDLED_CHANNELS.length).toBe(36)
+  })
+
+  it('changes by hand (SHW-5): the list, a change with its number, an element of it, the pictures, each checked first', async () => {
+    const asked: unknown[][] = []
+    const editor = {
+      list: async () => ({ rev: 1, edits: [], states: {} }),
+      set: async (...args: unknown[]) => { asked.push(['set', ...args]); return { rev: 2, edits: [], states: {} } },
+      look: async (at: unknown) => { asked.push(['look', at]); return null },
+      leave: async () => { asked.push(['leave']) },
+      pictures: async () => ({ before: 'b' }),
+    }
+    const { call, calls } = setup({}, { pageEditor: editor, checkPanelCall: undefined })
+    expect(await call(ch.PAGE_EDITS, {}, 'b1')).toEqual({ rev: 1, edits: [], states: {} })
+    expect(await call(ch.EDIT_PAGE, {}, 'b1', 1, [])).toMatchObject({ rev: 2 })
+    expect(await call(ch.LOOK_AT_ELEMENT, {}, 'b1', [{ selector: 'h1', extra: 1 }])).toBeNull()
+    expect(await call(ch.LOOK_AT_ELEMENT, {}, 'b1', null)).toBeNull()
+    expect(await call(ch.EDIT_PICTURES, {}, 'b1')).toEqual({ before: 'b' })
+    expect(asked).toEqual([['set', 1, []], ['look', { path: [{ selector: 'h1' }] }], ['leave']])
+    expect(calls.filter(one => one.method === 'checkPanelCall').map(one => one.args[1])).toEqual([ch.PAGE_EDITS, ch.EDIT_PAGE, ch.LOOK_AT_ELEMENT, ch.LOOK_AT_ELEMENT, ch.EDIT_PICTURES])
+    await expect(call(ch.LOOK_AT_ELEMENT, {}, 'b1', [{ selector: 1 }])).rejects.toThrow('This change of the page cannot be read: target.path.')
+  })
+
+  it('with the switch off nothing of it reaches the browser, and Select element answers as before', async () => {
+    const { call, calls } = setup({ isPageEditsOn: () => false }, { pickElement: null })
+    for (const [channel, ...args] of [[ch.PAGE_EDITS], [ch.EDIT_PAGE, 0, []], [ch.LOOK_AT_ELEMENT, null], [ch.EDIT_PICTURES]] as [string, ...unknown[]][]) {
+      await expect(call(channel, {}, 'b1', ...args)).rejects.toThrow('Changing a page by hand is switched off.')
+    }
+    await call(ch.PICK_ELEMENT, {}, 'b1', { edit: true })
+    expect(calls).toEqual([{ method: 'pickElement', args: ['b1', localCaller] }])
   })
 
   it('create: a string id, a session binding, or options; stamped with the caller workspace', async () => {

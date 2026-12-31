@@ -17,6 +17,7 @@ import { FileLinks, type PostgresApprovals, StoredCaseFiles, StoredFilesToSend }
 import { createPolicyDecider } from '@nexgile/agent-runtime/policy'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { getRecovery, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { callsOfSchedules } from '@nexgile/agent-runtime/triggers'
 import { StoredRights } from '@nexgile/agent-runtime/teams'
 import { type FileDesk, fileLinksAt } from './files-part.ts'
 import { errorWords, type Log } from './log.ts'
@@ -62,22 +63,26 @@ interface Base {
   repairs: NonNullable<GatewayParts['repairs']>
   operators: GatewayParts['operators']
   whyNotApp?: GatewayParts['whyNotApp']
+  whyNotTo: NonNullable<GatewayParts['whyNotTo']>
+  classes: NonNullable<GatewayParts['classes']>
   documents?: GatewayParts['documents']
   files: FileDesk
+  /** Knows who has proven what, of the people without an account. */
+  visitors: NonNullable<GatewayParts['visitors']>
   log: Log
   time: SharedTime
 }
 
-export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, addressNow, personAccess, questions, repairs, operators, whyNotApp, documents, files, log, time }: Base): Promise<GatewayInProgram> {
+export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, addressNow, personAccess, questions, repairs, operators, whyNotApp, whyNotTo, classes, documents, files, visitors, log, time }: Base): Promise<GatewayInProgram> {
   const closing = new AbortController()
   const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
   const caseFiles = new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files, reader: createDocumentReader({ office: files.office }) })
   const filesToSend = new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: caseFiles, rulesFor: files.rulesForSystems })
-  const fileLinks = new FileLinks({ store, clock, keys: settings.encryptionKeys, record, stops, files: filesToSend, minutesOf: files.linkMinutesOf, addressOf: fileLinksAt(addressNow ?? (() => `${settings.address.origin}${settings.address.path}`)) })
+  const fileLinks = new FileLinks({ store, clock, whyNotTo, keys: settings.encryptionKeys, record, stops, files: filesToSend, minutesOf: files.linkMinutesOf, addressOf: fileLinksAt(addressNow ?? (() => `${settings.address.origin}${settings.address.path}`)) })
   const came = cameAlong({ store, files, record, clock })
-  const gateway = new Gateway({ packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ visitors, packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, calls: callsOfSchedules(store), filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), whyNotTo, classes, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
   return { gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong: came, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 
@@ -88,6 +93,7 @@ function cameAlong(options: ConstructorParameters<typeof StoredCameAlong>[0] & {
   return {
     keep: async (scope, from, files, signal) => (options.files.isOn(scope.areaId) ? stored.keep(scope, from, files, signal) : files.map(() => isOff)),
     take: async (areaId, ...file) => (options.files.isOn(areaId) ? stored.take(areaId, ...file) : isOff),
+    mostIn: (areaId) => stored.mostIn(areaId),
   }
 }
 

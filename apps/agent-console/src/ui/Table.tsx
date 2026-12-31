@@ -12,10 +12,20 @@ export interface Column {
 
 /**
  * Where the place of the table is too narrow for its columns, the rows stand below each other. The place counts and not the window: beside the
- * navigation, or beside another part, it is much narrower. `short`: up to three columns with a word or a line each. `few`: up to five columns.
+ * navigation, or beside another part, it is much narrower. `tiny`: up to three columns with a word or two each, in a card beside another. `small`: the same with four. `short`: up to three columns with a word or a line each. `few`: up to five columns.
  * `many`: of six or more, each would be too narrow for a time long before that. `numbers`: of six or more, and nearly all are short numbers.
  */
 const LOOKS = {
+  tiny: {
+    table: '@max-xs:block', head: '@max-xs:sr-only', title: '', body: '@max-xs:block', name: '@xs:hidden',
+    row: '@max-xs:relative @max-xs:block @max-xs:px-4 @max-xs:py-3 @max-xs:first:border-t-0',
+    cell: '@xs:first:ps-4 @xs:last:pe-4 @max-xs:block @max-xs:p-0 empty:@max-xs:hidden',
+  },
+  small: {
+    table: '@max-sm:block', head: '@max-sm:sr-only', title: '', body: '@max-sm:block', name: '@sm:hidden',
+    row: '@max-sm:relative @max-sm:block @max-sm:px-4 @max-sm:py-3 @max-sm:first:border-t-0',
+    cell: '@sm:first:ps-4 @sm:last:pe-4 @max-sm:block @max-sm:p-0 empty:@max-sm:hidden',
+  },
   short: {
     table: '@max-md:block', head: '@max-md:sr-only', title: '', body: '@max-md:block', name: '@md:hidden',
     row: '@max-md:relative @max-md:block @max-md:px-4 @max-md:py-3 @max-md:first:border-t-0',

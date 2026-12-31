@@ -8,9 +8,12 @@ import { readPublicKey, type TrustedKey, type VerifiedRelease, verifyReleaseWith
 import { withChats } from '@nexgile/agent-spec/chats'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { otherCalls, withAsked } from '@nexgile/agent-spec/others'
-import { type AgentPackage, daysOfFiles } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, daysOfFiles, isAppCall, keysOfPackage } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
+import { choicesOf } from '../connection-choices/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
+import type { CallWay } from '../schedules/call.ts'
+import { archiveOfCall, asCalled } from '../schedules/call-release.ts'
 import { missingFor } from '../identity/needs.ts'
 import { isApprovedNow } from '../knowledge-bases/approval.ts'
 import { isOpenTo, mayWrite } from '../knowledge-bases/rights.ts'
@@ -21,21 +24,21 @@ import { EMBEDDING_ROLE, labelsInWords, type LevelsQuestion, type ModelChoice, r
 import { addAreaEvent } from '../record/index.ts'
 import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, basesOfGroup, getBase, getRelease, hasTrouble, isAway, lastTrustChange, listActiveReleases, listConnections, listIdentities, listMailDesigns, listOutsideDomains, listReleases,
-  listPackageUses, listReleasesInUse, listReleasesToUse, lockReleases, type PackageUse, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, settleTroubles, sha256, signReleaseAgain, wasReleaseActive, whyRetired, writePackageUses,
+  listPackageUses, listNewestReleases, listReleasesInUse, listReleasesToActivate, listReleasesToUse, lockReleases, type PackageUse, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, settleTroubles, sha256, signReleaseAgain, wasReleaseActive, whyRetired, writePackageUses,
 } from '../store/index.ts'
 import { type LevelsAnswer, type LevelsHere, type ModelHere, type ModelInTests, modelsInTests, type OtherModel, otherModels, readReport, type ReportPart, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
-import { asksOf, basesOf, codeOf, connectionsOf, decidingOf, featuresOf, labelsMissing, modelsOf, onWith, sortsTopics } from './check.ts'
+import { agentsWithTools, asksOf, basesOf, codeOf, connectionsOf, decidingOf, featuresOf, labelsMissing, modelsOf, onWith, sortsTopics } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { type ConnectionNeed, needsOfConnection } from './needed.ts'
 import { readArchive } from './read-archive.ts'
 import { isTestedRole, levelsOf, passedWith, type TestsForModels, testsForModels, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import { STOPS_BASE } from './types.ts'
-import type { ActivateResult, BaseNeed, By, Confirmed, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
+import type { ActivateResult, BaseNeed, By, Confirmed, InstallRefusal, InstallResult, Missing, MissingSystem, Refused, ReleasesOptions, RemoveResult, RetireResult, ToolsMissing } from './types.ts'
 
 /** Packages that a process keeps ready. */
 const MOST_KEPT = 100
@@ -84,6 +87,15 @@ const orNull = (opened: Promise<AgentPackage>): Promise<AgentPackage | null> =>
     if (error instanceof CannotRun) return null
     throw error
   })
+
+function systemOf(pkg: AgentPackage, connection: string): MissingSystem {
+  const { kind = '', app, access } = pkg.connections?.connections[connection] ?? {}
+  const own = { connection, kind, ...(access !== undefined && { access }) }
+  if (app === undefined) return own
+  const actions = [...Object.values(pkg.reads), ...Object.values(pkg.actions)].flatMap((one) => (one.connection === connection && isAppCall(one.call) ? [one.call.action] : []))
+  const starts = Object.values(pkg.workflows).flatMap(({ triggers }) => triggers.flatMap((trigger) => (trigger.kind === 'app' && trigger.connection === connection ? [trigger.start] : [])))
+  return { ...own, app, actions: [...new Set(actions)].sort(), starts: [...new Set(starts)].sort() }
+}
 
 export class StoredReleases implements Releases {
   /** By area and digest. What is behind a digest never changes. */
@@ -290,6 +302,8 @@ export class StoredReleases implements Releases {
       if (missing.models.length > 0) return { kind: 'refused', reason: 'missing_models', names: missing.models, message: `The settings of this area name no model for ${listed(missing.models, 'the role', 'the roles')}, which this release uses.` }
       const [lacks] = missing.labels
       if (lacks) return { kind: 'refused', reason: 'missing_labels', names: [...new Set(missing.labels.map(({ role }) => role))], message: `The model of the role "${lacks.role}" in this area lacks ${labelsInWords(lacks.labels)}, which the agent "${lacks.agent}" asks for. Give the role a model of a connection that has ${lacks.labels.length === 1 ? 'it' : 'them'}, or the connection the ${lacks.labels.length === 1 ? 'label when it holds' : 'labels when they hold'} there.` }
+      const [idle] = missing.tools
+      if (idle && !isConfirmed) return { kind: 'refused', reason: 'missing_tools', names: [...new Set(missing.tools.map(({ role }) => role))], message: `The model "${idle.model}" of the role "${idle.role}" calls no tools, as its maker says, and the agent "${idle.agent}" has some. Give the role another model, or test this one on the page "Models": a good test counts more.` }
       if (missing.features.length > 0) return { kind: 'refused', reason: 'missing_features', names: missing.features, message: `This release uses ${listed(missing.features, 'the part', 'the parts')} of the Runtime, and ${missing.features.length === 1 ? 'it is' : 'they are'} switched off in this area. ${onWith(missing.features)}` }
       const closed = missing.bases.filter(({ why }) => STOPS_BASE.has(why))
       if (closed.length > 0) return { kind: 'refused', reason: 'missing_bases', names: closed.map(({ base }) => base), message: closed.map((need) => sayBase(need, pkg.manifest.name)).join(' ') }
@@ -716,6 +730,20 @@ export class StoredReleases implements Releases {
     return all.flatMap(({ digest, pkg, isActive }) => (pkg ? [{ digest, pkg, isActive }] : []))
   }
 
+  /** The packages that runs use now, and those that are installed and that nobody has activated yet: whoever prepares the area for one names it before. One that cannot be read is left out. */
+  async inUseOrNew(areaId: string): Promise<AgentPackage[]> {
+    const [inUse, newest] = await Promise.all([this.inUse(areaId), this.options.store.inArea(areaId, (tx) => listNewestReleases(tx), 'releases.newest')])
+    const names = new Set(inUse.map(({ manifest: { name } }) => name))
+    const waiting = await Promise.all(newest.filter((one) => !names.has(one.package)).map(({ digest }) => this.load(areaId, digest)))
+    return [...inUse, ...waiting.filter((pkg) => pkg !== null)]
+  }
+
+  /** Of each package the newest release that waits to be activated, for what an area sets up before. One that cannot be read is left out. */
+  async toActivate(areaId: string): Promise<AgentPackage[]> {
+    const digests = await this.options.store.inArea(areaId, (tx) => listReleasesToActivate(tx), 'releases.to_activate')
+    return (await Promise.all(digests.map((digest) => this.load(areaId, digest)))).filter((pkg) => pkg !== null)
+  }
+
   /** The same with the drafts that somebody tries, for whoever has to know that a name is nowhere. `isWhole` is false when one of them cannot be read. */
   async everyInUse(areaId: string): Promise<{ packages: AgentPackage[]; isWhole: boolean }> {
     const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx, { drafts: true }), 'releases.in_use')
@@ -792,11 +820,16 @@ export class StoredReleases implements Releases {
   }
 
   /** The file of a release, as it was installed. `tx`: of whoever is in a transaction already. */
-  private async fileOf(areaId: string, digest: string, tx?: AreaTx): Promise<{ release: ReleaseRow; archive: Uint8Array }> {
+  private async fileOf(areaId: string, digest: string, tx?: AreaTx): Promise<{ release: ReleaseRow; archive: Uint8Array; /** What a schedule calls by itself: nothing of it lies in the object store. */ way?: CallWay }> {
     const { store } = this.options
     const release = await (tx ? findReleaseByDigest(tx, digest) : store.inArea(areaId, (own) => findReleaseByDigest(own, digest), 'releases.open'))
     if (!release) throw new CannotRun('The release of this run is not installed here any more.', 'release')
     const called = `${release.package} ${release.version}`
+    if (release.isCall) {
+      const call = archiveOfCall(release.statement, digest)
+      if (!call) throw new CannotRun('What stands here of this call is not what its runs were started with.', 'release')
+      return { release, ...call }
+    }
     // an area that was for tests when the draft came can be one for real work now
     if (release.isDraft && !this.options.isForTests(areaId)) throw new CannotRun('This is a draft, and the area is not marked for tests any more.', null)
     const archive = await store.objects.get(folderOf(areaId, release.id) + release.archive.digest)
@@ -806,8 +839,13 @@ export class StoredReleases implements Releases {
   }
 
   private async openArchive(areaId: string, digest: string, tx?: AreaTx): Promise<OpenedRelease> {
-    const { release, archive } = await this.fileOf(areaId, digest, tx)
+    const { release, archive, way } = await this.fileOf(areaId, digest, tx)
     const called = `${release.package} ${release.version}`
+    if (way) {
+      const files = await openByDigest(archive)
+      if (!files.ok) throw new CannotRun(`${called} cannot be opened: ${files.message}`, 'release')
+      return { model: asCalled(files.model, way) }
+    }
     const check = () => verifyReleaseWith(archive, { keys: this.everyKey, test_report: 'optional' }, readArchive)
     let opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await check()
     if (!opened.ok && 'reason' in opened && opened.reason === 'unknown_key' && this.options.pageKeys && !tx) {
@@ -850,9 +888,9 @@ export class StoredReleases implements Releases {
       }
       const rates = dollarsFor ? currenciesOf(pkg).filter((currency) => dollarsFor(currency) === null) : []
       const missing = { ...(await this.missingIn(areaId, pkg)), rates }
-      if (missing.connections.length + missing.models.length + missing.labels.length + missing.features.length + rates.length === 0) continue
+      if (missing.connections.length + missing.models.length + missing.labels.length + missing.tools.length + missing.features.length + rates.length === 0) continue
       const { id, package: name, version } = release
-      const named = [...missing.connections.map((one) => `the connection "${one}" (${kindOf(pkg, one)})`), ...missing.models.map((one) => `a model for the role "${one}"`), ...missing.labels.map(({ role, agent, labels }) => `a model of the role "${role}" with ${labelsInWords(labels)} for the agent "${agent}"`), ...rates.map((one) => `what one ${one} is worth (models.exchangeRates.${one})`)]
+      const named = [...missing.connections.map((one) => `the connection "${one}" (${kindOf(pkg, one)})`), ...missing.models.map((one) => `a model for the role "${one}"`), ...missing.labels.map(({ role, agent, labels }) => `a model of the role "${role}" with ${labelsInWords(labels)} for the agent "${agent}"`), ...missing.tools.map(({ role, agent, model }) => `a model of the role "${role}" that calls tools for the agent "${agent}" ("${model}" calls none, as its maker says)`), ...rates.map((one) => `what one ${one} is worth (models.exchangeRates.${one})`)]
       const off = missing.features.map((one) => `"${one}"`).join(', ')
       const message = [
         ...(named.length > 0 ? [`The settings of this area do not have what ${name} ${version} needs: ${named.join(', ')}. A case that comes to it waits there. Put it into the settings, and the cases go on by themselves.`] : []),
@@ -888,12 +926,13 @@ export class StoredReleases implements Releases {
   private async basesMissing(tx: AreaTx, pkg: AgentPackage): Promise<BaseNeed[]> {
     const found: BaseNeed[] = []
     const askers = askersIn(pkg)
+    const groups = groupAskersIn(pkg)
     const { brings, only } = broughtTo(pkg)
     for (const { base: id, connections, decides } of basesOf(pkg)) {
       const base = await getBase(tx, id)
       const roles = cannotSearch(askers.get(id) ?? [], base)
       const say = (why: BaseNeed['why'], who: readonly string[] = []) => void found.push({ base: id, connections, why, ...(who.length > 0 && { roles: [...who] }) })
-      if (!base) say('not_there', roles)
+      if (!base) say('not_there', [...new Set([...roles, ...groups.flatMap(({ group, askers: those }) => ('bases' in group && group.bases.includes(id) ? cannotSearch(those, null) : []))])].sort())
       else if (!only.has(id) && !isOpenTo(base, pkg.manifest.name)) say('not_open')
       else {
         if (brings.has(id) && !mayWrite(base, pkg.manifest.name)) say('takes_nothing')
@@ -902,7 +941,7 @@ export class StoredReleases implements Releases {
       }
     }
     const deciding = decidingOf(pkg)
-    for (const { connection, group, askers: those } of groupAskersIn(pkg)) {
+    for (const { connection, group, askers: those } of groups) {
       const open = (await basesOfGroup(tx, group)).filter((base) => isOpenTo(base, pkg.manifest.name))
       const say = (base: string, why: BaseNeed['why'], who: readonly string[] = []) => void found.push({ base, connections: [connection], why, ...(who.length > 0 && { roles: [...who] }) })
       // each one that it names has said above what it lacks
@@ -913,6 +952,11 @@ export class StoredReleases implements Releases {
       if ('label' in group && deciding.has(connection)) for (const base of open) if (!(await isApprovedNow(tx, base, this.options.clock.now()))) say(base.id, 'not_approved')
       const roles = cannotSearchAny(those, open)
       if (roles.length > 0) for (const { id } of open) say(id, 'not_for_them', roles)
+      // a label is what the area says, and these the package names one by one
+      if ('bases' in group) for (const base of open) {
+        const some = cannotSearch(those, base).filter((role) => !roles.includes(role))
+        if (some.length > 0) say(base.id, 'not_in_all', some)
+      }
     }
     return found
   }
@@ -922,9 +966,32 @@ export class StoredReleases implements Releases {
     const access = missingFor([pkg], await listIdentities(tx), this.options.isForTests(tx.area) ? connectionsOf(pkg) : [])
     const roles = new Set(Object.keys(this.options.models(tx.area)))
     const leftOut = this.options.leftOut?.(tx.area) ?? []
+    const choices = choicesOf(this.options.choices?.(tx.area) ?? {}, pkg.manifest.name)
+    const isThere = (name: string): boolean => {
+      const those = choices.get(name)
+      return (those ? Object.values(those.choices).map(({ connection }) => connection) : [name]).every((one) => there.get(one) === kindOf(pkg, name))
+    }
     const { needed, reserves } = modelsOf(pkg)
     if (sortsTopics(pkg) && !needed.includes(JUDGE_ROLE) && !roles.has(EMBEDDING_ROLE)) needed.push(JUDGE_ROLE)
-    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name) && !leftOut.includes(name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [], others: await this.othersMissing(tx, pkg) }
+    const connections = connectionsOf(pkg).filter((name) => !isThere(name) && !leftOut.includes(name))
+    const systems = connections.map((connection) => systemOf(pkg, connection))
+    return { connections, ...(systems.length > 0 && { systems }), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), keys: this.keysMissing(tx.area, pkg), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), tools: await this.toolsMissing(tx, pkg, [...needed, ...reserves]), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [], others: await this.othersMissing(tx, pkg) }
+  }
+
+  private keysMissing(area: string, pkg: AgentPackage): string[] {
+    const { hasKey } = this.options
+    return hasKey ? [...new Set(keysOfPackage(pkg).filter(({ key, purpose }) => !hasKey(area, key, purpose)).map(({ key }) => key))].sort() : []
+  }
+
+  private async toolsMissing(tx: AreaTx, pkg: AgentPackage, roles: readonly string[]): Promise<ToolsMissing[]> {
+    const { withoutTools } = this.options
+    if (!withoutTools) return []
+    const found: ToolsMissing[] = []
+    for (const role of roles) {
+      const agents = agentsWithTools(pkg, role)
+      if (agents.length > 0) for (const one of await withoutTools(tx, role)) found.push(...agents.map((agent) => ({ role, agent, ...one })))
+    }
+    return found
   }
 
   /** Looked at as if it were active: it may come to itself through another package. */

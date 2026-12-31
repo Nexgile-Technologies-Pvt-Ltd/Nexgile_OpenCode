@@ -98,6 +98,8 @@ export const RuleConfirmation = z.strictObject({
   /** Who; null once their account was deleted, and for somebody of another organisation (an import). */
   by: Id.nullable(),
   byName: z.string().max(200).nullable(),
+  /** EAS-6: somebody without an account said so in a table, and `by` took it over here. */
+  expert: z.string().max(100).optional(),
   /** The words they confirmed. */
   text: RuleText,
   /** Whether the rule still has these words (spaces and case do not count): only then it is `confirmed`. */
@@ -128,6 +130,8 @@ export const FeatureRuleCertainty = z.strictObject({
     onlyTests: z.boolean().optional(),
     /** QAL-2: what the rule said when the lines were named, while none are named for the words it has now: what the code still does. Absent from an older server. */
     readText: RuleText.nullable().optional(),
+    /** DPH-4: how many files, tickets, answers and other sources that are no code are named for it. Absent for none, while `specs.full_depth` is off, and from an older server. */
+    told: z.number().int().min(1).optional(),
   }),
 })
 

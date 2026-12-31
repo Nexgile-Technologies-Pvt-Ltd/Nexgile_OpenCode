@@ -329,8 +329,9 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   // opening a thread clears its dot, on the server too
   useEffect(() => {
     if (!selected?.unread) return
-    store.upsert({ ...selected, unread: false, newFrom: undefined })
-    void client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } }).then(() => commentRead(selected.id), () => undefined)
+    const told = client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } })
+    store.opened(selected.id, told)
+    void told.then(() => commentRead(selected.id), () => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thread opened unread
   }, [selected?.id, selected?.unread])
 
@@ -522,6 +523,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         ...(ask ? { ask } : {}),
         finding: {
           name: numberOf(selected),
+          hasSheet: !ctx.shared && !ctx.guest,
           onKind: (kind: FindingKind | null) => void write(async () => store.upsert(await client.call('specs.comments.setKind', { params: { ...params, threadId: selected.id }, body: { kind } }))),
           onNotAProblem: (reason: string) => dismiss(selected.id, reason),
           offers,

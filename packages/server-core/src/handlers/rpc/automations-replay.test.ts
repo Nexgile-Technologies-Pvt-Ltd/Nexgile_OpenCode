@@ -27,6 +27,8 @@ describe('a webhook sent again', () => {
   let received: Array<{ path: string; authorization: string | null; body: string }> = []
   let receiver: ReturnType<typeof Bun.serve>
   const handlers = new Map<string, HandlerFn>()
+  /** The limits of the task and the chats that a test of it starts (#2352). */
+  const sessions: Partial<HandlerDeps['sessionManager']> = {}
   const call = <T>(channel: string, ...args: unknown[]) => handlers.get(channel)!(ctx, ...args) as Promise<T>
   const history = () => call<History>(RPC_CHANNELS.automations.GET_HISTORY, WORKSPACE_ID, 'pager1')
 
@@ -48,7 +50,7 @@ describe('a webhook sent again', () => {
       findClientsWithCapability() { return [] },
     }
     registerAutomationsHandlers(server, {
-      sessionManager: {} as HandlerDeps['sessionManager'],
+      sessionManager: sessions as HandlerDeps['sessionManager'],
       oauthFlowStore: {} as HandlerDeps['oauthFlowStore'],
       platform: {
         appRootPath: '/', resourcesPath: '/', isPackaged: false, appVersion: '0.0.0-test', isDebugMode: true,
@@ -128,6 +130,26 @@ describe('a webhook sent again', () => {
     status = 200
     await call(RPC_CHANNELS.automations.TEST, { workspaceId: WORKSPACE_ID, automationId: 'pager1', event: 'LabelAdd', actions: [webhook('test')] })
     expect(received).toEqual([{ path: '/test', authorization: 'Bearer secret-1', body: JSON.stringify({ label: '${NEXGILE_LABEL}', chat: '${NEXGILE_SESSION_NAME}' }) }])
+  })
+
+  it('Run test of a task counts as a run of it: it keeps to its limits, and one that is full starts nothing', async () => {
+    const started: unknown[] = []
+    const began: unknown[] = []
+    let full = false
+    sessions.admitTaskTest = async (_workspace, taskId) => (full
+      ? { ok: false, by: 'hour', until: null, waits: false, words: `${taskId} is full` }
+      : { ok: true, runUsd: 5, began: (place: unknown) => void began.push(place) }) as never
+    sessions.executePromptAutomation = async input => {
+      started.push(input.costLimitUsd)
+      input.onCreated?.('chat-1')
+      return { sessionId: 'chat-1' }
+    }
+    const test = () => call<{ actions: Array<{ success: boolean; stderr?: string }> }>(RPC_CHANNELS.automations.TEST, { workspaceId: WORKSPACE_ID, automationId: 'pager1', actions: [{ type: 'prompt', prompt: 'Look' }] })
+    expect((await test()).actions).toMatchObject([{ success: true }])
+    expect([started, began]).toEqual([[5], [{ sessionId: 'chat-1' }]])
+    full = true
+    expect((await test()).actions).toMatchObject([{ success: false, stderr: 'pager1 is full' }])
+    expect(started).toHaveLength(1)
   })
 
   it('says that the network policy stopped a request, not that the receiver did', async () => {

@@ -2,7 +2,7 @@
 import { type ArrivingMeetingRefusal, MEETING_CONNECTION_KINDS, type MeetingConnectionKind, type TryWrong } from '@nexgile/platform-client'
 import { speakersIn } from '@nexgile/file-readers/transcript-text'
 import { failed, lasted, type Look, numbersOf, passed, type TryAt, type TryPlan, waiting } from '../../specs/connection-tries/plan.ts'
-import { connectStep, wrongOf } from '../connections/try.ts'
+import { connectStep, orNotLetIn, wrongOf } from '../connections/try.ts'
 
 interface SignedIn {
   signedIn: number
@@ -41,6 +41,8 @@ const REFUSED: Readonly<Record<ArrivingMeetingRefusal, TryWrong>> = {
   gone: 'transcript_gone',
   connection_paused: 'connection_paused',
   not_allowed_there: 'transcripts_not_allowed',
+  closed_there: 'transcript_closed',
+  unreadable: 'transcript_unreadable',
 }
 
 interface Arrived {
@@ -76,17 +78,16 @@ async function arrive(at: TryAt, kind: MeetingConnectionKind): Promise<Look> {
   if (last?.state === 'none') return failed('no_transcript')
   if (last?.state === 'waiting') return waiting('transcript_not_there', lasted('after', (at.now.getTime() - at.began.getTime()) / 1000))
   if (last?.state === 'asked' || last?.state === 'outside') return waiting('waits_for_you')
-  const { signedIn, lookedAt, problem } = await signedInAt(at, kind)
-  if (signedIn === 0) return failed('sign_in_ended')
+  const { signedIn, ended, lookedAt, problem } = await signedInAt(at, kind)
+  if (signedIn === 0) return ended > 0 ? failed('sign_in_ended') : waiting('nobody_signed_in')
   if (problem) return failed(wrongOf(problem))
-  if (!lookedAt || lookedAt < at.began) return waiting('not_looked_yet')
-  return waiting('no_meeting_yet')
+  return orNotLetIn(at, kind, waiting(!lookedAt || lookedAt < at.began ? 'not_looked_yet' : 'no_meeting_yet'))
 }
 
 /** The person took the right away there. The next look is refused, and what came stays. */
 async function takeAway(at: TryAt, kind: MeetingConnectionKind): Promise<Look> {
   const { signedIn, ended, problem } = await signedInAt(at, kind)
-  if (ended > 0 && signedIn === 0) return passed({ people: ended })
+  if (ended > 0 && signedIn === 0) return passed({ signed_out: ended })
   if (signedIn === 0) return waiting('nobody_signed_in')
   if (problem && problem !== 'sign_in') return failed(wrongOf(problem))
   return waiting('still_signed_in')

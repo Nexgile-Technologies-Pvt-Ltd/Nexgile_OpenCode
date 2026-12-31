@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_DATA_WAYS, type SpecProjectDetail, type TestDataSet, type TestDataSetList } from '@nexgile/platform-client'
+import { memberAllows, type SpecProjectDetail, TEST_DATA_WAYS, type TestDataSet, type TestDataSetList } from '@nexgile/platform-client'
 import { Pencil, Trash2 } from 'lucide-react'
 import { formatNumber } from '../../../format'
 import { Notice } from '../../../pages/page-parts'
@@ -24,7 +24,7 @@ import { RowList } from '../../components/RowList'
 import { SPECS_PANEL } from '../../components/specs-styles'
 import { useQuietRead } from '../../feature-rules/useQuietRead'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
-import { WithProject } from '../../pages/ProjectHomePage'
+import { WithProject } from '../../pages/WithProject'
 import { testDataPath, testDataSetPath } from '../../paths'
 import { seesLess } from '../../permissions'
 import { useVersionTimes } from '../../versions/parts'
@@ -135,7 +135,7 @@ function TestData({ org, project, client }: { org: CurrentOrg; project: SpecProj
           set={list?.items.find((s) => s.id === editing.id) ?? editing}
           params={params}
           client={client}
-          mayChangeReal={list?.real === 'allowed' || org.role === 'owner'}
+          mayChangeReal={list?.real === 'allowed' || memberAllows(org, 'test_data.real')}
           onClose={() => setEditing(null)}
           onStale={() => void reload(true)}
           onSaved={() => {

@@ -24,9 +24,12 @@ import {
   type FeedbackLink,
   type FeedbackLinkFromKind,
   type FeedbackLinkToKind,
+  type FeedbackAround,
+  type FeedbackAroundQuery,
   type FeedbackListQuery,
   type FeedbackMetadata,
   type FeedbackQuote,
+  type FeedbackReply,
   type FeedbackSource,
   type FeedbackStatus,
   type FeedbackSubmitter,
@@ -308,14 +311,8 @@ const decodeCursor = (cursor: string | undefined): number | null => {
 }
 const encodeCursor = (number: number): string => Buffer.from(`f.${number}`, 'utf8').toString('base64url')
 
-/** `%`, `_` and `\` typed by a person match themselves. */
-
-/**
- * The inbox: newest first (by number), filtered by status, theme (`none`: no theme), source, the days before `now` it came in
- * and a search of title and body; a search that is an item's key (`FB-12`) also finds that item.
- */
-export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQuery, now: number): Promise<{ items: FeedbackSummary[]; nextCursor: string | null }> {
-  const before = decodeCursor(q.cursor)
+/** The filters of the inbox, for rows of `feedback_items i`. */
+function inInbox(tx: OrgTx, projectId: string, q: Pick<FeedbackListQuery, 'status' | 'theme' | 'source' | 'days' | 'query'>, now: number) {
   const theme = q.theme && q.theme !== 'none' ? q.theme : null
   const noTheme = q.theme === 'none'
   const since = q.days === undefined ? null : new Date(now - q.days * DAY_MS)
@@ -323,6 +320,21 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
   // a key typed in the search (`FB-12`, any case) also finds that item, whatever its text says
   const keyed = q.query ? /^fb-([1-9][0-9]{0,8})$/i.exec(q.query.trim()) : null
   const keyNumber = keyed ? Number(keyed[1]) : null
+  return tx.fragment`(i.org_id = ${tx.orgId} and i.project_id = ${projectId}
+      and (${q.status ?? null}::text is null or i.status = ${q.status ?? null}::text)
+      and (${q.source ?? null}::text is null or i.source = ${q.source ?? null}::text)
+      and (${since}::timestamptz is null or i.created_at >= ${since}::timestamptz)
+      and (${theme}::uuid is null or i.theme_id = ${theme}::uuid)
+      and (not ${noTheme}::boolean or i.theme_id is null)
+      and (${like}::text[] is null or concat_ws(' ', i.title, i.body) ilike all(${like}::text[]) or i.number = ${keyNumber}::int))`
+}
+
+/**
+ * The inbox: newest first (by number), filtered by status, theme (`none`: no theme), source, the days before `now` it came in
+ * and a search of title and body; a search that is an item's key (`FB-12`) also finds that item.
+ */
+export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQuery, now: number): Promise<{ items: FeedbackSummary[]; nextCursor: string | null }> {
+  const before = decodeCursor(q.cursor)
   const rows = await tx.named('feedback.items_list')<SummaryRow>`
     select i.id, i.project_id as "projectId", i.number, i.title, i.source, i.status, i.theme_id as "themeId",
       t.number as "themeNumber", t.title as "themeTitle", i.kind, i.times, i.last_at as "lastAt", i.created_at as "createdAt", i.updated_at as "updatedAt",
@@ -330,14 +342,8 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
     from feedback_items i
     left join feedback_themes t on t.org_id = i.org_id and t.id = i.theme_id
     left join feedback_alarms a on i.source = 'alarm' and a.org_id = i.org_id and a.item_id = i.id
-    where i.org_id = ${tx.orgId} and i.project_id = ${projectId}
+    where ${inInbox(tx, projectId, q, now)}
       and (${before}::int is null or i.number < ${before}::int)
-      and (${q.status ?? null}::text is null or i.status = ${q.status ?? null}::text)
-      and (${q.source ?? null}::text is null or i.source = ${q.source ?? null}::text)
-      and (${since}::timestamptz is null or i.created_at >= ${since}::timestamptz)
-      and (${theme}::uuid is null or i.theme_id = ${theme}::uuid)
-      and (not ${noTheme}::boolean or i.theme_id is null)
-      and (${like}::text[] is null or concat_ws(' ', i.title, i.body) ilike all(${like}::text[]) or i.number = ${keyNumber}::int)
     order by i.number desc
     limit ${q.limit + 1}`
   const more = rows.length > q.limit
@@ -362,6 +368,40 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
     })),
     nextCursor: more && last ? encodeCursor(last.number) : null,
   }
+}
+
+/** The new items that stand in no theme yet (the inbox's "New, not sorted yet"), the oldest first, and how many there are. */
+export async function unsortedItems(tx: OrgTx, projectId: string, limit: number): Promise<{ total: number; items: Array<{ key: string; title: string; sentAt: string }> }> {
+  const rows = await tx.named('feedback.items_unsorted')<{ number: number; title: string; createdAt: Date; total: number }>`
+    select i.number, i.title, i.created_at as "createdAt", (count(*) over ())::int as total
+    from feedback_items i
+    where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.status = 'new' and i.theme_id is null
+    order by i.number
+    limit ${limit}`
+  return { total: rows[0]?.total ?? 0, items: rows.map((r) => ({ key: feedbackKey(r.number), title: r.title, sentAt: iso(r.createdAt) })) }
+}
+
+/** EAS-3: where an item stands in the inbox with these filters, and what stands around it: the list's own order, the newest first. */
+export async function itemsAround(tx: OrgTx, projectId: string, q: FeedbackAroundQuery, now: number): Promise<FeedbackAround> {
+  const at = Number(q.at.slice(q.at.indexOf('-') + 1))
+  const inList = inInbox(tx, projectId, q, now)
+  const [place] = await tx.named('feedback.items_place')<{ total: number; ahead: number; isIn: boolean }>`
+    select count(*)::int as total, (count(*) filter (where i.number > ${at}::int))::int as ahead, coalesce(bool_or(i.number = ${at}::int), false) as "isIn"
+    from feedback_items i
+    where ${inList}`
+  type Row = { id: string; number: number; title: string }
+  const next = await tx.named('feedback.items_next')<Row>`
+    select i.id, i.number, i.title from feedback_items i
+    where ${inList} and i.number < ${at}::int
+    order by i.number desc
+    limit ${q.each}`
+  const previous = await tx.named('feedback.items_previous')<Row>`
+    select i.id, i.number, i.title from feedback_items i
+    where ${inList} and i.number > ${at}::int
+    order by i.number asc
+    limit ${q.each}`
+  const refOf = ({ id, number, title }: Row) => ({ id, key: feedbackKey(number), title })
+  return { total: place!.total, ahead: place!.ahead, isIn: place!.isIn, previous: previous.map(refOf), next: next.map(refOf) }
 }
 
 // ---- who sent it ----
@@ -782,6 +822,22 @@ export async function quotesOfItem(tx: OrgTx, itemId: string): Promise<FeedbackQ
   return rows.map(quoteJson)
 }
 
+/** NXT-1: what the team answered to an item, the oldest first; of more than its page shows, the newest. */
+export async function repliesOfItem(tx: OrgTx, itemId: string): Promise<FeedbackReply[]> {
+  const rows = await tx.named('feedback.replies')<{ id: string; text: string; byName: string | null; at: Date }>`
+    select r.id, r.text, u.display_name as "byName", r.replied_at as at
+    from feedback_replies r left join users u on u.id = r.replied_by
+    where r.org_id = ${tx.orgId} and r.item_id = ${itemId}
+    order by r.replied_at desc, r.id desc limit ${FEEDBACK_LIMITS.replies}`
+  return rows.reverse().map((r) => ({ id: r.id, text: r.text, byName: r.byName, at: iso(r.at) }))
+}
+/** Answers an item once for each `id`. */
+export async function addReply(tx: OrgTx, item: Pick<ItemRow, 'id' | 'projectId'>, r: { id: string; text: string; by: string | null; at: Date }): Promise<void> {
+  await tx.named('feedback.reply_add')`
+    insert into feedback_replies (id, org_id, project_id, item_id, text, replied_by, replied_at)
+    values (${r.id}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${r.text}, ${r.by}, ${r.at}) on conflict (id) do nothing`
+}
+
 /** How many quotes back each theme (themes without quotes have 0). */
 export async function quoteCounts(tx: OrgTx, themeIds: readonly string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>(themeIds.map((id) => [id, 0]))
@@ -987,6 +1043,7 @@ async function senderName(tx: OrgTx, id: string): Promise<{ id: string; name: st
 export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, viewerUserId: string | null, now: number): Promise<FeedbackItem> {
   const theme = row.themeId ? await readTheme(tx, row.themeId) : null
   const dup = row.duplicateOf ? await readItem(tx, row.duplicateOf) : null
+  const replies = await repliesOfItem(tx, row.id)
   return {
     id: row.id,
     key: feedbackKey(row.number),
@@ -1008,6 +1065,7 @@ export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, view
     lastAt: iso(row.lastAt ?? row.createdAt),
     application: row.source === 'application' ? { sender: row.senderId ? await senderName(tx, row.senderId) : null, errors: row.errors ?? [], missingFiles: await missingFilesOfItem(tx, row.id) } : null,
     alarm: row.source === 'alarm' ? await alarmOfItem(tx, row, now) : null,
+    ...(replies.length > 0 ? { replies } : {}),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   }

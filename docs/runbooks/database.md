@@ -34,6 +34,14 @@ With `why` `no_changes` the server refuses every change: a failover has made it 
 connections every 5 s until they lead to the new primary. When these lines go on for minutes, the name of the database still
 leads to the standby, or the provider has stopped all changes because the disk is nearly full.
 
+A `db_plans_anew` line says that a statement of Specs (`query`) took 5 s or more with the plan that its connection had kept, as after a
+first large import into tables that were nearly empty. For three minutes the instance has all of them planned anew, which costs the database
+some computing, and by then autovacuum has counted the new rows. When the line comes again and again, look at `db_slow_query` for the same
+name: either the statement needs another form ([docs/cloud/database.md](../cloud/database.md)), or autovacuum does not get to its tables.
+
+A `db_plan_anew` line is nothing to act on. One statement (`query`) was late with its kept plan (`kept_ms`) and much faster with a plan for its
+values (`anew_ms`), so this instance gives it such plans for an hour. A name that comes every hour is worth another form of the statement.
+
 It does not by itself mean data was lost: whether a failover lost the last transactions depends on the managed
 database's replication (OPS-02's settings); `verify-db` of [docs/cloud/backups.md](../cloud/backups.md) checks the tables.
 

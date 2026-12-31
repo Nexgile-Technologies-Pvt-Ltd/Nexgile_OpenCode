@@ -7,6 +7,7 @@ import { type Dialect, quoted, tableOf } from './postgres-text.ts'
 
 const HERE: Dialect = {
   title: 'PostgreSQL',
+  version: async (line, signal) => (await line.rows("select extversion as version from pg_extension where extname = 'vector'", [], signal))[0]?.version,
   place: { column: 'ctid', text: 'ctid::text', can: /^\(\d{1,9},\d{1,5}\)$/, is: (text) => `ctid = (${text})::tid` },
 }
 

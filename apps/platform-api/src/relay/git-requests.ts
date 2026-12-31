@@ -22,7 +22,7 @@ export type GitService = 'git-upload-pack' | 'git-receive-pack'
 export type OwnQuestion = 'gitlab_user' | 'bitbucket_user' | 'bitbucket_builds'
 
 export type GitRequest =
-  | { about: 'repository'; /** `group/project`, `PROJECT/repository`, or the path of a server of another kind. */ repository: string; /** GitLab's number of the project, when the request names it by that; `repository` is empty then. */ projectId: number | null; git: GitService | null; writes: boolean; /** Makes the path from the repository's own, whose name the request may have in other letters. */ path: (repository: string) => string }
+  | { about: 'repository'; /** `group/project`, `PROJECT/repository`, or the path of a server of another kind. */ repository: string; /** GitLab's number of the project, when the request names it by that; `repository` is empty then. */ projectId: number | null; git: GitService | null; writes: boolean; /** An approval of a pull request, or what takes it back (PRQ-9): for this service alone, never for a workspace. */ approves?: true; /** Makes the path from the repository's own, whose name the request may have in other letters. */ path: (repository: string) => string }
   | { about: 'own'; question: OwnQuestion; writes: false; path: string }
 
 const CONTROL = /[\u0000-\u001f\u007f\\]/
@@ -96,6 +96,7 @@ interface Rule {
   method: GitRequestMethod
   /** What follows the repository. */
   rest: RegExp
+  approves?: true
 }
 const N = String.raw`\d{1,15}`
 const SHA = '[0-9a-fA-F]{4,64}'
@@ -109,11 +110,24 @@ const GITLAB_RULES: readonly Rule[] = [
   { method: 'POST', rest: /^\/repository\/(?:commits|branches)$/ },
   { method: 'GET', rest: /^\/merge_requests(?:\/.+)?$/ },
   { method: 'GET', rest: new RegExp(`^/issues/${N}$`) },
+  // why a check failed (PRQ-8): the jobs of a pipeline and the log of one; no artefact, no variable, and nothing that starts one
+  { method: 'GET', rest: new RegExp(`^/pipelines/${N}/(?:jobs|trigger_jobs|bridges|test_report)$`) },
+  { method: 'GET', rest: new RegExp(`^/jobs/${N}/trace$`) },
+  // the team's text for a new merge request (PRQ-11)
+  { method: 'GET', rest: /^\/templates\/merge_requests(?:\/[^/]+)?$/ },
   { method: 'POST', rest: /^\/merge_requests$/ },
   { method: 'PUT', rest: new RegExp(`^/merge_requests/${N}(?:/merge)?$`) },
   { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/notes$`) },
   { method: 'PUT', rest: new RegExp(`^/merge_requests/${N}/notes/${N}$`) },
+  // the automatic review (PRQ-3): its comments beside the lines, their conversations, and the 👀 at a command. Nothing of a merge
+  { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/discussions$`) },
+  { method: 'PUT', rest: new RegExp(`^/merge_requests/${N}/discussions/${SHA}$`) },
+  { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/discussions/${SHA}/notes$`) },
+  { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/notes/${N}/award_emoji$`) },
+  // whether one account may push, which a repair by a comment needs: one member by the number, never the list
+  { method: 'GET', rest: new RegExp(`^/members/all/${N}$`) },
   { method: 'POST', rest: new RegExp(`^/statuses/${SHA}$`) },
+  { method: 'POST', rest: new RegExp(`^/merge_requests/${N}/(?:approve|unapprove)$`), approves: true },
 ]
 const BITBUCKET_RULES: readonly Rule[] = [
   { method: 'GET', rest: /^$/ },
@@ -126,7 +140,10 @@ const BITBUCKET_RULES: readonly Rule[] = [
   { method: 'POST', rest: new RegExp(`^/pull-requests/${N}/comments$`) },
   { method: 'PUT', rest: new RegExp(`^/pull-requests/${N}/comments/${N}$`) },
   { method: 'POST', rest: new RegExp(`^/commits/${SHA}/builds$`) },
+  { method: 'PUT', rest: new RegExp(`^/pull-requests/${N}/participants/[^/]{1,255}$`), approves: true },
 ]
+/** Reactions have an API of their own, `/rest/comment-likes/latest`: the 👀 at a command of a comment (PRQ-3). */
+const BITBUCKET_REACTION_RULES: readonly Rule[] = [{ method: 'PUT', rest: new RegExp(`^/pull-requests/${N}/comments/${N}/reactions/eyes$`) }]
 
 /** Whether what follows a repository's name leads nowhere else: each part of it is one, and a `%2F` stays inside its part. */
 const staysBelow = (rest: string) => rest.split('/').slice(1).every((part) => {
@@ -134,18 +151,20 @@ const staysBelow = (rest: string) => rest.split('/').slice(1).every((part) => {
   return text !== null && text !== '' && !text.split('/').some((p) => p === '.' || p === '..')
 })
 
-const allowed = (rules: readonly Rule[], method: GitRequestMethod, rest: string) => staysBelow(rest) && rules.some((r) => r.method === method && r.rest.test(rest))
+const ruleFor = (rules: readonly Rule[], method: GitRequestMethod, rest: string): Rule | undefined => (staysBelow(rest) ? rules.find((r) => r.method === method && r.rest.test(rest)) : undefined)
 const withQuery = (path: string, query: string) => (query ? `${path}?${query}` : path)
 
 function gitlabRequest(method: GitRequestMethod, path: string, query: string): GitRequest | null {
   if (method === 'GET' && path === '/user' && query === '') return { about: 'own', question: 'gitlab_user', writes: false, path: '/api/v4/user' }
   const [, project, rest] = /^\/projects\/([^/]+)(\/.*)?$/.exec(path) ?? []
-  if (!project || !allowed(GITLAB_RULES, method, rest ?? '')) return null
+  const rule = ruleFor(GITLAB_RULES, method, rest ?? '')
+  if (!project || !rule) return null
+  const more = { git: null, writes: changes(method), ...(rule.approves ? { approves: true as const } : {}) }
   const make = (id: string) => withQuery(`/api/v4/projects/${id}${rest ?? ''}`, query)
-  if (/^\d{1,15}$/.test(project)) return { about: 'repository', repository: '', projectId: Number(project), git: null, writes: changes(method), path: () => make(project) }
+  if (/^\d{1,15}$/.test(project)) return { about: 'repository', repository: '', projectId: Number(project), ...more, path: () => make(project) }
   const named = decoded(project)
   if (!named || !named.includes('/') || !partsOf(encodedPath(named))) return null
-  return { about: 'repository', repository: named, projectId: null, git: null, writes: changes(method), path: (repository) => make(encodeURIComponent(repository)) }
+  return { about: 'repository', repository: named, projectId: null, ...more, path: (repository) => make(encodeURIComponent(repository)) }
 }
 
 function bitbucketRequest(method: GitRequestMethod, path: string, query: string): GitRequest | null {
@@ -154,18 +173,20 @@ function bitbucketRequest(method: GitRequestMethod, path: string, query: string)
     // the server has no list of a commit's builds below its repository
     if (new RegExp(`^/build-status/latest/commits/${SHA}$`).test(path)) return { about: 'own', question: 'bitbucket_builds', writes: false, path: withQuery(`/rest${path}`, query) }
   }
-  const [, project, repository, rest] = /^\/api\/latest\/projects\/([^/]+)\/repos\/([^/]+)(\/.*)?$/.exec(path) ?? []
+  const [, api = '', project, repository, rest] = /^\/(api|comment-likes)\/latest\/projects\/([^/]+)\/repos\/([^/]+)(\/.*)?$/.exec(path) ?? []
   const named = project && repository ? partsOf(`${project}/${repository}`) : null
-  if (!named || !allowed(BITBUCKET_RULES, method, rest ?? '')) return null
+  const rule = ruleFor(api === 'api' ? BITBUCKET_RULES : BITBUCKET_REACTION_RULES, method, rest ?? '')
+  if (!named || !rule) return null
   return {
     about: 'repository',
     repository: named.join('/'),
     projectId: null,
     git: null,
     writes: changes(method),
+    ...(rule.approves ? { approves: true as const } : {}),
     path: (own) => {
       const [key = '', slug = ''] = own.split('/')
-      return withQuery(`/rest/api/latest/projects/${encodeURIComponent(key)}/repos/${encodeURIComponent(slug)}${rest ?? ''}`, query)
+      return withQuery(`/rest/${api}/latest/projects/${encodeURIComponent(key)}/repos/${encodeURIComponent(slug)}${rest ?? ''}`, query)
     },
   }
 }

@@ -42,6 +42,7 @@ import {
   isHooksNavigation,
   isWorkflowsNavigation,
   isWorkItemsNavigation,
+  isAllWorkNavigation,
 } from '@/contexts/NavigationContext'
 import { useSessionSelection, useIsMultiSelectActive, useSelectedIds, useSelectionCount } from '@/hooks/useSession'
 import { sourceSelection, skillSelection, automationSelection } from '@/hooks/useEntitySelection'
@@ -58,6 +59,7 @@ import { ArtifactView } from '../artifacts/ArtifactView'
 import { ArtifactsGallery } from '../artifacts/ArtifactsGallery'
 import { WorkflowsPage } from '../workflows/WorkflowsPage'
 import { WorkItemsPage } from '@/pages/work-items/WorkItemsPage'
+import { AllWorkPage } from '@/pages/AllWorkPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
 import { skillsAtom } from '@/atoms/skills'
@@ -187,9 +189,9 @@ export function MainContentPanel({
     const count = ids.size
     setSendResourceType(type)
     setSendResourceIds([...ids])
-    setSendResourceLabel(`${count} ${type}${count !== 1 ? 's' : ''}`)
+    setSendResourceLabel(`${count} ${t(`sendResource.what.${type}`, { count })}`)
     setSendDialogOpen(true)
-  }, [])
+  }, [t])
 
   const selectedMetas = useMemo(() => {
     const metas: SessionMeta[] = []
@@ -523,6 +525,15 @@ export function MainContentPanel({
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
         <WorkItemsPage selected={navState.details ? { organisation: navState.details.organisation, key: navState.details.key } : null} />
+      </Panel>
+    )
+  }
+
+  // All work (CLI-8) - full width: every chat and thread, of this computer and of the cloud
+  if (isAllWorkNavigation(navState)) {
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <AllWorkPage />
       </Panel>
     )
   }

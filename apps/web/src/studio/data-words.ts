@@ -38,7 +38,7 @@ const typeWords: Phrase = (value, say) => {
 }
 /** Everything about a value except its type and what is inside it: how small and how large it may be, and what somebody wrote about it. */
 function detailWords(value: Json | undefined, say: Speaker): string {
-  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, from_person, currency_field, sent_as, types, max_bytes, database, column, ignore_changes, personal, also, agents_may, examples, value_words } = fieldsOf(value)
+  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, from_person, currency_field, sent_as, types, max_bytes, reading, database, column, ignore_changes, personal, also, agents_may, examples, value_words } = fieldsOf(value)
   return sentences([
     ...boundWords([
       [minimum, v.bound, 'atLeast'], [maximum, v.bound, 'atMost'],
@@ -48,6 +48,7 @@ function detailWords(value: Json | undefined, say: Speaker): string {
     ], say),
     from_person === undefined ? '' : say.t('studio.words.data.fromPerson', { field: v.word('ofPerson')(from_person, say) }),
     types === undefined ? '' : say.t('studio.words.data.fileTypes', { types: v.names(types, say) }),
+    reading === undefined ? '' : say.t('studio.words.data.reading', { reading: v.word('reading')(reading, say) }),
     database === undefined ? '' : say.t('studio.words.data.database', { database: v.word('database')(database, say) }),
     nullable === true ? say.t('studio.words.data.nullable') : '',
     currency_field === undefined ? '' : say.t('studio.words.data.currencyField', { field: v.plain(currency_field, say) }),
@@ -101,11 +102,12 @@ export const columnWords = (t: TFunction, { field, by, from, type, optional }: C
 
 /** The rows of a file: which sheet, and where each field comes from. */
 function rowsWords(result: Fields, file: string, say: Speaker): string {
-  const { sheet, header, language, columns } = result
+  const { sheet, header, language, columns, where: only } = result
   const where = [
     sheet === undefined ? say.t('studio.canvas.result.sheetFirst') : typeof sheet === 'number' ? say.t('studio.canvas.result.sheetAt', { number: sheet }) : say.t('studio.canvas.result.sheet', { sheet: v.plain(sheet, say) }),
     header === undefined ? '' : say.t('studio.canvas.result.header', { number: v.plain(header, say) }),
     language === undefined ? '' : say.t('studio.canvas.result.language', { language: formatLanguageName(v.plain(language, say)) }),
+    ...Object.entries(fieldsOf(only)).map(([field, is]) => say.t('studio.canvas.result.where', { field, value: typeof is === 'string' ? expressionWords(say.t, is, say.titles) : v.any(is, say) })),
   ]
   const lines = Object.entries(fieldsOf(columns)).map(([field, one]) => {
     const { heading = field, column, type = 'text', optional } = fieldsOf(one)
@@ -130,13 +132,14 @@ export function resultWords(value: Json | undefined, say: Speaker): string {
 
 /** One field of a form: "Which one (has to be filled in): one of these: The X (x), The Y (y). Take one." */
 export function formLine(value: Json, say: Speaker): string {
-  const { label, kind, required, help, options, min, max, max_length, max_bytes, types } = fieldsOf(value)
+  const { label, kind, required, help, options, min, max, max_length, max_bytes, types, reading } = fieldsOf(value)
   const name = required === true ? say.t('studio.canvas.required', { label: textOf(label) }) : textOf(label)
   if (typeof kind !== 'string') return name
   return sentences([
     say.t('studio.words.data.field', { name, type: Array.isArray(options) ? say.t('studio.words.data.choice', { choices: v.choices(options, say) }) : v.word('form')(kind, say) }),
     ...boundWords([[min, v.bound, kind === 'date' ? 'notBefore' : 'atLeast'], [max, v.bound, kind === 'date' ? 'notAfter' : 'atMost'], [max_length, v.count('characters'), 'atMost'], [max_bytes, v.bytes, 'atMost']], say),
     types === undefined ? '' : say.t('studio.words.data.fileTypes', { types: v.names(types, say) }),
+    reading === undefined ? '' : say.t('studio.words.data.reading', { reading: v.word('reading')(reading, say) }),
     textOf(help),
   ])
 }

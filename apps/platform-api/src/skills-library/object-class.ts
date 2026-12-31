@@ -12,7 +12,7 @@
  */
 import { LIBRARY_BUNDLE_CONTENT_TYPE, LIBRARY_BUNDLE_MAX_BYTES, LIBRARY_BUNDLE_MAX_FILES } from '@nexgile/platform-client'
 import { memberIdOf, scopesOf } from '../authz/authorize.ts'
-import { roleAllows } from '../authz/policy.ts'
+import { memberAllows } from '../authz/policy.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { ObjectClassSpec, ObjectRow } from '../modules/storage/classes.ts'
@@ -45,7 +45,7 @@ export async function canReadSkillBundle(ctx: Pick<RequestContext, 'principal' |
     where org_id = ${tx.orgId} and object_id = ${object.id} and skill_id = ${ref.skillId} and version = ${ref.version}`
   const v = rows[0]
   if (!v) return false
-  return v.review === 'approved' || v.published_by === userId || roleAllows(ctx.org.role, 'skills.review')
+  return v.review === 'approved' || v.published_by === userId || memberAllows(ctx.org.standing, 'skills.review')
 }
 
 /** The class as PLT-17's registry holds it (modules/storage/classes.ts). */

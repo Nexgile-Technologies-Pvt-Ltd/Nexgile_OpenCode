@@ -9,7 +9,7 @@ import { formatDollars } from '../../format'
 import { AGENT_JOB_ERRORS, AGENT_JOB_LIMITS, ERROR_CODES, isFinalAgentJobStatus, type AgentJob, type AgentJobSelection, type AgentJobStatus, type AgentJobTarget, type Suggestion } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
-import { heldDayWords, refusalWords } from '../refusal-words'
+import { moneyWords, refusalWords } from '../refusal-words'
 import { specsProblem } from '../specs-errors'
 import type { SpecDocumentContext } from '../editor/registries'
 
@@ -168,6 +168,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   sort_code: 'specs.agent.panel.kindSortCode',
   // PAS-1: the agent says what the merged work of a project was
   read_past_work: 'specs.agent.panel.kindReadPastWork',
+  // SOU-5: the agent says how well tickets and change requests fit requirements
+  match_tickets: 'specs.agent.panel.kindMatchTickets',
   skill_try: 'specs.agent.panel.kindSkillTry',
   // OLD-3: the agent reads rules beside their code, and writes those again that are wrong
   check_rules: 'specs.agent.panel.kindCheckRules',
@@ -187,6 +189,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   review_questions: 'specs.agent.panel.kindReviewQuestions',
   meeting_points: 'specs.agent.panel.kindMeetingPoints',
   meeting_cases: 'specs.agent.panel.kindMeetingCases',
+  // NXT-1: the agent looks what follows from a meeting, a run, a decision or a question
+  outside_actions: 'specs.agent.panel.kindOutsideActions',
   comment_checks: 'specs.agent.panel.kindCommentChecks',
   // WHL-2: a person said in words what the tree of the product should be
   change_feature_tree: 'specs.agent.panel.kindFeatureTree',
@@ -195,6 +199,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   report_change: 'specs.agent.panel.kindPageChange',
   // MAP-4: the design of a feature follows a finished spec
   design_update: 'specs.agent.panel.kindDesignUpdate',
+  // NXT-2: several models answer a question of a chat, and judge each other
+  several_answers: 'specs.agent.panel.kindSeveralAnswers',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {
@@ -259,7 +265,7 @@ export interface AgentProblem {
 export const NOT_READY_PROBLEMS: ReadonlySet<string> = new Set(['specs.agent.errors.agentNotReady', 'specs.agent.errors.agentNotShared', 'specs.agent.errors.agentConnectionFailing', 'specs.agent.errors.guestsOff'])
 
 /** ACC-2: the sentence of each reason of 409 `agent_not_ready` (`no_default_connection` is ERROR_CODES' own). */
-const NOT_READY_KEYS: Readonly<Record<string, string>> = {
+export const NOT_READY_KEYS: Readonly<Record<string, string>> = {
   connection_not_shared: 'specs.agent.errors.agentNotShared',
   connection_failing: 'specs.agent.errors.agentConnectionFailing',
   // SGN-10: the organisation lets no guest ask
@@ -311,7 +317,7 @@ export function agentProblem(error: unknown): AgentProblem {
   if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.agent_job_sources') return { key: 'specs.agent.errors.sourcesDisabled' }
   if (code === 'feature_disabled') return { key: AGENT_JOB_ERRORS.feature_disabled }
   if (code === 'quota_exceeded' || status === 402) {
-    return heldDayWords(error) ?? { key: detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? 'specs.agent.errors.jobsDaily' : raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.errors.dailyCost' }
+    return moneyWords(error) ?? { key: detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? 'specs.agent.errors.jobsDaily' : raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.errors.dailyCost' }
   }
   // SGN-10: a guest has a number of answers for each month
   if (code === 'rate_limited' && detailString(error, 'reason') === 'guest_month') return { key: 'specs.agent.errors.guestMonth', values: { count: detailNumber(error, 'limit') ?? 0 } }

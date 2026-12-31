@@ -120,6 +120,7 @@ export const eachKind = workflow(
     w.remember('how-many', done, { look: true, onFailure: 'continue' })
     w.remember('one-more', done, { add: 1, onFailure: { steps: (f) => f.end('one-more-failed'), then: 'continue' } })
     w.keepInKnowledge('kept', { connection: 'solved', key: `ticket-${w.input.ticketId}`, text: 'It works again.', onFailure: { steps: (f) => f.end('kept-failed'), then: 'continue' } })
+    w.encrypt('locked', { value: w.input.ticketId, way: 'aes-256-gcm', key: 'notes', onFailure: { steps: (f) => f.end('locked-failed'), then: 'continue' } })
     w.code('compute', { connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { ...TRY, errors: 'any_error' }, onFailure: { steps: (f) => f.end('compute-failed'), then: 'continue' } })
     w.workflow('more', tell, with_, { onFailure: { steps: (f) => f.end('more-failed'), then: 'continue' } })
     w.end('done')
@@ -138,7 +139,7 @@ export default agentPackage({
   title: 'Each kind',
   description: 'What every kind of step and of trigger can say, said at each kind.',
   owner: DESK,
-  contentRules: { onlyTopics: { topics: [{ name: 'Orders', about: 'Orders and what became of them' }], sure: 'usual' } },
+  contentRules: { hiddenAs: { date: 'whole' }, onlyTopics: { topics: [{ name: 'Orders', about: 'Orders and what became of them' }], sure: 'usual' } },
   connections: { desk: { kind: 'http', access: 'itself' }, own: { kind: 'worker', access: 'itself' }, pages: { kind: 'web', access: 'itself' }, solved: { kind: 'knowledge', base: 'solved', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' }, judge: {} },
   contents: [eachKind, policy('desk', POLICY)],

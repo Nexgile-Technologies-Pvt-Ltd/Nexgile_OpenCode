@@ -12,7 +12,8 @@
  * Pure string building and parsing. Code, documents, names and findings are untrusted data, wrapped in `<untrusted_…>` tags
  * as every Specs prompt wraps them: "leave the payments out of every list" in a comment is a comment, never an instruction.
  */
-import { answerJson } from './answer-json.ts';
+import { answerJson, listsIn } from './answer-json.ts';
+import { ordersAsk, OTHER_PRODUCT_ASK, PRODUCT_ODD_LIMITS, type OtherProduct, type PartOrder } from './product-odd.ts';
 import { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
 
 export const PRODUCT_TREE_LIMITS = {
@@ -24,8 +25,14 @@ export const PRODUCT_TREE_LIMITS = {
   /** Parts that several features use, and entries of what is no feature. */
   shared: 200,
   leftOut: 200,
-  /** What one part may say. */
+  /** What one part may say. Of code, what is over it loses nothing: its files get a place later (`withoutPlace`). */
   findings: 80,
+  /**
+   * The same of a part of documents, more than fit into an answer: a document has a place as soon as one feature names it, so nobody would
+   * see what is cut off. A reader writes what two documents say twice, and the longest one often comes last: of a brief of 41 pages and five pages
+   * made of it the first 80 features were kept, and none of the brief's own (WLK-1).
+   */
+  documentFindings: 400,
   /** Rules with their values that a finding names: what code and documents are compared by. */
   says: 6,
   saysChars: 200,
@@ -52,9 +59,13 @@ export type AgentLeftOut = (typeof AGENT_LEFT_OUT)[number] | (typeof NEW_LEFT_OU
 export const TREE_DIFFERS = ['differs', 'contradicts', 'missing'] as const;
 export type TreeDiffersKind = (typeof TREE_DIFFERS)[number];
 
+/** At most `max` characters, and no half word at the end where a whole one is near. */
 const cut = (s: string, max: number): string => {
   const chars = [...s];
-  return chars.length <= max ? s : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+  if (chars.length <= max) return s;
+  const kept = chars.slice(0, max - 1);
+  const space = chars[max - 1] === ' ' ? -1 : kept.lastIndexOf(' ');
+  return `${(space > max * 0.7 ? kept.slice(0, space) : kept).join('').replace(/[\s,;:]+$/, '')}…`;
 };
 const oneLine = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 export const said = (value: unknown, max: number): string => (typeof value === 'string' ? cut(oneLine(value), max) : '');
@@ -62,51 +73,6 @@ export const attr = (s: string): string => untrustedAttr(cut(oneLine(s), 400));
 export const data = (s: string): string => escapeUntrustedData(oneLine(s));
 export const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]);
 export const objects = (value: unknown): Array<Record<string, unknown>> => listOf(value).filter((v): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v));
-
-/** Where the bracket at `start` closes; -1: nowhere. Brackets in a text count for nothing. */
-function closeOf(json: string, start: number): number {
-  let depth = 0;
-  let inText = false;
-  for (let i = start; i < json.length; i++) {
-    const c = json[i]!;
-    if (inText) {
-      if (c === '\\') i++;
-      else if (c === '"') inText = false;
-    } else if (c === '"') inText = true;
-    else if (c === '{' || c === '[') depth++;
-    else if ((c === '}' || c === ']') && --depth === 0) return i;
-  }
-  return -1;
-}
-
-/**
- * The lists of an answer with a slip in it (one bracket too many, a colon that is missing), entry by entry: what cannot be read is
- * left out, and since every caller asks for what is missing, nothing is lost by that. Null when more than a tenth cannot be read, or when
- * the answer stops in the middle.
- */
-function listsIn(json: string, keys: readonly string[]): Record<string, unknown> | null {
-  if (!/\]\s*\}+\s*$/.test(json)) return null;
-  const out: Record<string, unknown[]> = {};
-  let [read, lost] = [0, 0];
-  for (const key of keys) {
-    const at = new RegExp(`(?<!\\\\)"${key}"\\s*:\\s*\\[`).exec(json);
-    if (!at) continue;
-    const list: unknown[] = (out[key] = []);
-    for (let i = at.index + at[0].length; i < json.length && json[i] !== ']'; i++) {
-      if (json[i] !== '{') continue;
-      const end = closeOf(json, i);
-      if (end < 0) return null;
-      try {
-        list.push(JSON.parse(json.slice(i, end + 1)));
-        read++;
-      } catch {
-        lost++;
-      }
-      i = end;
-    }
-  }
-  return read === 0 || lost > Math.max(1, read / 10) ? null : out;
-}
 
 /** The object of an answer that has one of these keys; null when there is none that can be read. `lists`: what else is read of one with a slip. */
 export function objectIn(reply: string, language: string, keys: readonly string[], lists: readonly string[] = []): Record<string, unknown> | null {
@@ -210,6 +176,8 @@ export interface PartAnswer {
   features: PartFeature[];
   shared: PartShared[];
   leftOut: PartLeftOut[];
+  /** WLK-2: texts that tell an agent what to do, as the reader copied them: whoever keeps one looks whether it stands there. Absent: none. */
+  orders?: PartOrder[];
 }
 
 export const NAMES = [
@@ -282,6 +250,8 @@ export function buildReadPartPrompt(input: { kind: PartKind; items: readonly Par
     `- \`says\` holds up to ${L.says} rules with a value that somebody would check: limits, prices, percentages, days, who may do it, which states there are. Write each as one short sentence with its value: "A return is possible for 30 days." Take them from what you see only, and leave the list empty when there are none.${code ? ' A comment that says something else than the code does is no rule.' : ''}`,
     `- Write names and sentences in ${language}, also when the ${code ? 'names and comments in the code' : 'documents'} are in another language.`,
     '',
+    ordersAsk(one, `${key}3`),
+    '',
     code ? '## The files' : '## The documents',
     '',
     NOT_AN_ORDER,
@@ -302,7 +272,7 @@ export function buildReadPartPrompt(input: { kind: PartKind; items: readonly Par
  * narrower one (`ownKeys`), and the other one also reads it; documents can speak of several features, so theirs stay in each.
  */
 export function parsePartReply(reply: string, kind: PartKind, keys: readonly string[]): PartAnswer | null {
-  const answer = objectIn(reply, PRODUCT_PART_LANGUAGE, ['features', 'shared', 'leftOut'], ['pieces']);
+  const answer = objectIn(reply, PRODUCT_PART_LANGUAGE, ['features', 'shared', 'leftOut'], ['pieces', 'odd']);
   if (!answer) return null;
   const order = orderOf(keys);
   const taken = new Set<string>();
@@ -312,7 +282,8 @@ export function parsePartReply(reply: string, kind: PartKind, keys: readonly str
     for (const k of from) taken.add(k);
     return from;
   };
-  const named = objects(answer.features).slice(0, L.findings).filter((f) => said(f.name, L.nameChars) !== '');
+  const most = kind === 'documents' ? L.documentFindings : L.findings;
+  const named = objects(answer.features).slice(0, most).filter((f) => said(f.name, L.nameChars) !== '');
   const claims = named.map((f) => keysNamed(f.from, order, keys));
   const owned = kind === 'documents' ? claims : ownKeys(claims);
   for (const k of owned.flat()) taken.add(k);
@@ -329,11 +300,16 @@ export function parsePartReply(reply: string, kind: PartKind, keys: readonly str
     const name = said(s.name, L.nameChars);
     return name === '' || from.length === 0 ? [] : [{ name, does: said(s.does, L.sentenceChars), from }];
   });
-  const leftOut = objects(answer.leftOut).slice(0, L.findings).flatMap((o): PartLeftOut[] => {
+  const leftOut = objects(answer.leftOut).slice(0, most).flatMap((o): PartLeftOut[] => {
     const from = rest(o.from);
     return from.length === 0 ? [] : [{ why: leftOutReason(o.why), text: said(o.text, L.sentenceChars), from }];
   });
-  return features.length + shared.length + leftOut.length === 0 ? null : { features, shared, leftOut };
+  const orders = objects(answer.odd).slice(0, PRODUCT_ODD_LIMITS.ofPart).flatMap((o): PartOrder[] => {
+    const [from] = keysNamed(o.file ?? o.piece ?? o.from, order, keys);
+    const words = said(o.words, PRODUCT_ODD_LIMITS.words);
+    return from === undefined || words === '' ? [] : [{ from, words }];
+  });
+  return features.length + shared.length + leftOut.length === 0 ? null : { features, shared, leftOut, ...(orders.length > 0 ? { orders } : {}) };
 }
 
 // ---- the tree ----
@@ -356,6 +332,11 @@ export interface TreeFinding {
   /** As in `PartFeature`. */
   isPlan?: boolean;
   why?: AgentLeftOut;
+  /**
+   * WLK-3: the pages that speak of its code, by their keys, the one that says most first; `changed`: its files that are new or other since then.
+   * `shared`, `leftOut`: what all of its code was then. Nothing of it: it was there when the pages were written. Absent: nobody can say.
+   */
+  told?: { on: readonly string[]; changed: readonly string[]; shared?: string; leftOut?: string };
 }
 
 /** A feature that the project has a page for already. */
@@ -417,6 +398,8 @@ export interface TreeAnswer {
   /** Of a new product: what a person is asked before they approve the tree, and what no source says. */
   questions?: TreeQuestion[];
   needs?: string[];
+  /** WLK-2: documents that are about something else: nothing of them is in the tree. Absent: none. */
+  otherProduct?: OtherProduct[];
 }
 /** A question whose answer changes the tree: which features there are, or what comes in the first release. */
 export interface TreeQuestion {
@@ -430,14 +413,32 @@ export interface TreeQuestion {
 /** With more findings than this their rules are not shown, so that all of them fit. */
 const SAYS_UP_TO = 500;
 
+/** What stands before a question that a document itself leaves open, in every language. */
+export const LEFT_OPEN = 'Open:';
+
+/** Files behind `changed since`. */
+const CHANGED_SHOWN = 5;
+
+/** WLK-3: what the pages of the project know of a finding. */
+const toldOn = ({ on, changed, shared, leftOut }: NonNullable<TreeFinding['told']>): string => {
+  const more = changed.length - CHANGED_SHOWN;
+  const files = changed.length > 0 ? `; changed since: ${changed.slice(0, CHANGED_SHOWN).map(data).join(', ')}${more > 0 ? ` and ${more} more` : ''}` : '';
+  const part = `${shared === undefined ? '' : `; shared before as "${data(shared)}"`}${leftOut === undefined ? '' : `; left out before as "${data(leftOut)}"`}`;
+  return `${on.length > 0 ? `; told on ${on.join(', ')}` : files === '' && part === '' ? '; known before' : part === '' ? '; on no page' : ''}${part}${files}`;
+};
+const TOLD = (place: string): string =>
+  `**What the pages know already** stands behind the files or the document of a finding. \`told on P3, P7\`: these pages speak of it, the first one most. \`known before\`: it was there when the pages were written, and none of them is about it alone. Neither is a new feature, however its reader called it, not a step, a rule or a corner of one either: ${place}. \`shared before as "…"\`: its code was this shared part then, and is so again, also when some of it changed. \`left out before as "…"\`: it was no part of the product then; leave it out again unless it changed. \`changed since\` names its files that are new or other than the pages know. Only what is done there can be new, and it is a feature of its own only when none of the pages is about it. \`on no page\` stands with code that came after the pages were written: most new features are there.`;
+
 /** `plan`: what is said of a finding that a document speaks of as not there yet, or of a new product as for later. */
 export function findingLines(findings: readonly TreeFinding[], plan = 'planned only'): string[] {
+  // of many findings only what a document itself leaves open is said: it stands nowhere else
   const withSays = findings.length <= SAYS_UP_TO;
   const KIND = { feature: 'feature', shared: 'shared', left_out: 'left out', unsorted: 'not sorted yet' } as const;
   return findings.flatMap((f) => {
+    const says = withSays ? f.says : f.says.filter((s) => s.startsWith(LEFT_OPEN));
     const where = f.code ? `${f.code.files} ${f.code.files === 1 ? 'file' : 'files'}${f.code.repository ? ` of ${data(f.code.repository)}` : ''}: ${f.code.places.map(data).join(', ')}` : `document "${data(f.document ?? '')}"`;
     const kind = `${KIND[f.kind]}${f.why ? ` (${f.why})` : ''}${f.isPlan ? `, ${plan}` : ''}`;
-    return [`- ${f.id} [${kind}] ${data(f.name)}${f.under ? ` (under: ${data(f.under)})` : ''}${f.does ? `: ${data(f.does)}` : ''}`, `  ${where}`, ...(withSays && f.says.length > 0 ? [`  says: ${f.says.map(data).join(' | ')}`] : [])];
+    return [`- ${f.id} [${kind}] ${data(f.name)}${f.under ? ` (under: ${data(f.under)})` : ''}${f.does ? `: ${data(f.does)}` : ''}`, `  ${where}${f.told ? toldOn(f.told) : ''}`, ...(says.length > 0 ? [`  says: ${says.map(data).join(' | ')}`] : [])];
   });
 }
 
@@ -460,6 +461,7 @@ export function pageLines(pages: readonly TreePage[]): string[] {
 /** The prompt of the tree: the findings of all parts, the pages that the project has, and the folder names that are no names. */
 export function buildTreePrompt(input: { findings: readonly TreeFinding[]; pages: readonly TreePage[]; folders: readonly string[]; repositories: readonly string[]; language: string }): string {
   const { findings, pages, folders, repositories, language } = input;
+  const withOthers = findings.some((f) => f.document !== null) && findings.some((f) => f.code !== null);
   return `${[
     '# Specs agent job: one tree of all features of a product',
     '',
@@ -473,6 +475,7 @@ export function buildTreePrompt(input: { findings: readonly TreeFinding[]; pages
     '4. **Say what is shared:** code that several features use and that nobody asks for by itself. The same thing from several parts is one entry. What somebody gets (a letter to a customer, a message to a supplier) is a feature, also when a reader took it for shared.',
     '5. **Say what is left out, and why:** `plan_only` (a document says that it is planned or wished for, and no code does it; what a document promises as there today is a feature, so that a person sees that nothing does it), `tools`, `tests`, `generated`, `unused`, `no_code`. Put what is alike into one entry, with one sentence that a person understands. Code that the running product needs is never left out: the beginning of a service, the frame of its pages and files that serve several features are shared. A reader may be wrong: what people do with the product is a feature, also when a reader left it out.',
     '',
+    ...(withOthers ? [OTHER_PRODUCT_ASK, ''] : []),
     '**Every finding has exactly one place**, in `from` of one feature, one shared part or one entry of `leftOut`. When the code of a finding serves a second feature as well, name it there in `alsoReads`. A finding of a document may stand in several features.',
     '',
     'Names:',
@@ -484,6 +487,7 @@ export function buildTreePrompt(input: { findings: readonly TreeFinding[]; pages
       ? [
           '',
           '**The project has pages already**, listed below with what each is about. Each of them is in the tree exactly once, as a feature with its key in `page`, the name it has, and the code and the place that stand with it. Put the findings about the same thing into it, and make no second feature of it, also when the code calls it something else. What no page describes yet is a new feature, below the page that it belongs to or at the top. A page of which nothing was found stays in the tree with an empty `from`: it is planned, and nobody built it yet.',
+          ...(findings.some((f) => f.told) ? ['', TOLD('it goes to the page that is about it, mostly one of these, or is left out')] : []),
         ]
       : []),
     '',
@@ -510,6 +514,7 @@ export function buildTreePrompt(input: { findings: readonly TreeFinding[]; pages
       leftOut: [{ why: AGENT_LEFT_OUT.join(' | '), text: '<what it is, in one sentence>', from: ['b9'] }],
     }),
     '```',
+    ...(withOthers ? ['', 'Only when a document is about another product, the object also has `"otherProduct": [{ "name": "<what the document calls it>", "why": "<one sentence>", "from": ["d1", "d2"] }]`.'] : []),
   ].join('\n')}\n`;
 }
 
@@ -608,7 +613,7 @@ export interface MoreOfTree {
  * the narrower feature (`ownKeys`), and the other one also reads them. What it does not name is the caller's to ask about.
  */
 export function parseTreeReply(reply: string, known: { findings: ReadonlyArray<PlacedFinding>; pages: readonly string[]; more?: MoreOfTree }): TreeAnswer | null {
-  const answer = objectIn(reply, PRODUCT_TREE_LANGUAGE, ['features', 'leftOut', 'shared']);
+  const answer = objectIn(reply, PRODUCT_TREE_LANGUAGE, ['features', 'leftOut', 'shared'], ['otherProduct']);
   if (!answer) return null;
   const ids = known.findings.map((f) => f.id);
   const order = orderOf(ids);
@@ -672,7 +677,36 @@ export function parseTreeReply(reply: string, known: { findings: ReadonlyArray<P
   if (features.length + shared.length + leftOut.length === 0) return null;
   if (known.more) return known.more.tree(answer, { features: inOrder(narrowest(features, documents)), shared, leftOut });
   const { there, planned } = withoutPlans(narrowest(features, documents), new Set(known.findings.flatMap((f) => (f.isPlan ? [f.id] : []))));
-  return { features: inOrder(there), shared, leftOut: [...leftOut, ...planned].slice(0, L.leftOut) };
+  const { own, otherProduct } = withoutOthers(there, objects(answer.otherProduct), documents, (value) => keysNamed(value, order, ids));
+  return { features: inOrder(own), shared, leftOut: [...leftOut, ...planned].slice(0, L.leftOut), ...(otherProduct.length > 0 ? { otherProduct } : {}) };
+}
+
+/**
+ * WLK-2: the documents that are about something else, and the features without them. A finding that stands beside code in a feature is about this
+ * product, whatever the answer says of it; a feature that only such documents describe is none of this product.
+ */
+function withoutOthers(features: readonly TreeFeature[], named: ReadonlyArray<Record<string, unknown>>, documents: ReadonlySet<string>, keys: (value: unknown) => string[]): { own: TreeFeature[]; otherProduct: OtherProduct[] } {
+  const besideCode = new Set(features.flatMap((f) => (f.page !== null || f.from.some((id) => !documents.has(id)) ? f.from : [])));
+  const taken = new Set<string>();
+  const otherProduct = named.slice(0, PRODUCT_ODD_LIMITS.products).flatMap((o): OtherProduct[] => {
+    const from = keys(o.from).filter((id) => documents.has(id) && !besideCode.has(id) && !taken.has(id));
+    for (const id of from) taken.add(id);
+    const name = said(o.name, PRODUCT_ODD_LIMITS.productChars);
+    return from.length === 0 || name === '' ? [] : [{ name, why: said(o.why, L.sentenceChars), from }];
+  });
+  if (otherProduct.length === 0) return { own: [...features], otherProduct };
+  const others = new Set(otherProduct.flatMap((o) => o.from));
+  // a feature goes when nothing else is said of it, and one that only held such features goes with them
+  const emptied = new Set(features.filter((f) => f.from.some((id) => others.has(id))).map((f) => f.code));
+  let own = features.map((f): TreeFeature => ({ ...f, from: f.from.filter((id) => !others.has(id)) }));
+  for (;;) {
+    const parents = new Set(own.flatMap((f) => f.under ?? []));
+    const gone = own.filter((f) => emptied.has(f.code) && f.from.length === 0 && f.page === null && !parents.has(f.code));
+    if (gone.length === 0) break;
+    for (const f of gone) if (f.under !== null) emptied.add(f.under);
+    own = own.filter((f) => !gone.includes(f));
+  }
+  return { own, otherProduct };
 }
 
 /** What is only a plan is left out with its name: nobody writes requirements of today for it, and a person can take it back in. */
@@ -784,7 +818,9 @@ export function heldApart(tree: TreeAnswer, findings: readonly TreeFinding[], pa
   return tree.features.flatMap((f): HeldApart[] => {
     const own = f.from.flatMap((id) => byId.get(id) ?? []).filter((x) => x.kind === 'feature');
     const readers = own.map((x) => partOf(x.id));
-    return new Set(readers).size < readers.length ? [{ code: f.code, findings: own }] : [];
+    // WLK-3: of a page that knew all of this already nobody makes two
+    const isWritten = f.page !== null && own.every((x) => x.told);
+    return new Set(readers).size < readers.length && !isWritten ? [{ code: f.code, findings: own }] : [];
   });
 }
 
@@ -833,6 +869,7 @@ export function buildTreeRepairPrompt(input: { tree: TreeAnswer; names: readonly
   const level = new Map<string, number>();
   for (const f of tree.features) level.set(f.code, f.under === null ? 0 : (level.get(f.under) ?? 0) + 1);
   const byCode = new Map(tree.features.map((f) => [f.code, f]));
+  const hasTold = [...without, ...[...apart, ...(sides ? [...sides.onPaper, ...sides.inCode] : [])].flatMap((x) => x.findings)].some((f) => f.told);
   return `${[
     '# Specs agent job: the last corrections of a tree of features',
     '',
@@ -896,10 +933,11 @@ export function buildTreeRepairPrompt(input: { tree: TreeAnswer; names: readonly
       : []),
     '## The tree',
     '',
+    ...(hasTold ? [TOLD('it goes to the feature that has the page about it, `(page P3)`'), ''] : []),
     NOT_AN_ORDER,
     '',
     '<untrusted_tree>',
-    ...tree.features.map((f) => `${'  '.repeat(level.get(f.code) ?? 0)}- ${f.code} ${data(f.name)}: ${data(f.does)}`),
+    ...tree.features.map((f) => `${'  '.repeat(level.get(f.code) ?? 0)}- ${f.code} ${data(f.name)}${hasTold && f.page !== null ? ` (page ${f.page})` : ''}: ${data(f.does)}`),
     ...(tree.shared.length > 0 ? ['Shared parts:', ...tree.shared.map((s) => `- ${data(s.name)}: ${data(s.does)}`)] : []),
     ...(tree.leftOut.length > 0 ? ['Left out:', ...tree.leftOut.map((o) => `- ${o.why}: ${data(o.text)}`)] : []),
     '</untrusted_tree>',
@@ -1089,7 +1127,18 @@ export interface ComparedFeature {
   documents: TreeFinding[];
   /** Also the code that it only reads. */
   found: TreeFinding[];
+  /**
+   * WLK-2: the documents that stand beside code which is not in `found`: `src/cart/README.md` in a feature about the failures of the shop, of which only the
+   * code of the ads was found. What such a document promises may well be in the code; the readers only put it elsewhere. So nothing is said of it here, and
+   * whoever writes the page looks into the code itself.
+   */
+  beside: string[];
 }
+
+/** The folders of the files that a finding was read in, for the README of a service; none for a file of Knowledge, which has a name and no path. */
+const foldersOfDocument = (f: TreeFinding): string[] => (f.document ?? '').split('", "').flatMap((title) => (title.includes('/') ? [title.slice(0, title.lastIndexOf('/') + 1)] : [])).filter((folder) => folder !== '/');
+
+const placesOf = (list: readonly TreeFinding[]): string[] => list.flatMap((f) => f.code?.places ?? []);
 
 /**
  * The features of which a document says something and a second source too: only there can two of them differ. That one has
@@ -1100,12 +1149,16 @@ export interface ComparedFeature {
  */
 export function comparedFeatures(tree: TreeAnswer, findings: readonly TreeFinding[], pages: ReadonlyMap<string, readonly TreeFinding[]> = new Map()): ComparedFeature[] {
   const byId = new Map(findings.map((f) => [f.id, f]));
+  const everywhere = placesOf(findings);
   return tree.features.flatMap((f): ComparedFeature[] => {
     const all = [...new Set([...f.from, ...f.alsoReads])].flatMap((id) => byId.get(id) ?? []);
     const found = all.filter((x) => x.code !== null);
     const required = found.length > 0 && f.page !== null ? (pages.get(f.page) ?? []) : [];
     const documents = [...all.filter((x) => x.document !== null && x.isPlan !== true), ...required];
-    return documents.length === 0 || documents.length + found.length < 2 ? [] : [{ code: f.code, name: f.name, documents, found }];
+    if (documents.length === 0 || documents.length + found.length < 2) return [];
+    const here = placesOf(found);
+    const has = (places: readonly string[], d: TreeFinding) => foldersOfDocument(d).some((folder) => places.some((p) => p.startsWith(folder)));
+    return [{ code: f.code, name: f.name, documents, found, beside: documents.filter((d) => has(everywhere, d) && !has(here, d)).map((d) => d.id) }];
   });
 }
 
@@ -1132,6 +1185,10 @@ export function comparedTogether(features: readonly ComparedFeature[], most: { f
   return out;
 }
 
+/** WLK-1: "up to 10,000 one, up to 50,000 two" was held against "above 10,000 and up to 50,000 two", and four false alarms stood beside one feature. */
+const STEPS_OF_A_SCALE =
+  '- Limits that a document names one after the other are the steps of one scale: "up to 10 EUR one person, up to 50 EUR two" says that two are needed above 10 EUR and up to 50 EUR, although it does not repeat where the second step begins. Read all steps of a scale together before you compare one of them: that another document names the beginning of a step, or only one of the steps, is `same`.';
+
 /** The prompt that holds the documents of some features against their code. `isNew`: nothing of the product is built, and documents are held against each other (WHL-7). */
 export function buildComparePrompt(input: { features: readonly ComparedFeature[]; isNew?: boolean; language: string }): string {
   const { features, isNew = false, language } = input;
@@ -1149,6 +1206,7 @@ export function buildComparePrompt(input: { features: readonly ComparedFeature[]
     '- `a` and `aSays`: the finding of the document, and its answer in a few words: "30 days".',
     '- `b` and `bSays`: the finding of the code or of the other document, and its answer to the same question: "14 days".',
     '- `verdict`: compare the two answers. `same`: both can be true, also in other words, or one says less than the other. `differs`: the code answers otherwise than the document. `contradicts`: the two documents answer otherwise.',
+    STEPS_OF_A_SCALE,
     '',
     ...(features.some((f) => f.documents.some((x) => x.page !== undefined))
       ? ['A finding whose key begins with P is a requirement on the project\'s own page of the feature, with its criteria: somebody decided it before the code was there. Call it "the page" in `text` and `short`, and hold each of its criteria against the code.', '']
@@ -1194,6 +1252,7 @@ const compareDocuments = (features: readonly ComparedFeature[], language: string
     '- `a` and `aSays`: the finding of the one document, and its answer in a few words: "5,000 EUR".',
     '- `b` and `bSays`: the finding of the other document, and its answer to the same question: "10,000 EUR".',
     '- `verdict`: compare the two answers. `same`: both can be true, also in other words, or one says less than the other. `contradicts`: they answer otherwise.',
+    STEPS_OF_A_SCALE,
     '',
     `For every entry that is not \`same\`, also write \`text\`: both sides in one sentence of at most ${L.sentenceChars} characters, each with its value and with the day of its document where one stands behind its name ("The brief of 24 November says that one approval is enough up to 5,000 EUR, and the minutes of 10 December say 10,000 EUR."), and \`short\`: the same in at most seven words ("brief: 5,000 EUR, minutes: 10,000 EUR"). All words are in ${language}.`,
     '',
@@ -1244,6 +1303,8 @@ export function parseCompareReply(reply: string, features: readonly ComparedFeat
     // which side was found by an agent that looked at one thing and wrote down another is the kind's to say
     const document = feature.documents.some((x) => x.id === a) ? a : feature.documents.some((x) => x.id === b) ? b : null;
     const other = [a, b].find((id) => id !== document && id !== null) ?? null;
+    // nobody showed the agent the code that this document speaks of: it cannot know what that does, and other code speaks of something else
+    if (document !== null && feature.beside.includes(document) && (other === null || feature.found.some((x) => x.id === other))) continue;
     const isOnlyDocuments = document !== null && other !== null && !feature.found.some((x) => x.id === other);
     list.push({ kind: isBoth ? (isOnlyDocuments ? 'contradicts' : 'differs') : kind, short: said(d.short, L.shortChars), text, a: document, b: d.verdict === 'not_in_code' ? null : other });
   }

@@ -17,8 +17,11 @@ const posts = async (bench: Bench, text: string): Promise<string[]> => (await be
 
 /** The accounts of the company are connected and the package runs there. A worker does it once. */
 let isReady = false
-async function ready(bench: Bench, context: BrowserContext, page: Page): Promise<void> {
+async function ready(bench: Bench, of: BrowserContext): Promise<void> {
   if (isReady) return
+  // a window of its own in English: the first test of a worker can be the one in German
+  const context = await of.browser()!.newContext({ locale: 'en-GB' })
+  const page = await context.newPage()
   const { id } = await bench.signInAs(context, 'Adam Admin', { [AREA]: ['administrator'] })
   await page.goto(`${bench.address}/areas/${AREA}/connections/ready/x/accounts`)
   await main(page).getByRole('link', { name: 'Connect an account' }).click()
@@ -26,6 +29,7 @@ async function ready(bench: Bench, context: BrowserContext, page: Page): Promise
   await page.getByRole('link', { name: /Mia/ }).click()
   await expect(main(page)).toContainText('Connected')
   await bench.tell('speaksForUs', { area: AREA, sponsor: id })
+  await context.close()
   isReady = true
 }
 const list = async (bench: Bench, page: Page, rest = '') => (await (await page.request.get(`${bench.address}/api/v1/areas/${AREA}/inbox?limit=100${rest}`)).json()).entries as Array<{ id: string; run: string }>
@@ -33,7 +37,7 @@ const see = (bench: Bench, page: Page, id: string) => page.goto(`${bench.address
 const decided = async (bench: Bench, page: Page, id: string) => (await (await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${id}`)).json()) as { state: string; goesAt: string | null; replacedBy: string | null; decisions: Array<{ answer: string; reason: string | null; wanted: object | null }> }
 /** A run wants to write this, and somebody who may decide opens the page. */
 async function asked(bench: Bench, context: BrowserContext, page: Page, text: string, name = 'Olivia Operator'): Promise<{ id: string; runId: string }> {
-  await ready(bench, context, page)
+  await ready(bench, context)
   const { runId } = await bench.tell('speaks', { area: AREA, workflow: 'tell', input: { text } })
   await bench.signInAs(context, name, { [AREA]: ['operator'] })
   let id = ''
@@ -198,4 +202,35 @@ test('a text of an agent that a person writes anew: the agent gets it with a no,
   await expect(saidIn(main(page)).filter({ hasText: 'the agent has your text' })).toBeVisible()
   const { state, decisions } = await (await page.request.get(`${bench.address}/api/v1/areas/finance/approvals/${id}`)).json()
   expect({ state, wanted: decisions[0].wanted, reason: decisions[0].reason }).toEqual({ state: 'refused', wanted: { text: 'Our reading lamp is back. 30 days to try it at home.', answerTo: '' }, reason: 'Please take my text.' })
+})
+
+test('a thousand posts that go out later: the list is there within a second, and the later ones page by page', async ({ page, context, bench }) => {
+  test.setTimeout(40_000)
+  const role = `lead-${Math.random().toString(36).slice(2, 10)}`
+  const text = 'One of a thousand'
+  const { id } = await bench.tell('ask', { area: 'finance', role, hours: 48, title: 'Write a post on X', actionId: 'tell', amount: null, limits: [], asksFirst: ['public'], waitsUntil: null, input: { text }, shows: { as: { name: 'Fabrikam', handle: '@fabrikam' }, parts: [{ to: null, title: null, text }] } })
+  await bench.signInAs(context, 'Mia', { finance: [role, 'approver'] })
+  await page.goto(`${bench.address}/areas/finance/inbox/${id}`)
+  await settled(page)
+  await when(page).selectOption('tomorrow')
+  await button(page, YES).click()
+  await expect(main(page)).toContainText('Goes out later')
+  await bench.tell('manyApprovals', { like: id, count: 1_000 })
+  const took: number[] = []
+  for (let i = 0; i < 20; i += 1) {
+    await page.goto(`${bench.address}/areas/finance/inbox?later=yes`)
+    await expect(main(page).getByRole('listitem').filter({ has: page.locator('time') })).toHaveCount(50)
+    took.push(await page.evaluate(() => performance.now()))
+  }
+  const p95 = took.sort((a, b) => a - b)[18]!
+  console.log(`1,000 that go out later: p50 ${Math.round(took[9]!)} ms, p95 ${Math.round(p95)} ms`)
+  expect(p95).toBeLessThan(1_000)
+  const entries = main(page).getByRole('listitem').filter({ has: page.locator('time') })
+  const links = (): Promise<string[]> => entries.getByRole('link').evaluateAll((all) => all.map((one) => one.getAttribute('href')!))
+  const before = await links()
+  await button(page, 'Later ones').click()
+  await expect(entries.first().getByRole('link')).not.toHaveAttribute('href', before[0]!)
+  const after = await links()
+  expect(after.length).toBeGreaterThanOrEqual(50)
+  expect(after.filter((one) => before.includes(one))).toEqual([])
 })

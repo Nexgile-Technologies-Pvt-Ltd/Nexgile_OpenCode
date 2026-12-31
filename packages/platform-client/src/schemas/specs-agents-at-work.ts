@@ -21,7 +21,7 @@ import { Id, Timestamp } from './common.ts'
 import { AGENT_CHAT_STEP_KINDS } from './specs-agent-chat-steps.ts'
 import { AGENT_JOB_KINDS } from './specs-agent-jobs.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
-import { RecoveryWriting } from './specs-recovery-work.ts'
+import { RecoveryWriting } from './specs-menu.ts'
 
 export const AGENT_WORK_LIMITS = {
   /** The entries on the home, and those of a list that somebody opened. */
@@ -141,6 +141,8 @@ export const AgentWork = z.discriminatedUnion('kind', [
     runId: Id,
     /** `check`: it checks rules that are there, and writes nothing. */
     of: z.enum(['write', 'check']),
+    /** It writes a whole product from one tree of its features, whether there is code of it or not. */
+    isWhole: z.literal(true).optional(),
     /** `reading`: helpers read the code and the documents for one tree of features (WHL-1). */
     step: z.enum(['planning', 'reading', 'working']).nullable(),
     waitsFor: z.enum(RECOVERY_RUN_WAITS).nullable(),

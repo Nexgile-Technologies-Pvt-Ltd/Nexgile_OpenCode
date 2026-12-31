@@ -58,8 +58,10 @@ import type { ChannelOverride } from './channel-guard.ts'
 import { isInside } from './config.ts'
 import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
 import { logEvent } from './log.ts'
+import { enqueueRunnerEvents } from './events-outbox.ts'
 import { providerOverrides, type ProviderChannelOptions } from './providers/channels.ts'
 import { browserSettingsOverrides, type BrowserSettingsOverrideOptions } from './browser-settings.ts'
+import { setupImportOverrides } from './setup-import.ts'
 import { sourceOverrides, type SourceChannelOptions } from './sources/channels.ts'
 import { SignInStarters } from './sources/oauth-start-guard.ts'
 import { sessionReaperOverride } from './session-reaper.ts'
@@ -169,6 +171,9 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.file.STAT]: firstArg,
   [RPC_CHANNELS.file.READ_ATTACHMENT]: firstArg,
   [RPC_CHANNELS.file.OFFICE_PREVIEW]: firstArg,
+  // SHW-8: the folder that a file from the person's computer is added to
+  [RPC_CHANNELS.file.UPLOAD_TO_WORKSPACE]: field(1, 'folder'),
+  [RPC_CHANNELS.file.IMPORT_TRANSFER]: field(1, 'folder'),
   [RPC_CHANNELS.shell.OPEN_FILE]: firstArg,
   [RPC_CHANNELS.shell.SHOW_IN_FOLDER]: firstArg,
   [RPC_CHANNELS.fs.SEARCH]: firstArg,
@@ -179,6 +184,8 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.workbench.EXPLORER_STATUS]: firstArg,
   [RPC_CHANNELS.workbench.SEARCH_TEXT]: searchArgs,
   [RPC_CHANNELS.workbench.REPLACE_TEXT]: searchArgs,
+  // SHW-7: what an editor asks a suggestion for, and the other files that go with it
+  [RPC_CHANNELS.workbench.COMPLETE_CODE]: both(field(0, 'root'), field(0, 'path'), field(0, 'open')),
   // Git in a folder: fileDiff shows an untracked file's text, init and stage would take in any folder
   [RPC_CHANNELS.sourceControl.STATUS]: firstArg,
   [RPC_CHANNELS.sourceControl.INIT]: firstArg,
@@ -203,6 +210,7 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.chatContext.SUGGEST]: contextFolder('query'),
   [RPC_CHANNELS.chatContext.STATUS]: field(0, 'workingDirectory'),
   [RPC_CHANNELS.chatContext.CHECK_FILES]: field(0, 'paths'),
+  [RPC_CHANNELS.chatContext.NAMES]: field(0, 'workingDirectory'),
   // Copied into a project's Library, so readable afterwards
   [RPC_CHANNELS.projects.CHECK_FOLDER]: arg(1),
   [RPC_CHANNELS.projects.LIBRARY_ADD_FILES]: list(2),
@@ -248,6 +256,10 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.steering.SAVE]: arg(1),
   [RPC_CHANNELS.steering.DELETE]: arg(1),
   [RPC_CHANNELS.steeringDocs.GENERATE]: arg(1),
+  [RPC_CHANNELS.setupImport.LOOK]: arg(1),
+  [RPC_CHANNELS.setupImport.TAKE]: arg(1),
+  [RPC_CHANNELS.setupImport.SET_KEYS]: arg(1),
+  [RPC_CHANNELS.setupImport.LET_RUN]: arg(1),
   [RPC_CHANNELS.customAgents.LIST]: arg(1),
   [RPC_CHANNELS.customAgents.CREATE]: arg(1),
   [RPC_CHANNELS.customAgents.SET_DEFAULT]: arg(2),
@@ -656,6 +668,11 @@ export function runnerOverrides(
   for (const [channel, override] of Object.entries(browserSettingsOverrides(options.browserSettings))) {
     if (out[channel]) throw new Error(`${channel} has two runner overrides`)
     out[channel] = override
+  }
+  // CLI-9: the setup.* events of a setup that was taken over; the check of the folder runs first
+  for (const [channel, override] of Object.entries(setupImportOverrides(options.browserSettings?.emit ?? enqueueRunnerEvents))) {
+    const confined = out[channel]
+    out[channel] = confined ? core => override(confined(core)) : override
   }
   // WEB-16: oauth:start's hosted-callback wrapper and the local folder check of sources:create (sources/channels.ts)
   const sources = sourceOverrides(deps, {

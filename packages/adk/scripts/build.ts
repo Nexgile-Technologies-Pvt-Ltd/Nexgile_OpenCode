@@ -27,6 +27,19 @@ const cedarInside: BunPlugin = {
   },
 }
 
+/** The descriptions of the systems are a quarter of the one file, and more with each system that gets one. Packed they are a sixth of that, and opening them all takes a few hundredths of a second. */
+const systemsInside: BunPlugin = {
+  name: 'the descriptions of the systems inside',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]agent-connectors[\\/]src[\\/]catalogue[\\/]files[\\/](?!(?:all|index)\.ts$)[^\\/]+\.ts$/ }, ({ path }) => {
+      const code = readFileSync(path, 'utf8')
+      const inside = code.replaceAll(/JSON\.parse\(("(?:[^"\\]|\\.)*")\)/g, (_, text: string) => `JSON.parse(brotliDecompressSync(Buffer.from('${brotliCompressSync(JSON.parse(text) as string, PACKED).toString('base64')}', 'base64')).toString('utf8'))`)
+      if (inside === code) throw new Error(`${path} gives its description in another way than before`)
+      return { contents: `import { brotliDecompressSync } from 'node:zlib'\n${inside}`, loader: 'ts' }
+    })
+  },
+}
+
 /** What becomes one file, and how. */
 export const ONE_FILE = { entrypoints: [join(HERE, 'src/cli/main.ts')], target: 'node', format: 'esm', minify: { syntax: true, whitespace: true } } as const
 
@@ -46,7 +59,7 @@ export interface CommandOptions {
 }
 
 export async function buildCommand(folder = join(HERE, 'dist'), { version, metafile }: CommandOptions = {}): Promise<string> {
-  const made = await Bun.build({ ...ONE_FILE, entrypoints: [...ONE_FILE.entrypoints], outdir: folder, naming: 'nexgile-agents.mjs', metafile: metafile !== undefined, plugins: [cedarInside, ...(version === undefined ? [] : [withVersion(version)])] })
+  const made = await Bun.build({ ...ONE_FILE, entrypoints: [...ONE_FILE.entrypoints], outdir: folder, naming: 'nexgile-agents.mjs', metafile: metafile !== undefined, plugins: [cedarInside, systemsInside, ...(version === undefined ? [] : [withVersion(version)])] })
   if (!made.success) throw new AggregateError(made.logs, 'The command line could not be built')
   if (metafile !== undefined) writeFileSync(metafile, JSON.stringify(made.metafile))
   const path = join(folder, 'nexgile-agents.mjs')

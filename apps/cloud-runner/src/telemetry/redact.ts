@@ -85,6 +85,7 @@ export const ALL_RULES: readonly RedactionRule[] = [...RUNNER_SECRET_RULES, ...A
 const secretValues = new Set<string>()
 let valuesPattern: RegExp | null = null
 let valuesDirty = false
+let added = 0
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -94,6 +95,7 @@ export function registerSecretValue(value: string | undefined | null): void {
   if (secretValues.size >= MAX_REDACTED_SECRETS) secretValues.delete(secretValues.values().next().value!)
   secretValues.add(value)
   valuesDirty = true
+  added++
 }
 
 /** Tests only. */
@@ -102,6 +104,9 @@ export function clearSecretValues(): void {
   valuesPattern = null
   valuesDirty = false
 }
+
+/** Another number whenever there is another value. */
+export const secretValuesNow = (): number => added
 
 export function registeredSecretCount(): number {
   return secretValues.size
@@ -119,6 +124,12 @@ function registeredPattern(): RegExp | null {
 
 // ---------------------------------------------------------------------------
 // Text
+
+/** The same text with `mark` in the place of every registered value, and nothing else changed: for what a person reads and no log keeps. */
+export function withoutSecretValues(text: string, mark: string): string {
+  const values = registeredPattern()
+  return values ? text.replace(values, () => mark) : text
+}
 
 /** A line's free text with every secret replaced (idempotent: a marker matches no rule). */
 export function redactText(text: string): string {

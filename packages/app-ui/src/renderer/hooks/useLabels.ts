@@ -11,6 +11,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import type { LabelConfig } from '@nexgile/shared/labels'
 import { flattenLabels } from '@nexgile/shared/labels'
 import { useKeptRead } from './useKeptRead'
+import { useTranslation } from 'react-i18next'
 
 export interface UseLabelsResult {
   /** Label tree (root-level nodes with nested children) */
@@ -29,6 +30,7 @@ export interface UseLabelsResult {
  * Subscribes to live label config changes via LABELS_CHANGED event.
  */
 export function useLabels(workspaceId: string | null): UseLabelsResult {
+  const { t } = useTranslation()
   const [labels, setLabels] = useState<LabelConfig[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -50,7 +52,7 @@ export function useLabels(workspaceId: string | null): UseLabelsResult {
   }, [])
   const showFailure = useCallback((err: unknown, willRetry: boolean) => {
     console.error('[useLabels] Failed to load labels:', err)
-    setError(err instanceof Error ? err.message : 'Failed to load labels')
+    setError(err instanceof Error ? err.message : t('appNotices.failedToLoadLabels'))
     setIsLoading(willRetry)
   }, [])
   const refresh = useKeptRead(workspaceId, read, showFailure)

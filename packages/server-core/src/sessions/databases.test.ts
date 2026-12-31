@@ -1,0 +1,208 @@
+/** The databases of the organisation in a chat (WIS-4): in whose name one is asked, what the agent hears, the file with the rows, and a Stop. */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { cardOf } from '@nexgile/shared/databases'
+import { createManagedSession, SessionManager } from './SessionManager.ts'
+import { answerDatabases, type DatabaseAsked, type DatabaseNoteProposal, type DatabaseNoteProposed, type DatabaseQuestion, type DatabasesHost, type DatabasesLook, type DatabasesSeen, lookForDatabases, stopDatabaseQuestions } from './session-manager/databases'
+import type { ManagedSession } from './session-manager/managed-session'
+
+const DATABASE = { name: 'sales', about: '', system: 'postgresql', state: 'ready' as const, tables: 1, readAt: null, limits: { seconds: 60, rows: 10, bytes: 1e9, dayBytes: 2e9, usedToday: 0 } }
+const ORDERS = { schema: 'sales', name: 'orders', kind: 'table' as const, about: null, rows: 3, hidden: 0 }
+const answer = (more: object = {}): DatabaseAsked => ({ answer: { id: '01890000-0000-7000-8000-00000000abcd', state: 'ok', reason: null, message: null, statedBytes: 1, readBytes: 1, usd: null, ms: 1, at: '2026-12-31T08:00:00.000Z', rows: { columns: [{ name: 'n', kind: 'integer' }], rows: [['42']], isCut: false, notes: [] }, tables: ['sales.orders'], notes: [], ...more } })
+
+describe('the databases in a chat', () => {
+  let root: string
+  let looks: string[]
+  let seen: DatabasesLook[]
+  let questions: DatabaseQuestion[]
+  let proposals: DatabaseNoteProposal[]
+  let proposed: DatabaseNoteProposed
+  let sees: DatabasesSeen | 'off' | 'unreachable'
+  let asks: (signal: AbortSignal) => Promise<DatabaseAsked>
+  const host: DatabasesHost = {
+    look: async (person) => { looks.push(person) },
+    see: async (question) => { seen.push(question); return sees },
+    ask: async (question, signal) => { questions.push(question); return asks(signal) },
+    propose: async (note) => { proposals.push(note); return proposed },
+  }
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'databases-'))
+    looks = []
+    seen = []
+    questions = []
+    proposals = []
+    proposed = 'proposed'
+    sees = { databases: [DATABASE], tables: { schemas: [{ name: 'sales', tables: 1 }], items: [{ ...ORDERS, columns: 1 }], isMore: false }, named: null }
+    asks = async () => answer()
+  })
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  function chat(persons: Array<string | null> = ['ana'], id = 'chat'): ManagedSession {
+    const managed = createManagedSession({ id, name: 'Numbers' }, { id: 'ws', name: 'WS', rootPath: root, createdAt: 1 } as never, { messagesLoaded: true })
+    managed.turnPersons = new Set(persons)
+    return managed
+  }
+  const files = (id = 'chat') => { const folder = join(root, 'sessions', id, 'data'); return existsSync(folder) ? readdirSync(folder).sort() : [] }
+
+  it('are asked for the person of the turn, and never for nobody or for several', async () => {
+    for (const persons of [[], [null], ['ana', 'ben'], ['ana', null]] as Array<Array<string | null>>) {
+      const managed = chat(persons)
+      await lookForDatabases(host, managed)
+      for (const tool of ['database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer']) expect(await answerDatabases(host, managed, tool, { database: 'sales', sql: 'select 1', question: 'q', note: 'n', term: 't', asked: 'x' })).toContain('only asked in the name of one person')
+    }
+    expect([looks, seen, questions, proposals]).toEqual([[], [], [], []])
+    await lookForDatabases(host, chat())
+    expect(looks).toEqual(['ana'])
+    expect(await answerDatabases(host, chat(), 'database_list', {})).toContain('- sales (PostgreSQL)')
+    expect(seen).toEqual([{ what: 'list', personId: 'ana' }])
+  })
+
+  it('are described by a table and by words, and one that is not there is said', async () => {
+    expect(await answerDatabases(host, chat(), 'database_describe', { database: ' sales ', table: null, query: 'paid' })).toContain('- sales.orders: 1 columns, about 3 rows')
+    sees = { databases: [DATABASE], tables: null, named: [{ ...ORDERS, columns: [{ name: 'id', type: 'int', about: null, shown: 'all' }] }] }
+    expect(await answerDatabases(host, chat(), 'database_describe', { database: 'sales', table: 'orders' })).toContain('- id int')
+    expect(seen).toEqual([{ what: 'describe', personId: 'ana', connection: 'sales', query: 'paid' }, { what: 'describe', personId: 'ana', connection: 'sales', table: 'orders' }])
+    sees = { databases: [], tables: null, named: null }
+    expect(await answerDatabases(host, chat(), 'database_describe', { database: 'board room' })).toContain('There is no database "board room" that this person may ask')
+    expect(await answerDatabases(host, chat(), 'database_describe', {})).toContain('Say which database')
+  })
+
+  it('give the rows, and a file with all of them that a table shows', async () => {
+    const text = await answerDatabases(host, chat(), 'database_ask', { database: 'sales', title: 'How  \u202emany', sql: 'select 42 as n' })
+    expect(questions).toEqual([{ personId: 'ana', sessionId: 'chat', id: expect.stringMatching(/^[0-9a-f-]{36}$/) as never, connection: 'sales', title: 'How many', statement: 'select 42 as n', isEstimate: false }])
+    const [, file] = files()
+    // the second one is what a card is made of
+    expect(files()).toEqual(['asked-00000000abcd.json', 'database-00000000abcd.json'])
+    expect(text).toContain(join(root, 'sessions', 'chat', 'data', file!))
+    expect(JSON.parse(readFileSync(join(root, 'sessions', 'chat', 'data', file!), 'utf8'))).toEqual({ title: 'How many', columns: [{ key: 'n', label: 'n', type: 'number' }], rows: [{ n: 42 }] })
+    // an estimate reads nothing and keeps nothing
+    asks = async () => ({ estimate: { reason: null, message: null, statedBytes: 5, usd: null, tables: [] } })
+    expect(await answerDatabases(host, chat(), 'database_estimate', { database: 'sales', sql: 'select 42 as n', title: 'x' })).toContain('It would read about 5 bytes')
+    expect(questions.at(-1)).toMatchObject({ isEstimate: true })
+    expect(questions.at(-1)!.title).toBeUndefined()
+    expect(files()).toHaveLength(2)
+  })
+
+  it('say it in words when there is no answer, and a disk that is full takes only the file', async () => {
+    const says: Array<[DatabaseAsked, string]> = [['off', 'switched off'], ['unreachable', 'does not answer'], ['no_connection', 'There is no database "sales"'], ['no_right', 'no database here'], ['lost', 'line to the platform broke'], ['stopped', 'was stopped'], ['failed', 'mistake at the platform'], [answer({ rows: null, state: 'refused', message: 'It writes.' }), 'It writes.']]
+    for (const [end, words] of says) {
+      asks = async () => end
+      expect(await answerDatabases(host, chat(), 'database_ask', { database: 'sales', sql: 'select 1' })).toContain(words)
+    }
+    expect(files()).toEqual([])
+    asks = async () => answer()
+    mkdirSync(join(root, 'sessions', 'full'), { recursive: true })
+    writeFileSync(join(root, 'sessions', 'full', 'data'), 'a file where the folder should be')
+    const text = await answerDatabases(host, chat(['ana'], 'full'), 'database_ask', { database: 'sales', sql: 'select 1' })
+    expect(text).toContain('n\n42')
+    expect(text).not.toContain('All rows are in')
+    for (const state of ['off', 'unreachable'] as const) {
+      sees = state
+      expect(await answerDatabases(host, chat(), 'database_list', {})).toContain(state === 'off' ? 'switched off' : 'does not answer')
+    }
+    expect(await answerDatabases(null, chat(), 'database_list', {})).toContain('no database here')
+  })
+
+  const NOTE = { id: '01890000-0000-7000-8000-0000000000a1', kind: 'term' as const, about: 'active customer', note: 'Paid in the last 90 days', by: 'Ana', at: '2026-12-01T08:00:00.000Z', fits: true }
+  it('have notes that people wrote, and a proposal goes to a person', async () => {
+    sees = { databases: [DATABASE], tables: null, named: null, notes: { items: [NOTE], isMore: false } }
+    expect(await answerDatabases(host, chat(), 'database_notes', { database: 'sales', question: 'How many\n active customers?' })).toContain('[0000000000a1] "active customer": Paid in the last 90 days (by Ana')
+    expect(seen).toEqual([{ what: 'notes', personId: 'ana', connection: 'sales', question: 'How many active customers?' }])
+    sees = { databases: [DATABASE], tables: null, named: null, notes: null }
+    expect(await answerDatabases(host, chat(), 'database_notes', { database: 'sales', question: 'x' })).toContain('Nobody has written a note that fits')
+    sees = { databases: [], tables: null, named: null, notes: null }
+    expect(await answerDatabases(host, chat(), 'database_notes', { database: 'board', question: 'x' })).toContain('There is no database "board"')
+    expect(await answerDatabases(host, chat(), 'database_notes', { database: 'sales' })).toContain('Give the question')
+
+    expect(await answerDatabases(host, chat(), 'database_propose_note', { database: 'sales', term: 'customer', table: null, note: ' Without \u202etests ' })).toContain('It counts after a person took it over')
+    expect(await answerDatabases(host, chat(), 'database_propose_note', { database: 'sales', table: 'sales.orders', note: 'x' })).toContain('proposed')
+    expect(proposals).toEqual([{ personId: 'ana', sessionId: 'chat', connection: 'sales', about: { term: 'customer' }, note: 'Without tests' }, { personId: 'ana', sessionId: 'chat', connection: 'sales', about: { table: 'sales.orders' }, note: 'x' }])
+    for (const wrong of [{ note: 'x' }, { term: 'a', table: 'b', note: 'x' }, { term: 'a', note: '  ' }]) expect(await answerDatabases(host, chat(), 'database_propose_note', { database: 'sales', ...wrong })).toContain('either the table or the word')
+    expect(proposals).toHaveLength(2)
+    const says: Array<[DatabaseNoteProposed, string]> = [['there', 'there already'], ['no_right', 'no database here'], ['no_connection', 'There is no database "sales"'], ['no_table', 'no such table'], ['several_tables', 'write the schema'], ['full', 'as many notes'], ['refused', 'not taken'], ['off', 'switched off'], ['unreachable', 'does not answer']]
+    for (const [end, words] of says) {
+      proposed = end
+      expect(await answerDatabases(host, chat(), 'database_propose_note', { database: 'sales', term: 'a', note: 'x' })).toContain(words)
+    }
+  })
+
+  /** Asks and gives the id that the agent reads in the answer. */
+  async function ask(id: string, sql: string, names: string[], rows: Array<Array<string | null>>, more: object = {}, managed = chat()): Promise<string> {
+    asks = async () => answer({ id: `01890000-0000-7000-8000-${id.padStart(12, '0')}`, rows: { columns: names.map((name) => ({ name, kind: 'integer' })), rows, isCut: false, notes: [] }, ...more })
+    return /answered question ([0-9a-f]{12})/.exec(await answerDatabases(host, managed, 'database_ask', { database: 'sales', sql }))![1]!
+  }
+  const cardIn = (text: string) => { const { src } = JSON.parse(/```data-answer\n(.*)\n```/.exec(text)![1]!) as { src: string }; return { src, card: cardOf(JSON.parse(readFileSync(src, 'utf8')))! } }
+
+  it('give a card whose number comes from the rows of a question of this chat', async () => {
+    const asked = await ask('a1', 'select week, n', ['week', 'n'], [['W 52', '3184'], ['W 1', '2847']], { notes: [NOTE], usd: 0.01 })
+    const checked = await ask('b2', 'select other', ['n'], [['2847']], { tables: ['sales.payments'] })
+    const text = await answerDatabases(host, chat(), 'database_answer', { database: 'sales', question: 'How many?', asked, checked, checked_how: 'from the payments', label_column: 'week', unit: 'customers', period: 'last week', notes: ['0000000000a1', 'ffffffffffff'] })
+    expect(text).toContain('The card is ready: 2847 customers; both give 2847.')
+    const { src, card } = cardIn(text)
+    expect(src).toBe(join(root, 'sessions', 'chat', 'data', 'answer-0000000000a1.json'))
+    expect(card).toMatchObject({ kind: 'number', value: '2847', unit: 'customers', change: { percent: -10.6 }, check: { state: 'same', statement: 'select other', how: 'from the payments' }, statement: 'select week, n', notes: [{ about: 'active customer', note: 'Paid in the last 90 days', by: 'Ana' }], usd: 0.01 })
+    // an id of a note that is not among those of the questions is looked up, and one that nobody wrote has no line
+    expect(seen).toEqual([{ what: 'notes', personId: 'ana', connection: 'sales', question: 'How many?' }])
+    // the whole id does as well, and also after the workspace slept (nothing is in memory)
+    expect(cardIn(await answerDatabases(host, chat(), 'database_answer', { database: 'sales', question: 'q', asked: '01890000-0000-7000-8000-0000000000A1', checked, row: 'all', label_column: 'week', because: 'other weeks' })).card).toMatchObject({ kind: 'rows', check: { state: 'differs', value: '2847' } })
+  })
+
+  it('give no card without a second way, for two that differ, or for a question of another chat', async () => {
+    const one = await ask('a1', 'select 1', ['n'], [['1']])
+    const two = await ask('b2', 'select 2', ['n'], [['2']])
+    const of = (args: object, managed = chat()) => answerDatabases(host, managed, 'database_answer', { database: 'sales', question: 'q', ...args })
+    expect(await of({ asked: one })).toContain('There is no card yet. Count it in a second way first')
+    expect(await of({ asked: one, checked: two })).toContain('The two ways of counting differ: 1 and 2.')
+    expect(await of({ asked: one, checked: one })).toContain('the second one proves nothing')
+    expect(await of({ asked: one, checked: two }, chat(['ana'], 'other'))).toContain(`There is no answer to a question ${one} in this chat`)
+    for (const id of ['../../secret', 'x', '']) expect(await of({ asked: id, checked: two })).toMatch(/is no id of a question|Give in asked/)
+    expect(await of({ asked: '000000000009', checked: two })).toContain('Ask it with database_ask')
+    expect(await of({})).toContain('Give in asked the id')
+    expect(await answerDatabases(host, chat(), 'database_answer', { database: 'sales', asked: one })).toContain('Give the question of the person')
+    // a statement that was refused has no rows, so there is nothing to make a card of
+    asks = async () => answer({ id: '01890000-0000-7000-8000-0000000000c3', rows: null, state: 'refused', message: 'It writes.' })
+    await answerDatabases(host, chat(), 'database_ask', { database: 'sales', sql: 'drop table t' })
+    expect(await of({ asked: '0000000000c3', because: 'x' })).toContain('There is no answer')
+    const many = await ask('d4', 'select all', ['n'], Array.from({ length: 2_001 }, () => ['1']))
+    expect(await of({ asked: many, because: 'x' })).toContain('more rows than a card can show')
+    expect(files().filter((file) => file.startsWith('answer-'))).toEqual([])
+  })
+
+  it('say that the data does not have it, with and without a question that was asked', async () => {
+    const asked = await ask('a1', 'select reason', ['n'], [])
+    const text = await answerDatabases(host, chat(), 'database_answer', { database: 'sales', question: 'Why were they sent back?', asked, does_not_say: 'No table has the reason of a return.' })
+    expect(cardIn(text).card).toMatchObject({ kind: 'nothing', why: 'No table has the reason of a return.', statement: 'select reason' })
+    const { src, card } = cardIn(await answerDatabases(host, chat(), 'database_answer', { database: 'sales', question: 'What will it be next year?', does_not_say: 'Nobody has asked it yet.' }))
+    expect(card).toMatchObject({ kind: 'nothing', statement: null, connection: 'sales' })
+    expect(src).toMatch(/answer-[0-9a-f]{12}\.json$/)
+  })
+
+  it('answer in words when the disk is full', async () => {
+    const asked = await ask('a1', 'select 1', ['n'], [['1']])
+    rmSync(join(root, 'sessions', 'chat', 'data', 'answer-0000000000a1.json'), { force: true })
+    mkdirSync(join(root, 'sessions', 'chat', 'data', 'answer-0000000000a1.json', 'x'), { recursive: true })
+    const text = await answerDatabases(host, chat(), 'database_answer', { database: 'sales', question: 'q', asked, because: 'one table', unit: 'EUR' })
+    expect(text).toContain('Answer in words: 1 EUR; it was counted in one way only.')
+    expect(files()).toEqual(['answer-0000000000a1.json', 'asked-0000000000a1.json', 'database-0000000000a1.json'])
+  })
+
+  it('stop at a Stop of the person, those of this chat only', async () => {
+    asks = (signal) => new Promise((resolve) => { signal.addEventListener('abort', () => resolve('stopped')) })
+    const mine = [1, 2].map(() => answerDatabases(host, chat(), 'database_ask', { database: 'sales', sql: 'select 1' }))
+    let isOther = true
+    const other = answerDatabases(host, chat(['ana'], 'other'), 'database_ask', { database: 'sales', sql: 'select 1' }).then((text) => { isOther = false; return text })
+    await Bun.sleep(5)
+    const manager = new SessionManager()
+    const managed = chat()
+    managed.isProcessing = true
+    ;(manager as unknown as { sessions: Map<string, ManagedSession> }).sessions.set('chat', managed)
+    await manager.cancelProcessing('chat', true)
+    expect(await Promise.all(mine)).toEqual(['The question was stopped.', 'The question was stopped.'])
+    await Bun.sleep(5)
+    expect(isOther).toBe(true)
+    stopDatabaseQuestions('other')
+    expect(await other).toBe('The question was stopped.')
+  })
+})

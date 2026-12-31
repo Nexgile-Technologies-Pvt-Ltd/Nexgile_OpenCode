@@ -23,14 +23,14 @@ function apiError(status: number, code: string, details?: unknown, extra: { retr
 describe('row controls per role', () => {
   test('an owner changes any other row to any role, Owner included, and removes it', () => {
     for (const target of ORG_ROLES) {
-      expect(memberRowControls('owner', ME, row(target))).toEqual({ roleOptions: [...ORG_ROLES], canRemove: true, canLeave: false, self: false })
+      expect(memberRowControls({ role: 'owner' }, ME, row(target))).toEqual({ roleOptions: [...ORG_ROLES], canRemove: true, canLeave: false, self: false })
     }
   })
 
   test('an admin: no Owner option, and no controls at all on an owner row', () => {
-    expect(memberRowControls('admin', ME, row('owner'))).toEqual({ roleOptions: [], canRemove: false, canLeave: false, self: false })
+    expect(memberRowControls({ role: 'admin' }, ME, row('owner'))).toEqual({ roleOptions: [], canRemove: false, canLeave: false, self: false })
     for (const target of ['admin', 'editor', 'viewer'] as const) {
-      const controls = memberRowControls('admin', ME, row(target))
+      const controls = memberRowControls({ role: 'admin' }, ME, row(target))
       expect(controls.roleOptions).toEqual(['admin', 'editor', 'viewer'])
       expect(controls.roleOptions).not.toContain('owner')
       expect(controls.canRemove).toBe(true)
@@ -39,33 +39,33 @@ describe('row controls per role', () => {
 
   test('editors and viewers see no controls on anyone else', () => {
     for (const viewer of ['editor', 'viewer'] as const) {
-      for (const target of ORG_ROLES) expect(memberRowControls(viewer, ME, row(target))).toEqual({ roleOptions: [], canRemove: false, canLeave: false, self: false })
+      for (const target of ORG_ROLES) expect(memberRowControls({ role: viewer }, ME, row(target))).toEqual({ roleOptions: [], canRemove: false, canLeave: false, self: false })
     }
   })
 
   test('your own row: Leave for every role, never Remove; owners and admins also get the role select', () => {
     for (const role of ORG_ROLES) {
-      const controls = memberRowControls(role, ME, row(role, ME))
+      const controls = memberRowControls({ role }, ME, row(role, ME))
       expect(controls.self).toBe(true)
       expect(controls.canLeave).toBe(true)
       expect(controls.canRemove).toBe(false)
     }
-    expect(memberRowControls('owner', ME, row('owner', ME)).roleOptions).toEqual([...ORG_ROLES])
-    expect(memberRowControls('admin', ME, row('admin', ME)).roleOptions).toEqual(['admin', 'editor', 'viewer'])
-    expect(memberRowControls('editor', ME, row('editor', ME)).roleOptions).toEqual([])
-    expect(memberRowControls('viewer', ME, row('viewer', ME)).roleOptions).toEqual([])
+    expect(memberRowControls({ role: 'owner' }, ME, row('owner', ME)).roleOptions).toEqual([...ORG_ROLES])
+    expect(memberRowControls({ role: 'admin' }, ME, row('admin', ME)).roleOptions).toEqual(['admin', 'editor', 'viewer'])
+    expect(memberRowControls({ role: 'editor' }, ME, row('editor', ME)).roleOptions).toEqual([])
+    expect(memberRowControls({ role: 'viewer' }, ME, row('viewer', ME)).roleOptions).toEqual([])
   })
 
   test('SGN-9: owners and admins pass on what people look after, what an owner looks after only an owner', () => {
-    expect(ORG_ROLES.filter(role => mayPassOnThings(role))).toEqual(['owner', 'admin'])
-    for (const viewer of ORG_ROLES) for (const target of ORG_ROLES) expect(mayPassOnThings(viewer, row(target))).toBe(viewer === 'owner' || (viewer === 'admin' && target !== 'owner'))
+    expect(ORG_ROLES.filter(role => mayPassOnThings({ role }))).toEqual(['owner', 'admin'])
+    for (const viewer of ORG_ROLES) for (const target of ORG_ROLES) expect(mayPassOnThings({ role: viewer }, row(target))).toBe(viewer === 'owner' || (viewer === 'admin' && target !== 'owner'))
     // the one thing to get wrong when a member is removed with passing on is whom the things go to
     expect(removeProblem(apiError(400, 'validation_failed')).key).toBe('specs.handover.errors.person')
     expect(removeProblem(apiError(409, 'conflict', { reason: 'last_owner' })).key).toBe('web.settings.members.lastOwner')
   })
 
   test('owners and admins give extra rights, those that the role does not give already', () => {
-    expect(ORG_ROLES.filter(mayGiveRights)).toEqual(['owner', 'admin'])
+    expect(ORG_ROLES.filter(role => mayGiveRights({ role }))).toEqual(['owner', 'admin'])
     for (const role of ORG_ROLES) {
       const byRole = role === 'owner' || role === 'admin'
       expect([role, extraRightsFor({ role }, true)]).toEqual([role, byRole ? [] : ['studioApprover', 'auditor']])
@@ -82,7 +82,7 @@ describe('row controls per role', () => {
   })
 
   test('only owners and admins invite', () => {
-    expect(ORG_ROLES.filter(canInvite)).toEqual(['owner', 'admin'])
+    expect(ORG_ROLES.filter(role => canInvite({ role }))).toEqual(['owner', 'admin'])
   })
 })
 
@@ -90,7 +90,7 @@ describe('SGN-10: a last day', () => {
   const now = Date.UTC(2028, 1, 28, 23, 59)
 
   test('owners and admins set one, for anybody but an owner', () => {
-    const may = (viewer: OrgRole) => ORG_ROLES.filter(role => mayEndMembership(viewer, { role }))
+    const may = (viewer: OrgRole) => ORG_ROLES.filter(role => mayEndMembership({ role: viewer }, { role }))
     for (const viewer of ['owner', 'admin'] as const) expect(may(viewer).toSorted()).toEqual(['admin', 'editor', 'viewer'])
     for (const viewer of ['editor', 'viewer'] as const) expect(may(viewer)).toEqual([])
   })

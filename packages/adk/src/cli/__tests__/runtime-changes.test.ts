@@ -37,6 +37,16 @@ describe('activate', () => {
     expect(error).toContain('Nobody has given these the access to their systems in Finance yet. An administrator does it in the Console, under "People and keys", when the release is active:\n  the workflow refund (Refund a customer): ledgerly, desk\n')
   })
 
+  test('names the keys that the area lacks for steps that encrypt and sign, and installing it says the same', async () => {
+    writeFileSync(join(cli.folder, 'keys.release.tar.gz'), Buffer.from([0x1f, 0x8b, 1]))
+    expect((await call('install', 'keys.release.tar.gz')).error).not.toContain('key')
+    double.contents.missingKeys = ['north-pgp']
+    const one = 'Finance does not have the key north-pgp, so the steps that encrypt or sign with it fail. An administrator makes it in the Console, on the page "Secrets".'
+    expect(await call('install', 'keys.release.tar.gz')).toMatchObject({ exit: 0, error: expect.stringContaining(one) })
+    double.contents.missingKeys = ['north-pgp', 'acme-sign']
+    expect(await call('activate', 'refund@1.0.0', ...WHY)).toMatchObject({ exit: 0, error: expect.stringContaining('Finance does not have the keys north-pgp, acme-sign, so the steps that encrypt or sign with them fail. An administrator makes them in the Console') })
+  })
+
   test('names the accounts at business systems that are missing or may not do enough, and who repairs that', async () => {
     expect((await call('activate', 'refund@1.2.0', ...WHY)).error).not.toContain('account')
     double.contents.missingAccounts = [
@@ -148,6 +158,9 @@ describe('install', () => {
     const partly = (await said([{ base: 'closed-tickets', connections: ['answers'], why: 'takes_nothing' }, { base: 'handbook', connections: ['handbook'], why: 'not_for_them', roles: ['clerk', 'visitor'] }])).error
     expect(partly).toContain('Not everything of it works with these knowledge bases of Finance yet:\n  "closed-tickets" takes no documents from workflows of the package "refund", so the steps that bring one end with a problem. Whoever owns the base allows it on the page of the knowledge base in the Console, under "Who may", at "Packages whose workflows bring documents".\n  People with the role clerk or visitor may use "refund" and may not search in "handbook", so it finds nothing there for them.')
     expect(partly).not.toContain('Before it can be activated')
+    const less = (await said([{ base: 'goodwill', connections: ['answers'], why: 'not_in_all', roles: ['clerk'] }])).error
+    expect(less).toContain('Some people find less than others:\n  People with the role clerk may use "refund" and may not search in "goodwill", so it answers them from its other knowledge bases alone. That is right')
+    expect(less).not.toContain('Not everything of it works')
   })
 
   test('prints the id alone on the standard output, so that activate can take it', async () => {

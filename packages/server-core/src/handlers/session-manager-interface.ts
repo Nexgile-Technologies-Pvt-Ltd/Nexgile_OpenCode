@@ -7,7 +7,7 @@
  */
 
 import type { Workspace, WorkspaceInfo, ActiveSessionInfo } from '@nexgile/core/types'
-import type { StoredAttachment, AnnotationV1, HookConfirmState, PermissionArgument, PermissionFileChange, SkillProposalCard } from '@nexgile/core/types'
+import type { StoredAttachment, AnnotationV1, HookConfirmState, PermissionArgument, PermissionFileChange, SkillProposalCard, SourceSignInCard } from '@nexgile/core/types'
 import type { SkillProposalReview } from '@nexgile/shared/skills/proposals/types'
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -30,10 +30,16 @@ import type {
   ProjectMoveResult,
   SessionProjectState,
 } from '@nexgile/shared/protocol'
+import type { ChatNow } from '../sessions/session-manager/all-work'
+import type { ChatReader } from '../sessions/session-manager/shared-chats'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
-import type { PersonGitHost } from '@nexgile/shared/git/person-git'
+import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
+import type { CloudSignInHost } from '@nexgile/shared/sandbox'
+import type { OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
+import type { WentOn } from '../sessions/session-manager/budget-end'
+import type { SessionWork } from '../sessions/session-manager/turn-persons'
 
 /** Answers a `/workflow-run` chat command: the user-facing result line. */
 export type WorkflowCommandHandler = (input: { sessionId: string; workspaceId: string; message: string }) => Promise<{ ok: boolean; message: string }>
@@ -53,6 +59,8 @@ export interface SessionActivityEvent {
   input?: Record<string, unknown>
   /** Set for a call inside a sub-agent of the engine's own. */
   parentToolUseId?: string
+  /** Of a `usage_update`: the request that was counted, where one is told more than once. */
+  requestId?: string
   result?: string
   isError?: boolean
   shellId?: string
@@ -179,23 +187,52 @@ export interface ISessionManager {
   // ---------------------------------------------------------------------------
 
   getSessions(workspaceId?: string): Session[]
+  /** CLI-8: every chat of a workspace as the list of all work reads it, and a call whenever something of a chat may have changed. */
+  chatsNow?(workspaceId: string): ChatNow[]
+  onChatEvent?(listener: () => void): () => void
+  /** SHW-4: a chat that is shared alone, for its runner; whether its last turn answered a reader; and a reader's answer to what it asks (false: not any more). */
+  chatToShare?(workspaceId: string, sessionId: string): ReturnType<typeof import('../sessions/session-manager/shared-chats').chatToShare>
+  lastTurnOfReader?(sessionId: string): { mayChange: boolean } | null
+  answerOfReader?(sessionId: string, requestId: string, answer: { text: string } | { choices: string[][] }, by: ChatReader): boolean
   getSession(sessionId: string): Promise<Session | null>
+  /** What kind of work a session does, and who asked for it when no person of the chat did (CTL-1). */
+  setWork?(sessionId: string, work: SessionWork): void
+  /** CTL-1: goes on with a session that waits because a budget in money was used up, unless one still is. `isAsked`: a person says that there is more now. */
+  goOnWith?(sessionId: string, isAsked?: boolean): Promise<WentOn>
+  /** CTL-1: it does not go on by itself; the next message goes with those that waited. */
+  leaveBudgetWait(sessionId: string): void
   /** Creates a session and (unless `internal.emitCreatedEvent === false`) announces it to the
    *  renderer so it hydrates full metadata instead of fabricating a "New Chat" placeholder. */
   createSession(
     workspaceId: string,
     options?: CreateSessionOptions,
-    internal?: { emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode },
+    internal?: { id?: string; emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode; work?: SessionWork },
   ): Promise<Session>
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
   personsOf?(sessionId: string): readonly string[]
+  /** What this session's work comes from now (`SessionWork.from`, and the people behind it), for the sets of rules that hold for it (CTL-6). */
+  comesFrom?(sessionId: string): string[]
+  /** Why the session may not work with the model that it has now (CTL-6); null when it may, or when it is not here. */
+  modelNotAllowedNow?(sessionId: string): { model: string; why: string; isBySet: boolean } | null
+  /** What the session does comes from there too, from now on. */
+  alsoFrom?(sessionId: string, from: readonly string[]): void
+  /** Whose name a new pull request has at its Git server, for its card (PRQ-6). Undefined: nothing to say of it. */
+  pullRequestName?(by: OpenedFor, pull: { url: string; head: string; isBots?: boolean }): PullRequestName | undefined
   /** Where the access to Specs comes from, when there is one here (CWK-1). */
   readonly coworkSpecsHost?: CoworkSpecsHost | null
   setCoworkSpecsHost?(host: CoworkSpecsHost | null): void
   /** Whose name stands on commits and pull requests, where an organisation chose it (PRQ-6). */
   readonly personGitHost?: PersonGitHost | null
   setPersonGitHost?(host: PersonGitHost | null): void
+  /** Which cloud accounts of the organisation the commands are signed in to (MCH-13). */
+  setCloudSignInHost?(host: CloudSignInHost | null): void
+  /** The sources that each person signs in to with their own account, where an organisation has it (CTL-7). */
+  setOwnSignInsHost?(host: OwnSignInsHost | null): void
+  /** Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. */
+  onNotice?(taker: (workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>) => boolean): () => void
+  /** The card of a sign-in that is missing, by the person whom it is for. */
+  answerSourceSignIn?(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard>
   /** Whether this chat may have the specs: MCP servers are on, and its project's tools do not leave them out. */
   mayHaveCoworkSpecs?(sessionId: string): boolean
   /** Announce a session to the workspace's clients (`session_created`), except `exclude` (a client id). */
@@ -252,6 +289,12 @@ export interface ISessionManager {
   setSessionSupervised(sessionId: string, enabled: boolean): void
   /** What the chat may cost, in US dollars; null takes the limit away. */
   setSessionCostLimit(sessionId: string, usd: number | null): void
+  /** CLI-1: the environment of the shell that the chat is used from, for its agent's commands. False when there is no such chat. */
+  setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean
+  /** CLI-1: how often the model may be asked in this chat from now on; null takes the limit away. */
+  setStepLimit(sessionId: string, steps: number | null): boolean
+  /** AUT-5: whether `usd` lets a chat that a task started cost more than now. */
+  isAboveTaskLimit?(sessionId: string, usd: number | null): boolean
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }>
   /** Coding mode: PRs pinned to a session (chat-header PR carousel, in addedAt order). */
   getSessionBoundPrs(sessionId: string): BoundPr[]
@@ -338,14 +381,20 @@ export interface ISessionManager {
    * or its next message says why it was stopped: the model is not told that the user cut its reply short.
    */
   cancelProcessing(sessionId: string, silent?: boolean, options?: { ownEnd?: boolean }): Promise<void>
-  /** Whether there is memory for one more turn beside those that work, which then counts as begun; true where no limit is known. */
-  bookTurn?(): boolean
+  /** Whether there is memory for one more turn beside those that work, which then counts as begun; true where no limit is known. `isJob`: and for a person's question beside it. */
+  bookTurn?(options?: { isJob?: boolean }): boolean
   /**
    * Stop an idle session's agent processes (the next message starts them again), so the folder
    * they work in can be removed: on Windows a folder a process works in cannot be deleted. False
    * when the session is working or has no agent running.
    */
   releaseSessionAgent?(sessionId: string, reason: string): Promise<boolean>
+  /**
+   * Makes the agent of a session whose first message comes in a moment and starts its program, which takes seconds, beside what is left
+   * to do before that. Resolves once the message may be sent, and never rejects: the turn starts what could not be started here, and
+   * says what is wrong.
+   */
+  warmAgent?(sessionId: string): Promise<void>
   /** What a background task of the session has written so far, digested; null when there is nothing to read. */
   getBackgroundTaskOutput(sessionId: string, taskId: string, kind?: 'agent' | 'shell' | 'workflow'): Promise<BackgroundTaskOutput | null>
   /** Stop one background task (shell, agent or workflow) of the session through its live agent. */
@@ -410,6 +459,7 @@ export interface ISessionManager {
   runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
     sessionId: string,
     request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+    by?: string,
   ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   /** Per-prompt checkpoints (KR-107/108), in transcript order. */
   listSessionCheckpoints(sessionId: string): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
@@ -511,6 +561,30 @@ export interface ISessionManager {
     workspaceId: string,
   ): Promise<import('@nexgile/shared/protocol').RemoteSessionTransferPayload | null>
 
+  /** CLI-5: reads a chat that goes on at another computer; null when there is none here. */
+  chatToMove(sessionId: string, workspaceId: string, options?: { isLook?: boolean }): Promise<import('../sessions/session-manager/moves').ChatToMove | null>
+
+  /** CLI-6: lets the agent end its step and stops it then, or stops it now; null: it may go on. True once it does nothing. */
+  endStep(sessionId: string, how: 'after_step' | 'now' | null): Promise<boolean>
+
+  /** The folders in which a chat works; null when there is no such chat here. */
+  foldersOfChat(sessionId: string, workspaceId: string): string[] | null
+
+  /** Makes the chat that came from another computer; it shows once everything is written. */
+  makeMovedChat(workspaceId: string, chat: import('../chat-moves/take').NewChat, personId?: string): Promise<void>
+  /** Whether a chat has all that this move brought. */
+  hasMovedChat(sessionId: string, moveId: string): boolean
+
+  /** CLI-6: the chat here that has a move in common with one that comes; what came is put to it, or thrown away. */
+  partnerOfMoves(workspaceId: string, moves: NonNullable<import('@nexgile/shared/chat-moves/types').PackedChat['moves']>): Promise<import('../chat-moves/take').Partner | null>
+  joinMovedChat(workspaceId: string, chat: import('../chat-moves/take').MoreOfChat): Promise<void>
+  forgetMove(sessionId: string, moveId: string): Promise<void>
+  /** Says in a chat that went on here that the other half of it came as a chat of its own. */
+  tellBeside(sessionId: string, mark: import('@nexgile/core/types').ChatMoveMark): Promise<void>
+
+  /** Keeps with a chat that it went on elsewhere; null takes the mark away. It ends when that is on the disk. */
+  markChatMoved(sessionId: string, moveId: string, mark: import('@nexgile/core/types').ChatMoveMark | null): Promise<void>
+
   /**
    * Import a session bundle into a target workspace.
    * Creates session directory, writes JSONL + files, registers in memory.
@@ -537,6 +611,8 @@ export interface ISessionManager {
   getSessionPath(sessionId: string): string | null
   refreshTitle(sessionId: string): Promise<{ success: boolean; title?: string; error?: string }>
   refreshBadge(): void
+  /** CLI-8: the icon shows how many chats and threads wait for the person, everywhere; null: how many chats have something new, as before. */
+  countOnIcon?(waiting: number | null): void
   getUnreadSummary(): UnreadSummary
 
   // ---------------------------------------------------------------------------
@@ -617,18 +693,29 @@ export interface ISessionManager {
    * AUT-1: starts the runs that things from outside asked for (`TaskStart[]`, as the platform hands them over), in their order and each
    * start once. A start that has no result in the answer is not settled yet: the platform hands it over again.
    */
-  startTasks?(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartResult[]>
+  startTasks?(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartsAnswer>
+  /** AUT-5: what a task may use at most and what it used; null when it is gone. */
+  getTaskLimits?(workspaceId: string, taskId: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView | null>
+  setTaskLimits?(workspaceId: string, taskId: unknown, limits: unknown, from: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView>
+  raiseTaskLimits?(workspaceId: string, taskId: unknown, raised: unknown, by?: string): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView>
+  /** AUT-5: whether the owner's **Test** of a task may run now: it counts as any other start. Null: the automation has no limits. */
+  admitTaskTest?(workspaceId: string, taskId: string): Promise<import('@nexgile/shared/automations/task-ledger').Admission | null>
+  /** AUT-5: threads of a project changed: its tasks may have room again. */
+  threadsOfTasksChanged?(workspaceId: string, projectId: string): void
 }
 
 export interface RunScheduledTaskInput {
   workspaceId: string
   taskId: string
-  trigger: 'run_now' | 'wake_link' | 'github' | 'start'
+  /** `schedule`: its time came while the task was full, and it waited (AUT-5). */
+  trigger: 'schedule' | 'run_now' | 'wake_link' | 'github' | 'start'
   /** A wake link's text from the script. */
   text?: string
   event?: import('@nexgile/shared/threads/github-events').GitHubEvent
   /** AUT-1: what came in from outside, for a `start` run */
   start?: import('@nexgile/shared/threads/task-starts').TaskStart
+  /** AUT-5: the id of a start that waited for the task's limits */
+  waited?: string
 }
 
 export interface RunScheduledTaskResult {
@@ -637,10 +724,14 @@ export interface RunScheduledTaskResult {
   projectId?: string
   sessionId?: string
   skipped?: string
+  /** AUT-5: `skipped` because of a limit of the task. `waits`: the start is kept, and begins by itself when there is room. */
+  limit?: { by: import('@nexgile/shared/automations/task-limits').TaskLimitName; until: string | null; waits: boolean }
   /** The run went to a thread that was there before */
   continued?: true
   /** The same start had its run already */
   repeated?: true
+  /** AUT-3: the same event of GitHub starts the task on its other way at this moment: ask again */
+  underWay?: true
 }
 
 /**
@@ -671,6 +762,12 @@ export interface ExecutePromptAutomationInput {
   chainDepth?: number
   /** AUT-1: the platform's id of what came in and started it. With `waitForCompletion: false` the call then returns once the prompt is on the disk. */
   startId?: string
+  /** AUT-5: the start that waited for the limits of the task; as with `startId` the chat has its task when this returns. */
+  waited?: string
+  /** AUT-5: what the run may cost, in US dollars. */
+  costLimitUsd?: number
+  /** The session is made; its prompt is not sent yet. */
+  onCreated?: (sessionId: string) => void
   /**
    * Working directory of the new session (hooks run their agent action in the
    * hook's project root). Workspace default when omitted.

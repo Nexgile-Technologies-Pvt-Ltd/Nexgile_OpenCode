@@ -26,6 +26,7 @@ import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
+import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
@@ -34,6 +35,7 @@ import { evidenceFor, featureMarkdown, SHOP_FEATURES } from '../../../../test/sk
 import { readAllRules } from '../../../../test/helpers/skills-read.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import { changeFlag } from '../../../flags/store.ts'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
@@ -92,7 +94,8 @@ beforeAll(async () => {
   const fixtures = testFixtures()
   fixtures.repositories = fixtures.repositories.map((r) => (r.fullName === ALPHA ? { ...r, source: 'infra/dev/fixtures/specs-demo' } : r))
   gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
-  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  // what Create makes with suggestions; with the switch on the page has its text at once, which the tests with both settings ask too
+  w = await orgsWorld({ config: { github: githubConfigOf(gh) }, closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'rev')
   A = c.orgA.id
   P.owner = c.members.A.owner
@@ -101,7 +104,7 @@ beforeAll(async () => {
     P[who] = await w.signIn(`rev-${who}-${Date.now().toString(36)}@a.test`)
     await addMember(w, A, P[who], 'editor')
   }
-  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.rule_evidence', { enabled: false }]])), logger: w.deps.logger })
+  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.rule_evidence', { enabled: false }], ['specs.full_depth', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
   await flags.start()
   off = w.app({ deps: { flags } })
   const noTests = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.test_evidence', { enabled: false }]])), logger: w.deps.logger })
@@ -229,12 +232,18 @@ const refusal = (a: ToolAnswer) => {
 }
 const proposalsOf = async (turn: Turn) => ((await w.t.admin`select proposals from spec_agent_chat_messages where id = ${turn.messageId}`) as Array<{ proposals: Array<Record<string, any>> }>)[0]!.proposals
 /** The answer ends, and the person presses Create. */
+/** Turns a switch on or off for everybody. */
+const flip = async (key: string, isOn: boolean) => {
+  await changeFlag(w.t.db, key, () => ({ enabled: isOn, percent: 100 }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'test' })
+  await w.deps.flags.refresh()
+}
+
 async function create(turn: Turn, proposalId: string): Promise<{ documentId: string; suggestionIds: string[]; sourcesLeft?: number }> {
   await w.t.admin`update spec_agent_chat_messages set status = 'done', text = 'Here it is.' where id = ${turn.messageId}`
   const res = await w.call(P.editor, 'POST', `${org()}/agent-chats/${turn.chatId}/messages/${turn.messageId}/apply`, { proposalId })
   expect([res.status, res.body?.error ?? null]).toEqual([200, null])
   const { created, suggestionIds, sourcesLeft } = res.body.proposal.applied
-  return { documentId: created.id, suggestionIds, ...(sourcesLeft === undefined ? {} : { sourcesLeft }) }
+  return { documentId: created.id, suggestionIds: suggestionIds ?? [], ...(sourcesLeft === undefined ? {} : { sourcesLeft }) }
 }
 
 // ── the route ───────────────────────────────────────────────────────────────
@@ -380,25 +389,30 @@ describe('propose_document', () => {
     expect(said(other)).toContain('REQ-BIL-008 is now REQ-BIL-009')
   })
 
-  test('RUL-1.3: what Reverse engineering writes of the shop: every rule keeps its id and its lines, through Create and accepting', async () => {
-    const projectId = await aProject()
-    const turn = await aTurn(projectId)
-    for (const f of SHOP_FEATURES) {
-      const made = await tool(turn, 'propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), summary: `The ${f.title} feature, from the code`, markdown: featureMarkdown(f), evidence: evidenceFor(SHOP, f) })
-      expect([f.name, made.isError, said(made)]).toEqual([f.name, undefined, expect.stringMatching(/ pieces of evidence go with the suggestions that hold their rules\.$/)])
-    }
-    const proposals = await proposalsOf(turn)
-    const pieces = proposals.flatMap((p) => p.sources as Array<{ anchor: string; code: { state: string; commit: string } }>)
-    expect(pieces).toHaveLength(19)
-    expect(pieces.every((s) => s.code.state === 'checked' && s.code.commit === head)).toBe(true)
-    expect(new Set(pieces.map((s) => s.anchor)).size).toBe(14)
+  test.each([['off', false], ['on', true]] as const)('RUL-1.3: what Reverse engineering writes of the shop: every rule keeps its id and its lines, through Create and accepting (specs.full_depth %s)', async (_, isDeep) => {
+    if (isDeep) await flip('specs.full_depth', true)
+    try {
+      const projectId = await aProject()
+      const turn = await aTurn(projectId)
+      for (const f of SHOP_FEATURES) {
+        const made = await tool(turn, 'propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), summary: `The ${f.title} feature, from the code`, markdown: featureMarkdown(f), evidence: evidenceFor(SHOP, f) })
+        expect([f.name, made.isError, said(made)]).toEqual([f.name, undefined, expect.stringMatching(/ pieces of evidence go with the suggestions that hold their rules\.$/)])
+      }
+      const proposals = await proposalsOf(turn)
+      const pieces = proposals.flatMap((p) => p.sources as Array<{ anchor: string; code: { state: string; commit: string } }>)
+      expect(pieces).toHaveLength(19)
+      expect(pieces.every((s) => s.code.state === 'checked' && s.code.commit === head)).toBe(true)
+      expect(new Set(pieces.map((s) => s.anchor)).size).toBe(14)
 
-    // the checkout, created and accepted: the reader of the document sees the lines behind each rule
-    const { documentId, suggestionIds } = await create(turn, `p${SHOP_FEATURES.findIndex((f) => f.name === 'checkout') + 1}`)
-    for (const id of suggestionIds) expect((await accept(id)).status).toBe(200)
-    const active = await list(P.viewer, documentId, '?state=active')
-    expect([...new Set(active.map((s) => s.anchor))].sort()).toEqual(ruleIdsOf(await markdownOf(documentId)).sort())
-    expect(active.filter((s) => s.anchor === 'REQ-CHK-001').map((s) => [s.code?.part, s.code?.lineFrom, s.code?.text])).toEqual([['the limit', 9, 'export const MAX_PER_LINE = 10'], ['the check', 17, "    const next = (line?.quantity ?? 0) + quantity\n    if (next > MAX_PER_LINE) throw new Error('too_many')"]])
+      // the checkout, created and accepted: the reader of the document sees the lines behind each rule
+      const { documentId, suggestionIds } = await create(turn, `p${SHOP_FEATURES.findIndex((f) => f.name === 'checkout') + 1}`)
+      for (const id of suggestionIds) expect((await accept(id)).status).toBe(200)
+      const active = await list(P.viewer, documentId, '?state=active')
+      expect([...new Set(active.map((s) => s.anchor))].sort()).toEqual(ruleIdsOf(await markdownOf(documentId)).sort())
+      expect(active.filter((s) => s.anchor === 'REQ-CHK-001').map((s) => [s.code?.part, s.code?.lineFrom, s.code?.text])).toEqual([['the limit', 9, 'export const MAX_PER_LINE = 10'], ['the check', 17, "    const next = (line?.quantity ?? 0) + quantity\n    if (next > MAX_PER_LINE) throw new Error('too_many')"]])
+    } finally {
+      if (isDeep) await flip('specs.full_depth', false)
+    }
   })
 
   test('an id written twice is refused; a note has no evidence; more than 200 pieces', async () => {
@@ -432,11 +446,11 @@ describe('propose_document', () => {
     const none = refusal(await tool(turn, 'propose_document', proposal({ markdown: markdown.replace('### REQ-BIL-001: ', '### Requirement 1: '), evidence: [evidence('AC-BIL-001.1')] }), deep))
     expect(none.code).toBe('source_refused')
     const right = await tool(turn, 'propose_document', proposal({ markdown, evidence: [evidence('AC-BIL-001.1'), evidence('AC-BIL-001.2', { ...PAID, lineTo: undefined })] }), deep)
-    expect(said(right)).toContain('Its 2 pieces of evidence go with the suggestions that hold their rules. 1 of its 3 rules has no evidence (AC-BIL-001.3).')
+    expect(said(right)).toContain('Its 2 pieces of evidence go with the suggestions that hold their rules. One rule (AC-BIL-001.3) names no source: it is marked as concluded,')
     const [proposed] = await proposalsOf(turn)
     const { documentId, suggestionIds } = await create(turn, proposed!.id)
     for (const id of suggestionIds) expect((await accept(id)).status).toBe(200)
-    expect((await list(P.viewer, documentId, '?state=active')).map((x) => x.anchor).sort()).toEqual(['AC-BIL-001.1', 'AC-BIL-001.2'])
+    expect((await list(P.viewer, documentId, '?state=active')).map((x) => [x.anchor, x.kind]).sort()).toEqual([['AC-BIL-001.1', 'code'], ['AC-BIL-001.2', 'code'], ['AC-BIL-001.3', 'conclusion']])
     expect(parseFeatureRules(await markdownOf(documentId)).map((r) => [r.ref, r.kind ?? 'rule'])).toEqual([['REQ-BIL-001', 'requirement'], ['AC-BIL-001.1', 'criterion'], ['AC-BIL-001.2', 'criterion'], ['AC-BIL-001.3', 'criterion']])
   })
 
@@ -452,14 +466,19 @@ describe('propose_document', () => {
     expect(proposed!.sources.map((x: { anchor: string }) => x.anchor)).toEqual(['AC-BIL-003.1'])
   })
 
-  test('GitHub silent: the text is taken, the answer says what is not checked yet, and Create queues the check', async () => {
-    const turn = await aTurn(await aProject())
-    gh.fault({ path: /\/repos\/octo-org\/alpha\//, status: 503, body: { message: 'Unavailable' } })
-    const res = await tool(turn, 'propose_document', proposal())
-    expect(said(res)).toContain("2 pieces of evidence are not checked yet, because the repository's host did not answer; Nexgile checks them later.")
-    const { documentId } = await create(turn, 'p1')
-    expect((await list(P.viewer, documentId, '?state=proposed')).map((s) => s.code?.state)).toEqual(['unchecked', 'unchecked'])
-    expect((await w.t.admin`select 1 from jobs where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId}`).length).toBe(1)
+  test.each([['off', false], ['on', true]] as const)('GitHub silent: the text is taken, the answer says what is not checked yet, and Create queues the check (specs.full_depth %s)', async (_, isDeep) => {
+    if (isDeep) await flip('specs.full_depth', true)
+    try {
+      const turn = await aTurn(await aProject())
+      gh.fault({ path: /\/repos\/octo-org\/alpha\//, status: 503, body: { message: 'Unavailable' } })
+      const res = await tool(turn, 'propose_document', proposal())
+      expect(said(res)).toContain("2 pieces of evidence are not checked yet, because the repository's host did not answer; Nexgile checks them later.")
+      const { documentId } = await create(turn, 'p1')
+      expect((await list(P.viewer, documentId, `?state=${isDeep ? 'active' : 'proposed'}`)).flatMap((s) => s.code?.state ?? [])).toEqual(['unchecked', 'unchecked'])
+      expect((await w.t.admin`select 1 from jobs where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId}`).length).toBe(1)
+    } finally {
+      if (isDeep) await flip('specs.full_depth', false)
+    }
   })
 
   test('the repository is disconnected before Create: its evidence is left out and counted', async () => {
@@ -528,7 +547,7 @@ describe('suggest_spec_change', () => {
     const projectId = await aProject()
     const documentId = await aFeature(projectId, RULES)
     const turn = await aTurn(projectId)
-    expect(refusal(await tool(turn, 'suggest_spec_change', change(documentId, { evidence: [evidence('REQ-BIL-001', { lineFrom: 3, lineTo: 4 })] }))).message).toContain('the words are at line 2-3')
+    expect(refusal(await tool(turn, 'suggest_spec_change', change(documentId, { evidence: [evidence('REQ-BIL-001', { lineFrom: 5, lineTo: 6 })] }))).message).toContain('the words are at line 2-3')
     expect(refusal(await tool(turn, 'suggest_spec_change', change(documentId, { evidence: [evidence('REQ-BIL-002')] }))).details).toEqual({ evidence: [{ index: 0, problem: 'anchor_unchanged' }] })
     expect(refusal(await tool(turn, 'suggest_spec_change', { document: documentId, kind: 'delete', quote: { exact: 'REQ-BIL-001: Refunds over 500 need approval.' }, note: 'n', evidence: [evidence('REQ-BIL-001')] })).code).toBe('invalid_input')
     expect((await w.t.admin`select 1 from spec_suggestions where document_id = ${documentId}`).length).toBe(0)
@@ -662,6 +681,120 @@ describe('Number the rules', () => {
 })
 
 // ── how far a rule can be relied on ─────────────────────────────────────────
+
+describe('DPH-4: a rule for which the agent names nothing', () => {
+  const NONE = 'The agent named no source for it.'
+  const WHY = 'The limit of the bank is the only one in the code.'
+  const CRITERIA = ['WHEN a refund is over 500 THEN the billing SHALL ask for approval.', 'WHEN it is not THEN the billing SHALL pay it at once.', 'WHEN it was paid before THEN the billing SHALL refuse it.', 'IF the bank does not answer THEN the billing SHALL try again.']
+  const page = (criteria = CRITERIA, more = '') => `## Requirements\n\n### REQ-BIL-001: Large refunds need approval\n\n**User Story:** As a clerk, I want large refunds approved, so that nobody pays by mistake.\n\n#### Acceptance Criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n${more}`
+  const HANDBOOK = 'Every refund over 500 euros is approved by the head of billing.'
+  const evidence = (rule: string) => ({ rule, ...LIMIT })
+  beforeAll(() => flip('specs.full_depth', true))
+  afterAll(() => flip('specs.full_depth', false))
+
+  const aFile = (projectId: string) => addKnowledgeFile(w.t.admin, { orgId: A, projectId, name: 'Handbook.md', createdBy: P.owner.userId, chunks: [{ path: ['Refunds'], text: HANDBOOK }] })
+  const propose = (turn: Turn, over: Record<string, unknown>, via?: Pick<WorldApp, 'fetch'>) => tool(turn, 'propose_document', { type: 'feature', title: 'Billing', summary: 'What the billing does', markdown: page(), ...over }, via)
+  const named = (proposal: Record<string, any> | undefined) => (proposal?.sources ?? []).map((s: Record<string, unknown>) => [s.anchor, 'code' in s ? 'code' : 'concluded' in s ? s.concluded : 'file'])
+  const states = async (documentId: string) => {
+    const res = await w.call(P.viewer, 'GET', `${org()}/documents/${documentId}/rules`)
+    return FeatureRuleList.parse(res.body).items.filter((r) => r.inText && r.certainty).map((r) => [r.ref, r.certainty!.state, r.certainty!.reason, r.certainty!.evidence.told ?? 0])
+  }
+  const deepPage = async (over: (fileId: string) => Record<string, unknown> = () => ({})) => {
+    const projectId = await aProject([])
+    const fileId = await aFile(projectId)
+    const turn = await aTurn(projectId)
+    const made = await propose(turn, over(fileId))
+    expect([made.isError, said(made)]).toEqual([undefined, expect.any(String)])
+    const [proposal] = await proposalsOf(turn)
+    return { projectId, fileId, turn, made, proposal, documentId: (await create(turn, 'p1')).documentId }
+  }
+
+  test('each says so at its line, on the card, on the page and in the answer; what has a file, a line of code or a reason of its own does not', async () => {
+    const { made, proposal, documentId } = await deepPage((fileId) => ({ sources: [{ anchor: 'AC-BIL-001.1', fileId, quote: HANDBOOK }], states: [{ rule: 'AC-BIL-001.2', state: 'concluded', reason: WHY }] }))
+    expect(said(made)).toContain('One rule is marked as concluded, with your reason. 2 rules (AC-BIL-001.3, AC-BIL-001.4) name no source: each is marked as concluded, so that the person sees that nobody asked for them. Do not write them again for that.')
+    // nobody named code, so nothing is said of rules without it
+    expect(said(made)).not.toContain('no evidence')
+    expect(proposal).toMatchObject({ sourceCount: 1, concludedCount: 3 })
+    expect(named(proposal)).toEqual([['AC-BIL-001.1', 'file'], ['AC-BIL-001.2', WHY], ['AC-BIL-001.3', NONE], ['AC-BIL-001.4', NONE]])
+    expect(await states(documentId)).toEqual([['AC-BIL-001.1', 'without_evidence', null, 1], ['AC-BIL-001.2', 'concluded', WHY, 0], ['AC-BIL-001.3', 'concluded', NONE, 0], ['AC-BIL-001.4', 'concluded', NONE, 0]])
+  })
+
+  test('WLK-1: the home of a product without code says nothing of code; once a repository is connected it says how sure the rules are', async () => {
+    const { projectId, documentId } = await deepPage((fileId) => ({ sources: [{ anchor: 'AC-BIL-001.1', fileId, quote: HANDBOOK }] }))
+    const home = async () => ProjectHome.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/home`)).body).rules
+    expect((await states(documentId)).map((s) => s[1])).toContain('concluded')
+    expect(await home()).toBeNull()
+    await w.t.db.withOrg(A, (tx) => connectRepository(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { gitRepositoryId: git.alpha }), { userId: P.owner.userId })
+    expect(await home()).toMatchObject({ features: 1, counts: { read: 0, observed: 0, confirmed: 0, concluded: 3 } })
+  })
+
+  test('a page for which nothing at all is named: every rule, and no title of a requirement; in the language of the project', async () => {
+    const { proposal, documentId } = await deepPage(() => ({ markdown: page(CRITERIA.slice(0, 2), '\n## Rules\n\n- REQ-BIL-002: A refund is in euros.\n') }))
+    expect(named(proposal)).toEqual([['AC-BIL-001.1', NONE], ['AC-BIL-001.2', NONE], ['REQ-BIL-002', NONE]])
+    expect((await states(documentId)).map((s) => s.slice(0, 2))).toEqual([['AC-BIL-001.1', 'concluded'], ['AC-BIL-001.2', 'concluded'], ['REQ-BIL-002', 'concluded']])
+    const projectId = await aProject([])
+    const saved = await w.call(P.owner, 'PUT', `${org()}/spec-projects/${projectId}/writing-standard`, { requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'de' })
+    expect([saved.status, saved.body?.error ?? null]).toEqual([200, null])
+    const turn = await aTurn(projectId)
+    await propose(turn, {})
+    expect(named((await proposalsOf(turn))[0]).map((s: string[]) => s[1])).toEqual(Array(4).fill('Der Agent hat keine Quelle dafür genannt.'))
+  })
+
+  test('a page in pieces: the mark goes once a later piece names a source for the rule', async () => {
+    const projectId = await aProject([])
+    const fileId = await aFile(projectId)
+    const turn = await aTurn(projectId)
+    await propose(turn, { markdown: page(CRITERIA.slice(0, 2)) })
+    expect(named((await proposalsOf(turn))[0])).toEqual([['AC-BIL-001.1', NONE], ['AC-BIL-001.2', NONE]])
+    const second = await propose(turn, { goesOn: true, markdown: '## Requirements\n\n### REQ-BIL-002: Small refunds\n\n**User Story:** As a clerk, I want small refunds paid, so that nobody waits.\n\n#### Acceptance Criteria\n\n1. WHEN a refund is small THEN the billing SHALL pay it.\n', sources: [{ anchor: 'AC-BIL-001.1', fileId, quote: HANDBOOK }] })
+    expect([second.isError, said(second)]).toEqual([undefined, expect.stringContaining('2 rules (AC-BIL-001.2, AC-BIL-002.1) name no source')])
+    const [proposal] = await proposalsOf(turn)
+    expect(named(proposal)).toEqual([['AC-BIL-001.1', 'file'], ['AC-BIL-001.2', NONE], ['AC-BIL-002.1', NONE]])
+    expect(proposal).toMatchObject({ sourceCount: 1, concludedCount: 2 })
+  })
+
+  test('a criterion that a suggestion adds; one whose words it changes, or that has a source, gets no mark', async () => {
+    const { documentId, fileId, projectId } = await deepPage((id) => ({ sources: CRITERIA.map((_, i) => ({ anchor: `AC-BIL-001.${i + 1}`, fileId: id, quote: HANDBOOK })) }))
+    const turn = await aTurn(projectId)
+    const suggest = async (over: Record<string, unknown>) => {
+      const made = await tool(turn, 'suggest_spec_change', { document: documentId, note: 'n', ...over })
+      expect([made.isError, said(made)]).toEqual([undefined, expect.any(String)])
+      expect((await accept(made.structuredContent.suggestion.id)).status).toBe(200)
+      return said(made)
+    }
+    const added = await suggest({ kind: 'insert', quote: { exact: CRITERIA[3] }, text: '\n5. IF a refund is refused THEN the billing SHALL say why.\n6. WHEN a refund is paid THEN the billing SHALL send a receipt.', sources: [{ anchor: 'AC-BIL-001.6', fileId, quote: HANDBOOK }] })
+    expect(added).toContain('It has its source, which counts once it is accepted. One rule names no source: it is marked as concluded, so that the person sees that nobody asked for it.')
+    const reworded = await suggest({ kind: 'replace', quote: { exact: 'pay it at once' }, text: 'pay it on the same day' })
+    expect(reworded).not.toContain('names no source')
+    const now = await states(documentId)
+    expect(now.map((s) => s[1])).toEqual(['without_evidence', 'without_evidence', 'without_evidence', 'without_evidence', 'concluded', 'without_evidence'])
+    expect(now.map((s) => s[3])).toEqual([1, 1, 1, 1, 0, 1])
+  })
+
+  test('a person who names a source for it, of any kind, takes the mark away; the reason of an agent stays beside a file', async () => {
+    const { documentId, fileId } = await deepPage(() => ({ states: [{ rule: 'AC-BIL-001.2', state: 'concluded', reason: WHY }] }))
+    for (const anchor of ['AC-BIL-001.1', 'AC-BIL-001.2']) expect((await w.call(P.editor, 'POST', sources(documentId), { anchor, target: { kind: 'knowledge', fileId, quote: HANDBOOK } })).status).toBe(201)
+    expect(await states(documentId)).toEqual([['AC-BIL-001.1', 'without_evidence', null, 1], ['AC-BIL-001.2', 'concluded', WHY, 1], ['AC-BIL-001.3', 'concluded', NONE, 0], ['AC-BIL-001.4', 'concluded', NONE, 0]])
+    expect((await list(P.viewer, documentId, '?state=active')).filter((x) => x.anchor === 'AC-BIL-001.1').map((x) => x.kind)).toEqual(['knowledge'])
+  })
+
+  test('with lines of code for some of them, and nothing of it where it is turned off', async () => {
+    const turn = await aTurn(await aProject())
+    const made = await propose(turn, { evidence: [evidence('AC-BIL-001.1')] })
+    expect(said(made)).toContain('3 rules (AC-BIL-001.2, AC-BIL-001.3, AC-BIL-001.4) name no source')
+    expect(said(made)).not.toContain('no evidence')
+    for (const key of ['specs.full_depth', 'specs.rule_certainty', 'specs.requirement_sources']) {
+      await flip(key, false)
+      try {
+        const other = await aTurn(await aProject([]))
+        const res = await propose(other, { markdown: FEATURE('REQ-BIL-001: Refunds over 500 need approval.') })
+        expect([key, res.isError, said(res).includes('name no source'), named((await proposalsOf(other))[0])]).toEqual([key, undefined, false, []])
+      } finally {
+        await flip(key, true)
+      }
+    }
+  })
+})
 
 describe('RUL-2: read, concluded, confirmed', () => {
   const LIMITS = 'Refunds over 500 need approval.'

@@ -3,18 +3,19 @@
  * rules stand in one line, and what only goes through stands at the end: an area that hides nothing has one line and not nineteen.
  */
 import { useState } from 'react'
+import type { TextKey } from '../i18n/index.ts'
 import { useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { Said } from '../ui/Voice.tsx'
-import { type Content, type Kind, kindsInWords, PERSONAL, type Place, type Rule } from './kinds.ts'
+import { BY_CHOICE, type Content, type Kind, kindsInWords, PERSONAL, type Place, type Rule } from './kinds.ts'
 import { type FromOrganization, fromOf, OfOrganization } from './organization.tsx'
 
 export const keysOf = <K extends string>(value: Record<K, unknown>): K[] => Object.keys(value) as K[]
 
-/** What only the small model finds. */
-const BY_MEANING: readonly Kind[] = ['name', 'address', 'user_name']
+/** What only the small models find. */
+export const BY_MEANING: readonly Kind[] = ['name', 'address', 'user_name', 'town', 'country', 'region', 'organisation', 'job']
 
 /** What is hidden in some texts only has the look of `ask`: it goes on somewhere. */
 const LOOKS: Record<Rule, string> = {
@@ -32,8 +33,16 @@ export interface Line {
   /** Each rule with its places, those that the organisation asks for apart. Where a kind only goes through is left out, unless it does so everywhere. */
   rules: Array<{ rule: Rule; at: Place[]; isOfOrganization: boolean }>
 }
+/** The kinds that the page names: those that an area asks for one by one only where it does something with them. */
+export const kindsShown = (places: Content['places']): readonly Kind[] => [...PERSONAL, ...BY_CHOICE.filter((kind) => keysOf<Place>(places).some((place) => places[place][kind] !== 'let_through'))]
+const SAID = { date: { whole: null, year: 'content.hiddenAs.date.year.said', moved: 'content.hiddenAs.date.moved.said' }, link: { whole: null, person: 'content.hiddenAs.link.person.said' } } as const
+/** What a model still reads of a hidden date or link, where the area hides some. */
+export const hiddenHow = ({ places, hiddenAs }: Pick<Content, 'places' | 'hiddenAs'>): Array<{ kind: 'date' | 'link'; said: TextKey }> =>
+  ([['date', SAID.date[hiddenAs.date]], ['link', SAID.link[hiddenAs.link]]] as const).flatMap(([kind, said]) =>
+    said !== null && keysOf<Place>(places).some((place) => !['let_through', 'note'].includes(places[place][kind])) ? [{ kind, said }] : [])
+
 /** Kinds with the same rules are one line. Those that go through everywhere are the last one. */
-export function linesOf(places: Content['places'], from: FromOrganization, kinds: readonly Kind[] = PERSONAL): Line[] {
+export function linesOf(places: Content['places'], from: FromOrganization, kinds: readonly Kind[] = kindsShown(places)): Line[] {
   const all = keysOf<Place>(places)
   const isOf = (place: Place, kind: Kind): boolean => from.has(`places.${place}.${kind}`)
   const lines = [...Map.groupBy(kinds, (kind) => all.map((place) => `${places[place][kind]}/${isOf(place, kind)}`).join())].map(([, same]): Line => ({
@@ -52,7 +61,7 @@ const wordsOf = (rule: Rule, at: readonly Place[], all: number) => {
   return rule === 'hide' && at.length === 1 && at[0] === 'to_model' ? 'content.hiddenFromModels' : (`content.rule.${rule}` as const)
 }
 
-export function PersonalData({ places, namesNotPossible, shownToPeople, notKept, organization }: Content) {
+export function PersonalData({ places, namesNotPossible, shownToPeople, notKept, hiddenAs, organization }: Content) {
   const texts = useTexts()
   const { t, language } = texts
   const placesOf = (at: readonly Place[]) => new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(at.map((place) => t(`content.at.${place}`)))
@@ -61,7 +70,7 @@ export function PersonalData({ places, namesNotPossible, shownToPeople, notKept,
   const isInPart = lines.some(({ rules }) => rules.reduce((sum, { at }) => sum + at.length, 0) < count)
   const missing = namesNotPossible === null ? [] : BY_MEANING.filter((kind) => keysOf<Place>(places).some((place) => places[place][kind] !== 'let_through'))
   const isHidden = (kind: Kind) => keysOf<Place>(places).some((place) => places[place][kind] === 'hide')
-  const hides = shownToPeople.filter((kind) => isHidden(kind) && !notKept.includes(kind))
+  const hides = shownToPeople.filter((kind) => kind === 'opened' || (isHidden(kind) && !notKept.includes(kind)))
   const gone = notKept.filter(isHidden)
   return (
     <>
@@ -76,7 +85,7 @@ export function PersonalData({ places, namesNotPossible, shownToPeople, notKept,
           <h3 id="personal" className="font-medium">
             {t('content.personal')}
           </h3>
-          <p className="text-label text-secondary">{t('content.personal.count', { count: PERSONAL.length })}</p>
+          <p className="text-label text-secondary">{t('content.personal.count', { count: kindsShown(places).length })}</p>
         </div>
         {/* where there is no room for three columns, such as on a phone, the lines stand below each other, and the roles say that it is a table all the same */}
         <table role="table" aria-labelledby="personal" className="mt-1 w-full border-collapse text-start @max-xl:block">
@@ -117,6 +126,11 @@ export function PersonalData({ places, namesNotPossible, shownToPeople, notKept,
         </table>
       </div>
       {isInPart && <p className="mt-3 text-secondary">{t('content.elsewhere')}</p>}
+      {hiddenHow({ places, hiddenAs }).map(({ kind, said }) => (
+        <p key={kind} className="mt-3 text-secondary" data-hidden-as={`${kind} ${hiddenAs[kind]}`}>
+          {t(said)} {organization?.from.includes(`hiddenAs.${kind}`) && <OfOrganization />}
+        </p>
+      ))}
       {gone.length > 0 && (
         <p className="mt-3 text-secondary" data-not-kept={gone.join(' ')}>
           {t('content.readable.notKept', { kinds: kindsInWords(texts, gone) })} {gone.some((kind) => organization?.from.includes(`notKept.${kind}`)) && <OfOrganization />}

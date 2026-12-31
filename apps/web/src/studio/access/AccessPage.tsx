@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import {
-  roleAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessSettings, type StudioGroup, type StudioGroupList, type StudioOnePeople, type StudioOnePerson, type StudioProjectAccessKind, type StudioShutProject, type StudioShutProjects,
+  memberAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessSettings, type StudioGroup, type StudioGroupList, type StudioOnePeople, type StudioOnePerson, type StudioProjectAccessKind, type StudioShutProject, type StudioShutProjects,
 } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
@@ -302,7 +302,7 @@ export function OpenAccess({ client }: { client: StudioClient }) {
   // Somebody else may choose the other one, or turn the switch of the page off
   usePeriodicRefresh(() => void settings.read(), REFRESH_MS)
   if (error !== null && studioProblem(error).switchedOff) return <FeatureDisabledPage flag={ACCESS_FLAG} />
-  const mayManage = !org.personal && roleAllows(org.role, 'studio.people.manage')
+  const mayManage = !org.personal && memberAllows(org, 'studio.people.manage')
   return (
     <div className={STUDIO_PAGE} data-studio-access="" data-ready="">
       <header className="flex min-w-0 flex-col items-start gap-3">

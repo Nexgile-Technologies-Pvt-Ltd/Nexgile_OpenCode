@@ -1,6 +1,6 @@
 /** DPH-5: how often is asked, and what becomes of a requirement after each answer. */
 import { describe, expect, test } from 'bun:test'
-import type { Filled, Look, LookedCase, LookedFinding } from '../depth-check.ts'
+import type { Filled, FirstSaid, Look, LookedCase, LookedFinding } from '../depth-check.ts'
 import { afterFill, afterLook, casesToLookAt, countsOfCourses, DEPTH_ROUNDS, endedEarly, newCourse, withFindings, type RequirementCourse, type RequirementFill } from '../depth-course.ts'
 
 const IDS = ['normal_way', 'wrong_input', 'limits', 'no_right', 'done_twice']
@@ -40,6 +40,35 @@ describe('the course of a requirement', () => {
     }
     expect(looks).toBe(DEPTH_ROUNDS)
     expect(c.cases.limits).toMatchObject({ is: 'question', question: { question: 'What about limits?', answers: [], reasons: { writer: 'There is no limit.', reader: 'Look 3: nothing for exactly 5,000.' } } })
+  })
+  test('the writer names the words of the page that answer it: the reader decides, and a doubt of its own is settled by them', () => {
+    const rule: Filled = { do: 'answered', where: 'a7', words: 'of two changes the first is saved' }
+    const c = afterFill(afterLook(newCourse(['done_twice']), look({ done_twice: missing }), o), fillOf({ done_twice: rule }), o)
+    expect(c).toMatchObject({ step: 'look', cases: { done_twice: { is: 'look', said: '"of two changes the first is saved"' } } })
+    expect(states(afterLook(c, look({ done_twice: { ...answered, where: 'a7' } }), o))).toEqual({ done_twice: 'answered' })
+    expect(afterLook(c, look({ done_twice: missing }), o).step).toBe('fill')
+    // whoever says the same as before, without a word why, does not outweigh it
+    const again = (source: { where: string; words: string } | null, why = ''): Look => look({ done_twice: { is: 'missing', source, why } })
+    const first = { where: 'S1', words: 'The first change is kept.' }
+    const claimed = afterFill(afterLook(newCourse(['done_twice']), again(first), o), fillOf({ done_twice: rule }), o)
+    expect(afterLook(claimed, again(first), o)).toMatchObject({ step: 'done', cases: { done_twice: { is: 'answered', at: { where: 'a7', words: 'of two changes the first is saved' }, question: null } } })
+    expect(afterLook(claimed, again(null), o).step).toBe('done')
+    for (const more of [again(first, 'It does not say who is told.'), again({ where: 'S2', words: 'The first change is kept.' }), again({ where: 'S1', words: 'Whoever comes second reads what the other one wrote.' })]) expect(afterLook(claimed, more, o).step).toBe('fill')
+    const spared = afterFill(afterLook(newCourse(['done_twice']), again(first), o), fillOf({ done_twice: { do: 'not_needed', why: 'It is a rule.' } }), o)
+    expect(afterLook(spared, again(first), o)).toMatchObject({ step: 'done', cases: { done_twice: { is: 'not_needed', at: null, why: 'It is a rule.' } } })
+    // what it wrote since is what counts, not the words that it named before
+    const wrote = afterFill(afterLook(claimed, again(first, 'Who is told?'), o), fillOf({ done_twice: { do: 'criteria', criteria: [{ text: 'THEN the second person is told', from: first }] } }), o)
+    expect(afterLook(wrote, again(first), o).step).toBe('done')
+    expect(states(afterLook(wrote, again(first), o))).toEqual({ done_twice: 'question' })
+    const likely = { ...o, isLikely: () => true }
+    const doubt = afterLook(newCourse(['done_twice']), look({ done_twice: { is: 'not_needed', why: 'It is a rule.' } }), likely)
+    expect(afterFill(doubt, fillOf({ done_twice: rule }), likely)).toMatchObject({ step: 'done', cases: { done_twice: { is: 'answered', at: { where: 'a7', words: 'of two changes the first is saved' }, why: '', doubt: false } } })
+  })
+  test('the writer names a question of the page that asks it already: the case is asked there, and nobody is asked again', () => {
+    const there: Filled = { do: 'asked', where: 'Q3', words: 'Who may do it twice?' }
+    const c = afterFill(afterLook(newCourse(['done_twice']), look({ done_twice: missing }), o), fillOf({ done_twice: there }), o)
+    expect(c).toMatchObject({ step: 'done', cases: { done_twice: { is: 'question', at: { where: 'Q3', words: 'Who may do it twice?' }, question: null } } })
+    expect(countsOfCourses([c])).toMatchObject({ answered: 0, asked: 1 })
   })
   test('nonsense: asked once more, then "not looked at", never "answered"', () => {
     const once = afterLook(newCourse(['limits', 'no_right']), null, o)
@@ -93,6 +122,16 @@ describe('the course of a requirement', () => {
     for (const [filled, said] of [[{ do: 'nothing', why: 'The auditor says ten, and so does the page.' }, 'The auditor says ten, and so does the page.'], [criteria, ''], [{ do: 'change', where: 'a1', text: 'ten years', from: { where: 'S2', words: 'ten years' } }, '']] as const) expect(afterFill(c, fillOf({}, { 0: filled }), o).findings[0]).toMatchObject({ is: 'told', said })
     expect(afterFill(c, fillOf({}, { 0: { do: 'question', question: { question: 'Seven or ten?', why: '', answers: [], who: null } } }), o).findings[0]).toMatchObject({ is: 'question' })
   })
+  test('WLK-1: two sources that differ are told nobody once a person decided which one holds', () => {
+    const differ: LookedFinding = { kind: 'sources_differ', where: 'S1', words: 'seven years', other: { where: 'S2', words: 'ten years' }, why: 'Two times.' }
+    const c = withFindings(afterLook(newCourse(['limits']), look({ limits: answered }), o), [differ])
+    expect(afterFill(c, fillOf({}, { 0: { do: 'decided', where: 'S3', words: 'Ten years, as the auditor requires' } }), o)).toMatchObject({ step: 'done', findings: [{ is: 'none', said: '"Ten years, as the auditor requires"' }] })
+    const change = { do: 'change' as const, where: 'a1', text: 'It keeps them for ten years', from: { where: 'S3', words: 'Ten years' } }
+    expect(afterFill(c, fillOf({}, { 0: { ...change, isDecided: true } }), o).findings[0]).toMatchObject({ is: 'changed' })
+    expect(afterFill(c, fillOf({}, { 0: change }), o).findings[0]).toMatchObject({ is: 'told' })
+    // the words of a person stay theirs
+    expect(afterFill(c, fillOf({}, { 0: { ...change, isDecided: true } }), { ...o, mayChange: () => false }).findings[0]).toMatchObject({ is: 'told', offer: { where: 'a1' } })
+  })
   test('one agent alone does not talk away what the words bring up', () => {
     const likely = { ...o, isLikely: (id: string) => id === 'limits' }
     const no: LookedCase = { is: 'not_needed', why: 'No number.' }
@@ -107,6 +146,25 @@ describe('the course of a requirement', () => {
     expect(written).toMatchObject({ step: 'look', cases: { limits: { is: 'look', doubt: false } } })
     // a reader that still says so has heard the writer before
     expect(afterLook(afterFill(afterLook(newCourse(['limits']), look({ limits: missing }), likely), fillOf({ limits: { do: 'not_needed', why: 'There is none.' } }), likely), look({ limits: no }), likely)).toMatchObject({ step: 'done', cases: { limits: { is: 'not_needed' } } })
+  })
+  test('two readers do not agree: the writer decides, and nobody looks again but at what it wrote', () => {
+    const likely = { ...o, isLikely: () => true }
+    const refused = (first: FirstSaid): Look => look({ limits: { is: 'missing', source: null, why: 'Nothing for exactly 5,000.', first } })
+    const said: FirstSaid[] = [{ is: 'answered', at: { where: 'a1', words: 'up to 5,000 euros' } }, { is: 'not_needed', why: 'No number.' }]
+    for (const first of said) {
+      const c = afterLook(newCourse(['limits']), refused(first), likely)
+      expect(c).toMatchObject({ step: 'fill', cases: { limits: { is: 'gap', first, doubt: false } } })
+      expect(afterFill(c, fillOf({ limits: { do: 'answered', where: 'a2', words: 'of 5,000 euros or less' } }), likely)).toMatchObject({ step: 'done', cases: { limits: { is: 'answered', at: { where: 'a2', words: 'of 5,000 euros or less' }, why: '' } } })
+      expect(afterFill(c, fillOf({ limits: { do: 'not_needed', why: 'It has no limit.' } }), likely)).toMatchObject({ step: 'done', cases: { limits: { is: 'not_needed', why: 'It has no limit.' } } })
+      const written = afterFill(c, fillOf({ limits: criteria }), likely)
+      expect(written.step).toBe('look')
+      expect(written.cases.limits!.first).toBeUndefined()
+      // the writer says nothing of it: a person is asked, and what is missing stays missing when it ends early
+      expect(states(afterFill(afterFill(c, null, likely), null, likely))).toEqual({ limits: 'question' })
+      expect(states(endedEarly(c))).toEqual({ limits: 'gap' })
+    }
+    // two readers agree that it is not needed: no writer has to
+    expect(afterLook(newCourse(['limits']), look({ limits: { is: 'not_needed', why: 'No number.', isProven: true } }), likely)).toMatchObject({ step: 'done', cases: { limits: { is: 'not_needed', why: 'No number.', doubt: false } } })
   })
   test('a finding of the last look is told to a person', () => {
     let c = afterLook(newCourse(['limits']), look({ limits: missing }), o)

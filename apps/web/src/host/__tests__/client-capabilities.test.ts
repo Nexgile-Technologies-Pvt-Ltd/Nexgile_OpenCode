@@ -289,10 +289,10 @@ describe('client:openFileDialog with large files (WEB-14)', () => {
   test('over WORKSPACE_UPLOAD_MAX_BYTES (not a Library pick): web.files.upload.tooLarge with the limit, nothing sent', async () => {
     const { sent, largeFiles } = withLarge()
     const { call, pick, page } = setup({ largeFiles })
-    pick([largeFile('disk.img', 481 * MiB)])
+    pick([largeFile('disk.img', 1025 * MiB)])
     expect(await call(CLIENT_OPEN_FILE_DIALOG, {})).toEqual({ canceled: true, filePaths: [] })
     expect(sent).toEqual([])
-    expect(page.toasts[0]!.message).toBe(en['web.files.upload.tooLarge'].replace('{{name}}', 'disk.img').replace('{{limit}}', formatAttachmentBytes(480 * MiB)))
+    expect(page.toasts[0]!.message).toBe(en['web.files.upload.tooLarge'].replace('{{name}}', 'disk.img').replace('{{limit}}', '1 GB'))
   })
 
   test('without the platform (a development runner) a large file is refused as before', async () => {
@@ -307,9 +307,9 @@ describe('client:openFileDialog with large files (WEB-14)', () => {
 
   test('a Library pick over its limits is refused whole before any byte, with the Library\'s own words', async () => {
     const cases: Array<[PickedFile[], string]> = [
-      [[largeFile('huge.bin', 481 * MiB)], 'huge.bin is larger than 480 MB, the most one file can be.'],
+      [[largeFile('huge.bin', 1025 * MiB)], 'huge.bin is larger than 1 GB, the most one file can be.'],
       [Array.from({ length: 101 }, (_, i) => file(`f${i}.txt`, 'x')), 'Pick at most 100 files at a time.'],
-      [[largeFile('a.bin', 480 * MiB), largeFile('b.bin', 480 * MiB), largeFile('c.bin', 480 * MiB), largeFile('d.bin', 480 * MiB), largeFile('e.bin', 200 * MiB)], 'These files come to more than 2 GB, the most one pick can be.'],
+      [[largeFile('a.bin', 1024 * MiB), largeFile('b.bin', 1000 * MiB), largeFile('c.bin', 25 * MiB)], 'These files come to more than 2 GB, the most one pick can be.'],
     ]
     for (const [files, words] of cases) {
       const { sent, largeFiles } = withLarge()
@@ -326,7 +326,7 @@ describe('client:openFileDialog with large files (WEB-14)', () => {
   test('a Library pick within its limits uploads as any pick; the limits are not checked for other picks', async () => {
     const { sent, largeFiles } = withLarge()
     const { call, pick } = setup({ largeFiles })
-    pick([largeFile('exact.bin', 480 * MiB), file('note.txt', 'n')])
+    pick([largeFile('exact.bin', 1024 * MiB), file('note.txt', 'n')])
     const answer = await call(CLIENT_OPEN_FILE_DIALOG, { properties: ['multiSelections'], purpose: 'library' })
     expect(answer.filePaths).toHaveLength(2)
     expect(sent).toEqual(['exact.bin'])

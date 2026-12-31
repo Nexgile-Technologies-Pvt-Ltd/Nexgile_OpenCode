@@ -2,33 +2,26 @@
  * How documents come into a knowledge base: by a button for files, by one for a whole folder, or dropped anywhere on the page. Then each file says how far it is, and why one
  * is not taken. It goes on while its person is on another page of the Console (`knowledge/adding.ts`).
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { problemOfFile } from '../../files/sending-words.ts'
-import { useConsole, useTexts } from '../../state/console.tsx'
+import { useEffect, useRef, useState } from 'react'
+import type { ClassFieldProps } from '../../classes/ClassField.tsx'
+import type { NamedClass } from '../../classes/words.ts'
+import { limitOf, problemOfFile } from '../../files/sending-words.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
+import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { Icon } from '../../ui/Icon.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type AddedFile, type Adding, type Arrived, type BaseDesk, desksOf, LIMITS } from '../adding.ts'
+import { type AddedFile, type Adding, type Arrived, type BaseDesk, limitsOf } from '../adding.ts'
 import { type Choice, fromDrop, fromInput } from '../choosing.ts'
 import { whyUnreadable } from '../words.ts'
 import { Refused } from './Refused.tsx'
 
-export interface DeskOfBase {
-  desk: BaseDesk
-  adding: Adding | null
-  arrived: readonly Arrived[]
-}
-
-export function useBaseDesk(area: string, base: string, me: string): DeskOfBase {
-  const { client, connection } = useConsole()
-  const desk = desksOf({ client, connection }).of(area, base, me)
-  const adding = useSyncExternalStore(desk.subscribe, desk.get, desk.get)
-  const arrived = useSyncExternalStore(desk.subscribe, desk.getArrived, desk.getArrived)
-  return { desk, adding, arrived }
-}
+/** In an area with rules for classes of information. */
+const CLASS = { path: 'bases/class', load: async () => (await withLateTexts(import('../../classes/ClassField.tsx'), 'classes')).ClassField }
 
 /** Files that fall anywhere on the page. Without this, the browser opens one of them in the place of the page. */
 function useDropped(onDrop: (choice: Choice) => void): boolean {
@@ -65,14 +58,15 @@ function useDropped(onDrop: (choice: Choice) => void): boolean {
 }
 
 /** Large while nothing is in the base, and one line above the list later. `everyKind`: the area has the part `files`, so an Excel file is read here too. */
-export function DropPlace({ desk, isFirst, everyKind }: { desk: BaseDesk; isFirst: boolean; everyKind: boolean }) {
-  const { t } = useTexts()
+export function DropPlace({ desk, most, isFirst, everyKind, classes }: { desk: BaseDesk; most: number; isFirst: boolean; everyKind: boolean; /** What somebody can say of the class of a file here. */ classes: readonly NamedClass[] }) {
+  const { t, language } = useTexts()
   const files = useRef<HTMLInputElement>(null)
   const folder = useRef<HTMLInputElement | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [ofClass, setOfClass] = useState(desk.ofClass)
   const add = (choice: Choice): void => {
     setNote(choice.chosen.length === 0 ? t(choice.leftOut > 0 || choice.lost > 0 ? 'bases.add.nothingLeft' : 'bases.add.nothing') : null)
-    if (choice.chosen.length > 0) desk.add(choice)
+    if (choice.chosen.length > 0) desk.add(choice, most)
   }
   const isOver = useDropped(add)
   const input = {
@@ -90,7 +84,7 @@ export function DropPlace({ desk, isFirst, everyKind }: { desk: BaseDesk; isFirs
       <div className={isFirst ? 'basis-full' : 'min-w-48 flex-1'}>
         {isFirst && <Icon name="into" className="mx-auto mb-2 size-8 text-accent" />}
         <p className="font-semibold">{t(isOver ? 'bases.add.drop' : isFirst ? 'bases.add.first' : 'bases.add')}</p>
-        <p className="text-label text-secondary">{t(everyKind ? 'bases.add.moreKinds' : 'bases.add.more')}</p>
+        <p className="text-label text-secondary">{t(everyKind ? 'bases.add.moreKinds' : 'bases.add.more', { most: limitOf(language, most) })}</p>
         {note !== null && <p className="mt-1 text-label font-medium">{note}</p>}
       </div>
       <div className="flex flex-wrap justify-center gap-2">
@@ -102,6 +96,17 @@ export function DropPlace({ desk, isFirst, everyKind }: { desk: BaseDesk; isFirs
           {t('bases.add.folder')}
         </Button>
       </div>
+      {classes.length > 0 && (
+        <div className="basis-full text-start">
+          <OpenPage<ClassFieldProps>
+            page={CLASS} of="documents" choices={classes} value={ofClass}
+            onChoose={(chosen) => {
+              desk.ofClass = chosen
+              setOfClass(chosen)
+            }}
+          />
+        </div>
+      )}
       <input {...input} ref={files} data-chooser="files" />
       <input
         {...input}
@@ -197,7 +202,7 @@ function GoOn({ desk, text }: { desk: BaseDesk; text: string }) {
 function FileRow({ file, language, onTakeOut }: { file: AddedFile; language: 'en' | 'de'; onTakeOut(): void }) {
   const texts = useTexts()
   const { t } = texts
-  const { name, size, state, sent, isNoRoom, problem, why, requestId } = file
+  const { name, size, most, state, sent, isNoRoom, problem, why, requestId } = file
   const isWrong = state === 'refused' || state === 'unreadable'
   const shown = visible(name)
   const percent = size === 0 ? 0 : Math.floor((sent / size) * 100) / 100
@@ -210,14 +215,14 @@ function FileRow({ file, language, onTakeOut }: { file: AddedFile; language: 'en
         </p>
         {isWrong && (
           <p className="font-medium wrap-anywhere text-destructive">
-            {state === 'unreadable' ? whyUnreadable(texts, why ?? 'other') : problemOfFile(texts, { problem, size }, LIMITS)}
+            {state === 'unreadable' ? whyUnreadable(texts, why ?? 'other') : problemOfFile(texts, { problem, size }, limitsOf(most))}
             {problem === 'other' && requestId && <span className="block font-normal text-secondary">{t('shell.error.number', { number: requestId })}</span>}
           </p>
         )}
       </div>
       {!isWrong && <span className="shrink-0 text-secondary tabular-nums">{state === 'sends' ? new Intl.NumberFormat(language, { style: 'percent' }).format(percent) : t(state === 'broken' && isNoRoom ? 'bases.file.noRoom' : `bases.file.${state}`)}</span>}
       {(state === 'waits' || state === 'sends' || state === 'broken' || state === 'there' || state === 'refused') && (
-        <Button aria-label={t('starts.form.takeOut.of', { title: shown })} title={t('starts.form.takeOut')} className="-my-1 shrink-0 border-transparent bg-transparent px-2" onClick={onTakeOut}>
+        <Button aria-label={t('sending.takeOut.of', { title: shown })} title={t('sending.takeOut')} className="-my-1 shrink-0 border-transparent bg-transparent px-2" onClick={onTakeOut}>
           <Icon name="cross" />
         </Button>
       )}

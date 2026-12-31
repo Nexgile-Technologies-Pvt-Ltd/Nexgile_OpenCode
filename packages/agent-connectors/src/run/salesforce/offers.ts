@@ -9,7 +9,7 @@
  */
 import { BadInput, ChangedThere, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText, stillComing } from '../common.ts'
+import { filled, inAnswer, isText, stillComing, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import { seenOf } from './letters.ts'
 import { many, MOST_AT_ONCE } from './many.ts'
@@ -34,7 +34,7 @@ async function dealAt(parts: Pick<PrepareParts, 'ask' | 'fields'>, value: Json |
     await parts.ask({ method: 'GET', path: '/sobjects/Opportunity/{id}', query: { fields: 'Id' } }, { id })
     throw new TypeError('a deal that is there and cannot be found')
   }
-  return { id: String(row.Id), name: isText(row.Name) ? row.Name : id, book: isText(row.Pricebook2Id) ? row.Pricebook2Id : null, currency: isText(row[CURRENCY]) ? row[CURRENCY] : null }
+  return { id: textOrNull(row.Id) ?? id, name: isText(row.Name) ? row.Name : id, book: isText(row.Pricebook2Id) ? row.Pricebook2Id : null, currency: isText(row[CURRENCY]) ? row[CURRENCY] : null }
 }
 /** The one price book that counts. A deal has chosen one with its first product, and then it stays. */
 async function bookFor(parts: Pick<PrepareParts, 'ask' | 'fields'>, { book, name }: Deal, value: Json | undefined): Promise<string> {
@@ -45,8 +45,8 @@ async function bookFor(parts: Pick<PrepareParts, 'ask' | 'fields'>, { book, name
   }
   if (wanted !== null) return wanted
   const all = await rowsOf(parts, `SELECT Id, Name FROM Pricebook2 WHERE IsActive = true ORDER BY Name ASC LIMIT ${MOST_NAMED + 1}`)
-  if (all.length === 1) return String(all[0]!.Id)
-  throw new BadInput(`"${name}" has no price book yet. Name one in "priceBook"${all.length === 0 ? '.' : `: ${all.slice(0, MOST_NAMED).map((one) => `"${String(one.Name)}" is ${String(one.Id)}`).join(', ')}${all.length > MOST_NAMED ? ' and others' : ''}.`}`)
+  if (all.length === 1) return String(inAnswer(all[0]!.Id, 'the number of the price book'))
+  throw new BadInput(`"${name}" has no price book yet. Name one in "priceBook"${all.length === 0 ? '.' : `: ${all.slice(0, MOST_NAMED).flatMap((one) => filled`"${one.Name}" is ${one.Id}` ?? []).join(', ')}${all.length > MOST_NAMED ? ' and others' : ''}.`}`)
 }
 const MOST_NAMED = 10
 
@@ -132,7 +132,7 @@ const changeItem: AppFunction = async (parts) => {
   if (wanted.Quantity !== undefined && wanted.UnitPrice === undefined) wanted.UnitPrice = row.UnitPrice!
   const was = (known?.before as JsonObject | undefined) ?? before(row)
   if (known === null) await writeDown({ before: was })
-  await ask({ method: 'PATCH', path: '/sobjects/OpportunityLineItem/{item}', body: '${input.fields}' }, { item: row.Id!, fields: wanted }, { mayRepeat: true })
+  await ask({ method: 'PATCH', path: '/sobjects/OpportunityLineItem/{item}', body: '${input.fields}' }, { item: inAnswer(row.Id, 'the number of the item'), fields: wanted }, { mayRepeat: true })
   const now = await itemAt(parts)
   if (!now) throw new ChangedThere('Somebody has taken this product out of the deal at the same moment.')
   return { ...now, before: was }
@@ -149,7 +149,7 @@ const takeItemOut: AppFunction = async (parts) => {
   if (!row) return (known?.was as JsonObject | undefined) ?? gone(parts)
   const was = Object.fromEntries(['Id', 'OpportunityId', 'Product2Id', 'Quantity', 'UnitPrice', 'Discount', 'ServiceDate', 'Description', CURRENCY].flatMap((name): Array<[string, Json]> => (row[name] === undefined || row[name] === null ? [] : [[name, row[name]]])))
   await writeDown({ was })
-  await ask({ method: 'DELETE', path: '/sobjects/OpportunityLineItem/{item}' }, { item: row.Id! }, { mayRepeat: true, takes: [404] })
+  await ask({ method: 'DELETE', path: '/sobjects/OpportunityLineItem/{item}' }, { item: inAnswer(row.Id, 'the number of the item') }, { mayRepeat: true, takes: [404] })
   return was
 }
 

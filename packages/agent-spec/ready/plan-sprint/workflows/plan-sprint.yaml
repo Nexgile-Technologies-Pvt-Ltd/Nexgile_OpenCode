@@ -1,0 +1,288 @@
+id: plan-sprint
+title: Plan a sprint
+time_zone: Europe/Berlin
+case:
+  key: ${input.name}
+  keep: 90d
+triggers:
+  # Whoever starts it by hand means it, also a second time: then what is still missing goes into the same sprint
+  - { id: by-hand, kind: manual, case_key: "${run.id}" }
+input:
+  type: object
+  properties:
+    board: { type: string, minLength: 1, maxLength: 200, title: Name of the board }
+    name: { type: string, minLength: 1, maxLength: 30, title: "Name of the sprint, such as Sprint 15" }
+    goal: { type: string, minLength: 1, maxLength: 1000, title: What the sprint is for }
+    points: { type: integer, minimum: 1, maximum: 1000, title: How many points the team can take on }
+    begins: { type: string, format: date, title: First day }
+    weeks: { type: integer, minimum: 1, maximum: 4, title: How many weeks }
+  required: [board, name, goal, points, begins, weeks]
+steps:
+  - { id: boards, title: Find the board, kind: read, read: boards-in-jira, with: { words: "${input.board}" }, retry: { attempts: 3, wait: 10s } }
+  - id: board
+    title: The one with exactly this name
+    kind: data
+    results:
+      marked: { each: "${steps.boards.output}", fields: { isIt: "lower(${item.name}) == lower(trim(${input.board}))" } }
+      found: 'where(${steps.board.output.marked}, "isIt", "==", true)'
+      number: 'join(pick(${steps.board.output.found}, "board"), " ")'
+      kind: 'join(pick(${steps.board.output.found}, "kind"), " ")'
+      count: len(${steps.board.output.found})
+  - id: is-one
+    title: Is it there, and does it have sprints?
+    kind: choose
+    branches:
+      - id: not-one
+        title: There is none, or there are several
+        when: ${steps.board.output.count} != 1
+        steps:
+          - { id: no-board, title: Not clear, kind: end, result: open, message: "Jira has ${steps.board.output.count} boards with the name ${input.board}. Nothing was changed." }
+      - id: no-sprints
+        title: It has no sprints
+        when: ${steps.board.output.kind} == 'kanban'
+        steps:
+          - { id: only-flow, title: No sprints, kind: end, result: open, message: "The board ${input.board} is a Kanban board and has no sprints. Nothing was changed." }
+    otherwise: { steps: [] }
+  - { id: sprints, title: Which sprints are there?, kind: read, read: sprints-in-jira, with: { board: "${steps.board.output.number}" }, retry: { attempts: 3, wait: 10s } }
+  - id: which
+    title: Is it one of them?
+    kind: data
+    results:
+      marked: { each: "${steps.sprints.output}", fields: { isIt: "lower(${item.name}) == lower(trim(${input.name}))" } }
+      found: 'where(${steps.which.output.marked}, "isIt", "==", true)'
+      count: len(${steps.which.output.found})
+      number: 'join(pick(${steps.which.output.found}, "sprint"), " ")'
+      runs: len(where(${steps.which.output.found}, "state", "==", "running")) > 0
+      last: 'date_add(date_add(${input.begins}, ${input.weeks}, "weeks"), -1, "working_days")'
+  - id: is-clear
+    title: Can it be planned?
+    kind: choose
+    branches:
+      - id: twice
+        title: There are several with this name
+        when: ${steps.which.output.count} > 1
+        steps:
+          - { id: two-sprints, title: Not clear, kind: end, result: open, message: "The board has ${steps.which.output.count} open sprints with the name ${input.name}. Nothing was changed." }
+      - id: runs-already
+        title: It runs already
+        when: ${steps.which.output.runs}
+        steps:
+          - { id: runs, title: It runs already, kind: end, result: open, message: "The sprint ${input.name} runs already. Nothing was changed." }
+    otherwise: { steps: [] }
+  - id: there
+    title: What is in it?
+    when: ${steps.which.output.count} == 1
+    kind: read
+    read: sprint-in-jira
+    with: { board: "${steps.board.output.number}", sprint: "${steps.which.output.number}" }
+    retry: { attempts: 3, wait: 10s }
+  - { id: has, title: How much is that?, kind: rule, rule: already-in, with: { points: "${steps.there.output.counts.points}" } }
+  - { id: room, title: How much still fits?, kind: data, results: { points: "${input.points} - decimal(${steps.has.output.points})", words: 'format_number(${steps.room.output.points}, "en")' } }
+  - { id: backlog, title: What waits in the backlog?, kind: read, read: backlog-in-jira, with: { board: "${steps.board.output.number}" }, retry: { attempts: 3, wait: 10s } }
+  - id: look
+    title: What may go in?
+    kind: each
+    items: ${steps.backlog.output}
+    at_once: 10
+    max: 100
+    steps:
+      - { id: may, title: By the rules, kind: rule, rule: may-go-in, with: { isFlagged: "${item.isFlagged}", points: "${item.points}" } }
+    output:
+      issue: ${item.issue}
+      title: ${item.title}
+      kind: ${item.kind}
+      points: ${item.points}
+      priority: ${item.priority}
+      due: ${item.due}
+      link: ${item.link}
+      goes: ${steps.may.output.goes}
+      why_not: ${steps.may.output.why}
+  - id: choice
+    title: Those that may
+    kind: data
+    results:
+      may: 'where(where(${steps.look.output}, "goes", "==", true), "points")'
+      may_not: 'where(${steps.look.output}, "goes", "==", false)'
+      # The agent gets what it needs to choose, and no address
+      for_agent: { each: "${steps.choice.output.may}", fields: { issue: "${item.issue}", title: "${item.title}", kind: "${item.kind}", points: "${item.points}", priority: "${item.priority}", due: "${item.due}" }, only: true }
+      count: len(${steps.choice.output.may})
+      all: len(${steps.look.output})
+  - id: is-some
+    title: Is there anything to choose?
+    kind: choose
+    branches:
+      - id: is-full
+        title: It is full
+        when: ${steps.room.output.points} <= 0
+        steps:
+          - { id: full, title: It is full, kind: end, result: open, message: "The sprint ${input.name} has ${steps.has.output.points} points already, and the team takes on ${input.points}. Nothing was changed." }
+      - id: is-none
+        title: Nothing may go in
+        when: ${steps.choice.output.count} == 0
+        steps:
+          - { id: none, title: Nothing may go in, kind: end, result: open, message: "Of the ${steps.choice.output.all} issues at the top of the backlog none may go into a sprint. Most of them need a size, or their flag has to go. Nothing was changed." }
+    otherwise: { steps: [] }
+  - id: plan
+    title: What belongs in it?
+    kind: agent
+    agent: sprint-planner
+    with: { goal: "${input.goal}", room: "${steps.room.output.words}", ends: "${steps.which.output.last}", issues: "${steps.choice.output.for_agent}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: fits
+    title: As much as fits
+    kind: data
+    results:
+      # Only what the rules let in, each once, in the order of the agent
+      named: 'unique(${steps.plan.output.chosen}, "issue")'
+      known: 'merge(${steps.fits.output.named}, ${steps.choice.output.may}, "issue", "both")'
+      unknown: len(${steps.fits.output.named}) - len(${steps.fits.output.known})
+      counted: { each: "${steps.fits.output.known}", fields: { so_far: 'sum(first(${steps.fits.output.known}, ${index} + 1), "points")' } }
+      goes: 'where(${steps.fits.output.counted}, "so_far", "<=", ${steps.room.output.points})'
+      waits: 'where(${steps.fits.output.counted}, "so_far", ">", ${steps.room.output.points})'
+      issues: 'pick(${steps.fits.output.goes}, "issue")'
+      these: { each: "${steps.fits.output.goes}", fields: { issue: "${item.issue}" }, only: true }
+      points: 'format_number(sum(${steps.fits.output.goes}, "points"), "en")'
+  - id: is-plan
+    title: Is there a plan?
+    kind: choose
+    branches:
+      - id: no-plan
+        title: Nothing fits
+        when: len(${steps.fits.output.goes}) == 0
+        steps:
+          - { id: nothing-fits, title: Nothing fits, kind: end, result: open, message: "The agent found nothing that belongs in the sprint ${input.name} and fits into it. Nothing was changed." }
+    otherwise: { steps: [] }
+  - id: make
+    title: Make the sprint
+    when: ${steps.which.output.count} == 0
+    kind: action
+    action: make-sprint-in-jira
+    with: { board: "${steps.board.output.number}", name: "${input.name}", goal: "${input.goal}" }
+    on_failure: stop
+  - { id: sprint, title: This is the sprint, kind: rule, rule: which-sprint, with: { there: "${steps.there.output.sprint}", made: "${steps.make.output.sprint}" } }
+  - id: put-in
+    title: Put the issues in
+    kind: action
+    action: put-in-sprint
+    with: { board: "${steps.board.output.number}", sprint: "${steps.sprint.output.sprint}", issues: "${steps.fits.output.issues}", these: "${steps.fits.output.these}" }
+    on_failure: stop
+  - id: times
+    title: From when to when?
+    kind: data
+    results:
+      starts: 'parse_date(format_date(${input.begins}, "yyyy-MM-dd 09:00"), "yyyy-MM-dd HH:mm")'
+      ends: 'parse_date(format_date(${steps.which.output.last}, "yyyy-MM-dd 17:00"), "yyyy-MM-dd HH:mm")'
+      from: 'format_date(${input.begins}, "EEEE, d MMMM", "en")'
+      to: 'format_date(${steps.which.output.last}, "EEEE, d MMMM yyyy", "en")'
+  # The board has changed since the first look, and somebody else may have started a sprint
+  - { id: look-again, title: Does another one run?, kind: read, read: sprints-in-jira, with: { board: "${steps.board.output.number}" }, retry: { attempts: 3, wait: 10s } }
+  - id: others
+    title: Which one is that?
+    kind: data
+    results:
+      count: len(where(${steps.look-again.output}, "state", "==", "running"))
+      names: 'join(pick(where(${steps.look-again.output}, "state", "==", "running"), "name"), ", ")'
+  # The product owner sees what is in it, and says yes or no. As long as another sprint of the board runs, nobody is asked
+  - id: start
+    title: Start it
+    when: ${steps.others.output.count} == 0
+    kind: action
+    action: start-sprint-in-jira
+    with: { board: "${steps.board.output.number}", sprint: "${steps.sprint.output.sprint}", startsAt: "${steps.times.output.starts}", endsAt: "${steps.times.output.ends}" }
+    on_failure: continue
+  - id: now
+    title: Does it run?
+    kind: data
+    results:
+      runs: not is_missing(${steps.start.output})
+      # What was in it before counts too
+      points: 'format_number(decimal(${steps.has.output.points}) + sum(${steps.fits.output.goes}, "points"), "en")'
+      had: ${steps.has.output.points} > 0
+      has_waits: len(${steps.fits.output.waits}) > 0
+      has_not: len(${steps.choice.output.may_not}) > 0
+  - id: write
+    title: Write its page
+    kind: write-file
+    name: ${input.name}
+    content: |
+      # {{name}}
+
+      {{from}} to {{to}}. The goal: {{goal}}
+
+      {{#runs}}
+      The product owner has started it.
+      {{/runs}}
+      {{^runs}}
+      It is planned and does not run yet.{{#other}} First {{other}} has to end.{{/other}}
+      {{/runs}}
+
+      {{about}}
+
+      ## What goes in: {{points}} points
+      {{#had}}
+
+      With what was in it before, the sprint has {{all}} points.
+      {{/had}}
+
+      {{#goes}}
+      - {{issue}} {{title}} ({{points}}). {{why}}{{#link}} {{link}}{{/link}}
+      {{/goes}}
+
+      {{#has_waits}}
+      ## What no longer fits
+
+      {{#waits}}
+      - {{issue}} {{title}} ({{points}})
+      {{/waits}}
+      {{/has_waits}}
+
+      {{#has_not}}
+      ## What may not go in yet
+
+      {{#may_not}}
+      - {{issue}} {{title}}. {{why_not}}
+      {{/may_not}}
+      {{/has_not}}
+    language: en
+    with:
+      name: ${input.name}
+      goal: ${input.goal}
+      from: ${steps.times.output.from}
+      to: ${steps.times.output.to}
+      runs: ${steps.now.output.runs}
+      other: ${steps.others.output.names}
+      about: ${steps.plan.output.about}
+      points: ${steps.fits.output.points}
+      had: ${steps.now.output.had}
+      all: ${steps.now.output.points}
+      goes: ${steps.fits.output.goes}
+      waits: ${steps.fits.output.waits}
+      has_waits: ${steps.now.output.has_waits}
+      may_not: ${steps.choice.output.may_not}
+      has_not: ${steps.now.output.has_not}
+  - id: how
+    title: How did it end?
+    kind: choose
+    branches:
+      - id: it-runs
+        title: It runs
+        when: ${steps.now.output.runs}
+        steps:
+          - { id: started, title: The sprint runs, kind: end, result: started, message: "The sprint ${input.name} runs, with ${steps.now.output.points} points." }
+      - id: another-runs
+        title: Another one still runs
+        when: ${steps.others.output.count} > 0
+        steps:
+          - { id: waits, title: It is planned, kind: end, result: planned, message: "The sprint ${input.name} is planned, with ${steps.now.output.points} points. It can start when ${steps.others.output.names} has ended." }
+    otherwise: { steps: [] }
+  - { id: planned, title: It is planned, kind: end, result: planned, message: "The sprint ${input.name} is planned, with ${steps.now.output.points} points. It was not started." }
+output:
+  page: ${steps.write.output.file}
+  sprint: ${steps.sprint.output.sprint}
+  issues: ${steps.fits.output.issues}
+  points: ${steps.fits.output.points}
+  waits: ${steps.fits.output.waits}
+  may_not: ${steps.choice.output.may_not}
+  unknown: ${steps.fits.output.unknown}
+deadline: 7d
+budget: { money: { amount: "0.40", currency: EUR } }

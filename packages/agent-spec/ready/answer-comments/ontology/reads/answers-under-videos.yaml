@@ -1,0 +1,24 @@
+id: answers-under-videos
+title: Read what is answered under our videos
+description: With it the program sees that our answer is there.
+object: comment-under-video
+connection: youtube
+call: { action: read-comments, version: "1", limit: 500 }
+input:
+  type: object
+  properties: {}
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      comment: { type: string, title: Its number }
+      isOurs: { type: boolean, title: Your own channel wrote it }
+      answerTo: { type: string, title: Number of what it answers }
+      link: { type: string, title: Its address, format: uri }
+    required: [comment, isOurs, link]
+  maxItems: 500
+state: approved
+source: { kind: service, ref: youtube, place: read-comments }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

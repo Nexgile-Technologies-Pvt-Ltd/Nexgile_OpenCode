@@ -20,7 +20,9 @@ import type { FakeGithubHelpers, StartScriptedModel } from '../support/fixtures.
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
+import { designsTurn } from './support/design-page-agent.ts'
 import { uploadFile } from './support/meeting.ts'
+import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const OLIVIA = 'owner@acme.test'
@@ -82,9 +84,14 @@ async function anAgent(scriptedModel: StartScriptedModel, asked: { offered: bool
     const messages = (body?.messages ?? []) as Array<{ role?: string; tool_calls?: unknown[]; content?: unknown }>
     const text = JSON.stringify(messages)
     if (text.includes('This answer looks for features to put together')) return { content: 'None.\n\n```json\n{ "merges": [] }\n```' }
-    if (text.includes('reads what no area read')) return { content: 'Nothing more was found.' }
+    if (text.includes('reads what no area read') || text.includes('compares what people wrote with what the run wrote')) return { content: 'Nothing more was found.' }
+    // OLD-3: each rule is read beside its code before the run is over
+    const rules = ruleAnswer(promptOf(body), () => ({ verdict: 'agrees' }), (words) => words)
+    if (rules) return rules
     const product = reading(text)
     if (product !== null) return { content: product }
+    const design = designsTurn(body ?? {}, KEY)
+    if (design) return design
     if (!text.includes('This answer works on one area of a long run') && !text.includes('This answer writes one branch of the tree of a long run')) return undefined
     const tool = (name: string) => offeredToolName(body, new RegExp(`${name}$`))
     const step = messages.filter((m) => m.role === 'assistant' && (m.tool_calls?.length ?? 0) > 0).length
@@ -99,7 +106,10 @@ async function anAgent(scriptedModel: StartScriptedModel, asked: { offered: bool
       const evidence = [{ rule: 'REQ-REF-001', path: 'src/refunds/deadline.ts', lineFrom: 2, quote: LINE }]
       const sources = file ? [{ anchor: 'REQ-REF-001', fileId: file, section: 'Refunds', quote: 'A customer gets the money back within 14 days.' }] : undefined
       const markdown = '## Overview\n\nA customer sends something back and gets the money.\n\n## Requirements\n\n- REQ-REF-001: A customer gets the money back within 14 days.\n'
-      return { toolCalls: [{ name: propose, arguments: { type: 'feature', title: FEATURE, summary: 'How a customer gets the money back', markdown, evidence, ...(sources ? { sources } : {}) } }] }
+      const design = { type: 'system_design', scope: 'service', title: `${FEATURE} design`, summary: 'How the refunds are built', markdown: '## Overview\n\nThe refunds are one module of the shop.\n' }
+      // a branch of the tree is written when its feature has both of its pages
+      const pages = [{ type: 'feature', title: FEATURE, summary: 'How a customer gets the money back', markdown, evidence, ...(sources ? { sources } : {}) }, ...(text.includes('This answer writes one branch') ? [design] : [])]
+      return { toolCalls: pages.map((page) => ({ name: propose, arguments: page })) }
     }
     if (step === 2 && note && file) return { toolCalls: [{ name: note, arguments: { promises: [{ says: 'A gift card is sent by post.', fileId: file, section: 'Gift cards', quote: 'we send them by post' }] } }] }
     asked.answers.push(text.slice(text.lastIndexOf('"role":"tool"'), text.lastIndexOf('"role":"tool"') + 600))
@@ -179,6 +189,7 @@ test.describe('A run that reads what people wrote, with runner containers', () =
     test.setTimeout(600_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
     const team = await specsTeam(browser, [{ email: EVA, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
+    await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
     const asked = { offered: [] as boolean[], answers: [] as string[] }
     const model = await anAgent(scriptedModel, asked)
     const { client, params, home } = await aShop(team, fakeGithub)

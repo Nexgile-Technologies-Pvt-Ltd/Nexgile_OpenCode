@@ -11,7 +11,7 @@ import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
-import { usd } from '../recovery/model'
+import { aboutCost, usd } from '../recovery/model'
 import { SortStartDialog } from './dialogs'
 import { Fact, Facts } from './Facts'
 import { KIND_KEYS, numberOfPieces, oldSystemProblem, repositoryErrorKey, sortWords, type PieceFilter } from './model'
@@ -58,7 +58,7 @@ function SortSummary({ sort, isUnpriced, others, busy, mayStart, onStart, onStop
         {sort.businessShare && <Fact label={t('specs.codeSort.facts.business')}>{t('specs.codeSort.facts.businessOf', { lines: formatPercent(sort.businessShare.lines), pieces: formatPercent(sort.businessShare.pieces) })}</Fact>}
         {settled > 0 && <Fact label={t('specs.codeSort.facts.by')}>{t('specs.codeSort.facts.byWhom', { two: formatNumber(sort.settledBy.two.pieces), three: formatNumber(sort.settledBy.three.pieces), person: formatNumber(sort.settledBy.person.pieces) })}</Fact>}
         {sort.budgetUsd !== null && <Fact label={t('specs.recovery.facts.costNow')}>{isUnknown ? t('specs.agent.price.notKnown') : t('specs.recovery.facts.spentOf', { spent: usd(sort.spentUsd), budget: usd(sort.budgetUsd) })}</Fact>}
-        {sort.estimate && <Fact label={t('specs.codeSort.facts.left')}>{isUnpriced ? <WithoutPrice of="cost" /> : t('specs.oldSystem.next.cost', { low: usd(sort.estimate.lowUsd), high: usd(sort.estimate.highUsd) })}</Fact>}
+        {sort.estimate && <Fact label={t('specs.codeSort.facts.left')}>{isUnpriced ? <WithoutPrice of="cost" /> : t(...aboutCost(sort.estimate))}</Fact>}
       </Facts>
       {others > 0 && <p className="text-label-sm text-foreground/70" data-code-sort-others={others}>{t('specs.codeSort.others', n(others))}</p>}
       {(mayStart || sort.allowed.includes('stop')) && (

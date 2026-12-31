@@ -41,6 +41,7 @@ export function isDetailNavState(navState: NavigationState | null): boolean {
     case 'artifacts':
     case 'workflows':
     case 'workItems':
+    case 'allWork':
       return true
   }
 }

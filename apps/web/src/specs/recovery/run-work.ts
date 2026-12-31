@@ -5,6 +5,7 @@
 import type { RecoveryDoing, RecoveryHelper, RecoveryReport, RecoveryReportLine, RecoveryRun, RecoveryWork, RecoveryWorkPages, RecoveryWrittenPage } from '@nexgile/platform-client'
 import { isCheckRun, pagesOf } from './model'
 import type { TodoState, TodoStep } from './product-tree'
+import { standing } from './run-report'
 
 /** Two looks and an answer are less than the two seconds that the page may be behind. */
 export const WORK_REFRESH_MS = 1_250
@@ -28,7 +29,7 @@ export interface RunWorkView {
   pages: RecoveryWorkPages | null
   /** When it was last heard of (the clock of this computer), once it is not any more. */
   goneSince: number | null
-  /** The first look failed for a reason that another look does not change. */
+  /** What the last look found in place of an answer: the first one, or one that `goneSince` counts from. */
   error: unknown
 }
 
@@ -89,7 +90,7 @@ export class RunWorkStore {
     } catch (error) {
       this.fails += 1
       if (this.view.work === null) this.set({ error })
-      else if (this.fails >= FAILS_BEFORE_SAID && this.view.goneSince === null) this.set({ goneSince: this.heard ?? this.now() })
+      else if (this.fails >= FAILS_BEFORE_SAID) this.set({ goneSince: this.view.goneSince ?? this.heard ?? this.now(), error })
     }
   }
 }
@@ -116,26 +117,35 @@ export const DOING_KEYS: Readonly<Record<RecoveryDoing, { plain: string; named: 
   check: { plain: 'specs.recovery.work.doing.check', named: 'specs.recovery.work.doing.check' },
   other: { plain: 'specs.recovery.work.doing.other', named: 'specs.recovery.work.doing.other' },
 }
-export const doingWords = ({ what, name }: Pick<NonNullable<RecoveryHelper['doing']>, 'what' | 'name'>): { key: string; name: string | null } =>
-  name === null || DOING_KEYS[what].named === DOING_KEYS[what].plain ? { key: DOING_KEYS[what].plain, name: null } : { key: DOING_KEYS[what].named, name }
+/** Of a product without code no helper reads or looks into any: a command that it ran there is work like another (WLK-1). */
+const NEW_DOING_KEYS: Partial<Record<RecoveryDoing, string>> = { check: 'specs.recovery.work.new.doing.check', look: DOING_KEYS.other.plain, code: DOING_KEYS.other.plain, history: DOING_KEYS.other.plain }
+export const doingWords = ({ what, name }: Pick<NonNullable<RecoveryHelper['doing']>, 'what' | 'name'>, isNew = false): { key: string; name: string | null } =>
+  isNew && NEW_DOING_KEYS[what] ? { key: NEW_DOING_KEYS[what], name: null } : name === null || DOING_KEYS[what].named === DOING_KEYS[what].plain ? { key: DOING_KEYS[what].plain, name: null } : { key: DOING_KEYS[what].named, name }
 
 /** The name of a card without a family of its own. */
 export const HELPER_KEYS: Readonly<Record<RecoveryHelper['kind'], string>> = {
   features: 'specs.recovery.work.helper.features',
+  product: 'specs.recovery.work.helper.product',
   overview: 'specs.recovery.work.helper.overview',
   part: 'specs.recovery.work.helper.part',
   piece: 'specs.recovery.work.helper.piece',
+  designs: 'specs.recovery.work.helper.designs',
   map: 'specs.recovery.work.helper.map',
   merge: 'specs.recovery.work.helper.merge',
   rest: 'specs.recovery.work.helper.rest',
   check: 'specs.recovery.work.helper.check',
 }
+/** Nobody compares anything with code that is not there (WHL-7). */
+export const helperKey = (kind: RecoveryHelper['kind'], isNew: boolean): string => (isNew && kind === 'check' ? 'specs.recovery.work.new.helper.check' : HELPER_KEYS[kind])
 
-/** Whole minutes from its start to its end, or to the answer of the server; under a minute is 0. */
-export function minutesOf({ startedAt, endedAt }: Pick<RecoveryHelper, 'startedAt' | 'endedAt'>, at: string): number | null {
-  if (startedAt === null) return null
-  return Math.max(0, Math.floor((Date.parse(endedAt ?? at) - Date.parse(startedAt)) / 60_000))
+/** What its card is called: by its family or page, or by what it does. A family can have two cards, one for its features and one for their designs. */
+export function helperName(t: (key: string, values?: Record<string, unknown>) => string, { name, kind }: Pick<RecoveryHelper, 'name' | 'kind'>, isNew: boolean): string {
+  if (name === null) return t(helperKey(kind, isNew))
+  return kind === 'designs' ? t('specs.recovery.work.helper.designsOf', { name }) : name
 }
+
+/** Whole minutes that it worked, null before it began; under a minute is 0. An hour of pause is no hour of work. */
+export const minutesOf = ({ startedAt, workedMs }: Pick<RecoveryHelper, 'startedAt' | 'workedMs'>): number | null => (startedAt === null ? null : Math.floor(workedMs / 60_000))
 
 /** What an ended helper left, from the finished pages; null: the list does not have all of them, and a part is not told as the whole. */
 export function leftBy(helper: Pick<RecoveryHelper, 'areaId' | 'pages'>, pages: RecoveryWorkPages | null): { pages: number; requirements: number } | null {
@@ -148,29 +158,38 @@ export function leftBy(helper: Pick<RecoveryHelper, 'areaId' | 'pages'>, pages: 
 export interface TodoLine {
   step: TodoStep
   state: TodoState
-  /** So many of so many, for a step that is counted. */
-  of?: { done: number; all: number }
+  /** So many of so many, for a step that is counted; `inFamilies`: one helper does the step for a whole family of features. */
+  of?: { done: number; all: number; inFamilies?: true }
 }
 
 /**
  * The list of the run, which ticks itself. A step that this run does not have is not in it: no tree was asked about, it writes no page of the design,
- * nobody compares its rules, and the pages about the product are written only for a product without code.
+ * nobody compares its rules, and the pages about the product are written only for a product without code, before all others.
  */
 export function todoNow(run: Pick<RecoveryRun, 'way' | 'pages' | 'map' | 'areas' | 'isNew'>, work: RecoveryWork | null): TodoLine[] {
   const { features, rules } = work ?? { features: { written: 0, all: null }, rules: null }
   const design = pagesOf(run)
+  const product = work?.product
+  const isLookedAt = work?.helpers.some((h) => h.kind === 'check') ?? false
   const isAtWork = run.areas.waiting + run.areas.running > 0
   // a family that failed for good leaves features without a page; the numbers say so, and the step is over
   const isWritten = work !== null && !isAtWork
   const mapOpen = run.map?.state === 'found' || run.map?.state === 'drawing'
+  const designs: TodoLine[] =
+    design.total > 0
+      ? [{ step: 'design', state: design.ended >= design.total && !mapOpen ? 'done' : (run.pages?.running ?? 0) > 0 || design.ended > 0 || mapOpen ? 'now' : 'open', of: { done: design.ended, all: design.total, ...(run.isNew ? { inFamilies: true as const } : {}) } }]
+      : []
   const list: TodoLine[] = [
     { step: 'read', state: 'done' },
     ...(run.way === 'tree' ? ([{ step: 'find', state: 'done' }, { step: 'agree', state: 'done' }] as const) : []),
-    ...(design.total > 0
-      ? [{ step: 'design', state: design.ended >= design.total && !mapOpen ? 'done' : (run.pages?.running ?? 0) > 0 || design.ended > 0 || mapOpen ? 'now' : 'open', of: { done: design.ended, all: design.total } } as const]
-      : []),
-    { step: 'features', state: isWritten ? 'done' : 'now', ...(features.all === null ? {} : { of: { done: features.written, all: features.all } }) },
-    ...(rules ? [{ step: 'check', state: rules.all === 0 ? 'open' : isWritten && rules.checked >= rules.all ? 'done' : 'now', of: { done: rules.checked, all: rules.all } } as const] : []),
+    ...(run.isNew ? [] : designs),
+    ...(product ? [{ step: 'overview', state: isWritten || product.written >= product.all ? 'done' : 'now', of: { done: product.written, all: product.all } } as const] : []),
+    { step: 'features', state: isWritten ? 'done' : product && product.written < product.all && features.written === 0 ? 'open' : 'now', ...(features.all === null ? {} : { of: { done: features.written, all: features.all } }) },
+    // how a feature could work is thought of once it is written
+    ...(run.isNew ? designs : []),
+    ...(rules ? [{ step: 'check', state: rules.all === 0 ? 'open' : isWritten && rules.checked >= rules.all ? 'done' : 'now', of: { done: rules.checked, all: rules.all } } as const]
+      // no rule of it is compared with code: each names its source when it is written, and another agent looks at the pages once more
+      : run.isNew ? [{ step: 'check', state: !isWritten ? 'open' : isLookedAt ? 'now' : 'done' } as const] : []),
     { step: 'report', state: 'open' },
   ]
   return list
@@ -206,7 +225,7 @@ export interface Waiting {
   answered: RecoveryReportLine[]
 }
 export function waitingOf(report: Pick<RecoveryReport, 'lines'> | null): Waiting {
-  const lines = report?.lines ?? []
+  const lines = standing(report?.lines ?? [])
   const open = lines.filter((l) => l.state === 'open')
   return { questions: open.filter((l) => l.group === 'nobody'), differs: open.filter((l) => l.group === 'differs'), answered: lines.filter((l) => l.state !== 'open') }
 }

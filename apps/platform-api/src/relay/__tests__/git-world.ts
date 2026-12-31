@@ -7,6 +7,7 @@ import type { RelayGitHost, RelayRepository } from '@nexgile/platform-client'
 import type { GitCredentialsResponse } from '@nexgile/platform-client/internal'
 import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { testConfig, type PlatformConfig } from '../../config.ts'
+import type { AppDeps } from '../../http/deps.ts'
 import { A, log, P, w } from '../../knowledge/__tests__/sync-world.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../../modules/git/connections.ts'
 import { enqueueTokenSync } from '../../modules/git/token-jobs.ts'
@@ -25,7 +26,7 @@ let provider: FakeRunnerProvider
 let n = 0
 
 /** `more`: of the relay's service (../systems/__tests__/systems-world.ts). */
-export async function openGitWorld(slug: string, more: Partial<RelayDeps> = {}): Promise<void> {
+export async function openGitWorld(slug: string, more: Partial<RelayDeps> = {}, others: () => Partial<AppDeps> = () => ({})): Promise<void> {
   const base = testConfig()
   const config: PlatformConfig = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } }
   const now = () => w.clock.now
@@ -44,7 +45,7 @@ export async function openGitWorld(slug: string, more: Partial<RelayDeps> = {}):
       provider = new FakeRunnerProvider({ registers: true })
       runners = createRunnerServices({ config, db: w.t.db, logger: log.logger, metrics, auditSink: w.deps.auditSink, keys: w.deps.keys, now, provider, inProcess: false, activity: { openConnections: async () => 0, runnerBusy: runnerBusyFrom(w.t.db, now) } })
       gitTokens = createGitTokenDeps({ db: w.t.db, config: w.config, auditSink: w.deps.auditSink, logger: log.logger, keys: w.deps.keys, registry: metrics.registry, now, bitbucketEnabled: () => true, relay: relays.git })
-      return { runners, metrics, gitTokens }
+      return { runners, metrics, gitTokens, ...others() }
     },
   })
   await flip('cloud.git_relay', true)
@@ -111,6 +112,9 @@ export interface Running {
   /** The token of the runner's own session with the platform. */
   session: string
 }
+
+/** What a runner of this workspace begins with, before it has a session. */
+export const bootstrapTokenOf = (workspaceId: string): string => provider.bootstrapTokenOf(workspaceId)
 
 /** A workspace with these repositories, whose runner registered. */
 export async function workspaceWith(repositoryIds: string[]): Promise<Running> {

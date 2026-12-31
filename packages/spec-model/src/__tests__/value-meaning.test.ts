@@ -18,6 +18,14 @@ describe('the question whether places mean the same (SOU-3)', () => {
     expect(prompt).toContain('Each of the 2 places is in it exactly once');
   });
 
+  test('an example from between the two values has a question of its own, which is asked only where there is one', () => {
+    const example = { key: 'P3', name: 'Small invoices', sentence: 'An invoice of 6,000 euros needs two approvals.', written: '6,000 euros', hint: 'between' as const };
+    const prompt = buildValueMeaningPrompt({ ...INPUT, places: [...PLACES, example] });
+    expect(prompt).toContain('found="6,000 euros" note="a value between the old and the new one">');
+    expect(prompt).toContain('A place with the note "a value between the old and the new one" does not have the old value.');
+    expect(buildValueMeaningPrompt(INPUT)).not.toContain('between the old and the new one');
+  });
+
   test('a name and a rule that was taken back have words of their own', () => {
     expect(buildValueMeaningPrompt({ ...INPUT, kind: 'name', was: 'Finance Lead', now: 'Head of Finance' })).toContain('it was "Finance Lead" and is "Head of Finance"');
     const gone = buildValueMeaningPrompt({ ...INPUT, kind: 'rule', was: 'REQ-APR-004', now: null, origins: [{ name: 'Approval', was: 'A manager can skip the approval.', now: null }] });

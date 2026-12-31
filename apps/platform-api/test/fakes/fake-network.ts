@@ -13,6 +13,8 @@ export interface FakeRoute {
 
 export interface FakeNetwork {
   route(host: string, route: FakeRoute): void
+  /** Where a host is delivered to now, to put it back after it was away. */
+  portOf(host: string): number | undefined
   resolve(host: string): Promise<readonly string[]>
   fetch(input: string, init: RequestInit): Promise<Response>
   /** Every URL fetched, in order (the token never: it is in a header). */
@@ -27,6 +29,7 @@ export function createFakeNetwork(): FakeNetwork {
     route(host, route) {
       routes.set(host.toLowerCase(), route)
     },
+    portOf: (host) => routes.get(host.toLowerCase())?.port,
     async resolve(host) {
       const r = routes.get(host.toLowerCase())
       if (!r) throw new Error(`getaddrinfo ENOTFOUND ${host}`)

@@ -57,6 +57,7 @@ import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, 
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
 import { studioProjectOf } from '../authz/studio-project.ts'
 import { ReadersToCheck } from '../knowledge/readers/fresh.ts'
+import { untilOutside } from '../modules/address-lists/streams.ts'
 import { recordBreakGlass } from '../modules/sso/break-glass.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
@@ -127,6 +128,12 @@ export class WithStatus<T> {
   ) {}
 }
 
+/** An answer that the handler has as JSON already, because most of it is kept so. Where answers are checked against their schema, it is read for that. */
+export class JsonText<T> {
+  declare readonly of: T
+  constructor(readonly json: string) {}
+}
+
 export interface RedirectOutput {
   location: string
   /**
@@ -162,7 +169,7 @@ export interface HtmlOutput {
   status?: 200 | 404
 }
 
-type JsonOutput<Route> = Route extends { response: infer S extends z.ZodType } ? z.input<S> | WithStatus<z.input<S>> : never
+type JsonOutput<Route> = Route extends { response: infer S extends z.ZodType } ? z.input<S> | WithStatus<z.input<S>> | JsonText<z.input<S>> : never
 
 export type RouteOutput<Route extends AnyRouteDef = AnyRouteDef> = IsAnyRoute<Route> extends true
   ? unknown
@@ -280,7 +287,7 @@ export function pathPattern(path: string): RegExp {
   return new RegExp(`^${source}$`)
 }
 
-function rulesOf(routeId: string, rateLimit: AnyHandlerDef['rateLimit']): RateLimitRule[] {
+export function rulesOf(routeId: string, rateLimit: AnyHandlerDef['rateLimit']): RateLimitRule[] {
   if (rateLimit === undefined || rateLimit === null) throw new RouteBindingError(routeId, 'has no rateLimit; every route sets its own')
   if (typeof rateLimit === 'object' && 'exempt' in rateLimit) {
     if (!routeId.startsWith('health.')) {
@@ -481,14 +488,14 @@ export function deprecationHeaders(d: { since: string; sunset: string; link: str
 }
 
 /** 403 for an API token without the scopes a route needs (PLT-14 step 6). */
-function insufficientScope(requiredScopes: readonly string[]): ApiError {
+export function insufficientScope(requiredScopes: readonly string[]): ApiError {
   return new ApiError('forbidden', 'This token does not have the scope this route needs.', {
     headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"` },
     details: { requiredScopes: [...requiredScopes] },
   })
 }
 
-function issuesToDetails(location: string, error: z.ZodError): ValidationIssue[] {
+export function issuesToDetails(location: string, error: z.ZodError): ValidationIssue[] {
   const out: ValidationIssue[] = []
   for (const issue of error.issues) {
     const base = [location, ...issue.path.map((p) => String(p))]
@@ -722,6 +729,8 @@ function buildResponse(
   ctx: RequestContext,
   config: PlatformConfig,
   redirectOrigins: ReadonlySet<string>,
+  /** What stays open ends when its caller may not be here any more (CTL-4). */
+  until?: (body: ReadableStream) => ReadableStream,
 ): Response {
   const headers = new Headers()
   mergeHeaders(headers, ctx.responseHeaders)
@@ -754,7 +763,7 @@ function buildResponse(
       headers.set('Content-Type', 'text/event-stream; charset=utf-8')
       headers.set('Cache-Control', 'no-store')
       headers.set('X-Accel-Buffering', 'no')
-      return new Response(o.body as ReadableStream, { status: 200, headers })
+      return new Response(until ? until(o.body as ReadableStream) : (o.body as ReadableStream), { status: 200, headers })
     }
     case 'html': {
       headers.set('Content-Type', 'text/html; charset=utf-8')
@@ -762,7 +771,8 @@ function buildResponse(
       return new Response((out as HtmlOutput).html, { status: (out as HtmlOutput).status ?? route.status ?? 200, headers })
     }
     default: {
-      const value = out instanceof WithStatus ? out.body : out
+      const isText = out instanceof JsonText
+      const value = isText ? (config.validateResponses ? JSON.parse(out.json) : undefined) : out instanceof WithStatus ? out.body : out
       const status = out instanceof WithStatus ? out.status : (route.status ?? 200)
       if (config.validateResponses && status !== 204) {
         const result = (route.response as z.ZodType).safeParse(value)
@@ -780,7 +790,7 @@ function buildResponse(
       let json: string
       try {
         // a name that was cut to a length for this answer may end with half of an emoji
-        json = value === undefined ? JSON.stringify(value) : wholeJson(JSON.stringify(value))
+        json = isText ? wholeJson(out.json) : value === undefined ? JSON.stringify(value) : wholeJson(JSON.stringify(value))
       } catch (err) {
         ctx.log.error('Response is not serialisable', { event: 'response_invalid', route: route.id, err })
         throw new ApiError('internal', undefined, { cause: err })
@@ -800,7 +810,7 @@ async function recordAudit(deps: AppDeps, event: AuditEvent, ctx: RequestContext
 }
 
 /** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16). */
-function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
+export function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
   if (keys.length === 0) return
   const off = deps.flags.firstDisabled(keys, { orgId, userId: memberIdOf(ctx.principal) })
   if (!off) return
@@ -956,7 +966,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
 
     /** Logs `authz_denied` and writes the audit event `authz.denied` (action, reason). */
-    const writeDenied = async (denial: { action: string; reason: string; status: number; orgId?: string; target?: Record<string, string> }) => {
+    const writeDenied = async (denial: { action: string; reason: string; status: number; orgId?: string; target?: Record<string, string>; isRepeat?: boolean }) => {
       ctx.log.info('Authorization refused', {
         event: 'authz_denied',
         action: denial.action,
@@ -966,6 +976,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         route: route.id,
         status: denial.status,
       })
+      if (denial.isRepeat) return
       await recordAudit(
         deps,
         {
@@ -994,6 +1005,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
 
     let handle = async (): Promise<unknown> => handler.handle(ctx, input)
+    // CTL-4: a stream of an organisation ends once its list keeps the caller out
+    const streamOf = orgRule && (input.params as { orgId: string }).orgId
+    const until = streamOf ? (body: ReadableStream) => untilOutside(body, deps.addressLists, ctx.principal, streamOf) : undefined
     if (orgRule) {
       const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
       if (!isAction(action)) {
@@ -1017,7 +1031,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         // A caller outside the organisation gets a platform row (the organisation may not exist); members get theirs.
         const auditTarget: Record<string, string> =
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
-        await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget })
+        await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat === true })
         if (decision.reason === 'scope') throw insufficientScope(route.scopes ?? [])
         if (decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
         throw deniedError(decision)
@@ -1035,7 +1049,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           target,
           async (scope) => {
             await breakGlass(scope)
-            return { orgId: scope.orgId, role: scope.role, ...(scope.studioApprover && { studioApprover: scope.studioApprover }), ...(scope.studioProject && { studioProject: scope.studioProject }), ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
+            return { orgId: scope.orgId, standing: scope.standing, ...(scope.studioProject && { studioProject: scope.studioProject }), ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
           },
           { name: `authz.${route.id}`, ...guests, areas, projectGuests, ...handover },
         )
@@ -1071,7 +1085,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
                 if (err instanceof ReadersToCheck) await release()
                 throw err
               }
-              const res = buildResponse(route, handler, out, ctx, config, redirectOrigins)
+              const res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until)
               // The success row is part of the route's transaction (PLT-10): a failed audit write rolls the change back.
               if (auditAction && scope.tx) {
                 await deps.audit.record(routeEvent(auditAction, 'success', route.status ?? 200), scope.tx)
@@ -1112,7 +1126,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     await audit('success', route.status ?? 200)
     let res: Response
     try {
-      res = buildResponse(route, handler, out, ctx, config, redirectOrigins)
+      res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until)
     } catch (err) {
       await release()
       throw err

@@ -33,7 +33,7 @@ const by = (who: Person = P.mia) => ({ userId: who.userId, source: 'person' as c
 const inA = <T>(fn: (tx: OrgTx) => Promise<T>, who: Person = P.mia) => w.t.db.withOrg(A, fn, { userId: who.userId })
 
 beforeAll(async () => {
-  w = await orgsWorld({ config: { rateLimitFactor: 1000 } })
+  w = await orgsWorld({ config: { rateLimitFactor: 1000 }, closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'elsewhere')
   A = c.orgA.id
   P.owner = c.members.A.owner

@@ -5,11 +5,25 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { TASK_START_LIMITS } from '@nexgile/platform-client'
 import { RUNNER_EVENT_TYPES, RUNNER_MAX_BODY_BYTES, RunnerTasksRequest } from '@nexgile/platform-client/internal'
+import type { FullTask, TaskLimitNotice } from '@nexgile/shared/automations/task-limits'
 import type { StartableTask, TaskRunChange } from '@nexgile/shared/threads/task-starts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
-import { createTaskStarts, type OpenTaskRun, TASK_START_EVENT, type TaskStarts, taskRunEvent, taskRunNotifier, tasksBody } from '../task-starts.ts'
+import {
+  createTaskStarts,
+  type OpenTaskRun,
+  TASK_LIMITS_CHANGED_EVENT,
+  TASK_LIMITS_REACHED_EVENT,
+  TASK_START_EVENT,
+  type TaskStarts,
+  taskLimitNotifier,
+  taskLimitsSetNotifier,
+  taskRunEvent,
+  taskRunNotifier,
+  tasksBody,
+  type ToldOfTasks,
+} from '../task-starts.ts'
 
 const task = (id: string, extra: Partial<StartableTask> = {}): StartableTask => ({ id, name: `Task ${id}`, enabled: true, runs: 'thread', uses: ['title'], project: { id: 'prj_1', slug: 'shop', name: 'Shop' }, ...extra })
 
@@ -233,5 +247,129 @@ describe('how a run stands', () => {
     setDisabledFeatures([])
     notify({ ...change, state: 'dancing' as never })
     expect(sent.map((events) => events.map((e) => e.type))).toEqual([[TASK_START_EVENT]])
+  })
+})
+
+describe('the limits of the tasks (AUT-5)', () => {
+  const until20 = '2026-12-31T10:20:00.000Z'
+  const hour: FullTask = { taskId: 'a', by: 'hour', until: until20, waits: false, skips: 40 }
+  let full: FullTask[] | null
+  let heard: ToldOfTasks[]
+  const takes = (more: object = {}) => async () => ({ open: [], limits: true, addresses: ['a'], skipped: [], ...more })
+  const limited = (): TaskStarts => {
+    const one = createTaskStarts({ api, token: () => 'nrs_now', tasks: () => tasks, tellRuns: async () => {}, full: () => full, heard: async (said) => void heard.push(said), timeScale: SCALE })
+    made.push(one)
+    return one
+  }
+  const said = () => calls.map((c) => c.body.tasks.map((t) => (t as { limit?: unknown }).limit))
+  beforeEach(() => void ([full, heard, tasks] = [[hour], [], [task('a'), task('b')]]))
+
+  it('are told only to a platform that said that it takes them, and then at once', async () => {
+    answers = [takes()]
+    const one = limited()
+    one.start()
+    await until(() => calls.length === 2)
+    expect(said()).toEqual([[undefined, undefined], [{ by: 'hour', until: until20, waits: false, skips: 40 }, null]])
+    expect(RunnerTasksRequest.parse(calls[1]!.body).tasks[0]!.limit).toEqual({ by: 'hour', until: until20, waits: false, skips: 40 })
+    expect(heard).toEqual([{ addresses: ['a'], skipped: [] }])
+    // that answer said nothing of limits: a release before
+    one.changed()
+    await until(() => calls.length === 3)
+    expect(said()[2]).toEqual([undefined, undefined])
+  })
+
+  it('at once when a person changed one: resolves when the platform heard it, after a call that is under way', async () => {
+    let slow = () => {}
+    const slowly = async () => { await new Promise<void>((resolve) => { slow = resolve }); return takes()() }
+    answers = [takes(), takes(), slowly, slowly, takes()]
+    const one = limited()
+    one.start()
+    await until(() => calls.length === 2)
+    await Bun.sleep(5)
+    one.changed()
+    await until(() => calls.length === 3)
+    full = [{ ...hour, heard: 7 }]
+    let isTold = false
+    const telling = one.tell().then(() => void (isTold = true))
+    await Bun.sleep(10)
+    expect([isTold, calls.length]).toEqual([false, 3])
+    slow()
+    await until(() => calls.length === 4)
+    await Bun.sleep(10)
+    expect(isTold).toBe(false)
+    slow()
+    await telling
+    expect(said()[3]).toEqual([{ by: 'hour', until: until20, waits: false, skips: 40, heard: 7 }, null])
+    RunnerTasksRequest.parse(calls[3]!.body)
+    // one that is stopped tells nothing, and holds nobody up
+    one.stop()
+    await one.tell()
+    expect(calls.length).toBe(4)
+  })
+
+  it('nothing is told a second time when no task is full', async () => {
+    full = []
+    answers = [takes()]
+    limited().start()
+    await until(() => calls.length === 1)
+    await Bun.sleep(40)
+    expect(calls.length).toBe(1)
+  })
+
+  it('a platform that refuses them gets the tasks without them', async () => {
+    answers = [takes(), async () => { throw new PlatformApiError('tasks', 400, undefined, 'unknown field') }]
+    limited().start()
+    await until(() => calls.length === 3)
+    expect(said().map((all) => all[0])).toEqual([undefined, expect.anything(), undefined])
+  })
+
+  it('while the platform skips messages it is asked every 15 seconds, and heard each time', async () => {
+    let total = 5
+    answers = Array.from({ length: 6 }, () => () => takes({ skipped: [{ taskId: 'a', total: (total += 5), by: 'hour' }] })())
+    answers.push(...Array.from({ length: 5 }, () => takes({ skipped: [{ taskId: 'a', total: 35, by: 'hour' }] })))
+    limited().start()
+    // 15 s are 15 ms here, five minutes are 300 ms
+    await until(() => calls.length >= 7)
+    await Bun.sleep(100)
+    expect(calls.length).toBe(7)
+    expect(heard.map((h) => h.skipped[0]!.total)).toEqual([10, 15, 20, 25, 30, 35, 35])
+  })
+
+  it('that cannot be known are not told: null would say that there is room', async () => {
+    full = null
+    answers = [takes(), takes()]
+    const one = limited()
+    one.start()
+    await until(() => calls.length === 1)
+    one.changed()
+    await until(() => calls.length === 2)
+    expect(said()[1]).toEqual([undefined, undefined])
+  })
+
+  it('one that was reached is an event that the platform takes, with the name of the task', () => {
+    const sent: RunnerEventEntry[] = []
+    const tell = taskLimitNotifier({ emit: (events) => void sent.push(...events), now: () => Date.parse(until20) })
+    const notice: TaskLimitNotice = { taskId: 'a', taskName: 'Sort\n\u202Enew alarms', projectSlug: 'shop', kind: 'skipped', why: 'skipped', by: 'hour', count: 47, until: until20 }
+    tell(notice)
+    tell({ taskId: 'a', taskName: '', kind: 'off', why: 'failed', count: 20 })
+    tell({ ...notice, count: -1 })
+    expect(sent).toMatchObject([
+      { type: TASK_LIMITS_REACHED_EVENT, at: until20, title: 'Sort new alarms', projectSlug: 'shop', data: { taskId: 'a', kind: 'skipped', why: 'skipped', by: 'hour', count: 47, until: until20 } },
+      { type: TASK_LIMITS_REACHED_EVENT, title: 'a', data: { taskId: 'a', kind: 'off', why: 'failed', count: 20 } },
+    ])
+    expect(sent).toHaveLength(2)
+    for (const event of sent) RUNNER_EVENT_TYPES[TASK_LIMITS_REACHED_EVENT].parse(event.data)
+  })
+
+  it('what a person changed goes in their name', () => {
+    const sent: RunnerEventEntry[] = []
+    const tell = taskLimitsSetNotifier({ emit: (events) => void sent.push(...events) })
+    const limits = { runUsd: 2, perHour: 12, perDay: 100, monthUsd: 60, atOnce: 1, offAfter: 100, whenFull: 'skip' as const }
+    tell({ taskId: 'a', change: 'raised', limits, by: '01a2273d-97a2-7000-9e62-918f72541c99' })
+    tell({ taskId: 'a', change: 'set', limits: { ...limits, more: 'x' } as never })
+    expect(sent.map((e) => [e.type, e.userId, e.data])).toEqual([
+      [TASK_LIMITS_CHANGED_EVENT, '01a2273d-97a2-7000-9e62-918f72541c99', { taskId: 'a', change: 'raised', limits }],
+      [TASK_LIMITS_CHANGED_EVENT, undefined, { taskId: 'a', change: 'set', limits }],
+    ])
   })
 })

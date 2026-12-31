@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarDays } from 'lucide-react'
-import { roleAllows, type OrgHome, type OrgRole, type OrgSetup } from '@nexgile/platform-client'
+import { isViewOnly, memberAllows, type MemberStanding, type OrgHome, type OrgSetup } from '@nexgile/platform-client'
 import { canCreateWorkspace, canInstallApp } from '../cloud/agents/agents-model'
 import type { ChatRepository } from '../cloud/agents/repository-search'
 import { useChatFiles } from '../cloud/agents/use-chat-files'
@@ -57,7 +57,7 @@ function storeFor(key: string, make: () => HomeStore): HomeStore {
 
 export interface HomeViewProps {
   person: { id: string; displayName: string | null; workArea?: Parameters<typeof productsFor>[0] }
-  org: { orgId: string; slug: string; name: string; personal: boolean; role: OrgRole }
+  org: { orgId: string; slug: string; name: string; personal: boolean } & MemberStanding
   /** `ai`: the organisation uses AI (Settings > AI). */
   products: { specs: boolean; studio: boolean; ai: boolean }
   home: OrgHome
@@ -80,16 +80,16 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
   const files = useChatFiles()
   const [repository, setRepository] = useState<ChatRepository | null>(null)
   const [hidden, setHidden] = useState(() => isSetupHidden(org.orgId, person.id))
-  const mayStart = canCreateWorkspace(org.role)
+  const mayStart = canCreateWorkspace(org)
   const products = productsFor(person.workArea, on)
   const hasCode = home.facts.repositories > 0
-  const mayConnect = canInstallApp(org.role)
+  const mayConnect = canInstallApp(org)
   const draft: HomeDraft = { text, files: files.files, repository, isWhereAsked: !repository && hasCode && isAboutCode(text) }
   const isEmpty = text.trim() === '' && files.files.length === 0 && !repository
   const fits = suggestProduct(text, products, { files: files.files.length > 0, repository: repository !== null })
   const order = useRef<Order>('quiet')
   if (isEmpty) order.current = orderOf(home)
-  const steps = setup ? setupSteps(setup, { ...org, usesAi: on.ai }) : []
+  const steps = setup ? setupSteps(setup, { personal: org.personal, who: org, usesAi: on.ai }) : []
   const left = steps.filter(step => !step.done).length
   const hide = (next: boolean) => {
     setHidden(next)
@@ -102,7 +102,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
   // whoever has worked here already knows who invited them, unless there is still something to show
   const invited = welcome && (start || order.current === 'first') ? t(invitedLine(welcome.invitedBy), { name: welcome.invitedBy, org: org.name }) : null
   // whoever was invited to see something sees that first, and may ask for more below it (QAL-1)
-  const ask = <AskForEditor orgId={org.orgId} title={t('web.roles.ask.homeTitle')} mayHide />
+  const ask = isViewOnly(org) && !mayStart && <AskForEditor orgId={org.orgId} title={t('web.roles.ask.homeTitle')} mayHide />
   return (
     <div className="home" data-home={order.current}>
       <header>
@@ -116,12 +116,12 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
         </p>
       </header>
       {org.personal && <CompanyCard userId={person.id} mayHide />}
-      {org.role === 'viewer' && !start && ask}
-      {start && <WelcomeCard kind={start.kind} name={start.kind === 'spec' ? start.specName : start.name} mayWrite={start.mayWrite} role={org.role} line={waits && invited ? invited : undefined} href={welcomePath(org.slug, start)} />}
+      {!start && ask}
+      {start && <WelcomeCard kind={start.kind} name={start.kind === 'spec' ? start.specName : start.name} mayWrite={start.mayWrite} who={org} line={waits && invited ? invited : undefined} href={welcomePath(org.slug, start)} />}
       {waits && <WaitingCards entries={home.waiting} total={home.waitingTotal} orgSlug={org.slug} now={now} />}
       {mayStart && (
         <StartBox
-          orgSlug={org.slug} draft={draft} onText={setText} files={files} product={fits} slim={waits}
+          orgId={org.orgId} orgSlug={org.slug} draft={draft} onText={setText} files={files} product={fits} slim={waits}
           code={hasCode || mayConnect ? { orgId: org.orgId, userId: person.id, mayConnect, onChoose: setRepository } : null}
         />
       )}
@@ -134,7 +134,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
         </div>
       )}
       {home.today.length > 0 && <Today entries={home.today} orgName={org.name} orgSlug={org.slug} now={now} />}
-      {org.role === 'viewer' && start && ask}
+      {start && ask}
       <Facts facts={home.facts} usesAi={on.ai}>
         {left > 0 && hidden && <li><button type="button" className="home-quiet" onClick={() => hide(false)} data-home-setup-show="">{t('web.home.setup.show', { count: left })}</button></li>}
       </Facts>
@@ -147,8 +147,8 @@ export default function HomePage() {
   const org = useCurrentOrg()
   const user = useKnownSession().session?.user
   const { specsOn, studioOn, aiOn } = useProductFlags(org.orgId)
-  const mayManage = roleAllows(org.role, 'org.update')
-  const key = `${user?.id}/${org.orgId}/${org.role}`
+  const mayManage = memberAllows(org, 'org.update')
+  const key = `${user?.id}/${org.orgId}/${mayManage}`
   const store = useMemo(() => storeFor(key, () => new HomeStore(platform, org.orgId, mayManage)), [key, org.orgId, mayManage])
   const { home, setup, error } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => void store.read(), [store])

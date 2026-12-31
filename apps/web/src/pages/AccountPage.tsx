@@ -23,6 +23,7 @@ import { RequestError } from '../notifications/RequestError'
 import { DangerButton, Notice, PageColumn, SecondaryButton } from './page-parts'
 import { publicUrl } from './SignUpPage'
 import { NameForm } from './NameForm'
+import { LanguageForm } from '../languages/LanguageForm'
 import { WorkAreaForm } from './WorkAreaForm'
 import { summariseUserAgent } from './user-agent'
 
@@ -142,6 +143,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
           </div>
         </div>
         {user && <WorkAreaForm initial={user.workArea ?? null} />}
+        {session?.languages && <LanguageForm languages={session.languages} currentOrgId={session.currentOrgId} />}
         {accountUrl && (
           <p className="text-label-sm text-foreground/70">
             {t('web.account.profile.changeAtAccount')}{' '}

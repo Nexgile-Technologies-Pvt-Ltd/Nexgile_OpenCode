@@ -19,10 +19,11 @@ import { mayChooseModel } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
 import { budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
-import { amountOf, canJoin, isCheckRun, recoveryProblem, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
+import { amountOf, canJoin, isCheckRun, moneyOfPause, raiseOffered, recoveryProblem, stopWords, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
 import { PlaceName, Tick, useSend } from './parts'
-import { estimateWords, wordHint, type RunModel } from './work-model'
-import { WeakerTick, WordSegments, WorkModelField, type WorkModelChoice } from './WorkModel'
+import { estimateWords, pricesOfRun, wordHint, type RunModel } from './work-model'
+import type { ModelWordsHere } from '../model-words/use-model-words'
+import { WeakerTick, WorkModelField, WorkWord, type WorkModelChoice } from './WorkModel'
 
 export interface ProjectParams {
   orgId: string
@@ -65,9 +66,9 @@ export function AmountInput({ id, value, busy, fault, hint, onChange }: { id: st
 
 // ---- a plan ----
 
-export const RECOMMENDED: WorkModelChoice = { word: 'recommended', mayBeWeaker: false }
-/** TIM-3: of a new run, how strong its models are; nothing where there is nothing to choose. */
-export const modelOfBody = (words: ProjectModelWords | null, { word, mayBeWeaker }: WorkModelChoice) => (mayChooseModel(words) ? { model: word, mayBeWeaker } : {})
+const RECOMMENDED: WorkModelChoice = { word: 'recommended', mayBeWeaker: false }
+/** TIM-3: of a run that checks rules, how strong its models are; nothing where there is nothing to choose. */
+const modelOfBody = (words: ProjectModelWords | null, { word, mayBeWeaker }: WorkModelChoice) => (mayChooseModel(words) ? { model: word, mayBeWeaker } : {})
 
 export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }: DialogProps & { params: ProjectParams; may: Pick<RecoveryRunList, 'maySetBudget'>; onPlanned(run: RecoveryRun): void }) {
   const { t } = useTranslation()
@@ -82,16 +83,11 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
   const [withCovered, setWithCovered] = useState(false)
   const [withUnused, setWithUnused] = useState(false)
   const [budget, setBudget] = useState('')
-  const [model, setModel] = useState(RECOMMENDED)
   const [touched, setTouched] = useState(false)
   const amountFault = useAmountFault()
   const { orgId, projectId } = params
   // DBR-8: while it is off nothing is left out for being unused
   const unusedOn = useFlag('specs.unused_code', orgId)
-  // WHL-1: the agent reads the product and makes its tree, which costs something; how much code a helper gets follows the tree
-  const treeOn = useSetFlag('specs.full_depth', orgId)
-  // TIM-3: how strong the models are
-  const words = useModelWords(client, orgId, treeOn ? projectId : null)
   useEffect(() => {
     let open = true
     usesRepositories(client, orgId, projectId).then(
@@ -121,7 +117,6 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
         ...(unusedOn ? { withUnused } : {}),
         ...(left.size > 0 ? { repositoryIds: chosen.map((r) => r.id) } : {}),
         ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }),
-        ...modelOfBody(words, model),
       }
       onPlanned(await client.call('specs.recovery.create', { params, body }, { idempotencyKey: key }))
     })
@@ -130,7 +125,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
     <SettingsDialog
       name="recovery-plan"
       title={t('specs.recovery.plan.title')}
-      description={<p>{t(treeOn ? 'specs.recovery.plan.textTree' : 'specs.recovery.plan.text')}</p>}
+      description={<p>{t('specs.recovery.plan.text')}</p>}
       wide
       scrollBody
       busy={busy}
@@ -140,7 +135,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
         if (wrong) return void document.getElementById(`${id}-${wrong}`)?.focus()
         if (repositories && !none) void plan()
       }}
-      actions={none || !repositories ? <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton> : <Buttons busy={busy} onClose={onClose} save={t(treeOn ? 'specs.recovery.plan.saveTree' : 'specs.recovery.plan.save')} />}
+      actions={none || !repositories ? <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton> : <Buttons busy={busy} onClose={onClose} save={t('specs.recovery.plan.save')} />}
     >
       {!repositories && !unread && <SkeletonRows rows={3} label={t('specs.recovery.plan.reading')} />}
       <SpecsProblemNotice problem={unread} />
@@ -158,22 +153,19 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
               {shown('repositories') && <p id={`${id}-repositories-fault`} className="text-label-sm text-destructive">{faults.repositories}</p>}
             </fieldset>
           )}
-          {!treeOn && (
-            <Field id={`${id}-files`} label={t('specs.recovery.plan.files')} hint={t('specs.recovery.plan.filesHint')} fault={shown('files')}>
-              <input id={`${id}-files`} inputMode="numeric" autoComplete="off" className={SPECS_FIELD} value={files} disabled={busy} onChange={(event) => setFiles(event.target.value)} aria-invalid={shown('files') ? true : undefined} aria-describedby={describedBy(`${id}-files`, true, shown('files') !== null)} data-recovery-files="" />
-            </Field>
-          )}
+          <Field id={`${id}-files`} label={t('specs.recovery.plan.files')} hint={t('specs.recovery.plan.filesHint')} fault={shown('files')}>
+            <input id={`${id}-files`} inputMode="numeric" autoComplete="off" className={SPECS_FIELD} value={files} disabled={busy} onChange={(event) => setFiles(event.target.value)} aria-invalid={shown('files') ? true : undefined} aria-describedby={describedBy(`${id}-files`, true, shown('files') !== null)} data-recovery-files="" />
+          </Field>
           <div className="flex min-w-0 flex-col">
             <Tick checked={withTests} busy={busy} onChange={setWithTests} data-recovery-with-tests="">{t('specs.recovery.plan.withTests')}</Tick>
             <Tick checked={withCovered} busy={busy} onChange={setWithCovered} data-recovery-with-covered="">{t('specs.recovery.plan.withCovered')}</Tick>
             {unusedOn && <Tick checked={withUnused} busy={busy} onChange={setWithUnused} data-recovery-with-unused="">{t('specs.recovery.plan.withUnused')}</Tick>}
           </div>
           {may.maySetBudget && (
-            <Field id={`${id}-budget`} label={t('specs.recovery.budget.label')} hint={treeOn ? t('specs.recovery.plan.budgetHintTree', { low: usd(RECOVERY_LIMITS.readingLeastUsd), high: usd(RECOVERY_LIMITS.readingMostUsd) }) : t('specs.recovery.plan.budgetHint')} fault={shown('budget')}>
+            <Field id={`${id}-budget`} label={t('specs.recovery.budget.label')} hint={t('specs.recovery.plan.budgetHint')} fault={shown('budget')}>
               <AmountInput id={`${id}-budget`} value={budget} busy={busy} fault={shown('budget')} hint onChange={setBudget} />
             </Field>
           )}
-          <WorkModelField words={words} value={model} busy={busy} onChange={setModel} />
         </>
       )}
       <SpecsProblemNotice problem={problem} />
@@ -189,7 +181,7 @@ export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }
   const [key] = useState(createIdempotencyKey)
   const [budget, setBudget] = useState('')
   const [model, setModel] = useState(RECOMMENDED)
-  const words = useModelWords(client, params.orgId, useSetFlag('specs.full_depth', params.orgId) ? params.projectId : null)
+  const words = useModelWords(client, params.orgId, useSetFlag('specs.full_depth', params.orgId) ? params.projectId : null, 'agent')
   const [touched, setTouched] = useState(false)
   const amountFault = useAmountFault()
   const fault = budget.trim() === '' ? null : amountFault(budget)
@@ -226,28 +218,35 @@ export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }
 
 // ---- the run ----
 
-export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; run: Pick<RecoveryRun, 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
+/** `goesOn`: the run lacks money for its next part and works for this person, so one press allows more and has it go on. */
+export function BudgetDialog({ client, params, run, goesOn, onClose, onStale, onSaved }: DialogProps & { params: RunParams; run: Pick<RecoveryRun, 'budgetUsd' | 'leastBudgetUsd' | 'spentUsd' | 'estimate' | 'state' | 'pause' | 'way'>; goesOn: boolean; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
-  const [typed, setTyped] = useState(run.budgetUsd === null ? '' : String(run.budgetUsd))
+  // as it was when the dialog opened: the run may go on while the answer is on its way
+  const [least] = useState(moneyOfPause(run) === 'lacks' ? run.leastBudgetUsd! : null)
+  const [typed, setTyped] = useState(() => (least !== null ? String(raiseOffered(run)) : run.budgetUsd === null ? '' : String(run.budgetUsd)))
   const [touched, setTouched] = useState(false)
-  const fault = useAmountFault()(typed, run.spentUsd)
+  const amountFault = useAmountFault()(typed, run.spentUsd)
+  const fault = amountFault ?? (least !== null && amountOf(typed)! < least ? t('specs.recovery.budget.belowLeast', { least: usd(least) }) : null)
   const shown = touched ? fault : null
   const isUnpriced = useWithoutPrice(params.projectId)
   return (
     <SettingsDialog
       name="recovery-budget"
       title={t('specs.recovery.budget.title')}
-      description={<p>{t('specs.recovery.budget.text')}</p>}
+      description={<p>{t(run.way === 'tree' ? 'specs.recovery.budget.textTree' : 'specs.recovery.budget.text')}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => {
         setTouched(true)
         if (fault) return void document.getElementById(id)?.focus()
-        void send(async () => onSaved(await client.call('specs.recovery.setBudget', { params, body: { budgetUsd: amountOf(typed)! } })))
+        void send(async () => {
+          const now = await client.call('specs.recovery.setBudget', { params, body: { budgetUsd: amountOf(typed)! } })
+          onSaved(goesOn ? await client.call('specs.recovery.continue', { params }) : now)
+        })
       }}
-      actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.budget.save')} />}
+      actions={<Buttons busy={busy} onClose={onClose} save={t(goesOn ? 'specs.recovery.budget.saveAndGoOn' : 'specs.recovery.budget.save')} />}
     >
       <Field id={id} label={t('specs.recovery.budget.label')} hint={run.estimate && !isUnpriced ? t('specs.recovery.budget.hint', { low: usd(run.estimate.lowUsd), high: usd(run.estimate.highUsd), spent: usd(run.spentUsd) }) : undefined} fault={shown}>
         <AmountInput id={id} value={typed} busy={busy} fault={shown} hint={run.estimate !== null && !isUnpriced} onChange={setTyped} />
@@ -259,7 +258,7 @@ export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }:
 }
 
 /** While the run is planned or paused: another word for what is left. `was` is what the page shows, so a change that somebody made meanwhile is not lost. */
-export function ModelDialog({ client, params, words, run, isUnpriced, onClose, onStale, onSaved }: { client: SpecsClient; params: RunParams; words: ProjectModelWords; run: Pick<RecoveryRun, 'spentUsd'> & { model: RunModel }; isUnpriced: boolean; onClose(): void; onStale(): void; onSaved(run: RecoveryRun): void }) {
+export function ModelDialog({ client, params, words, run, isUnpriced, onClose, onStale, onSaved }: { client: SpecsClient; params: RunParams; words: ModelWordsHere; run: Pick<RecoveryRun, 'spentUsd'> & { model: RunModel }; isUnpriced: boolean; onClose(): void; onStale(): void; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
   const { model } = run
   const { busy, problem, send } = useSend(onStale)
@@ -279,11 +278,14 @@ export function ModelDialog({ client, params, words, run, isUnpriced, onClose, o
       }}
       actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.models.changeSave')} />}
     >
-      <WordSegments words={words} value={word} busy={busy} onChange={setWord} />
-      <div className="flex min-w-0 flex-col gap-1 text-label-sm text-foreground/80" aria-live="polite">
-        <p>{t(word ? wordHint(word) : 'specs.recovery.models.before')}</p>
-        {costs && <p data-recovery-model-costs={word}>{t(costs.key, costs.values)}</p>}
-      </div>
+      <WorkWord
+        words={words}
+        value={word}
+        busy={busy}
+        prices={isUnpriced ? null : pricesOfRun(model)}
+        hint={<><p>{t(word ? wordHint(word) : 'specs.recovery.models.before')}</p>{costs && <p data-recovery-model-costs={word}>{t(costs.key, costs.values)}</p>}</>}
+        onChange={setWord}
+      />
       <WeakerTick value={mayBeWeaker} busy={busy} onChange={setWeaker} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
@@ -294,7 +296,7 @@ export type RunStep = 'start' | 'continue' | 'stop'
 const STEP_ROUTES = { start: 'specs.recovery.start', continue: 'specs.recovery.continue', stop: 'specs.recovery.stop' } as const
 
 /** Start, continue for another person, and stop: what it means, before it happens. A start without a budget asks for one: whoever may say it needs no other dialog. */
-export function StepDialog({ client, params, step, run, onClose, onStale, onSaved, onFirstWeek }: DialogProps & { params: RunParams; step: RunStep; /** SWI-1: what came of the automations that were ticked. */ onFirstWeek?(answers: readonly FirstWeekAnswer[]): void; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
+export function StepDialog({ client, params, step, run, onClose, onStale, onSaved, onFirstWeek }: DialogProps & { params: RunParams; step: RunStep; /** SWI-1: what came of the automations that were ticked. */ onFirstWeek?(answers: readonly FirstWeekAnswer[]): void; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'spentUsd' | 'estimate' | 'state' | 'startedAt' | 'treeVersion'>; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
@@ -312,16 +314,14 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
   // SWI-1: with the run, what keeps its documents true from then on
   const firstWeek = useFirstWeek(client, params.orgId, params.projectId, step === 'start' && !isCheck)
   const [chosen, setChosen] = useState<ReadonlySet<AutomationOfferId>>(new Set())
+  const stop = stopWords(run)
   const budget = asksBudget ? t('specs.recovery.start.yourBudget') : usd(run.budgetUsd ?? 0)
   const words = {
     start: isCheck
       ? { title: t('specs.recovery.check.start.title'), text: t('specs.recovery.check.start.text', { count: open, number: formatNumber(open), budget }), save: t('specs.recovery.start.save') }
       : { title: t('specs.recovery.start.title'), text: t('specs.recovery.start.text', { count: run.areas.waiting, areas: formatNumber(run.areas.waiting), budget }), save: t('specs.recovery.start.save') },
     continue: { title: t('specs.recovery.continue.title'), text: t('specs.recovery.continue.text'), save: t('specs.recovery.continue.save') },
-    stop:
-      run.state === 'planned' || run.state === 'planning'
-        ? { title: t('specs.recovery.stop.titlePlanned'), text: t(isCheck ? 'specs.recovery.check.stop.planned' : 'specs.recovery.stop.textPlanned'), save: t('specs.recovery.stop.discard') }
-        : { title: t('specs.recovery.stop.title'), text: t(isCheck ? 'specs.recovery.check.stop.text' : 'specs.recovery.stop.text'), save: t('specs.recovery.stop.save') },
+    stop: { title: t(stop.title), text: t(stop.text), save: t(stop.save) },
   }[step]
   return (
     <SettingsDialog

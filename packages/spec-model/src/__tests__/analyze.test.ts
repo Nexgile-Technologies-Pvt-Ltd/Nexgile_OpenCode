@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { analyzeRequirements, buildAnalyzeRequirementsPrompt, compareCriteria, formatRequirementsAnalysis } from '../analyze.ts';
-import type { SpecLanguage } from '../ears-languages.ts';
+import { vagueWords, type SpecLanguage } from '../ears-languages.ts';
 import { builtInTemplate } from '../templates.ts';
 
 const DOC = `# Requirements Document: Uploads
@@ -75,6 +75,17 @@ describe('analyzeRequirements', () => {
     expect(msgs.some((m) => m.startsWith('ambiguity|1.3|') && m.includes('"fast"'))).toBe(true);
     expect(msgs.some((m) => m.startsWith('ears|1.3|'))).toBe(true);
     expect(msgs.some((m) => m.startsWith('structure|2|') && m.includes('no user story'))).toBe(true);
+  });
+
+  it('"as the person is used to it" is vague, and what something is used for is not', () => {
+    const vague = (criterion: string) => vagueWords(criterion, 'en').map((v) => v.word);
+    expect(vague('THE product SHALL write days and amounts as the person is used to.')).toEqual(['is used to']);
+    expect(vague('THE product SHALL show the amounts as people are used to them')).toEqual(['are used to']);
+    expect(vague('THE product SHALL show the key that is used to sign it')).toEqual([]);
+    expect(vague('WHEN a code was used to sign in THEN THE product SHALL refuse it')).toEqual([]);
+    expect(vagueWords('Das System MUSS Beträge in der gewohnten Form schreiben', 'de').map((v) => v.word)).toEqual(['gewohnten']);
+    expect(vagueWords('Le système DOIT écrire les montants comme la personne en a l’habitude', 'fr').map((v) => v.word)).toEqual(['l’habitude']);
+    expect(vagueWords('Le système DOIT afficher la forme habituelle', 'fr').map((v) => v.word)).toEqual(['habituelle']);
   });
 
   // A todo-list spec was told "Criterion 1.1 uses the vague term \"todo\"" for every criterion

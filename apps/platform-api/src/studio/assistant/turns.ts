@@ -9,7 +9,7 @@
  *   another instance is seen in the database within two seconds. When this instance goes away, the job of service.ts ends the answer.
  */
 import { isDbUnavailable, throughOutage } from '@nexgile/db'
-import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { MAX_STARTING_MS, RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -23,6 +23,7 @@ import { placeForAnswer } from './in-line.ts'
 import { assistantPrompt, nextMessage, WITHOUT_TOOLS, type PromptMessage, type PromptProject } from './prompt.ts'
 import { listDocuments } from './documents.ts'
 import { readFound, readTheDocuments } from './reading.ts'
+import { workOnTexts } from '../tool-texts/work.ts'
 import { costOfEnded, finish, type AnswerRef, type AssistantEnv, type AssistantTurn, type TurnEnd, type TurnUsage } from './service.ts'
 import { appendText, findChat, findMessage, isStreaming, keepCost, listMessages, readDraft, setWorkspace } from './store.ts'
 
@@ -167,6 +168,10 @@ async function promptsOf(env: AssistantEnv, turn: AssistantTurn): Promise<Pick<S
   )
 }
 
+/** TOL-3: an answer that is no conversation, see tool-texts/work.ts. */
+const isTextWork = (env: AssistantEnv, { orgId, chatId, userId }: AssistantTurn): Promise<boolean> =>
+  env.db.withOrg(orgId, async (tx) => (await findChat(tx, chatId))?.purpose === 'texts', { userId, name: 'studio.assistant.purpose' })
+
 async function runTurn(env: AssistantEnv, deps: AssistantTurnsDeps, turn: AssistantTurn): Promise<void> {
   const ids = { org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId }
   const abort = new AbortController()
@@ -208,7 +213,13 @@ async function runTurn(env: AssistantEnv, deps: AssistantTurnsDeps, turn: Assist
     await place.began()
     const { target, workspace } = runner
 
-    const read = await readTheDocuments(env, deps, turn, runner, { signal: abort.signal, deadline: Date.now() + turn.timeoutMs })
+    const limits = { signal: abort.signal, deadline: Date.now() + turn.timeoutMs }
+    if (await isTextWork(env, turn)) {
+      const how = await workOnTexts(env, deps, turn, runner, limits)
+      if (!isStopped) await end(how)
+      return
+    }
+    const read = await readTheDocuments(env, deps, turn, runner, limits)
     if (isStopped) return
     if (read.end) return void (await end(read.end))
     // what the documents took of the time and the cost of this answer is gone
@@ -290,6 +301,7 @@ function endOfError(event: SpecAgentChatEvent): Ended {
   const usage = usageOf(event)
   if (event.error === 'canceled') return { status: 'canceled', usage }
   if (event.toolsUnreachable) return { status: 'failed', errorCode: 'tools_unreachable', usage }
+  if (event.detail === SPEC_AGENT_BUDGET_ENDED) return { status: 'failed', errorCode: SPEC_AGENT_BUDGET_ENDED, usage }
   const errorCode = event.error === 'cost_limit' || event.error === 'timeout' || event.error === 'context_full' ? event.error : 'turn_failed'
   return { status: 'failed', errorCode, usage }
 }

@@ -69,6 +69,7 @@ the page needs a second administrator.
 
 - **Self-harm is `ask`** for what comes in and `note` for what goes out, as soon as an area has `harm`, because an answer that names a helpline is about it too. An area may choose otherwise.
 - **The record, an email and a question name the subject and its level**, and never the text again. Whoever may read the case reads the text there.
+- **One case begins in spite of `ask` and `refuse`:** a visitor of a [public agent](public-agents.md#handing-over-to-a-person) who may hurt themselves asks for a person. Nobody could reach them otherwise. They read the words of the area, and a colleague is told and finds the case.
 - **An email goes out once** for each run, and once an hour for each start or agent whose texts did not get in.
 - What a package itself writes to its model is not looked at: a policy may name what it forbids.
 - **A rule of an action still holds.** A person who lets a text through does not approve an action with it.
@@ -79,7 +80,7 @@ no model is asked, and the people of `tell` have an email.
 
 ## The small models
 
-They are part of the Runtime and run in the same process of its own as the one for [names](personal-data.md#the-small-model): no key, no
+They are part of the Runtime and run in the same process of its own as the one for [names](personal-data.md#the-small-models): no key, no
 address of the database and no network in its environment.
 
 **What stands around a sentence is taken away first**: the tags of HTML, the names and signs of JSON, the cells of a table or of CSV, a name and

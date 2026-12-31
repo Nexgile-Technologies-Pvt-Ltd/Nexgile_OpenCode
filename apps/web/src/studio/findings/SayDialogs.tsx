@@ -5,8 +5,7 @@ import { STUDIO_FINDING_LIMITS as L, type StudioAgentFinding, type StudioFinding
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { Refused } from '../improve/parts'
-import { improveProblem } from '../improve/words'
+import { findingsProblem, Refused } from './problems'
 import { FIELD, Labelled, saidOf, Segments } from '../judges/parts'
 import { useStep } from '../release/parts'
 import { useUnsentText } from '../unsent'
@@ -26,7 +25,7 @@ export function SayRepaired({ finding, newestVersion, onClose, onSay }: SayProps
   const [where, setWhere] = useState<'here' | 'elsewhere'>('here')
   const [version, setVersion] = useState(newestVersion)
   const [why, setWhy] = useUnsentText(`finding.repaired.${finding.id}`)
-  const { busy, error, run } = useStep(undefined, improveProblem)
+  const { busy, error, run } = useStep(undefined, findingsProblem)
   const isBusy = busy !== null
   return (
     <SettingsDialog
@@ -63,7 +62,7 @@ export function SayDismissed({ finding, onClose, onSay }: SayProps) {
   const id = useId()
   const [why, setWhy] = useUnsentText(`finding.dismissed.${finding.id}`)
   const [isTouched, setTouched] = useState(false)
-  const { busy, error, run } = useStep(undefined, improveProblem)
+  const { busy, error, run } = useStep(undefined, findingsProblem)
   const isBusy = busy !== null
   const problem = isTouched && why.trim() === '' ? t('studio.findings.dismissed.missing') : undefined
   return (

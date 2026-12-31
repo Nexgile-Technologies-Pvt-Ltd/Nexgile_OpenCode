@@ -11,7 +11,7 @@ const MINUTE = 60_000
 const DAY_MS = 86_400_000
 const OLGA = { kind: 'person', id: 'olga' } as const
 type Cloud = Exclude<MemoryServiceName, 'mem0'>
-const WAYS: Array<[from: MemoryServiceName, to: Cloud]> = [['mem0', 'agentcore'], ['agentcore', 'azurefoundry'], ['azurefoundry', 'vertex'], ['vertex', 'agentcore']]
+const WAYS: Array<[from: MemoryServiceName, to: Cloud]> = [['mem0', 'agentcore'], ['agentcore', 'azurefoundry'], ['azurefoundry', 'vertex'], ['vertex', 'agentcore'], ['mem0', 'supermemory'], ['supermemory', 'own']]
 
 let w: RecordWorld
 let one: ServiceWorld
@@ -106,7 +106,7 @@ describe.each(WAYS)('from %s to %s', (from, to) => {
     expect([one.other!.kept.size, await states()]).toEqual([60, [`${from} used`, `${to} moving`]])
     await one.leave(to)
     await rounds(8, 30_000)
-    expect(await states()).toEqual([`${from} used`, ...(to === 'agentcore' ? [`${to} leaving`] : [])])
+    expect(await states()).toEqual([`${from} used`, ...(['agentcore', 'supermemory'].includes(to) ? [`${to} leaving`] : [])])
     await rounds(8, 5 * MINUTE)
     expect([await states(), atSecond(), atFirst()]).toEqual([[`${from} used`], [], TEXTS])
     expect((await recall('Fact 07')).entries[0]!.text).toBe('Fact 07.')

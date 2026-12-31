@@ -1,0 +1,28 @@
+id: take-out-in-asana
+title: Take people out of the project in Asana
+description: They see nothing more of it.
+object: project
+connection: asana
+call: { action: remove-people-from-project, version: "1" }
+input:
+  type: object
+  properties:
+    project: { type: string, title: Number of the project, minLength: 1, maxLength: 300 }
+    people: { type: array, title: Who, minItems: 1, maxItems: 20, items: { type: string, minLength: 1, maxLength: 300 } }
+  required: [project, people]
+output:
+  type: object
+  properties:
+    people: { type: array, title: Who is out, items: { type: string } }
+  required: [people]
+effect: reversible
+undo: let-in-asana
+key_sent_as: connection
+key: ["${run.caseId}", "${input.project}", "${input.people}"]
+check: { read: people-in-asana, with: { project: "${input.project}" }, expect: "len(${output}) <= len(${input.people})" }
+limit: { count_of: actions, max: 50, per: day, for: workflow }
+approval: { when: always, by: role:project-lead, stand_in: role:project-office, deadline: 2d }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: Who sees it, quote: "The project lead reads who gets in, and says yes or no." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

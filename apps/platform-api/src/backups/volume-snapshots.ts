@@ -143,7 +143,7 @@ export async function snapshotWorkspaces(db: Db): Promise<SnapshotWorkspace[]> {
     async (tx: Tx) => {
       const rows = await tx.named('backups.snapshot_workspaces')<{ org_id: string; id: string; state: string; volume_ref: string | null; state_changed_at: Date }>`
         select org_id, id, state, volume_ref, state_changed_at from workspaces
-        where state in ('running', 'stopped') and volume_ref is not null and deleted_at is null and own_machine_id is null and kind not in ('environment_build', 'thread')
+        where state in ('running', 'stopped') and volume_ref is not null and deleted_at is null and own_machine_id is null and kind not in ('environment_build', 'thread', 'code_index')
         order by id`
       return rows.map((r) => ({ orgId: r.org_id, id: r.id, state: r.state, volumeRef: r.volume_ref, stateChangedAt: new Date(r.state_changed_at) }))
     },

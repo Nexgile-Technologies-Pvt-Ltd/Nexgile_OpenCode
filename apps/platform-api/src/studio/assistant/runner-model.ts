@@ -5,6 +5,7 @@
  */
 import type { DraftModel, DraftModelRequest } from '@nexgile/agent-ontology/from-sql'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/shared/specs'
+import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
 import type { StudioAnswerError } from '@nexgile/platform-client'
 import type { RunnerCallDeps, RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { unreachableCode } from '../../specs/agent-jobs/runner-workspace.ts'
@@ -38,6 +39,8 @@ export interface RunnerModelOptions {
   deadline: number
   /** Questions side by side: each may use a part of what is left. */
   atOnce: number
+  /** Which model answers. Without it, the one that the workspace has. */
+  answers?: Pick<SpecAgentJobRequest, 'llmConnection' | 'model'>
   /** Told of each question that cost something, also of one that was stopped. */
   spent: (costUsd: number) => Promise<void>
 }
@@ -59,7 +62,7 @@ const promptOf = ({ instructions, answer, text }: DraftModelRequest): string =>
 
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0)
 
-export function runnerModel({ runnerCalls, target, workspace, userId, leftUsd, deadline, atOnce, spent }: RunnerModelOptions): RunnerModel {
+export function runnerModel({ runnerCalls, target, workspace, userId, leftUsd, deadline, atOnce, answers, spent }: RunnerModelOptions): RunnerModel {
   const actingFor = { userId }
   const open = new Map<string, Open>()
   /** Stopped questions whose cost the runner has not said yet. */
@@ -102,7 +105,7 @@ export function runnerModel({ runnerCalls, target, workspace, userId, leftUsd, d
     if (timeoutMs < 1_000) throw new ReadingEnded('timeout')
     const maxCostUsd = leftUsd() / atOnce
     if (maxCostUsd < LEAST_COST_USD) throw new ReadingEnded('cost_limit')
-    const request: SpecAgentJobRequest = { jobId: Bun.randomUUIDv7(), prompt, maxCostUsd, timeoutMs }
+    const request: SpecAgentJobRequest = { jobId: Bun.randomUUIDv7(), prompt, maxCostUsd, timeoutMs, ...answers }
     const { promise, resolve, reject } = Promise.withResolvers<SpecAgentJobResult>()
     open.set(request.jobId, { answered: resolve, failed: reject })
     runnerCalls.callRunner(target, 'specs:runAgentJob', [workspace, request], { service: SERVICE, actingFor, timeoutMs: SEND_TIMEOUT_MS }).catch((error: unknown) => {
@@ -121,6 +124,7 @@ export function runnerModel({ runnerCalls, target, workspace, userId, leftUsd, d
         // no answer that can be read: the piece is asked again in halves
         if (detail === 'reply_too_large') return { text: '', ...said }
         if (error === 'cost_limit' || error === 'timeout') throw new ReadingEnded(error)
+        if (detail === SPEC_AGENT_BUDGET_ENDED) throw new ReadingEnded(SPEC_AGENT_BUDGET_ENDED)
         // a model that is overloaded for a moment
         if (tries >= 2) throw new ReadingEnded('turn_failed')
       }

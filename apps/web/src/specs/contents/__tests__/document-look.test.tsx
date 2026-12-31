@@ -1,6 +1,7 @@
 /** PGE-4: what a row of the tree beside a document shows after the name, and what is read out of it. */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
+import { Folder, SquareDashed } from 'lucide-react'
 import { i18n, render, textOf } from '../../__tests__/fixtures'
 import { documentLook } from '../document-look'
 import type { TreeNode, TreeRow } from '../spec-tree'
@@ -43,5 +44,16 @@ describe('what stands after the name', () => {
     for (const state of ['unchecked', 'empty'] as const) expect(marked({ openCases: 0, depth: depth(0, state) })).toEqual({ words: '', mark: undefined, shown: undefined, title: undefined })
     // beside what is open on it, and in one list with it
     expect(look({ openCases: 2, suggestions: 1, flags: { open: 3, mine: 0 } }).words).toBe('3 open flags, 1 suggestion to accept or reject, 2 cases without an answer')
+  })
+  test('several marks are one group, so that they stand below the name where they leave it no room; one alone stands beside it', () => {
+    const grouped = (over: Partial<TreeNode>, below?: number) => render(createElement('span', null, documentLook(i18n.t, row(over), true, below).mark)).includes('class="tree-marks"')
+    expect([grouped({ suggestions: 1 }), grouped({ openCases: 2 }), grouped({ flags: { open: 2, mine: 0 } }), grouped({}, 12)]).toEqual([false, false, false, false])
+    expect([grouped({ suggestions: 1, flags: { open: 2, mine: 0 } }), grouped({ openCases: 1, suggestions: 1, flags: { open: 2, mine: 0 } }), grouped({ suggestions: 1 }, 12)]).toEqual([true, true, true])
+  })
+  test('DGN-5: the place of a design has a symbol of its own and says that nobody wrote it; a feature that only holds others together looks like a folder', () => {
+    const at = (over: Partial<TreeNode>) => documentLook(i18n.t, row({ kind: 'place', title: 'Gift cards', ...over } as Partial<TreeNode>), true)
+    expect(at({ href: '/design/gift-cards' })).toMatchObject({ icon: SquareDashed, words: 'not written yet', isEmpty: true, tip: 'Gift cards: not written yet', mark: null })
+    expect(at({ href: null })).toMatchObject({ icon: Folder, words: '', mark: null })
+    expect(at({ href: null }).isEmpty).toBeUndefined()
   })
 })

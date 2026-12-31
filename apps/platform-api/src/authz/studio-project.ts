@@ -12,7 +12,7 @@
  * a query finds is limited by the policy `project_access` of the database besides (migration 0445).
  */
 import type { OrgTx } from '@nexgile/db'
-import { roleAllows, STUDIO_PROJECT_RIGHTS, studioRightAllows, type OrgRole, type StudioProjectAccessKind, type StudioProjectRight } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_RIGHTS, studioRightAllows, type OrgRole, type StudioProjectAccessKind, type StudioProjectRight } from '@nexgile/platform-client'
 import type { Action } from './actions.ts'
 import { memberAllows, type Standing } from './policy.ts'
 
@@ -34,17 +34,17 @@ export function studioProjectOf(route: { path: string }, params: unknown): { typ
 }
 
 /** What `studio_project_rights` says of a person and a project (1 to 4, or none), and their role in the organisation, come to. Null: the project is shut to them. */
-export function grantOf({ access, inUnit }: { access: StudioProjectAccessKind; inUnit: boolean }, right: number | null, role: OrgRole): StudioProjectGrant | null {
+export function grantOf({ access, inUnit }: { access: StudioProjectAccessKind; inUnit: boolean }, right: number | null, who: OrgRole | Standing): StudioProjectGrant | null {
   const own = right === null ? null : STUDIO_PROJECT_RIGHTS[right - 1]!
   if (access === 'people' || inUnit) return own && { access, may: own }
-  return { access, may: own === 'manage' || roleAllows(role, 'studio.people.manage') ? 'manage' : 'release' }
+  return { access, may: own === 'manage' || memberAllows(who, 'studio.people.manage') ? 'manage' : 'release' }
 }
 
 /** The person's right on the project in the organisation of `tx`, or null: there is no such project for them. `userId` null: a token that acts for nobody. */
-export async function studioProjectGrant(tx: OrgTx, projectId: string, userId: string | null, role: OrgRole): Promise<StudioProjectGrant | null> {
+export async function studioProjectGrant(tx: OrgTx, projectId: string, userId: string | null, who: OrgRole | Standing): Promise<StudioProjectGrant | null> {
   const [row] = await tx.named('authz.studio_project')<{ access: StudioProjectAccessKind; inUnit: boolean; may: number | null }>`
     select access, in_unit as "inUnit", may::int as may from studio_project_grant(${projectId}::uuid, ${userId}::uuid)`
-  return row ? grantOf(row, row.may, role) : null
+  return row ? grantOf(row, row.may, who) : null
 }
 
 /** Somebody in one project: their place in the organisation, and what they may do in the project. Null: it is shut to them. */

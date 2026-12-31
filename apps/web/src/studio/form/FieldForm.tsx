@@ -32,7 +32,8 @@ export interface FormContext {
   /** Opens the form of a thing that a field names. */
   onOpen?(part: PartName, id: string): void
   /** Makes a new thing of this kind for a field: `use` puts its name in. `at`: where the field stands. */
-  onNew?(part: PartName, use: (id: string) => void, at: StepPath): void
+  /** `kind`: of a connection, where only one kind of it fits. */
+  onNew?(part: PartName, use: (id: string) => void, at: StepPath, kind?: string): void
   /** The first sentence of the check about exactly this field. */
   problemAt?(path: StepPath): string | null
   /** The titles of the steps of this workflow, by their ids: a value to choose is called by the step that gives it. */
@@ -272,7 +273,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
     <>
       {isReference ? asText('expression')
         : input.kind === 'text' ? asText(input.form, input.most)
-        : input.kind === 'number' && typeof value !== 'string' ? <NumberInput {...control} value={typeof value === 'number' ? String(value) : ''} least={input.least} most={input.most} onCommit={set} />
+        : input.kind === 'number' && typeof value !== 'string' ? <NumberInput {...control} value={typeof value === 'number' ? String(value) : ''} isDecimal={input.isDecimal} least={input.least} most={input.most} onCommit={set} />
         : input.kind === 'yesNo' && typeof value !== 'string' ? (
             <ChoiceInput
               {...control} isRequired={field.isRequired} value={typeof value === 'boolean' ? String(value) : null} onCommit={(next) => set(next === null ? undefined : next === 'true')}
@@ -309,7 +310,7 @@ function Name({ field: { value, isRequired, path }, input, onCommit, ...control 
           if (!chosen.startsWith(NEW)) return void onCommit(chosen || undefined)
           // The new one gets its name later, when the list shows the old choice again
           const made = input.of[Number(chosen.slice(NEW.length))]!
-          onNew!(made.part, (id) => onCommit(made.before + id), path)
+          onNew!(made.part, (id) => onCommit(made.before + id), path, made.kind)
         }}
       >
         {(name === '' || !isRequired) && <option value="" disabled={isRequired}>{t(isRequired ? 'studio.form.choose' : 'studio.form.notSaid')}</option>}
@@ -384,7 +385,7 @@ function Unknown({ field: { name, value } }: { field: FormField }) {
 /** What an entry is called in its heading: what it says about itself, or its place. */
 function titleOf(value: unknown, instead: string): string {
   if (!isFields(value)) return instead
-  for (const name of ['title', 'label', 'id', 'agent', 'read', 'action', 'column']) if (typeof value[name] === 'string' && value[name] !== '') return value[name]
+  for (const name of ['title', 'label', 'id', 'agent', 'read', 'action', 'column', 'repository']) if (typeof value[name] === 'string' && value[name] !== '') return value[name]
   return instead
 }
 
@@ -397,8 +398,11 @@ function Entry({ title, about, isOpen, onOpen, buttons, children, path }: { titl
       <div className="flex min-w-0 items-center gap-0.5 pe-1">
         <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={() => onOpen(!isOpen)} className={`flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-start text-label-sm hover:bg-fill-hover ${FOCUS}`} data-open-entry="">
           <ChevronRight aria-hidden="true" className={`size-4 shrink-0 text-secondary ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} />
-          <span dir="auto" className="min-w-0 font-medium wrap-anywhere">{title}</span>
-          {about && <span className="min-w-0 truncate text-secondary">{about}</span>}
+          {/* where both do not fit, the kind stands below the name, and no word breaks */}
+          <span className="flex min-w-0 flex-1 flex-wrap gap-x-1.5 py-1">
+            <span dir="auto" className="min-w-0 font-medium wrap-anywhere">{title}</span>
+            {about && <span className="min-w-0 text-secondary">{about}</span>}
+          </span>
         </button>
         {buttons}
       </div>
@@ -467,7 +471,7 @@ function List({ field, input, label }: { field: FormField; input: Extract<FormFi
       })}
       {isAdding && !isOfGroups && (
         <div data-field={keyOf(next)} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setIsAdding(false); toNext() } }}>
-          <NewSimple path={path} index={items.length} label={t('studio.form.addTo', { name: label })} onDone={() => { setIsAdding(false); toNext() }} />
+          <NewSimple path={path} index={items.length} list={label} onDone={() => { setIsAdding(false); toNext() }} />
         </div>
       )}
       {!disabled && !isFull && !isAdding && (
@@ -496,18 +500,19 @@ function Single({ field, label }: { field: FormField; label: string }) {
   )
 }
 
-/** The next entry of a list of simple values. It is written as soon as it says something. */
-function NewSimple({ path, index, label, onDone }: { path: StepPath; index: number; label: string; onDone(): void }) {
+/** The next entry of a list of simple values, `list` by its name. It is written as soon as it says something, and the change is said about the list. */
+function NewSimple({ path, index, list, onDone }: { path: StepPath; index: number; list: string; onDone(): void }) {
+  const { t } = useTranslation()
   const form = useForm()
   const { files, file, systems } = form
   const field = useMemo(() => formAt(files, file, [...path, index], systems), [files, file, path, index, systems])
   if (!field) return null
   return (
-    <Context.Provider value={{ ...form, onSet: (at, value, name) => {
-      if (value !== undefined && value !== '' && form.onSet(at, value, name) === false) return false
+    <Context.Provider value={{ ...form, onSet: (at, value) => {
+      if (value !== undefined && value !== '' && form.onSet(at, value, list) === false) return false
       onDone()
     } }}>
-      <Single field={{ ...field, value: undefined }} label={label} />
+      <Single field={{ ...field, value: undefined }} label={t('studio.form.addTo', { name: list })} />
     </Context.Provider>
   )
 }

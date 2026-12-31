@@ -18,12 +18,27 @@
  * GET    /sets/:setId/cases            studio.tests.cases      studio.project.view
  * POST   /sets/:setId/cases/:caseId    studio.tests.decide     studio.entry.approve
  * POST   /sets/:setId/locks            studio.tests.lock       studio.entry.approve
+ * GET    /sets/:setId/release          studio.tests.withRelease studio.project.view (which of its cases run with the tests of a release)
+ *
+ * Of sets out of real runs, and of every set as a file (EVA-6, ./studio-test-sets.ts), behind `studio.gaps.qua`:
+ *
+ * GET    /sets/:setId/change           studio.tests.change     studio.project.view
+ * POST   /sets/:setId/change           studio.tests.ask        studio.package.edit
+ * DELETE /sets/:setId/change           studio.tests.takeBack   studio.package.edit
+ * POST   /sets/:setId/change/accept    studio.tests.accept     studio.entry.approve, and not whoever asked while somebody else may
+ * POST   /sets/:setId/change/decline   studio.tests.decline    studio.entry.approve
+ * GET    /sets/:setId/file             studio.tests.saved      studio.project.view (without the locked cases for whoever may not read them)
+ * POST   /saved/look                   studio.tests.lookSaved  studio.package.edit
+ * POST   /saved                        studio.tests.keepSaved  studio.package.edit
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
+import {
+  STUDIO_TEST_SETS_LIMITS, StudioCaseRun, StudioRunChoices, StudioSavedKeep, StudioSavedKept, StudioSavedLook, StudioSavedLooked, StudioSavedSetQuery, StudioSetAccept, StudioSetAsk, StudioSetChange, StudioSetOfRuns,
+} from './studio-test-sets.ts'
 
 const MiB = 1024 * 1024
 
@@ -42,6 +57,14 @@ export const STUDIO_TESTS_LIMITS = {
   requestBytes: 15 * MiB,
   /** Bytes of what went into one case, as JSON. */
   caseBytes: 64 * 1024,
+  /**
+   * Cases of test sets that one run of the tests of a release has room for, and the bytes of their tests as JSON, when somebody lets all cases of a set
+   * run (#2412). The locked cases and the real runs always run and take their room first. The report keeps up to 1.5 kB of a case for each model.
+   */
+  releaseCases: 2_000,
+  releaseBytes: 6 * MiB,
+  /** Bytes of a real run with everything that went into it, as JSON (EVA-6). */
+  runBytes: 6 * MiB,
   /** Rows, cases, unusable rows and names in the answer to a look at a file. */
   firstRows: 5,
   sample: 20,
@@ -69,6 +92,10 @@ const Named = z.strictObject({ id: z.string(), title: z.string() })
 export const STUDIO_TESTED_KINDS = ['rule', 'agent', 'workflow'] as const
 export const StudioTested = z.strictObject({ kind: z.enum(STUDIO_TESTED_KINDS), id: Name })
 export type StudioTested = z.infer<typeof StudioTested>
+/** What the cases of a set are about: one thing of the package, or whole runs of it. Then `id` is the name of the package. */
+export const STUDIO_SET_KINDS = [...STUDIO_TESTED_KINDS, 'runs'] as const
+export const StudioSetTests = z.strictObject({ kind: z.enum(STUDIO_SET_KINDS), id: Name })
+export type StudioSetTests = z.infer<typeof StudioSetTests>
 
 export const StudioTestResults = z.strictObject({ passed: Count, failed: Count, couldNotRun: Count })
 export type StudioTestResults = z.infer<typeof StudioTestResults>
@@ -76,7 +103,7 @@ export type StudioTestResults = z.infer<typeof StudioTestResults>
 export const StudioTestSet = z.strictObject({
   id: Id,
   title: z.string(),
-  tests: StudioTested,
+  tests: StudioSetTests,
   /** Whether the newest version still has what these cases test. */
   isThere: z.boolean(),
   /** Answers the questions of the set. Null when nobody does: the person has left. */
@@ -91,6 +118,10 @@ export const StudioTestSet = z.strictObject({
   results: z.strictObject({ open: StudioTestResults, locked: StudioTestResults }).nullable(),
   /** What a person said about the last file. */
   reading: Fields.nullable(),
+  /** Somebody said that its open cases run with a release too, and not only the locked ones (#2412). Left out: nobody did. */
+  allWithRelease: z.literal(true).optional(),
+  /** Of a set out of real runs: where it comes from, and how far it is on its way into the project. */
+  runs: StudioSetOfRuns.nullable(),
 })
 export type StudioTestSet = z.infer<typeof StudioTestSet>
 
@@ -143,9 +174,15 @@ export const StudioTestsMade = z.strictObject({
 })
 export type StudioTestsMade = z.infer<typeof StudioTestsMade>
 
-export const StudioTestFilesQuery = z.strictObject({ part: z.enum(['open', 'locked']).default('open') })
+/** `release`: those that the tests of a release run beside the files of the package, for whoever runs them with a program of their own (`nexgile-agents test --locked`): the locked cases, the rows of the sets of real runs, and the open cases of the sets of which all run. */
+const Part = z.enum(['open', 'locked', 'release'])
+export const StudioTestFilesQuery = z.strictObject({ part: Part.default('open') })
 /** The cases that are ready as tests, in the form of `tests/<id>.yaml` of a package. */
-export const StudioTestFiles = z.strictObject({ version: Version, part: z.enum(['open', 'locked']), tests: z.array(Fields).max(L.cases) })
+export const StudioTestFiles = z.strictObject({
+  version: Version, part: Part, tests: z.array(Fields).max(L.cases),
+  /** Of `release`: open cases that should run with it, and for which one run of the tests has no room (`STUDIO_TESTS_LIMITS.releaseCases`). Left out: there are none. */
+  noRoom: Count.optional(),
+})
 export type StudioTestFiles = z.infer<typeof StudioTestFiles>
 
 export const StudioTestSetCreate = z.strictObject({
@@ -155,8 +192,34 @@ export const StudioTestSetCreate = z.strictObject({
   ownerId: Id.optional(),
 })
 export type StudioTestSetCreate = z.input<typeof StudioTestSetCreate>
-export const StudioTestSetUpdate = z.strictObject({ title: Title.optional(), ownerId: Id.optional() })
+export const StudioTestSetUpdate = z.strictObject({
+  title: Title.optional(), ownerId: Id.optional(),
+  /** Whether its open cases run with the tests of a release too. Not for a set of real runs, which always does. */
+  allWithRelease: z.boolean().optional(),
+})
 export type StudioTestSetUpdate = z.input<typeof StudioTestSetUpdate>
+
+/** Which cases of a set run with the tests of a release, and what they are if somebody says that all of them do (#2412). */
+export const StudioSetWithRelease = z.strictObject({
+  /** Cases that are tests of the project: ready, and of a set of real runs those that somebody has taken into it and that are no file. */
+  ready: Count,
+  /** Those of them that run with a release now. */
+  locked: Count,
+  open: Count,
+  /** Open ones that should run, and for which one run of the tests has no room. */
+  noRoom: Count,
+  /** Those that the newest version cannot run, because it does not have what they test. */
+  notThere: Count,
+  /** The same with all cases of this set, as somebody sees it before they say so. Null for a set of real runs: all of it runs already. */
+  ifAll: z.strictObject({ open: Count, noRoom: Count }).nullable(),
+  /** So often each case runs each time: `runs` times with every model, and in the active version too. */
+  times: z.number().int().min(1),
+  /** Cases of all sets of the project that run with a release now. */
+  inAll: Count,
+  /** The last tests in which open cases of this set ran, by the cases that are still as they were then. Null: there were none. */
+  last: z.strictObject({ report: Id, version: Version, at: Timestamp, cases: Count, passed: Count }).nullable(),
+})
+export type StudioSetWithRelease = z.infer<typeof StudioSetWithRelease>
 
 // ── settled cases from a file ────────────────────────────────────────────────
 
@@ -184,8 +247,10 @@ export type StudioPastUnusable = z.infer<typeof StudioPastUnusable>
 /** What the rule of the newest version decides, when that is not what was decided then. */
 /** Of a table in which each row that fits has a part in the result: the first of those that did. */
 const Rows = z.array(z.string()).max(20).optional()
+/** Of a table with variants: what the one is called that decided, or null for the basis. */
+const Variant = z.string().nullable().optional()
 
-export const StudioRuleDiffers = z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, message: z.string().nullable() })
+export const StudioRuleDiffers = z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, variant: Variant, message: z.string().nullable() })
 export type StudioRuleDiffers = z.infer<typeof StudioRuleDiffers>
 
 export const StudioPastSample = z.strictObject({
@@ -275,7 +340,8 @@ export type StudioPastKept = z.infer<typeof StudioPastKept>
 
 export const STUDIO_CASE_STATES = ['ready', 'open', 'left_out'] as const
 export type StudioCaseState = (typeof STUDIO_CASE_STATES)[number]
-export const STUDIO_CASE_BECAUSE = ['two_decisions', 'rule_differs'] as const
+/** The last two of real runs: nobody has said whether its end was right, or it was not, and nobody has said yet what would have been. */
+export const STUDIO_CASE_BECAUSE = ['two_decisions', 'rule_differs', 'to_look_at', 'was_wrong'] as const
 export const STUDIO_WHO_WAS_RIGHT = ['person', 'rule', 'other'] as const
 
 export const StudioSaid = z.strictObject({ decision: Fields, day: z.string().nullable(), times: z.number().int().min(1) })
@@ -301,7 +367,11 @@ export const StudioTestCase = z.strictObject({
   note: z.string(),
   addedAt: Timestamp,
   /** Of a rule, in the newest version: what it decides, and whether this is what the test expects (null for an open case). */
-  now: z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, result: z.enum(['passed', 'failed', 'could_not_run']).nullable(), message: z.string().nullable() }).nullable(),
+  now: z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, variant: Variant, result: z.enum(['passed', 'failed', 'could_not_run']).nullable(), message: z.string().nullable() }).nullable(),
+  /** Of a real run. `said` then has one entry, how the run ended, and `right` has the same form: `result` or `state`, `actions`, and `text` in a person's words. */
+  run: StudioCaseRun.nullable(),
+  /** What came out of an open case in the last tests of a release in which it ran: in which version, and how many of its runs passed. `why`: what went wrong. Left out: it did not run since it was changed. */
+  lastTests: z.strictObject({ report: Id, at: Timestamp, version: Version, runs: Count, passed: Count, why: z.string().nullable() }).optional(),
 })
 export type StudioTestCase = z.infer<typeof StudioTestCase>
 
@@ -322,13 +392,15 @@ export const StudioTestCases = z.strictObject({
    * may not read the locked ones, so that a search does not tell what is in them. Null without a search.
    */
   found: z.strictObject({ ready: Count, open: Count, leftOut: Count, locked: Count.nullable() }).nullable(),
+  /** Of a set out of real runs: what the workflows of these cases can end with. Null for every other set. */
+  choices: z.array(StudioRunChoices).nullable(),
 })
 export type StudioTestCases = z.infer<typeof StudioTestCases>
 
 /** Who was right, and so what the test expects. `person`: which of the decisions in `said`. `other`: `right` says it. */
 export const StudioCaseDecide = z.strictObject({
   revision: z.number().int().min(1),
-  who: z.enum([...STUDIO_WHO_WAS_RIGHT, 'nobody']).describe('"nobody": the case is left out.'),
+  who: z.enum([...STUDIO_WHO_WAS_RIGHT, 'wrong', 'nobody']).describe('"nobody": the case is left out. "wrong", only of a real run: its end was not right, and somebody says later what would have been. The case stays open.'),
   said: Count.optional(),
   right: Fields.describe('With "other": what is right. With "rule": what the rule said when the person looked, so that nothing else is saved when it says something else now.').optional(),
   note: z.string().trim().max(L.note).default(''),
@@ -360,4 +432,13 @@ export const STUDIO_TESTS_ROUTES = {
   'studio.tests.cases': defineRoute({ ...studioRead, id: 'studio.tests.cases', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${TESTS}/sets/:setId/cases`, params: ofSet, query: StudioTestCasesQuery, response: StudioTestCases }),
   'studio.tests.decide': defineRoute({ ...studioPeople('unlock'), id: 'studio.tests.decide', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/sets/:setId/cases/:caseId`, params: ofSet.extend({ caseId: z.string().regex(/^[0-9a-f]{16}$/) }), body: StudioCaseDecide, response: StudioTestCase, idempotency: 'supported' }),
   'studio.tests.lock': defineRoute({ ...studioPeople('unlock'), id: 'studio.tests.lock', method: 'POST', path: `${TESTS}/sets/:setId/locks`, params: ofSet, body: StudioCasesLock, response: StudioCasesLocked }),
+  'studio.tests.withRelease': defineRoute({ ...studioRead, id: 'studio.tests.withRelease', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${TESTS}/sets/:setId/release`, params: ofSet, response: StudioSetWithRelease }),
+  'studio.tests.change': defineRoute({ ...studioRead, id: 'studio.tests.change', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${TESTS}/sets/:setId/change`, params: ofSet, response: StudioSetChange }),
+  'studio.tests.ask': defineRoute({ ...studioWrite, id: 'studio.tests.ask', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/sets/:setId/change`, params: ofSet, body: StudioSetAsk, response: StudioTestSet }),
+  'studio.tests.takeBack': defineRoute({ ...studioWrite, id: 'studio.tests.takeBack', ...STUDIO_PACKAGE_WORK, method: 'DELETE', path: `${TESTS}/sets/:setId/change`, params: ofSet, response: StudioTestSet }),
+  'studio.tests.accept': defineRoute({ ...studioPeople('unlock'), id: 'studio.tests.accept', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/sets/:setId/change/accept`, params: ofSet, body: StudioSetAccept, response: StudioTestSet, idempotency: 'supported' }),
+  'studio.tests.decline': defineRoute({ ...studioPeople('unlock'), id: 'studio.tests.decline', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/sets/:setId/change/decline`, params: ofSet, response: StudioTestSet }),
+  'studio.tests.saved': defineRoute({ ...studioRead, id: 'studio.tests.saved', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${TESTS}/sets/:setId/file`, params: ofSet, query: StudioSavedSetQuery, response: { kind: 'stream', contentTypes: ['text/csv', 'application/x-ndjson'] } }),
+  'studio.tests.lookSaved': defineRoute({ ...studioWrite, id: 'studio.tests.lookSaved', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/saved/look`, params: ofProject, body: StudioSavedLook, response: StudioSavedLooked, maxBodyBytes: STUDIO_TEST_SETS_LIMITS.requestBytes }),
+  'studio.tests.keepSaved': defineRoute({ ...studioWrite, id: 'studio.tests.keepSaved', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${TESTS}/saved`, params: ofProject, body: StudioSavedKeep, response: StudioSavedKept, maxBodyBytes: STUDIO_TEST_SETS_LIMITS.requestBytes, idempotency: 'supported' }),
 } as const

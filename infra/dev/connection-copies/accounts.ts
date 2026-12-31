@@ -7,7 +7,12 @@ import {
   DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type Apps, githubToken, googleMapsKey, instagramToken, instantlyKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken, xToken,
 } from '../fake-apps.ts'
 import { idOf } from '../fake-apps/core.ts'
+import { algoliaKey, DEV_ALGOLIA } from '../fake-apps/algolia.ts'
+import { contentfulToken, DEV_CONTENTFUL } from '../fake-apps/contentful.ts'
+import { DEV_N8N, n8nKey, n8nPassphrase } from '../fake-apps/n8n.ts'
 import { DEV_SAP } from '../fake-apps/sap.ts'
+import { GROUP as TELEGRAM_GROUP } from '../fake-apps/telegram.ts'
+import { DISCORD_ROLES, DISCORD_SERVER } from '../fake-apps/discord.ts'
 import { DEV_DYNAMICS } from '../fake-apps/dynamics.ts'
 import { DEV_SALESFORCE } from '../fake-apps/salesforce.ts'
 import { DEV_SUCCESSFACTORS } from '../fake-apps/successfactors.ts'
@@ -20,10 +25,13 @@ import { deskToken } from '../fake-apps/desk.ts'
 export interface CopySignIn {
   /** When this is another way to sign in to a system that stands here already. */
   system?: string
+  /** Empty where nobody signs in. */
   secret: string
-  sign_in?: JsonObject | 'key'
+  sign_in?: JsonObject | 'key' | 'none'
   fields?: Record<string, string>
   given?: Record<string, string>
+  /** What an administrator lets some actions go to. Without it, each goes exactly where the check wants it to. */
+  only?: Record<string, Record<string, string[]>>
   /** Where a token is only made when somebody asks for it. */
   token?(apps: Apps): Promise<string>
   /** The same account at another interface of the vendor, where a token holds only at one. */
@@ -34,6 +42,8 @@ export interface CopySignIn {
   finds?(apps: Apps): Promise<Record<string, string>>
   /** What a person does over there when the check asks them to. */
   person?(apps: Apps, does: PersonDoes): Promise<unknown>
+  /** When the check begins. Else on a working day at eleven, as `START` of the tests says. */
+  at?: string
   /** What the copy is called in `apps.state`, when it is not the name of the system. */
   service?: string
 }
@@ -74,19 +84,36 @@ async function officeFinds(apps: Apps): Promise<Record<string, string>> {
 /** What the check asks them to write. */
 const markOf = ({ words }: PersonDoes): string => /Nexgile check \d+/.exec(words.en)![0]
 
+/** Without one, nobody can make a row from a template. */
+const usualTask = (apps: Apps): Promise<unknown> => apps.do('notion', 'template', { title: 'A usual task', database: 'Tasks', text: '- [ ] Write down what is wrong' })
+
+const INSTANTLY: CopySignIn = {
+  secret: instantlyKey('fabrikam'), given: { sender: 'mia@fabrikam-lamps.test', reader: 'reader@elsewhere.test', credit: 'yes' },
+  person: async (apps, does) => { const name = `${markOf(does)} a campaign`; await apps.do('instantly', 'let_it_send', { campaign: name }); await apps.do('instantly', 'answer_comes', { campaign: name, from: 'reader@elsewhere.test', text: 'Here is an answer.' }) },
+}
+
 export const COPIES: Readonly<Record<string, CopySignIn>> = {
-  asana: { secret: asanaToken('eddie'), fields: { workspace: DEV_ASANA.workspace } },
+  asana: { secret: asanaToken('olivia'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email, goal: 'Open five shops' } },
   calendly: { secret: calendlyToken('mia'), person: (apps, does) => apps.do('calendly', 'book', { link: does.link, guest: 'otto', as: markOf(does) }) },
   clickup: { secret: clickupToken('eddie'), fields: { workspace: CLICKUP_WORKSPACE } },
   confluence: { secret: confluenceToken('mia', true), fields: { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site } },
-  'confluence-data-center': { service: 'confluence_data_center', secret: confluenceToken('mia', false), fields: { host: DEV_CONFLUENCE.host } },
+  'confluence-data-center': {
+    service: 'confluence_data_center', secret: confluenceToken('mia', false), fields: { host: DEV_CONFLUENCE.host },
+    person: (apps, does) => apps.do('confluence_data_center', 'comment', { page: /^Open the page "(.+?)"/.exec(does.words.en)![1]!, words: /mark the word "(\w+)"/.exec(does.words.en)![1]!, text: `${markOf(does)} a note in the text`, person: 'eddie' }),
+  },
   freshdesk: { secret: deskToken('freshdesk', 'mia'), fields: { site: 'acme' } },
   intercom: {
     secret: deskToken('intercom', 'mia'), fields: { region: 'api' },
     person: (apps, does) => apps.do('intercom', 'write', { customer: 'kim', text: markOf(does) }),
   },
   linear: { secret: linearKey('eddie') },
-  hubspot: { secret: deskToken('hubspot', 'mia'), person: (apps, does) => apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) },
+  hubspot: {
+    secret: deskToken('hubspot', 'mia'),
+    person: (apps, does) => {
+      const [mail] = /[\w-]+@example\.com/.exec(does.words.en) ?? []
+      return mail === undefined ? apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) : apps.do('hubspot', 'send_form', { values: { email: mail, message: 'Please help.' } })
+    },
+  },
   'microsoft-365': {
     service: 'microsoft', secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: OFFICE_FIELDS, given: OFFICE, before: officeBefore, finds: officeFinds,
     token: (apps) => graphOf(() => apps).asPerson('mia', 'User.Read', ...OFFICE_AT.graph),
@@ -105,15 +132,26 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
       await apps.do('microsoft', 'certificate', { pem: certificate.certificate })
     },
   },
-  notion: { secret: notionToken('eddie') },
+  notion: { secret: notionToken('eddie'), before: usualTask },
+  'notion-connection': { system: 'notion', secret: notionToken('connection'), before: usualTask },
   shopify: {
     secret: shopifyToken('adam'), fields: { shop: DEV_SHOPIFY.shop },
     person: (apps, does) => (does.words.en.includes('product') ? apps.do('shopify', 'product', { title: markOf(does) }) : apps.do('shopify', 'order', { note: markOf(does) })),
   },
   slack: { secret: DEV_SLACK_APP.botToken, given: { channel: idOf('C0', 'general'), mail: personOf('mia').email } },
   'slack-person': { system: 'slack', secret: DEV_SLACK_APP.userToken('mia'), given: { channel: idOf('C0', 'general'), mail: personOf('mia').email } },
-  discord: { secret: DEV_DISCORD_BOT.token, given: { channel: DISCORD_CHANNELS.general } },
-  telegram: { secret: DEV_TELEGRAM_BOT.token, given: { chat: String(telegramUser(personOf('mia'))) }, before: (apps) => apps.do('telegram', 'say', { person: 'mia', text: 'Hello' }) },
+  discord: { secret: DEV_DISCORD_BOT.token, given: { channel: DISCORD_CHANNELS.general, server: DISCORD_SERVER, role: DISCORD_ROLES.guest } },
+  // whether a thread lies in a channel that is on the list has to be asked first
+  'discord-listed': {
+    system: 'discord', secret: DEV_DISCORD_BOT.token, given: { channel: DISCORD_CHANNELS.general, server: DISCORD_SERVER, role: DISCORD_ROLES.guest },
+    only: Object.fromEntries(['send-message', 'delete-channel'].map((action) => [action, { channel: [DISCORD_CHANNELS.general] }])),
+  },
+  telegram: {
+    secret: DEV_TELEGRAM_BOT.token, given: { chat: String(telegramUser(personOf('mia'))), group: String(TELEGRAM_GROUP.id) },
+    before: (apps) => { apps.do('telegram', 'say', { person: 'mia', text: 'Hello' }); apps.do('telegram', 'group', { person: 'mia', add: true }); return apps.do('telegram', 'admin', {}) },
+  },
+  // Telegram tells of a group other things than of a chat with one person
+  'telegram-group': { system: 'telegram', secret: DEV_TELEGRAM_BOT.token, given: { chat: String(TELEGRAM_GROUP.id), group: String(TELEGRAM_GROUP.id) }, before: (apps) => { apps.do('telegram', 'group', { person: 'mia', add: true }); return apps.do('telegram', 'admin', {}) } },
   'sap-s4hana': { service: 'sap', secret: deskToken('sap', 'adam'), fields: { host: DEV_SAP.host, client: DEV_SAP.client, user: DEV_SAP.user }, given: { order: '4500000001', customer: '17100001', taxCode: 'V0' } },
   successfactors: {
     secret: `${certificate.key}\n${certificate.certificate}`, sign_in: { certificate: { client_id: DEV_SUCCESSFACTORS.clientId, user: DEV_SUCCESSFACTORS.user } }, fields: { host: DEV_SUCCESSFACTORS.host, company: DEV_SUCCESSFACTORS.company },
@@ -129,8 +167,8 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
     secret: docusignToken('mia'), sign_in: { area: { client_id: DEV_DOCUSIGN.clientId } }, fields: { host: DEV_DOCUSIGN.host, sign_in: DEV_DOCUSIGN.signIn, account: DEV_DOCUSIGN.account },
     given: { signer: personOf('mia').email },
   },
-  jira: { secret: jiraToken('mia', true), fields: { cloud: DEV_JIRA.cloud, site: DEV_JIRA.site } },
-  'jira-data-center': { service: 'jira_data_center', secret: jiraToken('mia', false), fields: { host: DEV_JIRA.host } },
+  jira: { secret: jiraToken('olivia', true), fields: { cloud: DEV_JIRA.cloud, site: DEV_JIRA.site }, given: { colleague: 'editor@acme.test' } },
+  'jira-data-center': { service: 'jira_data_center', secret: jiraToken('olivia', false), fields: { host: DEV_JIRA.host }, given: { colleague: 'editor@acme.test' } },
   github: { secret: githubToken('olivia'), given: { repo: 'acme/tools', newRepository: 'acme/nexgile-check', workflow: 'ci.yml' } },
   'github-server': { system: 'github', service: 'github_enterprise_server', secret: githubToken('olivia', true), fields: { ...DEV_GITHUB_SERVER }, given: { repo: 'acme/tools', newRepository: 'acme/nexgile-check', workflow: 'ci.yml' } },
   'box-program': { system: 'box', secret: DEV_BOX.clientSecret, sign_in: { program: { client_id: DEV_BOX.clientId } }, fields: { enterprise: DEV_BOX.enterprise }, given: { colleague: 'editor@acme.test' } },
@@ -140,6 +178,12 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   },
   dynamics: { secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { environment: DEV_DYNAMICS.environment, tenant: DEV_DYNAMICS.tenant }, token: async (apps) => ((await apps.do('dynamics', 'token', { person: 'mia' })) as { access_token: string }).access_token },
   salesforce: { secret: deskToken('salesforce', 'mia'), sign_in: { area: { client_id: DEV_SALESFORCE.clientId } }, fields: { site: DEV_SALESFORCE.site } },
+  // the made-up arXiv counts in real time, and a check of a copy in one of its own
+  arxiv: { secret: '', sign_in: 'none', before: async (apps) => apps.limits(false) },
+  'hacker-news': { service: 'hacker_news', secret: '', sign_in: 'none' },
+  algolia: { secret: algoliaKey(), fields: { app: DEV_ALGOLIA.fabrikam, region: 'us' }, given: { index: 'products' } },
+  contentful: { secret: contentfulToken(), fields: { host: 'contentful.com', space: DEV_CONTENTFUL.fabrikam, environments: 'master, staging' }, given: { kind: 'Author' } },
+  n8n: { secret: JSON.stringify({ key: n8nKey(), signing_key: n8nPassphrase() }), fields: { host: DEV_N8N.host }, given: { workflow: 'Check an order' } },
   'google-maps': { service: 'google_maps', secret: googleMapsKey(), fields: { project: DEV_GOOGLE_MAPS.project }, given: { start: 'Hafenstraße 4, Köln', end: 'Industriestraße 12, Siegburg' } },
   apollo: { secret: apolloKey('fabrikam'), before: (apps) => apps.do('apollo', 'phones_after', { seconds: 30 }), given: { domain: 'northwind.test', phone: 'yes', sequence: 'After the fair in Bonn', mailbox: personOf('mia').email } },
   linkedin: { secret: linkedInToken('mia'), sign_in: { area: { client_id: DEV_LINKEDIN.clientId } }, given: { page: linkedInPage('fabrikam') }, person: (apps, does) => apps.do('linkedin', 'say', { post: /urn:li:\w+:\d+/.exec(does.link!)![0], text: markOf(does), as: 'kim' }) },
@@ -152,10 +196,9 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
     secret: instagramToken('mia'), sign_in: { area: { client_id: DEV_INSTAGRAM.clientId } }, finds: async (apps) => ({ picture: `${apps.at('www.instagram.com')}/made-up/picture.jpg` }),
     person: (apps, does) => (does.link!.includes('ig.me') ? apps.do('instagram', 'message', { text: markOf(does), as: 'una' }) : apps.do('instagram', 'comment', { post: does.link, text: markOf(does), as: 'una' })),
   },
-  instantly: {
-    secret: instantlyKey('fabrikam'), given: { sender: 'mia@fabrikam-lamps.test', reader: 'reader@elsewhere.test', credit: 'yes' },
-    person: async (apps, does) => { const name = `${markOf(does)} a campaign`; await apps.do('instantly', 'let_it_send', { campaign: name }); await apps.do('instantly', 'answer_comes', { campaign: name, from: 'reader@elsewhere.test', text: 'Here is an answer.' }) },
-  },
+  instantly: INSTANTLY,
+  // a campaign that waits for the morning says why it does not send
+  'instantly-at-night': { ...INSTANTLY, system: 'instantly', at: '2027-03-31T22:00:00Z' },
   'google-workspace': { service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, given: { colleague: 'editor@acme.test' }, token: (apps) => googleOf(() => apps).asPerson('mia', 'openid', 'userinfo.email', ...Object.keys(APPS['google-workspace']!.rights)) },
   'google-workspace-program': {
     system: 'google-workspace', service: 'google', secret: '', sign_in: { service_account: { acts_for: ['member@acme.test'] } }, given: { colleague: 'editor@acme.test', mailbox: 'member@acme.test' },
@@ -167,5 +210,5 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   stripe: { secret: stripeKey('adam'), fields: { account: DEV_STRIPE.account }, person: (apps, does) => apps.do('stripe', 'pay', { customer: 'kim', coins: 1200, ...(does.words.en.includes('transfer') ? { about: `${markOf(does)}, transfer`, by: 'customer_balance' } : { about: markOf(does) }) }) },
   todoist: { secret: DEV_TODOIST.personalToken('mia') },
   zendesk: { secret: deskToken('zendesk', 'adam'), fields: { site: 'acme' } },
-  trello: { secret: trelloToken('eddie'), fields: { api_key: DEV_TRELLO.key } },
+  trello: { secret: trelloToken('eddie'), fields: { api_key: DEV_TRELLO.key }, given: { colleague: '@miamember' } },
 }

@@ -97,6 +97,19 @@ describe('the nights that are kept', () => {
     expect(unpack(nights[0]!.evidence!, 'criteria')[0]).toMatchObject({ words: 'WHEN the invoice has case 1 THEN THE system SHALL answer it', run: 'invoice', pageName: 'Refunds', line: 10, restsOn: { where: 'handbook/09-paying.md' } })
   })
 
+  test('a mistake keeps where it was planted, and a night from before that was kept is read all the same', () => {
+    const night = madeUpNight({ at: AT })
+    keepNight(night, dir)
+    const [first] = unpack(readNights(dir).nights[0]!.evidence!, 'mistakesFound')
+    expect(first!.planted).toEqual({ sources: [{ where: 'handbook.md, line 9', words: 'The reminder comes <b>after three</b> days' }], on: 'Reminders and deputies' })
+    const { evidence } = night
+    const older = { ...night, id: `${night.id}-older`, evidence: { words: evidence!.words, rows: Object.fromEntries(Object.entries(evidence!.rows).map(([id, rows]) => [id, rows!.map((r) => r.slice(0, 9))])) } }
+    keepNight(older as unknown as Night, dir)
+    const { nights, broken } = readNights(dir)
+    expect([nights.length, broken]).toEqual([2, []])
+    expect(unpack(nights.find((n) => n.id === older.id)!.evidence!, 'mistakesFound')[0]).not.toHaveProperty('planted')
+  })
+
   test('one that is broken is left out and named, and the others stay', async () => {
     const [a, b] = two({}, {})
     keepNight(a, dir)
@@ -437,9 +450,10 @@ describe('the commands', () => {
   test('gate: 1 when it waits, 0 with a sentence, and it writes the same into the summary', async () => {
     const nights = join(dir, 'nights')
     const today = new Date().toISOString()
-    keepNight(madeUpNight({ at: new Date(Date.now() - 2 * 86_400_000).toISOString() }), nights)
     keepNight(madeUpNight({ at: today, amounts: { criteriaPerRequirement: [[300, 100], [300, 100]] } }), nights)
     const since = new Date(Date.now() - 86_400_000).toISOString()
+    // a second before the release: the gate reads the runs of results.json too, and none of them may lie between
+    keepNight(madeUpNight({ at: new Date(Date.parse(since) - 1_000).toISOString() }), nights)
     const summary = join(dir, 'summary.md')
     const run = (...more: string[]) => quiet(['gate', `--nights=${nights}`, `--since=${since}`, `--summary=${summary}`, ...more])
     expect((await run()).code).toBe(1)

@@ -30,6 +30,7 @@ import type {
   HookConfirmEvent,
   SkillProposalEvent,
   GitAccountEvent,
+  SourceSignInEvent,
   SkillCommandsRanEvent,
   StatusEvent,
   RetryEvent,
@@ -57,6 +58,7 @@ import type {
 } from '../types'
 import type { Message } from '../../../shared/types'
 import { generateMessageId, appendMessage, clearRetryStatus, timestampAtEnd } from '../helpers'
+import i18n from 'i18next'
 
 /**
  * Handle complete - agent loop finished
@@ -150,7 +152,7 @@ export function handleError(
   // Fail-safe: Mark any running tools as failed
   const messagesWithFailedTools = session.messages.map(m =>
     m.role === 'tool' && m.toolResult === undefined && m.toolStatus !== 'completed' && m.toolStatus !== 'error'
-      ? { ...m, toolStatus: 'error' as const, toolResult: 'Error occurred', isError: true }
+      ? { ...m, toolStatus: 'error' as const, toolResult: i18n.t('chatView.errorOccurred'), isError: true }
       : m
   )
 
@@ -187,7 +189,7 @@ export function handleTypedError(
   // Fail-safe: Mark any running tools as failed
   const messagesWithFailedTools = session.messages.map(m =>
     m.role === 'tool' && m.toolResult === undefined && m.toolStatus !== 'completed' && m.toolStatus !== 'error'
-      ? { ...m, toolStatus: 'error' as const, toolResult: 'Error occurred', isError: true }
+      ? { ...m, toolStatus: 'error' as const, toolResult: i18n.t('chatView.errorOccurred'), isError: true }
       : m
   )
 
@@ -337,6 +339,7 @@ export function handleInfo(
     content: event.message,
     timestamp: event.timestamp ?? timestampAtEnd(session.messages),
     infoLevel: event.level,
+    ...(event.budgetEnd ? { budgetEnd: event.budgetEnd } : {}),
   }
 
   return {
@@ -405,7 +408,8 @@ export function handleInterrupted(
     const byAuthor = new Map<string | null, string[]>()
     event.queuedMessages.forEach((text, i) => {
       const author = event.queuedMessageAuthors?.[i] ?? null
-      byAuthor.set(author, [...(byAuthor.get(author) ?? []), text])
+      const typed = session.messages.find(m => m.role === 'user' && m.typedHere !== undefined && m.content === text && (m.isQueued || takenBack.has(m.id)))?.typedHere
+      byAuthor.set(author, [...(byAuthor.get(author) ?? []), typed ?? text])
     })
     for (const [author, texts] of byAuthor) {
       // ...replying as the first of them that was a reply (the box holds one reply)
@@ -629,6 +633,8 @@ export function handleUserMessage(
   )
 
   let updatedMessages: Message[]
+  // CTL-13: no model got it. Whoever wrote it here has their words back in the box, to change them
+  const effects: Effect[] = []
 
   if (existingIndex >= 0) {
     const existingMessage = session.messages[existingIndex]
@@ -663,6 +669,7 @@ export function handleUserMessage(
     // state and dropping the queued chip mid-flight. The canonical backend
     // id is irrelevant to subsequent events: they all use
     // `event.optimisticMessageId` for routing (see the findIndex above).
+    if (message.underRules?.did === 'refused' && existingMessage.isPending) effects.push({ type: 'restore_input', text: existingMessage.content })
     const confirmed: Message = {
       ...existingMessage,
       ...(status === 'processing' || existingMessage.isPending ? { timestamp: message.timestamp } : {}),
@@ -670,6 +677,8 @@ export function handleUserMessage(
       ...(status === 'processing' ? { seenAt: Date.now() } : {}),
       // Keep the server's id next to the optimistic one: checkpoints (KR-107) are keyed by it.
       ...(existingMessage.id !== message.id ? { serverId: message.id } : {}),
+      // CTL-13: a rule of the organisation hid something in it. The chat has only what is left
+      ...(message.underRules ? { content: message.content, badges: message.badges, attachments: message.attachments, replyTo: message.replyTo, underRules: message.underRules, typedHere: existingMessage.typedHere ?? existingMessage.content } : {}),
       isPending: false,
       isQueued: status === 'queued',
     }
@@ -703,7 +712,7 @@ export function handleUserMessage(
       },
       streaming,
     },
-    effects: [],
+    effects,
   }
 }
 
@@ -1098,7 +1107,7 @@ export function handleCredentialRequest(
  */
 export function handleHookConfirm(
   state: SessionState,
-  event: HookConfirmEvent | SkillProposalEvent | GitAccountEvent | SkillCommandsRanEvent
+  event: HookConfirmEvent | SkillProposalEvent | GitAccountEvent | SourceSignInEvent | SkillCommandsRanEvent
 ): ProcessResult {
   const { session, streaming } = state
   const index = session.messages.findIndex(m => m.id === event.message.id)
@@ -1108,6 +1117,14 @@ export function handleHookConfirm(
   const messages = session.messages.slice()
   messages[index] = { ...messages[index]!, ...event.message }
   return { state: { session: { ...session, messages }, streaming }, effects: [] }
+}
+
+/** Like the cards above. When the turn has ended, the card moves below what the agent said after it: it has a later time then. */
+export function handleSourceSignIn(state: SessionState, event: SourceSignInEvent): ProcessResult {
+  const { session, streaming } = state
+  const before = session.messages.find(m => m.id === event.message.id)
+  if (!before || before.timestamp === event.message.timestamp) return handleHookConfirm(state, event)
+  return { state: { session: { ...session, messages: [...session.messages.filter(m => m !== before), event.message] }, streaming }, effects: [] }
 }
 
 /**

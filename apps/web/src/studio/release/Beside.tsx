@@ -23,13 +23,13 @@ function stateOf({ rules, beside }: Pick<StudioTestReport, 'rules' | 'beside'>) 
   const sum = (some: typeof critical) => some.reduce((all, { cases }) => all + cases, 0)
   return { outcome, all: sum(critical), isNew: sum(critical.filter((one) => one.isNew === true)) }
 }
-/** A rule that is broken by a locked case alone has no finding that the page could show. */
-function useHeadline(report: Pick<StudioTestReport, 'rules' | 'beside'>): string {
+/** A rule that is broken by a locked case or a real run (EVA-6) alone has no finding that the page could show. */
+function useHeadline(report: Pick<StudioTestReport, 'rules' | 'beside' | 'counts'>): string {
   const { t } = useTranslation()
   const { outcome, all, isNew } = stateOf(report)
   if (outcome === 'held' || outcome === undefined) return t('studio.releases.beside.nothingCritical')
   if (outcome === 'excused') return t('studio.releases.beside.excused')
-  if (all === 0) return t('studio.releases.beside.holdsLocked')
+  if (all === 0) return t(report.counts.rows ? 'studio.releases.beside.holdsOutside' : 'studio.releases.beside.holdsLocked')
   return isNew > 0 ? t('studio.releases.beside.holdsNew', { count: isNew, number: formatNumber(isNew) }) : t('studio.releases.beside.holds', { count: all, number: formatNumber(all) })
 }
 
@@ -93,12 +93,14 @@ export function Beside({ orgId, report, version, onAllow, aside }: BesideProps) 
   if (!useGap('qua', orgId) || report.beside === null || report.beside.length === 0) return null
   const { beside, comparedWith } = report
   const { outcome } = stateOf(report)
+  // the tests of a release that is at work already ran once more, and two columns with the same number would say nothing
+  const isAgain = comparedWith?.version === version
   const isHeld = outcome === 'broken'
   const worst = beside.flatMap(({ title, least, most, found }) => found.map((one) => ({ title, least, most, one }))).find(({ one }) => one.severity === 'critical')
   const head = 'px-2 py-1.5 text-end font-medium'
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3" data-beside={isHeld ? 'held' : 'fine'}>
-      <h3 id={id} className="text-title font-semibold wrap-anywhere">{comparedWith ? t('studio.releases.beside.title', { version, before: comparedWith.version }) : t('studio.releases.beside.titleFirst', { version })}</h3>
+      <h3 id={id} className="text-title font-semibold wrap-anywhere">{isAgain ? t('studio.releases.beside.titleAgain', { version }) : comparedWith ? t('studio.releases.beside.title', { version, before: comparedWith.version }) : t('studio.releases.beside.titleFirst', { version })}</h3>
       <div className={aside ? 'grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]' : 'min-w-0'}>
         <div className={PANEL}>
           <p className="flex min-w-0 flex-wrap items-center gap-2 font-semibold" data-beside-says={outcome}>{outcome !== 'held' && outcome !== undefined && <SeverityMark severity="critical" />}<span className="min-w-0 wrap-anywhere">{headline}</span></p>
@@ -113,8 +115,8 @@ export function Beside({ orgId, report, version, onAllow, aside }: BesideProps) 
               <thead>
                 <tr className="border-b border-border text-secondary">
                   <th scope="col" className="py-1.5 pe-2 text-start font-medium">{t('studio.releases.report.judges.judge')}</th>
-                  {comparedWith && <th scope="col" className={head}>{comparedWith.version}</th>}
-                  <th scope="col" className={head}>{version}</th>
+                  {comparedWith && <th scope="col" className={head}>{isAgain ? t('studio.releases.beside.then') : comparedWith.version}</th>}
+                  <th scope="col" className={head}>{isAgain ? t('studio.releases.beside.now') : version}</th>
                   <th scope="col" className="py-1.5 ps-4 text-start font-medium">{t('studio.releases.beside.findings')}</th>
                 </tr>
               </thead>
@@ -134,7 +136,7 @@ export function Beside({ orgId, report, version, onAllow, aside }: BesideProps) 
               </tbody>
             </table>
           </div>
-          {report.counts.locked > 0 && <p className="text-label-sm text-secondary">{t('studio.releases.report.judges.locked')}</p>}
+          {report.counts.locked + (report.counts.rows ?? 0) > 0 && <p className="text-label-sm text-secondary">{t(report.counts.rows ? 'studio.releases.report.judges.outside' : 'studio.releases.report.judges.locked')}</p>}
           {(worst || isHeld) && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               {worst && <SecondaryButton onClick={() => openFound(report.id)} data-open-finding="">{t('studio.releases.beside.open')}</SecondaryButton>}

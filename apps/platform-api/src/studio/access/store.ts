@@ -3,15 +3,14 @@
  * and groups.ts. Every function runs in the caller's organisation transaction, where a person finds only projects that are not shut to them.
  */
 import type { OrgTx } from '@nexgile/db'
-import {
-  memberAllows, STUDIO_ACCESS_LIMITS as L, STUDIO_PROJECT_RIGHTS, type OrgRole, type StudioAccessEntry, type StudioAccessWho, type StudioProjectAccessKind, type StudioProjectRight, type StudioShutProject,
-} from '@nexgile/platform-client'
+import { memberAllows, type MemberStanding, type OrgRole, STUDIO_ACCESS_LIMITS as L, STUDIO_PROJECT_RIGHTS, type StudioAccessEntry, type StudioAccessWho, type StudioProjectAccessKind, type StudioProjectRight, type StudioShutProject } from '@nexgile/platform-client'
+import { memberMay, standingAcross } from '../../authz/own-roles.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { textList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 
-/** Who may say who sees a project, if they manage it: `studio.project.share` in the policy. */
-export const SHARERS: readonly OrgRole[] = ['owner', 'admin', 'editor']
+/** A row of `memberships` of somebody who looks after the whole Studio of the organisation: they see every project that is for everybody. */
+export const runsStudio = (tx: OrgTx, m = tx.fragment`m`) => memberMay(tx, 'studio.people.manage', m)
 /** What each right asks of the role in the organisation. */
 const ASKS: Record<StudioProjectRight, string> = { look: 'studio.project.view', change: 'studio.package.edit', release: 'studio.release.approve', manage: 'studio.project.share' }
 
@@ -43,7 +42,7 @@ const mainOne = (tx: OrgTx, projectId: string) => tx.fragment`(select studio_mai
 export const reaches = (tx: OrgTx, projectId: string, right: StudioProjectRight) => tx.fragment`(
   not exists (select 1 from studio_projects sp where sp.org_id = m.org_id and sp.id = ${projectId} and (sp.access = 'people' or sp.unit_id is not null))
   or exists (select 1 from studio_projects sp where sp.org_id = m.org_id and sp.id = ${projectId} and sp.access = 'everyone' and sp.unit_id is not null
-    and (m.role in ('owner', 'admin') or m.user_id in (select org_unit_reached_by(sp.org_id, sp.unit_id, ${STUDIO_PROJECT_RIGHTS.indexOf(right) + 1}::smallint))))
+    and (${runsStudio(tx)} or m.user_id in (select org_unit_reached_by(sp.org_id, sp.unit_id, ${STUDIO_PROJECT_RIGHTS.indexOf(right) + 1}::smallint))))
   or exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id = ${mainOne(tx, projectId)}
     and e.may = any(${textList(tx, STUDIO_PROJECT_RIGHTS.slice(STUDIO_PROJECT_RIGHTS.indexOf(right)))}) and ${entryOf(tx)}))`
 
@@ -58,7 +57,7 @@ export interface Without {
 export async function managersOf(tx: OrgTx, projectId: string, without: Without = {}, limit = 1): Promise<string[]> {
   const rows = await tx.named('studio.access.managers')<{ id: string }>`
     select m.user_id as id from memberships m
-    where m.org_id = ${tx.orgId} and m.role = any(${textList(tx, SHARERS)}) and (m.ends_at is null or m.ends_at > now())
+    where m.org_id = ${tx.orgId} and ${memberMay(tx, 'studio.project.share')} and (m.ends_at is null or m.ends_at > now())
       and exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id = ${mainOne(tx, projectId)} and e.may = 'manage'
         and e.id is distinct from ${without.entryId ?? null}::uuid and (e.group_id is null or e.group_id is distinct from ${without.group ?? null}::uuid)
         and (e.user_id = m.user_id
@@ -78,8 +77,8 @@ export interface WhoRow {
   userId: string | null
   userName: string | null
   email: string | null
-  role: OrgRole | null
-  approver: boolean | null
+  /** Who they are in the organisation; null for a group. */
+  member: MemberStanding | null
   groupId: string | null
   groupName: string | null
   directoryId: string | null
@@ -108,7 +107,7 @@ export const nameOf = (name: string | null, email: string | null): string => nam
 
 /** What an entry `e` of `studio_project_people` or `org_unit_people` says of who it is for. */
 export const whoColumns = (tx: OrgTx) => tx.fragment`
-  e.user_id as "userId", u.display_name as "userName", u.primary_email::text as email, m.role, m.studio_approver as approver,
+  e.user_id as "userId", u.display_name as "userName", u.primary_email::text as email, ${standingAcross(tx)} as member,
   e.group_id as "groupId", g.name::text as "groupName", e.directory_group_id as "directoryId", d.display_name::text as "directoryName",
   case when e.group_id is not null then ${peopleOfGroup(tx, tx.fragment`e.group_id`)} when e.directory_group_id is not null then ${peopleOfDirectoryGroup(tx, tx.fragment`e.directory_group_id`)} else 1 end as people`
 export const whoJoins = (tx: OrgTx) => tx.fragment`
@@ -120,13 +119,13 @@ export const whoJoins = (tx: OrgTx) => tx.fragment`
 export const byWho = (tx: OrgTx) => tx.fragment`lower(coalesce(u.display_name, u.primary_email::text, g.name::text, d.display_name::text)), e.id`
 export const whoJson = (e: WhoRow): StudioAccessWho =>
   e.userId
-    ? { kind: 'person', id: e.userId, name: nameOf(e.userName, e.email), email: e.email ?? '', role: e.role ?? 'viewer' }
+    ? { kind: 'person', id: e.userId, name: nameOf(e.userName, e.email), email: e.email ?? '', role: e.member?.role ?? 'viewer' }
     : e.groupId
       ? { kind: 'group', id: e.groupId, name: e.groupName ?? '', people: e.people }
       : { kind: 'directory', id: e.directoryId!, name: e.directoryName ?? '', people: e.people }
 
 /** Whether the role of the person, with what an administrator gave them, allows what a right on a project is for. Always for a group: it depends on who is in it. */
-export const roleLets = (e: Pick<WhoRow, 'userId' | 'role' | 'approver'>, right: StudioProjectRight): boolean => !e.userId || memberAllows({ role: e.role ?? 'viewer', studioApprover: e.approver === true }, ASKS[right])
+export const roleLets = (e: Pick<WhoRow, 'userId' | 'member'>, right: StudioProjectRight): boolean => !e.userId || (e.member !== null && memberAllows(e.member, ASKS[right]))
 
 function entryJson(e: EntryRow): StudioAccessEntry {
   return {

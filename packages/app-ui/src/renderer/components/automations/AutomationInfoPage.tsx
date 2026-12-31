@@ -4,11 +4,12 @@
  * Detail view for a selected automation, using the Info_Page compound component system.
  * Follows SourceInfoPage pattern: Hero → Sections (When, Then, Settings, History, JSON).
  *
- * Where the host can start a task from outside (AUT-1), a scheduled task's page has two columns: what starts it at the left (When, its
- * address, If), what it does and what came in at the right. Everywhere else it is one column, as before.
+ * Where the host can start a task from outside (AUT-1), a scheduled task's page has two columns: what starts it at the left (the list of all its
+ * starts, AUT-2, its address, If), what it does, what it may use at most (AUT-5) and what came in at the right. Everywhere else it is one column.
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { PauseCircle, AlertCircle, FolderKanban } from 'lucide-react'
 import { useAtomValue } from 'jotai'
@@ -31,11 +32,19 @@ import { AutomationActionRow } from './AutomationActionRow'
 import { AutomationTestPanel } from './AutomationTestPanel'
 import { AutomationEventTimeline } from './AutomationEventTimeline'
 import { PhaseBadge } from './PhaseBadge'
-import { useTaskStarts, type HostTaskRun } from '@/host'
+import { TaskStartsWhen } from './TaskStartsWhen'
+import { SwitchedItselfOff, TaskLimitsPart, type TaskLimitsPartProps } from './TaskLimitsPart'
+import { useTaskStarts, type HostTaskRun, type HostTaskStarts } from '@/host'
 import { useOpenThread } from '@/components/projects/threads/useOpenThreadPane'
+import { useTaskLimits } from '@/hooks/useTaskLimits'
 import { usePermittedPermissionMode } from '@/hooks/useAvailablePermissionModes'
 import { getEventDisplayName, getPermissionDisplayName, flattenConditions, type AutomationListItem, type ExecutionEntry, type TestResult } from './types'
 import { describeCron, editedAutomationNote, upcomingRuns } from './utils'
+
+/** "At most" with what the platform skipped by itself while the workspace slept. */
+function LimitsWithOutside({ starts, ...props }: TaskLimitsPartProps & { starts: HostTaskStarts }) {
+  return <TaskLimitsPart {...props} outside={starts.useOutside(props.taskId)} />
+}
 
 // ============================================================================
 // Component
@@ -74,6 +83,7 @@ export function AutomationInfoPage({
   const taskStarts = useTaskStarts()
   // A task is what runs at its times; an automation that reacts to something in the workspace has no address
   const starts = automation.event === 'SchedulerTick' ? taskStarts : null
+  const limits = useTaskLimits(workspace?.id, automation.id)
   const openThread = useOpenThread(workspace?.id ?? '')
   const openRun = React.useCallback((run: HostTaskRun) => {
     if (run.projectSlug && run.threadId) {
@@ -96,7 +106,7 @@ export function AutomationInfoPage({
 
   const when = (
     <Info_Section
-      title={t(starts ? 'automations.sectionWhenOpen' : 'automations.sectionWhen')}
+      title={t('automations.sectionWhen')}
       description={t('automations.sectionWhenDescription')}
       actions={editActions}
     >
@@ -119,7 +129,7 @@ export function AutomationInfoPage({
             {runAt ? (
               <Info_Table.Row
                 label={t('projectSchedules.once')}
-                value={runAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', ...(automation.timezone ? { timeZone: automation.timezone } : {}) })}
+                value={runAt.toLocaleString(shownLocale('en-US'), { dateStyle: 'medium', timeStyle: 'short', ...(automation.timezone ? { timeZone: automation.timezone } : {}) })}
               />
             ) : describeCron(automation.cron) !== automation.cron.trim().split(/\s+/).join(' ') && (
               // A schedule that has no words stands once, as the expression below
@@ -137,8 +147,8 @@ export function AutomationInfoPage({
                     const spansYears = nextRuns.length > 1 && nextRuns[0].getFullYear() !== nextRuns[nextRuns.length - 1].getFullYear()
                     return nextRuns.map((date, i) => (
                       <span key={i} className="text-label text-secondary tabular-nums">
-                        {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: automation.timezone, ...(spansYears && { year: 'numeric' }) })}{' '}
-                        {date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: automation.timezone })}
+                        {date.toLocaleDateString(shownLocale('en-US'), { month: 'short', day: 'numeric', timeZone: automation.timezone, ...(spansYears && { year: 'numeric' }) })}{' '}
+                        {date.toLocaleTimeString(shownLocale('en-US'), { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: automation.timezone })}
                       </span>
                     ))
                   })()}
@@ -223,8 +233,10 @@ export function AutomationInfoPage({
           </Info_Alert>
         )}
 
-        {/* Disabled warning */}
-        {!automation.enabled && (
+        {/* Disabled warning, or that it switched itself off */}
+        {!automation.enabled && limits.view?.off ? (
+          <SwitchedItselfOff off={limits.view.off} onSwitchOn={onToggleEnabled} />
+        ) : !automation.enabled && (
           <Info_Alert variant="warning" icon={<PauseCircle />}>
             <Info_Alert.Title>{t('automations.pausedTitle')}</Info_Alert.Title>
             <Info_Alert.Description>
@@ -237,12 +249,13 @@ export function AutomationInfoPage({
           <div className="@container">
             <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" data-testid="task-starts">
               <div className="min-w-0 space-y-6">
-                {when}
+                {workspace && <TaskStartsWhen starts={starts} automation={automation} project={project} workspaceId={workspace.id} />}
                 <starts.Address taskId={automation.id} />
                 {conditions}
               </div>
               <div className="min-w-0 space-y-6">
                 {then}
+                {workspace && <LimitsWithOutside starts={starts} workspaceId={workspace.id} taskId={automation.id} limits={limits} />}
                 <starts.CameIn taskId={automation.id} onOpenRun={openRun} />
               </div>
             </div>
@@ -252,6 +265,7 @@ export function AutomationInfoPage({
             {when}
             {conditions}
             {then}
+            {workspace && <TaskLimitsPart workspaceId={workspace.id} taskId={automation.id} limits={limits} />}
           </>
         )}
 

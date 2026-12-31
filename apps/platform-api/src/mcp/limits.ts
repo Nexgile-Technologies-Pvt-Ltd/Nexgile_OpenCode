@@ -14,7 +14,7 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
 import type { McpPrincipal } from './actor.ts'
 import type { AgentTurnRef } from './agent-turn.ts'
-import { messagesOf, writeToolsCalled } from './route.ts'
+import { coworkToolsCalled, messagesOf, writeToolsCalled } from './route.ts'
 
 export const MCP_GRANT_WINDOW_SECONDS = 3600
 
@@ -26,13 +26,13 @@ export interface GrantCharge {
 
 /**
  * The charge of a body: every `tools/call` message is a call; a write tool the client may call (with `scopes`, as its
- * token's scopes allow) is also a write, except in an Ask the agent turn (`turn`).
+ * token's scopes allow) is also a write, except in an Ask the agent turn (`turn`). DOR-3: so is a write tool for threads of Cowork.
  */
 export function chargeOf(body: unknown, clientId: string, scopes?: readonly string[], turn: Pick<AgentTurnRef, 'messageId'> | null = null): GrantCharge {
   let calls = 0
   for (const m of messagesOf(body)) if (typeof m === 'object' && m !== null && (m as { method?: unknown }).method === 'tools/call') calls++
   // AGT-2.3: a turn's writes are bounded by its own limits, not the grant's hourly writes
-  return { calls, writes: turn ? 0 : writeToolsCalled(body, clientId, scopes).length }
+  return { calls, writes: turn ? 0 : writeToolsCalled(body, clientId, scopes).length + (scopes?.includes('cowork:write') ? coworkToolsCalled(body, 'write').length : 0) }
 }
 
 /**

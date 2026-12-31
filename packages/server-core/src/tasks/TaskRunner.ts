@@ -276,6 +276,8 @@ interface AttemptState {
   replies: string[];
   /** The user stopped this attempt: only a turn answering their message completes it. */
   waitingForUser?: boolean;
+  /** A budget in money was used up (CTL-1): its session goes on by itself, and the turn that completes it carries its output. */
+  waitingForMoney?: boolean;
 }
 
 interface MapItemState extends AttemptState {
@@ -694,6 +696,7 @@ class ActiveRun {
     st.attempt += 1;
     st.replies = [];
     st.waitingForUser = false;
+    st.waitingForMoney = false;
     st.items = undefined;
     st.iteration = undefined;
     st.nextIteration = undefined;
@@ -810,6 +813,7 @@ class ActiveRun {
         items[index]!.attempt += 1;
         items[index]!.replies = [];
         items[index]!.waitingForUser = false;
+        items[index]!.waitingForMoney = false;
         running += 1;
         void this.dispatchItem(node, index);
       }
@@ -912,6 +916,7 @@ class ActiveRun {
     st.iteration = iteration;
     st.replies = [];
     st.waitingForUser = false;
+    st.waitingForMoney = false;
     try {
       let prompt = await this.buildPrompt(node, { iteration });
       if (previous !== undefined && node.loop?.carry) {
@@ -1047,6 +1052,12 @@ class ActiveRun {
       this.pauseForBudget();
     }
 
+    if (evt.goesOn) {
+      attempt.waitingForMoney = true;
+      this.log({ kind: 'node-waiting', nodeId, sessionId: evt.sessionId, reason: 'budget' });
+      return;
+    }
+    attempt.waitingForMoney = false;
     if (evt.reason === 'interrupted' || evt.reason === 'timeout') {
       // The user stopped the step, usually to steer it. It is not finished and must not fail:
       // it waits for them, and the turn that completes it later carries its output.
@@ -1168,6 +1179,8 @@ class ActiveRun {
     const attempt: AttemptState = item ?? st;
     // A replaced (retried) session, or one the user stopped and now steers, is not ours to stop.
     if (attempt.sessionId !== sessionId || attempt.waitingForUser) return;
+    // Its time does not run while it waits for money
+    if (attempt.waitingForMoney) return this.watchAttempt(this.byId.get(ref.nodeId)!, sessionId);
     let person = false;
     try {
       person = this.deps.host.isWaitingForPerson?.(sessionId) ?? false;
@@ -1431,8 +1444,8 @@ class ActiveRun {
     this.verdictOff?.();
     this.verdictOff = this.deps.host.onSessionComplete((evt) => {
       if (evt.sessionId !== orchestrator) return;
-      // A stopped verification turn is not an answer: the user continues it, and that turn answers.
-      if (evt.reason === 'interrupted' || evt.reason === 'timeout') return;
+      // A stopped verification turn is not an answer: the user continues it (or it goes on when there is money again), and that turn answers.
+      if (evt.goesOn || evt.reason === 'interrupted' || evt.reason === 'timeout') return;
       const text = evt.finalText ?? '';
       // Still verifying with background agents: they wake the orchestrator for the verdict turn.
       if ((evt.backgroundWorkRunning ?? 0) > 0 && parseVerdict(text).result === 'unparsed') return;

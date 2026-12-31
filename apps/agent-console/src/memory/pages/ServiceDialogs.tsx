@@ -1,20 +1,17 @@
-/** What an administrator does with a memory service of another company: connects one, gives its key, stops a move, brings the memory back, and gives up waiting for it. */
+/** What an administrator does with a memory service that is connected: gives its key, stops a move, brings the memory back, and gives up waiting for it. For a new one, see ConnectService.tsx. */
 import { type ReactNode, useRef, useState } from 'react'
 import { ApiError, type Client } from '../../api/client.ts'
-import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { SHARED_CHOICE } from '../../secrets/shared.ts'
-import { OpenPage } from '../../shell/OpenPage.tsx'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { Segments } from '../../ui/Segments.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { type DraftField, draftFor, fieldsOf, isOptional, type Kept, KEY_WAYS, missingIn, needsAddress, type Offer, PROBLEMS, type ServiceDraft, type SignInWay, TRY_TAKES, usedOf, whereOf, type WhereKept } from '../service.ts'
+import { type Kept, type Offer, PROBLEMS, TRY_TAKES, type WhereKept } from '../service.ts'
+import { CheckOutput, linesIn } from './ServiceTrial.tsx'
 
 export interface ServiceDialogProps {
   area: AreaOfMe
@@ -22,24 +19,25 @@ export interface ServiceDialogProps {
   /** Where the focus goes when the button is not there any more. */
   toCard(): HTMLElement | null
 }
-type OfNow = ServiceDialogProps & { now: WhereKept }
+export type OfNow = ServiceDialogProps & { now: WhereKept }
 type OfService = ServiceDialogProps & { service: Kept }
 
-/** Whoever waits longer than that for a new entry is told so. */
-const SLOW_MS = 5_000
-const NOTHING_WRONG: ReadonlyMap<DraftField, TextKey> = new Map()
 /** The first one that is wrong. */
-const WRONG = '[aria-invalid="true"]:is(input, select)'
+export const WRONG = ':is([aria-invalid="true"]:is(input, select), [data-wrong])'
 
 /** Why a service or its key was not taken. `isTrial`: nothing of the area has left, because the Runtime tried it with a made-up entry only. */
-function NotTaken({ failure, isTrial = false }: { failure: Failure; isTrial?: boolean }) {
+export function NotTaken({ failure, isTrial = false, address }: { failure: Failure; isTrial?: boolean; /** Null: of tools, which no command tries from outside. */ address?: string | null }) {
   const { t } = useTexts()
   const { error } = failure
   const words = error?.reason ? PROBLEMS[error.reason] : undefined
+  if (isTrial && error?.reason === 'behind') return <Notice kind="bad">{t('memoryService.connect.behind')}</Notice>
   if (!error || !words) return <Refused failure={failure} />
+  const hasLines = error.reason === 'wrong' && address !== undefined && error.fields.some(({ field }) => field.startsWith('check.'))
   return (
     <Notice kind="bad" title={t(words)}>
-      {error.fields.map(({ message }) => (
+      {hasLines && <CheckOutput address={address} lines={linesIn(error.fields)} />}
+      {/* what a service lacks stands in the form, in the language of the page */}
+      {!hasLines && error.reason !== 'lacks' && error.fields.map(({ message }) => (
         // the Runtime says what the service has answered, and it speaks English
         <p key={message} lang="en" className="mt-1 wrap-anywhere">
           {visible(message)}
@@ -51,133 +49,7 @@ function NotTaken({ failure, isTrial = false }: { failure: Failure; isTrial?: bo
   )
 }
 
-export function ConnectService({ area, known, toCard, now, offer }: OfNow & { offer: Offer }) {
-  const { t } = useTexts()
-  const { client } = useConsole()
-  const box = useRef<HTMLDivElement>(null)
-  const focusOn = useFocusAfterDrawing()
-  const [draft, setDraft] = useState<ServiceDraft>(() => draftFor(offer))
-  const [wrong, setWrong] = useState(NOTHING_WRONG)
-  const done = useRef<{ waits: boolean; isSlow: boolean }>({ waits: false, isSlow: false })
-  const title = visible(offer.title)
-  const from = usedOf(now)
-  const set = (next: Partial<ServiceDraft>, ...healed: DraftField[]): void => {
-    setDraft({ ...draft, ...next })
-    setWrong(new Map([...wrong].filter(([field]) => !healed.includes(field))))
-  }
-  const say = (field: DraftField): string | null => {
-    const key = wrong.get(field)
-    return key ? t(key) : null
-  }
-  const isReady = (): boolean => {
-    const missing = missingIn(offer, draft)
-    setWrong(missing)
-    if (missing.size > 0) focusOn(() => box.current?.querySelector<HTMLElement>(WRONG))
-    return missing.size === 0
-  }
-  const own = draft.keys[draft.way]
-  const setKey = (text: string): void => set({ keys: { ...draft.keys, [draft.way]: text } }, 'key')
-  const plain = { spellCheck: false, autoComplete: 'off', autoCapitalize: 'none', dir: 'ltr' } as const
-  return (
-    <ReasonDialog
-      label={t('memoryService.connect')}
-      named={`${t('memoryService.connect')}: ${title}`}
-      confirmLook="main"
-      title={t('memoryService.connect.title', { service: title })}
-      confirm={t('memoryService.connect.now')}
-      reasonLabel={t('changes.reason')}
-      isForm
-      onOpen={() => {
-        // what somebody has filled in before stays, except the key and the yes
-        setDraft({ ...draft, keys: { ...draft.keys, value: '' }, isAgreed: false })
-        setWrong(NOTHING_WRONG)
-        done.current = { waits: false, isSlow: false }
-      }}
-      onClose={() => setDraft((last) => ({ ...last, keys: { ...last.keys, value: '' } }))}
-      isReady={isReady}
-      send={async (reason) => {
-        const body = { ...whereOf(offer, draft), textsLeaveTheNetwork: true as const, replaces: offer.change, reason }
-        const { state, foundAfterMs } = await client('memory.connect_service', { params: { area: area.id, service: offer.id }, body }, { timeoutMs: TRY_TAKES })
-        done.current = { waits: state === 'waits', isSlow: state === 'connected' && (foundAfterMs === null || foundAfterMs > SLOW_MS) }
-      }}
-      failed={(failure) => <NotTaken failure={failure} isTrial />}
-      refresh={() => void known.refresh()}
-      at={known.at}
-      said={() => (done.current.waits ? t('changes.said.waits') : [t('memoryService.connect.said'), done.current.isSlow && t('memoryService.connect.slow')].filter(Boolean).join(' '))}
-      onDone={() => void known.refresh()}
-      goesAway={toCard}
-    >
-      <div ref={box} className="space-y-4">
-        <p className="text-label">{t('memoryService.connect.what', { count: now.entries })}</p>
-        {from && <p className="text-label">{t('memoryService.connect.from', { from: visible(from.title) })}</p>}
-        <p className="text-label text-secondary">{t('memoryService.connect.tried')}</p>
-        {needsAddress(offer) && (
-          <Field field="address" label={t('memoryService.address')} hint={offer.address === null ? t('memoryService.address.own', { example: offer.addressExample }) : t('memoryService.address.hint')} error={say('address')}>
-            {(shared) => <input {...shared} {...plain} value={draft.address} maxLength={2000} inputMode="url" aria-required onChange={(event) => set({ address: event.target.value }, 'address')} />}
-          </Field>
-        )}
-        {offer.signIn.length > 1 && (
-          <Field field="signIn" label={t('memoryService.signIn')} hint={draft.signIn === 'key' ? undefined : t('memoryService.signIn.hint')} error={null}>
-            {(shared) => (
-              <select {...shared} value={draft.signIn} onChange={(event) => set({ signIn: event.target.value as SignInWay }, 'key', 'tenant', 'client')}>
-                {offer.signIn.map((way) => (
-                  <option key={way} value={way}>
-                    {t(`memoryService.signIn.${way}`)}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        )}
-        {fieldsOf(offer, draft.signIn).map((field) => {
-          const { name, example, choices } = field
-          const list = `${offer.id}-${name}`
-          return (
-            <div key={name}>
-              <Field field={name} label={t(`memoryService.field.${name}`)} hint={t(isOptional(field, draft.signIn) ? 'memoryService.field.optional' : 'memoryService.field.hint', { example })} error={say(name)}>
-                {(shared) => <input {...shared} {...plain} value={draft.place[name] ?? ''} maxLength={500} aria-required={!isOptional(field, draft.signIn)} {...(choices.length > 0 && { list })} onChange={(event) => set({ place: { ...draft.place, [name]: event.target.value } }, name)} />}
-              </Field>
-              {choices.length > 0 && (
-                <datalist id={list}>
-                  {choices.map((one) => (
-                    <option key={one} value={one} />
-                  ))}
-                </datalist>
-              )}
-            </div>
-          )
-        })}
-        {draft.signIn === 'key' && <OpenPage page={SHARED_CHOICE} area={area} chosen={draft.named} choose={(named) => set({ named }, 'key')} error={draft.named === null ? null : say('key')} />}
-        {draft.signIn === 'key' && draft.named === null && (
-          <>
-            <div className="space-y-2">
-              <p aria-hidden className="text-label font-medium">
-                {t('memoryService.keyWay')}
-              </p>
-              <Segments label={t('memoryService.keyWay')} field="keyWay" options={KEY_WAYS.map((way) => ({ id: way, name: t(`memoryService.keyWay.${way}`) }))} chosen={draft.way} onChoose={(way) => set({ way, keys: { ...draft.keys, value: '' } }, 'key')} />
-            </div>
-            {draft.way === 'value' ? (
-              <KeyField value={own} set={setKey} error={say('key')} offer={offer} />
-            ) : (
-              <Field key={draft.way} field="key" label={t('memoryService.place')} hint={t(draft.way === 'vault' ? 'memoryService.place.vault' : draft.way === 'google' ? 'memoryService.place.google' : 'memoryService.place.name')} error={say('key')}>
-                {(shared) => <input {...shared} {...plain} value={own} maxLength={1000} aria-required onChange={(event) => setKey(event.target.value)} />}
-              </Field>
-            )}
-          </>
-        )}
-        {!needsAddress(offer) && (
-          <Field field="address" label={t('memoryService.address.other')} hint={t('memoryService.address.region', { example: offer.addressExample })} error={null}>
-            {(shared) => <input {...shared} {...plain} value={draft.address} maxLength={2000} inputMode="url" onChange={(event) => set({ address: event.target.value }, 'address')} />}
-          </Field>
-        )}
-        {offer.talks && <Tick field="talks" label={t('memoryService.talks.connect', { service: visible(offer.talks.title) })} hint={t('memoryService.talks.what')} error={null} isOn={draft.talks} set={(talks) => set({ talks, isAgreed: false }, 'agreed')} />}
-        <Tick field="agreed" label={t(draft.talks && offer.talks ? 'memoryService.yes.talks' : 'memoryService.yes', { service: title })} error={say('agreed')} isOn={draft.isAgreed} set={(isAgreed) => set({ isAgreed }, 'agreed')} />
-      </div>
-    </ReasonDialog>
-  )
-}
-
-function KeyField({ value, set, error, offer }: { value: string; set(text: string): void; error: string | null; offer: Pick<Offer, 'keyAt' | 'keyForm'> | undefined }) {
+export function KeyField({ value, set, error, offer }: { value: string; set(text: string): void; error: string | null; offer: Pick<Offer, 'keyAt' | 'keyForm'> | undefined }) {
   const { t } = useTexts()
   const form = offer?.keyForm
   return (
@@ -185,7 +57,7 @@ function KeyField({ value, set, error, offer }: { value: string; set(text: strin
       <Field field="key" label={t('memoryService.key')} hint={[form && t(`memoryService.key.${form}`), t('memoryService.key.hint')].filter(Boolean).join(' ')} error={error}>
         {(shared) => <input {...shared} type="password" autoComplete="new-password" spellCheck={false} maxLength={20_000} aria-required value={value} onChange={(event) => set(event.target.value)} />}
       </Field>
-      {offer && (
+      {offer?.keyAt && (
         <a href={offer.keyAt} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-6 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
           {t('memoryService.key.where')}
         </a>

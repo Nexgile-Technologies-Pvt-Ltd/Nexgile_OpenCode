@@ -4,13 +4,13 @@
  * stopped in the middle: `deleteOnward` goes on with it.
  */
 import { addAreaEvent } from '../record/index.ts'
-import { type AreaActor, beginMemoryDeletion, countEntriesOf, type DeletedMemory, deleteMemoryProposals, deleteSomeMemory, listOpenMemoryDeletions, type MemoryDeletion } from '../store/index.ts'
+import { type AreaActor, beginMemoryDeletion, countEntriesOf, type DeletedMemory, deleteMemoryProposals, deleteSomeMemory, listOpenMemoryDeletions, type MemoryDeletion, noteMemoryDeletion } from '../store/index.ts'
 import type { AgentMemoryOptions } from './memory.ts'
 
 /** So many rows go in one transaction. */
 const PART = 500
 
-type Options = Pick<AgentMemoryOptions, 'store' | 'clock'>
+type Options = Pick<AgentMemoryOptions, 'store' | 'clock' | 'rulesOf'>
 
 export interface BegunDeletion {
   id: string
@@ -23,7 +23,7 @@ export interface BegunDeletion {
 }
 
 /** Null: there is nothing to delete. */
-export async function beginDeletion({ store, clock }: Options, areaId: string, which: DeletedMemory, { what, reason, actor }: Pick<MemoryDeletion, 'what' | 'reason'> & { actor: AreaActor & { id: string } }): Promise<BegunDeletion | null> {
+export async function beginDeletion({ store, clock, rulesOf }: Options, areaId: string, which: DeletedMemory, { what, reason, actor }: Pick<MemoryDeletion, 'what' | 'reason'> & { actor: AreaActor & { id: string } }): Promise<BegunDeletion | null> {
   return store.inArea(areaId, async (tx) => {
     const now = clock.now()
     const id = `memory-deletion-${Bun.randomUUIDv7()}`
@@ -32,6 +32,7 @@ export async function beginDeletion({ store, clock }: Options, areaId: string, w
     const proposals = 'memories' in which ? await deleteMemoryProposals(tx, which.memories) : 0
     const entries = await beginMemoryDeletion(tx, which, { id, what, person: actor.id, reason, at: now }, now)
     if (entries + proposals === 0) return held === 0 ? null : { id, entries, held, proposals }
+    if ((rulesOf?.(areaId) ?? null) !== null) await noteMemoryDeletion(tx, { id, what, person: actor.id, at: now })
     await addAreaEvent(tx, clock, { type: 'memory.deleted_together', v: 1, actor, details: { deletion: id, what, entries, ...(held > 0 && { held }), ...(proposals > 0 && { proposals }), ...('memories' in which && { memories: [...which.memories] }), ...(reason !== '' && { reason }) } })
     return { id, entries, held, proposals }
   }, 'memory.begin_deletion')

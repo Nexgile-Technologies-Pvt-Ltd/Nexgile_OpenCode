@@ -17,7 +17,7 @@ import type { Schedule } from '../form.ts'
 import { cityOf } from '../when.ts'
 import { clockAt, shortDay } from '../clock.ts'
 import { endedWords, nameOf, type Start, toneOf, whyWords } from '../words.ts'
-import { None } from './ScheduleList.tsx'
+import { None } from './None.tsx'
 import { soon, useAfter } from './use-soon.ts'
 
 /** So many stand beside the form. */

@@ -14,7 +14,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
+import { ALL_ON, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -41,7 +41,8 @@ async function expectAccessible(page: Page): Promise<void> {
 
 test('with the keyboard: what each template is, when to take it, and a whole process under the name of the project', async ({ page, org }) => {
   const dialog = await openDialog(page, org.slug)
-  await expect(dialog.getByRole('radio')).toHaveCount(6)
+  // with every part on, a file of another program can be the beginning, too
+  await expect(dialog.getByRole('radio')).toHaveCount(TEMPLATES.length + 1 + Number(ALL_ON))
   await expect(radio(dialog, en('studio.templates.empty.title'))).toBeChecked()
   for (const { title, description, when, whenNot } of TEMPLATES) await expect(radio(dialog, title)).toHaveAccessibleDescription(`${description} Take it when: ${when} Not when: ${whenNot}`)
   await expectAccessible(page)
@@ -53,6 +54,7 @@ test('with the keyboard: what each template is, when to take it, and a whole pro
     await page.keyboard.press('Tab')
     await expect(radio(dialog, en('studio.templates.empty.title'))).toBeFocused({ timeout: 100 })
   }).toPass()
+  if (ALL_ON) await page.keyboard.press('ArrowDown')
   for (const { title } of TEMPLATES.slice(0, 4)) {
     await page.keyboard.press('ArrowDown')
     await expect(radio(dialog, title)).toBeChecked()

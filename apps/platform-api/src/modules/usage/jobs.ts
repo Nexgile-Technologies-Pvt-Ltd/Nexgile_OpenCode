@@ -6,6 +6,7 @@
  *   stops whose 10 minutes are over (warnings.ts);
  * - `usage.reconcile`, daily: the rollups of the last 3 days (reconcile.ts);
  * - `usage.spend_purses`, every 5 minutes: purses of runners that are gone, or closed for ten minutes, are settled (CTL-1, budgets.ts);
+ * - `usage.spend_minute`, every minute: who joined or left a group with a budget, and requests for more that wait or are over (CTL-2, spend-minute.ts);
  * - `usage.retention`, daily: usage events after 400 days, rollups after 25 months, notices after 13 months; the same for budgets in money.
  */
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -21,6 +22,7 @@ export const USAGE_JOB_PERIODS = {
   'usage.members': 86_400,
   'usage.quota_check': 300,
   'usage.spend_purses': 300,
+  'usage.spend_minute': 60,
   'usage.reconcile': 86_400,
   'usage.retention': 86_400,
 } as const
@@ -50,12 +52,16 @@ export function registerUsageJobs(registry: JobRegistry, usage: UsageServices, r
     const { settled, gaps } = await usage.budgets.settle()
     if (settled > 0) ctx.log.info('Purses of runners settled', { event: 'usage_spend_purses', settled, gaps })
   })
+  reg('usage.spend_minute', async (_p, ctx) => {
+    const r = await usage.spendMinute()
+    if (r.moved + r.told + r.over > 0) ctx.log.info('Budgets of groups and requests looked after', { event: 'usage_spend_minute', groups_changed: r.moved, asked_again: r.told, over: r.over })
+  })
   reg('usage.reconcile', async (_p, ctx) => {
     const drift = await reconcileRollups({ db: ctx.db, log: ctx.log, metrics: usage.metrics }, ctx.now())
     ctx.log.info('Usage rollups reconciled', { event: 'usage_reconcile', corrected: drift.length })
   })
   reg('usage.retention', async (_p, ctx) => {
     const r = await runUsageRetention(ctx.db, ctx.now())
-    ctx.log.info('Usage retention done', { event: 'usage_retention', usage_events_deleted: r.events, usage_daily_deleted: r.daily, quota_notices_deleted: r.notices, spend_deleted: r.spend })
+    ctx.log.info('Usage retention done', { event: 'usage_retention', usage_events_deleted: r.events, usage_daily_deleted: r.daily, container_days_deleted: r.containers, quota_notices_deleted: r.notices, spend_deleted: r.spend })
   })
 }

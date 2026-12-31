@@ -24,6 +24,10 @@ address to copy, no key to make and no file to add to the repository.
 - The skill `nexgile-work-item` and the project's own skills are there without being copied into the repository.
 - An automation or a schedule that starts by itself works for nobody, so it has no specs.
 
+**In a chat without a repository**, the first thing that **Cowork** in the top bar opens, the agent knows every project that you can
+open, the last worked on first. Ask what an item says, let it write a requirement, or ask what comes next. It does not
+build there, since the code is not in that workspace: it says which item it is and gives you the page on which Cowork builds it.
+
 **In the desktop app** you sign in to Nexgile Cloud once, in **Settings, Account, Nexgile Cloud**. In a folder that is a
 clone of a project's repository, and that you trust, the same line then says **This folder has specs**. Press **Use them
 here**: that is one press for each workspace, and **Not now** ends the question. The app compares the folder's `origin` with
@@ -59,6 +63,10 @@ answers `needs_person` so that a person decides. It cannot approve or restore sp
 directly, or change members or settings. Its changes and comments show in the item's history and discussion with the
 client's name, such as "via Claude Code", and the organisation's audit log names the client for each tool call
 (`mcp.tool_called`).
+
+**Hand a task to Cowork.** Where your organisation has it, the same address also gives the agent tools to start a thread in Cowork, to look how it is
+doing, to answer it and to read what it changed. You allow that on the consent page, or later by signing in once more:
+[Start and follow threads from another AI tool](../cloud/threads-from-other-tools.md) says how for each client below.
 
 ## How it signs in
 
@@ -584,6 +592,7 @@ suggest_spec_change, never by editing the spec files in the repository.
 | 401 after about an hour | The client did not refresh its access token. Sign in again (Claude Code: `claude mcp login nexgile-specs`; Codex CLI: `codex mcp login nexgile-specs`), and add the client and version to its row's notes in [Verified setups](#verified-setups). |
 | The client works on the office network but not behind a proxy | The client must reach both `/mcp` and `/.well-known/*` on the same address: the sign-in starts from `/.well-known/oauth-protected-resource/mcp`. |
 | "insufficient scope", or 403 on a change | The sign-in allowed reading only. Sign in again and allow changes; with an API token, create one with `specs:write` as well. |
+| The agent does not know the tools for Cowork (`start_code_thread`) | The sign-in is older than they are, or allowed them not. [Sign in once more](../cloud/threads-from-other-tools.md#a-tool-that-is-connected-already); your organisation has to have the feature. |
 | 401 with an API token | The token expired, was revoked, or is a service token (`ngs_…`): only personal tokens (`ngp_…`) work here. In Cursor, check that the token is in `NEXGILE_MCP_AUTH`: Cursor does not read a variable ending in `_TOKEN`. |
 | 403 `legal_not_accepted` | Accept the current terms in the web app, then try again. |
 | 503 `mcp_disabled` | The operator turned the endpoint off for now ([kill-switches.md](../runbooks/kill-switches.md)). |

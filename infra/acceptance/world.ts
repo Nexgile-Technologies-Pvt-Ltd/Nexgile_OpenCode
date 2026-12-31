@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The six made-up companies of the acceptance (SHP-6, docs/agents/acceptance.md) and everything around their agents: the finance system
+ * The seven made-up companies of the acceptance (SHP-6, docs/agents/acceptance.md) and everything around their agents: the finance system
  * Ledgerly, the warehouse database Stockly, a sign-in with the test people, a model that needs no key, and the Runtime itself, each on a
  * free port of this machine.
  *
@@ -10,6 +10,7 @@
  *   bun infra/acceptance/world.ts --claims              company D, whose work begins with photos and archives and ends with a letter
  *   bun infra/acceptance/world.ts --invoices            company E, which pays what was ordered and has come. LibreOffice prints its letters, where it is installed
  *   bun infra/acceptance/world.ts --help-desk           company F, whose help desk answers from its guides, on a page and in Teams
+ *   bun infra/acceptance/world.ts --lamp-shop --studio <address>   company G, a shop for lamps that begins with nothing: customers ask on its website, and its desk works with an agent
  *
  * It prints one line, `{"address":…,"control":…}`, and ends when its input ends.
  *
@@ -19,10 +20,11 @@
 import { SQL } from 'bun'
 import { zipSync } from 'fflate'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { AREA_PART_NAMES } from '@nexgile/agent-spec/parts'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import { CONNECTION_SECRETS, DEV_AREAS, RELEASE_KEY_FILE, RELEASES_FOLDER, RUNTIME_DATABASE_OWNER_VARIABLE, RUNTIME_DATABASE_VARIABLE, RUNTIME_KEY_FILE, RUNTIME_SETTINGS_FILE, runtimeSettings, SIGN_IN_SECRET_VARIABLE, DEV_REAL_AREA } from '../../scripts/agents-dev.ts'
 import { startFakeBusiness } from '../dev/fake-business.ts'
@@ -34,15 +36,18 @@ import { atTerminal } from '../dev/terminal.ts'
 import { CLAIMS_SECRETS, claimsArea, daysGoBy, playReader } from './claims.ts'
 import { installDevices, openHandbook, playAdviser } from './handbook.ts'
 import { openHelpDesk } from './help-desk.ts'
+import { openLampShop, playLampShop, SHOP_AREA } from './lamp-shop.ts'
 import { pressIn, shownIn } from '../../apps/agent-runtime/src/__tests__/cards-there.ts'
 import { freePort } from '../../apps/agent-runtime/src/__tests__/free-port.ts'
 import { INVOICES_SECRETS, openInvoiceDesk, playInvoiceReader } from './invoices.ts'
 import { startLine } from './line.ts'
 import { plainOffice, plainPages } from './plain-pages.ts'
 
+/** Parts of an area that work in sealed boxes, which are a service of their own (docs/agents/sealed-box.md). */
+const NEEDS_BOXES: ReadonlySet<string> = new Set(['sealed_box', 'workbench', 'computers'])
 const REPOSITORY = resolve(import.meta.dir, '../..')
 const IMAGE = process.env.NEXGILE_ACCEPTANCE_IMAGE || null
-const { studio: STUDIO, handbook: HAS_HANDBOOK, claims: HAS_CLAIMS, invoices: HAS_INVOICES, 'help-desk': HAS_HELP_DESK } = parseArgs({ args: Bun.argv.slice(2), options: { studio: { type: 'string' }, handbook: { type: 'boolean' }, claims: { type: 'boolean' }, invoices: { type: 'boolean' }, 'help-desk': { type: 'boolean' } } }).values
+const { studio: STUDIO, handbook: HAS_HANDBOOK, claims: HAS_CLAIMS, invoices: HAS_INVOICES, 'help-desk': HAS_HELP_DESK, 'lamp-shop': HAS_LAMP_SHOP } = parseArgs({ args: Bun.argv.slice(2), options: { studio: { type: 'string' }, handbook: { type: 'boolean' }, claims: { type: 'boolean' }, invoices: { type: 'boolean' }, 'help-desk': { type: 'boolean' }, 'lamp-shop': { type: 'boolean' } } }).values
 const CLIENT = { id: 'acceptance', secret: crypto.randomUUID() }
 
 const admin = process.env.TEST_DATABASE_URL ?? ''
@@ -69,7 +74,7 @@ const model = await startStackFakeLlm({
   play: (body, ...rest) => {
     asked.push(JSON.stringify(body))
     if (!isModelThere) return { error: { status: 503, message: 'The model is away.' } }
-    return playAdviser(body, ...rest) ?? playReader(body, ...rest) ?? playInvoiceReader(body, ...rest) ?? playMadeUpAgents(body, ...rest)
+    return playAdviser(body, ...rest) ?? playLampShop(body, ...rest) ?? playReader(body, ...rest) ?? playInvoiceReader(body, ...rest) ?? playMadeUpAgents(body, ...rest)
   },
 })
 after.push(() => model.close())
@@ -105,8 +110,13 @@ const address = `http://127.0.0.1:${runtimePort}`
 
 const helpDesk = HAS_HELP_DESK ? await openHelpDesk(folder) : null
 if (helpDesk) after.push(() => helpDesk.close())
+const lampShop = HAS_LAMP_SHOP ? await openLampShop(folder) : null
+if (lampShop) {
+  after.push(() => lampShop.close())
+  if (!STUDIO) throw new Error('Company G makes its agents in Studio: --lamp-shop needs --studio <address>')
+}
 const settingsFile = join(folder, RUNTIME_SETTINGS_FILE)
-const settings = Bun.YAML.parse(runtimeSettings({ runtime: runtimePort, console: runtimePort, business: business.port, businessTls: runtimePort, apps: runtimePort, boxes: runtimePort, mcp: runtimePort, web: runtimePort, warehouses: runtimePort, documents: runtimePort, memories: runtimePort, git: runtimePort, website: runtimePort, indexes: runtimePort, model: model.port, signIn: Number(new URL(signIn.issuer).port), postgres: Number(port || 5432), ...helpDesk?.ports }, CLIENT.id, null, helpDesk?.features, false, null, helpDesk ? address : null)) as any
+const settings = Bun.YAML.parse(runtimeSettings({ runtime: runtimePort, console: runtimePort, business: business.port, businessTls: runtimePort, apps: runtimePort, boxes: runtimePort, mcp: runtimePort, web: runtimePort, warehouses: runtimePort, documents: runtimePort, memories: runtimePort, pageReaders: runtimePort, git: runtimePort, makers: runtimePort, website: runtimePort, indexes: runtimePort, model: model.port, signIn: Number(new URL(signIn.issuer).port), postgres: Number(port || 5432), ...helpDesk?.ports }, CLIENT.id, null, helpDesk?.features, false, null, helpDesk || lampShop ? address : null)) as any
 const { finance } = settings.areas
 settings.signIn.issuer = signIn.issuer
 finance.connections.stockly.settings.database = warehouse.name
@@ -188,6 +198,23 @@ if (helpDesk) {
     delete settings.releases
   } else delete settings.studio
 }
+if (lampShop) {
+  // An area where nothing is yet, with everything switched on that needs no program of its own. Its installer has written who administers it, who works at the desk, and which systems
+  // of the company somebody may enter on a page. Beside it, one where the drafts of Studio run
+  const people = (...names: string[]) => ({ people: names.map((name) => `${name}@acme.test`) })
+  const features = AREA_PART_NAMES.filter((name) => !NEEDS_BOXES.has(name))
+  settings.areas = {
+    [SHOP_AREA]: {
+      name: 'Customer service', timeZone: finance.timeZone, releasesFolder: `./${RELEASES_FOLDER}/${SHOP_AREA}`, features, connectionHosts: lampShop.connectionHosts,
+      roles: { administrator: people('owner', 'admin'), operator: people('admin'), approver: people('owner', 'admin'), service: people('member', 'editor'), 'service-head': people('owner') },
+    },
+    'try-out': { name: 'Try out', timeZone: finance.timeZone, forTests: true, releasesFolder: `./${RELEASES_FOLDER}/try-out`, features, connections: lampShop.forTries, roles: { administrator: people('owner', 'admin') } },
+  }
+  settings.models.areas = { [SHOP_AREA]: settings.models.areas.finance, 'try-out': settings.models.areas.finance }
+  Object.assign(settings, { network: lampShop.network })
+  Object.assign(settings.studio, { orders: ['releases', 'try', 'tests', 'tables', 'fields', 'rules'], onPages: true, tellsConsole: true })
+  delete settings.releases
+}
 const AREAS = Object.keys(settings.areas)
 writeFileSync(settingsFile, Bun.YAML.stringify(settings, null, 2))
 writeFileSync(join(folder, RUNTIME_KEY_FILE), Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), { mode: 0o600 })
@@ -195,7 +222,7 @@ for (const area of new Set([...DEV_AREAS, ...AREAS])) mkdirSync(join(folder, REL
 
 /** The same login, at another database of the server. */
 const on = (database: string, url: string): string => Object.assign(new URL(url), { pathname: `/${database}` }).href
-const secrets: Record<string, string> = { ...CONNECTION_SECRETS, ...(HAS_CLAIMS && CLAIMS_SECRETS), ...(HAS_INVOICES && INVOICES_SECRETS), [RUNTIME_DATABASE_VARIABLE]: programUrl, [RUNTIME_DATABASE_OWNER_VARIABLE]: own.url, [SIGN_IN_SECRET_VARIABLE]: CLIENT.secret, [TESTS_DATABASE]: on('postgres', programUrl), [TESTS_DATABASE_OWNER]: admin, ...handbook?.secrets }
+const secrets: Record<string, string> = { ...CONNECTION_SECRETS, ...(HAS_CLAIMS && CLAIMS_SECRETS), ...(HAS_INVOICES && INVOICES_SECRETS), [RUNTIME_DATABASE_VARIABLE]: programUrl, [RUNTIME_DATABASE_OWNER_VARIABLE]: own.url, [SIGN_IN_SECRET_VARIABLE]: CLIENT.secret, [TESTS_DATABASE]: on('postgres', programUrl), [TESTS_DATABASE_OWNER]: admin, ...handbook?.secrets, ...lampShop?.secrets }
 const logFile = join(folder, 'runtime.log')
 const container = `nexgile-acceptance-${runtimePort}`
 let runtime: Bun.Subprocess | null = null
@@ -247,6 +274,9 @@ async function stop(): Promise<void> {
   runtime = null
 }
 after.push(stop)
+
+/** The emails that went out, the newest last. */
+const mailsIn = (from: string): string[] => (existsSync(from) ? readdirSync(from).toSorted().map((name) => readFileSync(join(from, name), 'utf8')) : [])
 
 /** The command line as somebody has it who has built it (docs/agents/command-line.md). */
 const built = Bun.spawnSync(['bun', join(REPOSITORY, 'packages/adk/scripts/build.ts'), join(folder, 'bin')])
@@ -340,6 +370,21 @@ const DEEDS: Record<string, (input: any) => Promise<unknown> | unknown> = {
   nameTheTeamsBot: () => helpDesk!.nameTheBot(address),
   /** `{ isThere }`: nobody answers at Microsoft Teams any more, or somebody does again. */
   teams: ({ isThere }) => helpDesk!.teams(isThere as boolean),
+  /** `{ line }`: the webmaster pastes this line into the website of the shop, or takes it out. */
+  paste: ({ line }) => lampShop!.paste(line as string | null),
+  /** `{ to }`: the number in the newest email to this address, once it is there. */
+  async code({ to }) {
+    for (const end = performance.now() + 20_000; performance.now() < end; await Bun.sleep(100)) {
+      const mails = mailsIn(join(folder, 'agents-mail')).filter((mail) => mail.includes(to as string))
+      const code = /\b\d{3} \d{3}\b/.exec(mails.at(-1) ?? '')?.[0]
+      if (code) return { code: code.replace(' ', ''), mails: mails.length }
+    }
+    throw new Error(`No number went to ${to}`)
+  },
+  /** What stands in the minutes of the desk in Google Docs. */
+  minutes: async () => ({ text: await lampShop!.minutes() }),
+  /** Hosts that somebody wanted to reach and that the shop does not have. */
+  refused: () => ({ hosts: lampShop!.refused() }),
   /** `{ isThere }`: the service of the model answers nothing but 503, or it works again. */
   model: ({ isThere }) => void (isModelThere = isThere as boolean),
   log: () => readFileSync(logFile, 'utf8'),
@@ -361,7 +406,7 @@ const control = Bun.serve({
 })
 after.push(() => control.stop(true))
 
-console.log(JSON.stringify({ address, control: control.url.origin, business: business.url, model: `http://127.0.0.1:${model.port}/v1`, signIn: signIn.issuer, tries: tries?.url ?? null, stocklyUrl: stocklyUrl(warehouse.url, 'reader', true), devicesUrl: handbook?.devicesUrl(warehouse.url) ?? null, invoices: invoices && { area: invoices.area(business.url), secrets: INVOICES_SECRETS }, helpDesk: helpDesk && { bot: helpDesk.bot, website: helpDesk.website }, area: AREAS[0], commandLine, folder, runsFrom: IMAGE ?? 'sources' }))
+console.log(JSON.stringify({ address, control: control.url.origin, business: business.url, model: `http://127.0.0.1:${model.port}/v1`, signIn: signIn.issuer, tries: tries?.url ?? null, stocklyUrl: stocklyUrl(warehouse.url, 'reader', true), devicesUrl: handbook?.devicesUrl(warehouse.url) ?? null, invoices: invoices && { area: invoices.area(business.url), secrets: INVOICES_SECRETS }, helpDesk: helpDesk && { bot: helpDesk.bot, website: helpDesk.website }, lampShop: lampShop && { proxy: lampShop.proxy, website: lampShop.website, signIns: lampShop.signIns }, area: AREAS[0], commandLine, folder, runsFrom: IMAGE ?? 'sources' }))
 for await (const _ of process.stdin);
 await end()
 process.exit(0)

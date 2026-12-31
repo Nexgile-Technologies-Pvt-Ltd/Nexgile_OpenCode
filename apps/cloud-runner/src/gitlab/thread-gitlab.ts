@@ -12,19 +12,33 @@
  * - `viewerLogin`: the token's user (`GET /user`, its bot); `mergeMethod`: `squash` when the project requires it
  *   (`squash_option: always`), else `merge`; `prMerge`: `PUT …/merge` with the head that was read, so a push after the
  *   read is never merged unread (GitLab answers 409).
+ * - `prJobs` and `prJobLog` (PRQ-8): the jobs of the head pipeline and of the pipelines that it started, and why one failed. Of a
+ *   failed pipeline the card names the failed jobs, which are read once for each state of it.
+ * - `checkAt` (AUT-7): one job of a commit, by its name.
+ * - `prTemplate` (PRQ-11): the description of the project's settings, else a file of the repository, else a template of its groups.
  * - `requestsBy`: `gitlab`: the thread has no CLI for merge requests, so the runner opens and merges them.
  *
  * Each error is an `Error` whose message the card shows ("Could not open a merge request from <branch>: …").
  */
-import type { CommandRunner, PrAddress, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import { repositoryTemplate, type CommandRunner, type PrAddress, type TemplateFor, type ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import type { CheckAt } from '@nexgile/shared/threads/check-at'
+import { isToRepair, type HostJob, type JobLog, type LogLines, type RequestJobs } from '@nexgile/shared/threads/failed-jobs'
+import { gitlabChecks } from '@nexgile/shared/threads/host-checks'
+import { jobsOfChecks } from '@nexgile/shared/threads/host-jobs'
 import type { BaseFailures, PrInlineComment, PrView } from '@nexgile/shared/threads/pr-watch'
+import { templatePath, type PrTemplate } from '@nexgile/shared/threads/pr-template'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
+import { readJobLog } from '@nexgile/shared/threads/read-job-log'
+import { Kept } from '../host-pull-requests.ts'
 import { HostRequestError } from '../host-rest.ts'
-import { GitLabApiError, type GitLabApprovals, type GitLabClient, type GitLabNote, type GitLabProjectRef } from './client.ts'
+import { GitLabApiError, type GitLabApprovals, type GitLabClient, type GitLabMr, type GitLabNote, type GitLabProjectRef } from './client.ts'
 import { inlineCommentsOf, prViewOf, threadPrOfMr } from './map.ts'
 
 export const NOTES_FRESH_MS = 15_000
 export const PROJECT_FRESH_MS = 10 * 60_000
+/** How deep pipelines may start others at GitLab, and how many of them are read. */
+const PIPELINES_DEEP = 3
+const PIPELINES_READ = 12
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 
 export interface ThreadGitLabOptions {
@@ -41,6 +55,12 @@ export interface ThreadGitLabOptions {
 /** What the card says for GitLab's `insufficient_scope`, as the spec export dialog does (a token without `api`). */
 export const GITLAB_API_SCOPE_MISSING = 'This GitLab token cannot open merge requests (needs the api scope).'
 
+/** The right that a refused read of jobs lacks, by GitLab's own name for it; null for another failure. */
+export function gitlabLacks(error: unknown): string | null {
+  if (!(error instanceof GitLabApiError) || (error.status !== 401 && error.status !== 403)) return null
+  return error.code === 'insufficient_scope' ? 'the scope "read_api"' : 'the role "Reporter" in the project'
+}
+
 /** What a failed call says on the card: `what`, then GitLab's words (never a token); a missing scope in plain words. */
 function said(error: unknown, what: string): HostRequestError {
   if (error instanceof HostRequestError) return error
@@ -52,11 +72,13 @@ export class ThreadGitLab implements ThreadGitHost {
   private readonly now: () => Date
   /** The last discussion read by `prView`, by merge request address. */
   private readonly notes = new Map<string, { at: number; notes: GitLabNote[]; approvals: GitLabApprovals; visibility: string | null }>()
-  private readonly projects = new Map<string, { at: number; value: Promise<{ squashOption: string; defaultBranch: string | null; visibility: string | null }> }>()
+  private readonly projects = new Map<string, { at: number; value: ReturnType<GitLabClient['project']> }>()
   private readonly viewers = new Map<string, { at: number; value: Promise<string> }>()
+  private readonly failed: Kept<RequestJobs>
 
   constructor(private readonly o: ThreadGitLabOptions) {
     this.now = o.now ?? (() => new Date())
+    this.failed = new Kept(PROJECT_FRESH_MS, () => this.now().getTime())
   }
 
   /** The project of the folder's `origin`. */
@@ -89,8 +111,8 @@ export class ThreadGitLab implements ThreadGitHost {
     try {
       const mr = await this.o.client.mergeRequestForBranch(p, branch)
       if (!mr) return undefined
-      const approvals = await this.o.client.approvals(p, mr.iid)
-      return threadPrOfMr(mr, p.projectPath, this.now().toISOString(), approvals)
+      const [approvals, { jobs }] = await Promise.all([this.o.client.approvals(p, mr.iid), this.failedJobs(p, mr)])
+      return threadPrOfMr(mr, p.projectPath, this.now().toISOString(), approvals, jobs)
     } catch (error) {
       throw said(error, `Could not read the merge requests of ${branch}`)
     }
@@ -138,9 +160,9 @@ export class ThreadGitLab implements ThreadGitHost {
     try {
       const info = await this.projectInfo(p)
       const mr = await this.o.client.getMergeRequest(p, pr.number)
-      const [approvals, notes] = await Promise.all([this.o.client.approvals(p, pr.number), this.o.client.discussions(p, pr.number)])
+      const [approvals, notes, { jobs, lacks }] = await Promise.all([this.o.client.approvals(p, pr.number), this.o.client.discussions(p, pr.number), this.failedJobs(p, mr)])
       this.notes.set(pr.url, { at: this.now().getTime(), notes, approvals, visibility: info.visibility })
-      return prViewOf(mr, approvals, notes, { visibility: info.visibility })
+      return { ...prViewOf(mr, approvals, notes, { visibility: info.visibility }, jobs), ...(lacks ? { logsLack: lacks } : {}) }
     } catch (error) {
       throw said(error, `Could not read merge request !${pr.number}`)
     }
@@ -192,6 +214,87 @@ export class ThreadGitLab implements ThreadGitHost {
       const status = error instanceof GitLabApiError ? error.status : null
       const why = status === 409 ? 'its branch changed after it was read, so it was left for the next read' : status === 406 ? 'it conflicts with its target branch' : status === 405 ? 'GitLab cannot merge it now (a draft, a pipeline or approvals it still needs, or closed)' : null
       throw said(error, why ? `Merge request !${pr.number} was not merged: ${why}` : `Merge request !${pr.number} was not merged`)
+    }
+  }
+
+  /** The jobs of a failed head pipeline, read once for each state of it: a job that is started again changes that. */
+  private async failedJobs(p: GitLabProjectRef, mr: Pick<GitLabMr, 'head_pipeline'>): Promise<RequestJobs> {
+    const pipeline = mr.head_pipeline
+    if (pipeline?.status !== 'failed') return { jobs: [] }
+    return this.failed.get(`${p.apiBase} ${pipeline.id} ${pipeline.updated_at ?? this.now().toISOString()}`, () => this.jobsOf(p, mr))
+  }
+
+  /** The jobs of the head pipeline. Of a pipeline that one of them started and waited for, its own jobs stand for that one. */
+  private async jobsOf(p: GitLabProjectRef, mr: Pick<GitLabMr, 'head_pipeline'>): Promise<RequestJobs> {
+    const top = mr.head_pipeline
+    if (!top) return { jobs: [] }
+    let left = PIPELINES_READ
+    const read = async (project: string | number, pipeline: number, deep: number): Promise<HostJob[]> => {
+      left--
+      const [own, children] = await Promise.all([this.o.client.jobs(p, project, pipeline), this.o.client.children(p, project, pipeline)])
+      const below: HostJob[] = []
+      for (const child of children) {
+        const { job } = child
+        const isOpen = job.state === 'failed' || job.state === 'running'
+        // one of another project may be closed to this token: then the job that started it is all there is to tell
+        const jobs = child.pipeline && isOpen && deep < PIPELINES_DEEP && left > 0 ? await read(child.pipeline.project, child.pipeline.id, deep + 1).catch(() => []) : []
+        const counted = jobs.map(j => ({ ...j, stage: j.stage ? `${job.name} / ${j.stage}` : job.name, ...(job.isAllowedToFail ? { isAllowedToFail: true as const } : {}) }))
+        below.push(...(job.state === 'failed' && !counted.some(isToRepair) && !job.isAllowedToFail ? [job, ...counted] : counted.length > 0 ? counted : [job]))
+      }
+      return [...own, ...below]
+    }
+    try {
+      return { jobs: (await read(p.projectPath, top.id, 1)).map(j => ({ ...j, check: String(top.id) })) }
+    } catch (error) {
+      const lacks = gitlabLacks(error)
+      if (!lacks) throw error
+      return { jobs: jobsOfChecks(gitlabChecks(top)), lacks }
+    }
+  }
+
+  /** As GitLab chooses the text of a new merge request; what cannot be asked is taken as not there. */
+  async prTemplate(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined> {
+    const p = await this.projectAt(cwd)
+    const set = (await this.projectInfo(p).catch(() => null))?.mergeRequestsTemplate
+    if (set) return { text: set, from: 'the settings of the project' }
+    const own = await repositoryTemplate(this.o.run, cwd, 'gitlab', change)
+    if (own) return own
+    const names = await this.o.client.mergeRequestTemplates(p).catch(() => [])
+    const folder = '.gitlab/merge_request_templates/'
+    const found = templatePath(names.map(name => `${folder}${name}.md`), 'gitlab', { title: change.title })
+    const key = found?.path.slice(folder.length, -'.md'.length)
+    const text = key === undefined ? null : await this.o.client.mergeRequestTemplate(p, key).catch(() => null)
+    return text === null ? undefined : { text, from: `${key} of the group`, ...(found?.isChosen ? { isChosen: true as const } : {}) }
+  }
+
+  async prJobs(_cwd: string, pr: PrAddress): Promise<RequestJobs> {
+    const p = this.projectOfPr(pr)
+    try {
+      return await this.jobsOf(p, await this.o.client.getMergeRequest(p, pr.number))
+    } catch (error) {
+      throw said(error, `Could not read the pipeline of !${pr.number}`)
+    }
+  }
+
+  async prJobLog(_cwd: string, pr: PrAddress, job: HostJob, lines?: LogLines): Promise<JobLog> {
+    const p = this.projectOfPr(pr)
+    const { project = p.projectPath, run } = job.at ?? {}
+    return readJobLog({
+      host: 'GitLab',
+      log: open => this.o.client.trace(p, project, Number(job.id), open),
+      failedTests: () => (run === undefined ? Promise.resolve([]) : this.o.client.failedTests(p, project, Number(run), job.name)),
+      lacks: gitlabLacks,
+    }, job, lines)
+  }
+
+  /** AUT-7: a job, or a status that a program outside posted, of a commit of `branch`. */
+  async checkAt(cwd: string, sha: string, name: string, branch?: string): Promise<CheckAt> {
+    if (!SHA.test(sha)) throw new HostRequestError(`"${sha}" is not a commit.`)
+    const p = await this.projectAt(cwd)
+    try {
+      return await this.o.client.checkAt(p, sha, name, branch)
+    } catch (error) {
+      throw said(error, `Could not read the check "${name}"`)
     }
   }
 

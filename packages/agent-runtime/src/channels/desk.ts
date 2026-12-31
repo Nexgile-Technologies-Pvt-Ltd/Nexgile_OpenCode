@@ -23,9 +23,9 @@ import {
 import type { Asks } from './asks.ts'
 import { Cards, isOfCard } from './cards.ts'
 import { withWords } from '../claims/index.ts'
-import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, type RawEvent, type Read, type SaidBefore, type SignsIn } from './channel.ts'
+import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, NEVER, type RawEvent, type Read, type SaidBefore, type SignsIn, wordOf } from '../chat/index.ts'
 import { ChannelLinks, codeIn, hasRole, OFFER_MS } from './links.ts'
-import { LEASE_MS, NEVER, noteProblem, type OutboxDeps, sendNextMessage, wordOf } from './outbox.ts'
+import { LEASE_MS, noteProblem, type OutboxDeps, sendNextMessage } from './outbox.ts'
 import type { TalkAgent, TalkAnswer, Talks, Turn } from './talks.ts'
 import { isNew, isStop, say, type Words } from './words.ts'
 
@@ -172,6 +172,8 @@ export class ChannelDesk {
   private async keep(areaId: string, of: ChannelOfArea, read: Read): Promise<TakenEvent> {
     const { kind } = of.channel
     if (read.kind === 'signs_in') return { kind: 'answer', ...(await this.signIn(areaId, of, read)) }
+    // only a bot that works on tasks in channels is told this
+    if (read.kind === 'ended') return { kind: 'nothing' }
     if (read.kind !== 'event') return read
     const { event, atOnce } = read
     const isNew = await this.deps.store.inArea(areaId, (tx) => (event.together === undefined ? this.keepOne(tx, areaId, kind, event) : this.keepTogether(tx, areaId, kind, event)), 'channels.keep')
@@ -809,14 +811,17 @@ export class ChannelDesk {
     if (person.personId === null) return void (await store.inArea(areaId, (tx) => endChannelEvent(tx, row.id, { result: 'unlinked', at: clock.now() }), 'channels.end'))
     const turn = await talks.turn(areaId, asked)
     if (turn.kind === 'gone') return end('gone', [this.words(at, 'gone')], false)
-    const { answer } = turn
+    const { caseId } = turn.answer
+    const mayStand = caseId === undefined || !this.deps.classes || (await store.inArea(areaId, async (tx) => this.deps.classes!.mayStandIn(tx, caseId, row.kind, turn.answer.seenBy === 'everyone' && !place.isPrivate ? null : (await getPersonInArea(tx, person.personId!))?.roles ?? []), 'channels.class'))
+    // nothing of it is shown while it is written either
+    const answer: TalkAnswer = mayStand ? turn.answer : { ...turn.answer, text: '', unsourced: [], sources: [], files: [], beside: [] }
     const isHere = place.isPrivate || answer.seenBy === 'everyone'
     if (turn.kind === 'done' && turn.needsThem && !place.isPrivate && (await this.askAlone(areaId, at, asked))) return
     if (turn.kind === 'works') {
       const { waits } = turn
       const to = waits === undefined ? null : isHere ? place.id : await this.privatePlace(areaId, at)
       if (to !== null) await this.write(areaId, (tx) => this.out(tx, areaId, row, `${waits!}:${row.id}`, to, { text: say(language, waits!), ...opens(language, answer.link) }, true), 'channels.waits')
-      const isShown = isHere && !turn.needsThem && (await this.grow(areaId, at, answer))
+      const isShown = isHere && mayStand && !turn.needsThem && (await this.grow(areaId, at, answer))
       // a chat program shows it for some seconds
       if (!isShown && turn.waits === undefined && row.tries % 3 === 1) await channel.works?.(place.id).catch(() => {})
       const waited = clock.now().getTime() - row.receivedAt.getTime()
@@ -824,16 +829,18 @@ export class ChannelDesk {
     }
     const isStopped = turn.kind === 'stopped'
     if (isStopped && (!isHere || answer.text === '')) return end('stopped', [this.words(at, 'stopped')])
+    if (!mayStand) return end('only_in_console', [{ place: place.id, message: { text: say(language, 'only_in_console'), ...opens(language, answer.link) } }])
     const whole = (to: string) => this.messagesOf(at, isStopped ? { ...answer, text: `${answer.text}\n\n*${say(language, 'stopped')}*` } : answer).map((message) => ({ place: to, message }))
     if (isHere) return end(isStopped ? 'stopped' : 'answered', whole(place.id))
     const privately = await this.privatePlace(areaId, at)
     await end('answered_privately', privately === null ? [this.words(at, 'for_you_alone_here', { name: person.name }, true)] : [...whole(privately), this.words(at, 'for_you_alone', { name: person.name })])
   }
 
-  private messagesOf({ event: { place, language }, of: { channel } }: AtWork, { text: bare, unsourced = [], agent, sources, files, beside = [], link, seenBy }: TalkAnswer): Message[] {
+  private messagesOf({ event: { place, language }, of: { channel } }: AtWork, { text: bare, unsourced = [], agent, sources, files, beside = [], link, caseId, seenBy }: TalkAnswer): Message[] {
     const text = withWords(bare, unsourced, `*(${say(language, 'no_source')})*`)
     const takesFiles = channel.files === 'everywhere' || (channel.files === 'privately' && (place.isPrivate || seenBy === 'asker'))
-    return [{ text, agent, sources, ...opens(language, link) }, ...files.map((file): Message => (takesFiles ? { text: '', file } : { text: say(language, 'file_here', { name: file.name }), ...opens(language, file.link) })), ...besideIt(language, beside)]
+    const messages = [{ text, agent, sources, ...opens(language, link) }, ...files.map((file): Message => (takesFiles ? { text: '', file } : { text: say(language, 'file_here', { name: file.name }), ...opens(language, file.link) })), ...besideIt(language, beside)]
+    return caseId === undefined ? messages : messages.map((one) => ({ ...one, ofCase: { id: caseId, toAll: seenBy === 'everyone' && !place.isPrivate } }))
   }
 
   /** Shows an answer while it is written. False: there is nothing to show yet. A chat program that shows no other sign gets a sentence first. */
@@ -841,7 +848,7 @@ export class ChannelDesk {
     const { store } = this.deps
     const [key, text] = [`grows:${row.id}`, answer.text.trim()]
     const isShort = [...text].length < GROWS_FROM
-    const message: Message = { ...(isShort ? { text: say(language, 'looking') } : { text: `${text} …`, agent: answer.agent }), grows: true, buttons: [{ label: say(language, 'stop'), choice: `${STOP}${row.id}` }] }
+    const message: Message = { ...(isShort ? { text: say(language, 'looking') } : { text: `${text} …`, agent: answer.agent, ...(answer.caseId !== undefined && { ofCase: { id: answer.caseId, toAll: !place.isPrivate } }) }), grows: true, buttons: [{ label: say(language, 'stop'), choice: `${STOP}${row.id}` }] }
     const now = this.deps.clock.now().getTime()
     const before = this.grown.get(row.id)
     if (before) before.seenAt = now
@@ -867,7 +874,7 @@ export class ChannelDesk {
     this.grown.delete(row.id)
     const key = `grows:${row.id}`
     const isLate = now.getTime() - row.receivedAt.getTime() > TELLS_AFTER_MS
-    const parts = messages.flatMap(({ place, message }) => (message.file ? [message] : channel.parts(message)).map((message) => ({ place, message })))
+    const parts = messages.flatMap(({ place, message }) => partsOf(channel, message).map((message) => ({ place, message })))
     // what is for the person alone goes to their own chat, and here stands a word about that
     const here = parts.findIndex(({ place }) => place === event.place.id)
     const hasGrown = here >= 0 && (await this.rewrite(tx, areaId, key, isLate ? { text: say(event.language, 'further_down') } : parts[here]!.message))
@@ -915,7 +922,7 @@ export class ChannelDesk {
   }
 
   private async put(tx: AreaTx, areaId: string, { row, of: { channel }, person }: AtWork, messages: Array<{ place: string; message: Message }>, what: string, needsRole = false): Promise<void> {
-    const parts = messages.flatMap(({ place, message }) => (message.file ? [message] : channel.parts(message)).map((part) => ({ place, part })))
+    const parts = messages.flatMap(({ place, message }) => partsOf(channel, message).map((part) => ({ place, part })))
     for (const [n, { place, part }] of parts.entries()) await this.out(tx, areaId, { kind: row.kind, channelPersonId: person.id }, `${what}:${row.id}:${n}`, place, part, needsRole)
   }
 
@@ -982,6 +989,9 @@ const SIGN_IN = 'sign_in'
 /** What the button with the name of an agent says. Some chat programs take no more than 64 letters. */
 const choiceOf = (agent: string): string => (agent.length <= 50 ? `agent:${agent}` : `agent:${sha256(agent).slice(0, 50)}`)
 /** The button that opens it in the Console. */
+/** Each part of a long message is about the same case. */
+const partsOf = (channel: Channel, message: Message): Message[] =>
+  message.file ? [message] : channel.parts(message).map((part) => ({ ...part, ...(message.ofCase && { ofCase: message.ofCase }) }))
 const opens = (language: Language, link: string | null): Pick<Message, 'buttons'> => (link === null ? {} : { buttons: [{ label: say(language, 'open'), link }] })
 /** Teams takes six buttons. What is more stands in the Console beside the others. */
 const MOST_BESIDE = 6

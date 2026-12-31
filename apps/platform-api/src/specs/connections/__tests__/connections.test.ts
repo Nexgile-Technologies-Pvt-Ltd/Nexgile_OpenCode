@@ -119,7 +119,7 @@ describe('an answer that is too large', () => {
     const rows: LinkRow[] = []
     const found = new Map([[SPEC, 0]])
     for (let n = 1; n <= items; n++) {
-      details.items.set(ID(100 + n), { number: n, title: `Item ${n}`, status: 'backlog', statusName: null, specId: ID(1) })
+      details.items.set(ID(100 + n), { number: n, title: `Item ${n}`, status: 'backlog', statusName: null, fromPast: false, specId: ID(1) })
       found.set(item(n), 1).set(pull(n), 2)
       rows.push(down(SPEC, item(n)), down(item(n), pull(n), 'built_by', { url: `https://github.com/octo/shop/pull/${n}`, title: `Pull ${n}`, state: 'open', repo: 'octo/shop' }))
     }

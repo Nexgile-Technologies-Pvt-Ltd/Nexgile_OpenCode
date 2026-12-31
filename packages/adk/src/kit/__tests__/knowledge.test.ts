@@ -35,7 +35,7 @@ describe('what is wrong is said by the kit or by the check', () => {
     return built.ok ? checkPackage(built.files).findings.map(({ message }) => message) : built.problems.map(({ message }) => message)
   }
   test('a good one says nothing', () => expect(messages({ base: 'rules', testDocuments: [rules] })).toEqual([]))
-  test('a base without its name', () => expect(messages({})).toEqual(['Say which knowledge base of the area it is: "base: refund-rules".']))
+  test('a base without its name', () => expect(messages({})).toEqual(['Say which knowledge base of the area it is: "base: refund-rules". Several are searched as one with "bases: [travel, it-help]", or with "label: service".']))
   test('something that is no document', () => {
     expect(messages({ base: 'rules', testDocuments: [find] })).toEqual(['"connections.rules.testDocuments[0]" needs a document, and "find" is a read.'])
     expect(messages({ base: 'rules', testDocuments: ['rules'] })[0]).toStartWith('"connections.rules.testDocuments[0]" names an entry of the package, and this is the text "rules".')

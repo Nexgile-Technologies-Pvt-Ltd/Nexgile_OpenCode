@@ -7,7 +7,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { ProjectFirstSteps } from '@nexgile/platform-client'
 import { factsBehind } from '../document-facts.ts'
 import { pairsOf } from './pairs.ts'
-import { stagesOfPages } from './work.ts'
+import { stagesOf } from './work.ts'
 
 type Next = ProjectFirstSteps['next']
 
@@ -23,20 +23,21 @@ export interface PageSteps {
 }
 
 export async function pageSteps(tx: OrgTx, projectId: string): Promise<PageSteps> {
-  const rows = await tx.named('specs.one_page.steps')<{ id: string; name: string; title: string; isWritten: boolean; isDesigned: boolean; behind: number }>`
-    with designs as (
-      select d.design_feature_id as id, coalesce(d.is_written, false) as written, ${factsBehind(tx)} as behind from spec_documents d
-      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'system_design' and d.design_feature_id is not null and d.deleted_at is null and d.retired_at is null
-    )
-    select d.id, d.name, left(d.title, 200) as title, coalesce(d.requirement_count, 0) > 0 as "isWritten", coalesce(g.written, false) as "isDesigned",
-      (${factsBehind(tx)})::int + coalesce(g.behind, false)::int as behind
-    from spec_documents d left join designs g on g.id = d.id
+  const pages = await tx.named('specs.one_page.steps')<{ id: string; name: string; title: string; isFree: boolean; isWritten: boolean; behind: number }>`
+    select d.id, d.name, left(d.title, 200) as title, d.lock = 'none' as "isFree", coalesce(d.requirement_count, 0) > 0 as "isWritten", (${factsBehind(tx)})::int as behind
+    from spec_documents d
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null
     order by d.updated_at desc, d.id`
+  if (pages.length === 0) return { requirement: false, design: false, toWrite: null, toDesign: null, toSplit: null, behind: 0 }
+  // a question of its own: joined to the pages, a plan that is kept for any project reads all designs again for each page (1.7 s with 1,000 of both)
+  const designs = await tx.named('specs.one_page.step_designs')<{ id: string; isWritten: boolean; behind: number }>`
+    select d.design_feature_id as id, coalesce(d.is_written, false) as "isWritten", (${factsBehind(tx)})::int as behind from spec_documents d
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'system_design' and d.design_feature_id is not null and d.deleted_at is null and d.retired_at is null`
+  const designOf = new Map(designs.map((d) => [d.id, d]))
+  const rows = pages.map((r) => ({ ...r, isDesigned: designOf.get(r.id)?.isWritten ?? false, behind: r.behind + (designOf.get(r.id)?.behind ?? 0) }))
   const steps: PageSteps = { requirement: rows.some((r) => r.isWritten), design: rows.some((r) => r.isDesigned), toWrite: null, toDesign: null, toSplit: null, behind: rows.reduce((n, r) => n + r.behind, 0) }
-  if (rows.length === 0) return steps
   const paired = new Set((await pairsOf(tx, projectId)).map((p) => p.featureId))
-  const stages = await stagesOfPages(tx, projectId, rows.map((r) => r.id))
+  const stages = await stagesOf(tx, projectId, rows)
   const drafts = rows.filter((r) => stages.get(r.id)?.isDraft && !paired.has(r.id))
   const page = (r: (typeof rows)[number] | undefined) => (r ? { slug: r.name, title: r.title, isFeature: true as const } : null)
   const toWrite = page(drafts.find((r) => !r.isWritten))

@@ -7,6 +7,8 @@
  * This enables writing tool handlers once and running them in both environments.
  */
 
+import type { ReportIncidentToolInput } from './incident-report.ts';
+import type { MeasureToolInput } from './measure.ts';
 import type {
   AuthRequest,
   ToolResult,
@@ -299,6 +301,12 @@ export interface SessionToolContext {
    */
   addMcpSecrets?(source: SourceConfig, mcp: McpSourceConfig): Promise<McpSourceConfig>;
 
+  /**
+   * Sources that each person signs in to with their own account (CTL-7), where an administrator chose that. `ask` shows the person whom
+   * the session works for a card, and answers what the agent hears; null: the source has one sign-in, as ever.
+   */
+  ownSignIns?: { has(source: SourceConfig): boolean; ask(source: SourceConfig): Promise<string | null> };
+
   // ============================================================
   // API Testing (for source_test)
   // ============================================================
@@ -426,10 +434,20 @@ export interface SessionToolContext {
   repositoryWiki?(args: Record<string, unknown>): Promise<string>;
 
   /**
+   * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`, `database_notes`, `database_propose_note`,
+   * `database_answer`). Gives the
+   * text for the model, also when it refuses. Injected by backend (SessionManager).
+   */
+  databases?(tool: string, args: Record<string, unknown>): Promise<string>;
+
+  /**
    * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
    * model, also when the file is not fetched. Injected by backend (SessionManager).
    */
   fetchLargeFile?(path: string): Promise<string>;
+
+  /** Pictures of a 3D model from the sides asked for (`look_at_3d_model`), or why there are none. Injected by backend (SessionManager). */
+  lookAt3dModel?(args: import('./handlers/look-at-3d-model.ts').LookAt3dModelToolArgs): Promise<ToolPictures>;
 
   /**
    * LIV-3: run helpers for parts of an Ask the agent answer (`ask_helpers`), and give what they found as the text for the
@@ -1148,6 +1166,9 @@ export interface ArtifactRowsToolReadResult {
 // ============================================================
 
 /** What `start_thread` is asked (the Coding Agent's `startThreadRequestSchema`, the fields used here). */
+/** MCH-2: the machine of a thread as the coordinator names it. */
+export type ThreadMachineChoice = 'workspace' | 'small' | 'medium' | 'large';
+
 export interface StartThreadToolInput {
   title: string;
   task: string;
@@ -1161,6 +1182,8 @@ export interface StartThreadToolInput {
   waits_for?: string[];
   /** THR-10: its budget in USD ("$5" or 5): at it, it stops and asks the person. */
   budget?: number | string;
+  /** MCH-2: where it works, when the person said so: on the workspace's machine, or on one of its own of this size. */
+  machine?: ThreadMachineChoice;
   /** THR-13: more of the project's repositories it works in (a worktree and linked PR in each). */
   repositories?: string[];
   /** The thread that asked the coordinator for this work: it is told which thread took it. */
@@ -1262,6 +1285,7 @@ export interface CardThreadToolInput {
   mode?: string;
   /** Its budget in USD, when the person gave one ("$5" or 5). */
   budget?: number | string;
+  machine?: ThreadMachineChoice;
 }
 
 /** THR-08: what `propose_threads` is asked: post a Suggested threads card, or start its rows the person named in words. */
@@ -1453,8 +1477,14 @@ export interface ThreadReportToolCallbacks {
   progress?(input: DoneWhenProgressToolInput): Promise<{ message: string }>;
   /** CWK-2: `report_step`: a step of the thread's cloud run is over. Absent: its run has no steps. */
   step?(input: ReportStepToolInput): Promise<{ message: string }>;
+  /** AUT-6: `report_incident`: what the thread found out about its alarm. Absent: it looks into none. */
+  incident?(input: ReportIncidentToolInput): Promise<{ message: string }>;
+  /** SCN-5: `measure`: a number of the thread's repair, before it or after it. Absent: it repairs nothing that is measured. */
+  measure?(input: MeasureToolInput): Promise<{ message: string }>;
   /** CWK-4: `try_it_out`: another agent tries the thread's change out in the running application. Absent: nothing can be tried here. */
   tryOut?(input: TryItOutToolInput): Promise<{ message: string }>;
+  /** PRQ-8: `failed_checks`: why the checks of one of the thread's pull requests failed. Absent: its Git host cannot say. */
+  failedChecks?(input: FailedChecksToolInput): Promise<{ message: string }>;
   /** THR-13: `request_folder`: the thread asks the person for another folder and waits on their answer. */
   requestFolder?(input: RequestFolderToolInput): Promise<{ message: string }>;
   /** THR-14: `run_app`: starts the project's run command where the thread works, on its own port. */
@@ -1809,6 +1839,8 @@ export interface PrBindToolResult {
   boundCount?: number;
   /** Not pinned (with `skipBranchPr`): it is the folder's own branch PR */
   skipped?: 'branch-pr';
+  /** PRQ-11 (with `opened`): the app put its description under the repository's template: this one */
+  underTemplate?: string;
 }
 
 export interface PrUnbindToolResult {
@@ -1836,13 +1868,25 @@ export interface PrWatchToolCallbacks {
   /**
    * Pin a PR to the current session by URL or number (verifies before persisting). `skipBranchPr`
    * (the post-tool hook after `gh pr create`) leaves out the folder's own branch PR, which the
-   * carousel shows anyway.
+   * carousel shows anyway. `opened`: the session's agent opened it just now, in its own words.
    */
-  bind(input: { ref: string; skipBranchPr?: boolean }): Promise<PrBindToolResult>;
+  bind(input: { ref: string; skipBranchPr?: boolean; opened?: boolean }): Promise<PrBindToolResult>;
   /** Remove a pinned PR from the current session. */
   unbind(input: { ref: string }): Promise<PrUnbindToolResult>;
   /** Enable/disable GitHub auto-merge on one of the current session's PRs. */
   setAutoMerge(input: { ref: string; enabled: boolean; method?: PrToolMergeMethod }): Promise<PrAutoMergeToolResult>;
+  /** PRQ-8: `failed_checks`: why the checks of one of the session's pull requests failed. */
+  failedChecks(input: FailedChecksToolInput): Promise<{ message: string }>;
+}
+
+/** PRQ-8: what `failed_checks` is given. */
+export interface FailedChecksToolInput {
+  /** The number of the pull or merge request, when the session has several. */
+  pr?: number | null;
+  /** A job's id, for its log. */
+  job?: string | null;
+  from_line?: number | null;
+  to_line?: number | null;
 }
 
 /** Compact session summary (returned by list_sessions). */
@@ -2073,10 +2117,13 @@ export type SecurityScanToolResult =
   | { ok: true; text: string }
   | { ok: false; error: string };
 
-/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
-export type RunJourneysToolResult =
+/** What a tool that shows pictures gave, or why it could not. */
+export type ToolPictures =
   | { ok: true; text: string; images?: Array<{ data: string; mimeType: string }> }
   | { ok: false; error: string };
+
+/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
+export type RunJourneysToolResult = ToolPictures;
 
 /** A suggested answer to a follow-up question; picking one that names a mode switches the chat to it. */
 export interface UserQuestionSuggestion {
@@ -2126,7 +2173,7 @@ export interface UserQuestionAnswer {
   text?: string;
   mode?: string;
   answers?: string[][];
-  /** What the app adds after the answer for the agent (a spec created for the workflow picked) */
+  /** What the app adds after the answer for the agent (a spec created for the workflow picked, who else answered) */
   note?: string;
 }
 

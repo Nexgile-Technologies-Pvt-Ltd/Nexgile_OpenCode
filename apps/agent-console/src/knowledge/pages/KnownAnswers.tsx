@@ -11,6 +11,7 @@ import { measurementPath, questionsPath } from '../address.ts'
 import { isSame, isSomething, type Measured, type Measurement, type Tries } from '../testing.ts'
 import { useAct } from './act.tsx'
 import type { OfBase } from './BasePage.tsx'
+import { MeasuringNow } from './MeasuringNow.tsx'
 import { WaysTable } from './WaysTable.tsx'
 import { Worse } from './Worse.tsx'
 
@@ -111,23 +112,7 @@ export function KnownAnswers({ of: { area, base }, marks, tries, onTry }: { of: 
 /** A measurement under way, and the way to end it. */
 export function Progress({ measurement: { version, done, total, again }, isBusy, onStop }: { measurement: Measurement; isBusy: boolean; onStop(): void }) {
   const { t } = useTexts()
-  const name = t('bases.known.running', { version })
-  const text = t('bases.known.running.done', { done, count: total })
-  return (
-    <Notice title={name}>
-      <div role="progressbar" aria-label={name} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-valuetext={text} className="my-2 h-1.5 overflow-hidden rounded-full bg-fill-selected">
-        <div className="h-full bg-accent-solid motion-safe:transition-[width]" style={{ width: `${total === 0 ? 0 : Math.round((done / total) * 100)}%` }} />
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p>
-          {text} {again > 0 && t('bases.known.running.again')}
-        </p>
-        <Button disabled={isBusy} onClick={onStop}>
-          {t('bases.known.stop')}
-        </Button>
-      </div>
-    </Notice>
-  )
+  return <MeasuringNow name={t('bases.known.running', { version })} text={t('bases.known.running.done', { done, count: total })} done={done} total={total} more={again > 0 ? t('bases.known.running.again') : ''} isBusy={isBusy} onStop={onStop} />
 }
 
 /** Which questions are not in the numbers, and why. */

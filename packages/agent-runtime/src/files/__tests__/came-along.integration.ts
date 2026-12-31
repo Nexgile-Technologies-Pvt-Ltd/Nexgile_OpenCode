@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { CameAlong, RunEvent, RunScope } from '../../contracts/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { type FileRules, Files, type FilesOptions, MOST_OF_A_FILE, scannerAt, StoredCameAlong, USUAL_FILE_RULES } from '../index.ts'
+import { type FileRules, Files, type FilesOptions, scannerAt, StoredCameAlong, USUAL_FILE_RULES, USUAL_MOST_OF_AN_AREA } from '../index.ts'
 import { TEST_VIRUS, testClamd, type TestScanner } from '../testing/index.ts'
 
 const area = 'finance'
@@ -94,7 +94,7 @@ test('a program and more than one file may have are left out with their reason, 
   const kept = await alongside().keep(scope, FROM, [
     { field: 'ask-freight.files.1', name: 'setup.exe', mediaType: 'application/octet-stream', bytes: new Uint8Array([0x4d, 0x5a, ...new Array<number>(200).fill(1)]) },
     { field: 'ask-freight.files.2', name: 'note.pdf', mediaType: 'application/pdf', bytes: new Uint8Array(Buffer.from('<html><script>alert(1)</script></html>')) },
-    { field: 'ask-freight.files.3', name: 'large.pdf', mediaType: 'application/pdf', bytes: new Uint8Array(MOST_OF_A_FILE + 1) },
+    { field: 'ask-freight.files.3', name: 'large.pdf', mediaType: 'application/pdf', bytes: new Uint8Array(USUAL_MOST_OF_AN_AREA + 1) },
   ], never)
   expect(kept.map((one) => ('why' in one ? one.why : one))).toEqual([expect.stringContaining('program'), { id: expect.stringMatching(/^file-/) }, expect.stringContaining('50 MB')])
   // it said that it was a PDF
@@ -178,7 +178,9 @@ test('of a large file that is not taken nothing stays', async () => {
   const desk = alongside()
   const before = await allFiles()
   expect(await desk.take(area, 'freight', ABOUT, comes(LARGE), 2_000_000)).toEqual({ why: 'It has more than 2000000 bytes.' })
-  expect(await desk.take(area, 'freight', ABOUT, comes(LARGE), MOST_OF_A_FILE + 1)).toEqual({ why: expect.stringContaining('50 MB') })
+  // the package may take more than the area does: what comes in is counted, and not what somebody says
+  const tooLong = comes(new Uint8Array(USUAL_MOST_OF_AN_AREA + 1))
+  expect(await desk.take(area, 'freight', ABOUT, tooLong, 2 * USUAL_MOST_OF_AN_AREA)).toEqual({ why: 'It has more than 50 MB.' })
   const broken = desk.take(area, 'freight', ABOUT, comes(LARGE, () => Promise.reject(new Error('the line broke'))), LARGE.length)
   expect(await broken.catch((error: Error) => error.message)).toBe('the line broke')
   expect(await allFiles()).toBe(before)

@@ -10,6 +10,7 @@ import { ChevronDown, Globe } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
 import type { BrowserInstanceInfo } from '../../../shared/types'
 import { getHostname, getThemeLuminance } from './utils'
+import { useTranslation } from 'react-i18next'
 
 interface BrowserTabBadgeProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   instance: BrowserInstanceInfo
@@ -20,8 +21,9 @@ export const BrowserTabBadge = forwardRef<HTMLButtonElement, BrowserTabBadgeProp
   { instance, isActive: _isActive, className, style, ...buttonProps },
   ref
 ) {
+  const { t } = useTranslation()
   const hostname = getHostname(instance.url)
-  const displayLabel = instance.title.trim() || hostname || 'Local File'
+  const displayLabel = instance.title.trim() || hostname || t('browser.tab.localFile')
   const themedBackground = instance.themeColor || undefined
 
   const themeLuminance = instance.themeColor ? getThemeLuminance(instance.themeColor) : null

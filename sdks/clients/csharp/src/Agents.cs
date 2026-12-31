@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace Nexgile.Runtime;
@@ -42,11 +43,12 @@ public sealed class AgentTask
     /// <summary>What waits for a yes: <c>title</c>, <c>action</c>, <c>amount</c>, <c>input</c>.</summary>
     public JsonElement? Approval => State == "input-required" && Data.Get("approval") is not null ? Data : null;
 
-    internal bool IsSettled => Settled.Contains(State);
+    internal bool IsSettled => IsSettledIn(State);
+    internal static bool IsSettledIn(string state) => Settled.Contains(state);
 
     public override string ToString() => $"AgentTask({Id}, {State})";
 
-    private static string StateIn(JsonElement status) => (status.Text("state") ?? "").Replace("TASK_STATE_", "", StringComparison.Ordinal).ToLowerInvariant().Replace('_', '-');
+    internal static string StateIn(JsonElement status) => (status.Text("state") ?? "").Replace("TASK_STATE_", "", StringComparison.Ordinal).ToLowerInvariant().Replace('_', '-');
 
     /// <summary>Answers the question with its fields.</summary>
     public Task<AgentTask> AnswerAsync(object data, CancellationToken cancellationToken = default) => _agent.SendAsync(new { data }, null, null, ContextId, this, new Time(null, cancellationToken));
@@ -99,7 +101,13 @@ public sealed class Agent
 {
     private readonly Area _area;
 
-    internal Agent(Area area, string name) => (_area, Name) = (area, name);
+    private readonly string? _chosen;
+
+    internal Agent(Area area, string name, Dictionary<string, string>? connections)
+    {
+        (_area, Name) = (area, name);
+        if (connections is { Count: > 0 }) _chosen = string.Join(", ", connections.Select(one => $"{one.Key}={one.Value}"));
+    }
 
     public string Name { get; }
 
@@ -113,15 +121,30 @@ public sealed class Agent
     public Task<AgentTask> SendAsync(object data, IReadOnlyDictionary<string, InputFile>? files = null, string? messageId = null, string? contextId = null, TimeSpan? limit = null, CancellationToken cancellationToken = default) =>
         SendAsync(new { data }, files, messageId, contextId, null, new Time(limit, cancellationToken));
 
+    /// <summary>The same without waiting: the task as it is at once. At each change the Runtime calls the address <paramref name="webhook"/>, which begins with https and lies at a host that an administrator has allowed. <c>Webhook.Check</c> knows such a call.</summary>
+    public Task<AgentTask> BeginAsync(string text, Uri? webhook = null, string? messageId = null, string? contextId = null, TimeSpan? limit = null, CancellationToken cancellationToken = default) =>
+        HandInAsync(new { text }, null, messageId, contextId, null, webhook, new Time(limit, cancellationToken));
+
+    /// <summary>The same with the fields of the input, and with files for those that take one, by their names.</summary>
+    public Task<AgentTask> BeginAsync(object data, Uri? webhook = null, IReadOnlyDictionary<string, InputFile>? files = null, string? messageId = null, string? contextId = null, TimeSpan? limit = null, CancellationToken cancellationToken = default) =>
+        HandInAsync(new { data }, files, messageId, contextId, null, webhook, new Time(limit, cancellationToken));
+
     internal async Task<AgentTask> SendAsync(object said, IReadOnlyDictionary<string, InputFile>? files, string? messageId, string? contextId, AgentTask? task, Time time)
+    {
+        var now = await HandInAsync(said, files, messageId, contextId, task, null, time).ConfigureAwait(false);
+        return now.IsSettled ? now : await now.WaitAsync(time).ConfigureAwait(false);
+    }
+
+    internal async Task<AgentTask> HandInAsync(object said, IReadOnlyDictionary<string, InputFile>? files, string? messageId, string? contextId, AgentTask? task, Uri? webhook, Time time)
     {
         var parts = (files ?? new Dictionary<string, InputFile>()).Select(one => (object)new { raw = Convert.ToBase64String(one.Value.Bytes), filename = one.Value.Name, metadata = new { field = one.Key } }).Prepend(said);
         var message = new Dictionary<string, object?> { ["messageId"] = messageId ?? Guid.NewGuid().ToString(), ["role"] = "ROLE_USER", ["parts"] = parts };
         if (task is not null) message["taskId"] = task.Id;
         else if (contextId is not null) message["contextId"] = contextId;
-        var sent = await AskAsync("POST", "/message:send", new { message, configuration = new { returnImmediately = true } }, time).ConfigureAwait(false);
-        var now = new AgentTask(this, sent.GetProperty("task"));
-        return now.IsSettled ? now : await now.WaitAsync(time).ConfigureAwait(false);
+        var configuration = new Dictionary<string, object> { ["returnImmediately"] = true };
+        if (webhook is not null) configuration["taskPushNotificationConfig"] = new { url = webhook.OriginalString };
+        var sent = await AskAsync("POST", "/message:send", new { message, configuration }, time).ConfigureAwait(false);
+        return new AgentTask(this, sent.GetProperty("task"));
     }
 
     /// <summary>A task that was begun before.</summary>
@@ -141,8 +164,12 @@ public sealed class Agent
 
     internal Task<JsonElement> AskAsync(string method, string below, object? body, Time time) => OpenAsync(method, below, body, "application/json", time, answer => answer.JsonAsync<JsonElement>());
 
-    internal Task<T> OpenAsync<T>(string method, string below, object? body, string wanted, Time time, Func<Answer, Task<T>> work) =>
-        _area.Line.OpenAsync(method, $"/a2a/{Uri.EscapeDataString(_area.Name)}/{Uri.EscapeDataString(Name)}{below}", new Asked(null, body, new Dictionary<string, string> { ["A2A-Version"] = "1.0", ["Accept"] = wanted, ["Idempotency-Key"] = Guid.NewGuid().ToString() }), time, work);
+    internal Task<T> OpenAsync<T>(string method, string below, object? body, string wanted, Time time, Func<Answer, Task<T>> work)
+    {
+        var headers = new Dictionary<string, string> { ["A2A-Version"] = "1.0", ["Accept"] = wanted, ["Idempotency-Key"] = Guid.NewGuid().ToString() };
+        if (_chosen is not null) headers["Nexgile-Connections"] = _chosen;
+        return _area.Line.OpenAsync(method, $"/a2a/{Uri.EscapeDataString(_area.Name)}/{Uri.EscapeDataString(Name)}{below}", new Asked(null, body, headers), time, work);
+    }
 }
 
 /// <summary>A conversation with an agent, in the name of a person.</summary>
@@ -161,5 +188,105 @@ public sealed class Talk
         var answered = await _agent.SendAsync(text, null, ContextId, limit, cancellationToken).ConfigureAwait(false);
         ContextId = answered.ContextId;
         return answered;
+    }
+    /// <summary>
+    /// The answer while the agent writes it: <c>await foreach (var piece in talk.StreamAsync("Where is my parcel?")) Console.Write(piece);</c> It is sent
+    /// when the first piece is asked for.
+    /// </summary>
+    public Pieces StreamAsync(string text, IReadOnlyDictionary<string, InputFile>? files = null, string? messageId = null, TimeSpan? limit = null) => new(this, text, files, messageId ?? Guid.NewGuid().ToString(), limit);
+
+    internal Agent Agent => _agent;
+
+    internal async Task<AgentTask> BegunAsync(string text, IReadOnlyDictionary<string, InputFile>? files, string messageId, Time time)
+    {
+        var now = await _agent.HandInAsync(new { text }, files, messageId, ContextId, null, null, time).ConfigureAwait(false);
+        ContextId = now.ContextId;
+        return now;
+    }
+}
+
+/// <summary>An answer in pieces of text. After the last one, <see cref="Task"/> has it as it counts, and says whether the agent asks for something.</summary>
+public sealed class Pieces : IAsyncEnumerable<string>
+{
+    private readonly Talk _talk;
+    private readonly string _sent;
+    private readonly string _messageId;
+    private readonly IReadOnlyDictionary<string, InputFile>? _files;
+    private readonly TimeSpan? _limit;
+
+    internal Pieces(Talk talk, string sent, IReadOnlyDictionary<string, InputFile>? files, string messageId, TimeSpan? limit) => (_talk, _sent, _files, _messageId, _limit) = (talk, sent, files, messageId, limit);
+
+    /// <summary>All of it that is there so far.</summary>
+    public string Text { get; private set; } = "";
+
+    /// <summary>Null until the last piece was read.</summary>
+    public AgentTask? Task { get; private set; }
+
+    public async IAsyncEnumerator<string> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+    {
+        var (agent, time) = (_talk.Agent, new Time(_limit, cancellationToken));
+        var now = await _talk.BegunAsync(_sent, _files, _messageId, time).ConfigureAwait(false);
+        var path = $"/tasks/{Uri.EscapeDataString(now.Id)}";
+        Text = "";
+        while (!now.IsSettled)
+        {
+            await foreach (var piece in LineAsync(agent, path, time, cancellationToken).ConfigureAwait(false)) yield return piece;
+            now = new AgentTask(agent, await agent.AskAsync("GET", path, null, time).ConfigureAwait(false));
+            if (!now.IsSettled) await time.SleepAsync(TimeSpan.FromMilliseconds(200)).ConfigureAwait(false);
+        }
+        Task = now;
+        // what came between the last piece and the end, or all of it when it was written faster than anybody could listen
+        if (now.State == "completed" && now.Text.StartsWith(Text, StringComparison.Ordinal) && Next(now.Text, false) is { } rest) yield return rest;
+    }
+
+    /// <summary>The pieces of one open line, until it ends or breaks.</summary>
+    private async IAsyncEnumerable<string> LineAsync(Agent agent, string path, Time time, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        Answer answer;
+        try
+        {
+            answer = await agent.OpenAsync("POST", $"{path}:subscribe", new { }, "text/event-stream", time, System.Threading.Tasks.Task.FromResult).ConfigureAwait(false);
+        }
+        catch (RefusedException error) when (error.Status is 400 or 409)
+        {
+            // it was over before the line was there
+            yield break;
+        }
+        using (answer)
+        {
+            var events = answer.EventsAsync().GetAsyncEnumerator(cancellationToken);
+            await using (events.ConfigureAwait(false))
+            {
+                while (true)
+                {
+                    try
+                    {
+                        if (!await events.MoveNextAsync().ConfigureAwait(false)) yield break;
+                    }
+                    catch (Exception error) when (error is HttpRequestException or IOException || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+                    {
+                        // the line broke: it is looked at again
+                        yield break;
+                    }
+                    var said = Json.Read(events.Current.Data);
+                    var made = said.Get("artifactUpdate");
+                    if (made?.Get("artifact") is { } artifact && artifact.Text("artifactId") == "answer" && made?.Get("lastChunk")?.ValueKind != JsonValueKind.True)
+                    {
+                        var piece = string.Concat(artifact.Items("parts").Select(part => part.Text("text")));
+                        if (Next(piece, made?.Get("append")?.ValueKind == JsonValueKind.True) is { } more) yield return more;
+                    }
+                    if ((said.Get("statusUpdate") ?? said.Get("task"))?.Get("status") is { } status && AgentTask.IsSettledIn(AgentTask.StateIn(status))) yield break;
+                }
+            }
+        }
+    }
+
+    /// <summary>What is new in it. A line that opens anew begins with all of it, and what an agent has written anew stands on a new line.</summary>
+    private string? Next(string piece, bool goesOn)
+    {
+        var before = Text;
+        Text = goesOn ? before + piece : piece;
+        var more = Text.StartsWith(before, StringComparison.Ordinal) ? Text[before.Length..] : $"\n{Text}";
+        return more.Length == 0 ? null : more;
     }
 }

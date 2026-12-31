@@ -9,6 +9,7 @@ import { ConfluenceSettings } from '@nexgile/document-systems/confluence-setting
 import { type ConnectionReader, connectionReader } from '@nexgile/document-systems/calls'
 import { ConnectorError } from '@nexgile/document-systems/connector'
 import { drivePlaces, googleDriveReader, PlacesOfGoogleDrive } from '@nexgile/document-systems/google-drive'
+import { noticesOf, sendsNotices } from '@nexgile/document-systems/notices'
 import { notionPlaces, notionReader, PlacesOfNotion } from '@nexgile/document-systems/notion'
 import type { SystemHost } from '@nexgile/document-systems/places'
 import { PlacesOfSharePoint, sharepointPlaces, sharePointReader } from '@nexgile/document-systems/sharepoint'
@@ -40,12 +41,14 @@ export interface SystemCalls {
   session: SystemSession
   signIn: SystemSignIn
   /** Which of the named sites can be read. Only SharePoint has any. */
-  look(anew: boolean): Promise<SystemPlace[]>
+  look(anew: boolean, holdMs?: number): Promise<SystemPlace[]>
   problem(): SystemProblem | null
 }
 
 /** Sites are looked for again after this. */
 const SITES_HOLD_MS = 10 * 60_000
+/** For the work that goes on by itself every few minutes or hours. */
+const SITES_HOLD_LONG_MS = 12 * 3_600_000
 const SITES_AT_ONCE = 6
 const MOST_KEPT = 200
 
@@ -53,6 +56,8 @@ const MOST_KEPT = 200
 interface Kept {
   signIn: SystemSignIn
   hasOrganisationKey: boolean
+  /** Where the calls to a Confluence in the cloud go. */
+  gateway: { address: string | null }
   sites: { places: SystemPlace[]; at: number } | null
 }
 
@@ -64,30 +69,35 @@ export class DocumentSystems implements OpensSystems {
 
   constructor(private readonly parts: DocumentSystemsParts) {}
 
-  /** Rejects with a `SystemProblem`, or with what says why the settings cannot be read. */
-  async open(areaId: string, connection: string, { signal }: { signal?: AbortSignal } = {}): Promise<OpenSystem> {
+  private async given(areaId: string, connection: string): Promise<SystemConnection> {
     const given = await this.parts.connectionOf(areaId, connection).catch((error: unknown) => {
       throw error instanceof SecretUnreadable ? new SystemProblem(error.code === 'away' ? 'unreachable' : 'no_secret', error.message) : error
     })
     if (!given) throw new SystemProblem('places_closed', `There is no connection "${connection}" to a document system in this area.`)
-    return this.openWith(given, signal, () => this.parts.onRefused?.(areaId, connection))
+    return given
+  }
+
+  /** Rejects with a `SystemProblem`, or with what says why the settings cannot be read. */
+  async open(areaId: string, connection: string, { signal, isByItself = false }: { signal?: AbortSignal; isByItself?: boolean } = {}): Promise<OpenSystem> {
+    return this.openWith(await this.given(areaId, connection), signal, () => this.parts.onRefused?.(areaId, connection), isByItself ? SITES_HOLD_LONG_MS : SITES_HOLD_MS)
   }
 
   /** Also with settings and a secret that nobody has saved yet. */
-  async openWith(given: SystemConnection, signal?: AbortSignal, onRefused?: () => void): Promise<OpenSystem> {
+  async openWith(given: SystemConnection, signal?: AbortSignal, onRefused?: () => void, sitesHoldMs = SITES_HOLD_MS): Promise<OpenSystem> {
     const { system } = given.settings
     const { session, look, problem } = this.sessionOf(given, signal, onRefused)
-    if (system === 'sharepoint') await look(false)
+    if (system === 'sharepoint') await look(false, sitesHoldMs)
     const reader: ConnectionReader = await connectionReader<SystemSession, string>(() => Promise.resolve(session), () => Promise.resolve(), KINDS[system])
     const host: SystemHost = { open: () => Promise.resolve(reader), look: () => look(true), now: () => this.parts.now().getTime() }
     return {
       system,
       problem,
+      notices: () => (sendsNotices(system) ? noticesOf(system, reader, host.now) : null),
       kindOf: (place, settings) => (system === 'sharepoint' ? sharepointPlaces.kindOf(place) : system === 'google_drive' ? drivePlaces.kindOf(place) : system === 'notion' ? notionPlaces.kindOf(place) : settings.page === undefined ? 'space' : 'page') ?? 'folder',
       places: system === 'sharepoint' ? new PlacesOfSharePoint(host) : system === 'google_drive' ? new PlacesOfGoogleDrive(host) : system === 'notion' ? new PlacesOfNotion(host) : new PlacesOfConfluence(host),
       reader(settings, nodes) {
         if (system === 'sharepoint') return sharePointReader(host, reader, settings, { sharing: true })
-        if (system === 'google_drive') return googleDriveReader(host, reader, settings, (folders) => nodes.folders(folders))
+        if (system === 'google_drive') return googleDriveReader(host, reader, settings, (folders) => nodes.folders(folders), { sharing: true })
         if (system === 'notion') return notionReader(host, reader, settings, nodes)
         const chosen = ConfluenceSettings.safeParse(settings)
         if (!chosen.success) throw new ConnectorError('unauthorized')
@@ -105,12 +115,17 @@ export class DocumentSystems implements OpensSystems {
     return this.sessionOf(given, signal)
   }
 
+  /** The calls alone, for files that stay where they are. */
+  async session(areaId: string, connection: string, signal?: AbortSignal): Promise<SystemSession> {
+    return this.sessionOf(await this.given(areaId, connection), signal, () => this.parts.onRefused?.(areaId, connection)).session
+  }
+
   /** The calls alone. */
   sessionOf({ settings, secret, old = null }: SystemConnection, signal?: AbortSignal, onRefused?: () => void): SystemCalls {
     const { fetch, now } = this.parts
     const kept = this.keptOf({ settings, secret, old })
     const places: SystemPlace[] = kept.sites?.places.slice() ?? (settings.sites ?? []).map((site) => ({ ref: siteOf(site), id: null, name: null, access: 'unknown' as const }))
-    const inner = openSession({ settings, signIn: kept.signIn, hasOrganisationKey: kept.hasOrganisationKey, fetch, now, places, ...(signal && { signal }) })
+    const inner = openSession({ settings, signIn: kept.signIn, hasOrganisationKey: kept.hasOrganisationKey, gateway: kept.gateway, fetch, now, places, ...(signal && { signal }) })
     let last: SystemProblem | null = null
     const session: SystemSession = {
       ...inner,
@@ -127,9 +142,9 @@ export class DocumentSystems implements OpensSystems {
         }
       },
     }
-    const look = async (anew: boolean): Promise<SystemPlace[]> => {
+    const look = async (anew: boolean, holdMs = SITES_HOLD_MS): Promise<SystemPlace[]> => {
       const at = now().getTime()
-      if (settings.system !== 'sharepoint' || (!anew && kept.sites !== null && at - kept.sites.at < SITES_HOLD_MS)) return places
+      if (settings.system !== 'sharepoint' || (!anew && kept.sites !== null && at - kept.sites.at < holdMs)) return places
       const found = await sitesOf(inner, places)
       places.splice(0, places.length, ...found)
       kept.sites = { places: found, at }
@@ -147,6 +162,7 @@ export class DocumentSystems implements OpensSystems {
     const kept: Kept = {
       signIn: old ? newThenOld(one, () => signInOf(settings, old.value, this.parts), old) : one,
       hasOrganisationKey: secret !== null && settings.system === 'confluence' && tokensIn(settings, secret).organisationKey !== null,
+      gateway: { address: null },
       sites: null,
     }
     // those that nobody has any more

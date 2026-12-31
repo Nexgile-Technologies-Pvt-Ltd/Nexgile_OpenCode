@@ -74,6 +74,7 @@ import {
   type LoadedSource,
   type McpServerSettings,
 } from '@nexgile/shared/sources'
+import { ownSignInRuleOf } from '@nexgile/shared/sources/own-sign-ins'
 import { CONSOLE_LOGGER, createScopedLogger, type Logger } from '@nexgile/server-core/runtime'
 import { buildServersFromSources } from './build-servers'
 import { clearSourceFailure } from './test-source'
@@ -200,7 +201,8 @@ export class McpServersService {
           promptCount: features?.prompts?.count ?? 0,
           resourceCount: features?.resources?.count ?? 0,
           resourceTemplateCount: features?.resourceTemplates?.count ?? 0,
-          ...(features?.instructions ? { instructions: features.instructions } : {}),
+          // what a server says to one person is not for everybody who opens its page
+          ...(features?.instructions && !this.isOwn(workspaceRootPath, slug) ? { instructions: features.instructions } : {}),
         })
         this.onChanged(workspaceRootPath)
       },
@@ -220,6 +222,11 @@ export class McpServersService {
         void this.learnSignIn(workspaceRootPath, slug, error)
       },
     })
+  }
+
+  private isOwn(workspaceRootPath: string, slug: string): boolean {
+    const source = loadSource(workspaceRootPath, slug)
+    return source !== null && ownSignInRuleOf(source) !== null
   }
 
   /** A server from an mcp.json that refuses with a 401 may offer a sign-in: its source then needs it, here and in chats. */
@@ -316,7 +323,8 @@ export class McpServersService {
     const features = live?.getSourceFeatures(slug)
     const mcp = source.config.mcp
     const transport = mcp?.transport ?? (mcp?.url ? 'http' : 'stdio')
-    const signIn = signInOf(transport, mcp?.authType)
+    const isOwnSignIn = ownSignInRuleOf(source)?.mode === 'own'
+    const signIn = isOwnSignIn ? undefined : signInOf(transport, mcp?.authType)
     const host = transport !== 'stdio' && mcp?.url && URL.canParse(mcp.url) ? new URL(mcp.url).host : ''
     return {
       slug,
@@ -336,6 +344,7 @@ export class McpServersService {
       promptCount: features?.prompts?.count ?? cache?.promptCount ?? 0,
       ...(status === 'disconnected' && error ? { error } : {}),
       ...(signIn ? { signIn } : {}),
+      ...(isOwnSignIn ? { isOwnSignIn } : {}),
       sessionCount: this.sessionCount(root, slug),
       ...(cache ? { cachedAt: cache.cachedAt } : {}),
     }
@@ -343,6 +352,7 @@ export class McpServersService {
 
   /** An OAuth or bearer server that has no credential yet: starting it would only be refused. */
   private needsSignIn(source: LoadedSource): boolean {
+    if (ownSignInRuleOf(source)?.mode === 'own') return false
     const authType = source.config.mcp?.authType
     if (source.config.connectionStatus === 'needs_auth') return true
     if (authType !== 'oauth' && authType !== 'bearer') return false
@@ -353,6 +363,7 @@ export class McpServersService {
     if (!source || source.config.type !== 'mcp') return 'This MCP server no longer exists.'
     if (!isMcpServersEnabled()) return MCP_SERVERS_DISABLED_MESSAGE
     if (!source.config.enabled) return `"${source.config.name}" is switched off.`
+    if (ownSignInRuleOf(source)?.mode === 'own') return `Everybody signs in to "${source.config.name}" with their own account, so a chat connects it for the person who writes there.`
     if (source.config.projectMcp && !isProjectMcpApproved(source.config.projectMcp.projectRoot)) {
       return `The MCP servers of ${source.config.projectMcp.projectRoot} are waiting for your approval.`
     }
@@ -552,8 +563,10 @@ export class McpServersService {
       alwaysAllow: allowed(t.name),
     }))
 
-    let resources: McpServerResource[] | null = cache?.resources ?? null
-    if (live && live.getSourceFeatures(slug) !== undefined) {
+    // The connection may be another person's, with what only they may see (CTL-7)
+    const isOwn = ownSignInRuleOf(source) !== null
+    let resources: McpServerResource[] | null = isOwn ? [] : cache?.resources ?? null
+    if (live && !isOwn && live.getSourceFeatures(slug) !== undefined) {
       try {
         const listing = await live.listResources(slug)
         const items: CachedMcpResource[] = [
@@ -574,7 +587,7 @@ export class McpServersService {
       .reverse()
       .map(e => ({ timestamp: e.ts, level: e.level, message: e.message }))
 
-    const instructions = live?.getSourceFeatures(slug)?.instructions ?? cache?.instructions
+    const instructions = isOwn ? undefined : live?.getSourceFeatures(slug)?.instructions ?? cache?.instructions
     return {
       slug,
       tools,

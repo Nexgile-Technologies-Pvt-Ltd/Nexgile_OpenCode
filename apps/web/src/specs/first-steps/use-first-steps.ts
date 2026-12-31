@@ -1,9 +1,9 @@
 /**
  * HLP-1: the six steps of one project, read once for the entry in the side menu and the drawer, and what the person does with them.
  *
- * - They are read when the person goes to another page, when something changes in the project (its live events), and while the drawer
- *   shows every four seconds, because not everything that ends a step is an event of the project (a file that was read, a run of Cowork
- *   that is over). A tab that nobody sees reads nothing, and reads at once when the person comes back.
+ * - They are read when the person goes to another page and once a minute. While the drawer shows they are read when something changes in
+ *   the project (its live events), and every four seconds, because not everything that ends a step is an event of the project (a file that
+ *   was read, a run of Cowork that is over). A tab that nobody sees reads nothing, and reads at once when the person comes back.
  * - Whether the drawer is open is kept in this browser (`menu/menu-choices.ts`), so it is the same on every page, after a reload and in
  *   a second tab. It hides for a while where something else needs its room: the agent's drawer below 1680 px, a side sheet as long as that needs it.
  * - Beside a document it waits below 1680 px: the text and its panel come first, and the steps do not come back into a review by themselves.
@@ -20,8 +20,10 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellHash } from '../../shell/router'
+import { useSetFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer, whenDocumentOpens } from '../agent/chat/drawer-state'
+import { useWorkflowView } from '../agent/chat/GetStarted'
 import { useMayAsk } from '../agent/may-ask'
 import { holdPanel, isRoomForSteps, useFrameChoice, usePanelRoom, type PanelOfPage } from '../editor/document-frame'
 import { useMedia } from '../hooks/use-media'
@@ -32,7 +34,7 @@ import { atMostEvery } from '../menu/use-menu-counts'
 import { GET_STARTED_HASH } from '../paths'
 import { projectAllows } from '../permissions'
 import { openChatWithSkill, watchDrawerClose } from '../tests/draft-with-agent'
-import { hasFirstSteps, isAllDone, stepPlace } from './first-steps'
+import { hasFirstSteps, isAllDone, isNewProduct, stepPlace } from './first-steps'
 import { focusControl } from './focus-control'
 
 /** The drawer's element id (the entry's `aria-controls`). */
@@ -51,6 +53,8 @@ export interface FirstSteps {
   /** The side menu has the entry. */
   hasEntry: boolean
   isShown: boolean
+  /** WLK-1: the agent plans a product here that is new, and another step is the next one. Null until that is known. */
+  isNew: boolean | null
   retry(): void
   /** `from`: what gets the focus back. */
   open(from?: Element | null): void
@@ -109,13 +113,20 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const ask = useCallback(() => reader.current?.ask(), [])
   // also the first time: declared after the effect that makes the reader
   useEffect(ask, [ask, readsFor, page, isOpen])
-  useProjectEvents(orgId, readsFor, ask)
+  // while only the menu shows how many are done, forty open pages would ask for it after every change of anybody (WLK-4)
+  useProjectEvents(orgId, isOpen ? readsFor : null, ask)
   usePeriodicRefresh(ask, isOpen ? SHOWN_MS : HIDDEN_MS)
   const known = answer !== null && answer.projectId === projectId ? answer : null
   const now = known?.now ?? null
   // Their rights changed while the page was open: the server gives them no step any more
   const hasSteps = now?.steps.length !== 0
   const isShown = isOpen && hasSteps
+  // ── a product that is new ───────────────────────────────────────────────────
+  const inDepth = useSetFlag('specs.full_depth', orgId)
+  const hasNoCode = now?.steps.some((one) => one.step === 'code' && !one.done) === true
+  // asked for beside the steps, not after them: they are shown once, in their order
+  const { view: plan, isRead } = useWorkflowView(client, orgId, projectId ?? '', inDepth && isShown && (now === null || hasNoCode))
+  const isNew = now === null || !isRead ? null : isNewProduct(now, plan)
 
   // ── the end ─────────────────────────────────────────────────────────────────
   const isDone = now !== null && isAllDone(now.steps)
@@ -156,7 +167,7 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const leave = useCallback(() => choose('closed'), [choose])
   const goOn = (step: ProjectFirstStep, from: Element | null) => {
     if (!mine || !now) return
-    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage'), mayAsk })
+    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage'), mayAsk, plansProduct: isNew === true && plan?.offer === true })
     if (!to) return
     // Over the page it would hide what it leads to
     if (roomInWindow() < DRAWER_BESIDE_MIN_PX) choose('closed')
@@ -180,5 +191,5 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   }, [isAskedFor, open])
 
   if (!mine) return null
-  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isOver && choice === 'closed'), isShown, retry: ask, open, close, leave, goOn }
+  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isOver && choice === 'closed'), isShown, isNew, retry: ask, open, close, leave, goOn }
 }

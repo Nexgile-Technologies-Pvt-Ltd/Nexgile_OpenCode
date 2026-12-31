@@ -2,14 +2,21 @@
  * Files larger than one gateway message, between a person's browser and the workspace (WEB-14 step 5). The bytes go
  * through object storage and PLT-15's internal API; the gateway carries only the two calls below.
  *
- * - `file:importTransfer(workspaceId, { transferId, dir: 'uploads' }) => { path, size, sha256 }` (editor): the browser
- *   put the file in object storage and it passed `storage.verify`. The runner reads it piece by piece
- *   (`GET …/file-transfers/:id/content?offset=n`, at most `TRANSFER_PART_BYTES` each), writes it to a hidden temporary
- *   file in `<workspace root>/.nexgile/uploads/<uuid>/` while hashing it, checks the size and the SHA-256 against the
- *   ones the platform declares, renames it to its name (WEB-02's rules, `uploadFileName`), and reports
- *   `POST …/claimed`, after which the platform deletes the object. Anything that fails removes the folder, so no
- *   partial file stays. A full volume (`ENOSPC`, `EDQUOT`, or RUN-09's watcher at 95%) answers `DISK_FULL` with
- *   `reason: 'disk_full'`.
+ * - `file:importTransfer(workspaceId, { transferId, dir: 'uploads' } | { transferId, folder }) => { path, size, sha256 }`
+ *   (editor): the browser put the file in object storage and it passed `storage.verify`. The runner reads it piece by
+ *   piece (`GET …/file-transfers/:id/content?offset=n`, at most `TRANSFER_PART_BYTES` each), writes it to a hidden
+ *   temporary file in `<workspace root>/.nexgile/uploads/<transfer id>/` while hashing it, checks the size and the
+ *   SHA-256 against the ones the platform declares, gives it its name there (WEB-02's rules, `uploadFileName`) or, with
+ *   `folder`, in that folder of the workspace (SHW-8, `files-place.ts`: never over a file that is there), and reports
+ *   `POST …/claimed`, after which the platform deletes the object. Anything that fails removes what it wrote, so no
+ *   partial file stays. A full volume (`ENOSPC`, `EDQUOT`, no room for the whole file, or RUN-09's watcher at 95%)
+ *   answers `DISK_FULL` with `reason: 'disk_full'`.
+ *   Asked again for the same transfer, because the page lost its line or the runner stopped in the middle (SHW-8), it
+ *   joins the import that runs, or answers what the finished one answered: one transfer is one file. For that each
+ *   import is written down in `recordsDir` before the file gets its name and after the platform knows it; `settle()`
+ *   ends at the start of a runner what the last one left half done.
+ * - `file:transferRoom(workspaceId) => { freeBytes, maxBytes }` (viewer): how much the volume still takes, and the largest
+ *   file, so that the page can say it before a byte is sent (SHW-8). `freeBytes` is null when it cannot be read.
  * - `file:exportTransfer(workspaceId, { path }) => { transferId, objectId, sizeBytes }` (viewer): a regular file inside
  *   the workspace's folders (`validateFilePath` here, RUN-10's confinement override before it), at most
  *   `WORKSPACE_DOWNLOAD_MAX_BYTES` (else `TRANSFER_TOO_LARGE`). The runner creates a download for the person who asked
@@ -26,7 +33,8 @@
  * message; no answer, log line or error carries a file name, a path or the bytes.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir as fsMkdir, open as fsOpen, realpath as fsRealpath, rename as fsRename, rm as fsRm, stat as fsStat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { copyFile as fsCopyFile, link as fsLink, mkdir as fsMkdir, open as fsOpen, readdir as fsReaddir, readFile as fsReadFile, realpath as fsRealpath, rename as fsRename, rm as fsRm, stat as fsStat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import {
@@ -43,11 +51,13 @@ import {
 } from '@nexgile/platform-client/internal'
 import { validateFilePath, type HandlerDeps } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
+import { folderFileName, openFolder, placeNew } from '@nexgile/server-core/handlers/rpc/files-place'
 import { uploadFileName, WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { z } from 'zod'
+import { atomicWriteJson } from './atomic-json.ts'
 import { isInside } from './config.ts'
 import { DISK_FULL_MESSAGE } from './disk-watch.ts'
 import { logEvent } from './log.ts'
@@ -58,6 +68,9 @@ export const TRANSFERS_RUNNING = 2
 /** Transfers that wait for one of those; one more answers `busy`. */
 export const TRANSFERS_WAITING = 8
 
+/** How the name of a file that is still being written starts. */
+const HALF_FILE = '.import-'
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SHA256 = /^[0-9a-f]{64}$/
 
@@ -67,6 +80,23 @@ export interface ImportedTransfer {
   size: number
   sha256: string
 }
+
+/** What `file:transferRoom` answers. */
+export interface TransferRoom {
+  /** Bytes that the volume still takes before it counts as full; null when it cannot be read */
+  freeBytes: number | null
+  /** The largest file that this runner takes */
+  maxBytes: number
+}
+
+/** One import, as it is written down: `named` before the file gets its name, `done` once the platform knows about it. */
+interface ImportRecord extends ImportedTransfer {
+  state: 'named' | 'done'
+  at: string
+}
+
+/** How long a finished import is remembered: longer than a transfer lives on the platform. */
+export const IMPORT_REMEMBERED_MS = 3 * 24 * 60 * 60_000
 
 /** What `file:exportTransfer` answers. */
 export interface ExportedTransfer {
@@ -98,6 +128,8 @@ export interface TransferFileSystem {
   openRead(path: string): Promise<TransferReadHandle>
   stat(path: string): Promise<{ isFile(): boolean; size: number }>
   rename(from: string, to: string): Promise<void>
+  /** Gives `from` a second name, `to`; fails with `EEXIST` when that name is taken. */
+  link(from: string, to: string): Promise<void>
   /** Removes a folder and what is in it; a missing one is fine. */
   removeFolder(path: string): Promise<void>
 }
@@ -136,6 +168,20 @@ export const nodeTransferFileSystem: TransferFileSystem = {
   },
   stat: path => fsStat(path),
   rename: (from, to) => fsRename(from, to),
+  async link(from, to) {
+    try {
+      await fsLink(from, to)
+    } catch (error) {
+      // Another file system below the workspace, or one without hard links
+      if (!['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+      try {
+        await fsCopyFile(from, to, constants.COPYFILE_EXCL)
+      } catch (copying) {
+        if ((copying as NodeJS.ErrnoException).code !== 'EEXIST') await fsRm(to, { force: true }).catch(() => {})
+        throw copying
+      }
+    }
+  },
   removeFolder: path => fsRm(path, { recursive: true, force: true }),
 }
 
@@ -147,11 +193,13 @@ export interface FileTransferOptions {
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   /** RUN-09's watcher: true while the volume is full. */
   diskFull?: () => boolean
+  /** Bytes that the volume still takes, null when unknown (`DiskWatch.room`). */
+  room?: () => number | null
+  /** Where imports are written down, outside the workspace's folders; without it they are remembered only while the runner runs. */
+  recordsDir?: string
   /** The engine workspace's folder (default: `getWorkspaceByNameOrId(id).rootPath`). */
   workspaceRoot?: (workspaceId: string) => string | null
   fs?: TransferFileSystem
-  /** An upload's folder name (default a random UUID). */
-  folderName?: () => string
   running?: number
   waiting?: number
   /** Retries after the first attempt of each call (default 3). */
@@ -168,7 +216,10 @@ export interface FileTransferOptions {
 }
 
 export interface FileTransfers {
-  importUpload(ctx: RequestContext, workspaceId: unknown, request: unknown): Promise<ImportedTransfer>
+  importUpload(ctx: RequestContext, deps: Pick<HandlerDeps, 'sessionManager'>, workspaceId: unknown, request: unknown): Promise<ImportedTransfer>
+  room(ctx: RequestContext, workspaceId: unknown): TransferRoom
+  /** Ends what a runner that stopped in the middle left: half files go, and a file that has its name is reported. */
+  settle(workspaceId: string): Promise<void>
   exportFile(ctx: RequestContext, deps: Pick<HandlerDeps, 'sessionManager'>, workspaceId: unknown, request: unknown): Promise<ExportedTransfer>
   /** Transfers moving bytes now, and waiting. */
   load(): { running: number; waiting: number }
@@ -285,7 +336,6 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
   const callTimeoutMs = opts.callTimeoutMs ?? 60_000
   const partBytes = opts.partBytes ?? TRANSFER_PART_BYTES
   const workspaceRoot = opts.workspaceRoot ?? ((id: string) => getWorkspaceByNameOrId(id)?.rootPath ?? null)
-  const folderName = opts.folderName ?? randomUUID
   const queue = createQueue(opts.running ?? TRANSFERS_RUNNING, opts.waiting ?? TRANSFERS_WAITING)
   const stopping = new AbortController()
 
@@ -369,75 +419,239 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
     logEvent('runner.file_transfer', { direction, outcome: 'failed', transferId, bytes, ms, reason }, 'warn')
   }
 
-  async function importUpload(ctx: RequestContext, workspaceIdArg: unknown, requestArg: unknown): Promise<ImportedTransfer> {
+  // ---- what was imported ----
+
+  const remembered = new Map<string, ImportRecord>()
+  /** The imports that run, by transfer: whoever asks again waits for the same one. */
+  const importing = new Map<string, Promise<ImportedTransfer>>()
+  const recordFile = (transferId: string) => (opts.recordsDir ? join(opts.recordsDir, `${transferId}.json`) : null)
+
+  async function readRecord(transferId: string): Promise<ImportRecord | null> {
+    const kept = remembered.get(transferId)
+    if (kept) return kept
+    const file = recordFile(transferId)
+    if (!file) return null
+    try {
+      const r = record(JSON.parse(await fsReadFile(file, 'utf8')))
+      if ((r.state !== 'named' && r.state !== 'done') || typeof r.path !== 'string' || typeof r.size !== 'number' || typeof r.sha256 !== 'string') return null
+      return { state: r.state, path: r.path, size: r.size, sha256: r.sha256, at: typeof r.at === 'string' ? r.at : '' }
+    } catch {
+      return null
+    }
+  }
+
+  function writeRecord(transferId: string, imported: ImportedTransfer, state: ImportRecord['state']): void {
+    const entry: ImportRecord = { state, path: imported.path, size: imported.size, sha256: imported.sha256, at: new Date().toISOString() }
+    remembered.set(transferId, entry)
+    const file = recordFile(transferId)
+    if (file) atomicWriteJson(file, entry)
+  }
+
+  async function forgetRecord(transferId: string): Promise<void> {
+    remembered.delete(transferId)
+    const file = recordFile(transferId)
+    if (file) await fsRm(file, { force: true }).catch(() => {})
+  }
+
+  /** Whether the file of a record stands where the record says, whole. */
+  async function isThere(entry: ImportedTransfer): Promise<boolean> {
+    const file = await fs.openRead(entry.path).catch(() => null)
+    if (!file) return false
+    try {
+      if ((await file.size()) !== entry.size) return false
+      const hash = createHash('sha256')
+      const buffer = new Uint8Array(1024 * 1024)
+      for (let at = 0; at < entry.size;) {
+        const read = await file.read(buffer, Math.min(buffer.length, entry.size - at), at)
+        if (read === 0) return false
+        hash.update(buffer.subarray(0, read))
+        at += read
+      }
+      return hash.digest('hex') === entry.sha256
+    } catch {
+      return false
+    } finally {
+      await file.close().catch(() => {})
+    }
+  }
+
+  const claim = (transferId: string, imported: ImportedTransfer) =>
+    json('POST', `file-transfers/${transferId}/claimed`, { workspacePath: imported.path, sha256: imported.sha256 }, RunnerTransferClaimedResponse)
+
+  /** What an earlier import of this transfer made, once the platform knows about it; null when there is nothing whole. */
+  async function finished(transferId: string): Promise<ImportedTransfer | null> {
+    const entry = await readRecord(transferId)
+    if (!entry) return null
+    const imported = { path: entry.path, size: entry.size, sha256: entry.sha256 }
+    if (entry.state === 'done') return imported
+    if (!(await isThere(entry))) {
+      await forgetRecord(transferId)
+      return null
+    }
+    try {
+      await claim(transferId, imported)
+    } catch (error) {
+      if (error instanceof PlatformCallError && error.status !== null && error.status < 500) {
+        // The platform does not know this transfer any more: a file that nobody is told about does not stay
+        await fsRm(entry.path, { force: true }).catch(() => {})
+        await forgetRecord(transferId)
+      }
+      throw error instanceof PlatformCallError ? platformFailure(error, 'import') : error
+    }
+    writeRecord(transferId, imported, 'done')
+    return imported
+  }
+
+  /** Whether a folder below the workspace's root really is there, not a link to somewhere else. */
+  async function isOurs(root: string, folder: string): Promise<boolean> {
+    const [realRoot, realFolder] = await Promise.all([fs.realpath(root), fs.realpath(folder)])
+    return isInside(realFolder, realRoot)
+  }
+
+  async function settle(workspaceId: string): Promise<void> {
+    const root = workspaceRoot(workspaceId)
+    if (!root) return
+    const uploads = join(root, WORKSPACE_UPLOADS_DIR)
+    let left = 0
+    const ours = await isOurs(root, uploads).catch(() => false)
+    for (const entry of ours ? await fsReaddir(uploads, { withFileTypes: true }).catch(() => []) : []) {
+      if (!entry.isDirectory() || importing.has(entry.name)) continue
+      const folder = join(uploads, entry.name)
+      if (!(await fsReaddir(folder).catch(() => [])).some(name => name.startsWith(HALF_FILE))) continue
+      await fs.removeFolder(folder).catch(() => {})
+      left++
+    }
+    let reported = 0
+    for (const name of opts.recordsDir ? await fsReaddir(opts.recordsDir).catch(() => []) : []) {
+      const transferId = name.replace(/\.json$/, '')
+      if (!UUID.test(transferId) || importing.has(transferId)) continue
+      const entry = await readRecord(transferId)
+      if (!entry || Date.now() - Date.parse(entry.at || '0') > IMPORT_REMEMBERED_MS) {
+        await forgetRecord(transferId)
+        continue
+      }
+      if (entry.state !== 'named') continue
+      const work = finished(transferId).then(done => { if (!done) throw fail('HANDLER_ERROR', 'not_found', 'The file is not there any more.'); return done }).finally(() => importing.delete(transferId))
+      importing.set(transferId, work)
+      if (await work.catch(() => null)) reported++
+    }
+    if (left > 0 || reported > 0) logEvent('runner.file_transfers_settled', { halfFilesRemoved: left, reported })
+  }
+
+  function room(ctx: RequestContext, workspaceId: unknown): TransferRoom {
+    checkWorkspace(ctx, workspaceId)
+    return { freeBytes: opts.diskFull?.() ? 0 : opts.room?.() ?? null, maxBytes: WORKSPACE_UPLOAD_MAX_BYTES }
+  }
+
+  async function importUpload(ctx: RequestContext, deps: Pick<HandlerDeps, 'sessionManager'>, workspaceIdArg: unknown, requestArg: unknown): Promise<ImportedTransfer> {
     const workspaceId = checkWorkspace(ctx, workspaceIdArg)
     const request = record(requestArg)
     const transferId = request.transferId
     if (typeof transferId !== 'string' || !UUID.test(transferId)) throw fail('HANDLER_ERROR', 'bad_request', 'An import needs its transfer id.')
-    if (request.dir !== undefined && request.dir !== 'uploads') throw fail('HANDLER_ERROR', 'bad_request', 'An import goes to the uploads folder only.')
+    const toFolder = request.folder !== undefined
+    if (toFolder ? request.dir !== undefined : request.dir !== undefined && request.dir !== 'uploads') throw fail('HANDLER_ERROR', 'bad_request', 'An import goes to the uploads or to one folder of the workspace.')
     const root = workspaceRoot(workspaceId)
     if (!root) throw fail('HANDLER_ERROR', 'workspace_not_found', 'The workspace is not on this runner.')
-    if (opts.diskFull?.()) throw diskFull()
+    const running = importing.get(transferId)
+    if (running) return running
+    // The folder as the workspace's own (RUN-10's override has already kept the runner's own out)
+    const target = toFolder ? () => openFolder(request.folder, getWorkbenchAllowedDirs(deps as HandlerDeps, workspaceId)) : null
+    const work = (async () => {
+      const before = await finished(transferId)
+      if (before) return before
+      if (opts.diskFull?.()) throw diskFull()
+      await target?.()
+      return queue.run(() => importOnce(root, transferId, target))
+    })().finally(() => importing.delete(transferId))
+    importing.set(transferId, work)
+    return work
+  }
 
-    return queue.run(async () => {
-      const started = performance.now()
-      const uploads = join(root, WORKSPACE_UPLOADS_DIR)
-      const folder = join(uploads, folderName())
-      let written = 0
-      try {
-        let current = await piece(transferId, 0)
-        const size = Number(current.headers.get(TRANSFER_SIZE_HEADER) ?? NaN)
-        const sha256 = (current.headers.get(CONTENT_SHA256_HEADER) ?? '').toLowerCase()
-        if (!Number.isSafeInteger(size) || size < 0 || !SHA256.test(sha256)) {
-          throw fail('TRANSFER_VERIFICATION_FAILED', 'bad_answer', 'The cloud service did not say the upload\'s size and hash.')
-        }
-        if (size > WORKSPACE_UPLOAD_MAX_BYTES) {
-          throw fail('TRANSFER_TOO_LARGE', 'too_large', 'The upload is larger than a workspace takes.', { size, limit: WORKSPACE_UPLOAD_MAX_BYTES })
-        }
-        const name = uploadFileName(decodeName(current.headers.get(TRANSFER_NAME_HEADER)))
-        const path = join(folder, name)
-        const temporary = join(folder, `.import-${randomUUID()}.part`)
-        if (!isInside(path, uploads)) throw fail('HANDLER_ERROR', 'bad_name', 'The upload\'s name would leave the uploads folder.')
-        await fs.mkdir(folder)
-        // `.nexgile` or `uploads` made a link to somewhere else must not carry the file out of the workspace
-        const [realRoot, realFolder] = await Promise.all([fs.realpath(root), fs.realpath(folder)])
-        if (!isInside(realFolder, realRoot)) throw fail('HANDLER_ERROR', 'outside_workspace', 'The uploads folder leads outside the workspace.')
-
-        const hash = createHash('sha256')
-        const file = await fs.create(temporary)
-        try {
-          for (;;) {
-            const expected = Math.min(partBytes, size - written)
-            const { headers, bytes } = current
-            const sameFile = headers.get(TRANSFER_SIZE_HEADER) === String(size) && (headers.get(CONTENT_SHA256_HEADER) ?? '').toLowerCase() === sha256
-            if (!sameFile || bytes.length !== expected) throw fail('TRANSFER_VERIFICATION_FAILED', 'short_piece', 'A piece of the upload did not arrive whole; import it again.')
-            if (opts.diskFull?.()) throw diskFull()
-            await file.write(bytes)
-            hash.update(bytes)
-            written += bytes.length
-            if (written >= size) break
-            current = await piece(transferId, written)
-          }
-        } finally {
-          await file.close().catch(() => {})
-        }
-        const got = hash.digest('hex')
-        if (got !== sha256) throw fail('TRANSFER_VERIFICATION_FAILED', 'checksum_mismatch', 'The file that arrived is not the one uploaded; upload it again.')
-        await fs.rename(temporary, path)
-        await json('POST', `file-transfers/${transferId}/claimed`, { workspacePath: path, sha256 }, RunnerTransferClaimedResponse)
-        finish('import', transferId, started, written)
-        return { path, size, sha256 }
-      } catch (error) {
-        // Nothing of a failed import stays: not the temporary file, not the renamed one before a refused claim
-        await fs.removeFolder(folder).catch(() => {})
-        const failure = isDiskFullError(error) ? diskFull()
-          : error instanceof PlatformCallError ? platformFailure(error, 'import')
-          : error instanceof CodedError ? error
-          : fail('HANDLER_ERROR', 'write_failed', `Could not write the upload${(error as NodeJS.ErrnoException)?.code ? ` (${(error as NodeJS.ErrnoException).code})` : ''}.`)
-        finish('import', transferId, started, written, failure)
-        throw failure
+  /** Fetches, checks, names and reports one upload. `target` answers the folder it is added to, null for the uploads. */
+  async function importOnce(root: string, transferId: string, target: (() => Promise<string>) | null): Promise<ImportedTransfer> {
+    const started = performance.now()
+    const uploads = join(root, WORKSPACE_UPLOADS_DIR)
+    const folder = join(uploads, transferId)
+    let written = 0
+    let made = false
+    let placed: string | null = null
+    try {
+      let current = await piece(transferId, 0)
+      const size = Number(current.headers.get(TRANSFER_SIZE_HEADER) ?? NaN)
+      const sha256 = (current.headers.get(CONTENT_SHA256_HEADER) ?? '').toLowerCase()
+      if (!Number.isSafeInteger(size) || size < 0 || !SHA256.test(sha256)) {
+        throw fail('TRANSFER_VERIFICATION_FAILED', 'bad_answer', 'The cloud service did not say the upload\'s size and hash.')
       }
-    })
+      if (size > WORKSPACE_UPLOAD_MAX_BYTES) {
+        throw fail('TRANSFER_TOO_LARGE', 'too_large', 'The upload is larger than a workspace takes.', { size, limit: WORKSPACE_UPLOAD_MAX_BYTES })
+      }
+      const free = opts.room?.() ?? null
+      if (free !== null && size > free) throw diskFull()
+      const given = decodeName(current.headers.get(TRANSFER_NAME_HEADER))
+      const name = target ? folderFileName(given) : uploadFileName(given)
+      const path = join(folder, name)
+      const temporary = join(folder, `${HALF_FILE}${randomUUID()}.part`)
+      if (!isInside(path, uploads)) throw fail('HANDLER_ERROR', 'bad_name', 'The upload\'s name would leave the uploads folder.')
+      // `.nexgile` or `uploads` made a link to somewhere else must not carry the file out of the workspace
+      await fs.mkdir(uploads)
+      if (!(await isOurs(root, uploads))) throw fail('HANDLER_ERROR', 'outside_workspace', 'The uploads folder leads outside the workspace.')
+      // What a runner that stopped in the middle left of the same transfer
+      await fs.removeFolder(folder)
+      made = true
+      await fs.mkdir(folder)
+      if (!(await isOurs(root, folder))) throw fail('HANDLER_ERROR', 'outside_workspace', 'The uploads folder leads outside the workspace.')
+
+      const hash = createHash('sha256')
+      const file = await fs.create(temporary)
+      try {
+        for (;;) {
+          const expected = Math.min(partBytes, size - written)
+          const { headers, bytes } = current
+          const sameFile = headers.get(TRANSFER_SIZE_HEADER) === String(size) && (headers.get(CONTENT_SHA256_HEADER) ?? '').toLowerCase() === sha256
+          if (!sameFile || bytes.length !== expected) throw fail('TRANSFER_VERIFICATION_FAILED', 'short_piece', 'A piece of the upload did not arrive whole; import it again.')
+          if (opts.diskFull?.()) throw diskFull()
+          await file.write(bytes)
+          hash.update(bytes)
+          written += bytes.length
+          if (written >= size) break
+          current = await piece(transferId, written)
+        }
+      } finally {
+        await file.close().catch(() => {})
+      }
+      const got = hash.digest('hex')
+      if (got !== sha256) throw fail('TRANSFER_VERIFICATION_FAILED', 'checksum_mismatch', 'The file that arrived is not the one uploaded; upload it again.')
+      let imported: ImportedTransfer
+      if (target) {
+        // The folder is looked at again: a large file is minutes on its way
+        const real = await target()
+        placed = await placeNew(real, name, async free => {
+          writeRecord(transferId, { path: free, size, sha256 }, 'named')
+          await fs.link(temporary, free)
+        })
+        imported = { path: placed, size, sha256 }
+        await fs.removeFolder(folder).catch(() => {})
+      } else {
+        imported = { path, size, sha256 }
+        writeRecord(transferId, imported, 'named')
+        await fs.rename(temporary, path)
+      }
+      await claim(transferId, imported)
+      writeRecord(transferId, imported, 'done')
+      finish('import', transferId, started, written)
+      return imported
+    } catch (error) {
+      // Nothing of a failed import stays: not the temporary file, not the named one before a refused claim
+      if (made) await fs.removeFolder(folder).catch(() => {})
+      if (placed) await fsRm(placed, { force: true }).catch(() => {})
+      if (made) await forgetRecord(transferId)
+      const failure = isDiskFullError(error) ? diskFull()
+        : error instanceof PlatformCallError ? platformFailure(error, 'import')
+        : error instanceof CodedError ? error
+        : fail('HANDLER_ERROR', 'write_failed', `Could not write the upload${(error as NodeJS.ErrnoException)?.code ? ` (${(error as NodeJS.ErrnoException).code})` : ''}.`)
+      finish('import', transferId, started, written, failure)
+      throw failure
+    }
   }
 
   async function exportFile(ctx: RequestContext, deps: Pick<HandlerDeps, 'sessionManager'>, workspaceIdArg: unknown, requestArg: unknown): Promise<ExportedTransfer> {
@@ -502,6 +716,8 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
 
   return {
     importUpload,
+    room,
+    settle,
     exportFile,
     load: queue.load,
     stop: () => stopping.abort(),
@@ -514,14 +730,18 @@ function routeForLog(path: string): string {
 }
 
 /**
- * The two channels. Without the platform (a dev runner without `NEXGILE_PLATFORM_URL`) both answer
- * `CAPABILITY_UNAVAILABLE`: large files need object storage.
+ * The channels. Without the platform (a dev runner without `NEXGILE_PLATFORM_URL`) each answers `CAPABILITY_UNAVAILABLE`:
+ * large files need object storage.
  */
 export function registerFileTransferHandlers(server: RpcServer, deps: Pick<HandlerDeps, 'sessionManager'>, transfers: FileTransfers | null): void {
   const unavailable = () => new CodedError('CAPABILITY_UNAVAILABLE', 'Large files need the cloud service; this runner has none.')
   server.handle(RPC_CHANNELS.file.IMPORT_TRANSFER, async (ctx, workspaceId: unknown, request: unknown) => {
     if (!transfers) throw unavailable()
-    return transfers.importUpload(ctx, workspaceId, request)
+    return transfers.importUpload(ctx, deps, workspaceId, request)
+  })
+  server.handle(RPC_CHANNELS.file.TRANSFER_ROOM, (ctx, workspaceId: unknown) => {
+    if (!transfers) throw unavailable()
+    return transfers.room(ctx, workspaceId)
   })
   server.handle(RPC_CHANNELS.file.EXPORT_TRANSFER, async (ctx, workspaceId: unknown, request: unknown) => {
     if (!transfers) throw unavailable()

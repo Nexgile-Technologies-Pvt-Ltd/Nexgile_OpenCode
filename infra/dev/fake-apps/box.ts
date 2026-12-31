@@ -16,10 +16,17 @@ const [API, UPLOAD, SITE, FILES] = ['api.box.com', 'upload.box.com', 'app.box.co
 const MB = 1024 * 1024
 /** "For file sizes over 50MB we recommend using the Chunk Upload APIs". Not documented as a refusal: the stricter way. */
 const MOST_AT_ONCE = 50 * MB
+/** "The Chunk Upload API only supports files of at least 20MB". The size of a part is Box's to say: 8 MB, as in its examples. */
+const [LEAST_IN_PARTS, PART] = [20 * MB, 8 * MB]
+/** "Upload sessions expire after 7 days". */
+const SESSION_MS = 7 * 86_400_000
 const SCOPES = ['root_readonly', 'root_readwrite'] as const
 
 interface User { id: string; name: string; login: string; outside: boolean }
 interface Version { id: string; bytes: Uint8Array; sha1: string; by: User; at: number }
+interface PartThere { part_id: string; offset: number; size: number; sha1: string }
+/** An upload in parts. `over`: the file that gets a new version. */
+interface Session { id: string; user: User; name: string; parent: Item | null; over: Item | null; size: number; until: number; parts: Map<number, PartThere & { bytes: Uint8Array }> }
 interface Link { url: string; access: 'open' | 'company' | 'collaborators'; canDownload: boolean }
 interface Item {
   type: 'file' | 'folder' | 'web_link'
@@ -87,6 +94,9 @@ export function createBox({ now, limits, at, next }: Around): AppService {
   let shares: Collaboration[] = []
   let downloads = new Map<string, { version: Version; name: string; until: number }>()
   let mails: Array<{ to: string; about: string; role: string }> = []
+  let sessions = new Map<string, Session>()
+  /** So often a commit says that it still puts the parts together, and what it has made is there all the same in the end. */
+  let assembling = 0
   let [count, isFull, isAllowedApp, keepsBin] = [0, false, true, true]
   /** What the administrators of the company let nobody do. */
   let forbidden: Array<'outside' | 'company_links'> = []
@@ -112,7 +122,7 @@ export function createBox({ now, limits, at, next }: Around): AppService {
   }
   function reset(): void {
     signIn.reset()
-    ;[items, shares, mails, count, isFull, isAllowedApp, keepsBin, forbidden, reserved, moving, downloads] = [[], [], [], 0, false, true, true, [], new Set(), new Set(), new Map()]
+    ;[items, shares, mails, count, isFull, isAllowedApp, keepsBin, forbidden, reserved, moving, downloads, sessions, assembling] = [[], [], [], 0, false, true, true, [], new Set(), new Set(), new Map(), new Map(), 0]
     const [olivia, mia, eddie] = ['olivia', 'mia', 'eddie'].map((key) => userOf(personOf(key))) as [User, User, User]
     const seed = (type: Item['type'], name: string, parent: Item | null, by: User, text?: string) => make(type, name, parent, by, text === undefined ? undefined : Buffer.from(text), idFor(`${parent?.name ?? by.login}/${name}`))
     const invoices = seed('folder', 'Invoices', null, olivia)
@@ -246,6 +256,7 @@ export function createBox({ now, limits, at, next }: Around): AppService {
     if (call.host === UPLOAD) return upload()
 
     async function upload(): Promise<Answer> {
+      if (call.path.includes('/upload_sessions')) return needs('root_readwrite'), inParts()
       const over = partsOf(call.path, '/api/2.0/files/{id}/content')
       if (call.method !== 'POST' || (call.path !== '/api/2.0/files/content' && !over)) throw new No(404, 'not_found', 'Not Found')
       needs('root_readwrite')
@@ -274,6 +285,86 @@ export function createBox({ now, limits, at, next }: Around): AppService {
         item = make('file', name, parent, user, bytes, undefined, contentAt !== undefined && !Number.isNaN(contentAt) ? contentAt : undefined)
       }
       return { status: over ? 200 : 201, body: { total_count: 1, entries: [shown(item, user, fields)] } }
+    }
+
+    /** https://developer.box.com/guides/uploads/chunked: a session, its parts, and the commit that makes the file out of them. */
+    function inParts(): Answer {
+      const over = partsOf(call.path, '/api/2.0/files/{id}/upload_sessions')
+      if (call.method === 'POST' && (over || call.path === '/api/2.0/files/upload_sessions')) {
+        const given = body()
+        const { file_size: size } = given
+        // https://developer.box.com/reference/post-files-upload-sessions: "missing_destination, invalid_folder_id, item_name_invalid, missing_file_size, …"
+        const no = (code: string, message: string) => new No(400, code, message)
+        if (size === undefined) throw no('missing_file_size', 'Missing file size')
+        if (typeof size !== 'number' || !Number.isInteger(size) || size < 0) throw no('invalid_file_size', 'Invalid file size')
+        if (size < LEAST_IN_PARTS) throw no('file_size_too_small', 'File size too small')
+        let [name, parent, item] = ['', null as Item | null, null as Item | null]
+        if (over) {
+          item = itemOf('file', over.id!)
+          if (!may(item, user, 'change')) throw denied()
+          name = given.file_name === undefined ? item.name : nameIn(given.file_name)
+          parent = item.parent
+        } else {
+          if (given.file_name === undefined) throw no('missing_file_name', 'Missing file name')
+          if (given.folder_id === undefined) throw no('missing_destination', 'Missing destination')
+          if (typeof given.folder_id !== 'string') throw no('invalid_folder_id', 'Invalid folder id')
+          name = nameIn(given.file_name)
+          parent = parentOf({ id: given.folder_id })
+          nameIsFree(name, parent, user)
+        }
+        if (isFull) throw full()
+        const id = randomBytes(16).toString('hex').toUpperCase()
+        const until = now().getTime() + SESSION_MS
+        sessions.set(id, { id, user, name, parent, over: item, size, until, parts: new Map() })
+        return { status: 201, body: { id, type: 'upload_session', num_parts_processed: 0, part_size: PART, total_parts: Math.ceil(size / PART), session_expires_at: new Date(until).toISOString() } }
+      }
+      const at = partsOf(call.path, '/api/2.0/files/upload_sessions/{id}')
+      const session = sessions.get((at ?? partsOf(call.path, '/api/2.0/files/upload_sessions/{id}/commit'))?.id ?? '')
+      if (!session || session.user !== user || session.until <= now().getTime()) throw new No(404, 'not_found', 'Not Found')
+      const sum = /^sha=([A-Za-z0-9+/]{27}=)$/.exec(call.headers.digest ?? '')?.[1]
+      const sumOf = (bytes: Uint8Array) => createHash('sha1').update(bytes).digest('base64')
+      if (at && call.method === 'PUT') {
+        const [bytes, range] = [call.body, /^bytes (\d+)-(\d+)\/(\d+)$/.exec(call.headers['content-range'] ?? '')?.slice(1).map(Number)]
+        if (mediaType(call.headers) !== 'application/octet-stream') throw new No(415, 'unsupported_media_type', 'The part is sent as "application/octet-stream"')
+        if (!sum || !range) throw badRequest(sum ? 'content-range' : 'digest', 'The part does not say where it stands and what its sum is')
+        const [from, to, all] = range as [number, number, number]
+        // "The beginning of the range must be a multiple of the part size", and "the size of each part must be exactly equal … except the last"
+        if (all !== session.size || from % PART !== 0 || to !== Math.min(from + PART, all) - 1 || bytes.byteLength !== to - from + 1) throw new No(416, 'range_not_satisfiable', 'The range does not match a part of the size that the session has said')
+        if (sumOf(bytes) !== sum) throw new No(412, 'precondition_failed', 'The digest does not match what was received')
+        const there = session.parts.get(from)
+        const sha1 = sha1Of(bytes)
+        // "Parts cannot be changed": the same one again is as before, and another one at its place is a conflict
+        if (there && there.sha1 !== sha1) throw new No(409, 'conflict', 'The chunk conflicts with another one that is there')
+        const part = there ?? { part_id: randomBytes(4).toString('hex').toUpperCase(), offset: from, size: bytes.byteLength, sha1, bytes: Uint8Array.from(bytes) }
+        session.parts.set(from, part)
+        const { bytes: _, ...said } = part
+        return { status: 200, body: { part: said } }
+      }
+      if (at && call.method === 'DELETE') return sessions.delete(session.id), { status: 204 }
+      if (at || call.method !== 'POST') throw new No(405, 'method_not_allowed', 'Method Not Allowed')
+      const { parts: named } = body()
+      if (!sum || !Array.isArray(named)) throw badRequest(sum ? 'parts' : 'digest', 'The commit does not say which parts there are and what their sum is')
+      const all = [...session.parts.values()].sort((one, other) => one.offset - other.offset)
+      // "the list of parts and the digest of the entire file"
+      if (named.length !== all.length || !all.every((one, index) => isRecord(named[index]) && named[index].part_id === one.part_id && named[index].offset === one.offset && named[index].size === one.size)) throw badRequest('parts', 'The parts are not the ones of the session')
+      if (all.reduce((size, one) => size + one.size, 0) !== session.size) throw badRequest('parts', 'Not all parts are there')
+      const bytes = new Uint8Array(Buffer.concat(all.map((one) => one.bytes)))
+      if (sumOf(bytes) !== sum) throw new No(412, 'precondition_failed', 'The digest does not match the whole file')
+      if (assembling > 0) {
+        assembling--
+        return { status: 202, headers: { 'retry-after': '1' } }
+      }
+      if (session.over) {
+        const item = itemOf('file', session.over.id)
+        holds(item)
+        free(item)
+        item.versions.push(versionOf(bytes, user))
+        changed(item)
+        return sessions.delete(session.id), { status: 201, body: { total_count: 1, entries: [shown(item, user, fields)] } }
+      }
+      nameIsFree(session.name, session.parent, user)
+      const item = make('file', session.name, session.parent, user, bytes)
+      return sessions.delete(session.id), { status: 201, body: { total_count: 1, entries: [shown(item, user, fields)] } }
     }
 
     switch (`${call.method} ${call.path}`) {
@@ -466,7 +557,14 @@ export function createBox({ now, limits, at, next }: Around): AppService {
     const found = downloads.get(partsOf(call.path, '/d/1/{id}/download')?.id ?? '')
     if (call.headers.authorization !== undefined) return { status: 400, body: 'The address holds the right by itself.' }
     if (call.method !== 'GET' || !found || found.until <= now().getTime()) return { status: 404, body: 'Not Found' }
-    return { status: 200, headers: { 'content-type': 'application/octet-stream', 'content-disposition': `attachment;filename*=UTF-8''${encodeURIComponent(found.name)}` }, body: found.version.bytes }
+    const headers = { 'content-type': 'application/octet-stream', 'content-disposition': `attachment;filename*=UTF-8''${encodeURIComponent(found.name)}` }
+    // "The byte range of the content to download. The format bytes={start_byte}-{end_byte}": https://developer.box.com/reference/get-files-id-content
+    const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(call.headers.range ?? '') ?? []
+    if (first === undefined) return { status: 200, headers, body: found.version.bytes }
+    const size = found.version.bytes.byteLength
+    const to = Math.min(last ? Number(last) : size - 1, size - 1)
+    if (Number(first) > to) return { status: 416, headers: { 'content-range': `bytes */${size}` } }
+    return { status: 206, headers: { ...headers, 'content-range': `bytes ${first}-${to}/${size}` }, body: found.version.bytes.subarray(Number(first), to + 1) }
   }
 
   // "Retry-After: the number of seconds to wait"
@@ -509,13 +607,13 @@ export function createBox({ now, limits, at, next }: Around): AppService {
     },
     state: () => ({
       items: items.filter(({ isGone }) => !isGone).map((one) => ({ type: one.type, id: one.id, name: one.name, path: pathOf(one), owner: one.owner.login, etag: String(one.etag), versions: one.versions.length, sha1: one.versions.at(-1)?.sha1 ?? null, size: one.versions.at(-1)?.bytes.byteLength ?? null, by: one.modifiedBy.login, trashed: one.trashedAt !== null, link: one.link })),
-      shares: shares.map(({ id, item, invited, role, user, by }) => ({ id, item: item.name, trashed: [item, ...above(item)].some(({ trashedAt }) => trashedAt !== null), who: invited, role, by: by.login, pending: user === null })), mails, sign_ins: signIn.state(),
+      shares: shares.map(({ id, item, invited, role, user, by }) => ({ id, item: item.name, trashed: [item, ...above(item)].some(({ trashedAt }) => trashedAt !== null), who: invited, role, by: by.login, pending: user === null })), mails, uploads: [...sessions.values()].map(({ name, size, parts }) => ({ name, size, parts: parts.size })), sign_ins: signIn.state(),
     }),
     signIns: () => ({ ...signIn.signIns(), api: `${at(API)}/2.0`, authorize: `${at('account.box.com')}/api/oauth2/authorize`, enterprise: DEV_BOX.enterprise, people: Object.fromEntries(users.map(({ login, id }) => [login, id])), program: program.id }),
     guide: {
-      follows: [`${DOCS}/reference`, ERRORS, `${DOCS}/guides/authentication/client-credentials`, `${DOCS}/guides/api-calls/permissions-and-errors/scopes`, `${DOCS}/guides/uploads/direct/file`, `${DOCS}/guides/downloads/file`, `${DOCS}/guides/api-calls/permissions-and-errors/rate-limits`],
+      follows: [`${DOCS}/reference`, ERRORS, `${DOCS}/guides/authentication/client-credentials`, `${DOCS}/guides/api-calls/permissions-and-errors/scopes`, `${DOCS}/guides/uploads/direct/file`, `${DOCS}/guides/uploads/chunked`, `${DOCS}/guides/downloads/file`, `${DOCS}/guides/api-calls/permissions-and-errors/rate-limits`],
       read: '2026-12-29',
-      notPlayed: ['files of more than 50 MB, which go in parts', 'events that Box sends (webhooks)', 'groups, tasks, comments, metadata, signatures and Box AI', 'the minutes until the search knows a new file: here it knows it at once'],
+      notPlayed: ['the list of the parts of an upload', 'events that Box sends (webhooks)', 'groups, tasks, comments, metadata, signatures and Box AI', 'the minutes until the search knows a new file: here it knows it at once'],
       refusals: [
         { what: 'A token for the program without the number of the company, or with another one', answer: '400 "invalid_grant", "Grant credentials are invalid"', document: `${DOCS}/guides/authentication/client-credentials` },
         { what: 'A program that no administrator of the company has allowed', answer: '400 "unauthorized_client"', document: ERRORS },
@@ -530,6 +628,11 @@ export function createBox({ now, limits, at, next }: Around): AppService {
         { what: 'An upload whose bytes stand in front of its name', answer: '400 "metadata_after_file_contents"', document: `${DOCS}/reference/post-files-content` },
         { what: 'An upload whose sum is another one', answer: '400 "bad_digest"', document: ERRORS },
         { what: 'An upload when no room is left', answer: '403 "storage_limit_exceeded"', document: ERRORS },
+        { what: 'More than 50 MB in one request', answer: '403 "file_size_limit_exceeded"', document: `${DOCS}/guides/uploads` },
+        { what: 'An upload in parts of a file under 20 MB, without its size, its name or its folder', answer: '400 "file_size_too_small", "missing_file_size", "missing_file_name", "missing_destination"', document: `${DOCS}/reference/post-files-upload-sessions` },
+        { what: 'A part that is not as large as the session has said, or stands at another place', answer: '416 "range_not_satisfiable"', document: `${DOCS}/reference/put-files-upload-sessions-id` },
+        { what: 'Another part at a place that has one, and one whose sum is another one', answer: '409 "conflict", 412 "precondition_failed"', document: `${DOCS}/reference/put-files-upload-sessions-id` },
+        { what: 'A commit that does not name every part, or whose sum is not the one of the whole file', answer: '400 "bad_request", 412 "precondition_failed"', document: `${DOCS}/reference/post-files-upload-sessions-id-commit` },
         { what: 'A change of a file that has another version by now', answer: '412 "precondition_failed"', document: `${DOCS}/reference/post-files-id-content` },
         { what: 'A change of a file that somebody has locked', answer: '403 "access_denied_item_locked"', document: ERRORS },
         { what: 'The deletion of a folder with something in it', answer: '400 "folder_not_empty"', document: `${DOCS}/reference/delete-folders-id` },
@@ -590,6 +693,13 @@ export function createBox({ now, limits, at, next }: Around): AppService {
           onlyFields(input, 'item', 'keeps')
           if (typeof input.keeps === 'boolean') keepsBin = input.keeps
           else itemIn(input).trashedAt = now().getTime()
+        },
+      },
+      assembling: {
+        takes: '{ times } so many commits of an upload in parts say that Box still puts the parts together (202)',
+        run(input: Input) {
+          onlyFields(input, 'times')
+          assembling = Number(input.times ?? 1)
         },
       },
       not_ready: {

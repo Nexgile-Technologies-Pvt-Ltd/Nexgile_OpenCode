@@ -121,8 +121,10 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   else if (key.by === 'match') open.push({ kind: 'guess', code: 'counted_key', field: 'key', risk: 'middle', text: `"${place}" declares no key. Is it ${keyFields.map((name) => `"${name}"`).join(' and ')}?`, value: keyFields, reason: `It is different in each of the ${key.rows ?? 0} rows that were counted, and never empty.` })
   const many = leftOut.filter((one) => one.why === 'too_many')
   if (many.length > 0) open.push({ kind: 'warning', code: 'fields_left_out', field: 'fields', risk: 'middle', text: `"${place}" has ${table.columns.length} columns, and an object has at most ${Object.keys(fields).length} fields. ${many.length} were left out, such as ${some(many.map((one) => one.column))}. Is one of them needed?` })
-  const unknown = leftOut.filter((one) => one.why !== 'too_many')
+  // a list in documents that is a table of its own has fields that an agent can read
+  const unknown = leftOut.filter((one) => one.why !== 'too_many' && !table.lists?.includes(`${one.column}[]`))
   if (unknown.length > 0) open.push({ kind: 'warning', code: 'no_shape', field: 'fields', risk: 'low', text: `${unknown.length === 1 ? 'One column holds' : `${unknown.length} columns hold`} something that an agent cannot read, such as a picture, or a name that no file may hold: ${some(unknown.map((one) => one.column))}.` })
+  if (table.unnamed?.length) open.push({ kind: 'warning', code: 'no_name', field: 'fields', risk: 'low', text: `Nobody can ask for ${some(table.unnamed)}: a name with a point in it, or with a dollar sign at its beginning, means something else in a query.` })
   for (const question of options.questions ?? []) open.push({ kind: 'question', code: question.code, risk: 'middle', text: question.text })
   const ordering = [...(isOrder(table.comment) ? ['the table'] : []), ...table.columns.filter(({ comment }) => isOrder(comment)).map(({ name }) => `"${name}"`)]
   if (ordering.length > 0) open.push({ kind: 'warning', code: 'orders', risk: 'high', text: `A comment in the database speaks to a program and not to people, so it was left out: ${listed(ordering)}. Say yourself what is meant, and ask who wrote it.` })

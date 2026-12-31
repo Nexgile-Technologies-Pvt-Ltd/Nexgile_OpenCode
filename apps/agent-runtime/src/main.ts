@@ -122,15 +122,15 @@ const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
   studio: withArguments(STUDIO_USAGE, readStudioCommand, studioCommand),
   test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
-    return testCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+    return testCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
   simulate: withArguments(SIMULATE_USAGE, readSimulateCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
-    return simulateCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+    return simulateCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
   improve: withArguments(IMPROVE_USAGE, readImproveCommand, (command, settings, output, env) => {
     const stopped = untilStopped(true)
-    return improveCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+    return improveCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
 }
 
@@ -197,6 +197,8 @@ export async function main(args: string[], output: Output, env: Record<string, s
       program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : { goodbyeMs: GOODBYE_MS }) })
     } catch (err) {
       if (told.aborted) return 0
+      // it names its setting, which can be about a certificate too: that of a proxy or of the store of files, and not that of the database
+      if (err instanceof SettingsError) throw err
       // a part of it may be the first that finds no free connection, and its library says so in its own words
       throw openingError(err, 'the start of the program')
     }

@@ -12,7 +12,9 @@ import {
   redactValue,
   registerSecretValue,
   registeredSecretCount,
+  secretValuesNow,
   serializeError,
+  withoutSecretValues,
 } from '../redact.ts'
 
 const j = (...parts: string[]) => parts.join('')
@@ -280,5 +282,20 @@ describe('idempotence and cost', () => {
     for (let i = 0; i < 20; i++) registerSecretValue(`registered-value-${i}`)
     expect(p95('{"result":"ok","repository":"acme/app","seconds":1.25,"action":"fetch"} github.checkout')).toBeLessThan(0.05)
     expect(p95('The agent ran a tool call in the project and wrote a summary; nothing secret here. '.repeat(200).slice(0, 16 * 1024))).toBeLessThan(1)
+  })
+})
+
+describe('a text for a person (SHW-4)', () => {
+  it('has the mark in the place of each known value and is whole otherwise, and says when there is another value', () => {
+    expect(withoutSecretValues('all of tulip-forty-two', '[secret]')).toBe('all of tulip-forty-two')
+    const before = secretValuesNow()
+    registerSecretValue('tulip-forty-two')
+    registerSecretValue('$&-with-signs-in-it')
+    expect(secretValuesNow()).toBeGreaterThan(before)
+    const token = j('gh', 'p_', ALNUM)
+    expect(withoutSecretValues(`tulip-forty-two and $&-with-signs-in-it and ${token} in /data/workspace/a/b/c.txt`, '[$&]')).toBe(`[$&] and [$&] and ${token} in /data/workspace/a/b/c.txt`)
+    const now = secretValuesNow()
+    registerSecretValue('tulip-forty-two')
+    expect(secretValuesNow()).toBe(now)
   })
 })

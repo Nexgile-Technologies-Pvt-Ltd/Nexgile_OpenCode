@@ -4,11 +4,17 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { ModelWord, RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState, RecoveryRunWay } from '@nexgile/platform-client'
-import type { DesignPageKind } from '@nexgile/spec-model/design-pages'
+import type { SystemPageKind } from '@nexgile/spec-model/design-pages'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { RunMap } from './run-map.ts'
 import type { AwayModel, RunModels } from './step-models.ts'
+
+/** Files of Knowledge, and sources with all of their files. */
+export interface LeftOutOfRun {
+  files: string[]
+  sources: string[]
+}
 
 export interface RunRow {
   id: string
@@ -30,6 +36,8 @@ export interface RunRow {
   withSources: boolean
   /** The connections a person chose; null: all. */
   repositoryIds: string[] | null
+  /** WHL-6: what of Knowledge a person said that it does not read (left-out.ts); null: nothing. */
+  leftOut: LeftOutOfRun | null
   budgetUsd: number | null
   /** What one area may cost at most, where somebody said what all steps of an old system may cost together (OLD-1); null: what the installation says. */
   areaMaxUsd: number | null
@@ -73,11 +81,19 @@ export interface AreaBranch {
   neighbours: string[]
   /** Its places in other repositories than the area's own. */
   others: Array<{ repositoryId: string; repositoryName: string; commitSha: string | null; paths: RecoveryPath[] }>
+  /** WHL-7: it writes no feature but these pages of the product itself, by their names (product-pages.ts), and all others wait for it. */
+  product?: string[]
 }
 
-/** `key`: of a part on the run's map (`OVERVIEW_KEY` for the overview). */
+/** What a row writes that is no area of code: a page of the system's design (DGN-2), or the designs of the features of one area (`features`, DGN-3). */
+export type RunPageKind = SystemPageKind | 'features'
+
+/**
+ * `key`: of a part on the run's map (`OVERVIEW_KEY` for the overview); of `features` the area (`designsKey`). `name`: the file name of the page's document;
+ * a row of `features` writes several, so its name is that of none.
+ */
 export interface AreaPage {
-  kind: DesignPageKind
+  kind: RunPageKind
   key: string
   name: string
 }
@@ -115,7 +131,7 @@ export interface AreaRow {
 }
 
 const RUN = (tx: OrgTx) => tx.fragment`
-  id, project_id as "projectId", kind, way, is_new as "isNew", state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds",
+  id, project_id as "projectId", kind, way, is_new as "isNew", state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds", left_out as "leftOut",
   budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", models, away, may_be_weaker as "mayBeWeaker", map ->> 'state' as "mapState", (map ->> 'pages') is not null as "hasPages", coalesce((map ->> 'toWrite')::int, 0) as "pagesToWrite", created_at as "createdAt", read_at as "readAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
@@ -131,6 +147,17 @@ export async function readActiveRun(tx: OrgTx, projectId: string): Promise<RunRo
   return run ?? null
 }
 
+/** Of each project that has the Git repository: the newest run that ended, when it finished an area there. */
+export async function lastEndedRuns(tx: OrgTx, gitRepositoryId: string): Promise<string[]> {
+  const rows = await tx.named('specs.recovery.last_ended')<{ id: string }>`
+    select r.id from spec_project_repositories c
+    cross join lateral (select id from recovery_runs where org_id = c.org_id and project_id = c.project_id and ended_at is not null and started_at is not null order by created_at desc, id desc limit 1) r
+    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId}
+      and exists (select 1 from recovery_areas a where a.org_id = c.org_id and a.run_id = r.id and a.state = 'done' and a.commit_sha is not null)
+    group by r.id order by r.id`
+  return rows.map((r) => r.id)
+}
+
 /** A run by its id; `projectId` absent: of any project (a job). The lock does not hold up an area that adds a document to the run's list. */
 export async function readRun(tx: OrgTx, runId: string, opts: { projectId?: string; lock?: boolean } = {}): Promise<RunRow | null> {
   const [run] = await tx.named('specs.recovery.run')<RunRow>`
@@ -140,10 +167,10 @@ export async function readRun(tx: OrgTx, runId: string, opts: { projectId?: stri
 }
 
 /** Adds the run unless the project has one that has not ended. */
-export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'way' | 'state'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string; withSources?: boolean } & Partial<Pick<RunRow, 'modelWord' | 'mayBeWeaker'>>): Promise<boolean> {
+export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'way' | 'state' | 'isNew' | 'leftOut'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string; withSources?: boolean } & Partial<Pick<RunRow, 'modelWord' | 'mayBeWeaker'>>): Promise<boolean> {
   const rows = await tx.named('specs.recovery.run_insert')<{ id: string }>`
-    insert into recovery_runs (id, org_id, project_id, kind, way, started_by, state, files_per_area, with_covered, with_tests, with_unused, with_sources, repository_ids, budget_usd, model_word, may_be_weaker, created_by, created_at, updated_at)
-    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.way ?? 'areas'}, ${run.way === 'tree' ? run.createdBy : null}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.withSources ?? false}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], ${run.budgetUsd}, ${run.modelWord ?? null}, ${run.mayBeWeaker ?? false}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
+    insert into recovery_runs (id, org_id, project_id, kind, way, is_new, started_by, state, files_per_area, with_covered, with_tests, with_unused, with_sources, repository_ids, left_out, budget_usd, model_word, may_be_weaker, created_by, created_at, updated_at)
+    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.way ?? 'areas'}, ${run.isNew ?? false}, ${run.way === 'tree' ? run.createdBy : null}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.withSources ?? false}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], nullif((${{ v: run.leftOut ?? null }}::jsonb) -> 'v', 'null'::jsonb), ${run.budgetUsd}, ${run.modelWord ?? null}, ${run.mayBeWeaker ?? false}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
     on conflict (org_id, project_id) where ended_at is null do nothing
     returning id`
   return rows.length > 0
@@ -231,7 +258,7 @@ export async function writeOrder(tx: OrgTx, runId: string, ids: readonly string[
     where a.org_id = ${tx.orgId} and a.run_id = ${runId} and a.id = o.id and a.position <> o.n`
 }
 
-export type NewArea = Pick<AreaRow, 'id' | 'position' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files' | 'state' | 'reason' | 'commitSha'> & Partial<Pick<AreaRow, 'words' | 'branch' | 'page'>>
+export type NewArea = Pick<AreaRow, 'id' | 'position' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files' | 'state' | 'reason' | 'commitSha'> & Partial<Pick<AreaRow, 'words' | 'branch' | 'page' | 'lastError'>>
 
 /** Areas in one statement: a chunk with the many file names of flat folders stays a few megabytes. */
 const AREAS_AT_ONCE = 200
@@ -239,10 +266,10 @@ const AREAS_AT_ONCE = 200
 export async function insertAreas(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>, areas: readonly NewArea[], at: Date): Promise<void> {
   for (let i = 0; i < areas.length; i += AREAS_AT_ONCE) {
     await tx.named('specs.recovery.areas_insert')`
-      insert into recovery_areas (id, org_id, project_id, run_id, position, repository_id, repository_name, name, paths, files, state, reason, commit_sha, words, branch, page, page_key, page_name, created_at, updated_at)
-      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w.position, r.id, w."repositoryName", w.name, w.paths, w.files, w.state, w.reason, w."commitSha", coalesce(w.words, '{}'), nullif(w.branch, 'null'::jsonb), w.page ->> 'kind', w.page ->> 'key', w.page ->> 'name', ${at}, ${at}
+      insert into recovery_areas (id, org_id, project_id, run_id, position, repository_id, repository_name, name, paths, files, state, reason, last_error, commit_sha, words, branch, page, page_key, page_name, created_at, updated_at)
+      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w.position, r.id, w."repositoryName", w.name, w.paths, w.files, w.state, w.reason, w."lastError", w."commitSha", coalesce(w.words, '{}'), nullif(w.branch, 'null'::jsonb), w.page ->> 'kind', w.page ->> 'key', w.page ->> 'name', ${at}, ${at}
       from jsonb_to_recordset((${{ v: areas.slice(i, i + AREAS_AT_ONCE) }}::jsonb) -> 'v')
-        as w(id uuid, position int, "repositoryId" uuid, "repositoryName" text, name text, paths jsonb, files int, state text, reason text, "commitSha" text, words text[], branch jsonb, page jsonb)
+        as w(id uuid, position int, "repositoryId" uuid, "repositoryName" text, name text, paths jsonb, files int, state text, reason text, "lastError" text, "commitSha" text, words text[], branch jsonb, page jsonb)
       -- a repository that was disconnected while its files were read has no row any more
       left join spec_project_repositories r on r.org_id = ${tx.orgId} and r.id = w."repositoryId"`
   }
@@ -277,10 +304,28 @@ export async function countAreas(tx: OrgTx, runIds: readonly string[]): Promise<
     from recovery_areas where org_id = ${tx.orgId} and run_id = any(${uuidArray(runIds)}::uuid[]) group by run_id, state`
 }
 
-/** What the areas of a run asked in all, and a mark that is another whenever one of them changed. */
+/**
+ * DGN-3: how many rows for the designs of features are still to be made (feature-designs.ts), by run: one for each area that is still to be written, and for each
+ * that proposed features and no design. An area whose features are there already may turn out to need none.
+ */
+export async function countDesignsToCome(tx: OrgTx, runIds: readonly string[]): Promise<Map<string, number>> {
+  if (runIds.length === 0) return new Map()
+  const rows = await tx.named('specs.recovery.designs_to_come')<{ runId: string; n: number }>`
+    select a.run_id as "runId", count(*)::int as n from recovery_areas a
+    where a.org_id = ${tx.orgId} and a.run_id = any(${uuidArray(runIds)}::uuid[]) and a.page is null
+      and (a.state in ('waiting', 'running') or (a.state in ('done', 'failed')
+        and exists (select 1 from recovery_documents d where d.org_id = a.org_id and d.area_id = a.id and d.kind = 'feature')
+        and not exists (select 1 from recovery_documents d where d.org_id = a.org_id and d.area_id = a.id and d.kind = 'system_design')))
+      and not exists (select 1 from recovery_areas p where p.org_id = a.org_id and p.run_id = a.run_id and p.page_key = 'designs:' || a.id)
+      and (a.branch is null or exists (select 1 from jsonb_array_elements_text(a.branch -> 'features') b join recovery_features f on f.org_id = a.org_id and f.id = b::uuid where not f.later))
+    group by a.run_id`
+  return new Map(rows.map((r) => [r.runId, r.n]))
+}
+
+/** What the areas of a run asked in all, and a mark that is another whenever one of them changed: also when a push after the run is counted, which gives an area no new version. */
 export async function sumAreas(tx: OrgTx, runId: string): Promise<{ questions: number; mark: string }> {
   const [row] = await tx.named('specs.recovery.sums')<{ questions: number; mark: string }>`
-    select coalesce(sum(questions), 0)::int as questions, concat_ws('.', count(*), sum(version), count(changed_files)) as mark
+    select coalesce(sum(questions), 0)::int as questions, concat_ws('.', count(*), sum(version), sum(hashtextextended(concat(id, ':', changed_files), 0))) as mark
     from recovery_areas where org_id = ${tx.orgId} and run_id = ${runId}`
   return row!
 }

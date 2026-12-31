@@ -44,7 +44,7 @@ import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { PlaceEmpty, type PlaceEmptyProps } from '../help/PlaceEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { testCasePath } from '../paths'
 import { onPartsOnly, roleThatCounts, seesLess } from '../permissions'
 import { useProjectMembers } from '../project-people'
@@ -56,8 +56,8 @@ import { bulkInGroups, casesBackOf, filtersOf, filtersSearch, GROUP_KEYS, groupC
 import { isReadEmpty, isUnread, type ListNow, useAgain, whileRead } from './use-again'
 import { ImportCasesDialog } from './ImportCasesDialog'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
-import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
-import { criteriaReference, draftTestCasesWithAgent, requestTitle } from './draft-with-agent'
+import { DraftFromRequirementsDialog, isFeature, type DraftableFeature, type DraftableSpec } from './DraftFromRequirementsDialog'
+import { criteriaReference, draftTestCasesWithAgent, FEATURE_PAGE_REQUEST_KEY, featureReference, requestTitle } from './draft-with-agent'
 import { RESULT_KEYS } from './runs-model'
 import { CaseStatusBadge, FIELD, LabelChips, OriginKey, TestsNav, TestsProblemNotice } from './parts'
 
@@ -575,13 +575,15 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   // DBR-7: a file's cases belong to the project, not to one of its parts
   const importOn = [useFlag('specs.tests', org.orgId), useFlag('specs.test_case_import', org.orgId)].every(Boolean) && !onPartsOnly(project)
 
-  function draftFrom(spec: DraftableSpec) {
+  function draftFrom(chosen: DraftableSpec | DraftableFeature) {
     // the dialog is gone, and has given the focus back to the button, before the drawer opens: so closing the drawer
     // returns it there, and the box can take it (a modal dialog makes the page inert, and a focus() into it does
     // nothing). A timer was not enough: WebKit can run it before React has removed the dialog (#818)
     flushSync(() => setDrafting(false))
-    const request = t('specs.tests.draft.request', { spec: requestTitle(spec.title), slug: spec.slug })
-    void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request, reference: criteriaReference(spec, spec.document), from: draftButton.current })
+    const { request, reference } = isFeature(chosen)
+      ? { request: t(FEATURE_PAGE_REQUEST_KEY, { feature: requestTitle(chosen.title) }), reference: featureReference(chosen) }
+      : { request: t('specs.tests.draft.request', { spec: requestTitle(chosen.title), slug: chosen.slug }), reference: criteriaReference(chosen, chosen.document) }
+    void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request, reference, from: draftButton.current })
   }
 
   const remember = (page: Pick<TestCasePageAnswer, 'items' | 'labels'>) => {

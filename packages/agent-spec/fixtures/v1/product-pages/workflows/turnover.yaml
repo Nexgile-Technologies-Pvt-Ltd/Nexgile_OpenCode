@@ -1,0 +1,63 @@
+id: turnover
+title: Turnover of a month
+description: An agent writes the file for the books. The shop lead gets a page that says what is open.
+time_zone: Europe/Berlin
+case: { key: "${input.month}", keep: 365d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    month: { type: string, title: First day of the month, format: date }
+    sales: { type: string, title: What was sold, maxLength: 100000 }
+    chart: { type: string, title: Picture of the turnover, format: file, types: [image/png, image/jpeg] }
+    days:
+      type: array
+      title: Days with the most sales
+      maxItems: 31
+      items:
+        type: object
+        properties:
+          day: { type: string, title: Day, format: date }
+          sales: { type: integer, title: Sales }
+        required: [day, sales]
+  required: [month, sales, chart, days]
+steps:
+  - { id: books, title: Write the turnover for the books, kind: agent, agent: bookkeeper, with: { month: "${input.month}", sales: "${input.sales}" } }
+
+  - id: count
+    title: Count what is open
+    kind: data
+    results:
+      open: { value: "len(${steps.books.output.open})", schema: { type: integer } }
+      has_open: { value: "len(${steps.books.output.open}) > 0", schema: { type: boolean } }
+
+  - id: report
+    title: Write the page for the shop lead
+    kind: write-file
+    name: Turnover ${input.month}
+    blocks:
+      - { heading: "Turnover of {{month}}" }
+      - text: |
+          The file for the books is written. {{#has_open}}Somebody has to look at **what is open**.{{/has_open}}
+
+          {{#open}}
+          - {{.}}
+          {{/open}}
+      - figures:
+          - { label: Articles that are open, value: "{{count}}" }
+          - { label: Month, value: "{{month}}" }
+      - { heading: Days with the most sales, level: 2 }
+      - { table: days, columns: [{ field: day, heading: Day }, { field: sales, heading: Sales }] }
+      - { picture: chart, alt: "Turnover of {{month}}, day by day" }
+    language: en
+    with:
+      month: ${input.month}
+      has_open: ${steps.count.output.has_open}
+      open: ${steps.books.output.open}
+      count: ${steps.count.output.open}
+      days: ${input.days}
+      chart: ${input.chart}
+output:
+  report: ${steps.report.output.file}
+deadline: 1d

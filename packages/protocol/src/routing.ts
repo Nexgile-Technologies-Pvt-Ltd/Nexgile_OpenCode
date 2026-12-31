@@ -230,6 +230,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS,
   RPC_CHANNELS.input.GET_AGENT_REACTIONS,
   RPC_CHANNELS.input.SET_AGENT_REACTIONS,
+  RPC_CHANNELS.input.GET_PROMPT_HINTS,
+  RPC_CHANNELS.input.SET_PROMPT_HINTS,
   RPC_CHANNELS.input.GET_VOICE_ENGINES,
   RPC_CHANNELS.input.TRANSCRIBE_VOICE,
 
@@ -291,6 +293,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.PICK_ELEMENT,
   RPC_CHANNELS.browserPane.CANCEL_PICK,
   RPC_CHANNELS.browserPane.ELEMENT_AT,
+  RPC_CHANNELS.browserPane.LOOK_AT_ELEMENT,
+  RPC_CHANNELS.browserPane.PAGE_EDITS,
+  RPC_CHANNELS.browserPane.EDIT_PAGE,
+  RPC_CHANNELS.browserPane.EDIT_PICTURES,
   RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
@@ -333,6 +339,19 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.screen.INPUT,
   RPC_CHANNELS.screen.STATE_CHANGED,
   RPC_CHANNELS.screen.FRAME,
+  // Docker and the system packages of a cloud workspace (MCH-5): served by the runner only
+  RPC_CHANNELS.containers.STATE,
+  RPC_CHANNELS.containers.SET_ON,
+  RPC_CHANNELS.containers.RESET,
+  RPC_CHANNELS.containers.ADD_PACKAGES,
+  RPC_CHANNELS.containers.REMOVE_PACKAGES,
+  RPC_CHANNELS.containers.RESET_PACKAGES,
+  RPC_CHANNELS.containers.STATE_CHANGED,
+  RPC_CHANNELS.sideServices.STATE,
+  RPC_CHANNELS.sideServices.SET,
+  RPC_CHANNELS.sideServices.EMPTY,
+  RPC_CHANNELS.sideServices.LOG,
+  RPC_CHANNELS.sideServices.STATE_CHANGED,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
@@ -474,8 +493,44 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // cloudAccount — the cloud workspaces this computer's Nexgile Cloud account may open, read with its `/api` token (HND-05)
   RPC_CHANNELS.cloudAccount.LIST_WORKSPACES,
   RPC_CHANNELS.cloudAccount.SIGN_IN,
+  RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE,
+  RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
+
+  // setupImport — the home folder of this computer, for a workspace that has none (CLI-9)
+  RPC_CHANNELS.setupImport.COLLECT_HOME,
+
+  // chatToCloud — a chat of this computer, its folder and this computer's Nexgile Cloud account (CLI-5)
+  RPC_CHANNELS.chatToCloud.GET_OVERVIEW,
+  RPC_CHANNELS.chatToCloud.LOOK,
+  RPC_CHANNELS.chatToCloud.GET_TARGETS,
+  RPC_CHANNELS.chatToCloud.SEND,
+  RPC_CHANNELS.chatToCloud.GO_ON,
+  RPC_CHANNELS.chatToCloud.STOP,
+  RPC_CHANNELS.chatToCloud.CHANGED,
+
+  // allWork — the list of all work: this computer's chats and threads, and this computer's Nexgile Cloud account (CLI-8)
+  RPC_CHANNELS.allWork.LIST,
+  RPC_CHANNELS.allWork.FIND,
+  RPC_CHANNELS.allWork.REPLY,
+  RPC_CHANNELS.allWork.AGAIN,
+  RPC_CHANNELS.allWork.CHANGED,
+
+  // terminalProgram — the program for the terminal at the engine of this computer (CLI-1)
+  RPC_CHANNELS.terminalProgram.SHELL,
+  RPC_CHANNELS.terminalProgram.HAND_OVER,
+  RPC_CHANNELS.terminalProgram.FOLDER_PARTS,
+
+  // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
+  RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
+  RPC_CHANNELS.chatToComputer.LOOK,
+  RPC_CHANNELS.chatToComputer.FOLDER,
+  RPC_CHANNELS.chatToComputer.BRING,
+  RPC_CHANNELS.chatToComputer.GO_ON,
+  RPC_CHANNELS.chatToComputer.STOP_STEP,
+  RPC_CHANNELS.chatToComputer.STOP,
+  RPC_CHANNELS.chatToComputer.CHANGED,
 
   // workItems — Nexgile Cloud's work items on this computer, run in its local projects (HND-03)
   RPC_CHANNELS.workItems.LIST,
@@ -595,6 +650,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // WEB-14: files larger than one message, through object storage (served by the cloud runner only)
   RPC_CHANNELS.file.IMPORT_TRANSFER,
   RPC_CHANNELS.file.EXPORT_TRANSFER,
+  RPC_CHANNELS.file.TRANSFER_ROOM,
 
   // fs — workspace filesystem
   RPC_CHANNELS.fs.SEARCH,
@@ -662,6 +718,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.settings.SET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.GET_HOOK_MODEL,
   RPC_CHANNELS.settings.SET_HOOK_MODEL,
+  RPC_CHANNELS.settings.GET_CODE_COMPLETION,
+  RPC_CHANNELS.settings.SET_CODE_COMPLETION,
   RPC_CHANNELS.settings.GET_INTENT_DETECTION,
   RPC_CHANNELS.settings.SET_INTENT_DETECTION,
   RPC_CHANNELS.settings.GET_DELEGATION_AUTO_APPROVALS,
@@ -820,6 +878,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.specs.CLOSE_TEST_RUN,
   RPC_CHANNELS.specs.AGENT_WEB_OPEN,
   RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE,
+  // setupImport — reads the workspace's folder and writes its settings, where the workspace is (CLI-9)
+  RPC_CHANNELS.setupImport.LOOK,
+  RPC_CHANNELS.setupImport.TAKE,
+  RPC_CHANNELS.setupImport.SET_KEYS,
+  RPC_CHANNELS.setupImport.LET_RUN,
   // steering — files live in the project folder / config folder of the workspace's server
   RPC_CHANNELS.steering.LIST,
   RPC_CHANNELS.steering.GET,
@@ -923,6 +986,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
   RPC_CHANNELS.automations.START_TASKS,
   RPC_CHANNELS.automations.CHANGED,
+  RPC_CHANNELS.automations.GET_LIMITS,
+  RPC_CHANNELS.automations.SET_LIMITS,
+  RPC_CHANNELS.automations.RAISE_LIMITS,
+  RPC_CHANNELS.automations.LIMITS_CHANGED,
 
   // memory — memory view and settings (runs where the workspace's agents run)
   RPC_CHANNELS.memory.GET_OVERVIEW,
@@ -931,6 +998,12 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.memory.GET_PROJECT,
   RPC_CHANNELS.memory.UPDATE_ENTRY,
   RPC_CHANNELS.memory.CLEAR_PROJECT,
+  RPC_CHANNELS.memory.GET_TIDY,
+  RPC_CHANNELS.memory.LOOK_TIDY,
+  RPC_CHANNELS.memory.ANSWER_TIDY,
+  RPC_CHANNELS.memory.UNDO_TIDY,
+  RPC_CHANNELS.memory.SET_TIDY,
+  RPC_CHANNELS.memory.TIDY_CHANGED,
   // hooks — hook files (.nexgile/hooks, global hooks) resolved on the workspace's server
   RPC_CHANNELS.hooks.LIST,
   RPC_CHANNELS.hooks.GET,
@@ -1013,11 +1086,19 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.GET_THREAD_STEP,
   RPC_CHANNELS.threads.SEND_TO_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
+  RPC_CHANNELS.threads.SET_THREAD_MACHINE,
+  RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE,
+  RPC_CHANNELS.threads.GET_GOAL,
+  RPC_CHANNELS.threads.SET_GOAL,
+  RPC_CHANNELS.threads.ACT_ON_GOAL,
+  RPC_CHANNELS.threads.TRY_GOAL,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
+  RPC_CHANNELS.threads.GET_PR_JOB_LOG,
+  RPC_CHANNELS.threads.GET_PR_TEXT,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
   RPC_CHANNELS.threads.ANSWER_BUDGET,
   RPC_CHANNELS.threads.ANSWER_ASK,
@@ -1046,6 +1127,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.ANSWER_WAIT,
   RPC_CHANNELS.threads.START_OUTSIDE_THREAD,
   RPC_CHANNELS.threads.SEND_TO_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.READ_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.ANSWER_OUTSIDE_ASK,
 
   // pages — workspace pages (mini dashboards)
   RPC_CHANNELS.pages.GET,
@@ -1129,6 +1212,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatContext.STATUS,
   RPC_CHANNELS.chatContext.SUGGEST,
   RPC_CHANNELS.chatContext.CHECK_FILES,
+  RPC_CHANNELS.chatContext.NAMES,
 
   // coworkSpecs — the specs of the repositories that the workspace's chats work in (CWK-1): the workspace's server has the access
   RPC_CHANNELS.coworkSpecs.GET_STATUS,
@@ -1141,6 +1225,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codebaseIndex.REFRESH,
   RPC_CHANNELS.codebaseIndex.SEARCH,
   RPC_CHANNELS.codebaseIndex.API_CALLS,
+  RPC_CHANNELS.codebaseIndex.PACK,
+  RPC_CHANNELS.codebaseIndex.PACK_READ,
   // codeGraph — DBR-4: what uses a piece of code or data; IMP-1: what a change reaches; DBR-2: tables that look like settings; on the cloud runner, for the same service
   RPC_CHANNELS.codeGraph.USES,
   RPC_CHANNELS.codeGraph.REACH,
@@ -1148,6 +1234,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codeGraph.FLAG_READS,
   RPC_CHANNELS.codeGraph.UNUSED,
   RPC_CHANNELS.codeGraph.JOBS,
+  // security — SCN-2: what a repository holds, on the cloud runner, for platform-api's specs-agent service
+  RPC_CHANNELS.security.SURVEY_REPOSITORY,
+  RPC_CHANNELS.security.READ_CODE,
   // codeReading — RPO-5.1: the repositories the Specs agent opens on demand, on the cloud runner, for platform-api's specs-agent service
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,
@@ -1166,12 +1255,44 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // codeHistory — DBR-3.2: which commits changed some lines; PAS-1: what was merged; on the cloud runner, for the same service
   RPC_CHANNELS.codeHistory.LINES,
   RPC_CHANNELS.codeHistory.MERGED,
-  // machine — MCH-1: the workspace stands still while its volume is copied, and what of its machine is in use; on the cloud runner, for platform-api
+  // machine — MCH-1: the workspace stands still while its volume is copied, and what of its machine is in use; MCH-2: what a workspace and the
+  // machines of its threads say to each other; on the cloud runner, for platform-api
   RPC_CHANNELS.machine.HOLD,
   RPC_CHANNELS.machine.RELEASE,
   RPC_CHANNELS.machine.LOAD,
-  // previews — SHW-1: which app answers on a port, on the cloud runner, for platform-api's previews service
+  RPC_CHANNELS.machine.THREAD,
+  RPC_CHANNELS.machine.HOME,
+  // previews — SHW-1 and SHW-2: the apps behind preview addresses, on the cloud runner, for platform-api's previews service
   RPC_CHANNELS.previews.DESCRIBE,
+  RPC_CHANNELS.previews.APPS,
+  RPC_CHANNELS.previews.START,
+  RPC_CHANNELS.previews.COMMENT,
+  RPC_CHANNELS.previews.LINK,
+  // webEditor — SHW-6: a person's editor in the browser, on the cloud runner, for platform-api's web-editor service
+  RPC_CHANNELS.webEditor.OPEN,
+  RPC_CHANNELS.webEditor.STATE,
+  RPC_CHANNELS.webEditor.CLOSE,
+
+  // chatMoves — CLI-5: a chat that comes from a person's computer, on the cloud runner, for platform-api's chat-moves service
+  RPC_CHANNELS.chatMoves.PREPARE,
+  RPC_CHANNELS.chatMoves.TAKE,
+  RPC_CHANNELS.chatMoves.DROP,
+  RPC_CHANNELS.chatMoves.LOOK,
+  RPC_CHANNELS.chatMoves.GIVE,
+  RPC_CHANNELS.chatMoves.GONE,
+
+  // publications — SHW-3: the page of a creation that a person publishes, on the cloud runner, for platform-api's publications service
+  RPC_CHANNELS.publications.MAKE,
+  RPC_CHANNELS.publications.PIECE,
+
+  // allWork — CLI-8: a person's answer from the list of all work, on the cloud runner, for platform-api's all-work service
+  RPC_CHANNELS.allWork.ANSWER,
+
+  // sharedChats — SHW-4: a chat that is shared alone, on the cloud runner, for platform-api's shared-chats service
+  RPC_CHANNELS.sharedChats.FOLLOW,
+  RPC_CHANNELS.sharedChats.LOOK,
+  RPC_CHANNELS.sharedChats.SAY,
+  RPC_CHANNELS.sharedChats.ANSWER,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live
@@ -1185,6 +1306,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.workbench.FOLDERS_CHANGED,
   RPC_CHANNELS.workbench.LIST_FILES,
   RPC_CHANNELS.workbench.SEARCH_TEXT,
+  RPC_CHANNELS.workbench.COMPLETE_CODE,
   RPC_CHANNELS.workbench.REPLACE_TEXT,
   RPC_CHANNELS.git.GET_BRANCH,
   RPC_CHANNELS.git.LIST_REPOS,

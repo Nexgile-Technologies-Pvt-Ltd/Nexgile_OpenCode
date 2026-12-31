@@ -12,8 +12,11 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
 import type { FakeToolCall, FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { askedOf } from '../../../platform-api/src/specs/recovery/__tests__/shop.ts'
+import { depthAgent, depthPromptIn } from '../../../platform-api/test/helpers/scripted-depth.ts'
 import { setFlag } from '../support/admin.ts'
 import { localStack, NEEDS_LOCAL_STACK } from '../support/notifications.ts'
 import { REPO_ROOT } from '../support/people.ts'
@@ -21,6 +24,9 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import type { DepthRunInput } from './support/depth-run.ts'
+import { pageTurn } from './support/design-page-agent.ts'
+import { promptOf as wholeOf, ruleAnswer } from './support/rule-verdicts.ts'
+import { promptOf, stepOf, type Body } from './support/scripted-prompt.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
@@ -52,7 +58,6 @@ const QUESTION = 'Who may open the order?'
 /** The handbook promises it on page 9, and no code does it. */
 const ON_PAPER = 'Business customers can pay by invoice.'
 
-type Body = { messages?: Array<{ role?: string; content?: unknown; tool_calls?: unknown[] }>; tools?: unknown[] }
 const textOf = (body: Body): string => JSON.stringify(body.messages ?? [])
 /** The messages since the newest one of the person, and how many calls of tools they hold. */
 function turnOf(body: Body): { asked: string; steps: number } {
@@ -68,26 +73,73 @@ const card = (question: string, options: string[]): Call => ['ask_questions', { 
 const projectOf = (text: string): string => (text.includes('Write the page for matching') ? 'PAGE' : 'INV')
 const save = (step: string): Call => ['set_workflow_state', { project: 'INV', workflow: 'get_started', state: { step, product: 'new' } }]
 
-/** The first folder of the area that the long run asks for. */
-const areaOf = (text: string): string | null => /<untrusted_area.*?\\n- ([^ ]+) \(/s.exec(text)?.[1] ?? null
+const block = (language: string, value: unknown): string => `Sorted.\n\n\`\`\`${language}\n${JSON.stringify(value)}\n\`\`\``
+const BRANCH = '## This answer writes one branch of the tree of a long run'
+/** Each service of the shop is one feature, and all of them use the rest of the code. */
+const featureOf = (file: string): string | null => /^services\/([^/]+)\//.exec(file)?.[1]?.replace(/^./, (c) => `The part ${c.toUpperCase()}`) ?? null
+const does = (name: string): string => `Customers use this: ${name}.`
+
+/** The agents that read the shop and make its tree. */
+function treeAgent(job: string): string | null {
+  if (!/^# Specs agent job: (what do people do with this part|what do these documents say|where do the documents of a product|one tree|the last corrections of a tree)/.test(job)) return null
+  const asked = askedOf(job)
+  if (asked.step === 'code') {
+    const of = Map.groupBy(asked.items, (i) => featureOf(i.name))
+    const shared = of.get(null) ?? []
+    const features = [...of].flatMap(([name, items]) => (name ? [{ name, does: does(name), under: null, from: items.map((i) => i.key), says: [] }] : []))
+    return block('product-part', { features, shared: shared.length > 0 ? [{ name: 'What all parts use', does: 'Several features use it.', from: shared.map((i) => i.key) }] : [], leftOut: [] })
+  }
+  if (asked.step === 'documents') return block('product-part', { features: [], shared: [], leftOut: [{ why: 'other', text: 'What was not sorted', from: asked.items.map((i) => i.key) }] })
+  if (asked.step === 'tree') {
+    const of = Map.groupBy(asked.findings, (f) => (f.kind.startsWith('feature') ? 'feature' : f.kind.startsWith('shared') ? 'shared' : 'left out'))
+    const features = [...Map.groupBy(of.get('feature') ?? [], (f) => f.name)].map(([name, found], i) => ({ code: `PRT${i + 1}`, name, does: does(name), under: null, from: found.map((f) => f.id) }))
+    const [shared, left] = [(of.get('shared') ?? []).map((f) => f.id), (of.get('left out') ?? []).map((f) => f.id)]
+    return block('product-tree', { features, shared: shared.length > 0 ? [{ name: 'What all parts use', does: 'Several features use it.', from: shared }] : [], leftOut: left.length > 0 ? [{ why: 'other', text: 'What was not sorted', from: left }] : [] })
+  }
+  if (asked.step === 'repair') return block('product-tree-repair', { names: asked.names.map((code) => ({ code, name: `${code} once more` })), places: [] })
+  return asked.step === 'compare' ? block('product-tree-differs', { compared: asked.features.map((f) => ({ feature: f.code, about: 'What is said of it?', a: f.documents[0], aSays: 'this', b: f.found[0], bSays: 'this', verdict: 'same', text: 'Both say this.' })) }) : null
+}
+
+/** The agent of the long run: it reads the shop, makes the tree, writes a page for each feature, and compares them with the handbook. */
+function longRunTurn(body: Body): Call[] | string | null {
+  const job = promptOf(body, '# Specs agent job: ')
+  const tree = job === null ? null : treeAgent(job)
+  if (tree) return tree
+  const branch = promptOf(body, BRANCH)
+  if (branch !== null) {
+    const titles = [...branch.matchAll(/^\d+\. (.+)\n {3}To write: (.*)$/gm)].filter((m) => !m[2]!.startsWith('nothing')).map((m) => m[1]!)
+    const rules: Call[] = [['read_skill', { project: 'SHOP', skill: 'requirements-writing-rules' }]]
+    return [rules, titles.map((title) => propose(title, 'feature', `## Overview\n\n${does(title)}\n`))][stepOf(body)] ?? 'The pages of this branch are proposed.'
+  }
+  const compared = promptOf(body, '## This answer compares what people wrote with what the run wrote')
+  if (compared !== null) {
+    const file = [...compared.matchAll(/<untrusted_text file="([^"]+)"[^>]*>\n([\s\S]*?)\n<\/untrusted_text>/g)].find((m) => m[2]!.includes(ON_PAPER))?.[1]
+    return stepOf(body) === 0 && file ? [['note_only_on_paper', { promises: [{ says: ON_PAPER, fileId: file, section: 'Pay by invoice', quote: ON_PAPER }] }]] : 'Everything is compared.'
+  }
+  const whole = textOf(body)
+  if (whole.includes('This answer completes the map of the system')) return block('json', { parts: [] })
+  if (whole.includes('This answer looks for features to put together')) return block('json', { merges: [] })
+  if (whole.includes('This answer reads what no area read')) return 'Nothing more was found.'
+  if (!job?.startsWith('# Specs agent job: weigh what a person has to decide')) return null
+  const lines = [...job.matchAll(/^(\d+)\. (.*)$/gm)].filter((m) => !m[2]!.startsWith('**')).map((m) => Number(m[1]))
+  return block('json', { lines: lines.map((line) => ({ line, points: 40, costs: ['money'], why: 'Somebody pays too much, or too little.' })) })
+}
+
+/** The second agent, which looks at each page with requirements (DPH-5): these are complete. */
+const looks = depthAgent({ notNeeded: Object.fromEntries(REQUIREMENT_CASE_IDS.map((id) => [id, 'It never comes up here.'])) })
 
 /** The agent of all four parts: what it does next in the answer that it is asked for. */
 function script(body: Body): Call[] | string {
+  const look = depthPromptIn(lastUserText(body))
+  if (look) return looks(look)
   const text = textOf(body)
   const { asked, steps } = turnOf(body)
   if (text.includes('what did this meeting decide?')) {
     const page = /P(\d+)[^\n]{0,40}Matching/.exec(text.replaceAll('\\n', '\n'))?.[1] ?? '1'
     return `\`\`\`json\n${JSON.stringify({ points: [{ what: 'change', page: `P${page}`, at: '1.3', title: null, folder: [], text: DECIDED, short: 'up to 10,000 euros one approval', when: null, phase: null, quote: 'up to 10,000 euros one approval is enough.' }], back: [] })}\n\`\`\``
   }
-  const area = areaOf(text)
-  if (area) {
-    // only a run that reads what people wrote (`specs.full_depth`) names the files of Knowledge
-    const file = /- ([0-9a-f-]{36}) \| [^|]*?09-paying\.md/.exec(text)?.[1]
-    const rules: Call[] = ['requirements-writing-rules', 'design-writing-rules'].map((skill) => ['read_skill', { project: 'SHOP', skill }])
-    const read: Call[] = file ? [['read_knowledge_file', { fileId: file }]] : []
-    const note: Call[][] = file ? [[['note_only_on_paper', { promises: [{ says: ON_PAPER, fileId: file, section: 'Pay by invoice', quote: ON_PAPER }] }]]] : []
-    return [[...rules, ...read], [propose(`What ${area.replaceAll(/[^a-z0-9]+/gi, ' ').trim()} does`, 'feature', `## Overview\n\nThe code of ${area} does it.\n`)], ...note][steps] ?? 'The area is written.'
-  }
+  const ofRun = longRunTurn(body)
+  if (ofRun) return ofRun
   const RULES: Call[] = [['read_skill', { project: projectOf(text), skill: 'requirements-writing-rules' }]]
   if (projectOf(text) === 'PAGE' && !asked.includes('Write the page for matching')) return 'Everybody in finance, then.'
   if (projectOf(text) === 'PAGE') return [RULES, [propose('Matching', 'spec', requirements(CRITERIA)), card(QUESTION, ['Everybody in finance', 'Only Purchasing'])]][steps] ?? 'The page is proposed.'
@@ -122,7 +174,7 @@ interface Stage {
   team: SpecsTeam
   runsDir: string
   /** From now on the provider answers this in place of the agent's next step, as long as it is not null. */
-  inTrouble(next: (() => FakeTurn | null) | null): void
+  inTrouble(next: ((body: Body) => FakeTurn | null) | null): void
   /** The part with a provider in trouble, and once more when it works again. */
   twice(part: Part, turn: FakeTurn, ended: string, code: string | null, words: string): Promise<{ last: Ended; value: Exported }>
 }
@@ -135,10 +187,12 @@ async function inFullDepth(team: SpecsTeam): Promise<SpecsTeam> {
 
 /** A team with the scripted model as its connection, and a folder for the runs of this test. */
 async function onStage(team: SpecsTeam, scriptedModel: (respond: (body: Body) => FakeTurn) => Promise<Parameters<typeof shareConnection>[1]>, does: (stage: Stage) => Promise<void>): Promise<void> {
-  let trouble: (() => FakeTurn | null) | null = null
+  let trouble: ((body: Body) => FakeTurn | null) | null = null
   const model = await scriptedModel((body) => {
-    const refused = trouble?.()
+    const refused = trouble?.(body)
     if (refused) return refused
+    const own = pageTurn(body, 'SHOP') ?? ruleAnswer(wholeOf(body), () => ({ verdict: 'agrees' }), (rule) => rule)
+    if (own) return own
     const next = script(body)
     if (typeof next === 'string') return { content: next }
     const toolCalls = next.map(([tool, args]): FakeToolCall => ({ name: offeredToolName(body, new RegExp(`__${tool}$`)) ?? `missing_${tool}`, arguments: args }))
@@ -170,7 +224,7 @@ async function onStage(team: SpecsTeam, scriptedModel: (respond: (body: Body) =>
 
 test('page: an answer without a page is asked for again and named; the page of the next one is exported as the browser shows it', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(600_000)
-  await onStage(await specsTeam(browser, []), scriptedModel, async ({ team, runsDir, twice }) => {
+  await onStage(await inFullDepth(await specsTeam(browser, [])), scriptedModel, async ({ team, runsDir, twice }) => {
     const page = team.owner.page
     const api = clientOf(team)
     const { last, value } = await twice('page', { content: 'I need more time for this page.' }, 'answered', null, 'No page was written')
@@ -201,7 +255,8 @@ test('new and change: a 429 is named and the next answer writes the page; a 402 
     inTrouble(null)
     expect([begun.run.parts.new!.state, begun.code]).toEqual(['finished', 0])
     const product = read(begun, 'new')
-    expect(product.requests.map((r) => [r.ended, r.code])).toEqual([['failed', 'rate_limited'], ['written', null]])
+    // the last one is the second agent, which finds nothing that is missing
+    expect(product.requests.map((r) => [r.ended, r.code])).toEqual([['failed', 'rate_limited'], ['written', null], ['answered', null]])
     expect(product.requests[0]!.why).toContain(en('web.settings.ai.lastErrorRateLimited'))
     expect(product.pages.filter((p) => !p.starter).map((p) => p.name)).toEqual(['Matching'])
     expect(product.material.map((m) => m.name)).not.toContain('meeting-10-december.vtt')
@@ -217,8 +272,8 @@ test('new and change: a 429 is named and the next answer writes the page; a 402 
 test('existing: 500 in the first area is named; the run goes on by itself, and every area has its page, as in the tree of features', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(900_000)
   await onStage(await inFullDepth(await specsTeam(browser, [])), scriptedModel, async ({ team, runsDir, inTrouble }) => {
-    // the first area meets it
-    inTrouble(() => (toldOf(runsDir, 'existing') ? null : { error: { status: 500, message: 'Internal error.' } }))
+    // the first branch of the tree meets it
+    inTrouble((body) => (promptOf(body, BRANCH) === null || toldOf(runsDir, 'existing') > 0 ? null : { error: { status: 500, message: 'Internal error.' } }))
     const ended = await depth(team, runsDir, ['existing'])
     expect(ended.run.parts.existing).toMatchObject({ state: 'finished', why: null })
     expect(ended.code).toBe(0)
@@ -226,7 +281,12 @@ test('existing: 500 in the first area is named; the run goes on by itself, and e
     expect(value.requests[0]).toMatchObject({ ended: 'failed', code: 'service_error', why: expect.stringContaining(en('web.settings.ai.lastErrorService')) })
     const pages = value.pages.filter((p) => p.kind === 'feature')
     expect(pages.length).toBeGreaterThan(1)
-    expect(value.requests.map((r) => r.ended)).toEqual(['failed', ...pages.map(() => 'written')])
+    // branches begin side by side, so more than one may have met it; everything after it is written: the features, the design and the page of the product
+    const ends = value.requests.map((r) => r.ended)
+    expect(new Set(ends)).toEqual(new Set(['failed', 'written']))
+    expect(value.requests.filter((r) => r.ended === 'failed').map((r) => r.code)).toEqual(ends.filter((e) => e === 'failed').map(() => 'service_error'))
+    expect(ends.at(-1)).toBe('written')
+    expect(ends.filter((e) => e === 'written').length).toBeGreaterThanOrEqual(pages.length)
     const tree = await clientOf(team).call('specs.features.tree', { params: { orgId: team.orgId, projectId: ended.run.parts.existing!.project.id } })
     expect(pages.map((p) => p.name).sort()).toEqual(tree.items.map((f) => f.title).sort())
     expect(value.material.map((m) => m.name)).toEqual(expect.arrayContaining(['compose.yaml', 'SHP-40', 'handbook/09-paying.md']))

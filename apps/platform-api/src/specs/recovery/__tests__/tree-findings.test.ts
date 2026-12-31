@@ -114,8 +114,29 @@ describe('the end of a tree', () => {
     const pages = [{ key: 'P1', name: 'Search', places: [] }, { key: 'P2', name: 'Opening hours', places: [] }]
     const { features } = finishedTree(tree({ features: [feature({ code: 'SEA', name: 'Finding things', page: 'P1' })] }), pages, folders)
     expect(features.map((f) => [f.code, f.name, f.page])).toEqual([['SEA', 'Search', 'P1'], ['OH', 'Opening hours', 'P2']])
+    // WLK-3: a feature with the name of a page that the answer forgot is that page, and so is only one of them
+    const forgot = finishedTree(tree({ features: [feature({ code: 'OPN', name: 'Opening  Hours', from: ['a1'] }), feature({ code: 'SEA', name: 'Search', page: 'P1' }), feature({ code: 'SE2', name: 'search' })] }), pages, folders).features
+    expect(forgot.map((f) => [f.code, f.page, f.from.length])).toEqual([['OPN', 'P2', 1], ['SEA', 'P1', forgot[1]!.from.length], ['SE2', null, forgot[2]!.from.length]])
     // a page that somebody deleted meanwhile gives no name
     expect(finishedTree(tree({ features: [feature({ name: 'Finding things', page: 'P9' })] }), [], folders).features.map((f) => f.name)).toEqual(['Finding things'])
+  })
+  test('a page with another name since is not written a second time under the old one when something new stands below it, and its code is there', () => {
+    const pages = [{ key: 'P1', name: 'Paying an order', places: [] }, { key: 'P2', name: 'Ordering', places: [] }]
+    const paying = (over: Partial<TreeFeature> = {}) => feature({ code: 'CHG', name: 'Charging a card', from: ['a1', 'a2'], ...over })
+    const review = feature({ code: 'CHG-REV', name: 'Reviews', under: 'CHG', from: ['a3'] })
+    const made = (features: TreeFeature[], on: Record<string, string>) => finishedTree(tree({ features }), pages, folders, new Map(Object.entries(on))).features.map((f) => [f.name, f.page, f.under, f.from, f.alsoReads])
+    const told = { a1: 'P1', a2: 'P1' }
+    expect(made([paying(), review], told)).toEqual([['Paying an order', 'P1', null, ['a1', 'a2'], []], ['Reviews', null, 'CHG', ['a3'], []], ['Ordering', 'P2', null, [], []]])
+    // with nothing new below it, it is said to be written already, and the page has its code all the same
+    const row = ['Charging a card', null, null, ['a1', 'a2'], []]
+    const page = ['Paying an order', 'P1', null, [], ['a1', 'a2']]
+    expect(made([paying()], told)).toEqual([row, page, ['Ordering', 'P2', null, [], []]])
+    expect(made([paying(), { ...review }], { ...told, a3: 'P2' })).toEqual([row, ['Reviews', null, 'CHG', ['a3'], []], page, ['Ordering', 'P2', null, [], ['a3']]])
+    // in doubt it stays: two pages speak of it, one of its parts is on none, the tree has the page, or nothing was compared
+    for (const [features, on] of [[[paying(), review], { a1: 'P1', a2: 'P2' }], [[paying(), review], { a1: 'P1' }], [[feature({ code: 'PAY', name: 'Paying', page: 'P1', from: ['a9'] }), paying(), review], told], [[paying(), review], {}]] as const)
+      expect(made([...features], on).find(([name]) => name === 'Charging a card')?.[1]).toBeNull()
+    // only one of them is the page
+    expect(made([paying({ from: ['a1'] }), review, feature({ code: 'CAR', name: 'Cards', from: ['a2'] }), feature({ code: 'CAR-NEW', name: 'New cards', under: 'CAR', from: ['a4'] })], told).map(([name, on]) => [name, on])).toEqual([['Paying an order', 'P1'], ['Reviews', null], ['Cards', null], ['New cards', null], ['Ordering', 'P2']])
   })
   describe('WHL-7: the pages stand as they stand in the project', () => {
     const page = (key: string, name: string, under: string | null, code: string | null = null, about = '') => ({ key, name, places: [], under, code, about })

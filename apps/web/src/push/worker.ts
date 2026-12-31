@@ -87,11 +87,12 @@ export interface WorkerBrowser {
   maxActions: number
   /** `mustShowEach` (device.ts). */
   mustShowEach: boolean
-  words: WorkerWords
+  /** In the language of the app in this browser. */
+  words(): Promise<WorkerWords>
 }
 
-/** A page that does not answer in this time is asleep. A message has to be on the screen within seconds. */
-const TOLD_MS = 400
+/** Only a page that the person looks at is asked, and on a busy computer it can need a moment: a short wait would tell them twice. */
+const TOLD_MS = 1_500
 /** The browser lets a press open one window, for some seconds after it. */
 const OPEN_MS = 600
 /** More windows than these are not asked, one after the other. */
@@ -219,7 +220,10 @@ export function createPushWorker(b: WorkerBrowser) {
   return {
     async push(text: string | null): Promise<void> {
       const message = readPayload(text)
-      if (!message) return b.show(b.words.news, { ...look, body: b.words.open, lang: b.words.lang, data: { path: '/inbox', notes: [], user: null, at: b.now() } })
+      if (!message) {
+        const words = await b.words()
+        return b.show(words.news, { ...look, body: words.open, lang: words.lang, data: { path: '/inbox', notes: [], user: null, at: b.now() } })
+      }
       if (message.do === 'close') return take(message.tag, message.at)
       const arrived = post('/api/v1/push/arrived', { t: message.m.arrived }).catch(() => undefined)
       await show(message.m)
@@ -244,7 +248,7 @@ export function createPushWorker(b: WorkerBrowser) {
       try {
         return await fetched()
       } catch {
-        return offlinePage(b.words)
+        return offlinePage(await b.words())
       }
     },
   }

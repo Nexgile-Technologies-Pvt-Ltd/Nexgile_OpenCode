@@ -177,7 +177,9 @@ test('ticked runs, what is left out and why, fewer of them by lot, one agent alo
   // the same runs once more, with another judge, beside the round before
   await main(page).getByRole('link', { name: 'Judge them again' }).press('Enter')
   await expect(title(page, 'Judge these 3 runs')).toBeVisible()
-  await main(page).getByRole('switch', { name: 'Speaks with respect' }).press('Space')
+  // the judges of that round are on already, and no other one
+  await expect(main(page).getByRole('switch', { name: 'Speaks with respect' })).toBeChecked()
+  await expect(main(page).locator('[role=switch]:checked, [role=switch][aria-checked=true]')).toHaveCount(1)
   await main(page).getByRole('switch', { name: 'Is short' }).press('Space')
   await main(page).getByLabel('Name of this round').fill('Once more')
   await bench.tell('judgeFinds')
@@ -188,6 +190,19 @@ test('ticked runs, what is left out and why, fewer of them by lot, one agent alo
   await expect(ofJudge(page, 'judge:service/polite')).toContainText(/“Judged on .+” 2\.0/)
   await expect(ofJudge(page, 'judge:service/short')).toContainText('not in the other round')
   await expect(low(page)).toContainText('No run with a low mark.')
+
+  // a new name, with the keys alone: they go on from the button that asked for it
+  const rename = main(page).getByRole('button', { name: 'Rename' })
+  await rename.press('Enter')
+  await expect(main(page).getByLabel('Name of this round')).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('Once more, and shorter')
+  await page.keyboard.press('Enter')
+  await expect(title(page, 'Once more, and shorter')).toBeVisible()
+  await expect(rename).toBeFocused()
+  await main(page).getByRole('button', { name: 'Delete' }).press('Enter')
+  await main(page).getByRole('button', { name: 'Go back' }).press('Enter')
+  await expect(main(page).getByRole('button', { name: 'Delete' })).toBeFocused()
   const once = page.url()
 
   // the other round is deleted while somebody compares with it
@@ -244,6 +259,7 @@ test('the money of a day: the page says before when it is not enough, the round 
 })
 
 test('who may do what: a builder starts and reads no words, an auditor only looks, an employee and the area without this part have no such page', async ({ browser, context, bench }) => {
+  await bench.asWritten('dossier', 'partita')
   test.slow()
   const area = 'partita'
   await bench.tell('service', { area })

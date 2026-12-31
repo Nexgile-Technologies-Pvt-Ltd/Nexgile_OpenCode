@@ -17,6 +17,10 @@ source. It looks through all points of the chosen state and filters, not only th
 other states have the words, the page says how many, and **Show them** lists them. The words stand in the address with the
 other filters, so a copied address, a reload and Back show the same list. **Oddities** has the same search.
 
+A point that is opened from the list has two arrows at the top with its place, **4 of 12**. They go to the points before and after it, with the filters
+and in the order of the list, and so do **K** and **J** while you type in no field. A comment that you began is there again when you come back to the point, and
+the way back stands in the list at the point that you read last. From a link the arrows go through the points that are open.
+
 ## What a point is
 
 - **Its key**: `OP-1`, `OP-2`, … in each project. A document can name it: "[open: which limit holds, OP-12]".
@@ -92,6 +96,7 @@ it: somebody has to find out.
   that have an assumption already are left alone. One that the agent proposed in the same chat meanwhile is accepted instead,
   also when it asks the question in fewer words. Where the agent recommended nothing, whoever finds out writes what is
   assumed.
+- **Asked in a chat**: a question of the agent that you cannot answer goes to somebody who can ([below](#asked-in-a-chat)).
 - **From the agent**: in a chat, for what it goes on with because nobody could tell it, and in a draft
   ([agent-jobs.md](agent-jobs.md)), where it names a missing number, date or rule as an assumption with the places that rest on it,
   instead of writing it as a fact. Both wait as proposed.
@@ -128,6 +133,19 @@ proposed about the spec and nobody accepted or dismissed yet, of every kind, and
 policy says **Assumptions nobody confirmed block an approval** waits for them ([approvals.md](approvals.md#who-may-approve)). **Run in cloud** of a work item that rests on one
 lists it and asks once: **Start anyway**.
 
+### Asked in a chat
+
+With `specs.full_depth` a question of the agent has **I do not know: ask somebody** ([one question at a
+time](getting-started.md#one-question-at-a-time), EAS-2). You choose who may know it from the people of the project, and can write a sentence to
+them. The question then waits for them as an assumption:
+
+- its title is the question, and what the team goes on with is the answer that the agent recommended;
+- its note holds your sentence and the reason why the agent asked;
+- the person is its owner and is told, as for every point. The agent reads the number of the point and goes on without the answer.
+
+A question that the project has as a point already is not asked twice: the point goes to the person you chose. Who may only comment can name the
+question for themselves; to ask somebody else takes an editor. A Viewer sees the refusal in the chat, and the card stays open.
+
 ## A rule that looks wrong
 
 "The code rounds down, the policy says round up. Is it a bug?" (RUL-4). A rule of a feature document says what the
@@ -147,7 +165,7 @@ off, and the side links them on the host. The agent names them; people do not ad
 - **From a test**: a test case of the rule did not pass on the system that runs today
   ([tests.md](tests.md#results-on-the-old-system)). **What the old system did** on the point's page has each such case with its
   result, its evidence and the run. Either the rule or the test is wrong. Later results are added to the same point.
-- **From the people who know the rules**: an answer "Not right" with **The code does it wrong too**
+- **From the people who know the rules**: an answer "Not right" with **What this rule says, so the software is wrong too**
   ([rule-checks.md](rule-checks.md#answering)). It suggests no new words, since the document says what the code does.
 
 **Three answers**, for people who may edit the project's documents. Each shows the rule as its document has it now; when
@@ -277,6 +295,9 @@ A decided point has two more buttons, for people who may edit the project's docu
 - **Ask the agent for the changes** opens a chat with the request filled in: to suggest what the decision changes in the
   documents the point concerns, and in others that still say something else. Nothing is sent until the person sends it,
   and each change is a suggestion that a person accepts or rejects.
+
+**What follows in other systems?** stands below them where your organisation has it switched on: an agent looks which tickets, wiki pages and messages the
+decision concerns, and nothing is written there before you say yes to it ([outside-actions.md](outside-actions.md)).
 
 ## When two people decide at once
 

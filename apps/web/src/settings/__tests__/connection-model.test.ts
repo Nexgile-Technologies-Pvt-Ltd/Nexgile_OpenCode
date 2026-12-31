@@ -45,7 +45,7 @@ const KEY = '-----BEGIN PRIVATE KEY-----\nmade up\n-----END PRIVATE KEY-----'
 const KEY_FILE = JSON.stringify({ type: 'service_account', client_email: 'reader@fabrikam-docs.iam.gserviceaccount.test', private_key_id: 'made-up', private_key: KEY })
 const SIGNING_SECRET = 'f1'.repeat(16)
 
-const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'githubIssues' | 'gitlabIssues' | 'figma' | 'google' | 'notion' | 'relay' | 'slack' | 'teams' | 'teamsCertificate' | 'mcp' | 'mcpOpen' | 'mcpPeople' | 'mcpClient' | 'teamsMeetings' | 'zoomMeetings' | 'googleMeet', ConnectionForm> = {
+const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'githubIssues' | 'gitlabIssues' | 'linearApp' | 'linearKey' | 'figma' | 'google' | 'notion' | 'relay' | 'slack' | 'teams' | 'teamsCertificate' | 'mcp' | 'mcpOpen' | 'mcpPeople' | 'mcpClient' | 'teamsMeetings' | 'zoomMeetings' | 'googleMeet', ConnectionForm> = {
   secret: { ...emptyForm('sharepoint'), name: ' Handbook ', tenant: ' fabrikam.onmicrosoft.test ', clientId: ` ${APP}\n`, secret: ' made-up-secret ', places: 'https://fabrikam.sharepoint.com/sites/handbook\n\n  https://fabrikam.sharepoint.com/sites/people  \nhttps://fabrikam.sharepoint.com/sites/handbook', ends: '2027-06-30' },
   certificate: { ...emptyForm('sharepoint'), name: 'Handbook', tenant: '3f0c0b2e-0000-4000-a000-000000000001', clientId: APP, proof: 'certificate', certificate: `${CERTIFICATE}\n`, privateKey: KEY, places: 'https://fabrikam.sharepoint.com', ends: '2020-01-01' },
   cloud: { ...emptyForm('confluence_cloud'), name: 'Wiki', address: ' https://fabrikam.atlassian.net ', token: 'made-up-token', places: 'SHOP' },
@@ -57,6 +57,8 @@ const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJi
   azureCertificate: { ...emptyForm('azure_devops'), name: 'Boards', address: 'fabrikam', tenant: 'fabrikam.test', clientId: APP, certificate: CERTIFICATE, privateKey: KEY },
   githubIssues: { ...emptyForm('github_issues'), name: 'Issues', address: ' https://github.com/contoso ', token: ' made-up-token ', places: 'shop\nreturns' },
   gitlabIssues: { ...emptyForm('gitlab_issues'), name: 'Issues', address: 'https://gitlab.fabrikam.test', token: 'made-up-token' },
+  linearApp: { ...emptyForm('linear'), name: 'Tickets', clientId: ' made-up-linear-app ', secret: ' made-up-secret ', places: 'ENG\nweb' },
+  linearKey: { ...emptyForm('linear'), name: 'Tickets', proof: 'token', token: ' made-up-key ' },
   figma: { ...emptyForm('figma'), name: 'Designs', token: 'made-up-token', ends: '2027-01-30' },
   notion: { ...emptyForm('notion'), name: 'Pages', token: ' made-up-notion-token ' },
   slack: { ...emptyForm('slack'), name: 'Chat', token: ' made-up-bot-token ', signingSecret: ` ${SIGNING_SECRET}\n` },
@@ -104,6 +106,9 @@ describe('what is sent', () => {
     // the two trackers with a token alone; what was typed for an application is not sent
     expect(createBody({ ...forms.githubIssues, tenant: 'left over', clientId: APP, secret: 'left-over' }, false)).toEqual({ kind: 'github_issues', name: 'Issues', address: 'https://github.com/contoso', credential: { token: 'made-up-token' }, credentialExpiresAt: null, places: ['shop', 'returns'] })
     expect(createBody(forms.gitlabIssues, false)).toEqual({ kind: 'gitlab_issues', name: 'Issues', address: 'https://gitlab.fabrikam.test', credential: { token: 'made-up-token' }, credentialExpiresAt: null, places: [] })
+    // DOR-8: Linear has one address; an app has an id and no tenant, and a person's key no app
+    expect(createBody({ ...forms.linearApp, tenant: 'left over', address: 'https://left.over.test', token: 'left-over' }, false)).toEqual({ kind: 'linear', name: 'Tickets', clientId: 'made-up-linear-app', credential: { secret: 'made-up-secret' }, credentialExpiresAt: null, places: ['ENG', 'web'] })
+    expect(createBody({ ...forms.linearKey, clientId: 'left-over', secret: 'left-over' }, true)).toEqual({ kind: 'linear', name: 'Tickets', credential: { token: 'made-up-key' }, credentialExpiresAt: null, places: [], acceptExcessRights: true })
     // DSI-5: Figma has one address, and each project chooses its files
     expect(createBody({ ...forms.figma, address: 'https://left.over.test', places: 'left over' }, false)).toEqual({ kind: 'figma', name: 'Designs', credential: { token: 'made-up-token' }, credentialExpiresAt: new Date(2027, 0, 30).toISOString() })
     // SRC-12: what is shared with Notion's connection is found, so nothing but its token is sent
@@ -156,11 +161,16 @@ describe('what is sent', () => {
     expect(writerBody(forms.azureSecret)).toEqual({ credential: { tenant: 'fabrikam.test', clientId: APP, secret: 'made-up-secret' }, credentialExpiresAt: null })
     expect(writerBody(forms.azureCertificate)).toEqual({ credential: { tenant: 'fabrikam.test', clientId: APP, certificate: CERTIFICATE, privateKey: KEY }, credentialExpiresAt: null })
     expect(writerBody(forms.jira)).toEqual({ credential: { token: 'made-up-token' }, credentialExpiresAt: null })
-    for (const form of [forms.azureToken, forms.azureSecret, forms.azureCertificate, forms.jira, forms.ownJira, forms.githubIssues, forms.gitlabIssues]) expect(TrackerSendingBody.safeParse(writerBody(form)).success).toBe(true)
+    for (const form of [forms.azureToken, forms.azureSecret, forms.azureCertificate, forms.jira, forms.ownJira, forms.githubIssues, forms.gitlabIssues, forms.linearApp, forms.linearKey]) expect(TrackerSendingBody.safeParse(writerBody(form)).success).toBe(true)
     // a new credential of the connection keeps its application, one that writes has none yet
     expect(Object.keys(writerProblems({ ...forms.azureSecret, tenant: '', clientId: '' }, NOW)).sort()).toEqual(['clientId', 'tenant'])
     expect(credentialFormProblems({ ...forms.azureSecret, tenant: '', clientId: '' }, NOW)).toEqual({})
     expect(writerProblems(forms.azureToken, NOW)).toEqual({})
+    // DOR-8: an app of Linear is given with its id
+    expect(writerBody(forms.linearApp)).toEqual({ credential: { clientId: 'made-up-linear-app', secret: 'made-up-secret' }, credentialExpiresAt: null })
+    expect(writerBody({ ...forms.linearKey, clientId: 'left-over' })).toEqual({ credential: { token: 'made-up-key' }, credentialExpiresAt: null })
+    expect(Object.keys(writerProblems({ ...forms.linearApp, clientId: ' ' }, NOW))).toEqual(['clientId'])
+    expect(writerProblems({ ...forms.linearKey, clientId: 'left over' }, NOW)).toEqual({})
   })
 
   test('a new credential: the app only when one is given, and nothing else of the connection', () => {
@@ -177,6 +187,12 @@ describe('what is sent', () => {
     expect(credentialBody(forms.teams, false)).toEqual({ credential: { secret: 'made-up-secret' }, credentialExpiresAt: new Date(2027, 5, 30).toISOString() })
     expect(credentialFormProblems({ ...forms.teams, clientId: 'x' }, NOW)).toEqual({})
     expect(createBody({ ...forms.notion, signingSecret: SIGNING_SECRET }, false)).toMatchObject({ credential: { token: 'made-up-notion-token' } })
+    // DOR-8: another app of the same workspace may take the place of the one that reads
+    expect(credentialBody(forms.linearApp, false)).toEqual({ credential: { secret: 'made-up-secret' }, clientId: 'made-up-linear-app', credentialExpiresAt: null })
+    expect(credentialBody({ ...forms.linearApp, clientId: ' ' }, false)).toEqual({ credential: { secret: 'made-up-secret' }, credentialExpiresAt: null })
+    expect(credentialBody({ ...forms.linearKey, clientId: 'left-over' }, false)).toEqual({ credential: { token: 'made-up-key' }, credentialExpiresAt: null })
+    expect(credentialFormProblems({ ...forms.linearApp, clientId: '' }, NOW)).toEqual({})
+    expect(words(credentialFormProblems({ ...forms.linearApp, clientId: 'two words' }, NOW))).toEqual([['clientId', 'This cannot be right: a client ID has no spaces.']])
     expect(credentialBody(forms.google, false)).toEqual({ credential: { serviceAccountKey: KEY_FILE }, credentialExpiresAt: null })
     expect(credentialFormProblems({ ...forms.secret, clientId: '' }, NOW)).toEqual({})
     expect(Object.keys(credentialFormProblems({ ...forms.secret, clientId: 'x', secret: '' }, NOW)).sort()).toEqual(['clientId', 'secret'])
@@ -190,6 +206,11 @@ describe('what is wrong before anything is sent', () => {
     expect(fields('sharepoint', { proof: 'certificate' })).toEqual(['certificate', 'clientId', 'name', 'places', 'privateKey', 'tenant'])
     for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) expect(fields(kind)).toEqual(['address', 'name', 'places', 'token'])
     for (const kind of ['jira_cloud', 'jira_datacenter', 'github_issues', 'gitlab_issues'] as const) expect(fields(kind)).toEqual(['address', 'name', 'token'])
+    expect(fields('linear')).toEqual(['clientId', 'name', 'secret'])
+    expect(fields('linear', { proof: 'token' })).toEqual(['name', 'token'])
+    // left over from another kind: an app of Linear has no certificate
+    expect(fields('linear', { proof: 'certificate' })).toEqual(['clientId', 'name', 'secret'])
+    for (const clientId of ['short', 'two words', 'größe-der-app', 'x'.repeat(KNOWLEDGE_CONNECTION_LIMITS.clientIdChars + 1)]) expect([clientId, words(wrong(forms.linearApp, { clientId }))]).toEqual([clientId, [['clientId', 'This cannot be right: a client ID has no spaces.']]])
     expect(fields('google_drive')).toEqual(['keyFile', 'name'])
     expect(fields('notion')).toEqual(['name', 'token'])
     expect(fields('relay')).toEqual(['name'])
@@ -253,7 +274,7 @@ describe('what is wrong before anything is sent', () => {
   })
 
   test('nothing of a credential is left when a dialog closes', () => {
-    expect(JSON.stringify([forms.secret, forms.certificate, forms.cloud, forms.google, forms.notion, forms.slack, forms.teams, forms.teamsCertificate].map(withoutCredential))).not.toMatch(/made-up|f1f1|made up|BEGIN|service_account/)
+    expect(JSON.stringify([forms.secret, forms.certificate, forms.cloud, forms.google, forms.notion, forms.slack, forms.teams, forms.teamsCertificate, forms.linearKey, { ...forms.linearApp, clientId: '' }].map(withoutCredential))).not.toMatch(/made-up|f1f1|made up|BEGIN|service_account/)
     expect(withoutCredential(forms.secret)).toMatchObject({ name: ' Handbook ', places: forms.secret.places })
   })
 })

@@ -6,6 +6,7 @@
 import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { chooseForMember } from '../support/member-row.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
@@ -72,7 +73,7 @@ test('a head of finance who is a viewer approves a release, and signs, edits and
   await expect(row(page, org.owner.userId).locator('[data-member-rights], [data-member-has]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
   await shot(page, 'members')
-  await theirs.locator('[data-member-rights]').click()
+  await chooseForMember(theirs, 'rights', theirs.locator('[data-member-rights]'))
   await expect(dialog(page)).toContainText('Their role stays Viewer.')
   await dialog(page).getByRole('checkbox', { name: en('web.settings.members.rights.studio.title') }).check()
   await expectNoSeriousViolations(page)
@@ -124,7 +125,7 @@ test('a head of finance who is a viewer approves a release, and signs, edits and
 
   // Taken back: what she approved stays approved, and the next one is not hers
   await page.goto(`/o/${org.slug}/settings/members`)
-  await theirs.locator('[data-member-rights]').click()
+  await chooseForMember(theirs, 'rights', theirs.locator('[data-member-rights]'))
   await dialog(page).getByRole('checkbox', { name: en('web.settings.members.rights.studio.title') }).uncheck()
   await expect(dialog(page)).toContainText(en('web.settings.members.rights.studio.ends'))
   await dialog(page).getByRole('button', { name: en('common.save'), exact: true }).click()

@@ -9,9 +9,9 @@
 import { z } from 'zod'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import type { FileGiver } from '../store/index.ts'
-import type { FileRefused, Files } from './files.ts'
-import { FILE_ID, type FileFieldCode, type FileFieldProblem, type FilePlace, mostOf } from './in-input.ts'
-import { MOST_OF_A_FILE } from './rules.ts'
+import type { FileProblem, FileRefused, Files } from './files.ts'
+import { FILE_ID, type FileFieldCode, type FileFieldProblem, type FilePlace, mostOf, tooLargeTogether } from './in-input.ts'
+import { mostFor, mostForLink } from './rules.ts'
 
 /** Of one file in the body of an event. */
 export const MOST_AS_BASE64 = 5 * 1024 * 1024
@@ -34,8 +34,8 @@ const name = z.string().max(1000).optional()
 /** SHA-256 in hexadecimal. When something else arrives, the file is refused. */
 const digest = z.string().regex(/^[0-9a-fA-F]{64}$/).transform((v) => v.toLowerCase()).optional()
 /** What stands in the place of a file. What else is there is left out, as everywhere in an event. */
-const Brought = z.union([z.string().transform((url) => ({ url })), z.object({ url: z.string(), name, digest }), z.object({ base64: z.string(), name: z.string().max(1000), digest })])
-type Brought = z.infer<typeof Brought> & { name?: string; digest?: string }
+const Brought = z.union([z.object({ link: z.object({ place: z.string().max(64), path: z.string().min(1).max(2000) }) }), z.string().transform((url): { url: string; name?: string; digest?: string } => ({ url })), z.object({ url: z.string(), name, digest }), z.object({ base64: z.string(), name: z.string().max(1000), digest })])
+type Brought = z.infer<typeof Brought>
 
 export type BroughtInput =
   | { kind: 'brought'; input: JsonObject }
@@ -47,9 +47,11 @@ export type BroughtInput =
 export class BroughtFiles {
   /** By what stood in their places. */
   private readonly ids = new Map<Json, string>()
+  /** Bytes of all that came. */
+  private bytes = 0
 
   constructor(
-    private readonly files: Pick<Files, 'begin' | 'receive' | 'drop'>,
+    private readonly files: Pick<Files, 'begin' | 'receive' | 'drop' | 'link' | 'sizesOf'>,
     private readonly fetch: FetchFile,
     private readonly areaId: string,
     private readonly by: FileGiver,
@@ -70,8 +72,13 @@ export class BroughtFiles {
         // from the time before the start began anew
         if (this.ids.has(place.id)) continue
         const result = await this.bring(place)
-        if ('id' in result) this.ids.set(place.id, result.id)
-        else {
+        if ('id' in result) {
+          this.ids.set(place.id, result.id)
+          this.bytes += result.size
+          // nobody fetches the other ones, only to say no to all of them
+          const tooMuch = problems.length > 0 ? null : tooLargeTogether([{ path: place.path, id: 'all' }], () => this.bytes, this.files.sizesOf(this.areaId))
+          if (tooMuch) problems.push(tooMuch)
+        } else {
           problems.push(problemAt(place, result.code, result.message))
           isAway = result.mayPass === true
         }
@@ -89,11 +96,12 @@ export class BroughtFiles {
     for (const id of this.ids.values()) await this.files.drop(this.areaId, id, this.by).catch(() => {})
   }
 
-  private async bring({ id: given, maxBytes }: FilePlace): Promise<{ id: string } | { code: FileFieldCode; message: string; mayPass?: true }> {
+  private async bring({ id: given, maxBytes }: FilePlace): Promise<{ id: string; size: number } | { code: FileFieldCode; message: string; mayPass?: true }> {
     const { success, data } = Brought.safeParse(given)
     if (!success) return { code: 'file_wrong', message: WRONG }
     const file: Brought = data
-    const most = Math.min(maxBytes, MOST_OF_A_FILE)
+    if ('link' in file) return this.linked(file.link, maxBytes)
+    const most = mostFor(maxBytes, this.files.sizesOf(this.areaId).file)
     if ('base64' in file) {
       const bytes = bytesOf(file.base64)
       if (bytes === null) return { code: 'file_wrong', message: 'What stands in "base64" is no base64.' }
@@ -127,7 +135,19 @@ export class BroughtFiles {
     return taken!
   }
 
-  private async take({ name, digest }: Brought, coming: ComingFile, most: number): Promise<{ id: string } | { code: FileFieldCode; message: string }> {
+  /** A file in a system that the area knows (STP-7). One that stays there takes no room here, and only the package can say that it is too large. */
+  private async linked({ place, path }: { place: string; path: string }, maxBytes: FilePlace['maxBytes']): ReturnType<BroughtFiles['bring']> {
+    const { files, areaId, by } = this
+    const found = await files.link({ areaId, by, place, at: path })
+    if (found.kind === 'refused') return { ...asProblem(found, files.sizesOf(areaId).file), ...(found.reason === 'link_away' && { mayPass: true as const }) }
+    const { id, size, link } = found.file
+    const most = link!.stays ? mostForLink(maxBytes) : mostFor(maxBytes, files.sizesOf(areaId).file)
+    if (size <= most) return { id, size: link!.stays ? 0 : size }
+    await files.drop(areaId, id, by)
+    return tooLarge(most)
+  }
+
+  private async take({ name, digest }: { name?: string; digest?: string }, coming: ComingFile, most: number): Promise<{ id: string; size: number } | { code: FileFieldCode; message: string }> {
     if (coming.size !== null && coming.size > most) return tooLarge(most)
     const { files, areaId, by } = this
     const begun = await files.begin({ areaId, by, name: name ?? coming.name ?? 'file', type: coming.type ?? undefined, size: coming.size ?? most, digest })
@@ -135,7 +155,7 @@ export class BroughtFiles {
     const { id } = begun.file
     try {
       const received = await files.receive({ areaId, by, id, from: 0, bytes: coming.bytes, isEnd: true })
-      if (received.kind === 'received') return { id }
+      if (received.kind === 'received') return { id, size: received.file.size }
       await files.drop(areaId, id, by)
       return asProblem(received, most)
     } catch (error) {
@@ -145,7 +165,7 @@ export class BroughtFiles {
   }
 }
 
-const WRONG = 'Here stands the address of a file, { "url": ..., "name": ... }, or { "base64": ..., "name": ... } with the file itself.'
+const WRONG = 'Here stands the address of a file, { "url": ..., "name": ... }, { "base64": ..., "name": ... } with the file itself, or { "link": { "place": ..., "path": ... } } to one that lies in a system of the area.'
 /** What the other system says is told to nobody here: its words go to the sender of the event, and to the operators, before anybody has looked at them. */
 const WHY_NOT: Record<string, string> = {
   not_found: 'There is no file at this address.',
@@ -156,7 +176,8 @@ const WHY_NOT: Record<string, string> = {
 const problemAt = ({ path }: FilePlace, code: FileFieldCode, message: string): FileFieldProblem => ({ path, code, message })
 const tooLarge = (most: number) => ({ code: 'file_too_large' as const, message: `This file is larger than ${mostOf(most)}.` })
 const asProblem = ({ reason, message }: FileRefused, most: number): { code: FileFieldCode; message: string } =>
-  reason === 'more_than_said' ? tooLarge(most) : reason === 'file_too_large' || reason === 'file_empty' || reason === 'too_many_files' || reason === 'area_full' || reason === 'runtime_full' ? { code: reason, message } : { code: 'file_wrong', message }
+  reason === 'more_than_said' ? tooLarge(most) : AS_THEY_ARE.has(reason) ? { code: reason as FileFieldCode, message } : { code: 'file_wrong', message }
+const AS_THEY_ARE: ReadonlySet<FileProblem> = new Set<FileProblem & FileFieldCode>(['file_too_large', 'file_empty', 'too_many_files', 'area_full', 'runtime_full', 'place_unknown', 'link_refused', 'link_away', 'link_not_looked_at'])
 
 function bytesOf(base64: string): Uint8Array | null {
   try {

@@ -33,6 +33,8 @@ export interface SealedColumn {
 export const LEAVE_BY_THEMSELVES: Record<string, string> = {
   'connected_system_sign_ins.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
   'person_git_sign_ins.verifier_encrypted': 'good for 15 minutes; deleted when the person comes back, at the latest by the daily job git.person_accounts.sweep',
+  'person_source_tries.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
+  'cowork_chat_installs.credential_encrypted': 'good for 10 minutes; deleted when the person comes back from the chat program, or begins again',
   'email_outbox.data_encrypted': 'emptied when the e-mail is sent or given up',
   'relay_orders.order_encrypted': 'deleted when the order ends, at the latest when it expires',
   'relay_orders.answer_encrypted': 'deleted when it is read, at the latest when the order expires',
@@ -41,6 +43,74 @@ export const LEAVE_BY_THEMSELVES: Record<string, string> = {
 }
 
 export const SEALED_COLUMNS: readonly SealedColumn[] = [
+  {
+    // NXT-1: a person's own token of a connected system
+    name: 'outside_action_accounts.credential_encrypted',
+    label: 'outside-action-account',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_outside_accounts_read')<SealedRow>`
+      select id::text as id, credential_encrypted as value from outside_action_accounts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(credential_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_outside_accounts_write')`
+      update outside_action_accounts set credential_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential_encrypted = ${r.value}`,
+  },
+  {
+    // SCN-3: the key with which another scanner is read
+    name: 'security_sources.credential',
+    label: 'security-source',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_scanner_read')<SealedRow>`
+      select id::text as id, credential as value from security_sources
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(credential from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_scanner_write')`
+      update security_sources set credential = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential = ${r.value}`,
+  },
+  {
+    // DOR-4: what a connected chat program is opened with
+    name: 'cowork_chat_programs.credential_encrypted',
+    label: 'cowork-chat-program',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_chat_program_read')<SealedRow>`
+      select id::text as id, credential_encrypted as value from cowork_chat_programs
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(credential_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_chat_program_write')`
+      update cowork_chat_programs set credential_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential_encrypted = ${r.value}`,
+  },
+  {
+    // AUT-6: the address of the webhook to which an agent for alarms reports
+    name: 'incident_agents.tell_address',
+    label: 'incident-agent-webhook',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_incident_agent_read')<SealedRow>`
+      select id::text as id, tell_address as value from incident_agents
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(tell_address from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_incident_agent_write')`
+      update incident_agents set tell_address = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and tell_address = ${r.value}`,
+  },
+  {
+    // SHW-4: the copy of a shared chat: what it does and asks now, its messages and steps, and messages on their way to it
+    name: 'shared_chats.now_encrypted',
+    label: 'shared-chat-now',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_shared_chat_now_read')<SealedRow>`
+      select id::text as id, now_encrypted as value from shared_chats
+      where org_id = ${tx.orgId} and id::text > ${after} and now_encrypted is not null and substring(now_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_shared_chat_now_write')`
+      update shared_chats set now_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and now_encrypted = ${r.value}`,
+  },
+  {
+    name: 'shared_chat_entries.body_encrypted',
+    label: 'shared-chat-entry',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_shared_chat_entry_read')<SealedRow>`
+      select id::text as id, body_encrypted as value from shared_chat_entries
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(body_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_shared_chat_entry_write')`
+      update shared_chat_entries set body_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and body_encrypted = ${r.value}`,
+  },
+  {
+    name: 'shared_chat_words.text_encrypted',
+    label: 'shared-chat-words',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_shared_chat_words_read')<SealedRow>`
+      select id::text as id, text_encrypted as value from shared_chat_words
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(text_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_shared_chat_words_write')`
+      update shared_chat_words set text_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and text_encrypted = ${r.value}`,
+  },
   {
     name: 'org_ai_connections.key_ciphertext',
     label: 'org-ai-connection',
@@ -106,6 +176,60 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update git_person_apps set client_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and client_secret_encrypted = ${r.value}`,
   },
   {
+    name: 'commit_signing_keys.private_key_encrypted',
+    label: 'commit-signing-key',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_commit_key_read')<SealedRow>`
+      select id::text as id, private_key_encrypted as value from commit_signing_keys
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(private_key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_commit_key_write')`
+      update commit_signing_keys set private_key_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and private_key_encrypted = ${r.value}`,
+  },
+  {
+    name: 'hosted_code_files.key_encrypted',
+    label: 'hosted-code-key',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_code_read')<SealedRow>`
+      select repository_id::text || ':' || kind as id, key_encrypted as value from hosted_code_files
+      where org_id = ${tx.orgId} and repository_id::text || ':' || kind > ${after} and substring(key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_hosted_code_write')`
+      update hosted_code_files set key_encrypted = ${next} where org_id = ${tx.orgId} and repository_id::text || ':' || kind = ${r.id} and key_encrypted = ${r.value}`,
+  },
+  {
+    name: 'person_source_sign_ins.tokens_encrypted',
+    label: 'person-source-sign-in',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_person_source_read')<SealedRow>`
+      select id::text as id, tokens_encrypted as value from person_source_sign_ins
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(tokens_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_person_source_write')`
+      update person_source_sign_ins set tokens_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and tokens_encrypted = ${r.value}`,
+  },
+  {
+    name: 'publications.address_encrypted',
+    label: 'publication-address',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_publication_read')<SealedRow>`
+      select id::text as id, address_encrypted as value from publications
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(address_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_publication_write')`
+      update publications set address_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and address_encrypted = ${r.value}`,
+  },
+  {
+    name: 'web_editor_profiles.profile_encrypted',
+    label: 'web-editor-profile',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_web_editor_read')<SealedRow>`
+      select id::text as id, profile_encrypted as value from web_editor_profiles
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(profile_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_web_editor_write')`
+      update web_editor_profiles set profile_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and profile_encrypted = ${r.value}`,
+  },
+  {
+    name: 'person_sources.client_encrypted',
+    label: 'person-source-client',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_source_client_read')<SealedRow>`
+      select id::text as id, client_encrypted as value from person_sources
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(client_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_source_client_write')`
+      update person_sources set client_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and client_encrypted = ${r.value}`,
+  },
+  {
     name: 'knowledge_connections.credential_encrypted',
     label: 'knowledge-connection',
     read: (tx, before, after, limit) => tx.named('keys.sealed_connection_read')<SealedRow>`
@@ -149,6 +273,16 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(hook_secret from 2 for 4) < ${before} order by 2 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_figma_write')`
       update figma_files set hook_secret = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and hook_secret = ${r.value}`,
+  },
+  {
+    // SCN-7: one row for each organisation, so its id is the organisation's
+    name: 'public_code_settings.service_key',
+    label: 'public-code-service',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_public_code_read')<SealedRow>`
+      select org_id::text as id, service_key as value from public_code_settings
+      where org_id = ${tx.orgId} and org_id::text > ${after} and substring(service_key from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_public_code_write')`
+      update public_code_settings set service_key = ${next} where org_id = ${tx.orgId} and org_id = ${r.id}::uuid and service_key = ${r.value}`,
   },
   {
     name: 'publish_targets.credential_encrypted',
@@ -219,6 +353,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_judge_measurements set reasons_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and reasons_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_judge_tries.rows_encrypted',
+    label: 'studio-judge-try-rows',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_judge_try_rows_read')<SealedRow>`
+      select id::text as id, rows_encrypted as value from studio_judge_tries
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(rows_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_judge_try_rows_write')`
+      update studio_judge_tries set rows_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and rows_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_judge_tries.results_encrypted',
+    label: 'studio-judge-try-results',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_judge_try_results_read')<SealedRow>`
+      select id::text as id, results_encrypted as value from studio_judge_tries
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(results_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_judge_try_results_write')`
+      update studio_judge_tries set results_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and results_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_judged_runs.content_encrypted',
+    label: 'studio-judged-runs',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_judged_runs_read')<SealedRow>`
+      select order_id::text as id, content_encrypted as value from studio_judged_runs
+      where org_id = ${tx.orgId} and order_id::text > ${after} and substring(content_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_judged_runs_write')`
+      update studio_judged_runs set content_encrypted = ${next} where org_id = ${tx.orgId} and order_id = ${r.id}::uuid and content_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_class_cases.about_encrypted',
     label: 'studio-class-case-about',
     read: (tx, before, after, limit) => tx.named('keys.sealed_class_about_read')<SealedRow>`
@@ -271,6 +432,16 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(example_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_rule_examples_write')`
       update studio_rule_examples set example_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and example_encrypted = ${r.value}`,
+  },
+  {
+    // GRD-3: why a control of a standard stands as somebody said
+    name: 'studio_control_states.reason_encrypted',
+    label: 'studio-control-state',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_control_states_read')<SealedRow>`
+      select law || ':' || point as id, reason_encrypted as value from studio_control_states
+      where org_id = ${tx.orgId} and law || ':' || point > ${after} and substring(reason_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_control_states_write')`
+      update studio_control_states set reason_encrypted = ${next} where org_id = ${tx.orgId} and law || ':' || point = ${r.id} and reason_encrypted = ${r.value}`,
   },
   {
     name: 'studio_runtime_orders.order_encrypted',
@@ -498,6 +669,24 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_finding_events set body_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and body_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_finding_chats.address_encrypted',
+    label: 'studio-finding-chat',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_finding_chat_address_read')<SealedRow>`
+      select id::text as id, address_encrypted as value from studio_finding_chats
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(address_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_finding_chat_address_write')`
+      update studio_finding_chats set address_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and address_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_finding_chats.secret_encrypted',
+    label: 'studio-finding-chat-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_finding_chat_secret_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from studio_finding_chats
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_finding_chat_secret_write')`
+      update studio_finding_chats set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
+  },
+  {
     name: 'cowork_task_starts.signing_secret_encrypted',
     label: 'cowork-task-start',
     read: (tx, before, after, limit) => tx.named('keys.sealed_task_start_read')<SealedRow>`
@@ -505,6 +694,69 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(signing_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_task_start_write')`
       update cowork_task_starts set signing_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and signing_secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'cowork_callback_hosts.secret_encrypted',
+    label: 'cowork-callback-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_callback_secret_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from cowork_callback_hosts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_callback_secret_write')`
+      update cowork_callback_hosts set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'cowork_callback_hosts.old_secret_encrypted',
+    label: 'cowork-callback-old-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_callback_old_secret_read')<SealedRow>`
+      select id::text as id, old_secret_encrypted as value from cowork_callback_hosts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(old_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_callback_old_secret_write')`
+      update cowork_callback_hosts set old_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and old_secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'org_message_rules.secret_encrypted',
+    label: 'message-rule-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_message_rule_secret_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from org_message_rules
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_message_rule_secret_write')`
+      update org_message_rules set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'org_message_rules.old_secret_encrypted',
+    label: 'message-rule-old-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_message_rule_old_secret_read')<SealedRow>`
+      select id::text as id, old_secret_encrypted as value from org_message_rules
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(old_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_message_rule_old_secret_write')`
+      update org_message_rules set old_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and old_secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'message_rule_hits.excerpt_encrypted',
+    label: 'message-rule-excerpt',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_message_rule_excerpt_read')<SealedRow>`
+      select id::text as id, excerpt_encrypted as value from message_rule_hits
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(excerpt_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_message_rule_excerpt_write')`
+      update message_rule_hits set excerpt_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and excerpt_encrypted = ${r.value}`,
+  },
+  {
+    name: 'cowork_thread_callbacks.url_encrypted',
+    label: 'cowork-callback-url',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_callback_url_read')<SealedRow>`
+      select thread_id::text as id, url_encrypted as value from cowork_thread_callbacks
+      where org_id = ${tx.orgId} and thread_id::text > ${after} and substring(url_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_callback_url_write')`
+      update cowork_thread_callbacks set url_encrypted = ${next} where org_id = ${tx.orgId} and thread_id = ${r.id}::uuid and url_encrypted = ${r.value}`,
+  },
+  {
+    name: 'data_connections.secret_encrypted',
+    label: 'data-connection',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_data_connection_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from data_connections
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_data_connection_write')`
+      update data_connections set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
   },
 ]
 

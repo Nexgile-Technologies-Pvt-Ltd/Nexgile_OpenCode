@@ -101,7 +101,8 @@ test('five skipped questions of a chat become five assumptions with one press, a
   await expect(questions).toHaveAttribute('data-questions-state', 'open', { timeout: 15_000 })
   // a card that waits for its answers offers nothing yet
   await expect(keep).toHaveCount(0)
-  await questions.locator('[data-questions-skip]').click()
+  // with `specs.full_depth` the questions come one at a time, and one press leaves all of them out there too
+  await questions.locator('[data-questions-skip], [data-course-enough]').click()
   await expect(questions).toHaveAttribute('data-questions-state', /answered|skipped/, { timeout: 30_000 })
   await finishWith(chat.id, 'I go on with what I can guess.', {})
 

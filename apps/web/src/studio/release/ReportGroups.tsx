@@ -15,7 +15,7 @@ const VERDICTS: Readonly<Record<StudioReportGroups['verdict'], { icon: LucideIco
 const share = (of: number): string => percentWords(Math.round(of * 1000) / 10)
 const first = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
-export function ReportGroups({ report: { compared, counts: { locked } } }: { report: Pick<StudioTestReport, 'compared' | 'counts'> }) {
+export function ReportGroups({ report: { compared, counts: { locked, rows = 0 } } }: { report: Pick<StudioTestReport, 'compared' | 'counts'> }) {
   const { t } = useTranslation()
   if (compared.length === 0) return null
   return (
@@ -24,7 +24,7 @@ export function ReportGroups({ report: { compared, counts: { locked } } }: { rep
       <ul role="list" className="flex min-w-0 flex-col gap-3">
         {compared.map((one, index) => <OneComparison key={index} {...one} />)}
       </ul>
-      {locked > 0 && <p className="text-label-sm text-secondary">{t('studio.releases.report.groups.locked')}</p>}
+      {locked + rows > 0 && <p className="text-label-sm text-secondary">{t(rows === 0 ? 'studio.releases.report.groups.locked' : 'studio.releases.report.groups.outside')}</p>}
     </div>
   )
 }

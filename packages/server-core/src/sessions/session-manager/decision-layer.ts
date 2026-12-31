@@ -30,6 +30,7 @@ import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
 import { noteSteerAuthor } from './turn-authors'
+import { noteJoined } from './unfinished-turn'
 import { isInQueuedContinuation, canSteerTextPayload, outsideNoteOf, steerMetadata } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 
@@ -239,8 +240,10 @@ export async function steerQueuedIfDecided(
     ;(managed.turnSteers ??= []).push(payload.message)
     noteSteerAuthor(managed, payload.options)
     this.personGitHost?.turnChanged(managed.id)
+    this.cloudSignInHost?.turnChanged(managed.id)
     userMessage.isQueued = false
     userMessage.steered = true
+    noteJoined(managed, userMessage.id)
     sessionLog.info('mid-stream send steered after decision', { sessionId: managed.id, messageId: payload.messageId })
     this.sendEvent({
       type: 'user_message',

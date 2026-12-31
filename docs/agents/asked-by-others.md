@@ -4,6 +4,8 @@ A supplier, a customer or another department can hand work to one of your workfl
 
 A task that comes in over A2A is a run like every other one. So nothing here is a second way around anything: the limits, the budgets, the approvals, the Stop button, the [content checks](content-checks.md) and the [record](record.md) are those of a [start over REST](starts.md), and a program can do nothing more over A2A than over REST.
 
+Whoever asks here signs in. For an agent with which everybody may talk, there is a door without a key: [An agent for people without an account](public-agents.md#for-programs-over-a2a).
+
 It is off until an administrator [turns `a2a` on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings of the area have `features: [a2a]`. Files that come with a message need `files`, calls to an address of the other side need `programs`, and agents with which people talk need `chat`.
 
 ## Switch one on
@@ -23,7 +25,7 @@ Each change needs a reason, and stands in the record of the area. Everything is 
 | An access key | `Authorization: Bearer <key>` | A partner outside your company |
 | A program of your sign-in service | A token that the service gives it (OAuth 2.0, client credentials). Nobody hands over a key | Another department, and programs that come in the name of a person |
 
-A key with this role can ask agents, and do nothing else: every route of the REST API refuses it. For the second way, the settings say what the tokens are made for ([runtime.md](runtime.md#settings)):
+A key with this role can ask agents, and do nothing else: every route of the REST API refuses it. A [key for one example](ready-code.md#a-key-for-one-example) asks one agent alone, and can speak in the name of whoever made it. For the second way, the settings say what the tokens are made for ([runtime.md](runtime.md#settings)):
 
 ```yaml
 signIn:
@@ -99,7 +101,7 @@ A message of a conversation is a task too. What has the same `contextId` is one 
 `SendMessage` answers when the task is over, when it asks its caller something, or after 50 seconds with the state of then. With `returnImmediately` it answers at once. After that there are three ways:
 
 1. **Ask again**, with `GetTask`.
-2. **An open line**, with `SendStreamingMessage` or `SubscribeToTask`: first the task, then each change, and at the end the result. A line ends after an hour, or with the token that opened it, and whoever still wants to hear opens another one.
+2. **An open line**, with `SendStreamingMessage` or `SubscribeToTask`: first the task, then each change, and at the end the result. A line ends after an hour, or with the token that opened it, and whoever still wants to hear opens another one. The answer of an agent with which people talk comes in pieces while it is written, where the area has the part `programs`: updates of the artifact `answer`, of which those with `append` go on with the text before them, and one without it is the whole text until then. The last one has `lastChunk` and the answer as it counts.
 3. **A call back** to an address of theirs, https only, on each change. An administrator first allows its host under **For programs**, and gives the other side the secret of this host. Then a call can be checked: it is signed as every other call of the Runtime ([programs.md](programs.md)), beside the `token` or the `authentication` that the caller gave. A call comes again when nobody took it, with the same `webhook-id`. A task whose result has more than 1 MB is called back without it. A caller that was taken off the list, or whose key has ended, hears nothing more.
 
 ## What an administrator sees
@@ -114,7 +116,7 @@ Beside each entry stand its callers, how many tasks came in 30 days, when the la
 | Programs that were made with the protocol's own kits | JavaScript 1.3, Python 1.0 and 1.4, each over both ways: the card and its signature, messages, open lines, lists, cancel and refusals. Two checks of a signature fail there because of the kit: `getAgentCard` of the JavaScript kit loses the ways to sign in before it checks, so give the JSON of the card to `verifyAgentCardSignature` yourself; and Python 1.0 cannot check the longer card, because it writes 200 as 200.0 |
 | A platform of another company | Not yet |
 
-These parts of the protocol are not there: gRPC, version 0.3, the messages of before (`history` is always empty), a choice of the output by `acceptedOutputModes`, and extensions that a caller must use.
+These parts of the protocol are not there: its form for gRPC (your own programs can use [the gRPC interface of the Runtime](grpc.md)), version 0.3, the messages of before (`history` is always empty), a choice of the output by `acceptedOutputModes`, and extensions that a caller must use.
 
 To run the test tool against your own checkout (it needs a PostgreSQL of the machine):
 

@@ -1,0 +1,13 @@
+id: issue
+title: Issue
+description: A piece of work of the team.
+key: [issue]
+fields:
+  issue: { type: string, title: Its key }
+  title: { type: string, title: What to do }
+  points: { type: string, title: How large it is }
+  isFlagged: { type: boolean, title: It waits for something }
+state: approved
+source: { kind: document, ref: documents/how-we-plan-sprints.md, place: What may go in, quote: "An issue goes in when somebody has said how large it is" }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

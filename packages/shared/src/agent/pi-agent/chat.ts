@@ -5,6 +5,7 @@
  * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
  */
 
+import { join } from 'node:path'
 import type { AgentEvent } from '@nexgile/core/types'
 import type { FileAttachment } from '../../utils/files.ts'
 import type { ChatOptions } from '../backend/types.ts'
@@ -15,8 +16,10 @@ import type { ThinkingLevel } from '../thinking-levels.ts'
 import { getSystemPrompt, PI_PROMPT_BACKEND_NAME } from '../../prompts/system.ts'
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../../config/preferences.ts'
 import { mergeSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
+import { delegatedTurnsLeft } from '../session-scoped-tool-callback-registry.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
-import { getSessionPlansPath } from '../../sessions/storage.ts'
+import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
+import { messageRulesOf } from '../../message-rules/index.ts'
 import { SMALL_CONTEXT_WINDOW } from '../../mcp-config/tool-settings.ts'
 import { chatContextWindow } from './subprocess.ts'
 import type { PiAgent } from '../pi-agent.ts'
@@ -54,6 +57,7 @@ export async function* chatImpl(
   this._isProcessing = true;
   this.agentRunActive = false;
   this.abortReason = undefined;
+  this.onPromptHeard = options?.onPromptHeard;
   this.turnAbort = new AbortController();
   this.eventQueue.reset();
   this.adapter.startTurn();
@@ -85,6 +89,8 @@ export async function* chatImpl(
   // session level restored when the turn ends (Pi applies thinking per subprocess session).
   let turnThinkingOverride: ThinkingLevel | undefined;
   try {
+    // Beside the start of the subprocess: the prompt says how the folder's repository stands
+    const git = compactMatch ? undefined : this.promptBuilder.askGit();
     // Ensure subprocess is spawned and ready
     try {
       await this.ensureSubprocess();
@@ -202,11 +208,10 @@ export async function* chatImpl(
     // re-stamp doesn't invalidate the prompt cache. buildVolatileContextParts
     // consumes the one-shot mode-change signal, so it is called exactly once.
     const plansFolderPath = getSessionPlansPath(this.config.workspace.rootPath, this._sessionId);
-    const stableParts = this.promptBuilder.buildStableContextParts();
-    const volatileParts = this.promptBuilder.buildVolatileContextParts(
-      { plansFolderPath },
-      sourceContext
-    );
+    const { stableParts, volatileParts } = this.promptBuilder.withGit(await git, () => ({
+      stableParts: this.promptBuilder.buildStableContextParts(),
+      volatileParts: this.promptBuilder.buildVolatileContextParts({ plansFolderPath }, sourceContext),
+    }));
 
     // Process attachments
     const attachmentParts: string[] = [];
@@ -259,6 +264,10 @@ export async function* chatImpl(
     // source tools), which can change without a source change
     this.syncProxyTools();
 
+    // What the subprocess writes down for itself is looked at when it rests (CTL-13)
+    const chat = this.config.session?.id;
+    if (chat) messageRulesOf(chat)?.writesTo(chat, join(getSessionPath(this.config.workspace.rootPath ?? this.workingDirectory, chat), '.pi-sessions'));
+
     // Send prompt to subprocess
     const turnId = `turn-${++this.rpcIdCounter}`;
     this.send({
@@ -267,6 +276,7 @@ export async function* chatImpl(
       message: userMessage,
       systemPrompt: fullSystemPrompt,
       images: images.length > 0 ? images : undefined,
+      steps: delegatedTurnsLeft(this.config.session?.id),
     });
 
     // Yield events as they arrive. The source-activation drain controller
@@ -345,6 +355,7 @@ export async function* chatImpl(
   } finally {
     this._isProcessing = false;
     this.agentRunActive = false;
+    this.onPromptHeard = undefined;
     if (turnThinkingOverride) {
       try {
         this.send({ type: 'set_thinking_level', level: this._thinkingLevel });

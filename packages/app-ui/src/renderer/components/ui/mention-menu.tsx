@@ -8,6 +8,7 @@ import type { LoadedSkill, LoadedSource, FileSearchResult } from '../../../share
 import { AGENTS_PLUGIN_NAME } from '@nexgile/shared/skills/types'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import {
+  INLINE_MENU_FITTED,
   INLINE_MENU_ITEM,
   INLINE_MENU_ITEM_SELECTED,
   INLINE_MENU_LIST,
@@ -16,11 +17,12 @@ import {
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
 import type { CoworkSpecsFound } from '@nexgile/shared/specs/cowork-specs'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { FileText, ListTodo } from 'lucide-react'
 import { answersFor, fileItems, filterSections, narrowed, specsItems, type FileAnswer } from './mention-search'
 import { isInputMethodKey } from '@nexgile/ui/input-method'
 import { mentionTrigger } from './menu-trigger'
-import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
+import { inlineMenuBox, inlineMenuMaxHeight, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 // ============================================================================
 // Types
@@ -196,10 +198,11 @@ export function InlineMentionMenu({
     <div
       ref={menuRef}
       data-inline-menu
-      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
+      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_FITTED, className)}
       style={{
         ...inlineMenuBox(position, maxWidth),
         bottom: bottomPosition,
+        maxHeight: inlineMenuMaxHeight(position),
       }}
     >
       {/* Menu header — sticky above scroll area */}
@@ -207,7 +210,7 @@ export function InlineMentionMenu({
         {t(withSpecs ? 'chat.mentionWithSpecs' : 'chat.mentionFilesSkillsSources')}
       </div>
 
-      <div ref={listRef} className={cn(MENU_LIST_STYLE, 'pt-0')}>
+      <div ref={listRef} data-menu-list className={cn(MENU_LIST_STYLE, 'pt-0')}>
         {flatItems.length === 0 && filter && (
           <div className="px-2 py-2 text-label-sm text-tertiary">{t('chat.noResults')}</div>
         )}
@@ -390,6 +393,7 @@ export function useInlineMention({
   workspaceId,
   findSpecs,
 }: UseInlineMentionOptions): UseInlineMentionReturn {
+  const { t } = useTranslation()
   const [isOpen, setIsOpen] = React.useState(false)
   const [filter, setFilter] = React.useState('')
   // committedFilter: only updates when IPC returns (or immediately when no IPC needed).
@@ -427,19 +431,19 @@ export function useInlineMention({
 
     // What the team has in Specs, first: it is there only where the chat knows it
     if (specsResults.length > 0) {
-      result.push({ id: 'specs', label: 'Specs', items: specsResults })
+      result.push({ id: 'specs', label: t('mentions.group.specs'), items: specsResults })
     }
 
     // Skills section
     if (skills.length > 0) {
       result.push({
         id: 'skills',
-        label: 'Skills',
+        label: t('mentions.group.skills'),
         items: skills.map(skill => ({
           id: skill.slug,
           type: 'skill' as const,
           label: skill.metadata.name,
-          description: skill.metadata.description,
+          description: builtIn(skill.metadata.description),
           skill,
         })),
       })
@@ -449,7 +453,7 @@ export function useInlineMention({
     if (sources.length > 0) {
       result.push({
         id: 'sources',
-        label: 'Sources',
+        label: t('mentions.group.sources'),
         items: sources
           .filter(source => source.config.slug && source.config.name)
           .map(source => ({
@@ -466,7 +470,7 @@ export function useInlineMention({
     if (fileResults.length > 0) {
       result.push({
         id: 'files',
-        label: 'Files',
+        label: t('mentions.group.files'),
         items: fileResults,
       })
     }

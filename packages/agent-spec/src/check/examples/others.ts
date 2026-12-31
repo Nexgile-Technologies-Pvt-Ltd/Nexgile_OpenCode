@@ -26,9 +26,28 @@ const ONE_LETTER = 'workflows/one-letter.yaml'
 const CLAIM_DELIVERY = 'workflows/claim-delivery.yaml'
 const CLOSE_TICKET = 'workflows/close-ticket.yaml'
 const TIDY_UP = 'workflows/tidy-up.yaml'
+const SALARIES = 'workflows/take-salaries.yaml'
+const RECEIPT = 'workflows/take-receipt.yaml'
 const CLAIMS_OF_A_WEEK = 'workflows/claims-of-the-week.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
+/** The rule with a variant for Austria: its own border, and what the basis said there before. */
+const byCountry = (small: string, large: string, before: string): Example['changes'] => [
+  swap(REFUND_RULE, '    status: { type: string, enum: [open, paid, refunded] }', '    status: { type: string, enum: [open, paid, refunded] }\n    country: { type: string }'),
+  swap(REFUND_RULE, 'state: approved\nsource: { kind: document, ref: refund-policy.pdf, place: page 2', `  variants:
+    by: country
+    of:
+      - id: austria
+        title: Austria
+        values: [AT]
+        cells:
+          paid: { when: { amount: { ${small} } }, basis: { when: { amount: { at_most: "${before}" } } } }
+          too-much: { when: { amount: { ${large} } } }
+        state: approved
+state: approved
+source: { kind: document, ref: refund-policy.pdf, place: page 2`),
+]
+const LAMPS = 'agents/help.yaml'
 const LEAD = 'agents/lead.yaml'
 const CLERK = 'agents/clerk.yaml'
 const WRITE_NOTE = 'ontology/actions/write-note.yaml'
@@ -108,6 +127,24 @@ const NUMBER = `id: number
 title: It names the invoice
 check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
 for: every_test
+`
+/** A judge that is a program of the package (EVA-5). */
+const SUMS = 'scripts/sums.py'
+const SUMS_JUDGE = `id: sums
+title: Sums are right
+code: { language: python, script: sums, values: { tolerance: "0.01" } }
+for: every_test
+`
+const SUMS_PROGRAM = `from decimal import Decimal
+
+
+def judge(seen, tolerance="0.01"):
+    lines = seen["output"]["lines"]
+    total = Decimal(seen["output"]["total"])
+    summed = sum(Decimal(line["amount"]) for line in lines)
+    if abs(summed - total) > Decimal(tolerance):
+        return {"mark": "wrong", "reason": f"{total} is not {summed}", "places": ["total"]}
+    return {"mark": "right", "reason": f"{len(lines)} lines make {summed}"}
 `
 /** The invoice as the shop gave it when the case happened. */
 const REAL_CASE = `id: real-case
@@ -538,6 +575,11 @@ deadline`)),
     repair: [write('judges/polite.yaml', `${POLITE}severity: { critical: 0 }\n`)],
   },
   {
+    code: 'JUDGE_VALUES', name: 'the-program-calls-it-otherwise', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE.replace('tolerance:', 'tolerence:')), write(SUMS, SUMS_PROGRAM)],
+    repair: [write('judges/sums.yaml', SUMS_JUDGE)],
+  },
+  {
     code: 'JUDGE_REAL_WORK', name: 'the-tone-of-a-call', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'real_work[1]' },
     changes: [write('judges/polite.yaml', `${POLITE_READY}real_work: [answer, call]\n`)],
     repair: [write('judges/polite.yaml', `${POLITE_READY}real_work: [answer, talk]\n`)],
@@ -630,6 +672,16 @@ deadline`)),
     repair: [swap(REFUND_RULE, `    - id: paid
       when: { status: paid }`, `    - id: paid
       when: { status: paid, amount: { at_most: "5000.00" } }`)],
+  },
+  {
+    code: 'TABLE_ROWS_OVERLAP', name: 'only-in-one-variant', base: 'refund', at: { file: REFUND_RULE, path: 'table.variants.of[0].cells.too-much' },
+    changes: byCountry('at_most: "300.00"', 'more: "200.00"', '5000.00'),
+    repair: [swap(REFUND_RULE, 'more: "200.00"', 'more: "300.00"')],
+  },
+  {
+    code: 'VARIANT_HOLDS_AGAINST_CHANGE', name: 'the-basis-has-another-border-now', base: 'refund', at: { file: REFUND_RULE, path: 'table.variants.of[0].cells.paid.when.amount' },
+    changes: byCountry('at_most: "300.00"', 'more: "300.00"', '4000.00'),
+    repair: [swap(REFUND_RULE, 'basis: { when: { amount: { at_most: "4000.00" } } }', 'basis: { when: { amount: { at_most: "5000.00" } } }')],
   },
   // --- rights ---
   {
@@ -752,6 +804,49 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
     repair: [employees('find-orders')],
   },
   {
+    code: 'PUBLIC_FOR_OTHERS', name: 'for-visitors-and-employees-at-once', base: 'lamp-help', at: { file: LAMPS, path: 'chat.open_to' },
+    changes: [swap(LAMPS, 'open_to: [role:visitor]', 'open_to: [role:visitor, role:employee]'), swap('policies/lamp-help.cedar', 'principal in Role::"visitor",', 'principal,')],
+  },
+  {
+    code: 'PUBLIC_HAS_MORE', name: 'what-one-visitor-says-reaches-the-next', base: 'lamp-help', at: { file: LAMPS, path: 'memory' },
+    changes: [swap(LAMPS, 'output:\n  type: object', 'memory: { what: What visitors like, keep: 30d }\noutput:\n  type: object')],
+  },
+  {
+    code: 'PUBLIC_TOOL', name: 'a-tool-that-nobody-named', base: 'lamp-help', at: { file: LAMPS, path: 'tools[3]' },
+    changes: [swap(LAMPS, '      - { use: rule:sending-costs }\n', '')],
+  },
+  {
+    code: 'PUBLIC_WITHOUT_PROOF', name: 'everybody-sees-every-order', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.tools[1]' },
+    changes: [swap(LAMPS, '{ use: read:get-order, proof: { email: email } }', '{ use: read:get-order }')],
+  },
+  {
+    code: 'PUBLIC_MAYBE_PERSONAL', name: 'a-telephone-number-that-nobody-marked', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.tools[2]' },
+    changes: [
+      swap(LAMPS, 'proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }', '}'),
+      swap('ontology/reads/get-parcel.yaml', '    customerNumber: { type: string }\n  required: [parcelId, place, customerNumber]', '    phone: { type: string }\n  required: [parcelId, place, phone]'),
+    ],
+  },
+  {
+    code: 'PUBLIC_PROOF', name: 'a-field-that-the-shop-does-not-give', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.tools[1].proof.email' },
+    changes: [swap(LAMPS, 'proof: { email: email }', 'proof: { email: customer.email }')],
+  },
+  {
+    code: 'PUBLIC_HAND_OVER', name: 'the-case-needs-a-number-too', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.hand_over.workflow' },
+    changes: [swap(LAMPS, 'message: message, talk: talk }', 'message: message }')],
+  },
+  {
+    code: 'PUBLIC_TALK_NOT_SHOWN', name: 'nobody-sees-what-was-said-before', base: 'lamp-help', at: { file: 'workflows/service.yaml', path: 'steps[0].question' },
+    changes: [swap('workflows/service.yaml', '\n      What was said before:\n\n      ${input.talk}\n', '')],
+  },
+  {
+    code: 'PUBLIC_WORDS_MISSING', name: 'no-questions-in-german', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.texts.de' },
+    changes: [swap(LAMPS, '        questions: [Wo ist meine Bestellung?, Wie wechsle ich eine Birne?, Wie schicke ich eine Lampe zurück?, Was kostet der Versand?]\n', '')],
+  },
+  {
+    code: 'VISITOR_DECIDES', name: 'visitors-answer-the-questions-of-the-company', base: 'lamp-help', at: { file: 'workflows/service.yaml', path: 'steps[0].to' },
+    changes: [swap('workflows/service.yaml', '    to: role:service\n', '    to: role:visitor\n')],
+  },
+  {
     code: 'TEAM_GIVES_TOO_MUCH', name: 'a-reader-gets-the-right-to-write', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].hands_over[0]' },
     changes: [swap(LEAD, '{ agent: payments }', '{ agent: payments, hands_over: [customer] }')],
   },
@@ -774,6 +869,30 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
   {
     code: 'DOCUMENT_FIELD_NOT_PLAIN', name: 'a-field-that-has-fields', base: 'closed-tickets', at: { file: CLOSE_TICKET, path: 'steps[1].fields.product' },
     changes: [swap(CLOSE_TICKET, 'fields: { product: "${input.product}" }', 'fields: { product: { name: "${input.product}" } }')],
+  },
+  {
+    code: 'PROTECT_DOES_NOT_FIT', name: 'a-file-encrypted-with-rsa-alone', base: 'salaries', at: { file: SALARIES, path: 'steps[4].way' },
+    changes: [swap(SALARIES, '    way: openpgp\n    key: bank-pgp\n    more_keys: [audit-pgp]\n    sign_with: salary-pgp\n', '    way: rsa-oaep-256\n    key: bank-rsa\n')],
+    repair: [swap(SALARIES, '    way: rsa-oaep-256\n    key: bank-rsa\n', '    way: openpgp\n    key: bank-pgp\n')],
+  },
+  {
+    code: 'PROTECT_FIELD_NOT_THERE', name: 'the-account-number-under-another-name', base: 'salaries', at: { file: SALARIES, path: 'steps[2].fields[0]' },
+    changes: [swap(SALARIES, 'fields: [iban]', 'fields: [account]')],
+  },
+  {
+    code: 'OPENED_VALUE_NOT_HERE', name: 'the-sum-is-kept-for-the-next-run', base: 'salaries', at: { file: SALARIES, path: 'steps[8].set' },
+    changes: [
+      swap(SALARIES, '  - { id: taken, title:', '  - { id: remember, title: Remember the sum, kind: remember, name: last-sum, set: "${steps.sums.output.gross}" }\n  - { id: taken, title:'),
+swap(SALARIES, '  signed_by: ${steps.open.output.signedBy}\n', '  signed_by: ${steps.open.output.signedBy}\nkept:\n  last-sum: { schema: { type: string, format: decimal }, keep: 400d }\n'),
+    ],
+  },
+  {
+    code: 'OPENED_VALUE_IS_A_SIGN', name: 'an-agent-that-may-not-read-the-day', base: 'salaries', at: { file: RECEIPT, path: 'steps[3].with.booked' },
+    changes: [swap(RECEIPT, 'agents_may_read: [number, booked]', 'agents_may_read: [number]')],
+  },
+  {
+    code: 'SIGNATURE_NOT_ASKED', name: 'a-signature-that-nobody-asks-about', base: 'salaries', at: { file: RECEIPT, path: 'steps[0].do' },
+    changes: [swap(RECEIPT, 'when: "not ${steps.is-right.output.valid}", ', 'when: "${input.month} == \'2027-02\'", ')],
   },
   {
     code: 'DOCUMENTS_CANNOT_DECIDE', name: 'a-decision-by-own-documents', base: 'credit', at: { file: FIND_LETTERS, path: 'use' },
@@ -887,9 +1006,19 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
   },
   {
+    code: 'NO_LIST_IN_ANSWER', name: 'an-amount-in-the-short-form', base: 'refund', at: { file: READER, path: 'lists.answer' },
+    changes: [swap(READER, 'budget:\n', 'lists: { as: itself, answer: table }\nbudget:\n')],
+    repair: [swap(READER, 'lists: { as: itself, answer: table }', 'lists: { as: itself }')],
+  },
+  {
     code: 'TEXT_IN_BOTH_LISTS', name: 'always-and-when-needed', base: 'refund', at: { file: READER, path: 'skills[0]' },
     changes: [swap(READER, 'skills:\n  - refund-letters\n', 'skills:\n  - refund-letters\nalways_read: [refund-letters]\n')],
     repair: [swap(READER, 'skills:\n  - refund-letters\nalways_read', 'always_read')],
+  },
+  {
+    code: 'NO_TOOL_CALLS', name: 'a-skill-that-nobody-opens', base: 'refund', at: { file: READER, path: 'max_tool_calls' },
+    changes: [swap(READER, 'max_tool_calls: 5\n', 'max_tool_calls: 0\n')],
+    repair: [swap(READER, 'max_tool_calls: 0\n', 'max_tool_calls: 5\n')],
   },
   {
     code: 'ALWAYS_READ_TOO_LONG', name: 'a-handbook-at-every-call', base: 'refund', at: { file: READER, path: 'always_read' },
@@ -1004,6 +1133,21 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'SCRIPT_WITHOUT_RUN', name: 'the-result-is-printed', base: 'deliveries', at: { file: DAYS_LATE },
     changes: [swap(DAYS_LATE, 'return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}', 'print(days, claim.quantize(Decimal("0.01"), ROUND_HALF_UP))')],
+  },
+  {
+    code: 'SCRIPT_WITHOUT_RUN', name: 'a-judge-calls-another-function', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('def judge(', 'def run('))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
+  },
+  {
+    code: 'SCRIPT_WRONG_RESULT', name: 'a-judge-gives-seven', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('"mark": "right"', '"mark": 7'))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
+  },
+  {
+    code: 'SCRIPT_UNKNOWN_FIELD', name: 'a-judge-sees-no-calls', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('seen["output"]', 'seen["calls"]'))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
   },
   {
     code: 'SCRIPT_WRONG_RESULT', name: 'a-field-is-forgotten', base: 'deliveries', at: { file: DAYS_LATE },
@@ -1213,6 +1357,14 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'WRONG_COLUMNS', name: 'a-list-of-numbers', base: 'supplier-claims', at: { file: CLAIMS_OF_A_WEEK, path: 'steps[2].rows' },
     changes: [swap(CLAIMS_OF_A_WEEK, 'rows: ${input.claims}\n', 'rows: pick(${input.claims}, "value")\n')],
+  },
+  {
+    code: 'TAKEN_OUT_OF_PAGE', name: 'the-page-counts-its-visitors', base: 'product-pages', at: { file: 'templates/product.html' },
+    changes: [swap('templates/product.html', '</head>', '<script>count("{{sku}}")</script>\n</head>')],
+  },
+  {
+    code: 'PICTURE_WITHOUT_WORDS', name: 'nobody-hears-of-the-sole', base: 'product-pages', at: { file: 'templates/product.html' },
+    changes: [swap('templates/product.html', ' alt="The sole of {{name}}"', '')],
   },
   {
     code: 'TEMPLATE_UNUSED', name: 'the-slides-are-a-text-now', base: 'supplier-claims', at: { file: 'templates/week.pptx' },

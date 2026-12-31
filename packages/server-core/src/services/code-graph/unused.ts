@@ -29,7 +29,7 @@ const looks = new WeakMap<CodeGraphAccess['graphs'], Map<string, Look>>()
 export async function answerCodeUnused(access: CodeGraphAccess, question: Question, { waitMs = WAIT_MS, keptMs = KEPT_MS, sharedMs = SHARED_MS } = {}): Promise<CodeUnusedAnswer> {
   const known = looks.get(access.graphs) ?? new Map<string, Look>()
   looks.set(access.graphs, known)
-  const key = JSON.stringify([question.request.repository, question.folder, question.workspaceRootPath])
+  const key = JSON.stringify([question.request.repository, question.request.forReview === true, question.folder, question.workspaceRootPath])
   const forgetIn = (look: Look, ms: number) => {
     if (look.end) clearTimeout(look.end)
     look.end = setTimeout(() => { if (known.get(key) === look) known.delete(key) }, ms)
@@ -62,7 +62,7 @@ export async function answerCodeUnused(access: CodeGraphAccess, question: Questi
 }
 
 async function lookThrough(access: CodeGraphAccess, { request, folder, workspaceRootPath }: Question): Promise<CodeUnusedAnswer> {
-  const answer = await askForData<UnusedCode>(access, 'unused', {}, { repository: request.repository, folder, workspaceRootPath })
+  const answer = await askForData<UnusedCode>(access, 'unused', request.forReview ? { forReview: true } : {}, { repository: request.repository, folder, workspaceRootPath })
   if (answer.state !== 'answered') return answer
   const { found, foundTotal, named, namedTotal, startable, startableTotal, files, cut } = answer.found
   return { state: 'answered', graph: answer.graph, found, foundTotal, named, namedTotal, startable, startableTotal, files, cut }

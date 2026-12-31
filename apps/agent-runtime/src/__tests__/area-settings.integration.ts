@@ -105,7 +105,8 @@ describe('one administrator', () => {
     for (const { name, value, may, change } of Object.values(await list(program, ada))) {
       if (value === null || may === 'locked') continue
       const { status, body } = await call(program, ada, 'PUT', `${FINANCE}/${name}`, { value, replaces: change?.number ?? null, reason: 'x' })
-      if (status !== 409) expect([name, body]).toEqual([name, expect.objectContaining({ state: 'changed' })])
+      // who may make calls is for two administrators, whatever the change is
+      if (status !== 409) expect([name, body]).toEqual([name, expect.objectContaining({ state: name === 'callMakers' ? 'waits' : 'changed' })])
     }
     const { content } = await list(program, ada)
     const stricter = { ...content.value, places: { ...content.value.places, to_model: { ...content.value.places.to_model, secret: 'refuse' } } }
@@ -351,19 +352,26 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   channels: { key: 'telegram', value: { agents: ['help-desk.clerk'] } },
   checks: { value: { prices: { away: 'ask' } } },
   confirmWithinDays: { value: 7 },
+  connectionChoices: { key: 'letters_shop', value: { title: 'Shop', usual: 'north', choices: { north: { title: 'North', connection: 'shop-north' }, south: { connection: 'shop-south', for: { roles: ['administrator'] } } } } },
   connections: { key: 'shop', value: { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: 'stored' } },
   content: { value: { places: { to_model: { email: 'hide' } } } },
   doorRequestsPerMinute: { value: 30 },
   eventAddresses: { key: 'nights_returns__k3f9a2xy', value: { title: 'Returned orders', sign: { form: 'shopify' }, take: ['refunds/create'], input: { order: { value: 'R-1' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)
   fileDays: { value: 60 },
+  fileSizes: { value: { file: 100, start: 500 } },
   guards: { key: 'shop', value: { rules: { data: [{ kinds: ['card'], places: ['input'], then: 'refuse' }] } } },
   improvesIn: { value: 'trials' },
+  linkPlaces: { key: 'plans', value: { title: 'Shop · Plans', connection: 'shop-north', below: 'plans' } },
   memoryServices: { key: 'mem0', value: { address: 'https://api.mem0.ai', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true } },
   modelConnections: { key: 'more', value: { kind: 'openai-compatible', address: 'https://more.example.com/v1', key: 'stored' } },
   modelFacts: { key: 'large', value: { connection: 'house', model: 'large', prices: { input: '1.00', output: '2.00' } } },
   models: { key: 'judge', value: { connection: 'house', model: 'small' } },
   observationDays: { value: 30 },
+  callMakers: { value: ['finance-lead'] },
   pageOwners: { value: ['finance-lead'] },
+  pageReading: { value: { level: 'text', by: 'here', moneyOfDay: '3.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' } },
+  outsidePlaces: { key: 'e2b', value: { key: { vault: 'agents/e2b#key' }, uses: 'first', atOnce: 8, leavesTheNetwork: true, template: 'nexgile-box' } },
+  pageServices: { key: 'azure-document-intelligence', value: { address: 'https://pages.cognitiveservices.azure.com', key: { vault: 'agents/pages#key' }, extras: ['formulas'], priceOf1000: '16.00', pagesLeaveTheNetwork: true } },
   parts: { key: 'outside_index', value: true },
   reports: { key: 'each-monday', value: { what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } } },
   quality: { key: 'clerk', value: { package: 'help-desk', agent: 'clerk', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' } },
@@ -389,17 +397,21 @@ describe('each setting of a page', () => {
         .replace('  sales:\n', '  trials:\n    name: Trials\n    timeZone: Europe/Berlin\n    forTests: true\n    roles:\n      administrator: { people: [owner@acme.test] }\n  sales:\n')
         .concat('checks:\n  prices: { kind: opa, url: https://opa.example.com, path: nexgile/prices/allow }\n'), ALL_PARTS)
     await activate(w.program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }) }, 'finance', 'nights')
+    // what can be chosen from has to be there before
+    for (const name of ['shop-north', 'shop-south']) await agreed(w, await set(w.program, w.ada, `connections.${name}`, { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: 'stored' }))
   })
+  /** Whatever asks for a second administrator gets one. */
+  async function agreed({ program, max }: typeof w, { status, body }: { status: number; body: any }): Promise<void> {
+    expect([status, body.error]).toEqual([200, undefined])
+    if (body.state !== 'waits') return
+    const { proposals } = (await call(program, max, 'GET', `${FINANCE}/proposals`)).body
+    expect((await call(program, max, 'POST', `${FINANCE}/proposals/${body.proposal}/approve`, { digest: proposals.find((one: { id: string }) => one.id === body.proposal).digest })).status).toBe(200)
+  }
 
   test.each(Object.entries(SAMPLES))('%s: is changed, stands in the list and in the record with who and why, and goes back', async (id, { key, value }) => {
-    const { program, ada, max } = w
+    const { program, ada } = w
     const name = key ? `${id}.${key}` : id
-    const agree = async ({ status, body }: { status: number; body: any }) => {
-      expect([status, body.error]).toEqual([200, undefined])
-      if (body.state !== 'waits') return
-      const { proposals } = (await call(program, max, 'GET', `${FINANCE}/proposals`)).body
-      expect((await call(program, max, 'POST', `${FINANCE}/proposals/${body.proposal}/approve`, { digest: proposals.find((one: { id: string }) => one.id === body.proposal).digest })).status).toBe(200)
-    }
+    const agree = (answer: { status: number; body: any }): Promise<void> => agreed(w, answer)
     const before = (await list(program, ada))[name]
     await agree(await set(program, ada, name, value, `Set ${name}`))
     const now = (await list(program, ada))[name]
@@ -413,6 +425,12 @@ describe('each setting of a page', () => {
     expect(changes.map(({ reason, backTo, by }: any) => [reason, backTo, by.name])).toEqual([[`Not ${name}`, 0, 'Ada'], [`Set ${name}`, null, 'Ada']])
     const events = await w.t.owner`select details->>'reason' as reason from area_events where type = 'setting.changed' and details->>'name' = ${name} order by number`
     expect(events.map(({ reason }: { reason: string }) => reason)).toEqual([`Set ${name}`, `Not ${name}`])
+  })
+
+  test('one that names another area says which ones it can name: those for tests, and none for real work', async () => {
+    const all = await list(w.program, w.ada)
+    expect(all.improvesIn.areas).toEqual([{ id: 'trials', name: 'Trials' }])
+    expect(Object.values<{ name: string; areas?: unknown }>(all).filter(({ areas }) => areas !== undefined).map(({ name }) => name)).toEqual(['improvesIn'])
   })
 })
 

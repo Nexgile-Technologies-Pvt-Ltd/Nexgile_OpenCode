@@ -33,6 +33,7 @@ import {
   pastWorkOf,
   readJobs,
   repositoriesOf,
+  repositoriesToRead,
   runningJobs,
   writePastWork,
   writeRepository,
@@ -130,10 +131,12 @@ export async function deleteReading(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   await said(tx, ctx, actor, past, 'deleted')
 }
 
+const openTo = <R extends { gitRepositoryId: string }>(repositories: readonly R[], scope: PersonScope | null): R[] =>
+  repositories.filter((r) => scope === null || scope.readable.has(r.gitRepositoryId.toLowerCase()))
+
 /** The repositories that a person sees of a reading; null: all of them. */
 export function visibleOf(repositories: readonly RepositoryRow[], scope: PersonScope | null): Visible {
-  if (!scope) return null
-  const mine = repositories.filter((r) => scope.readable.has(r.gitRepositoryId.toLowerCase()))
+  const mine = openTo(repositories, scope)
   return mine.length === repositories.length ? null : mine.map((r) => r.id)
 }
 
@@ -145,9 +148,7 @@ export async function readingFor(tx: OrgTx, projectId: string, scope: PersonScop
   return { past, repositories, visible: visibleOf(repositories, scope) }
 }
 
-const NOTHING: Pick<PastWork, 'repositories' | 'hiddenRepositories' | 'works' | 'leftOut' | 'items' | 'phases' | 'changedSince'> = {
-  repositories: [],
-  hiddenRepositories: 0,
+const NOTHING: Pick<PastWork, 'works' | 'leftOut' | 'items' | 'phases' | 'changedSince'> = {
   works: { all: 0, told: 0, leftOut: 0, waiting: 0, takenOut: 0 },
   leftOut: [],
   items: { all: 0, pull_request: 0, commits: 0, ticket: 0, withoutFeature: 0, withoutPhase: 0, takenOver: 0, takenOut: 0 },
@@ -155,10 +156,22 @@ const NOTHING: Pick<PastWork, 'repositories' | 'hiddenRepositories' | 'works' | 
   changedSince: 0,
 }
 
+/** Before the first reading: what it would read, so that whoever may start it is offered it. */
+async function neverRead(tx: OrgTx, projectId: string, scope: PersonScope | null): Promise<Pick<PastWork, 'reading' | 'repositories' | 'hiddenRepositories' | keyof typeof NOTHING>> {
+  const all = await repositoriesToRead(tx, projectId)
+  const mine = openTo(all, scope)
+  return {
+    reading: null,
+    repositories: mine.map((r) => ({ id: r.repositoryId, fullName: r.fullName, state: 'waiting', error: null, works: 0, from: null, to: null, commitSha: null, withoutRequests: false, readAt: null })),
+    hiddenRepositories: all.length - mine.length,
+    ...NOTHING,
+  }
+}
+
 export async function pastWorkJson(tx: OrgTx, projectId: string, viewer: PastWorkViewer): Promise<PastWork> {
   const found = await readingFor(tx, projectId, viewer.scope)
   const { enabled, mayRun, mayTakeOver, approvers } = viewer
-  if (!found) return { reading: null, ...NOTHING, approvers, enabled, allowed: enabled && mayRun ? ['start'] : [] }
+  if (!found) return { ...(await neverRead(tx, projectId, viewer.scope)), approvers, enabled, allowed: enabled && mayRun ? ['start'] : [] }
   const { past, repositories, visible } = found
   const numbers = await numbersOf(tx, past.id, visible)
   const person = (await peopleOf(tx, [past.startedBy]))(past.startedBy)

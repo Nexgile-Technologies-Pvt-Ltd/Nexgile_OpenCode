@@ -94,7 +94,7 @@ interface Plan {
   record?: { result: string; comment?: string; evidence?: string[] }
   files?: FakeFile[]
   /** The turn's end; null: it keeps running until it is told to stop. */
-  finish?: { kind: 'done' | 'error'; error?: string; costUsd?: number } | null
+  finish?: { kind: 'done' | 'error'; error?: string; detail?: string; costUsd?: number } | null
 }
 
 const requests: SpecTestExecutionRequest[] = []
@@ -124,7 +124,7 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
 const codeOf = (a: ToolAnswer | undefined) => (a?.structuredContent as { code?: string } | undefined)?.code
 const textOf = (a: ToolAnswer | undefined) => (a?.content ?? []).map((x) => x.text ?? '').join('\n')
 
-function finishTurn(runId: string, end: { kind: 'done' | 'error'; error?: string; costUsd?: number }): void {
+function finishTurn(runId: string, end: { kind: 'done' | 'error'; error?: string; detail?: string; costUsd?: number }): void {
   const t = turns.get(runId)
   if (!t || t.finished) return
   t.finished = true
@@ -135,6 +135,7 @@ function finishTurn(runId: string, end: { kind: 'done' | 'error'; error?: string
     sessionId: `session-${runId.slice(-4)}`,
     kind: end.kind,
     ...(end.error ? { error: end.error } : {}),
+    ...(end.detail ? { detail: end.detail } : {}),
     recorded: t.recorded,
     usage: { inputTokens: 900, outputTokens: 300, costUsd: end.costUsd ?? 0.05, toolCalls: 4 },
     evidence,
@@ -1292,6 +1293,15 @@ describe("the runner's failures", () => {
     const agent = await started(P.editor, run.id)
     await drive()
     expect(await agentRow(agent.id)).toMatchObject({ status: 'failed', errorCode: 'turn_failed', position: 0 })
+    expect((await Promise.all(executions.map((e) => getExec(e.id)))).map((e) => e.result)).toEqual(['untested', 'untested'])
+  })
+
+  test('the end of a budget in money says so, and leaves the execution Untested', async () => {
+    const { run, executions } = await aRun(2)
+    plan = () => ({ finish: { kind: 'error', error: 'turn_failed', detail: 'budget_ended' } })
+    const agent = await started(P.editor, run.id)
+    await drive()
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'failed', errorCode: 'budget_ended', position: 0 })
     expect((await Promise.all(executions.map((e) => getExec(e.id)))).map((e) => e.result)).toEqual(['untested', 'untested'])
   })
 

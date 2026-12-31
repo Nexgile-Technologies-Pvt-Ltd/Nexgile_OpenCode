@@ -96,7 +96,7 @@ person uses them is in [organisation-settings.md](organisation-settings.md#secre
 
 | Route | Method and path | Action |
 |---|---|---|
-| `secrets.org.list` | `GET /api/v1/orgs/:orgId/secrets` | `secret.org.manage` (owner, admin) |
+| `secrets.org.list` | `GET /api/v1/orgs/:orgId/secrets` | `secret.org.read` (owner, admin, and the right "See names of secrets" of an [own role](roles.md)); `valueHint` is null without `secret.org.manage` |
 | `secrets.org.put` | `PUT /api/v1/orgs/:orgId/secrets/:name` | `secret.org.manage` |
 | `secrets.org.delete` | `DELETE /api/v1/orgs/:orgId/secrets/:name` | `secret.org.manage` |
 | `secrets.workspace.list` | `GET /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets` | `workspace.secret.manage` (resource grant of the workspace owner, PLT-07) |
@@ -194,6 +194,8 @@ answer 503 `unavailable`; it is never retried with another key and never answere
   secrets, the platform secrets apart from them (`resolveWithVersion`), and its protector key
   (`workspaceProtectorKey`). The heartbeat answers `secretsVersion` and `protectorKeyId`, so a change reaches a
   running runner within one heartbeat.
+- **With [sets of rules](rule-sets.md)** (CTL-6) that the workspace or its repositories have, it receives only the secrets that these allow, and a change of
+  a set is another `secretsVersion`. What the set of a person, a task, an automation or a door takes away, the runner leaves out itself, for each command.
 - **The protector key** encrypts the runner's `credentials.enc` on its volume (RUN-04's cloud `OsSecretProtector`).
   Its `keyId` is `wk_v<version>_<first 8 hex characters of the key's SHA-256>`, so a file can say which key it needs
   without the key. After a rotation the runner gets the new key plus `previous`, and re-encrypts the file on boot.
@@ -218,6 +220,17 @@ keys (`signing.ts`).
   404). It lists the public keys whose `retire_after` has not passed, `{ keys: [{ kty: 'OKP', crv: 'Ed25519', x, kid,
   alg: 'EdDSA', use: 'sig' }] }`, with `Cache-Control: public, max-age=300`. A runner that sees an unknown `kid`
   should fetch it again, at most once a minute.
+
+### The keys for customers' clouds
+
+Work in a workspace signs in to a customer's cloud account with a token of the platform ([cloud-sign-in.md](cloud-sign-in.md), MCH-13). The keys for these
+tokens are RSA (RS256, which every cloud takes), in a table of their own (`identity_keys`), sealed like the others. So neither kind of token passes for the
+other.
+
+- **First start.** The first key is made when somebody opens the two public documents or needs a token, not before.
+- **The public documents** are `GET /.well-known/openid-configuration` and `GET /.well-known/jwks.json` on the public port, open to everybody.
+- **Rotation.** The daily job makes a new key when the newest is 90 days old. It is published 72 hours before it signs, and the old one stays published for 26
+  hours after it stopped, because some clouds read the list only once a day.
 
 ### Runner token claims
 
@@ -265,7 +278,7 @@ environment), adding `--env-file=../../infra/.env.local` before the script path 
 cd apps/platform-api
 bun scripts/keys.ts rotate-master [--new-key-file <path>] [--batch-size 500] [--pause-ms 0]   # the file: local only
 bun scripts/keys.ts rotate-org --org <organisation id> [--batch-size 500]
-bun scripts/keys.ts rotate-signing [--immediate]
+bun scripts/keys.ts rotate-signing [--identity] [--immediate]   # --identity: the keys that customers' clouds check
 bun scripts/keys.ts rotate-push [--leaked]
 bun scripts/keys.ts verify [--batch-size 500]
 ```
@@ -338,6 +351,9 @@ run while one is scheduled changes nothing.
 once. Runner connections that are already open are not affected; new tokens need the new key, and runners pick it up
 when they fetch the JWKS again for the unknown `kid`. Tokens live at most 60 seconds, so a leaked key stops being
 useful a minute after runners have the new JWKS.
+
+`--identity` does the same with [the keys for customers' clouds](#the-keys-for-customers-clouds): the new key signs in 72 hours. With `--immediate` every
+token that is out stops working, and a cloud that keeps the old list takes no new one until it reads the list again.
 
 ### Verifying
 

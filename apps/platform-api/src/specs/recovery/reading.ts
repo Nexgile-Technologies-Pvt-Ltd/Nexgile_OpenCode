@@ -28,9 +28,12 @@ import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { ruleVerdictsEnv, type RuleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { jobsHaveRoom, type RunRules } from '../rule-verdicts/work.ts'
+import { filesLeftOut, leaveOutOfRun } from './left-out.ts'
+import { keepOrders, ordersOfReader } from './orders.ts'
 import { READING_KINDS, readingKind, stepOf } from './reading-kind.ts'
-import { endedJobs, insertReadings, readingOfJob, readReadings, writeReading, type EndedJob, type NewReading, type ReadingPart, type ReadingRow } from './reading-store.ts'
+import { endedJobs, insertReadings, NO_MACHINE, readingOfJob, readReadings, waitAfter, waitsUntil, writeReading, type EndedJob, type NewReading, type ReadingPart, type ReadingRow } from './reading-store.ts'
 import { openSources } from './reading-documents.ts'
+import { countPagesToWrite } from './page-rows.ts'
 import { pagesOfProject, requiredByPages } from './planned-pages.ts'
 import { isBeforeCompare, keyedPages, knowledgeIn, nextStep, pagesOfTree, pagesWithCode, readProduct, writtenTree } from './reading-tree.ts'
 import { said, RECOVERY_FLAG } from './service.ts'
@@ -38,6 +41,7 @@ import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted,
 import { readRepositories, readRun, writeRun, type RunRow } from './store.ts'
 import { placedLeftOut, storedTree } from './stored-tree.ts'
 import { readBeside, writeTree } from './tree-store.ts'
+import { comparedWithBefore, droppedBefore, knownDifferences, toldFindings, toldPages, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
 import { enqueueWork, lockOrgRecovery } from './work-store.ts'
 
 export type ReadingEnv = Pick<RuleVerdictsEnv, 'db' | 'logger' | 'now' | 'jobs' | 'evidence' | 'hidden' | 'personScope' | 'hostedModel' | 'switchOn'> & Pick<AppDeps, 'auditSink'>
@@ -54,18 +58,15 @@ export const READING_LIMITS = {
 } as const
 /** A job needs at least this much, in US dollars. */
 const JOB_LEAST_USD = 0.05
+/** A job whose cost nobody can say counts as this many times the dearest that its run has finished. */
+const UNTOLD_TIMES = 3
 /** Answers about a part that could not be used, before it is divided. */
 const PART_TRIES = 2
 const REPAIR_TRIES = 2
-/** After a job that failed nothing starts for this long, after two in a row twice as long. */
-const FAILED_WAIT_MS = 60_000
-const NO_MACHINE_WAIT_MS = 5 * 60_000
 /** A job that was ended says what it cost a moment later. */
 const COST_WAIT_MS = 30_000
 /** What must be on for the agent to read. */
 const SWITCHES = [RECOVERY_FLAG, FULL_DEPTH_FLAG, 'specs.agent_drafting'] as const satisfies readonly FlagKey[]
-/** Ends that say that the plan has no room for a machine now: that is no failed job. */
-const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit'])
 /** Ends of an agent job that say nothing about its part: the run pauses until somebody sees to it. */
 const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
 /** Ends of a job whose agent had no chance to answer; so has one whose prompt could not be made, or whose answer could not be stored. */
@@ -143,8 +144,10 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
   await lockOrgRecovery(tx)
   const readings = await readReadings(tx, runId)
   const names = new Map((await readRepositories(tx, runId)).map((r) => [r.id, r.fullName]))
-  const required = isBeforeCompare(readings) ? await requiredByPages(tx, pagesWithCode(readings)) : undefined
-  const step = nextStep(readings, () => readProduct(readings, names), required)
+  const isMade = isBeforeCompare(readings)
+  const required = isMade ? await requiredByPages(tx, pagesWithCode(readings)) : undefined
+  const told = isMade ? await toldProduct(tx, run, readings, readProduct(readings, names)) : null
+  const step = nextStep(readings, () => told ?? readProduct(readings, names), required)
   if (step.do === 'wait') return 'over'
   if (step.do === 'write') {
     await finish(env, tx, run, readings, names, step.tree, at)
@@ -171,9 +174,9 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
   const running = readings.filter((r) => r.state === 'running').length
   const places = Math.min(READING_LIMITS.jobsAtOnce, Math.max(1, (await agentLimit(tx, 'jobsAtOnce', jobs.config.orgConcurrentJobs)) - 1))
   if (running >= places) return 'over'
-  const last = readings.filter((r) => r.endedAt !== null && r.error !== null).sort((a, b) => b.endedAt!.getTime() - a.endedAt!.getTime())[0]
   // the end of a job had the run looked at again once this is over
-  if (last && last.state === 'waiting' && at.getTime() < last.endedAt!.getTime() + waitAfter(last.error!, run.failures)) return 'over'
+  const waits = waitsUntil(readings, run.failures)
+  if (waits && at.getTime() < waits.until) return 'over'
   if (run.failures >= RECOVERY_LIMITS.failuresInARow) {
     // one that works now may end well
     if (running === 0) await rules.pause(tx, run, 'failures', at)
@@ -216,7 +219,7 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
   const maxCostUsd = Math.min(most, room, today)
   let job: { id: string }
   try {
-    job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: READING_KINDS[kind], requestedBy: run.startedBy, source: 'automation', maxCostUsd, productReading: { runId, items: itemsOf(next.part), mostUsd: most } })
+    job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: READING_KINDS[kind], requestedBy: run.startedBy, source: 'automation', maxCostUsd, leftOutFiles: await filesLeftOut(tx, run), productReading: { runId, items: itemsOf(next.part), mostUsd: most } })
   } catch (err) {
     if (err instanceof ApiError) throw new Refused(err)
     throw err
@@ -231,20 +234,30 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
 const READING_STEPS = { code: 'read_code', documents: 'read_documents', tree: 'tree', repair: 'tree', compare: 'compare' } as const satisfies Record<ReadingRow['kind'], LongWorkStep>
 
 const itemsOf = (part: ReadingPart): number => (part.files ?? part.pieces ?? part.features)?.length ?? 1
-const waitAfter = (error: string, failures: number): number => (NO_MACHINE.has(error) ? NO_MACHINE_WAIT_MS : failures * FAILED_WAIT_MS)
 
 /** The tree is written, and the run waits for a person. */
 async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonly ReadingRow[], names: ReadonlyMap<string, string>, tree: Parameters<typeof writtenTree>[0], at: Date): Promise<void> {
   const before = pagesOfTree(readings)
   const product = readProduct(readings, names)
   const beside = await readBeside(tx, run.id)
-  const written = writtenTree(tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before))
+  const compared = await comparedWithBefore(tx, run, readings, product.repositories)
+  const findings = compared ? toldFindings(product.findings, product.found, compared.now, compared.told, before) : []
+  const written = writtenTree(compared ? treeAfterBefore(tree, findings, compared.told) : tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before), toldPages(findings))
   const { language } = await projectWritingStandard(tx, run.projectId)
-  const stored = storedTree(written, { names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
+  const dropped = compared ? droppedBefore(written.features, compared.now, compared.told) : new Map<string, string | null>()
+  const already = compared ? writtenBefore(written.features, compared.now, compared.told, dropped) : new Map<string, string[]>()
+  const known = compared ? knownDifferences(written.features, compared.now, compared.told, written.pageOf, written.leftOut) : new Map<string, ReadonlySet<number>>()
+  const stored = storedTree(written, { already, dropped, known, names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
   await writeTree(tx, run, stored, at)
+  if (compared) await countPagesToWrite(tx, run, at)
   await writeRun(tx, { ...run, state: 'planned', readAt: at, failures: 0 }, at)
+  // WLK-2: what a reader found that speaks to agents, and files about another product, which nobody of the run gets from now on
+  const orders = readings.flatMap((r) => ordersOfReader(r.answer?.orders ?? [], r.repositoryId))
+  const kept = await keepOrders(tx, run, null, orders.filter((o) => !('repositoryId' in o.place) || !product.gone.has(o.place.repositoryId)), at)
+  const others = stored.read.flatMap((r) => (r.otherProduct && r.id !== null ? [r.id] : []))
+  if (others.length > 0) await leaveOutOfRun(tx, run, others, at)
   await said(tx, { audit: env.auditSink }, null, run, 'planned', { files: written.count.files })
-  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut })
+  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut, orders: kept, other_products: others.length, written_before: already.size, dropped_before: dropped.size, known_differences: [...known.values()].reduce((n, list) => n + list.size, 0) })
 }
 
 /** There is nothing left that may be read. */
@@ -260,8 +273,10 @@ async function end(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonly R
 async function settleAll(env: ReadingEnv, tx: OrgTx, runId: string): Promise<RunRow | null> {
   let run = await readRun(tx, runId, { lock: true })
   if (!run) return null
-  const open = (await readReadings(tx, runId)).filter((r) => r.maxCostUsd !== null)
+  const readings = await readReadings(tx, runId)
+  const open = readings.filter((r) => r.maxCostUsd !== null)
   if (open.length === 0) return run
+  const finished = readings.flatMap((r) => (r.state === 'done' ? [r.costUsd] : []))
   const at = new Date(env.now())
   const ended = await endedJobs(tx, open.flatMap((r) => r.agentJobId ?? []))
   let last = 0
@@ -273,7 +288,7 @@ async function settleAll(env: ReadingEnv, tx: OrgTx, runId: string): Promise<Run
       await enqueueWork(tx, run.id, `cost:${reading.id}:${reading.tries}`, new Date(job.endedAt.getTime() + COST_WAIT_MS))
       continue
     }
-    const { reading: next, divided, failed, isGood } = settled(reading, job, at)
+    const { reading: next, divided, failed, isGood } = settled(reading, job, at, finished)
     run = { ...run, spentUsd: usd(run.spentUsd + (next.costUsd - reading.costUsd)), failures: isGood ? 0 : run.failures + Number(failed) }
     run = withEnded(run, reading.model, modelSaid(job === null ? 'lost' : job.detail === MODEL_AWAY ? MODEL_AWAY : job.error), at)
     await writeReading(tx, next)
@@ -297,10 +312,19 @@ export interface Settled {
   isGood: boolean
 }
 
-/** What becomes of a piece whose job ended; `job` null: it is not there any more. Pure. */
-export function settled(reading: ReadingRow, job: EndedJob | null, at: Date): Settled {
-  // a runner that went away with the work says nothing about its cost: then its limit counts, never nothing
-  const cost = job === null ? reading.maxCostUsd! : (job.costUsd ?? (job.began && job.status === 'failed' ? reading.maxCostUsd! : 0))
+/**
+ * What counts for a job whose runner went away before it said what it cost: never nothing, and not its limit when the run
+ * knows what its pieces cost, because the limit is often all that the run has left, and one lost piece would end it. Pure.
+ */
+export function untoldUsd(limitUsd: number, finished: readonly number[]): number {
+  const dearest = Math.max(0, ...finished)
+  return dearest === 0 ? limitUsd : Math.min(limitUsd, usd(Math.max(JOB_LEAST_USD, dearest * UNTOLD_TIMES)))
+}
+
+/** What becomes of a piece whose job ended; `job` null: it is not there any more; `finished`: what the pieces that are done cost. Pure. */
+export function settled(reading: ReadingRow, job: EndedJob | null, at: Date, finished: readonly number[]): Settled {
+  const isUntold = job === null || (job.costUsd === null && job.began && job.status === 'failed')
+  const cost = isUntold ? untoldUsd(reading.maxCostUsd!, finished) : (job.costUsd ?? 0)
   const over: ReadingRow = { ...reading, maxCostUsd: null, costUsd: usd(reading.costUsd + cost), endedAt: at }
   const same = { divided: null, failed: false, isGood: false }
   if (reading.state !== 'running') return { ...same, reading: { ...over, endedAt: reading.endedAt ?? at }, isGood: reading.state === 'done' }

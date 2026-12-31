@@ -19,7 +19,7 @@ import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
+import { endDelegatedTurnsWhenSpent, getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, threadMeasures, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
@@ -27,6 +27,7 @@ import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../s
 import { planClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
 import { deniedEnvNames } from '../../sandbox/command-env.ts'
 import { isSandboxForced } from '../../sandbox/settings.ts'
+import { cliEnvOverrides } from './cli-env.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { permissionArguments } from '../core/permission-arguments.ts'
@@ -40,12 +41,15 @@ import { runSupervisedReview } from '../core/supervised-review.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
 import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { throughPullRequestGate } from '../core/pull-request-gate.ts'
 import { fileChangePreview } from '../core/file-change-preview.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getPromptSuggestionsEnabled, getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { chooseSubagentModel } from '../core/subagent-model.ts'
 import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts'
 import { isModelAllowed } from '../../managed-settings/match.ts'
+import { forChat } from '../../rule-sets/in-force.ts'
+import { getSecretCommandEnv } from '../extra-env.ts'
 import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import type { ChatOptions } from '../backend/types.ts'
@@ -72,6 +76,8 @@ import { describeRunToolScript } from '../tool-script/run-tool-script.ts'
 import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
+import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
+import { lookAtFailure, withOwnValues } from './turn-control.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -219,6 +225,9 @@ export async function* chatTurn(
         includeThreadReport: isThreadSession(sessionId),
         // CWK-2: its cloud run has steps
         includeRunSteps: threadHasRunSteps(sessionId),
+        // AUT-6: it looks into an alarm
+        includeIncident: threadLooksIntoAlarm(sessionId),
+        includeMeasure: threadMeasures(sessionId),
         // CWK-4: its change can be tried out here; or this is the agent that tries one
         includeTryItOut: threadTriesOut(sessionId),
         includeTryOut: sessionTriesOut(sessionId),
@@ -401,8 +410,9 @@ export async function* chatTurn(
         } as Awaited<ReturnType<SdkAutomationCallback>>;
       };
 
+    this.secretsGiven = forChat(sessionId, () => Object.keys(getSecretCommandEnv()))
     const options: Options = {
-      ...getDefaultOptions(this.config.envOverrides, this.connectionEnv ?? undefined),
+      ...forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, resolvedCwd, this.config.envOverrides), this.connectionEnv ?? undefined)),
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.
@@ -522,7 +532,9 @@ export async function* chatTurn(
         // Internal hooks for permission handling and logging
         const internalHooks: Record<string, SdkAutomationCallbackMatcher[]> = {
         PreToolUse: [{
-          hooks: [this.pendingSteers.wrapHook(withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
+          // a rule may ask somebody first (CTL-13), and a call whose hook ran out of time would run
+          ...(messageRulesOf(this.config.session?.id) && { timeout: 86_400 }),
+          hooks: [this.pendingSteers.wrapHook(withOwnValues(sessionId, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -656,6 +668,7 @@ export async function* chatTurn(
               shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: true } : undefined,
               // Variables hooks keep for the agent's commands (CLAUDE_ENV_FILE)
               hookEnvDir: this.hooksJson.envFileDir(),
+              variablesTakenAway: this.secretsTakenAway(),
               fileToolsWriteUtf8: true,
               // Plan asks only where someone can answer (automations and task runs refuse instead)
               canAsk: () => isAttended(this.guardedModeCheck),
@@ -674,13 +687,16 @@ export async function* chatTurn(
                 signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0],
               });
             }
+            // SCN-7: the new lines of a pull request are looked at before it is opened; any other call waits for nothing
+            const gated = throughPullRequestGate(checkResult, { toolName: input.tool_name, input: toolInput, sessionId, workingDirectory: this.config.session?.workingDirectory, signal: hookOptions?.signal });
+            if (gated !== checkResult) checkResult = await gated;
 
             // Agent calls that name no model get the decision model's pick or the Settings default,
             // when cheaper than the session's model (first-party Claude only: aliases may not resolve elsewhere).
             // With an organization model allow-list (managed settings, issue #79) subagents run on the
             // session's (allowed) model: no model is filled in, and one the call names that the list does
             // not allow (aliases such as "haiku" included) is removed.
-            const managedModels = getRuntimeManagedSettings()
+            const managedModels = getRuntimeManagedSettings(sessionId)
             const isAgentCall = input.tool_name === 'Agent' || input.tool_name === 'Task'
             const agentCallInput = checkResult.type === 'modify' ? checkResult.input : toolInput
             const stripSubagentModel = isAgentCall && !!managedModels.allowedModels
@@ -837,7 +853,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          })))],
+          }))))],
         }],
         // The values of secrets are replaced by their names (replaceToolOutput), and large MCP tool
         // results (external servers, session tools) are saved to a file and summarized or previewed,
@@ -854,9 +870,11 @@ export async function* chatTurn(
         // paths excluded by the agent ignore files (filterIgnoredSearchOutput). Hooks run in
         // parallel on the original output; they act on different tools.
         PostToolUse: [{
+          // a person may be asked about it (CTL-13)
+          ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
           hooks: [
             // Secrets by their names, large MCP outputs by a summary or preview
-            async (input) => this.replaceToolOutput(input),
+            async (input, _toolUseId, hookOptions) => this.replaceToolOutput(input, hookOptions?.signal),
             async (input) => this.pinCreatedPrHook(input),
             async (input) => this.enforceCommandTimeoutHook(input),
             // Agent ignore files (E6-4): Glob / Grep results without excluded paths
@@ -868,14 +886,32 @@ export async function* chatTurn(
           ],
         }],
         PostToolUseFailure: [{
+          ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
           hooks: [
+            async (input, _toolUseId, hookOptions) => lookAtFailure.call(this, input, hookOptions?.signal),
             async (input) => this.agentPostToolUseHook(input),
             async () => this.waitForRequestSlot(),
           ],
         }],
+        // The run's limit of steps (a sub-task's `maxTurns`, `nexgile -p --max-steps`): the last one's tools are done, and no
+        // further request goes out. The steps of a sub-agent are not counted
+        PostToolBatch: [{
+          hooks: [async (input) => (input as { agent_id?: string }).agent_id || !endDelegatedTurnsWhenSpent(this.config.session?.id)
+            ? { continue: true }
+            : { continue: false, stopReason: 'The limit of steps is reached.' }],
+        }],
         // The profile's rate limit (PRV-04) for a turn's first request
         UserPromptSubmit: [{
-          hooks: [async () => this.waitForRequestSlot()],
+          hooks: [
+            async () => this.waitForRequestSlot(),
+            // What the engine writes down for itself is looked at when it rests (CTL-13)
+            async (input) => {
+              const chat = this.config.session?.id;
+              const { transcript_path: place } = input as { transcript_path?: unknown };
+              if (chat && typeof place === 'string') messageRulesOf(chat)?.writesTo(chat, place);
+              return { continue: true };
+            },
+          ],
         }],
 
         // ═══════════════════════════════════════════════════════════════════════════
@@ -952,7 +988,7 @@ export async function* chatTurn(
       mcpServers,
       // With an organization MCP allow-list (managed settings, issue #79) the CLI starts only the servers
       // the app passes (already checked), never ones from .mcp.json or ~/.claude.json.
-      ...(getRuntimeManagedSettings().allowedMcpServers ? { strictMcpConfig: true } : {}),
+      ...(getRuntimeManagedSettings(sessionId).allowedMcpServers ? { strictMcpConfig: true } : {}),
       ...(sdkSandbox ? { sandbox: sdkSandbox } : {}),
       // No `canUseTool`: `permissionMode: 'bypassPermissions'` shadows it (SDK never calls it,
       // and since SDK 0.3.198 the combination triggers a runtime warning on every query).
@@ -1037,6 +1073,9 @@ This is a branched conversation. All prior messages in this conversation are par
       debug('[chat] Injected SDK-fork branch context hint into first message');
     }
 
+    // The message says how the folder's repository stands. A command goes as it is, without that
+    const git = isSlashCommand ? undefined : await this.promptBuilder.askGit();
+
     // Create the query - handle slash commands, binary attachments, or regular messages.
     //
     // WS2 keep-alive: ride ONE persistent streaming-input query for both normal
@@ -1055,7 +1094,7 @@ This is a branched conversation. All prior messages in this conversation are par
       turnMessageSource = await this.beginPersistentTurn(sdkMessage, optionsWithAbort, thinkingOptions);
       persistentTurn = this.activeTurnState;
     } else if (this.keepBackgroundTasksAlive && !isSlashCommand) {
-      const sdkMessage = this.buildSDKUserMessage(effectiveUserMessage, attachments);
+      const sdkMessage = this.promptBuilder.withGit(git, () => this.buildSDKUserMessage(effectiveUserMessage, attachments));
       turnMessageSource = await this.beginPersistentTurn(sdkMessage, optionsWithAbort, thinkingOptions);
       persistentTurn = this.activeTurnState;
     } else if (isSlashCommand) {
@@ -1065,7 +1104,7 @@ This is a branched conversation. All prior messages in this conversation are par
       this.currentQuery = query({ prompt: trimmedMessage, options: optionsWithAbort });
       turnMessageSource = this.currentQuery;
     } else if (hasBinaryAttachments) {
-      const sdkMessage = this.buildSDKUserMessage(effectiveUserMessage, attachments);
+      const sdkMessage = this.promptBuilder.withGit(git, () => this.buildSDKUserMessage(effectiveUserMessage, attachments));
       async function* singleMessage(): AsyncIterable<SDKUserMessage> {
         yield sdkMessage;
       }
@@ -1073,7 +1112,7 @@ This is a branched conversation. All prior messages in this conversation are par
       turnMessageSource = this.currentQuery;
     } else {
       // Simple string prompt for text-only messages (may include text file contents)
-      const prompt = this.buildTextPrompt(effectiveUserMessage, attachments);
+      const prompt = this.promptBuilder.withGit(git, () => this.buildTextPrompt(effectiveUserMessage, attachments));
       this.currentQuery = query({ prompt, options: optionsWithAbort });
       turnMessageSource = this.currentQuery;
     }
@@ -1636,9 +1675,9 @@ This is a branched conversation. All prior messages in this conversation are par
           type: 'typed_error',
           error: isCwdCause ? {
             code: 'sdk_cwd_missing',
-            title: 'Branch source unavailable on this machine',
+            title: 'Branch source unavailable',
             message:
-              "The folder this branched session was forked from doesn't exist on this machine. " +
+              "The folder this branched session was forked from doesn't exist here. " +
               'This typically happens after importing a session from another workspace. ' +
               'Retrying will start a fresh fork from a summary of the parent conversation.',
             details: [

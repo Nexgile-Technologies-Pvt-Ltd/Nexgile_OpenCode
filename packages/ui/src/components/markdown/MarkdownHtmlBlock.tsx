@@ -161,7 +161,7 @@ export function MarkdownHtmlBlock({ code, className }: MarkdownHtmlBlockProps) {
         setContentCache((prev) => ({ ...prev, [src]: content }))
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to read HTML file')
+        setError(err instanceof Error ? err.message : t('markdownBlocks.failedToReadHtmlFile'))
       })
       .finally(() => {
         reading.current.delete(src)
@@ -181,7 +181,7 @@ export function MarkdownHtmlBlock({ code, className }: MarkdownHtmlBlockProps) {
   // Stable onLoadContent callback for the overlay
   const handleLoadContent = React.useCallback(async (src: string) => {
     if (contentCache[src]) return contentCache[src]
-    if (!onReadFile) throw new Error('Cannot load content')
+    if (!onReadFile) throw new Error(t('markdownBlocks.cannotLoadContent'))
     const content = await onReadFile(src)
     setContentCache((prev) => ({ ...prev, [src]: content }))
     return content

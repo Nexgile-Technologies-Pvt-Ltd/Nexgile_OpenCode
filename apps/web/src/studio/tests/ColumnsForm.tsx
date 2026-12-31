@@ -2,7 +2,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
-import type { StudioPastField, StudioPastLooked, StudioTested } from '@nexgile/platform-client'
+import type { StudioPastField, StudioPastLooked, StudioSetTests } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FIELD, LABEL, Section, SUMMARY, ValueField } from './parts'
 import { DAY_ORDERS, PERSONAL_KINDS, START_KINDS, wordsToExplain, type DayOrder, type FieldSource, type PersonalKind, type ReadingForm, type StartKind } from './reading-form'
@@ -11,7 +11,7 @@ interface ColumnsFormProps {
   looked: StudioPastLooked
   form: ReadingForm
   onChange(form: ReadingForm): void
-  kind: StudioTested['kind']
+  kind: StudioSetTests['kind']
   /** Places in the business systems, to choose from. */
   places: readonly string[]
   disabled: boolean

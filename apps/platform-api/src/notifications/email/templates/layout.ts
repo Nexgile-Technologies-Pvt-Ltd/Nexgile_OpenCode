@@ -2,7 +2,7 @@
  * The one layout of every email (PLT-12 step 7): a heading, paragraphs, an optional list (digests), one button to
  * the page the email is about, and a footer that says why it was sent with a link to the notification settings and,
  * for a type that is not mandatory, an unsubscribe link (M3). Strings come from en.json under
- * `web.notifications.email.*`; the HTML part translates with `tHtml` (every value escaped) and the text part with
+ * `web.notifications.email.*`, or from the file of the reader's language (EVR-5); the HTML part translates with `tHtml` (every value escaped) and the text part with
  * `t`. No remote images, no tracking pixel, no rewritten links: every link goes through `link()`, which keeps it on
  * `PLATFORM_PUBLIC_URL`.
  *
@@ -11,9 +11,10 @@
  * for on every lookup. The same way an email of an organisation that uses no AI (docs/cloud/organisation-ai.md) offers
  * nobody an agent: there a sentence reads its `<key>_noAi` where it has one.
  */
-import { i18n, LOCALE_REGISTRY, quantityFormatter } from '@nexgile/shared/i18n'
+import type { AppLanguageCode } from '@nexgile/platform-client'
 import { NO_AI_CONTEXT, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
 import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
+import { translatorFor } from '../../../languages/texts.ts'
 import { html, link, safe, subjectLine, textLine, type SafeHtml } from './html.ts'
 
 /** A string of en.json and its values. */
@@ -26,6 +27,8 @@ export type EmailDetail = 'full' | 'minimal'
 
 export interface RenderContext {
   t: TranslateFn
+  /** EVR-5: the language of `t`, for dates and numbers. English when it is left out. */
+  language?: AppLanguageCode
   /** PLATFORM_PUBLIC_URL. */
   publicUrl: string
   orgName: string
@@ -42,6 +45,8 @@ export interface RenderContext {
   guest?: boolean
   /** The type's email has no switch, so its footer does not say that a setting brought it (`renderEmail` sets it). */
   mandatory?: boolean
+  /** The organisation has fixed that it is sent (EVA-8). */
+  fixed?: boolean
   /** The notification settings page; null for an address that is not a person's account (an invitation). */
   preferencesPath: string | null
   /** WEB-15's unsubscribe page for this email's type (or a digest's types), with its token; null for mandatory types. */
@@ -82,22 +87,10 @@ const UNSUBSCRIBE: Msg = { key: 'web.notifications.email.layout.unsubscribe' }
 const UNSUBSCRIBE_ALL: Msg = { key: 'web.notifications.email.layout.unsubscribe_all' }
 const BRAND: Msg = { key: 'web.notifications.email.layout.brand' }
 
-let shared: TranslateFn | null = null
-
-/** The English translations (the only locale today), as one i18next instance of its own. */
-export function emailTranslator(): TranslateFn {
-  if (shared) return shared
-  const instance = i18n.createInstance().use(quantityFormatter)
-  void instance.init({
-    resources: { en: { translation: LOCALE_REGISTRY.en.messages } },
-    lng: 'en',
-    fallbackLng: 'en',
-    interpolation: { escapeValue: false, alwaysFormat: true },
-    initAsync: false,
-  })
-  shared = instance.t.bind(instance) as TranslateFn
-  return shared
-}
+/** The texts of emails and of messages on phones in a language, English where one is missing (`languages/texts.ts`). */
+export const emailTranslator = (language: AppLanguageCode = 'en'): TranslateFn => translatorFor(language)
+/** What a context takes to be in a language. */
+export const inLanguage = (language: AppLanguageCode): Pick<RenderContext, 't' | 'language'> => ({ t: emailTranslator(language), language })
 
 /**
  * `ctx` with the wording of its space. In a personal space every sentence is asked for with the `personalSpace`
@@ -155,7 +148,7 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
   ].filter((x): x is SafeHtml => x !== null)
 
   const page = html`<!doctype html>
-<html lang="en">
+<html lang="${ctx.language ?? 'en'}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${subject}</title></head>
 <body style="${STYLE.body}">
 <div style="${STYLE.card}">

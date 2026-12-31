@@ -46,8 +46,16 @@ describe('what a proposal says', () => {
     expect(proposalLine(document({ documentType: 'feature', title: 'Shopping list' }), en)).toBe('New feature document: Shopping list')
     expect(proposalLine(document({ sourceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 source')
     expect(proposalLine(document({ sourceCount: 12 }), en)).toBe('New system design document: Billing service · with 12 sources')
+    // specs.full_depth: a page's requirements and criteria are counted in its text, whatever the agent's sentence says
+    const page = document({ documentType: 'feature', title: 'Saved basket', sourceCount: 2, markdown: '# Saved basket\n\n## Requirements\n\n### REQ-BAS-001: Keep the basket\n\n**User Story:** As a buyer, I want it kept.\n\n#### Acceptance Criteria\n\n1. WHEN I come back, THE shop SHALL show it.\n2. WHEN it is empty, THE shop SHALL say so.\n\n### REQ-BAS-002: Clear it\n\n#### Acceptance Criteria\n\n1. WHEN I press Clear, THE shop SHALL empty it.\n' })
+    expect(proposalLine(page, en, true)).toBe('New feature document: Saved basket · 2 requirements · 3 criteria · with 2 sources')
+    expect(proposalLine(page, en)).toBe('New feature document: Saved basket · with 2 sources')
+    expect(proposalLine(document({ documentType: 'feature', title: 'Shopping list', markdown: '# Shopping list\n\nNothing yet.\n' }), en, true)).toBe('New feature document: Shopping list')
     // RUL-1: lines of code
     expect(proposalLine(document({ evidenceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 piece of evidence from the code')
+    // RUL-2: concluded where the code was read, or from files alone
+    expect(proposalLine(document({ evidenceCount: 1, concludedCount: 2 }), en)).toEndWith(' · with 1 piece of evidence from the code · 2 rules concluded, not read in the code')
+    expect(proposalLine(document({ sourceCount: 2, concludedCount: 7 }), en)).toEndWith(' · with 2 sources · 7 rules concluded by the agent')
     expect(proposalLine(document({ sourceCount: 2, evidenceCount: 40 }), en)).toBe('New system design document: Billing service · with 2 sources · with 40 pieces of evidence from the code')
     expect(proposalLine(rename, en)).toBe('Rename the work item AGT-7 Lock after five tries to Lock after 5 tries')
     expect(proposalLine(move, en)).toBe('Move AGT-7 Lock after five tries under AGT-2 Sign-in')
@@ -272,6 +280,14 @@ describe('WI-2: a set of work item changes', () => {
     expect(itemChangesNote(changes({ changes: all.changes.slice(2) }), en)).toBe(
       'When you press Apply changes, these items are canceled, all together and as you. A merged item is canceled, and both discussions name the item the work goes on in. A canceled item can be restored.',
     )
+  })
+
+  test('WLK-6: lines for a Done when: how many, and that what stands there stays; no word of a phase', () => {
+    const lines = changes({ changes: [{ item: ref(21, 'Reading streaks'), version: 3, addDoneWhen: ['One.', 'Two.'], reason: 'r' }, { item: ref(22, 'Old idea'), version: 1, addDoneWhen: ['One.'], reason: 'r' }] })
+    expect(lines.changes.map((c) => itemChangeLine(c, en))).toEqual(['gets 2 new lines under “Done when”:', 'gets a new line under “Done when”:'])
+    const note = 'When you press Apply changes, the lines are written under “Done when” as you. What stands there stays.'
+    expect(itemChangesNote(lines, en)).toBe(note)
+    expect(itemChangesNote(changes({ changes: [...changes().changes.slice(0, 1), ...lines.changes.slice(1)] }), en)).toBe(`When you press Apply changes, these phases are set, all together and as you. ${note}`)
   })
 
   test('once applied: the keys changed (the proposal\'s own when an older answer has no list)', () => {

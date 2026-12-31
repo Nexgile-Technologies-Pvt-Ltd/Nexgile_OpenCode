@@ -172,8 +172,8 @@ export interface ValueCheck {
   value: CheckedValue | null
 }
 
-/** Checks a value and, with `into`, whether each part of it fits the shape that receives it. */
-export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): ValueCheck {
+/** Checks a value and, with `into`, whether each part of it fits the shape that receives it. `leavesOut`: whoever receives it takes the fields of the shape out of a whole result, and leaves the others. */
+export function checkValue(json: Json, types: ExprTypes, into?: DataSchema, leavesOut = false): ValueCheck {
   const found: ValueCheck = { type: UNKNOWN, references: [], errors: [], warnings: [], value: null }
   const isTooMuch = (inside: readonly ExprType[], path: (string | number)[]): boolean => {
     if (inside.reduce((all, type) => all + valuesIn(type), 1) <= MOST_VALUES) return false
@@ -186,7 +186,7 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
       const { type, references, errors, warnings, mayBeMissing, template } = checkTemplate(value, types)
       found.references.push(...references)
       found.errors.push(...errors.map((error) => ({ ...error, path })))
-      const why = template && schema ? whyNotInto(template.type, schema) ?? whyNever(template.parts, schema) : null
+      const why = template && schema ? whyNotInto(template.type, schema, leavesOut) ?? whyNever(template.parts, schema) : null
       if (why) complain('wrong_type', why, path, value.length)
       const tooLong = template && schema && !why ? whyTooLong(template.type, schema) : null
       if (tooLong) found.warnings.push({ code: 'may_be_too_long', message: tooLong, from: 0, to: value.length, path })

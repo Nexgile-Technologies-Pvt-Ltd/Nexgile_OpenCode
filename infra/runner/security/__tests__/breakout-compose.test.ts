@@ -91,7 +91,7 @@ describe('compose.breakout.yaml: the runner', () => {
     for (const key of ['privileged', 'cap_add', 'network_mode', 'pid', 'ports', 'devices', 'userns_mode'] as const) {
       expect((runner as Record<string, unknown>)[key]).toBeUndefined()
     }
-    expect(runner.volumes).toEqual(['data:/data', '${BREAKOUT_TOKEN_DIR:?run.sh sets BREAKOUT_TOKEN_DIR}/runner:/run/nexgile-bootstrap:ro'])
+    expect(runner.volumes).toEqual(['data:/data', 'containers:/data/containers', 'system:/data/system', '${BREAKOUT_TOKEN_DIR:?run.sh sets BREAKOUT_TOKEN_DIR}/runner:/run/nexgile-bootstrap:ro'])
     expect(JSON.stringify(runner)).not.toMatch(/docker\.sock|containerd|\/suite/)
   })
 
@@ -216,9 +216,9 @@ describe('compose.breakout-stack.yaml: the stand-ins for BREAKOUT_TARGET=stack',
 describe('the checks', () => {
   const files = readdirSync(join(BREAKOUT, 'checks')).filter(f => /^\d\d-.*\.sh$/.test(f)).sort()
 
-  it('are the issue\'s checks 1 to 15 and 28 to 33, RUN-06\'s 24 and 25, RUN-16\'s 16 to 23 and 34 to 36, RUN-07\'s 26, RUN-17\'s 27, RUN-22\'s 37, RUN-21\'s 38, RUN-20\'s 39 and SHW-1\'s 40, one file each', () => {
+  it('are the issue\'s checks 1 to 15 and 28 to 33, RUN-06\'s 24 and 25, RUN-16\'s 16 to 23 and 34 to 36, RUN-07\'s 26, RUN-17\'s 27, RUN-22\'s 37, RUN-21\'s 38, RUN-20\'s 39, SHW-1\'s 40, MCH-7\'s 41, MCH-1\'s 42, MCH-5\'s 43 and 44 and MCH-6\'s 45, one file each', () => {
     const numbers = files.map(f => Number(f.slice(0, 2)))
-    const wanted = Array.from({ length: 40 }, (_, i) => i + 1)
+    const wanted = Array.from({ length: 45 }, (_, i) => i + 1)
     expect(numbers).toEqual(wanted)
   })
 

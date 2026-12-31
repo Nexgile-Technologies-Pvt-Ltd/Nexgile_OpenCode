@@ -275,6 +275,15 @@ test('what is missing, not complete, about few cases, without a proposal or brok
     await expect(part(page, 'change')).toHaveAttribute('data-verdict', 'unknown')
     await expect(row(page, 'tests')).toContainText('57 of 60')
   })
+  await test.step('it helped nobody: nothing says that it is ready, and to take it over is no more than possible', async () => {
+    const all = stateOf()
+    await triedChange(page.request, org, project, runtime, look, mac, { ...all, ways: [way({ runs: all.before })], best: 0 })
+    await open(mac)
+    await expect(part(page, 'change')).toHaveAttribute('data-verdict', 'same')
+    await expect(page.locator('[data-not-all="same"]')).toHaveText('No more cases are good than before.')
+    await expect(groupLine(page, mac)).toContainText('Tried, and it did not help')
+    await expect(page.locator('[data-take="same"]')).toHaveText('Take it over all the same as version 2')
+  })
   await test.step('two cases', async () => {
     await triedChange(page.request, org, project, runtime, look, few, stateOf({ cases: stateOf().cases.slice(0, 2), before: stateOf().before.slice(0, 2), ways: [way({ runs: way().runs.slice(0, 2) })] }))
     await open(few)

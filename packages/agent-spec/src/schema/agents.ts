@@ -2,14 +2,15 @@
 import { z } from 'zod'
 import { LANGUAGE_NAMES } from '../expr/languages.ts'
 import { AnswerSourcesSchema } from './answer-sources.ts'
-import { type ObjectData, ObjectDataSchema } from './data.ts'
+import { type DataSchema, DataSchemaSchema, type ObjectData, ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
+import { PublicSchema } from './public-agents.ts'
 import { SHEET_KINDS } from './sheet-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
 import { DurationSchema, type Json, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
 import { WorkbenchSchema } from './workbench.ts'
-import { KINDS_OF_AGENT, kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
+import { type AmountsAs, AmountsAsSchema, type JsonLayout, JsonLayoutSchema, KINDS_OF_AGENT, kindOfTemplate, KINDS_OF_WAY, type PageRules, PageRulesSchema, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
 
 /** The kinds of tools an agent can be given: a read, an action or a rule of the business map. */
 export const TOOL_KINDS = ['read', 'action', 'rule'] as const
@@ -151,27 +152,58 @@ const TemplateOfAgentSchema = z
     name: TemplateSchema.describe('What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it.'),
     with: z.record(FieldNameSchema, JsonSchema).describe('What a program fills the places with, out of the input of the agent and the run: { invoice: "${input.invoice}", day: "${run.startedAt}" }. The agent cannot change it. A place such as {{free letter}} that is not named here is what the agent writes.').optional(),
     as: z.enum(WRITTEN_KINDS).describe('"pdf" for a PDF of it. Without it, the file stays what the template is.').optional(),
+    html: PageRulesSchema.describe('Of a page of HTML: what it may have beside its words.').optional(),
   })
   .superRefine((value, ctx) => {
     const kind = kindOfTemplate(value.template)
     const kinds: readonly WrittenKind[] = kind === null ? [] : KINDS_OF_WAY.template[kind]
     if (value.as !== undefined && kinds.length > 0 && !kinds.includes(value.as)) ctx.addIssue({ code: 'custom', message: `From the template "${value.template}" comes a file of the kind ${kinds.map((one) => `"${one}"`).join(' or ')}, and not "${value.as}".`, path: ['as'] })
+    if (value.html !== undefined && kind !== null && kind !== 'html') ctx.addIssue({ code: 'custom', message: `"html" belongs to a template of HTML, and "${value.template}" is none.`, path: ['html'] })
   })
 export interface TemplateOfAgent {
   template: string
   name: string
   with?: Record<string, Json>
   as?: WrittenKind
+  html?: PageRules
 }
+
+/** A file for the next program (BLD-5). The agent says what stands in it, in the shape of the package, and hears each place that does not fit. */
+export interface DataOfAgent {
+  id: string
+  name: string
+  description?: string
+  shape: DataSchema
+  with?: Record<string, Json>
+  as?: 'json' | 'jsonl'
+  amounts?: AmountsAs
+  layout?: JsonLayout
+}
+const DataOfAgentSchema: z.ZodType<DataOfAgent> = z
+  .strictObject({
+    id: IdSchema.refine((id) => id !== 'file', 'The tool "write-file" is there for files in its own words. Give this file another name.').describe('What the file is, such as "turnover". The agent gets a tool for it, "write-turnover".'),
+    name: TemplateSchema.describe('What the file is called, without its ending: "Turnover ${input.month}". When the agent writes it once more in the same case, that is the next version of it.'),
+    description: DescriptionSchema.describe('What the file is for. The agent reads it.').optional(),
+    shape: DataSchemaSchema.describe('The shape that the next program expects. The agent hears each place that does not fit, and nothing is written until all of it does.'),
+    with: z.record(FieldNameSchema, JsonSchema).describe('Fields of the shape that a program fills, out of the input of the agent and the run: { price: "${input.price}" }. The agent cannot change them.').optional(),
+    as: z.enum(KINDS_OF_WAY.value).describe('"jsonl" for JSON with one entry of a list in each line. "json" when nothing is written.').optional(),
+    amounts: AmountsAsSchema.optional(),
+    layout: JsonLayoutSchema.optional(),
+  })
+  .superRefine(({ shape, with: given, as, layout }, ctx) => {
+    if (as === 'jsonl' && shape.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A file of the kind "jsonl" has one line for each entry of a list, so its shape is a list: "type: array".', path: ['shape', 'type'] })
+    if (as === 'jsonl' && layout !== undefined) ctx.addIssue({ code: 'custom', message: 'Each entry stands in one line of a file of the kind "jsonl". Take "layout" out.', path: ['layout'] })
+    for (const name of Object.keys(given ?? {})) if (shape.type !== 'object' || !Object.hasOwn(shape.properties, name)) ctx.addIssue({ code: 'custom', message: shape.type === 'object' ? `The shape has no field "${name}".` : 'Only a shape with fields, "type: object", has some that a program can fill.', path: ['with', name] })
+  })
 
 /** The agent writes files into the case (docs/agents/written-files.md#files-that-an-agent-writes). A program makes them, and they change nothing outside. */
 export const WriteFilesSchema = z
   .strictObject({
     kinds: z
-      .array(z.enum(KINDS_OF_AGENT))
+      .array(z.enum(KINDS_OF_AGENT, { error: ({ input }) => (input === 'json' || input === 'jsonl' ? 'JSON needs a shape. Write it under "data", with its "id", its "name" and its "shape".' : input === 'xml' ? 'XML needs a template. Name it under "templates".' : undefined) }))
       .min(1)
       .superRefine(noneTwice)
-      .describe('The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md or txt, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture".')
+      .describe('The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md, txt or html, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture".')
       .optional(),
     templates: z
       .array(TemplateOfAgentSchema)
@@ -184,10 +216,21 @@ export const WriteFilesSchema = z
       })
       .describe('The templates that it fills, each with a tool of its own.')
       .optional(),
+    data: z
+      .array(DataOfAgentSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.templatesOfAgent)
+      .superRefine((files, ctx) => {
+        files.forEach(({ id }, index) => {
+          if (files.findIndex((one) => one.id === id) < index) ctx.addIssue({ code: 'custom', message: `"${id}" stands here twice.`, path: [index, 'id'] })
+        })
+      })
+      .describe('The files of JSON that it writes for a program, each with its shape and with a tool of its own.')
+      .optional(),
     language: z.enum(LANGUAGE_NAMES as [string, ...string[]]).describe('How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, as in the data: 1234.50 and 2026-12-28.').optional(),
   })
   .superRefine((value, ctx) => {
-    if (value.kinds === undefined && value.templates === undefined) ctx.addIssue({ code: 'custom', message: 'Say what the agent writes: "kinds" for files in its own words, "templates" for files of the package that it fills, or both.' })
+    if (value.kinds === undefined && value.templates === undefined && value.data === undefined) ctx.addIssue({ code: 'custom', message: 'Say what the agent writes: "kinds" for files in its own words, "templates" for files of the package that it fills, "data" for JSON in a shape, or several of them.' })
   })
 export type WriteFiles = z.infer<typeof WriteFilesSchema>
 
@@ -238,6 +281,7 @@ export const ChatSchema = z.strictObject({
     .superRefine(noneTwice)
     .describe('What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words.')
     .optional(),
+  public: PublicSchema.describe('Only for an agent that is made for people without an account, on a website. Then "open_to" is [role:visitor], and nobody reaches it before an administrator of the area has opened it, with a reason.').optional(),
 })
 export type Chat = z.infer<typeof ChatSchema>
 
@@ -246,6 +290,31 @@ export const SignOfLifeSchema = z.strictObject({
   question: text({ max: PACKAGE_LIMITS.signOfLife }).describe('A question that every version of the agent can answer in one sentence, such as "Which refunds do you take care of?". No names, no numbers of cases and nothing secret: it goes to the model each time.'),
 })
 export type SignOfLife = z.infer<typeof SignOfLifeSchema>
+
+/** How a list stands in what a model reads: as JSON, in a short form with the names of the fields only once, or in the one of both that is better for it. */
+export const LIST_FORMS = ['json', 'table', 'itself'] as const
+export type ListForm = (typeof LIST_FORMS)[number]
+/** Where lists stand in what a model reads and writes. */
+export const LIST_PLACES = ['input', 'tools', 'knowledge', 'answer'] as const
+export type ListPlace = (typeof LIST_PLACES)[number]
+
+export const ListsSchema = z
+  .strictObject({
+    as: z.enum(LIST_FORMS).describe('"json": as JSON, with the names of the fields at every entry. "table": in a short form, with the names once and one line for each entry. "itself": the short form for lists of similar objects with more than ten entries, and JSON for all others.').optional(),
+    input: z.enum(LIST_FORMS).describe('Only for what a step gives to the agent. Without it, "as" holds.').optional(),
+    tools: z.enum(LIST_FORMS).describe('Only for what its tools and helpers answer. Without it, "as" holds.').optional(),
+    knowledge: z.enum(LIST_FORMS).describe('Only for the objects and rules of the package that it is told about. Without it, "as" holds.').optional(),
+    answer: z.enum(LIST_FORMS).describe('Only for its own answer. "table" asks the model for the short form, "itself" lets it choose, and "json" takes nothing but JSON. Either is read back and checked against "output". Without it, "as" holds, and the model may choose.').optional(),
+  })
+  .refine((lists) => Object.values(lists).some((form) => form !== undefined), { error: 'Say at least how lists stand everywhere: { as: itself }.' })
+export type Lists = z.infer<typeof ListsSchema>
+/** The form at one place. Without the field, everything is JSON, as before. */
+export const listFormAt = (lists: Lists | undefined, place: ListPlace): ListForm => {
+  if (!lists) return 'json'
+  // nobody has asked for an answer in the short form, so the model may choose
+  if (place === 'answer') return lists.answer ?? (lists.as === 'table' ? 'itself' : (lists.as ?? 'json'))
+  return lists[place] ?? lists.as ?? 'json'
+}
 
 /** In quotes, as every number with a point in this format. */
 export const TemperatureSchema = z
@@ -294,6 +363,7 @@ export const AgentSchema = z
     write_files: WriteFilesSchema.describe('The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),
+    lists: ListsSchema.describe('How lists stand in what the model reads: as JSON, or in a short form that needs fewer tokens. For all places, or for one of them. Only the text for the model is another one: what is kept and shown stays as it is. Without it, everything is JSON.').optional(),
     sources: AnswerSourcesSchema.describe('Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent.').optional(),
     chat: ChatSchema.describe('Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval.').optional(),
     team: TeamSchema.describe('Only for an agent that asks others: its helpers, and what they may do.').optional(),

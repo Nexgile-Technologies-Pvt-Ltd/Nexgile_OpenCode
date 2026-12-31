@@ -27,6 +27,17 @@ describe('the tree that a run keeps', () => {
     ])
   })
 
+  test('what pages tell already is left out by nobody, with the titles of these pages', () => {
+    const { features } = storedTree(tree([feature('CAT'), feature('ORD'), feature('ORD-RET', { under: 'ORD' })]), context({ already: new Map([['CAT', ['Catalogue', 'x'.repeat(600)]], ['ORD-RET', ['Orders', 'Returns']]]) }))
+    expect(features.map((f) => [f.code, f.state, f.changed, f.changedBy, f.leftWith])).toEqual([['CAT', 'left_out', [], null, null], ['ORD', 'in', [], null, null], ['ORD-RET', 'left_out', [], null, null]])
+    expect(features[2]!.reason).toBe('Orders, Returns')
+    expect(features[0]!.reason).toHaveLength(L.reasonChars)
+    expect(features[0]!.reason).toStartWith('Catalogue, xxx')
+    expect(treeCount(features, { leftOut: [], shared: [] })).toMatchObject({ files: 12, inFeatures: 4, leftOut: 8 })
+    // known since the last run, and no page can be named
+    expect(storedTree(tree([feature('CAT')]), context({ already: new Map([['CAT', []]]) })).features[0]).toMatchObject({ state: 'left_out', reason: null, changed: [] })
+  })
+
   test('a source is what it is today, and one that not everybody may open any more is not named', () => {
     const sources: PlacedFeature['sources'] = [{ kind: 'knowledge', id: 'k2', title: 'as it was called' }, { kind: 'knowledge', id: 'gone', title: 'Board minutes.md' }, { kind: 'repository', id: 'shop', title: 'docs/guide.md' }]
     const { features } = storedTree(tree([feature('ORD', { sources })]), context())
@@ -38,12 +49,16 @@ describe('the tree that a run keeps', () => {
 
   test('a difference says both sides, and in short who says what', () => {
     const differs: PlacedFeature['differs'] = [
-      { kind: 'differs', short: 'the handbook says 14 days', text: 'The handbook says 14 days and the code 30.', a: 'Handbook.md', b: 'src/returns.ts' },
-      { kind: 'missing', short: '', text: 'x'.repeat(400), a: null, b: null },
+      { kind: 'differs', short: 'the handbook says 14 days', text: 'The handbook says 14 days and the code 30.', a: 'Handbook.md', b: 'src/returns.ts', rests: null },
+      { kind: 'missing', short: '', text: 'x'.repeat(400), a: null, b: null, rests: null },
     ]
     const [first, second] = storedTree(tree([feature('ORD', { differs })]), context()).features[0]!.differences
     expect(first).toEqual({ kind: 'differs', short: 'the handbook says 14 days', text: 'The handbook says 14 days and the code 30. (Handbook.md; src/returns.ts)' })
     expect([second!.short.length, second!.short.endsWith('…'), second!.text]).toEqual([120, true, 'x'.repeat(400)])
+    // one that was there when the page was written says so
+    const known = (code: string) => storedTree(tree([feature('ORD', { differs })]), context({ known: new Map([[code, new Set([1])]]) })).features[0]!.differences.map((d) => d.known)
+    expect(known('ORD')).toEqual([undefined, true])
+    expect(known('PAY')).toEqual([undefined, undefined])
   })
 
   test('of too many places the largest stay, and the number of files stays whole', () => {

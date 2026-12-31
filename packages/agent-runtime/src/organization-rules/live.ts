@@ -9,8 +9,9 @@
 import { readRulesFile, type RulesRefusal, verifyRules } from '@nexgile/agent-spec/content-rules'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { TrustedKey } from '@nexgile/agent-spec/release'
+import { eachOf } from '../clock/index.ts'
 import type { AreaChecks } from '../company-checks/index.ts'
-import type { ContentPolicy } from '../content-checks/index.ts'
+import { chosenLines, type ContentPolicy } from '../content-checks/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent, type AreaEventInput, type RuntimeKeys } from '../record/index.ts'
 import {
@@ -34,7 +35,7 @@ export interface OrganizationRulesOptions {
   /** What the settings file says about versions from Studio. Null: an administrator decides on the page. */
   fileTakes: boolean | null
   /** Whether the area has a model that says what a text is about. */
-  hasJudge(areaId: string): boolean
+  hasJudge(areaId: string, role?: string | null): boolean
   /** Whether it has this one, or one for the search by meaning. Either of them sorts by the topics that agents may speak about. */
   sortsTopics(areaId: string): boolean
   /** Whether the area holds the sentences of an answer against what was read (`answer_sources`). */
@@ -86,10 +87,13 @@ const WHY: Record<Exclude<NotHeld['why'], 'no_part'>, string> = {
   not_known: 'This version of the Runtime does not know it. Install a newer one.',
   no_server: 'The settings file has no server with this id or of this kind under "checks".',
   no_places: 'The version does not say which texts go to this service of a cloud. Name the places in Studio.',
-  no_judge: 'This area has no model that says what a text is about ("models.judge").',
+  not_allowed: 'The same rules let no text go to this service of a cloud ("clouds"), so it is not asked. Take one of the two out in Studio.',
+  no_judge: 'This area has no model for it ("models.judge", or the role that the rules name).',
 }
 const partOff = (part: string): string => `The part "${part}" is off in this area. ${howToTurnOn([part])}`
 
+/** Areas whose records are written at the same time. The others who ask the database meanwhile need their connections. */
+const RECORDS_AT_ONCE = 4
 const NOTHING: Omit<RulesNow, 'takes' | 'isLocked' | 'offered'> = { held: null, taken: null, choice: null }
 
 export class OrganizationRules {
@@ -137,6 +141,8 @@ export class OrganizationRules {
     if (content?.sources && !holdsSentences(areaId)) lacks.push(['content.sources', 'no_part'])
     if (content?.onlyTopics.length && !(holdsTopics(areaId) && sortsTopics(areaId))) lacks.push(['content.onlyTopics', holdsTopics(areaId) ? 'no_judge' : 'no_part'])
     if (content?.sense && !holdsTopics(areaId)) lacks.push(['content.sense', 'no_part'])
+    if (content && !holdsTopics(areaId)) for (const line of chosenLines(content)) lacks.push([line, 'no_part'])
+    if (content?.judged && !(holdsTopics(areaId) && hasJudge(areaId, content.judged.model))) lacks.push(['content.judged', holdsTopics(areaId) ? 'no_judge' : 'no_part'])
     return [...held.notHeld, ...lacks.map(([what, why]) => ({ what, why, area: areaId }))]
   }
 
@@ -168,7 +174,7 @@ export class OrganizationRules {
       this.change = change
       if (!isFirst) for (const listener of this.listeners) listener()
     }
-    for (const areaId of behind) await this.writeInRecord(areaId, change)
+    await this.writeInRecords(behind, change)
   }
 
   /** The newest version and the newest choice that this Runtime has sealed. */
@@ -272,15 +278,19 @@ export class OrganizationRules {
 
   // ── the record of each area ────────────────────────────────────────────────
 
-  /** Whichever copy comes first writes what the record of an area lacks, so none is missing after a copy was killed. */
-  private async writeInRecord(areaId: string, change: number): Promise<void> {
+  /**
+   * Whichever copy comes first writes what the record of an area lacks, so none is missing after a copy was killed. Whoever brings a version waits for it,
+   * so with hundreds of areas a few are written at the same time.
+   */
+  private async writeInRecords(areas: readonly string[], change: number): Promise<void> {
+    if (areas.length === 0) return
     const { store, clock } = this.options
     const all = await store.asAdministrator((tx) => listRulesForRecord(tx, 0), 'rules.record')
-    await store.inArea(areaId, async (tx) => {
+    await eachOf(areas, RECORDS_AT_ONCE, (areaId) => store.inArea(areaId, async (tx) => {
       const last = await takeRulesForRecord(tx, change)
       if (last === null) return
       for (const row of all.filter((one) => one.change > last && one.change <= change)) await addAreaEvent(tx, clock, { ...eventOf(row), actor: actorOf(row.by) })
-    }, 'rules.record')
+    }, 'rules.record'))
   }
 
   /** The operators of an area hear what of the version does not hold there, and that it does when it does. */

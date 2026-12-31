@@ -114,6 +114,46 @@ describe('what does not leave', () => {
     expect(system.calls.length).toBe(1)
   })
 
+  describe('a value that lies in one of the list', () => {
+    const NESTED = { ...ODD, actions: { ...ODD.actions, 'send-mail': { ...ODD.actions['send-mail']!, bounds: { project: { of: 'values' as const, within: 'above' } } } } }
+    /** Below "p-1" lies "p-1-a", and below that "p-1-a-x". "gone" is not there any more. */
+    const nested = (above?: (value: string) => Promise<string[]>) => {
+      const asked: string[] = []
+      const places = { odd: { above: async (value: string) => { asked.push(value); return above ? above(value) : value.startsWith('p-1-a') ? ['p-1-a', 'p-1'] : [] } } }
+      return { asked, connector: connectorTo({ odd: { settings: settingsAt(system.url, { only: { 'send-mail': { project: ['p-1'] } } }), secret: 'key-of-mia' } }, { apps: { odd: NESTED }, places }) }
+    }
+    const mail = (project: string, more: JsonObject = {}) => callOf('send-mail', { to: ['mia@acme.test'], project }, more)
+    test('may go, and the system is asked for it anew each time', async () => {
+      const { asked, connector } = nested()
+      for (const project of ['p-1', 'p-1-a', 'p-1-a-x', 'p-1-a']) expect([project, await connector.write(mail(project))]).not.toMatchObject([project, { kind: 'not_sent' }])
+      expect(system.calls.length).toBe(4)
+      // what is on the list needs no question
+      expect(asked).toEqual(['p-1-a', 'p-1-a-x', 'p-1-a'])
+    })
+    test('any other one may not, and nothing is sent', async () => {
+      const { asked, connector } = nested()
+      expect(await connector.write(mail('p-2'))).toMatchObject({ kind: 'not_sent', code: 'value_not_allowed' })
+      // whatever else is wrong is said without a question
+      expect(await connector.write(callOf('send-mail', { to: 'mia', project: 'p-3' }))).toMatchObject({ kind: 'not_sent', code: 'bad_input' })
+      expect([asked, system.calls]).toEqual([['p-2'], []])
+    })
+    test('is no way around the list when the system does not say where it lies', async () => {
+      const away = nested(async () => { throw new CallFailure('not_known', 'server_error', 'The system failed.', true) })
+      expect((await away.connector.write(mail('p-1-a'))).kind).toBe('not_sent')
+      const gone = nested(async () => { throw new CallFailure('refused', 'not_found', 'There is no such project.') })
+      expect(await gone.connector.write(mail('p-1-a'))).toMatchObject({ kind: 'not_sent', code: 'value_not_allowed' })
+      const unknown = connectorTo({ odd: { settings: settingsAt(system.url, { only: { 'send-mail': { project: ['p-1'] } } }), secret: 'key-of-mia' } }, { apps: { odd: NESTED }, places: {} })
+      expect(await unknown.write(mail('p-1-a'))).toMatchObject({ kind: 'not_sent', code: 'no_action' })
+      expect(system.calls).toEqual([])
+    })
+    test('that is gone by the doing of an earlier try is let through again, so that the end is seen', async () => {
+      const { connector } = nested(async () => { throw new CallFailure('refused', 'not_found', 'There is no such project.') })
+      const memory = { known: { begun: true }, write: async () => {} } as unknown as JsonObject
+      await connector.write(mail('p-1-a', { memory }))
+      expect(system.calls.length).toBe(1)
+    })
+  })
+
   test('an input that does not fit, with the field and what is possible, and never its value', async () => {
     const connector = to()
     const bad = async (input: JsonObject) => ((await connector.write(callOf('make-record', input))) as { message: string }).message
@@ -249,15 +289,22 @@ test('settings that are wrong say where and what is right', () => {
   const problem = (more: JsonObject) => appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), ...more }, { odd: ODD })
   expect(problem({})).toBeNull()
   expect(problem({ app: 'nothing' })).toBe('"app": The catalogue here has no system "nothing". There is "odd".')
-  expect(problem({ sign_in: 'none' })).toStartWith('"sign_in": Say how the Runtime signs in: key,')
+  expect(problem({ sign_in: 'nobody' })).toStartWith('"sign_in": Say how the Runtime signs in: key,')
+  // that nobody signs in is a way too, and not the one of a system that knows accounts
+  expect(problem({ sign_in: 'none' })).toStartWith('"sign_in": Odd Records does not sign in like this. It takes key or')
   expect(problem({ fields: { mail: 'mia@acme.test' } })).toBe('"fields.site": is missing: Name of the site, such as "acme".')
   for (const site of ['evil.test/', 'a.evil.test#', 'a b', 'a@evil.test', '-a', 'a:1', '..', 'a%2f']) expect(problem({ fields: { site, mail: 'mia@acme.test' } })).toStartWith('"fields.site": is not in the form')
   expect(problem({ fields: { site: 'acme', mail: 'mia@acme.test', more: 'x' } })).toStartWith('"fields.more": Odd Records has no such field.')
   expect(problem({ actions: ['read-record', 'fly'] })).toStartWith('"actions.1": Odd Records has no action "fly".')
+  const lacks = { ...ODD, not_here: { 'print-record': { en: 'Records are printed in the browser.', de: 'Im Browser.' } } }
+  expect(appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), actions: ['print-record'] }, { odd: lacks })).toBe('"actions.0": Odd Records does not offer "print-record" to a program. Records are printed in the browser.')
   expect(problem({ only: { 'send-mail': { text: ['x'] } } })).toBe('"only.send-mail.text": Nobody can hold "text" of "send-mail" to a list. That is possible for "to", "project".')
   expect(problem({ asks_nobody: ['send-mail'] })).toBeNull()
   expect(problem({ asks_nobody: ['send-mail', 'delete-record'] })).toBe('"asks_nobody.1": Nobody is asked before "delete-record" anyway, unless a package says so.')
   expect(problem({ asks_nobody: ['fly'] })).toBe('"asks_nobody.0": Odd Records has no action "fly".')
+  // what nobody can bring back waits for a second person, whatever an administrator writes
+  const forever: AppDescription = { ...ODD, actions: { ...ODD.actions, 'delete-record': { ...ODD.actions['delete-record']!, asks_first: [{ because: 'for_good' }] } } }
+  expect(appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), asks_nobody: ['send-mail', 'delete-record'] }, { odd: forever })).toBe('"asks_nobody.1": Nobody can ever bring back what "delete-record" does, so a second person always decides.')
   expect(problem({ only: { fly: {} } })).toBe('"only.fly": Odd Records has no action and no start "fly".')
   expect(problem({ only: { 'record-changed': { state: ['open'] } } })).toBeNull()
   expect(problem({ only: { 'record-changed': { id: ['r-1'] } } })).toBe('"only.record-changed.id": Nobody can hold "id" of "record-changed" to a list. That is possible for "state".')
@@ -366,13 +413,13 @@ test('a program says for which company it asks, and only a program has to know i
 
 test('a function hears whose account it is without asking again, and another key is another account', async () => {
   const system = await systemOf('mia', 'eddie')
-  let [secret, time] = ['key-of-mia', Date.parse('2027-03-30T11:00:00Z')]
+  let [secret, mail, time] = ['key-of-mia', 'mia@acme.test', Date.parse('2027-03-30T11:00:00Z')]
   const heard: string[] = []
   const lookInside: AppFunction = async ({ me }) => {
     heard.push(await me(), await me())
     return { id: 'r-1', name: 'x', note: 'x' }
   }
-  const connector = connectorTo({ get odd() { return { settings: settingsAt(system.url), secret } } }, { functions: { odd: { 'look-inside': lookInside } }, now: () => new Date(time) })
+  const connector = connectorTo({ get odd() { return { settings: { ...settingsAt(system.url), fields: { site: 'acme', mail } }, secret } } }, { functions: { odd: { 'look-inside': lookInside } }, now: () => new Date(time) })
   const read = async () => {
     done(await connector.read(callOf('look-inside', { id: 'r-1' })))
     return system.calls.map(({ account, path }) => `${account} ${path}`)
@@ -382,9 +429,12 @@ test('a function hears whose account it is without asking again, and another key
   expect(heard).toEqual(['mia', 'mia', 'mia', 'mia'])
   secret = 'key-of-eddie'
   expect(await read()).toEqual(['mia /api/v2/me', 'eddie /api/v2/me'])
+  // the same key with other settings can be another account
+  mail = 'mia@globex.test'
+  expect(await read()).toHaveLength(3)
   time += 60 * 60_000
   await read()
-  expect(await read()).toHaveLength(3)
+  expect(await read()).toHaveLength(4)
 })
 
 test('a system that refuses with a line of text is heard, and its words can say what it means', async () => {
@@ -424,7 +474,18 @@ test('without a made-up copy, every address is the one of the vendor', () => {
   expect(agreedTo({ told_in: 'permissions', answer_at: ['data', 0], renews_itself }).person).toMatchObject({
     rightsIn: 'permissions', answerAt: ['data', 0], renewsItself: { change: { url: 'https://acme.odd.example.test/long', grant: 'to_long' }, renew: { url: 'https://login.odd.example.test/again', grant: 'again' }, afterMs: 86_400_000 },
   })
-  for (const name of ['rightsIn', 'answerAt', 'renewsItself']) expect(agreedTo({}).person).not.toHaveProperty(name)
+  for (const name of ['rightsIn', 'answerAt', 'renewsItself', 'optional']) expect(agreedTo({}).person).not.toHaveProperty(name)
+  // a right that only a larger plan has is asked for behind a name of its own, and only where an allowed action needs it
+  const larger = (more: object, plan?: string) => {
+    const right = 'records.write'
+    const app = { ...ODD, rights: { ...ODD.rights, [right]: { ...ODD.rights[right]!, ...(plan !== undefined && { larger_plan: plan }) } }, sign_in: { consent: { ...consent, ...more } } }
+    return { right, person: (openApp({ app: 'odd', sign_in: { person: { client_id: 'c' } }, fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: app })!.sign_in as { person: JsonObject }).person }
+  }
+  const { right, person: withPlan } = larger({ optional_as: 'optional_scope' }, 'Enterprise')
+  expect(withPlan.optional).toEqual({ as: 'optional_scope', rights: [right] })
+  // it stays one of the rights that were asked for, so somebody hears when the account has it not
+  expect(String(withPlan.scope).split(' ')).toContain(right)
+  expect([larger({ optional_as: 'optional_scope' }).person, larger({}, 'Enterprise').person].some((one) => 'optional' in one)).toBeFalse()
   expect(hosts.files).toEqual({ url: 'https://files.odd.example.test', real: 'https://files.odd.example.test' })
   expect(at_once).toBe(50)
 })

@@ -3,7 +3,7 @@ import { type OtherInTest, runnableOf, withMadeUpRows, withRecordedSystems } fro
 import { readPackage, writePackage } from '@nexgile/agent-spec/files'
 import { madeUpRows } from '@nexgile/agent-spec/own-tables'
 import { generateKeys, keySigner, signRelease, type Signer, type TrustedKey } from '@nexgile/agent-spec/release'
-import { type AgentPackage, type PackageTest, testedBy, type Workflow } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, judgesOfWork, type PackageTest, SCRIPT_LANGUAGES, scriptsOfWork, testedBy, type Workflow } from '@nexgile/agent-spec/schema'
 
 /** A key for this one program: it signs what the program tests, nobody else trusts it, and it is gone with the process. */
 export interface TestKey {
@@ -20,11 +20,18 @@ export async function throwawayKey(): Promise<TestKey> {
 
 /**
  * What all tests of a package install. Nothing starts by itself in it: a schedule or an event of the package would start a second run when
- * the time of a test goes on. The tests, their judges and the notes of people stay out, so that a mistake in one of them stops no other.
+ * the time of a test goes on. The tests, their judges and the notes of people stay out, so that a mistake in one of them stops no other. A judge
+ * that a step asks while it works stays, and what is left of the scripts is what a step or such a judge runs.
  */
-function withoutStarts(pkg: AgentPackage): AgentPackage {
-  const workflows = Object.entries(pkg.workflows).map(([id, one]): [string, Workflow] => [id, { ...one, triggers: [] }])
-  return { ...pkg, workflows: Object.fromEntries(workflows), tests: {}, judges: {}, personas: {}, wishes: {}, notes: {} }
+export function withoutStarts(pkg: AgentPackage): AgentPackage {
+  // the window of an agent for people without an account begins the case by hand when somebody wants a person. The package cannot be installed without this start
+  const handedOver = new Set(Object.values(pkg.agents).flatMap(({ chat }) => chat?.public?.hand_over?.workflow ?? []))
+  const workflows = Object.entries(pkg.workflows).map(([id, one]): [string, Workflow] => [id, { ...one, triggers: handedOver.has(id) ? one.triggers.filter(({ kind }) => kind === 'manual') : [] }])
+  const [asked, scripts] = [judgesOfWork(pkg), scriptsOfWork(pkg)]
+  const only = <One>(all: Readonly<Record<string, One>>, isKept: (id: string) => boolean): Record<string, One> => Object.fromEntries(Object.entries(all).filter(([id]) => isKept(id)))
+  const [python, javascript] = SCRIPT_LANGUAGES.map((language) => only<string>(pkg[language], (id) => scripts[language].includes(id)))
+  const judges = only(pkg.judges, (id) => asked.has(id))
+  return { ...pkg, workflows: Object.fromEntries(workflows), tests: {}, judges, python: python!, javascript: javascript!, personas: {}, wishes: {}, notes: {} }
 }
 
 const BY_HAND = { id: 'test', kind: 'manual' as const }

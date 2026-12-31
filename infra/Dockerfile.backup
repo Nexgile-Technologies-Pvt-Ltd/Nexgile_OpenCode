@@ -28,10 +28,11 @@ COPY package.json bun.lock bunfig.toml ./
 COPY patches/ patches/
 COPY apps/agent-console/package.json apps/agent-console/
 COPY apps/agent-runtime/package.json apps/agent-runtime/
-COPY apps/cli/package.json apps/cli/
+COPY apps/test-client/package.json apps/test-client/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/own-machine/package.json apps/own-machine/
+COPY apps/terminal/package.json apps/terminal/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
@@ -54,6 +55,7 @@ COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protect/package.json packages/protect/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/

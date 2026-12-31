@@ -198,7 +198,7 @@ test('the page as it is drawn: the score of each agent, the days with the releas
   await expect(card(page, 'Help desk').getByRole('link')).toHaveAttribute('aria-current', 'true')
   const days = chart(page, 'Help desk')
   await expect(days).toContainText(`Warning sent on ${dayAgo(0)}: −0.8 since release 1.8.0`)
-  await expect(days).toContainText('Warning: under 4.0 for 5 days')
+  await expect(days).toContainText(/Warning: 3\.\d in the last 5 days, under 4\.0/)
   await expect(days).toContainText('release 1.8.0')
   await expect(days).toContainText('warn under 4.0')
   await expect(days.getByRole('img')).toHaveAccessibleName(`The score by day: 4.5 of 5 on ${dayAgo(14, { dateStyle: 'medium' })}, 3.8 on ${dayAgo(1, { dateStyle: 'medium' })}. 1 release came in between.`)
@@ -398,6 +398,7 @@ test('two administrators change the same agent: the second one is told, and noth
 })
 
 test('a second administrator has to agree, the settings file has locked it, or it alone says what is judged', async ({ context, browser, bench }) => {
+  await bench.asWritten('sonata')
   await Promise.all(['ballad', 'opera', 'sonata'].map((area) => bench.tell('service', { area })))
   const { page } = await open(bench, context, 'ballad', { path: 'quality/judged' })
   await main(page).getByRole('button', { name: 'Judge an agent' }).click()
@@ -556,6 +557,7 @@ test('every answer takes long, the server has a mistake, or the line is gone: th
 })
 
 test('where the part is off there is no page, no address and no question on the page of a run', async ({ context, bench }) => {
+  await bench.asWritten('kiln')
   await bench.tell('testedBookings', { area: 'kiln', models: ['large'] })
   const { page, api } = await open(bench, context, 'kiln')
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Models' })).toBeVisible()

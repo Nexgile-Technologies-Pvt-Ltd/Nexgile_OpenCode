@@ -11,6 +11,9 @@
  * - Whoever writes `/nexgile fix` under a finding sees that it was read by a pair of eyes at the comment
  *   (https://docs.github.com/en/rest/reactions/reactions#create-reaction-for-a-pull-request-review-comment) and gets one answer in the conversation
  *   (https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment), which changes as the work goes on.
+ * - PRQ-9: an approval by a rule is a review of its own with `event: APPROVE` for one commit, and is dismissed when it does not hold any more
+ *   (https://docs.github.com/en/rest/pulls/reviews#dismiss-a-review-for-a-pull-request). A branch may leave that to a few people: then a review that asks for
+ *   changes takes its place, since GitHub counts the last word of an account.
  */
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError, GitHubRequestError, type GitHubClient } from '../modules/git/github/client.ts'
 import type { PermissionSetName } from '../modules/git/github/permission-sets.ts'
@@ -19,13 +22,15 @@ import { graphqlUrl, splitRepo } from '../specs/github/queries.ts'
 import { mayWrite } from '../drift/command.ts'
 import { pullRequestDataOf } from '../drift/pull-request-job.ts'
 import type { ChangedFile } from './diff.ts'
-import { FINDING_MARK, HostTrouble, REVIEW_CHECK_NAME, SUMMARY_MARK, type CheckState, type FindingToWrite, type OwnComment, type ReviewHost, type WrittenHow } from './host.ts'
+import { GITHUB_WORDS } from './hosts/words.ts'
+import { ApprovalRefused, findingIn, HostTrouble, REVIEW_CHECK_NAME, sameAccount, SUMMARY_MARK, type CheckState, type FindingToWrite, type OwnComment, type ReviewApprovals, type ReviewHost, type StandingApproval, type WrittenHow } from './host.ts'
 
 /** GitHub lists at most 3,000 files of a pull request (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files). */
 export const GITHUB_MAX_FILES = 3_000
 const PAGE = 100
 const THREAD_PAGES = 10
 const COMMENT_PAGES = 30
+const REVIEW_PAGES = 20
 /** Our answer is looked for among the newest comments: it was written minutes ago, if at all. */
 const ANSWER_PAGES = 3
 const STATUSES = new Set(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged'])
@@ -62,7 +67,7 @@ interface ThreadsAnswer {
 /** GraphQL says `nexgile`, REST says `nexgile[bot]` for the same App. */
 const sameLogin = (a: string | null | undefined, b: string | null): boolean => b === null || (a ?? '').replace(/\[bot\]$/, '').toLowerCase() === b.replace(/\[bot\]$/, '').toLowerCase()
 
-function troubleOf(op: string, err: unknown): unknown {
+export function gitHubTrouble(op: string, err: unknown): unknown {
   const status = err instanceof GitHubError && err.status ? String(err.status) : 'error'
   if (err instanceof GitHubRateLimitError) return new HostTrouble('wait', op, err.resetAt, status)
   if (err instanceof GitHubAuthError || err instanceof GitHubNotFoundError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError) return new HostTrouble('lost', op, null, status)
@@ -76,13 +81,13 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
   const { owner, name } = splitRepo(o.repository)
   const repo = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
 
-  const call = async <T>(op: string, method: 'GET' | 'POST' | 'PATCH', path: string, opts: { json?: unknown; query?: Record<string, string | number> } = {}): Promise<T> =>
+  const call = async <T>(op: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, opts: { json?: unknown; query?: Record<string, string | number> } = {}): Promise<T> =>
     (await o.client.request<T>({ endpoint: `review.${op}`, method, path, auth: { kind: 'token', token: await o.token('review') }, ...opts })).data
   const guarded = async <T>(op: string, run: () => Promise<T>): Promise<T> => {
     try {
       return await run()
     } catch (err) {
-      throw troubleOf(op, err)
+      throw gitHubTrouble(op, err)
     }
   }
   const graphql = async <T>(op: string, set: 'review' | 'review_resolve', query: string, variables: Record<string, unknown>): Promise<T | null> => {
@@ -105,7 +110,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         if (!threads) break
         for (const t of threads.nodes) {
           const first = t.comments.nodes[0]
-          const id = first && sameLogin(first.author?.login, bot) ? FINDING_MARK.exec(first.body)?.[1] : undefined
+          const id = first && sameLogin(first.author?.login, bot) ? findingIn(first.body) : null
           // the first one stands for the finding; a second one can only be there when two copies wrote at the same moment
           if (id && !found.has(id)) found.set(id, { commentId: first!.databaseId, threadId: t.id, resolved: !t.isResolved ? 'no' : bot !== null && t.resolvedBy && sameLogin(t.resolvedBy.login, bot) ? 'us' : 'person' })
         }
@@ -149,7 +154,55 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
     }
   }
 
+  const isRefusal = (err: unknown): err is GitHubError => (err instanceof GitHubRequestError && err.status === 422) || (err instanceof GitHubAuthError && err.status === 403)
+
+  const approvals: ReviewApprovals = {
+    us: () =>
+      guarded('approval_us', async () => {
+        const login = await o.botLogin()
+        return login === null ? null : { login, accountId: null, isProgram: true }
+      }),
+    standing: (number, us) =>
+      guarded('approval_read', async () => {
+        let last: (StandingApproval & { isApproval: boolean }) | null = null
+        for (let page = 1; page <= REVIEW_PAGES; page++) {
+          const list = await call<Array<{ id?: unknown; state?: unknown; commit_id?: unknown; user?: { login?: string } | null }>>('approval_read', 'GET', `${repo}/pulls/${number}/reviews`, { query: { per_page: PAGE, page } })
+          for (const r of Array.isArray(list) ? list : []) {
+            if (typeof r.id !== 'number' || (r.state !== 'APPROVED' && r.state !== 'CHANGES_REQUESTED')) continue
+            if (sameAccount(us, { login: r.user?.login ?? null, accountId: null })) last = { ref: String(r.id), commit: typeof r.commit_id === 'string' ? r.commit_id : null, isApproval: r.state === 'APPROVED' }
+          }
+          if (!Array.isArray(list) || list.length < PAGE) break
+        }
+        return last?.isApproval ? { ref: last.ref, commit: last.commit } : null
+      }),
+    give: (number, headSha, _us, body) =>
+      guarded('approval_give', async () => {
+        try {
+          const { id } = await call<{ id: number }>('approval_give', 'POST', `${repo}/pulls/${number}/reviews`, { json: { commit_id: headSha, event: 'APPROVE', body } })
+          return { ref: String(id), commit: headSha }
+        } catch (err) {
+          if (isRefusal(err)) throw new ApprovalRefused(err instanceof GitHubRequestError && err.reasons.length > 0 ? err.reasons.join(' ') : err.message)
+          throw err
+        }
+      }),
+    take: (number, { ref }, _us, body) =>
+      guarded('approval_take', async () => {
+        try {
+          await call('approval_take', 'PUT', `${repo}/pulls/${number}/reviews/${encodeURIComponent(ref)}/dismissals`, { json: { message: body } })
+        } catch (err) {
+          if (err instanceof GitHubNotFoundError) return
+          if (!isRefusal(err)) throw err
+          await call('approval_take_over', 'POST', `${repo}/pulls/${number}/reviews`, { json: { event: 'REQUEST_CHANGES', body } })
+        }
+      }),
+  }
+
   return {
+    words: GITHUB_WORDS,
+    approvals,
+    // GitHub keeps the head of every pull request there, that of a fork too
+    checkoutOf: (pr) => ({ ref: `refs/pull/${pr.number}/head` }),
+
     readPullRequest: (number) =>
       guarded('pull_request', async () => {
         try {
@@ -201,7 +254,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
           for (const f of todo) written.set(f.id, { how: 'line', commentId: null })
           const comments = await call<Array<{ id: number; body?: string }>>('review_comments', 'GET', `${repo}/pulls/${number}/reviews/${review.id}/comments`, { query: { per_page: PAGE } }).catch(() => [])
           for (const c of comments) {
-            const id = FINDING_MARK.exec(c.body ?? '')?.[1]
+            const id = findingIn(c.body)
             if (id && written.has(id)) written.set(id, { how: 'line', commentId: c.id })
           }
           return written
@@ -224,7 +277,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
 
     setConversation: (_number, comment, closed) => guarded(closed ? 'resolve' : 'unresolve', () => setConversation(comment, closed)),
 
-    readComment: (commentId) =>
+    readComment: (_number, commentId) =>
       guarded('comment_read', async () => {
         try {
           const c = await call<{ body?: unknown; in_reply_to_id?: unknown; user?: { login?: unknown; id?: unknown; type?: unknown } | null }>('comment_read', 'GET', `${repo}/pulls/comments/${commentId}`)
@@ -232,7 +285,9 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
           return {
             body: typeof c.body === 'string' ? c.body : '',
             conversation: typeof c.in_reply_to_id === 'number' ? c.in_reply_to_id : null,
-            writer: user && user.type === 'User' && typeof user.login === 'string' && typeof user.id === 'number' ? { login: user.login, accountId: user.id } : null,
+            writer: user && user.type === 'User' && typeof user.login === 'string' && typeof user.id === 'number' ? { login: user.login, accountId: String(user.id) } : null,
+            // our App is always a program there
+            isOurs: user?.type !== 'User',
           }
         } catch (err) {
           if (err instanceof GitHubNotFoundError) return null
@@ -240,7 +295,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         }
       }),
 
-    mayWrite: (login) =>
+    mayWrite: ({ login }) =>
       guarded('permission', async () => {
         try {
           return mayWrite(await call<unknown>('permission', 'GET', `${repo}/collaborators/${encodeURIComponent(login)}/permission`))
@@ -251,7 +306,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         }
       }),
 
-    markSeen: (commentId) =>
+    markSeen: (_number, commentId) =>
       guarded('seen', async () => {
         await call('seen', 'POST', `${repo}/pulls/comments/${commentId}/reactions`, { json: { content: 'eyes' } }).catch((err: unknown) => {
           // it says nothing that the answer does not say
@@ -269,7 +324,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
           const bot = await o.botLogin()
           for (let page = 1; page <= ANSWER_PAGES; page++) {
             const list = await call<Array<{ id: number; body?: string | null; in_reply_to_id?: number; user?: { login?: string } | null }>>('answer_find', 'GET', `${repo}/pulls/${number}/comments`, { query: { sort: 'created', direction: 'desc', per_page: PAGE, page } })
-            const ours = list.find((c) => c.in_reply_to_id === conversation && c.body?.includes(mark) && sameLogin(c.user?.login, bot))
+            const ours = list.find((c) => c.in_reply_to_id === conversation && c.body?.includes(GITHUB_WORDS.hidden(mark)) && sameLogin(c.user?.login, bot))
             if (ours) {
               await call('answer_update', 'PATCH', `${repo}/pulls/comments/${ours.id}`, { json: { body } })
               return ours.id
@@ -297,7 +352,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         const bot = await o.botLogin()
         for (let page = 1; page <= COMMENT_PAGES; page++) {
           const list = await call<Array<{ id: number; body?: string | null; user?: { login?: string } | null }>>('summary_find', 'GET', `${repo}/issues/${number}/comments`, { query: { per_page: PAGE, page } })
-          const ours = list.find((c) => c.body?.startsWith(SUMMARY_MARK) && sameLogin(c.user?.login, bot))
+          const ours = list.find((c) => c.body?.startsWith(GITHUB_WORDS.hidden(SUMMARY_MARK)) && sameLogin(c.user?.login, bot))
           if (ours) {
             await call('summary_update', 'PATCH', `${repo}/issues/comments/${ours.id}`, { json: { body } })
             return ours.id
@@ -307,7 +362,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         return (await call<{ id: number }>('summary_create', 'POST', `${repo}/issues/${number}/comments`, { json: { body } })).id
       }),
 
-    showCheck: (headSha, checkId, state, link) =>
+    showCheck: ({ headSha }, checkId, state, link) =>
       guarded('check', async () => {
         const at = new Date().toISOString()
         const json = {

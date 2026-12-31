@@ -144,7 +144,7 @@ const CHOICES: Readonly<Record<string, Readonly<Record<string, TextKey | null>>>
     github: 'connect.choice.server.github', gitlab: 'connect.choice.server.gitlab', bitbucket: 'connect.choice.server.bitbucket', bitbucket_server: 'connect.choice.server.bitbucket_server',
     azure_devops: 'connect.choice.server.azure_devops', other: 'connect.choice.server.other',
   },
-  search: { brave: 'connect.choice.search.brave', tavily: 'connect.choice.search.tavily', anthropic: 'connect.choice.search.anthropic', openai: 'connect.choice.search.openai' },
+  search: { brave: 'connect.choice.search.brave', tavily: 'connect.choice.search.tavily', perplexity: 'connect.choice.search.perplexity', anthropic: 'connect.choice.search.anthropic', openai: 'connect.choice.search.openai' },
   password_as: { digest: 'connect.choice.password_as.digest', text: 'connect.choice.password_as.text' },
 }
 /** Undefined: these words do not know it. */
@@ -192,6 +192,7 @@ const AT_SITES: Readonly<Record<string, Words>> = {
 const OF_SITES: FormWords = { ...OF_SERVICE, field: (place) => AT_SITES[place] ?? fieldWords(place) }
 /** Of a ready connection. What only its system has a name for, its description says (`../connections/app-form.ts`). */
 export const WAYS_OF_APP: Readonly<Record<SignInWay, Words>> = {
+  none: words('connect.way.app.none', 'connect.way.app.none.more'),
   key: words('connect.way.app.key', 'connect.way.app.key.more'),
   channel: words('connect.way.app.channel', 'connect.way.app.channel.more'),
   program: words('connect.way.app.program', 'connect.way.app.program.more'),
@@ -259,6 +260,8 @@ const OF_PACKAGES: Readonly<Record<string, Words>> = {
 }
 const PACKAGE_PLACE = /^packages\.\w+\.(.+)$/
 const BY_MODEL = ['anthropic', 'openai']
+/** Which of its models answers questions. It has a usual one, so nobody has to say it. */
+const HAS_A_MODEL = 'perplexity'
 const OF_SEARCH = ['url', 'tls', 'country', 'language', 'at_once', 'per_second']
 /** Of the web. Who searches is asked at once, although pages can be opened without a search. */
 export const OF_WEB: FormWords = {
@@ -271,7 +274,7 @@ export const OF_WEB: FormWords = {
   stands(place, { values }) {
     const search = values.search ?? ''
     if (['sites', 'search', 'browser', 'programs', 'packages'].includes(place) || /^packages\.\w+(\.(address|only))?$/.test(place)) return 'first'
-    if (place === 'model') return BY_MODEL.includes(search) ? 'first' : null
+    if (place === 'model') return BY_MODEL.includes(search) ? 'first' : search === HAS_A_MODEL ? 'more' : null
     if (place === 'forms' || place === 'sign_ins') return isShown({ values }, 'browser') ? 'first' : null
     return search === '' && OF_SEARCH.includes(place) ? null : 'more'
   },

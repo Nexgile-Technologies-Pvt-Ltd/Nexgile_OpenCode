@@ -44,7 +44,7 @@ async function changedRequirement(tx: OrgTx, projectId: string, now: number): Pr
     join spec_documents x on x.org_id = d.org_id and x.deleted_at is null and x.retired_at is null
       and ((d.kind in ('requirements', 'bugfix') and x.spec_id = d.spec_id and x.kind = 'design') or (d.kind = 'feature' and x.design_feature_id = d.id and x.kind = 'system_design'))
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('requirements', 'bugfix', 'feature') and d.deleted_at is null and d.retired_at is null
-      and (d.spec_id is null or s.deleted_at is null) and d.text_changed_at > coalesce(x.text_changed_at, x.created_at) and d.text_changed_at > ${new Date(now - MOMENT_DAYS * DAY_MS)}
+      and (d.spec_id is null or s.deleted_at is null) and d.text_changed_at > coalesce(x.behind_since, x.text_changed_at, x.created_at) and d.text_changed_at > ${new Date(now - MOMENT_DAYS * DAY_MS)}
     order by d.text_changed_at desc, d.id limit ${REQUIREMENTS_READ}`
   for (const r of rows) {
     const isWritten = r.specId ? await hasWrittenDesign(tx, r.specId) : !(await isUnwritten(tx, { projectId: r.projectId, scope: 'feature', title: r.designTitle, markdown: r.designMarkdown }))
@@ -128,11 +128,13 @@ export async function paceOf(tx: OrgTx, line: AutomationOfferId, projectId: stri
       documents: rows.length === 0 ? 0 : rows.reduce((n, r) => n + r.documents, 0) / rows.length,
     }
   }
+  // the pages are looked up by the ids of the edits: compared as text, every edit would be held against every page
   const [edits] = await tx.named('automations.pace_edits')<{ edits: Array<{ d: string; t: number }>; reaches: number | null; made: Date }>`
-    with last as materialized (select object_id, object_type, verb, at from spec_activity where org_id = ${tx.orgId} and project_id = ${projectId} order by id desc limit ${ACTIVITY_READ})
-    select coalesce((select jsonb_agg(jsonb_build_object('d', l.object_id, 't', floor(extract(epoch from l.at) * 1000)) order by l.at)
-        from last l join spec_documents d on d.org_id = ${tx.orgId} and d.id::text = l.object_id::text and d.kind = any(${`{${DESIGN_TRIGGER.kinds.join(',')}}`}::text[])
-        where l.verb = 'specs.document.changed' and l.at >= ${from}), '[]'::jsonb) as edits,
+    with last as materialized (select object_id, verb, at from spec_activity where org_id = ${tx.orgId} and project_id = ${projectId} order by id desc limit ${ACTIVITY_READ}),
+      edits as materialized (select object_id::uuid as id, at from last where verb = 'specs.document.changed' and at >= ${from}),
+      pages as materialized (
+        select id from spec_documents where org_id = ${tx.orgId} and id = any(array(select distinct id from edits)) and kind = any(${`{${DESIGN_TRIGGER.kinds.join(',')}}`}::text[]))
+    select coalesce((select jsonb_agg(jsonb_build_object('d', e.id, 't', floor(extract(epoch from e.at) * 1000)) order by e.at) from edits e where e.id in (select id from pages)), '[]'::jsonb) as edits,
       case when (select count(*) from last) = ${ACTIVITY_READ} then (select floor(extract(epoch from min(at)) * 1000)::float8 from last) end as reaches,
       (select created_at from spec_projects where org_id = ${tx.orgId} and id = ${projectId}) as made`
   const ofPage = Map.groupBy(edits?.edits ?? [], (e) => e.d)

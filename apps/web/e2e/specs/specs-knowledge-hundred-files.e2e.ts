@@ -5,10 +5,12 @@
  * `EAS4_CUT_MS` and `EAS4_ROUNDS` make the cut and the number of uploads with cuts by chance larger, for a measurement by hand.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { pressUntilFocused } from '../support/keys.ts'
 import { en } from '../support/session-checks.ts'
 import { signInPath } from '../support/people.ts'
@@ -34,9 +36,15 @@ const countOf = (page: Page, phase: string) => page.locator(`[data-knowledge-add
 const question = (page: Page) => dialogOf(page, 'knowledge-add-question')
 const allReady = (count: number) => en('specs.knowledge.adding.head.ready_other', { count })
 
-/** Writes files to a folder of the disk; the names are paths below it. */
+const diskOf = (info: TestInfo) => join(tmpdir(), 'nexgile-files-to-add', `${info.testId}-${info.project.name}-${info.retry}`)
+test.afterEach(({}, info) => rmSync(diskOf(info), { recursive: true, force: true }))
+
+/**
+ * Writes files to a folder of the disk; the names are paths below it. Not among the results of the test: with a name such as `<b>` there GitHub keeps
+ * nothing of a whole part of the browser tests.
+ */
 function onDisk(info: TestInfo, folder: string, files: Record<string, string | Buffer>): string {
-  const top = info.outputPath(folder)
+  const top = join(diskOf(info), folder)
   for (const [name, content] of Object.entries(files)) {
     mkdirSync(dirname(join(top, name)), { recursive: true })
     writeFileSync(join(top, name), content)
@@ -51,8 +59,36 @@ const handbook = (folders: number, inEach: number, loose = 0) =>
 
 const chooseFolder = (page: Page, path: string) => page.locator('[data-knowledge-folder-input]').setInputFiles(path)
 
+/** What Firefox would tell of a file or a folder of the disk: its name with its text, or with what is in it. */
+interface OnDisk {
+  name: string
+  text: string | null
+  inside: OnDisk[]
+}
+const readDisk = (path: string): OnDisk =>
+  statSync(path).isDirectory()
+    ? { name: basename(path), text: null, inside: readdirSync(path).map((name) => readDisk(join(path, name))) }
+    : { name: basename(path), text: readFileSync(path, 'utf8'), inside: [] }
+
 /** Files and folders of the disk are dropped on something, as the browser gets them from the desktop. */
 async function dropFromDisk(page: Page, over: Locator, paths: readonly string[]): Promise<void> {
+  // Only Chromium can be handed something from the desktop. In another browser the page gets the same events, with entries of the same form
+  if (page.context().browser()!.browserType().name() !== 'chromium') {
+    return over.evaluate((target, tops) => {
+      const entryOf = ({ name, text, inside }: OnDisk): object =>
+        text !== null
+          ? { name, isFile: true, isDirectory: false, file: (done: (file: File) => void) => done(new File([text], name, { type: 'text/markdown' })) }
+          : {
+              name, isFile: false, isDirectory: true,
+              createReader: () => {
+                const left = inside.map(entryOf)
+                return { readEntries: (done: (some: object[]) => void) => setTimeout(() => done(left.splice(0, 100))) }
+              },
+            }
+      const dataTransfer = { types: ['Files'], files: tops.map(({ name, text }) => new File([text ?? ''], name)), items: tops.map((top) => ({ kind: 'file', webkitGetAsEntry: () => entryOf(top) })), dropEffect: 'none', getData: () => '' }
+      for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(Object.defineProperty(new DragEvent(type, { bubbles: true, cancelable: true }), 'dataTransfer', { value: dataTransfer }))
+    }, paths.map(readDisk))
+  }
   const box = (await over.boundingBox())!
   const cdp = await page.context().newCDPSession(page)
   const at = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + Math.min(box.height / 2, 200)), data: { items: [], files: [...paths], dragOperationsMask: 1 } }
@@ -115,10 +151,14 @@ test('a folder with 90 files in 7 folders: the person goes on working, drops 30 
     await expect(page).toHaveURL(/show=adding$/)
     await expect(barTitle(page)).toHaveText('Knowledge')
     await expect(head(page)).toContainText('of 90')
-    await expect(page.locator('[data-knowledge-adding-hidden]')).toHaveText(en('specs.knowledge.adding.hidden_other', { count: 2 }))
+    // Safari itself hands over no file whose name begins with a dot
+    const isSafari = page.context().browser()!.browserType().name() === 'webkit'
+    await expect(page.locator('[data-knowledge-adding-hidden]')).toHaveText(en(isSafari ? 'specs.knowledge.adding.hidden_one' : 'specs.knowledge.adding.hidden_other', { count: isSafari ? 1 : 2 }))
     await expect(page.locator('[data-knowledge-adding-keep-open]')).toBeVisible()
-    // the folders that it had
-    await expect(entries(page).filter({ hasText: 'Overview.md' }).first().locator('[data-knowledge-adding-folder]')).toHaveText('Old handbook / 1 Chapter')
+    // the folders that it had; the one that all are in need not be said each time
+    const its = entries(page).filter({ hasText: 'Overview.md' }).first().locator('[data-knowledge-adding-folder]')
+    await expect(its).toHaveText('1 Chapter')
+    await expect(its).toHaveAttribute('title', 'Old handbook / 1 Chapter')
     await expectNoSeriousViolations(page)
   })
 
@@ -168,6 +208,9 @@ test('the network is cut, comes back, and nothing is lost or there twice; the st
   test.setTimeout(420_000 + CUT_MS + ROUNDS * 30_000)
   const team = await specsTeam(browser, [])
   team.owner.consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_RESET|ERR_FAILED|status of 50[023]|ERR_NETWORK/)
+  team.owner.consoleGuard.allow(OFFLINE_ERRORS)
+  // so says Firefox of a file on its way to the storage that is cut off
+  team.owner.consoleGuard.allow(/Cross-Origin Request Blocked: .+\/knowledge\/\S+ \(Reason: CORS request did not succeed\)/)
   const shop = await knowledgeShop(team)
   await start(page, team, shop)
   const files = handbook(4, 10)
@@ -341,6 +384,8 @@ test('a tab is closed in the middle: the browser asks, the next page says what i
   await chooseFolder(tab, folder)
   await expect(head(tab)).toContainText('of 24')
   await expect.poll(async () => (await here(shop)).length, { timeout: 30_000 }).toBeGreaterThan(8)
+  // the rest is still on its way when the tab goes, however long this machine takes until then
+  await storeTakes(tab, 120_000)
 
   await test.step('both tabs know of it', async () => {
     await reloadShown(page, team, homeOf(page))
@@ -348,8 +393,9 @@ test('a tab is closed in the middle: the browser asks, the next page says what i
   })
 
   await test.step('closing it is asked about', async () => {
-    // a browser asks only a person who did something on the page
-    await tab.locator('[data-knowledge-adding-keep-open]').click()
+    await expect(tab.locator('[data-knowledge-adding-keep-open]')).toBeVisible()
+    // a browser asks only a person who did something on the page. The line above moves with each file that arrives, its title does not
+    await barTitle(tab).click()
     const asked = new Promise<string>((resolve) => tab.once('dialog', (dialog) => void dialog.accept().then(() => resolve(dialog.type()))))
     await tab.close({ runBeforeUnload: true })
     expect(await asked).toBe('beforeunload')

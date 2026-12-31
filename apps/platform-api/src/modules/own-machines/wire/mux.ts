@@ -9,7 +9,7 @@
  * - `open` begins a stream with a header in JSON; the other side's `onOpen` gets it, and closes what it does not know.
  * - `data` is a part of a message (its last one is marked), text or bytes. A message keeps its borders and its kind, because
  *   what goes through is mostly the runner's own WebSocket.
- * - `end` says that no more messages come from this side; `close` ends the stream for both, with a code and a reason.
+ * - `end` says that no more messages come from this side; once both sides said so, the stream is over. `close` ends it for both, with a code and a reason.
  * - `credit`: a side may have `WINDOW_BYTES` on their way in one stream, and the receiver gives them back once whoever reads
  *   the stream took them. So a slow reader stops its own stream and nobody else's.
  *
@@ -104,6 +104,8 @@ export class MuxStream {
   /** What may still be sent before the other side gave something back. */
   private window = WINDOW_BYTES
   private ending: 'no' | 'asked' | 'sent' = 'no'
+  /** The other side sends no more. */
+  private isTheirEnd = false
   private isOver = false
   private handlers: StreamHandlers | null = null
   private incoming: Incoming[] = []
@@ -203,6 +205,7 @@ export class MuxStream {
     }
     if (this.ending === 'asked') {
       this.ending = 'sent'
+      this.finished()
       return frame(FRAME.end, this.id, null)
     }
     return null
@@ -220,10 +223,14 @@ export class MuxStream {
       return this.over(code, new TextDecoder().decode(rest.subarray(2)), { after: true })
     }
     if (kind === FRAME.end) {
+      if (this.isTheirEnd) return
+      this.isTheirEnd = true
       this.incoming.push({ end: true })
+      this.finished()
       void this.read()
       return
     }
+    if (this.isTheirEnd) return this.close(CLOSED.protocol, 'something after the end', { now: true })
     const flags = rest[0] ?? 0
     const part = rest.subarray(1)
     if (this.partBytes + part.byteLength > MESSAGE_BYTES) return this.close(CLOSED.tooBig, 'message too big', { now: true })
@@ -249,6 +256,14 @@ export class MuxStream {
     }
     this.incoming.push({ message, credit })
     void this.read()
+  }
+
+  /** Both sides said all that they had to say: the connection keeps nothing of this stream. What came is still read, and nobody hears of a close. */
+  private finished(): void {
+    if (this.isOver || this.ending !== 'sent' || !this.isTheirEnd) return
+    this.isOver = true
+    this.mux.forget(this.id)
+    this.wake()
   }
 
   private async read(): Promise<void> {

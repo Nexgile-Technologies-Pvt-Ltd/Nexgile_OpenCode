@@ -177,9 +177,9 @@ describe('the connection', () => {
 
 describe('what the Runtime answered last', () => {
   /** Each question waits until the test answers it. */
-  function asked(saysItIsOver?: boolean) {
+  function asked(saysItIsOver?: boolean, now = () => 77) {
     const open: Array<{ answer(value: unknown): void; fail(err: unknown): void }> = []
-    const answers = new Answers((() => new Promise((answer, fail) => open.push({ answer, fail }))) as Client, () => 77, saysItIsOver)
+    const answers = new Answers((() => new Promise((answer, fail) => open.push({ answer, fail }))) as Client, now, saysItIsOver)
     return { answers, open, key: Answers.key('me.get', undefined) }
   }
   test('of two answers, that to the later question counts', async () => {
@@ -305,6 +305,31 @@ describe('what the Runtime answered last', () => {
     open[0]!.fail(new Unreachable(false))
     await first
     expect(answers.isAsked(key)).toBe(false)
+  })
+  test('another part of a page waits for the answer that is on its way, but not when something was changed since it was asked, nor for a question that a later one has overtaken', async () => {
+    let now = 1_000
+    const { answers, open, key } = asked(false, () => now)
+    expect(answers.isComing(key)).toBe(false)
+    const first = answers.ask('me.get', undefined)
+    now = 1_060
+    expect([answers.isComing(key), answers.isComing(key, 60), answers.isComing(key, 59)]).toEqual([true, true, false])
+    answers.changed()
+    expect(answers.isComing(key)).toBe(false)
+    now = 1_061
+    const second = answers.ask('me.get', undefined)
+    expect(answers.isComing(key)).toBe(true)
+    open[1]!.answer('new')
+    await second
+    // the first one is still open, and its answer will not count
+    expect([answers.isAsked(key), answers.isComing(key)]).toEqual([true, false])
+    open[0]!.fail(new Unreachable(false))
+    await first
+    // without an answer it is over too: whoever comes then asks again
+    now = 1_100
+    const third = answers.ask('me.get', undefined)
+    open[2]!.fail(new Unreachable(false))
+    await third
+    expect(answers.isComing(key)).toBe(false)
   })
   test('without an answer, and after the session ended, what was there stays with its age; after a refusal it is gone', async () => {
     const { answers, open, key } = asked()

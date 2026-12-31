@@ -145,7 +145,7 @@ browser_tool({ command: "find login button" })
 browser_tool({ command: "click @e12" })
 browser_tool({ command: "click-at 350 200" })
 browser_tool({ command: "drag 100 200 300 400" })
-browser_tool({ command: "fill @e5 user@example.com" })
+browser_tool({ command: "fill @e5 Berlin" })
 browser_tool({ command: "type Hello World" })
 browser_tool({ command: "select @e3 optionValue" })
 browser_tool({ command: "select @e75 CNAME --assert-text Target --timeout 3000" })
@@ -176,7 +176,7 @@ The wrapper validates commands and returns actionable errors when arguments are 
 It also returns rich execution feedback for most commands, including before/after state where available (scroll positions, active element, URL/title transitions, resize clamping, request/error summaries, and window ownership/visibility details).
 
 You can batch commands with semicolons, for example:
-`fill @e1 user@example.com; fill @e2 password123; click @e3`
+`fill @e1 Berlin; fill @e2 Paris; click @e3`
 
 Batches run left-to-right and stop automatically after navigation commands (`navigate`, `click`, `back`, `forward`) so refs don’t go stale silently.
 

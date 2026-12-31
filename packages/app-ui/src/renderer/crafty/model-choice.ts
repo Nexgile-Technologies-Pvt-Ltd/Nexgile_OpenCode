@@ -48,16 +48,19 @@ const isModelId = (model: string | undefined): model is string => !!model && mod
  * What the menu shows: the live session's settings once it exists, else the pick, else the
  * workspace defaults. A model left unset is the connection's default, as in Craft's composer.
  */
-export function resolveCraftyModel({ connections, defaults, choice, session }: {
+export function resolveCraftyModel({ connections, defaults, choice, session, unchosen }: {
   connections: LlmConnectionWithStatus[]
   defaults: CraftyDefaults
   /** Already passed through `usableChoice`. */
   choice: CraftySessionModel
   session: CraftySessionModel | null
+  /** What a connection works with while nobody chose a model; absent: its default. */
+  unchosen?: (connection: LlmConnectionWithStatus | undefined) => string
 }): ResolvedCraftyModel {
   const connection = session ? session.llmConnection : choice.llmConnection
   const effective = resolveEffectiveConnectionSlug(connection, defaults.connection, connections)
-  const connectionDefault = connections.find(c => c.slug === effective)?.defaultModel ?? ''
+  const works = connections.find(c => c.slug === effective)
+  const connectionDefault = unchosen ? unchosen(works) : works?.defaultModel ?? ''
   const thinkingLevel = session?.thinkingLevel ?? choice.thinkingLevel ?? defaults.thinkingLevel
   if (session) return { connection, model: session.model ?? connectionDefault, thinkingLevel }
   if (choice.model) return { connection, model: choice.model, thinkingLevel }

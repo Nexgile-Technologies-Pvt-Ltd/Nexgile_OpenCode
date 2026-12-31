@@ -20,7 +20,8 @@ test('the routes are those of the API of the Runtime; if not: bun run api', () =
 })
 
 test('only the client asks the Runtime', () => {
-  expect(placesOf(/\bfetch\s*\(|XMLHttpRequest|EventSource|WebSocket|sendBeacon/, ['api/client.ts'])).toEqual([])
+  // the page of people without an account has a client of its own: it loads nothing of the Console, and sends no session
+  expect(placesOf(/\bfetch\s*\(|XMLHttpRequest|EventSource|WebSocket|sendBeacon/, ['api/client.ts', 'window/api.ts'])).toEqual([])
 })
 
 test('nothing comes from another host, and nothing is written into a document that its policy refuses', () => {

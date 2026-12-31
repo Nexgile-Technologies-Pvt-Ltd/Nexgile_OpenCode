@@ -35,11 +35,11 @@ afterAll(async () => {
 const A = () => ctx.orgA.id
 const editor = () => ctx.members.A.editor
 
-async function begin(who: Person = editor(), o: { declared?: Uint8Array; service?: ObjectsService } = {}) {
+async function begin(who: Person = editor(), o: { declared?: Uint8Array; service?: ObjectsService; ofADemo?: boolean } = {}) {
   const declared = o.declared ?? FILE
   const { object, upload } = await w.t.db.withOrg(
     A(),
-    (tx) => (o.service ?? w.deps.objects).createUpload(tx, { orgId: A(), class: 'workspace_upload', fileName: 'film.mp4', contentType: 'video/mp4', sizeBytes: declared.length, sha256: sha(declared), createdBy: who.userId }),
+    (tx) => (o.service ?? w.deps.objects).createUpload(tx, { orgId: A(), ...(o.ofADemo ? { class: 'dev_demo', fileName: 'a.txt', contentType: 'text/plain' } : { class: 'workspace_upload', fileName: 'film.mp4', contentType: 'video/mp4' }), sizeBytes: declared.length, sha256: sha(declared), createdBy: who.userId }),
     { userId: who.userId },
   )
   return { ...object, upload }
@@ -94,11 +94,11 @@ describe('a large file in parts', () => {
     expect(audit.map((r: Record<string, unknown>) => r.action)).toEqual(['object.uploaded'])
   })
 
-  test('a part gives it a new hour; without one it goes, with what was sent of it', async () => {
-    const o = await begin()
+  test('a part gives it a new hour; without one it goes, with what was sent of it (a file for a workspace has a day: file-transfers.integration.ts)', async () => {
+    const o = await begin(editor(), { declared: part(3), ofADemo: true })
     const first = (await row(o.id))!.expires_at.getTime()
     w.clock.now += 40 * 60_000
-    expect((await put(editor(), o.id, 1, part(1))).status).toBe(200)
+    expect((await put(editor(), o.id, 1, part(3))).status).toBe(200)
     expect((await row(o.id))!.expires_at.getTime()).toBe(first + 40 * 60_000)
 
     const uploadId = (await row(o.id))!.upload_id!
@@ -171,6 +171,49 @@ describe('a large file in parts', () => {
 })
 
 describe('what goes wrong on the way', () => {
+  describe('an upload of the server', () => {
+    const type = 'application/octet-stream'
+    async function sent(service: ObjectsService) {
+      const ref = await service.beginServerUpload({ orgId: A(), class: 'chat_move', contentType: type })
+      await service.putServerPart(ref, 1, part(3), TAIL)
+      return { ...ref, partCount: 1, sizeBytes: TAIL, sha256: null, fileName: 'chat.move', contentType: type, createdBy: editor().userId }
+    }
+
+    test('finished twice at the same moment: one row, and the slower call does not take the file away', async () => {
+      // Both join the parts before one of them writes its row, as two calls at the same moment can
+      let bothJoined = () => {}
+      const joined = new Promise<void>((resolve) => { bothJoined = resolve })
+      let calls = 0
+      const { service } = serviceWith((inner) => {
+        let first: ReturnType<ObjectStore['completeMultipart']> | undefined
+        return {
+          completeMultipart: async (...args) => {
+            const answer = await (first ??= inner.completeMultipart(...args))
+            if (++calls === 2) bothJoined()
+            await joined
+            return answer
+          },
+        }
+      })
+      const upload = await sent(service)
+      const ends = await Promise.allSettled([service.finishServerUpload(upload), service.finishServerUpload(upload)])
+      expect(ends.map((end) => end.status).sort()).toEqual(['fulfilled', 'rejected'])
+      expect(sha(await readBack(upload.objectId, service))).toBe(sha(part(3)))
+    })
+
+    test('whose row does not come to be leaves nothing', async () => {
+      const { service, store } = serviceWith(() => ({}))
+      let key = ''
+      const end = service.finishServerUpload(await sent(service), async (_tx, row) => {
+        key = row.key
+        throw new Error('not now')
+      })
+      expect(await end.catch((e: Error) => e.message)).toBe('not now')
+      expect(key).not.toBe('')
+      expect(await store.head('objects', key)).toBeNull()
+    })
+  })
+
   test('the server stops after the parts were joined: the next run goes on with the checks', async () => {
     let stops = true
     const s = serviceWith((inner) => ({

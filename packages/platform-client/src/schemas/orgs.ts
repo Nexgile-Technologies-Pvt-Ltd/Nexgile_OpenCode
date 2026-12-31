@@ -11,6 +11,7 @@ import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Slug, Timestamp } from './co
 import { PersonalDataSettings, PersonalDataSettingsBody } from './personal-data.ts'
 import { OrgRoleSchema } from './roles.ts'
 import { AgentHelpersSettings } from './specs-agent-chat-helpers.ts'
+import { OrgLanguage, SetOrgLanguage } from './languages.ts'
 import { TimeZone } from './workspaces.ts'
 
 /** Slugs that are never given to an organisation (they name parts of the product). */
@@ -117,6 +118,18 @@ export type DescribePicturesSettings = z.infer<typeof DescribePicturesSettings>
 export const OrgTimeZone = z.strictObject({ timeZone: TimeZone.nullable() })
 export type OrgTimeZone = z.infer<typeof OrgTimeZone>
 
+/**
+ * SHW-8: the largest file that a person of the organisation may put into a workspace from a browser, in MiB; `mb` null: what this installation allows
+ * (`mostMb`), which is also the most that can be chosen. One that is larger, because the installation was made to allow less, counts as `mostMb`.
+ */
+export const OrgFileLimit = z.strictObject({ mb: z.int().min(1).nullable(), mostMb: z.int().min(1) })
+export type OrgFileLimit = z.infer<typeof OrgFileLimit>
+/** `was`: what the page showed when the person changed it; 409 `changed_elsewhere` when it is something else now. */
+export const SetOrgFileLimitBody = z.strictObject({ mb: OrgFileLimit.shape.mb, was: OrgFileLimit.shape.mb })
+export type SetOrgFileLimitBody = z.infer<typeof SetOrgFileLimitBody>
+/** What counts now, in bytes. */
+export const fileLimitBytes = ({ mb, mostMb }: OrgFileLimit): number => Math.min(mb ?? mostMb, mostMb) * 1024 * 1024
+
 /** DRD-9: whether a knowledge file with a line that looks like a secret is refused, instead of read without that line (off in a new organisation). */
 export const RefuseSecretFilesSettings = z.strictObject({ enabled: z.boolean() })
 export type RefuseSecretFilesSettings = z.infer<typeof RefuseSecretFilesSettings>
@@ -124,6 +137,10 @@ export type RefuseSecretFilesSettings = z.infer<typeof RefuseSecretFilesSettings
 /** DRD-14: whether the recording of a meeting is kept beside its transcript, instead of deleted once that is there (off in a new organisation). */
 export const KeepRecordingsSettings = z.strictObject({ enabled: z.boolean() })
 export type KeepRecordingsSettings = z.infer<typeof KeepRecordingsSettings>
+
+/** BIG-3: whether the pages of a spec that the agent wrote are accepted one by one, and never many with one press (off in a new organisation). */
+export const AcceptOneByOneSettings = z.strictObject({ enabled: z.boolean() })
+export type AcceptOneByOneSettings = z.infer<typeof AcceptOneByOneSettings>
 
 /** OLD-8: whether the owners may bring the data of real people into tests; no until one of them says so (docs/specs/test-data.md). */
 export const RealTestDataSettings = z.strictObject({ enabled: z.boolean() })
@@ -308,6 +325,44 @@ export const ORG_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
+  'orgs.language.get': defineRoute({
+    id: 'orgs.language.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/language',
+    params: OrgParams,
+    response: OrgLanguage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.language.set': defineRoute({
+    id: 'orgs.language.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/language',
+    params: OrgParams,
+    body: SetOrgLanguage,
+    response: OrgLanguage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.fileLimit.get': defineRoute({
+    id: 'orgs.fileLimit.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/file-limit',
+    params: OrgParams,
+    response: OrgFileLimit,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.fileLimit.set': defineRoute({
+    id: 'orgs.fileLimit.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/file-limit',
+    params: OrgParams,
+    body: SetOrgFileLimitBody,
+    response: OrgFileLimit,
+    auth: 'session',
+    scope: 'org',
+  }),
   'orgs.refuseSecretFiles.get': defineRoute({
     id: 'orgs.refuseSecretFiles.get',
     method: 'GET',
@@ -324,6 +379,25 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: RefuseSecretFilesSettings,
     response: RefuseSecretFilesSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.acceptOneByOne.get': defineRoute({
+    id: 'orgs.acceptOneByOne.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/accept-one-by-one',
+    params: OrgParams,
+    response: AcceptOneByOneSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.acceptOneByOne.set': defineRoute({
+    id: 'orgs.acceptOneByOne.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/accept-one-by-one',
+    params: OrgParams,
+    body: AcceptOneByOneSettings,
+    response: AcceptOneByOneSettings,
     auth: 'session',
     scope: 'org',
   }),

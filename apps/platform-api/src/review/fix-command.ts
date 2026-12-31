@@ -5,23 +5,25 @@
  * - `review.fix_command`: one comment. The delivery only says that there is one (webhooks.ts); its text, its writer and what they may do are asked of
  *   the host. Who may not write to the repository gets no answer: on a public one that is everybody. Who may gets one answer in the conversation, the
  *   work or one line that says why not. Their account on the host must be linked in Nexgile, because the thread has the rights of a person.
+ *   Azure DevOps and Bitbucket do not tell a connection who may write: there the linked person's role in the organisation decides, as for the button.
  * - `review.fix_show`: that answer says how the thread stands now. It reads the row when it runs, so one that comes late or twice changes nothing.
  *
  * Payloads are ids; logs never hold a text or a login.
  */
 import { createJobQueue, type Db } from '@nexgile/db'
-import { roleAllows } from '@nexgile/platform-client'
+import { memberAllows } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { RetryJobAt } from '../jobs/registry.ts'
 import { GIT_ACCOUNTS_PATH } from '../modules/git/github/identity-link.ts'
-import { personOfGitHubAccount } from '../modules/git/github/person-of-account.ts'
+import { personOfGitHubAccount, type AccountPerson } from '../modules/git/github/person-of-account.ts'
+import { personOfServerAccount } from '../modules/git/person/of-account.ts'
 import type { ReviewEnv } from './env.ts'
 import { FIX_NOTE_MAX, fixesOf, fixJson, startFix } from './fix.ts'
-import { fixMark, HostTrouble } from './host.ts'
+import { fixMark, HostTrouble, type HostWriter } from './host.ts'
 import { hostOf } from './hosts.ts'
-import { enqueueFixShow, FIX_SHOW_JOB, readFinding, reviewRepository, SHOW_MAX_ATTEMPTS, type FindingRow } from './store.ts'
-import { fixAnswer, fixRefusal } from './texts.ts'
+import { enqueueFixShow, FIX_SHOW_JOB, readFinding, reviewRepository, SHOW_MAX_ATTEMPTS, type FindingRow, type ReviewRepositoryRow } from './store.ts'
+import { fixAnswer, fixRefusal, MAY_NOT_START } from './texts.ts'
 
 export const FIX_COMMAND_JOB = 'review.fix_command'
 const COMMAND_MAX_ATTEMPTS = 6
@@ -75,7 +77,7 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'jobId'>, orgId: str
   const repository = await env.db.withOrg(orgId, (tx) => reviewRepository(tx, repositoryId), { name: 'review.repository' })
   const host = repository && !repository.isRemoved ? hostOf(env, orgId, repository) : null
   if (!repository || !host) return 'not_connected'
-  const comment = await host.readComment(commentId)
+  const comment = await host.readComment(prNumber, commentId)
   const command = fixCommandOf(comment?.body)
   if (!comment?.writer || !command || comment.conversation === null) return 'no_command'
   const conversation = comment.conversation
@@ -83,18 +85,24 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'jobId'>, orgId: str
     select id from pull_request_review_findings where org_id = ${tx.orgId} and repository_id = ${repositoryId} and pr_number = ${prNumber} and comment_id = ${conversation}`, { name: 'review.finding_of_comment' })
   if (!finding[0]) return 'no_finding'
   const findingId = finding[0].id
-  if (!(await host.mayWrite(comment.writer.login))) return 'not_writer'
-  await host.markSeen(commentId)
-  const refuse = async (sentence: string): Promise<void> => void (await host.answer(prNumber, conversation, null, fixMark(commentId), fixRefusal(commentId, sentence)))
+  const { words } = host
+  const mayWrite = await host.mayWrite(comment.writer)
+  if (mayWrite === false) return 'not_writer'
+  const person = await personAt(env, orgId, repository, comment.writer)
+  // where the host does not say who may write, a stranger under a public repository gets no answer either
+  if (mayWrite === null && !person && !repository.isPrivate) return 'not_writer'
+  await host.markSeen(prNumber, commentId)
+  const refuse = async (sentence: string): Promise<void> => void (await host.answer(prNumber, conversation, null, fixMark(commentId), fixRefusal(commentId, sentence, words)))
 
-  const person = await personOfGitHubAccount(env.db, orgId, comment.writer.accountId, env.github.webUrl)
   if (!person) {
-    await refuse(`Nexgile does not know who you are there: link your GitHub account at ${env.publicUrl.replace(/\/+$/, '')}${GIT_ACCOUNTS_PATH}, and write it again`)
+    // an organisation may have no sign-in for its own server; the button in Nexgile is always there
+    const orThere = repository.provider === 'github' ? '' : `. If you cannot link it there, give the finding to an agent in Nexgile`
+    await refuse(`Nexgile does not know who you are there: link your ${words.name} account at ${env.publicUrl.replace(/\/+$/, '')}${GIT_ACCOUNTS_PATH}, and write it again${orThere}`)
     return 'not_linked'
   }
   // the same right as the button needs (reviews.findings.fix)
-  if (!roleAllows(person.role, 'workspace.create')) {
-    await refuse('You may only read in this organisation of Nexgile: ask somebody who may work there')
+  if (!memberAllows(person.who, 'cowork.threads.start')) {
+    await refuse(MAY_NOT_START)
     return 'refused'
   }
   let started: FindingRow
@@ -107,7 +115,7 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'jobId'>, orgId: str
   }
   const thread = await env.db.withOrg(orgId, async (tx) => (started.fixThreadId ? ((await fixesOf(tx, [started.fixThreadId])).get(started.fixThreadId) ?? null) : null), { name: 'review.fix_thread_now' })
   if (!thread) return 'refused'
-  const answerId = await host.answer(prNumber, conversation, null, fixMark(commentId), fixAnswer(commentId, { ...fixJson(thread, env.publicUrl), error: thread.error }))
+  const answerId = await host.answer(prNumber, conversation, null, fixMark(commentId), fixAnswer(commentId, { ...fixJson(thread, env.publicUrl), error: thread.error }, words))
   if (answerId !== null) {
     await env.db.withOrg(
       orgId,
@@ -123,6 +131,12 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'jobId'>, orgId: str
   return 'answered'
 }
 
+/** The person of the organisation whose account of the host this is. */
+const personAt = (env: ReviewEnv, orgId: string, repository: ReviewRepositoryRow, { accountId }: HostWriter): Promise<AccountPerson | null> =>
+  repository.provider === 'github' ? personOfGitHubAccount(env.db, orgId, Number(accountId), env.github.webUrl)
+  : repository.installationId ? personOfServerAccount(env.db, orgId, repository.installationId, accountId)
+  : Promise.resolve(null)
+
 /** The answer under the finding, as the thread stands now. */
 export async function showFix(env: ReviewEnv, orgId: string, findingId: string): Promise<void> {
   await env.db.withOrg(
@@ -135,7 +149,7 @@ export async function showFix(env: ReviewEnv, orgId: string, findingId: string):
       const thread = threads.get(finding.fixThreadId)
       const host = repository && !repository.isRemoved ? hostOf(env, orgId, repository) : null
       if (!thread || !host) return
-      await host.answer(finding.prNumber, finding.commentId, finding.fixReplyId, fixMark(finding.fixAskedIn), fixAnswer(finding.fixAskedIn, { ...fixJson(thread, env.publicUrl), error: thread.error }))
+      await host.answer(finding.prNumber, finding.commentId, finding.fixReplyId, fixMark(finding.fixAskedIn), fixAnswer(finding.fixAskedIn, { ...fixJson(thread, env.publicUrl), error: thread.error }, host.words))
     },
     { name: 'review.fix_show', silentMs: 5 * 60_000 },
   )

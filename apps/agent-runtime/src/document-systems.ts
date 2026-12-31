@@ -65,6 +65,12 @@ export class DocumentSystemsOfAreas implements OpensSystems {
     return this.systems.open(areaId, connection, given)
   }
 
+  /** The same for a file that stays there, and of which somebody reads parts. */
+  async session(areaId: string, connection: string, signal?: AbortSignal): ReturnType<DocumentSystems['session']> {
+    if ((await this.base.stops.covering({ areaId, connection })) !== null) throw new SystemProblem('held', `A person holds the connection "${connection}" back, so nothing leaves over it.`)
+    return this.systems.session(areaId, connection, signal)
+  }
+
   /** For the page of the connections and for whoever watches them. Null: there is no such connection. */
   async test({ areaId, connection, signal }: TestAsked): Promise<ConnectionTest | null> {
     const given = await this.connectionOf(areaId, connection)

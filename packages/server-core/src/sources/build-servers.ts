@@ -22,10 +22,18 @@ import {
   type SourceWithCredential,
   type SummarizeCallback,
 } from '@nexgile/shared/sources'
+import { ownSignInRuleOf, ownSignInsFor, ownSignInWords, type SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
 import { perf } from '@nexgile/shared/utils'
 import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
 import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
+import { OUTSIDE_THREAD_HEADER } from '@nexgile/shared/threads/outside'
+import { TASK_START_HEADER } from '@nexgile/shared/threads/task-starts'
 import { getCredentialManager } from '@nexgile/shared/credentials'
+
+/** What only we may say to the platform: from which thread (DOR-3) and which run of a task (AUT-2) a call comes. */
+const HEADERS_OF_OURS: ReadonlySet<string> = new Set([OUTSIDE_THREAD_HEADER, TASK_START_HEADER])
+
+const NOBODYS_TURN: SourceTurn = { who: () => ({ kind: 'nobody' }), signInNeeded: ({ rule }) => ownSignInWords.page(rule) }
 
 const defaultLog = createScopedLogger(CONSOLE_LOGGER, 'sources')
 
@@ -34,7 +42,9 @@ export async function buildServersFromSources(
   sessionPath?: string,
   tokenRefreshManager?: TokenRefreshManager,
   summarize?: SummarizeCallback,
-  log: Logger = defaultLog
+  log: Logger = defaultLog,
+  /** For whom: a source that people sign in to themselves (CTL-7) is asked with their account. Without it, nobody known asks. */
+  turn: SourceTurn = NOBODYS_TURN
 ) {
   // A server a project folder declares is never built (so never started) until the user
   // approved that folder's MCP files as they are now (MCP-03).
@@ -54,13 +64,26 @@ export async function buildServersFromSources(
   const credManager = getSourceCredentialManager()
   const serverBuilder = getSourceServerBuilder()
 
+  // What people sign in to themselves (CTL-7). An API's tool asks with each call instead.
+  const rules = new Map(sources.flatMap((source) => {
+    const rule = ownSignInRuleOf(source)
+    return rule ? [[source, rule] as const] : []
+  }))
+  const signIns = await ownSignInsFor([...rules.values()], turn)
+
   // Load credentials for all sources
   const sourcesWithCreds: SourceWithCredential[] = await Promise.all(
-    sources.map(async (source) => ({
-      source,
-      token: await credManager.getToken(source),
-      credential: await credManager.getApiCredential(source),
-    }))
+    sources.map(async (source) => {
+      const rule = rules.get(source)
+      const own = rule && { rule, signIn: signIns.get(rule.slug)!, turn }
+      if (rule?.mode === 'own') return { source, own }
+      return {
+        source,
+        token: await credManager.getToken(source),
+        credential: await credManager.getApiCredential(source),
+        ...(own ? { own } : {}),
+      }
+    })
   )
   span.mark('credentials.loaded')
 
@@ -113,6 +136,15 @@ export async function buildServersFromSources(
     summarize,
     getCredentialForSource,
   )
+  if (turn.headersFor) {
+    for (const server of Object.values(result.mcpServers)) {
+      if (server.type === 'stdio') continue
+      const ours = await turn.headersFor(server.url)
+      // The source's own words for a header of ours do not count, also where we have nothing to say
+      const kept = Object.entries(server.headers ?? {}).filter(([name]) => !HEADERS_OF_OURS.has(name.toLowerCase()))
+      if (Object.keys(ours).length > 0 || kept.length < Object.keys(server.headers ?? {}).length) server.headers = { ...Object.fromEntries(kept), ...ours }
+    }
+  }
   span.mark('servers.built')
   span.setMetadata('mcpCount', Object.keys(result.mcpServers).length)
   span.setMetadata('apiCount', Object.keys(result.apiServers).length)

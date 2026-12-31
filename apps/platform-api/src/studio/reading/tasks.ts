@@ -1,16 +1,20 @@
 /** What a package is read for (STU-2, STU-3, STU-7, STU-12). Pure: it runs on a thread (`worker.ts`), in a process (`child.ts`), or at once for a small text (`index.ts`). */
 import { bytesOfWords, type FileProblem, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
-import { joinPackages, type JoinedPackage } from '@nexgile/agent-spec/merge'
+import { joinPackages, type Decision, type JoinedPackage, type Single, type Words } from '@nexgile/agent-spec/merge'
 import { newlyNamed, type NewlyNamed } from '@nexgile/agent-spec/notes'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { saveAsFile, type SavedAsFile, type SaveAsFileTask } from '../projects/as-file.ts'
+import { partsSay, type PartSays } from '../agents/parts.ts'
 import { agentsSay, type AgentSays } from '../agents/says.ts'
 import { propose, type Proposed, type ProposeTask } from '../assistant/propose.ts'
 import { keepApprovals, type KeepApprovalsTask } from '../programs/keep-approvals.ts'
 import { receive, type Received, type ReceiveTask } from '../programs/receive.ts'
 import { templateWords } from '../assistant/template-words.ts'
 import { lookBeforeGiving, type LookedForOthers, type LookForOthersTask } from '../given/check.ts'
+import { readValuesTable, type ReadValuesTable } from '../registry/values-table.ts'
 import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
+import { differencesOf, saidIn, type Differences, type DifferencesTask, type SaidTask } from '../promotions/said.ts'
+import { keepSingles, putSingle, readSingles, settingsOf, type FoundSettings, type KeepSinglesTask, type KeptSingles, type PutSingleTask, type SettingsTask, type SingleSaid, type SinglesTask } from '../ways/reading.ts'
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { shelveTable, tableEffect, takeTable, type FoundEffect, type ShelvedTable, type ShelveTableTask, type TableEffectTask, type TakenTable, type TakeTableTask } from '../decision-tables/reading.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
@@ -24,10 +28,14 @@ export type ReadingTask =
   | { task: 'values'; files: Texts }
   /** What the list of agents says about each of these files of agents; null for one that nobody can read (#1770). */
   | { task: 'agents'; files: Texts }
+  /** What each of these workflows, reads and actions says about the agents that it uses, or that use it; null for one that nobody can read (BLD-3). */
+  | { task: 'parts'; files: Texts }
+  /** The rows of a file with notes about agents (BLD-3). */
+  | { task: 'valuesTable'; content: Uint8Array }
   /** What each of these templates needs, in words for the assistant; null for a file that is none (FIL-4). */
   | { task: 'templates'; files: Texts }
   /** Two changes of the same files in one. */
-  | { task: 'join'; base: Texts; theirs: Texts; mine: Texts; prefer?: 'mine' | 'theirs' }
+  | { task: 'join'; base: Texts; theirs: Texts; mine: Texts; prefer?: Words | readonly Decision[] }
   /** What is different between two versions (STU-7). */
   | ({ task: 'compare' } & ComparisonTask)
   /** One archive with all files, without a signature (STU-12). Null when the package cannot be packed. */
@@ -53,6 +61,14 @@ export type ReadingTask =
   | ({ task: 'takeTable' } & TakeTableTask)
   /** What a version of such a table would change in a project. */
   | ({ task: 'tableEffect' } & TableEffectTask)
+  /** What stands at some places of files, what can be a value of a step, and files with other values at such places (BLD-9). */
+  | ({ task: 'singles' } & SinglesTask)
+  | ({ task: 'settings' } & SettingsTask)
+  | ({ task: 'putSingle' } & PutSingleTask)
+  | ({ task: 'keepSingles' } & KeepSinglesTask)
+  /** What two contents of a file say differently, and what others say there (BLD-9). */
+  | ({ task: 'differences' } & DifferencesTask)
+  | ({ task: 'said' } & SaidTask)
 
 export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' }
   ? FileProblem[]
@@ -76,6 +92,10 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
             ? LookedForOthers
             : T extends { task: 'agents' }
               ? Array<AgentSays | null>
+              : T extends { task: 'parts' }
+              ? Array<PartSays | null>
+              : T extends { task: 'valuesTable' }
+              ? ReadValuesTable
               : T extends { task: 'templates' }
               ? Array<string | null>
               : T extends { task: 'named' }
@@ -88,10 +108,22 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
                       ? TakenTable
                       : T extends { task: 'tableEffect' }
                         ? FoundEffect
-                        : Compared
+                        : T extends { task: 'singles' }
+                          ? SingleSaid[][]
+                          : T extends { task: 'settings' }
+                            ? FoundSettings
+                            : T extends { task: 'putSingle' }
+                              ? string | null
+                              : T extends { task: 'keepSingles' }
+                                ? KeptSingles[]
+                                : T extends { task: 'differences' }
+                                  ? Differences
+                                  : T extends { task: 'said' }
+                                    ? Array<Array<Single | undefined>>
+                                    : Compared
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | Texts | null {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] | Differences | Array<Array<Single | undefined>> {
   switch (task.task) {
     case 'problems':
       return task.files.flatMap(([path, content]) => unreadableBecause(path, bytesOfWords(content)))
@@ -99,6 +131,10 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return task.files.map(([path, content]) => valueOfFile(path, bytesOfWords(content)) ?? null)
     case 'agents':
       return agentsSay(task.files)
+    case 'parts':
+      return partsSay(task.files)
+    case 'valuesTable':
+      return readValuesTable(task.content)
     case 'templates':
       return templateWords(task.files)
     case 'join':
@@ -133,5 +169,17 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return takeTable(task)
     case 'tableEffect':
       return tableEffect(task)
+    case 'singles':
+      return readSingles(task)
+    case 'settings':
+      return settingsOf(task)
+    case 'putSingle':
+      return putSingle(task)
+    case 'keepSingles':
+      return keepSingles(task)
+    case 'differences':
+      return differencesOf(task)
+    case 'said':
+      return saidIn(task)
   }
 }

@@ -22,7 +22,8 @@ export function mapProblem(t: TFunction, error: unknown): StudioProblem | { text
     if (reason === 'other_owner' || reason === 'owner_may_not') return { text: t(`studio.map.refused.${reason}_unnamed`) }
     return { text: t(`studio.map.refused.${reason}`) }
   }
-  const { limit, max } = detailsOf(error)
+  const { limit, max, reason } = detailsOf(error)
+  if (reason === 'variant_only') return { text: t('studio.map.refused.variant_only') }
   if (limit === MAP_LIMIT) return { text: t('studio.map.refused.limit', { max: String(max) }) }
   return studioProblem(error)
 }

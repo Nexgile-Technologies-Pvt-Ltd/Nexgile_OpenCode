@@ -1,8 +1,8 @@
 /** Every change of a setting of the area, the newest first, what waits for another administrator, and what can be changed. The address has the search in it. */
-import type { ConsolePageProps } from '../../pages/index.ts'
+import { type ConsolePageProps, isHere } from '../../pages/index.ts'
 import { timesIn, type Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -11,6 +11,12 @@ import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
+import { type Asked, askedOf, isDone, type Overview as Numbered, pathToChanges, RESULTS, timeQuery, whichQuery } from '../overview/asked.ts'
+import { FILTER_PILL } from '../overview/Numbers.tsx'
+import { NotDoneList } from '../overview/NotDoneList.tsx'
+import { Overview, useNumbers } from '../overview/Overview.tsx'
+import { TimeOfPage } from '../overview/Time.tsx'
+import { numberIn, RESULT_NAMES } from '../overview/words.ts'
 import { type Change, personName, settingName } from '../words.ts'
 import { Proposals } from './Proposals.tsx'
 import { GoBack } from './SettingButtons.tsx'
@@ -20,40 +26,58 @@ import { useSettings } from './state.ts'
 /** Below it, everything is on the page anyway. */
 const FEW = 10
 
-export function ChangeList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
+type Props = Pick<ConsolePageProps, 'area' | 'me'>
+/** With the part `changes_overview`, the numbers of a time stand above the list, and the list has the same time and filters (SEE-6, docs/agents/audit-overview.md). */
+export const ChangeList = (props: Props) => (isHere({ feature: 'changes_overview' }, props.area) ? <WithOverview {...props} /> : <List {...props} over={null} />)
+
+function WithOverview(props: Props) {
+  const { address } = useConsole()
+  usePlace()
+  const asked = askedOf(address.query())
+  return <List {...props} over={{ asked, numbers: useNumbers(props.area.id, asked) }} />
+}
+
+function List({ area, me, over }: Props & { over: { asked: Asked; numbers: Shown<Numbered> } | null }) {
   const texts = useTexts()
   const { t, language } = texts
   const { address } = useConsole()
   usePlace()
   const asked = address.query()
   const [search, name, before] = [asked.get('search')?.trim() ?? '', asked.get('name') ?? '', asked.get('before') ?? '']
-  const list = useAnswer('settings.changes', { params: { area: area.id }, query: { ...(search && { search }), ...(name && { name }), ...(before && { before: Number(before) }) } })
+  const isOfDone = over === null || isDone(over.asked.result)
+  const more = over ? { ...timeQuery(over.asked), ...whichQuery(over.asked) } : { ...(search && { search }), ...(name && { name }) }
+  const list = useAnswer('settings.changes', { params: { area: area.id }, query: { ...more, ...(isOfDone && before && { before: Number(before) }) } }, { waits: !isOfDone })
   const { known, settings, proposals, mayChange, shared, wayBack, settingsNow } = useSettings(area, me, () => void list.refresh())
   const changes = list.data?.changes ?? []
   const go = (query: Record<string, string>): void => {
+    if (over) return address.go(pathToChanges(area.id, over.asked, query))
     const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
     address.go(areaPath(area.id, 'changes') + (text && `?${text}`))
   }
-  const isFiltered = search !== '' || name !== '' || before !== ''
+  const isFiltered = search !== '' || name !== '' || before !== '' || (over !== null && Object.keys(whichQuery(over.asked)).length > 0)
   const isLong = useIsLong(isFiltered || changes.length > FEW || list.data?.next != null)
-  const nothing = nothingOn(t, before, t(isFiltered ? 'changes.nothing' : 'changes.empty'))
+  const isOfTime = over !== null && over.asked.days !== 'all'
+  const nothing = nothingOn(t, before, t(isFiltered ? 'changes.nothing' : isOfTime ? 'changes.over.nothing' : 'changes.empty'))
+  const [refused, outdated] = [over?.numbers.data?.sums.refused ?? 0, over?.numbers.data?.sums.outdated ?? 0]
   const timeZone = known.data?.timeZone ?? 'UTC'
   const now = new Date().toISOString()
   const times = timesIn(language, timeZone, changes.at(-1)?.at ?? now, now)
   // one that nobody can change any more is still what the address asks for
   const names = [...new Set([...settings.map((one) => one.name), ...(name ? [name] : [])])]
   return (
-    <Page title={t('changes.title')} known={known}>
+    <Page title={t('changes.title')} known={known} actions={over && <TimeOfPage area={area.id} asked={over.asked} shown={over.numbers.data ?? null} />}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('changes.explained')}</p>
+      {over && proposals.length > 0 && <div className="mb-6 max-w-6xl"><Proposals settingsNow={settingsNow} times={times} mayChange={mayChange} {...shared} /></div>}
+      {over && <Overview area={area} me={me.id} asked={over.asked} known={over.numbers} />}
       <div className="grid max-w-6xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="grid min-w-0 gap-6">
-          {proposals.length > 0 && <Proposals settingsNow={settingsNow} times={times} mayChange={mayChange} {...shared} />}
+          {!over && proposals.length > 0 && <Proposals settingsNow={settingsNow} times={times} mayChange={mayChange} {...shared} />}
           <section aria-labelledby="changes-all" className="min-w-0">
-            <h2 id="changes-all" className="mb-2 text-title">
-              {t('changes.all')}
+            <h2 id="changes-all" tabIndex={-1} className="mb-2 scroll-mt-4 text-title">
+              {t(isOfDone || !over ? 'changes.all' : over.asked.result === 'refused' ? 'changes.over.list.refused' : 'changes.over.list.outdated')}
             </h2>
-            {isLong && (
-              <ListForm values={{ search, name }} from={before} found={list.data ? { count: changes.length, hasMore: list.data.next !== null, nothing } : null} send={t('runs.list.find')} onSend={go}>
+            {(isLong || over) && (
+              <ListForm values={{ search, name, ...(over && { result: over.asked.result }) }} from={before} found={list.data ? { count: changes.length, hasMore: list.data.next !== null, nothing } : null} send={t('runs.list.find')} onSend={go}>
                 <ListField label={t('changes.search')} className="min-w-0 flex-1 basis-56">
                   <input name="search" type="search" maxLength={200} defaultValue={search} className={FIELD} />
                 </ListField>
@@ -67,11 +91,30 @@ export function ChangeList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) 
                     ))}
                   </select>
                 </ListField>
+                {over && (
+                  <ListField label={t('changes.over.result')} className="min-w-0 basis-52 max-sm:basis-full">
+                    <select name="result" defaultValue={over.asked.result} className={FIELD}>
+                      <option value="">{t('changes.over.result.any')}</option>
+                      {RESULTS.map((one) => <option key={one} value={one}>{t(RESULT_NAMES[one])}</option>)}
+                    </select>
+                  </ListField>
+                )}
               </ListForm>
             )}
-            <KnownPart known={list} isSecond>
+            {over && isOfDone && over.asked.result === '' && refused + outdated > 0 && (
+              <p className="mb-3 flex flex-wrap items-center gap-2 text-label">
+                {t('changes.over.notMade', { count: refused + outdated })}
+                {([['refused', refused], ['outdated', outdated]] as const).filter(([, count]) => count > 0).map(([result, count]) => (
+                  <button key={result} type="button" onClick={() => go({ result })} className={FILTER_PILL}>{t(`changes.over.only.${result}`, { count, number: numberIn(texts, count) })}</button>
+                ))}
+              </p>
+            )}
+            {!isOfDone ? <NotDoneList area={area.id} asked={over!.asked} /> : <KnownPart known={list} isSecond>
               {changes.length === 0 ? (
-                <Notice>{nothing}</Notice>
+                <Notice>
+                  {nothing}
+                  {isOfTime && before === '' && <button type="button" onClick={() => go({ days: 'all' })} className="block min-h-8 underline underline-offset-2 pointer-coarse:min-h-11">{t('changes.over.time.all')}</button>}
+                </Notice>
               ) : (
                 <ol className="divide-y divide-subtle rounded-lg border bg-paper">
                   {changes.map((change) => {
@@ -107,7 +150,7 @@ export function ChangeList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) 
                   on={list.data.next === null ? null : { text: t('agents.list.more'), go: () => go({ search, name, before: String(list.data!.next) }) }}
                 />
               )}
-            </KnownPart>
+            </KnownPart>}
             <p className="mt-4 text-label text-secondary">{t('runs.head.zone', { zone: timeZone })}</p>
           </section>
         </div>

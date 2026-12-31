@@ -10,6 +10,7 @@
  * POST   /try                      studio.contentRules.try             studio.project.view
  * POST   /try/file?name=           studio.contentRules.tryFile         studio.project.view     the text of a file, to try it
  * POST   /try/runtime              studio.contentRules.tryInRuntime    studio.package.edit     waits for a Runtime up to 45 seconds
+ * POST   /compare                  studio.contentRules.compare         studio.package.edit     a made-up text, by the services of clouds of a Runtime too (GRD-7)
  * GET    /examples                 studio.contentRules.examples        studio.project.view     their texts for whoever may write or approve
  * POST   /examples                 studio.contentRules.addExample      studio.runtime.manage
  * PUT    /examples/:exampleId      studio.contentRules.changeExample   studio.runtime.manage
@@ -22,6 +23,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { STUDIO_CONTENT_RULES_LIMITS, StudioContentRulesPage, StudioContentRulesSeen } from './studio-content-rules.ts'
 import { StudioPerson } from './studio-projects.ts'
+import { StudioSeverity } from './studio-releases.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_RULE_TRY_LIMITS = {
@@ -70,11 +72,15 @@ export type StudioRuleTry = z.infer<typeof StudioRuleTry>
  * than Studio and know more of them.
  */
 const Places = z.array(Place).min(1).max(STUDIO_RULE_PLACES.length)
+/** How bad it is, and what follows from that, where the rules say it (GRD-4). */
+export const STUDIO_RULE_FOLLOWS = ['note', 'warn', 'ask', 'refuse'] as const
+const Follow = z.enum(STUDIO_RULE_FOLLOWS)
+const howBad = { severity: StudioSeverity.optional(), follows: Follow.optional() }
 const Find = z.discriminatedUnion('what', [
-  z.strictObject({ what: z.literal('value'), kind: z.string(), rule: z.string().nullable(), server: z.literal(true).optional(), words: z.string(), places: Places, then: z.enum(['let_through', 'note', 'hide', 'ask', 'refuse']), count: Count }),
-  z.strictObject({ what: z.literal('mark'), mark: z.string(), words: z.string().nullable(), places: Places, then: z.enum(['note', 'approval']), count: Count }),
+  z.strictObject({ what: z.literal('value'), kind: z.string(), rule: z.string().nullable(), server: z.literal(true).optional(), words: z.string(), places: Places, then: z.enum(['let_through', 'note', 'hide', 'ask', 'refuse']), count: Count, ...howBad }),
+  z.strictObject({ what: z.literal('mark'), mark: z.string(), words: z.string().nullable(), places: Places, then: z.enum(['note', 'approval']), count: Count, ...howBad }),
   z.strictObject({ what: z.literal('harm'), harm: z.string(), level: z.string(), words: z.string().nullable(), places: Places, then: z.enum(['note', 'ask', 'refuse']), count: Count }),
-  z.strictObject({ what: z.literal('topic'), name: z.string(), places: Places, then: z.enum(['note', 'approval', 'refuse']) }),
+  z.strictObject({ what: z.literal('topic'), name: z.string(), places: Places, then: z.enum(['note', 'approval', 'refuse']), ...howBad }),
   z.strictObject({ what: z.literal('server'), name: z.string(), says: z.enum(['note', 'ask', 'refuse', 'wait']), reason: z.string().nullable(), isAway: z.boolean(), places: Places }),
 ])
 export type StudioTriedFind = z.infer<typeof Find>
@@ -99,24 +105,58 @@ const Fit = z.strictObject({
   says: z.string().nullable(),
 })
 export type StudioTriedFit = z.infer<typeof Fit>
+/** `TriedJudged`: what the model of an area has judged by the rules in words (GRD-4). Only a Runtime says it. */
+const Judged = z.strictObject({
+  rules: z.array(z.strictObject({
+    name: z.string(), question: z.string().nullable(), sets: z.array(z.string()), severity: StudioSeverity, then: Follow, sentence: z.string(), words: z.string().nullable(), why: z.string().nullable(), places: Places,
+  })).max(L.finds),
+  asked: Count,
+  without: z.strictObject({ why: z.string(), then: z.enum(['go_on', 'ask', 'wait', 'refuse']) }).nullable(),
+  calls: Count,
+  costUsd: z.string(),
+  tookMs: z.number().min(0),
+})
+export type StudioTriedJudged = z.infer<typeof Judged>
 export const StudioTriedText = z.strictObject({
   verdict: z.enum(['pass', 'ask', 'refuse', 'wait']),
   raises: z.boolean(),
-  reads: z.array(z.union([z.string(), z.strictObject({ kind: z.string(), number: z.string() })])),
+  /** `shown`: what a model may know of a hidden date: another day, or only its year. */
+  reads: z.array(z.union([z.string(), z.strictObject({ kind: z.string(), number: z.string(), shown: z.string().optional() })])),
   found: z.array(Find).max(L.finds),
   more: Count,
-  gaps: z.array(z.strictObject({ gap: z.enum(['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule']), name: z.string().optional(), why: z.string().optional() })).max(200),
+  gaps: z.array(z.strictObject({ gap: z.enum(['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule', 'judged']), name: z.string().optional(), why: z.string().optional() })).max(200),
   tookMs: z.number().min(0),
   /** Only with `read`. From an older Runtime it is missing then, too. */
   sentences: Sentences.optional(),
   /** Only for a text that comes in, and with a rule about topics or sense. From an older Runtime it is missing then, too. */
   fit: Fit.optional(),
+  /** Only where a rule in words holds for the text, and only from a Runtime that knows them. */
+  judged: Judged.optional(),
 })
 export type StudioTriedText = z.infer<typeof StudioTriedText>
 
 /** `rules`: the version that it was, because somebody can sign or throw away one meanwhile. Null: there is none yet, and what every area looks for by itself was looked for. */
 export const StudioRuleTried = z.strictObject({ rules: z.strictObject({ number: z.number().int().min(1), state: z.enum(['draft', 'signed']) }).nullable(), tried: StudioTriedText })
 export type StudioRuleTried = z.infer<typeof StudioRuleTried>
+
+/** `Comparison`: what the service of a cloud finds beside our own check, in a made-up text (GRD-7). */
+export const StudioCloudCompared = z.discriminatedUnion('isAnswered', [
+  z.strictObject({
+    isAnswered: z.literal(true),
+    compared: z.strictObject({
+      name: z.string(), service: z.string(), region: z.string().nullable(), hasNoKey: z.boolean(), least: Share.nullable(), text: z.string(),
+      rows: z.array(z.strictObject({
+        kind: z.string(), as: z.string().nullable(), words: z.string(), ours: Share.nullable(), theirs: z.strictObject({ sure: Share.nullable(), counts: z.boolean() }).nullable(), then: z.enum(['let_through', 'note', 'hide', 'ask', 'refuse']),
+      })).max(200),
+      tookMs: z.number().min(0),
+    }),
+  }),
+  z.strictObject({ isAnswered: z.literal(false), name: z.string(), service: z.string(), why: z.string() }),
+])
+export type StudioCloudCompared = z.infer<typeof StudioCloudCompared>
+/** Empty: the settings file of this Runtime names no service of a cloud that finds personal data. */
+export const StudioRuleCompared = z.strictObject({ rules: StudioRuleTried.shape.rules, services: z.array(StudioCloudCompared).max(20) })
+export type StudioRuleCompared = z.infer<typeof StudioRuleCompared>
 
 /** 409 of a try in a Runtime, `details.reason`, beside those of every order (`docs/agents/try-a-draft.md`). `too_slow`: no answer in time. */
 export const STUDIO_RULE_TRY_REFUSALS = ['too_slow', 'not_answered'] as const
@@ -197,6 +237,11 @@ export const STUDIO_RULE_TRY_ROUTES = {
   'studio.contentRules.tryInRuntime': defineRoute({
     id: 'studio.contentRules.tryInRuntime', method: 'POST', path: `${RULES}/try/runtime`, params: ofOrg, body: z.strictObject({ ...tryFields, projectId: Id, runtimeId: Id, area: z.string().min(1).max(100) }), response: StudioRuleTried,
     maxBodyBytes: L.requestBytes, answerSeconds: L.runtimeSeconds + 15, ...studioWrite,
+  }),
+  'studio.contentRules.compare': defineRoute({
+    id: 'studio.contentRules.compare', method: 'POST', path: `${RULES}/compare`, params: ofOrg,
+    body: z.strictObject({ rules: Which, /** The project for which the Runtime takes the order. None of its own rules count. */ projectId: Id, runtimeId: Id, area: z.string().min(1).max(100), /** Of the made-up text. */ language: z.enum(['en', 'de']) }),
+    response: StudioRuleCompared, answerSeconds: L.runtimeSeconds + 15, ...studioWrite,
   }),
   'studio.contentRules.examples': defineRoute({ id: 'studio.contentRules.examples', method: 'GET', path: `${RULES}/examples`, params: ofOrg, response: StudioRuleExamples, ...studioRead }),
   'studio.contentRules.addExample': defineRoute({

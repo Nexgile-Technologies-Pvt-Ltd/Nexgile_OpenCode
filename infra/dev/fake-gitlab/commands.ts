@@ -12,8 +12,10 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gitlabWebhook, type FakeGitLab, type FakeGitLabMergeRequest, type FakeGitLabProject, type FakeGitLabToken } from '../../../apps/platform-api/test/fakes/fake-gitlab.ts'
+import { madeUpJobs } from '../../../apps/platform-api/test/fakes/pipelines.ts'
 import { parseSigningToken } from '../../../apps/platform-api/src/modules/git/gitlab-webhook-signature.ts'
 import { git } from '../fake-github/repos.ts'
+import { makeNews, NEWS_TAKES, type MadeNews } from '../made-up-news.ts'
 import { answerDev, BadCommand, need, type Commands } from '../made-up-server.ts'
 import { deliverHere } from '../webhooks.ts'
 
@@ -29,13 +31,19 @@ interface Kept {
   projects: FakeGitLabProject[]
   tokens: Array<[string, FakeGitLabToken]>
   webhooks: Webhook[]
-  mergeRequests: FakeGitLabMergeRequest[]
+  mergeRequests: Array<Omit<FakeGitLabMergeRequest, 'reviewers' | 'tooLarge'> & { reviewers?: Array<[string, string]>; tooLarge?: string[] }>
 }
 
 /** One project as it was after the last request. */
 interface Before {
   branches: Record<string, string>
   mergeRequests: Map<number, { state: string; head: string; draft: boolean; title: string; description: string }>
+}
+
+/** What GitLab tells of it (https://docs.gitlab.com/user/project/integrations/webhook_events/). A label is an event of its issue. */
+const NEWS_HOOKS: Readonly<Record<MadeNews['what'], { event: string; body: string }>> = {
+  run: { event: 'Pipeline Hook', body: 'pipeline' }, release: { event: 'Release Hook', body: 'release' }, deployment: { event: 'Deployment Hook', body: 'deployment' }, issue: { event: 'Issue Hook', body: 'issue' },
+  label: { event: 'Issue Hook', body: 'issue' }, comment: { event: 'Note Hook', body: 'note' },
 }
 
 export interface GitLabControls {
@@ -128,7 +136,7 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
       projects: [...gitlab().projects.values()],
       tokens: [...tokens],
       webhooks,
-      mergeRequests: [...gitlab().projects.keys()].flatMap(id => gitlab().mergeRequests(id)),
+      mergeRequests: [...gitlab().projects.keys()].flatMap(id => gitlab().mergeRequests(id)).map(mr => ({ ...mr, reviewers: [...mr.reviewers], tooLarge: [...mr.tooLarge] })),
     }
     writeFileSync(`${stateFile}.new`, JSON.stringify(kept), { mode: 0o600 })
     renameSync(`${stateFile}.new`, stateFile)
@@ -138,7 +146,7 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
     project: {
       takes: '{ project: <path>, group?: <path of its group, acme/platform>, projects?: <number of made-up ones>, rename?, defaultBranch?, visibility?, archived?, remove? }: a project with one commit, or changes one',
       run(i) {
-        if (i.projects) return gitlab().addProjects(groupOf(i.group ?? 'acme/platform').id, i.projects, Math.max(20_000, ...gitlab().projects.keys()) + 1)
+        if (i.projects) return gitlab().addProjects(groupOf(i.group ?? 'acme/platform').id, i.projects, Math.max(20_001, gitlab().freeProjectId()))
         const known = [...gitlab().projects.values()].find(p => gitlab().fullPath(p.id).toLowerCase() === String(i.project).toLowerCase())
         if (i.remove) {
           const gone = projectOf(i.project)
@@ -146,7 +154,7 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
           return void gitlab().projects.delete(gone.id)
         }
         const path = String(need(i.project, 'project'))
-        const project = known ?? gitlab().addProject({ id: Math.max(5000, ...gitlab().projects.keys()) + 1, path: path.split('/').at(-1)!, groupId: groupOf(i.group ?? path.split('/').slice(0, -1).join('/')).id, defaultBranch: i.defaultBranch ?? 'main' })
+        const project = known ?? gitlab().addProject({ id: gitlab().freeProjectId(), path: path.split('/').at(-1)!, groupId: groupOf(i.group ?? path.split('/').slice(0, -1).join('/')).id, defaultBranch: i.defaultBranch ?? 'main' })
         if (!known) gitlab().seedRepository(project.id)
         // The bare repository has the path as its folder
         if (i.rename) {
@@ -183,6 +191,17 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
         gitlab().addToken(value, token)
       },
     },
+    member: {
+      takes: '{ project, username, role: "reporter" | "developer" | "maintainer" | null }: what a person may do in a project; null: they are no member any more',
+      run(i) {
+        const p = projectOf(i.project)
+        const login = need(i.username, 'username') as string
+        const { people } = gitlab()
+        const person = people.all.get(login) ?? people.add({ id: gitlab().idOf(login), login, name: login, email: `${login}@people.test` })
+        if (i.role === null) person.roles.delete(p.id)
+        else person.roles.set(p.id, need((['reporter', 'developer', 'maintainer'] as const).find(one => one === i.role), 'role'))
+      },
+    },
     webhook: {
       takes: '{ of: <path of a project or group>, url: <on this machine>, secret? | signingToken?, remove? }: what changes there is sent to the address',
       run(i) {
@@ -201,11 +220,19 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
         return { commit: gitlab().commitFiles(p.id, i.branch ?? p.defaultBranch ?? 'main', need(i.files, 'files'), i.message ?? 'A change', i.from) }
       },
     },
-    merge_request: {
-      takes: '{ project, source?, target?, title?, description?, draft?, author?, labels? } opens one; { project, iid, title?, description?, draft?, labels?, close?, reopen? } changes one; the answer lists them all',
+    template: {
+      takes: '{ project, settings?: <text> | null, group?: { <name>: <text> } }: the description that the settings of a project give to a merge request, and the templates of its groups (those of the repository are files: commit)',
       run(i) {
         const p = projectOf(i.project)
-        if (i.source) gitlab().openMergeRequest(p.id, { source: i.source, target: i.target, title: i.title ?? i.source, description: i.description, draft: i.draft, author: i.author, labels: i.labels })
+        if (i.settings !== undefined) p.mergeRequestsTemplate = i.settings ?? undefined
+        if (i.group !== undefined) p.groupTemplates = i.group ?? undefined
+      },
+    },
+    merge_request: {
+      takes: '{ project, source?, target?, title?, description?, draft?, author?, labels?, reviewers?: [<user name>] } opens one; { project, iid, title?, description?, draft?, labels?, close?, reopen? } changes one; the answer lists them all',
+      run(i) {
+        const p = projectOf(i.project)
+        if (i.source) gitlab().openMergeRequest(p.id, { source: i.source, target: i.target, title: i.title ?? i.source, description: i.description, draft: i.draft, author: i.author, labels: i.labels, reviewers: i.reviewers })
         else if (i.iid) {
           const mr = gitlab().mergeRequest(p.id, i.iid)
           for (const key of ['title', 'description', 'draft', 'labels'] as const) if (i[key] !== undefined) Object.assign(mr, { [key]: i[key] })
@@ -216,8 +243,33 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
       },
     },
     pipeline: {
-      takes: '{ project, iid, status: "running" | "success" | "failed" | … | null }: the pipeline of a merge request',
-      run: i => gitlab().setPipeline(projectOf(i.project).id, need(i.iid, 'iid'), i.status === null ? null : need(i.status, 'status')),
+      takes: '{ project, iid, status: "running" | "success" | "failed" | … | null }: the pipeline of a merge request; or { project, iid, jobs: [{ name, stage?, state?: "failed" | "passed" | "running" | "waiting" | "manual" | "cancelled" | "skipped", allowedToFail?, reason?, log?, tests?: [{ name, message? }], child?: { jobs } }] }: a new one with these jobs and their logs',
+      run: i => {
+        const [project, iid] = [projectOf(i.project).id, need(i.iid, 'iid')]
+        if (i.jobs === undefined) return gitlab().setPipeline(project, iid, i.status === null ? null : need(i.status, 'status'))
+        const pipeline = gitlab().runPipeline(project, iid, madeUpJobs(i.jobs))
+        const p = projectOf(i.project)
+        send(p, 'Pipeline Hook', { object_kind: 'pipeline', project: { id: p.id, path_with_namespace: gitlab().fullPath(p.id), default_branch: p.defaultBranch }, object_attributes: { id: pipeline, status: gitlab().mergeRequest(p.id, iid).pipeline!.status } })
+        return { pipeline }
+      },
+    },
+    findings: {
+      takes: '{ project, entries?: [part of a vulnerability], set?: { id, …its new values }, ran?: true (a pipeline of the default branch ended), job?: { name, files: { path: text }, ref?, sha? } (its results), report?: true | false (GitLab has one), refuseChanges?: true | false }: the vulnerability report of a project, which is answered as it stands now',
+      run(i) {
+        const p = projectOf(i.project)
+        const { findings } = gitlab()
+        if (i.report !== undefined) findings.has.report = i.report === true
+        if (i.refuseChanges !== undefined) findings.refuseChanges = i.refuseChanges === true
+        for (const one of i.entries ?? []) findings.add(p.id, one)
+        if (i.set) Object.assign(need(findings.all.find(one => one.projectId === p.id && one.number === Number(i.set.id)), `the vulnerability ${i.set.id}`), { ...i.set, id: undefined })
+        if (i.job) findings.job(p.id, need(i.job.name, 'job.name'), i.job.files ?? null, { ...(i.job.ref ? { ref: i.job.ref } : {}), sha: i.job.sha ?? p.branches[p.defaultBranch ?? 'main'] })
+        if (i.ran || i.entries) findings.ran(p.id, Date.now())
+        return { vulnerabilities: findings.all.filter(one => one.projectId === p.id) }
+      },
+    },
+    logs: {
+      takes: '{ refused: true | false }: the logs of jobs answer 403',
+      run: i => gitlab().refuseLogs(i.refused === true),
     },
     approval: {
       takes: '{ project, iid, by?: <user name>, required?: <number> }: approves a merge request, or says how many must',
@@ -228,8 +280,44 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
       },
     },
     note: {
-      takes: '{ project, iid, body, author?, path?, line? }: a comment on a merge request, or on a line of a file',
-      run: i => ({ id: gitlab().addNote(projectOf(i.project).id, need(i.iid, 'iid'), { body: need(i.body, 'body'), author: i.author ?? 'a-person', ...(i.path ? { position: { path: i.path, line: i.line ?? 1 } } : {}) }) }),
+      takes: '{ project, iid, body, author?, path?, line? }: a comment on a merge request, or on a line of a file; { project, iid, answers: <id of a comment>, body, author? } answers below one; { project, iid, resolve: <id>, open?: true } closes a conversation, or opens it again',
+      run(i) {
+        const p = projectOf(i.project)
+        const iid = need(i.iid, 'iid')
+        const mr = need(gitlab().mergeRequests(p.id).find(m => m.iid === iid), `the merge request ${iid}`)
+        const talkOf = (note: unknown) => need(mr.discussions.find(d => d.notes.some(n => n.id === note)), `the comment ${note}`)
+        const username = String(i.author ?? 'a-person')
+        const authorId = [...username].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 900_000, 7) + 100_000
+        if (i.resolve) {
+          talkOf(i.resolve)
+          gitlab().resolveNote(p.id, iid, i.resolve, i.open ? null : { id: authorId, username })
+          return { id: i.resolve }
+        }
+        if (i.answers) talkOf(i.answers)
+        const body = need(i.body, 'body')
+        const id = i.answers
+          ? gitlab().answerNote(p.id, iid, i.answers, { body, author: username, authorId })
+          : gitlab().addNote(p.id, iid, { body, author: username, ...(i.path ? { position: { path: i.path, line: i.line ?? 1 } } : {}) })
+        const about = mergeRequestBody(p, mr, 'update')
+        send(p, 'Note Hook', { object_kind: 'note', event_type: 'note', user: about.user, project: about.project, object_attributes: { id, note: body, noteable_type: 'MergeRequest', discussion_id: talkOf(id).id, action: 'create' }, merge_request: { iid, state: mr.state } })
+        return { id }
+      },
+    },
+    news: {
+      takes: `{ project, ${NEWS_TAKES}`,
+      run(i) {
+        const p = projectOf(i.project)
+        const { people } = gitlab()
+        const made = makeNews({
+          news: gitlab().news(p.id), branch: p.defaultBranch ?? 'main', shaOf: (branch) => p.branches[branch],
+          person: (login) => ({ id: people.all.get(login)?.id ?? gitlab().idOf(login), login, name: people.all.get(login)?.name ?? login }),
+        }, i)
+        const { event, body } = NEWS_HOOKS[made.what]
+        const status = made.result && { passed: 'success', failed: 'failed', stopped: 'canceled', running: 'running' }[made.result]
+        const path = gitlab().fullPath(p.id)
+        send(p, event, { object_kind: body, project: { id: p.id, path_with_namespace: path, default_branch: p.defaultBranch }, ...(made.what === 'deployment' ? { status } : { object_attributes: { id: made.id, ...(status ? { status } : {}) } }) })
+        return made
+      },
     },
     fail: {
       takes: '{ status, times?, path?: <pattern>, retryAfter? }: the next answers of the API fail; { latencyMs } makes every answer slow; { clear: true } takes both back',
@@ -273,7 +361,7 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
           gitlab().addToken(value, token)
         }
         webhooks.push(...(kept?.webhooks ?? []))
-        for (const mr of (kept?.mergeRequests ?? []).sort((a, b) => a.iid - b.iid)) if (gitlab().projects.has(mr.projectId)) Object.assign(gitlab().openMergeRequest(mr.projectId, { source: mr.sourceBranch, target: mr.targetBranch, title: mr.title }), mr)
+        for (const mr of (kept?.mergeRequests ?? []).sort((a, b) => a.iid - b.iid)) if (gitlab().projects.has(mr.projectId)) Object.assign(gitlab().openMergeRequest(mr.projectId, { source: mr.sourceBranch, target: mr.targetBranch, title: mr.title }), mr, { reviewers: new Map(Array.isArray(mr.reviewers) ? mr.reviewers : []), tooLarge: new Set(Array.isArray(mr.tooLarge) ? mr.tooLarge : []) })
       }
       for (const p of gitlab().projects.values()) before.set(p.id, look(p))
     },

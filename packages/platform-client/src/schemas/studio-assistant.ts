@@ -65,7 +65,7 @@ export const STUDIO_ASSISTANT_LIMITS = {
 const L = STUDIO_ASSISTANT_LIMITS
 
 /** The parts of the guide to the files of a package (docs/agents/package-format.md, expressions.md, questions.md, scripts.md, scores.md, workbench.md, xml.md, other-packages.md, knowledge-bases.md) that the assistant's model can read. */
-export const STUDIO_FORMAT_PARTS = ['basics', 'content', 'agents', 'skills', 'workflows', 'steps', 'asking', 'data', 'keeping', 'scores', 'plans', 'computers', 'workbenches', 'map', 'reads', 'questions', 'numbers', 'examples', 'documents', 'actions', 'templates', 'scripts', 'calls', 'connections', 'xml', 'others', 'tests', 'groups', 'judges', 'talks', 'expressions', 'functions', 'lists'] as const
+export const STUDIO_FORMAT_PARTS = ['basics', 'content', 'agents', 'chats', 'skills', 'workflows', 'steps', 'asking', 'data', 'keeping', 'protect', 'scores', 'plans', 'computers', 'workbenches', 'map', 'reads', 'questions', 'numbers', 'examples', 'documents', 'actions', 'templates', 'scripts', 'calls', 'connections', 'xml', 'others', 'tests', 'groups', 'judges', 'talks', 'expressions', 'functions', 'lists'] as const
 export type StudioFormatPart = (typeof STUDIO_FORMAT_PARTS)[number]
 
 const Count = z.number().int().min(0)
@@ -145,9 +145,9 @@ export type StudioNeed = z.infer<typeof StudioNeed>
 
 /**
  * Why an answer failed. `cost_limit`, `timeout`: the limits of one answer. `lost`: the server that wrote it went away. `running_limit`,
- * `runner_time_limit`, `plan_limit`: a limit of the organisation's plan. `feature_disabled`: Studio was turned off meanwhile.
+ * `runner_time_limit`, `plan_limit`: a limit of the organisation's plan. `budget_ended`: a budget in money. `feature_disabled`: Studio was turned off meanwhile.
  */
-export const STUDIO_ANSWER_ERRORS = ['turn_failed', 'tools_unreachable', 'runner_unavailable', 'cost_limit', 'timeout', 'context_full', 'lost', 'running_limit', 'runner_time_limit', 'plan_limit', 'feature_disabled'] as const
+export const STUDIO_ANSWER_ERRORS = ['turn_failed', 'tools_unreachable', 'runner_unavailable', 'cost_limit', 'timeout', 'context_full', 'lost', 'running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended', 'feature_disabled'] as const
 export type StudioAnswerError = (typeof STUDIO_ANSWER_ERRORS)[number]
 
 export const StudioChatMessage = z.strictObject({

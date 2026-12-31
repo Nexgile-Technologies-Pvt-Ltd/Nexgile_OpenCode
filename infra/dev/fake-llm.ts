@@ -14,7 +14,9 @@
  * - `--play agents`: the fixed reply, except that it plays the agents of the examples packages/adk/examples/returned-goods and
  *   packages/agent-runtime/examples/refund (`made-up-agents.ts`). `bun run agents:dev` starts it this way.
  *
- * The questions for the wiki of a repository (`made-up-wiki.ts`, model `nexgile-fake-wiki`) are always answered from the files in them.
+ * The questions for the wiki of a repository (`made-up-wiki.ts`, model `nexgile-fake-wiki`) are always answered from the files in them, and the one about a pull
+ * request (`made-up-explainer.ts`, model `nexgile-fake-explainer`) from its changed lines. So are the questions of people about one (`made-up-answerer.ts`, model
+ * `nexgile-fake-answerer`), and the question which subjects a message is about (`made-up-subjects.ts`, model `nexgile-fake-subjects`). A thread that looks into a made-up incident (`fake-incidents.ts`) is played by `made-up-investigator.ts`, with every model. `made-up-environment.ts` describes a repository for "Write it for me" (MCH-4) from the files that it is shown.
  *
  * Usage: bun infra/dev/fake-llm.ts [--port 4120] [--host 127.0.0.1] [--reply <text>] [--model fake-model] [--scripted <file>] [--play agents]
  *
@@ -33,6 +35,12 @@ import { startFakeLlmFront, type FakeLlmFront } from './fake-llm-front.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { FAKE_LLM_MODEL, FAKE_LLM_REPLY } from './fake-llm-config.ts'
 import { playMadeUpAgents } from './made-up-agents.ts'
+import { playMadeUpAnswerer } from './made-up-answerer.ts'
+import { playMadeUpEnvironment } from './made-up-environment.ts'
+import { playMadeUpExplainer } from './made-up-explainer.ts'
+import { playMadeUpInvestigator } from './made-up-investigator.ts'
+import { playMadeUpToolTexts } from './made-up-tool-texts.ts'
+import { playMadeUpSubjects } from './made-up-subjects.ts'
 import { playMadeUpWiki } from './made-up-wiki.ts'
 
 export { FAKE_LLM_MODEL, FAKE_LLM_REPLY }
@@ -115,7 +123,7 @@ export async function startStackFakeLlm(options: StackFakeLlmOptions = {}): Prom
     backend = server
     answered = () => server.chatRequests.length
   } else {
-    const server = await startFakeLlmServer({ reply, model, port: 0, host: '127.0.0.1', respond: (body) => playMadeUpWiki(body) ?? options.play?.(body) })
+    const server = await startFakeLlmServer({ reply, model, port: 0, host: '127.0.0.1', respond: (body) => playMadeUpWiki(body) ?? playMadeUpEnvironment(body) ?? playMadeUpExplainer(body) ?? playMadeUpAnswerer(body) ?? playMadeUpToolTexts(body) ?? playMadeUpSubjects(body) ?? playMadeUpInvestigator(body) ?? options.play?.(body) })
     backend = server
     answered = () => server.requests.length
   }

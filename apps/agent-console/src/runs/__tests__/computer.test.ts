@@ -1,0 +1,21 @@
+/** Where the browser of a step runs, as the page about a computer says it. */
+import type { RunEvent } from '@nexgile/agent-runtime/contracts'
+import { KNOWN_OUTSIDE_PLACES } from '@nexgile/agent-spec/content-rules'
+import { expect, test } from 'bun:test'
+import { placeOfBrowser } from '../computer.ts'
+import { PLACE_NAMES, placeName } from '../places.ts'
+import { views } from './made-up.ts'
+
+const opened = (step: string, times: number, place?: string): RunEvent => ({ type: 'computer.opened', v: 1, step, times, sites: ['portal.example.test'], never: [], forms: [], ms: 1200, ...(place && { place }) })
+
+test('the last browser of the step counts: one that moved home again is at home', () => {
+  expect(placeOfBrowser(views([]), 'book')).toBeNull()
+  expect(placeOfBrowser(views([opened('book', 1)]), 'book')).toBeNull()
+  expect(placeOfBrowser(views([opened('book', 1), opened('book', 2, 'browserbase'), opened('read', 1)]), 'book')).toBe('browserbase')
+  expect(placeOfBrowser(views([opened('book', 1, 'browserbase'), opened('book', 2)]), 'book')).toBeNull()
+})
+
+test('each place that a Runtime knows has its name here, and one that comes later is said as the record has it', () => {
+  expect(PLACE_NAMES).toEqual(KNOWN_OUTSIDE_PLACES)
+  expect(placeName('a-later-one')).toBe('a-later-one')
+})

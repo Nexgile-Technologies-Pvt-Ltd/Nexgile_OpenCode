@@ -144,7 +144,7 @@ describe('reading', () => {
     expect(await says('Box')).toContain('"Box" is a folder')
     expect(await says('bad.exe')).toContain('found a virus in "bad.exe"')
     expect(await says('nothing.txt')).toContain('has nothing at "nothing.txt"')
-    for (const [facet, words] of [[{ package: { type: 'oneNote' } }, 'is a notebook'], [{ remoteItem: { id: 'x' } }, 'leads to a place in another drive'], [{ file: {}, size: 51 * MB }, 'has 51 MB, and a case takes at most 50 MB'], [{ file: {}, malware: {} }, 'found a virus']] as const) {
+    for (const [facet, words] of [[{ package: { type: 'oneNote' } }, 'is a notebook'], [{ remoteItem: { id: 'x' } }, 'leads to a place in another drive'], [{ file: {}, size: 101 * MB }, 'has 101 MB, and a case takes at most 100 MB'], [{ file: {}, malware: {} }, 'found a virus']] as const) {
       w.onTheWay(async () => Response.json({ id: 'x', name: 'It', ...facet }))
       expect(await says('It')).toContain(words)
     }
@@ -216,7 +216,7 @@ describe('making', () => {
     for (const name of ['CON', '~$x.docx', 'a_vti_b', 'desktop.ini']) expect(await says('make-folder', { name })).toContain('keep for themselves')
     expect(await says('make-folder', { name: 'x'.repeat(256) })).toContain('at most 255')
     expect(await says('make-folder', { name: ' \n ' })).toContain('needs a name')
-    expect(await says('put-file', { content: w.file('huge.bin', new Uint8Array(50 * MB + 1)) })).toContain('has 51 MB, and at most 50 MB go there')
+    expect(await says('put-file', { content: w.file('huge.bin', new Uint8Array(100 * MB + 1)) })).toContain('has 101 MB, and at most 100 MB go there')
     expect(w.asked.filter((one) => !one.startsWith('GET'))).toEqual([])
     expect((await w.out('put-file', { content, name: `${'ä'.repeat(120)}😀 (1) 100% #2 & 'x'.txt` })).name).toBe(`${'ä'.repeat(120)}😀 (1) 100% #2 & 'x'.txt`)
   })

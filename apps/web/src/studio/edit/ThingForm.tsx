@@ -16,18 +16,22 @@ import { CalculateRow } from './CalculateRow'
 import { WorkbenchRow } from './WorkbenchRow'
 import { WriteFilesRow } from './WriteFilesRow'
 import { WebRows } from './WebRow'
+import { GitRow } from './GitRow'
+import { gitToolsOf } from './git-tools'
 import { webToolsOf } from './web-tools'
 import { isAboutMail, MailPreview } from './MailPreview'
 import type { TemplateFor } from './NewTemplateDialog'
 import { GroupsRow } from './GroupsRow'
 import { SourcesRow } from './SourcesRow'
+import { publicIn } from './visitors'
+import { VisitorsRow } from './VisitorsRow'
 import { textsKnown } from './texts-known'
 import { TextsRow } from './TextsRow'
 import { titleOfThing, valueIn } from './things'
 import type { Editing } from './use-editing'
 
-/** Makes a new thing for a field: `use` puts its name in. `forWhat`: the step or the agent that takes a new template. */
-export type OnNew = (part: PartName, use: (id: string) => void, forWhat?: TemplateFor) => void
+/** Makes a new thing for a field: `use` puts its name in. `forWhat`: the step or the agent that takes a new template. `kind`: the only kind of a connection that fits there. */
+export type OnNew = (part: PartName, use: (id: string) => void, forWhat?: TemplateFor, kind?: string) => void
 
 export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 'opened' | 'isHidden' | 'asksWay'> {
   editing: Editing
@@ -53,6 +57,10 @@ const CALCULATE: StepPath = ['calculate']
 const WORKBENCH: StepPath = ['workbench']
 const WRITE_FILES: StepPath = ['write_files']
 const WRITTEN = ['kinds', 'templates', 'language']
+const PUBLIC: StepPath = ['chat', 'public']
+const OF_WINDOW = ['texts', 'look', 'privacy', 'hand_over'] as const
+/** They stand above it, each with its title and what can be proven. */
+const isToolsOfPublic = (at: StepPath): boolean => at.length === 3 && at[2] === 'tools'
 const LIMITS = ['seconds', 'memory_mb'] as const
 const OF_WORKBENCH = ['image', 'network', 'keep'] as const
 const ENOUGH = ['least', 'below'] as const
@@ -64,6 +72,8 @@ const isCompared = (at: StepPath): boolean => at.join('.') === 'expect.alike.com
 /** The switch of the row says it. */
 const isSwitch = (at: StepPath): boolean => at.at(-1) === 'every_sentence'
 const SITES = ['sites'] as const
+const APPROVAL: StepPath = ['approval']
+const WHO = ['by', 'stand_in', 'deadline'] as const
 const isNotSites = (at: StepPath): boolean => at.length === 3 && at[2] !== 'sites'
 const NO_TITLES: ReadonlyMap<string, string> = new Map()
 const kindIn = (value: FormField['value']): unknown => (typeof value === 'object' && value !== null ? (value as { kind?: unknown }).kind : undefined)
@@ -113,9 +123,10 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   // The two lists of its texts are one row, unless somebody has written something else there by hand
   const texts = agent && (groupsOn.has('lib') || agent.always_read !== undefined) ? textsKnown(agent) : null
   const web = agent ? webToolsOf(files, partOfPath(file)!.id!) : null
+  const git = agent ? gitToolsOf(files, partOfPath(file)!.id!) : null
   /** Places in the list of the tools for which a switch stands. */
-  const switched = new Set(web ? [...web.search.has, ...web.browse.has].map(({ index }) => index) : [])
-  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'workbench' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && at[0] === 'tools' && switched.has(Number(at[1]))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
+  const switched = new Set([...(web ? Object.values(web).flatMap(({ has }) => has) : []), ...(git?.has ?? [])].map(({ index }) => index))
+  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'workbench' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && ((at[0] === 'tools' && switched.has(Number(at[1]))) || (at[0] === 'chat' && at[1] === 'public'))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
   /** Among the tools of an agent, where nobody has to look for it. */
   const calculateRow = () => (
     <CalculateRow value={calculates} disabled={isLocked} problem={problems.get('calculate') ?? null} onSet={(value) => void onSet(['calculate'], value, t('studio.edit.calculate'))}>
@@ -141,6 +152,11 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
         />
       )}
     </WebRows>
+  )
+  const gitRow = () => git && ((groupsOn.has('sbx') && groupsOn.has('cnx')) || git.isOn) && (
+    <GitRow editing={editing} file={file} title={title} now={git} onOpen={(action) => onOpen('actions', action)}>
+      {(action) => <ThingForm editing={editing} file={filePath('actions', action)} path={APPROVAL} title={titleOfThing(files, { part: 'actions', id: action })} opened={WHO} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} />}
+    </GitRow>
   )
   const sourcesAt = [...path, 'sources']
   // Nothing else beside the switch says that it has nothing to do here
@@ -169,6 +185,14 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
       <ThingForm editing={editing} file={file} path={ALIKE} title={t('studio.edit.groups')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} first={ALIKE_FIRST} opened={ALIKE_OPENED} isHidden={isCompared} />
     </GroupsRow>
   )
+  const visitorsRow = () => agent && (groupsOn.has('cht') || publicIn(agent) !== undefined) && (
+    <VisitorsRow
+      id={partOfPath(file)!.id!} title={title} agent={agent} files={files} model={editing.model} disabled={isLocked} findings={findings.filter((one) => one.file === file && !ABOUT_RIGHTS.has(one.code))}
+      onRun={(commands, changed) => void run(commands, t('studio.edit.did.changed', { field: changed, title }))}
+    >
+      <ThingForm editing={editing} file={file} path={PUBLIC} title={t('studio.edit.visitors')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} first={OF_WINDOW} opened={OF_WINDOW} isHidden={isToolsOfPublic} />
+    </VisitorsRow>
+  )
   /** Below the texts that an agent knows, and among its tools while it knows none. */
   const knowsTexts = texts === null && Array.isArray(agent?.skills)
   const rowsBelow = (at: StepPath): ReactNode => {
@@ -177,10 +201,10 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     if (test) return place === 'expect' && groupsRow()
     if (!agent) return null
     if (place === 'skills') return knowsTexts && sourcesRow()
-    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('sbx') || agent.workbench !== undefined) && workbenchRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}</>
+    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('sbx') || agent.workbench !== undefined) && workbenchRow()}{gitRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}{visitorsRow()}</>
   }
   /** What writes a file has a template or a text with places, and below it stands what they need. */
-  const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && (at.at(-1) === 'template' || at.at(-1) === 'content')) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))
+  const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && ['template', 'content', 'blocks'].includes(String(at.at(-1)))) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))
   const placesBelow = (at: StepPath) => {
     const holder = at.slice(0, -1)
     return (
@@ -198,8 +222,8 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     const said = part === 'agents' ? (lookAt(files, file)?.value as { title?: Json } | null | undefined)?.title : title
     return typeof said === 'string' && said !== '' ? said : title
   }
-  const onNewFor = (made: PartName, use: (id: string) => void, at: StepPath) =>
-    onNew(made, use, made === 'templates' ? { file, path: at.slice(0, -1), title: ownTitle(), set: (name, value) => commandFor([...at.slice(0, -1), name], value) } : undefined)
+  const onNewFor = (made: PartName, use: (id: string) => void, at: StepPath, kindOfNew?: string) =>
+    onNew(made, use, made === 'templates' ? { file, path: at.slice(0, -1), title: ownTitle(), set: (name, value) => commandFor([...at.slice(0, -1), name], value) } : undefined, kindOfNew)
   return (
     <FieldForm
       field={field} title={title} files={files} file={file} part={part} titles={titles} groupsOn={groupsOn} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={kind === undefined ? opened : [...(opened ?? []), ...fieldOfKind(kind)]} onSet={onSet} onOpen={onOpen} onNew={onNewFor} asksWay={asksWay}

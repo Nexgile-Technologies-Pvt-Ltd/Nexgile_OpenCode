@@ -7,6 +7,7 @@ import type { Obj } from '../../modules/git/ref-updates.ts'
 import { pullRequestNumbersOf } from '../../modules/runners/watches.ts'
 import { closedMergeRequest } from '../../specs/repo-sync/webhook.ts'
 import { urgentPullRequestOf } from '../../specs/urgent-fixes/pull-request.ts'
+import { askingNoteOf } from '../../modules/git/gitlab-note.ts'
 import { bitbucketPassed, contentFromRelay, gitlabPassed } from '../git-events.ts'
 
 const [A, B, C] = ['a', 'b', 'c'].map((letter) => letter.repeat(40)) as [string, string, string]
@@ -73,9 +74,31 @@ describe("GitLab's messages", () => {
     }
   })
 
+  test('of a comment are passed on with the line that asks something of us (PRQ-3), and of any other only that there is one (AUT-3)', () => {
+    const note = (text: string, over: object = {}) => ({ object_kind: 'note', user: { name: 'Ada', email: 'ada@example.test' }, project: PROJECT, object_attributes: { id: 91, note: text, noteable_type: 'MergeRequest', url: 'https://git.internal/x' }, merge_request: { iid: 12, title: 'A secret plan' }, ...over })
+    const body = note('/nexgile fix\nThe secret plan of Ada says so.')
+    const passed = through('Note Hook', body)
+    expect(askingNoteOf('Note Hook', passed)).toEqual({ id: 91, mergeRequest: 12, asks: '/nexgile fix' })
+    expect(askingNoteOf('Note Hook', passed)).toEqual(askingNoteOf('Note Hook', body))
+    for (const word of ['Ada', 'ada@', 'secret plan', 'git.internal']) expect(JSON.stringify(passed)).not.toContain(word)
+    for (const other of ['A secret plan', 'see /nexgile fix']) expect(through('Note Hook', note(other))).toEqual({ project: { id: 7, default_branch: 'main', visibility_level: 0 } })
+    // and of what a relay makes up, only that is taken
+    expect(contentFromRelay('gitlab', 'Note Hook', { ...body, more: 1 } as unknown as Obj)).toEqual(passed)
+    expect(contentFromRelay('gitlab', 'Note Hook', { ...note('A secret plan'), more: 1 } as unknown as Obj)).toEqual(through('Note Hook', note('A secret plan')))
+  })
+
+  test('that are only a sign to look (AUT-3) carry the project, and whether a pipeline or a deployment is over', () => {
+    const attributes = { id: 5, iid: 3, status: 'failed', title: 'A secret plan', description: 'with details', url: 'https://git.internal/x', ref: 'main' }
+    for (const event of ['Pipeline Hook', 'Release Hook', 'Deployment Hook', 'Issue Hook', 'Work Item Hook']) {
+      const body = { object_kind: 'x', user: PERSON, project: PROJECT, status: 'success', name: 'A secret plan', description: 'with details', object_attributes: attributes, commit: { message: 'A secret plan', author: PERSON } }
+      expect([event, through(event, body)]).toEqual([event, { object_kind: 'x', status: 'success', project: { id: 7, default_branch: 'main' }, object_attributes: { status: 'failed' } }])
+      expect([event, contentFromRelay('gitlab', event, { object_kind: 'x' })]).toEqual([event, null])
+    }
+  })
+
   test('of another kind, or without a project, are passed on by nobody', () => {
-    expect(gitlabPassed('Note Hook', PUSH as unknown as Obj)).toBeNull()
-    expect(gitlabPassed('Push Hook', { ...PUSH, project: undefined } as unknown as Obj)).toBeNull()
+    for (const event of ['Job Hook', 'Confidential Issue Hook', 'Confidential Note Hook', 'Member Hook']) expect([event, gitlabPassed(event, PUSH as unknown as Obj)]).toEqual([event, null])
+    for (const event of ['Push Hook', 'Note Hook', 'Issue Hook']) expect([event, gitlabPassed(event, { ...PUSH, project: undefined } as unknown as Obj)]).toEqual([event, null])
     expect(contentFromRelay('gitlab', 'Note Hook', {})).toBeNull()
   })
 
@@ -97,6 +120,25 @@ describe("Bitbucket's messages", () => {
     expect(passed.repository).toBe('PLANT/control')
     expect(contentFromRelay('bitbucket', event, JSON.parse(JSON.stringify(passed.content)) as Obj)).toEqual(JSON.parse(JSON.stringify(kept)))
     for (const word of ['Ada', 'ada@', 'secret plan']) expect(JSON.stringify(passed.content)).not.toContain(word)
+  })
+
+  test('a pull request of a fork is known as one, and one from a relay of before that said its target is taken too', () => {
+    const forked = { ...MERGED, pullRequest: { ...MERGED.pullRequest, fromRef: { ...MERGED.pullRequest.fromRef, repository: { ...repository, id: 22 } } } }
+    const { content } = bitbucketPassed('pr:merged', forked as Obj)!
+    expect(contentFromRelay('bitbucket', 'pr:merged', content)).toMatchObject({ pullRequest: { number: 5, target: 'main', isFromFork: true } })
+    const { target: _target, isFromFork: _fork, ...before } = content.pullRequest as Obj
+    expect(contentFromRelay('bitbucket', 'pr:merged', { ...content, pullRequest: before })).toMatchObject({ pullRequest: before })
+    expect(contentFromRelay('bitbucket', 'pr:merged', { ...content, pullRequest: { ...before, target: '' } })).toBeNull()
+  })
+
+  test('of a comment (PRQ-3) say that there is news, and the command to us when it is one', () => {
+    const body = (text: string) => ({ ...MERGED, eventKey: 'pr:comment:added', pullRequest: { ...MERGED.pullRequest, state: 'OPEN' }, comment: { id: 44, version: 0, text, author: REFS.actor }, commentParentId: 43 })
+    const asked = bitbucketPassed('pr:comment:added', body('/nexgile fix\nA secret plan') as Obj)!.content
+    expect(contentFromRelay('bitbucket', 'pr:comment:added', JSON.parse(JSON.stringify(asked)) as Obj)).toMatchObject({ pullRequest: { number: 5 }, comment: { id: 44, asks: '/nexgile fix' } })
+    expect(JSON.stringify(asked)).not.toContain('secret plan')
+    const said = bitbucketPassed('pr:comment:added', body('A secret plan') as Obj)!.content
+    expect([said.comment, JSON.stringify(said).includes('secret plan')]).toEqual([undefined, false])
+    for (const comment of [{ id: 44, asks: 'A secret plan' }, { id: 0, asks: '/nexgile fix' }, { id: 44, asks: `/nexgile ${'x'.repeat(200)}` }, { id: 44, asks: '/nexgile fix', by: 'ada' }]) expect(contentFromRelay('bitbucket', 'pr:comment:added', { ...asked, comment } as Obj)).toBeNull()
   })
 
   test('that nobody reads, and what a relay makes up, are not taken', () => {

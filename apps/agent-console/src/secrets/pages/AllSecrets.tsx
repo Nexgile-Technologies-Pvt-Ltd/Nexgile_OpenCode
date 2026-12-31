@@ -1,7 +1,7 @@
 /** All secrets of the area that have a name, with a search and three filters. The one that is open stands below the list, or alone where the window is narrow. */
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
-import { type AreaOfMe, maySee } from '../../pages/index.ts'
+import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -68,7 +68,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
     <Page
       title={t('secrets.title')}
       open={name === null ? null : visible(name)}
-      actions={mayChange && hasSettings && <NewSecret area={area.id} known={known} refresh={refresh} open={(made) => address.go(secretsPath(area.id, made, ALL))} />}
+      actions={mayChange && hasSettings && <NewSecret area={area.id} hasKeys={isHere({ feature: 'flows' }, area)} known={known} refresh={refresh} open={(made) => address.go(secretsPath(area.id, made, ALL))} />}
     >
       <p className="-mt-3 mb-4 max-w-4xl text-secondary sm:-mt-6">{t('secrets.about')}</p>
       <div className="space-y-4">
@@ -101,7 +101,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
             {data &&
               (data.secrets.length === 0 ? (
                 <div className="p-4 pt-0 first:pt-4">
-                  <Notice title={counts?.all === 0 ? t('secrets.list.none') : undefined}>{nothingOn(t, asked.after, t(counts?.all === 0 ? (mayChange ? 'secrets.list.none.add' : 'secrets.list.none.wait') : 'secrets.list.nothing'))}</Notice>
+                  <Notice title={counts?.all === 0 ? t('secrets.list.none') : undefined}>{nothingOn(t, asked.after, t(counts?.all !== 0 ? 'secrets.list.nothing' : mayChange && hasSettings ? 'secrets.list.none.add' : !hasSettings && maySee({ needs: 'secrets.make' }, area.roles) ? 'secrets.list.none.off' : 'secrets.list.none.wait'))}</Notice>
                 </div>
               ) : (
                 <SecretList secrets={data.secrets} open={name} timeZone={data.timeZone} isShort={name !== null} pathOf={(other) => to({}, other)} />

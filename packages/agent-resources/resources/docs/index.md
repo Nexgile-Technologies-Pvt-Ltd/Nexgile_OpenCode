@@ -16,6 +16,7 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 | [Source setup guides](./source-guides.md) | Service-specific steps for GitHub, Linear, Slack, Google, Microsoft and more |
 | [Skills](./skills.md) | Reusable instruction sets the agent can use |
 | [Slash commands](./slash-commands.md) | The `/` menu: permission levels, agents, sub-agents, skills, plugin commands, steering files and built-in commands |
+| [Bring your setup](./bring-your-setup.md) | Taking over rules, commands, agents, skills, hooks, sources, permissions and keys of the keyboard from other tools, also into a cloud workspace |
 | [Custom agents](./custom-agents.md) | Agent profiles with their own instructions, tools, permissions and hooks, and `/agent-name` commands |
 | [Project rules and ignore files](./project-rules.md) | `AGENTS.md`, steering files and when each reaches the agent, and `.nexgileignore` for files the agent must not see |
 | [Hooks](./hooks.md) | Commands and checks that run when something happens: a prompt, a tool call, a saved file, the end of a task |
@@ -46,6 +47,7 @@ their work items. These pages are for Cloud and Specs, not for the desktop app.
 | [Getting started with Cloud](./cloud-getting-started.md) | From a new account to a first finished task: the terms, the GitHub App, a repository, an AI connection |
 | [Cloud workspaces](./cloud-workspaces.md) | What a workspace is, stopping when idle and waking, what it keeps, limits, unused workspaces |
 | [Tasks in Cloud](./cloud-tasks.md) | Giving the agent work, following and answering it, stopping it, its pull requests |
+| [Work from a chat](./cloud-chats.md) | Giving the agent work from Slack, connecting your account, its messages and buttons |
 | [Repositories in Cloud](./cloud-repositories.md) | What the GitHub App may do and why, private repositories, trusting a repository, removing access |
 | [AI connections in Cloud](./cloud-ai-connections.md) | API keys, models, which sign-ins work in the cloud, the organisation's shared keys |
 | [What Cloud does not do yet](./cloud-differences.md) | What the desktop app does that Cloud does not, and what to do instead |

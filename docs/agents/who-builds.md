@@ -46,7 +46,8 @@ Every member who may open Studio can open the page. It counts the projects that 
 | Everybody else | The projects that they see | Themselves alone, and the sum of all |
 
 **An Owner or an Admin can switch off that single people show**: below the table, **Owners and Admins see what single people do in Studio**. Then everybody sees themselves alone, in the page, the
-file and the route, Owners and Admins too, and the sums stay. It counts for the whole organisation at once, and each change of it stands in the audit log with who made it.
+file and the route, Owners and Admins too, and the sums stay. It counts for the whole organisation at once, and each change of it stands in the audit log with who made it. It is the same switch
+as the one below the [list of the members](members.md#show-what-single-people-do).
 
 In some countries, a works council has to agree before a company looks at what single people do. Ask it first, or switch it off until it has agreed. The report has no text of a project, no word of a
 try, no times of day and no hours worked.

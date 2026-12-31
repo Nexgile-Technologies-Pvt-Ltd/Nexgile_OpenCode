@@ -32,6 +32,7 @@ import { holds } from '../support/waits.ts'
 import { connectModel } from './support/connect-model.ts'
 import { aFile, anItem, aSource, aTest, EDDIE, results, SAID, shop, TEAM, VICTOR } from './support/connections-shop.ts'
 import { editorContent, openDocument, seedDocument, SPEC_NAME, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { pressTool } from './support/own-bar.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const c = (key: string, values?: Record<string, string | number>) => en(`specs.connections.${key}`, values)
@@ -432,8 +433,9 @@ test.describe('everything connected', () => {
     }
     for (const [kind, address] of Object.entries(pages))
       await test.step(`a page of the kind ${kind}: map and list hold the same things`, async () => {
-        await openShown(page, team, address, button(page))
-        await button(page).click()
+        // a button that has no room in the bar of the page is in its menu
+        await openShown(page, team, address, page.locator('[data-connections-button], [data-page-bar-menu]').filter({ visible: true }).first())
+        await pressTool(page, '[data-connections-button]')
         await settled(page)
         const boxes = await map(page).locator('[data-map-box]:not([data-map-group])').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.mapBox!).sort())
         expect(boxes.length).toBeGreaterThan(1)
@@ -575,7 +577,7 @@ test.describe('the line of one criterion', () => {
     await test.step('the recording: from the sentence on, when it cannot be played, and when it is no longer kept', async () => {
       const recording = { state: 'written', seconds: 30, doneSeconds: 30, isKept: true, agreedBy: null, agreedAt: '2026-12-12T09:00:00.000Z' }
       let asked = 0
-      let isThere = true
+      let isThere = false
       await page.route(`**/knowledge/${meeting}`, async (route) => {
         const answer = await route.fetch()
         const json = (await answer.json()) as { file: object }
@@ -594,18 +596,17 @@ test.describe('the line of one criterion', () => {
       // nothing of it is read before it is asked for
       await expect(detail(page).locator('[data-detail-play="12"]')).toHaveText(c('said.play', { time: '0:12' }))
       expect(asked).toBe(0)
+      consoleGuard.allow(/status of 404/)
+      await detail(page).locator('[data-detail-play]').click()
+      await expect(detail(page).locator('[data-detail-player-failed]')).toHaveText(c('said.failed'))
+      await expect(detail(page).locator('[data-detail-quote]')).toHaveText(RULE)
+      // and once more, from the same place. Not the other way round: Firefox plays what it has played before without asking for it
+      isThere = true
       await detail(page).locator('[data-detail-play]').click()
       const player = detail(page).locator('audio[data-detail-player="12"]')
       await expect(player).toBeFocused()
       await expect.poll(() => player.evaluate((element: HTMLAudioElement) => element.currentTime), { timeout: 15_000 }).toBeGreaterThanOrEqual(12)
       await expectNoSeriousViolations(page, { include: '[data-side-sheet]' })
-      isThere = false
-      consoleGuard.allow(/status of 404/)
-      await back(page).click()
-      await box(page, `knowledge:${meeting}`).click()
-      await detail(page).locator('[data-detail-play]').click()
-      await expect(detail(page).locator('[data-detail-player-failed]')).toHaveText(c('said.failed'))
-      await expect(detail(page).locator('[data-detail-quote]')).toHaveText(RULE)
       recording.isKept = false
       await back(page).click()
       await box(page, `knowledge:${meeting}`).click()

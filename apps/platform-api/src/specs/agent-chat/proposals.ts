@@ -43,10 +43,12 @@ import { moveFeature } from '../feature-tree.ts'
 import type { WithFlags } from '../flags/stored.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
 import { placeAtPath, specNamed } from '../folders/for-agent.ts'
-import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, writtenSource, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
+import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, writtenSource, type CheckedSource, type NamedSource, type SourceOfText, type TakenLineRef } from '../requirement-sources.ts'
+import { takenLinesOf } from '../taken/store.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import { createProjectDoc, deleteProjectDoc, startOfProjectDoc, updateProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
+import { updateAndName, type RenamedPage } from '../name-in-text.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { wordingKey } from '../rule-certainty.ts'
@@ -62,7 +64,7 @@ import { linkDraftedRules } from '../../testing/rules.ts'
 import { createTestCase, linksNow, setCriteriaWords, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
 import { readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
-import { uuidArray } from '../work-items/rules.ts'
+import { newDoneWhen, tooMuchDoneWhen, uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
@@ -82,8 +84,9 @@ export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extend
  * read that file. It is checked again as the person when they press Create. REG-4: an assumption is kept by its key.
  * DBR-2: a value of a configuration table is kept as it was named, with its table, row and column. WHL-7: words of the project itself are
  * kept with who said them, for the answers of a chat are read by nobody but the person of the chat.
+ * DPH-8: a line of a picture or of notes by its number in the chat.
  */
-export type ProposalSource = ProposalPlace & ({ written: ProposalWritten } | { fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string } | { cell: CellByName } | { code: ProposalCode } | { concluded: string })
+export type ProposalSource = ProposalPlace & ({ written: ProposalWritten } | { fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string; decided?: true } | { cell: CellByName } | { code: ProposalCode } | { concluded: string } | { taken: TakenLineRef })
 
 interface ProposalPlace {
   anchor: string
@@ -572,7 +575,7 @@ async function featureOfProposedDesign(tx: OrgTx, projectId: string, design: Pro
 }
 
 /** A design that was created before its feature becomes the design of it; one that is gone, or that a person made something else of, stays as it is. */
-async function becomesDesignOf(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, designId: string, featureId: string): Promise<void> {
+export async function becomesDesignOf(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, designId: string, featureId: string): Promise<void> {
   const [design] = await tx.named('specs.agent_chat.early_design')<{ id: string }>`
     select id from spec_documents where org_id = ${tx.orgId} and id = ${designId} and kind = 'system_design' and design_scope = 'module' and deleted_at is null and retired_at is null`
   if (design) await updateProjectDoc(tx, s.specs, person, designId, { scope: 'feature', featureId })
@@ -683,8 +686,8 @@ export type SourceInUse = (source: ProposalSource) => boolean
  */
 export async function sourcesOfProposals(tx: OrgTx, userId: string, projectId: string, proposals: ReadonlyArray<Pick<DocumentProposal, 'sources'>>, isInUse: SourceInUse = () => true): Promise<Array<{ sources: SourceOfText[]; lost: ProposalSource[] }>> {
   const named = proposals.map((p) => (p.sources ?? []).filter(isInUse))
-  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s || 'written' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
-  const { checked } = files.length > 0 ? await checkNamedSources(tx, { userId }, projectId, files) : { checked: [] }
+  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s || 'written' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point, decided: s.decided }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'taken' in s ? [{ anchor: s.anchor, taken: s.taken }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
+  const { checked } = files.length > 0 ? await checkNamedSources(tx, { userId }, projectId, files, takenLinesOf(tx, { userId }, projectId)) : { checked: [] }
   const connected = named.some((list) => list.some((s) => 'code' in s)) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
   let file = 0
   return named.map((list) => {
@@ -735,7 +738,7 @@ export async function suggestSections(
       const out = await createBlockSuggestion(suggestions, actor, orgId, documentId, { place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: section }), sources: sources?.of(i) })
       if ('row' in out) {
         ids.push(out.row.id)
-        kept += out.sources.filter((source) => 'id' in source).length
+        kept += out.sources.filter((source) => 'id' in source || source.problem === 'already_there').length
       } else skipped++
     } catch (err) {
       log(err instanceof ApiError ? err.code : 'error')
@@ -770,10 +773,14 @@ export async function refuseChangedTarget(tx: OrgTx, userId: string, projectId: 
 
 /**
  * A `rename`, `move` or `delete` of a spec, project document or work item, as the person, in the caller's transaction
- * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction).
+ * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction). Answers with the
+ * pages that have another name now: their text follows after the transaction (`namesInText`).
  */
-export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
-  if (isKnowledgeTarget(proposal.target)) return applyKnowledgeMove(tx, s, person, projectId, proposal)
+export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<RenamedPage[]> {
+  if (isKnowledgeTarget(proposal.target)) {
+    await applyKnowledgeMove(tx, s, person, projectId, proposal)
+    return []
+  }
   const right = rightOf(proposal.kind, proposal.target, projectId)
   if (!right) throw new ApiError('conflict', 'This proposal names nothing that can be changed this way.', { details: { reason: 'unsupported_target' } })
   await s.checkSpecs(tx, person, right.action, right.on)
@@ -781,24 +788,25 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
   await refuseChangedTarget(tx, person.userId, projectId, proposal)
   if (proposal.kind === 'rename') {
     if (target.type === 'spec') await updateSpec(tx, s.specs, person, target.id, { title: proposal.title })
-    else if (target.type === 'document') await updateProjectDoc(tx, s.specs, person, target.id, { title: proposal.title })
+    else if (target.type === 'document') return (await updateAndName(tx, s.specs, person, target.id, { title: proposal.title })).renamed
     else await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { title: proposal.title })
-    return
+    return []
   }
   if (proposal.kind === 'move' && target.type === 'document') {
     if (!(await isFeatureDocument(tx, target.id))) throw new ApiError('conflict', 'Only a feature document moves.', { details: { reason: 'unsupported_target' } })
     const body = { parentId: proposal.to?.id ?? null, ...(proposal.before ? { before: proposal.before.id } : {}), ...(proposal.after ? { after: proposal.after.id } : {}) }
     await moveFeature(tx, s.specs, person, target.id, body)
-    return
+    return []
   }
   if (proposal.kind === 'move') {
     const parent = proposal.to ? await liveItem(tx, proposal.to.id, projectId) : null
     await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { parent })
-    return
+    return []
   }
   if (target.type === 'spec') await deleteSpec(tx, s.specs, person, target.id)
   else if (target.type === 'document') await deleteProjectDoc(tx, s.specs, person, target.id)
   else if (target.type === 'work_item') await deleteWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId))
+  return []
 }
 
 /**
@@ -968,6 +976,9 @@ export const mergedFromNote = (duplicate: string) => `${duplicate} was canceled 
  *   are the person's comments, not limited by the 30 a minute (a proposal holds 100 changes at most); a discussion that
  *   holds the most comments it may keeps its note out.
  *
+ * - WLK-6: lines are added behind the item's Done when as it is now (`updateWorkItem`), without those that stand there. What a person
+ *   wrote stays, so an item that somebody changed since is no reason to refuse.
+ *
  * Answers the items changed, by id and key, in the proposal's order, and what those that are different now had before
  * (`take-back.ts`).
  */
@@ -1023,6 +1034,23 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
       throw new ApiError('version_conflict', `${first} changed since the proposal, so nothing was changed.`, { details: { ...details, item: first }, cause: err })
     }
   }
+  // the lines for a Done when, behind those that stand there
+  for (const ch of proposal.changes) {
+    if (!ch.addDoneWhen) continue
+    const was = await readItem(tx, ch.item.id)
+    if (!was) throw new ApiError('not_found', `${ch.item.key} is gone: it was deleted since the proposal, so nothing was changed.`, { details: { item: ch.item.key } })
+    if (was.status === 'canceled') throw new ApiError('conflict', `${ch.item.key} was canceled since the proposal, so nothing was changed.`, { details: { reason: 'item_canceled', item: ch.item.key } })
+    const acceptance = [...was.acceptance, ...newDoneWhen(was.acceptance, ch.addDoneWhen).map((n) => ch.addDoneWhen![n]!)]
+    if (acceptance.length === was.acceptance.length) continue
+    const problem = tooMuchDoneWhen(acceptance)
+    if (problem) throw new ApiError('conflict', `Somebody wrote more in the meantime: with these lines the Done when of ${ch.item.key} ${problem}, so nothing was changed.`, { details: { reason: 'done_when_full', item: ch.item.key } })
+    try {
+      await updateWorkItem(tx, c, actor, ch.item.id, { description: { acceptance } })
+      had(ch.item.key).doneWhen = was.acceptance
+    } catch (err) {
+      throw namingItem(err, ch.item.key)
+    }
+  }
   // the cancels and merges, one item at a time
   const notes: WorkItemsContext = { ...c, rateLimits: undefined }
   for (const ch of proposal.changes) {
@@ -1032,9 +1060,7 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
       await cancelWorkItem(tx, c, actor, ch.item.id, ch.version)
       if (was && was.status !== 'canceled') had(ch.item.key).canceled = { blockedReason: was.status === 'blocked' ? was.blockedReason : null }
     } catch (err) {
-      if (!(err instanceof ApiError)) throw err
-      const details = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? err.details : {}
-      throw new ApiError(err.code, err.message, { details: { ...details, item: ch.item.key }, headers: err.headers, cause: err })
+      throw namingItem(err, ch.item.key)
     }
     if (!ch.duplicateOf) continue
     for (const [itemId, body] of [
@@ -1051,6 +1077,13 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
     }
   }
   return { changed: proposal.changes.map((ch) => ({ id: ch.item.id, key: ch.item.key })), before: [...before.values()] }
+}
+
+/** The refusal of one item's change, with the item that the person has to look at. */
+function namingItem(err: unknown, item: string): unknown {
+  if (!(err instanceof ApiError)) return err
+  const details = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? err.details : {}
+  return new ApiError(err.code, err.message, { details: { ...details, item }, headers: err.headers, cause: err })
 }
 
 /** A work item of the project by id, or 404. */

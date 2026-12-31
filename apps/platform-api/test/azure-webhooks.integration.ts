@@ -226,8 +226,8 @@ describe('events', () => {
     expect(rows.map((r) => [r.event, r.action, r.status])).toEqual([['git.pullrequest.created', 'active', 'done'], ['git.pullrequest.updated', 'completed', 'done']])
     const head = pr.iterations[0]!.head
     expect(mine(s).map((e) => [e.event, e.push, (e.payload as { pullRequest: unknown }).pullRequest])).toEqual([
-      ['git.pullrequest.created', undefined, { number: pr.id, state: 'active', branch: 'feature/returns', headSha: head, mergeCommitSha: null }],
-      ['git.pullrequest.updated', undefined, { number: pr.id, state: 'completed', branch: 'feature/returns', headSha: head, mergeCommitSha: pr.mergeCommit! }],
+      ['git.pullrequest.created', undefined, { number: pr.id, state: 'active', branch: 'feature/returns', target: 'main', headSha: head, mergeCommitSha: null }],
+      ['git.pullrequest.updated', undefined, { number: pr.id, state: 'completed', branch: 'feature/returns', target: 'main', headSha: head, mergeCommitSha: pr.mergeCommit! }],
     ])
   })
 

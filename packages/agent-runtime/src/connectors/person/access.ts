@@ -53,10 +53,11 @@ export class PersonAccess {
       const known = new Map((await listPersonAccess(tx, personId)).map((one) => [one.connection, one]))
       const own = (await listConnections(tx)).filter(({ settings }) => personSignInOf(settings))
       const list: OwnAccess[] = []
-      for (const { name } of own) {
+      for (const connection of own) {
+        const { name } = connection
         const access = known.get(name)
         // what somebody agreed to for another address or for fewer rights is over, whatever the row says
-        const state = access?.state === 'ready' ? (await this.consents.stateOf(tx, holderOf(name, personId))).state : (access?.state ?? 'none')
+        const state = access?.state === 'ready' ? this.consents.stateOf(tx, holderOf(name, personId), connection, access).state : (access?.state ?? 'none')
         list.push({ connection: name, state, connectedAt: access?.connectedAt ?? null })
       }
       return list
@@ -158,7 +159,7 @@ export class PersonAccess {
       const { questionId } = question
       const isReady = await store.inArea(scope.areaId, async (tx) => {
         await addAccessQuestion(tx, { questionId, connection, personId })
-        return (await this.consents.stateOf(tx, holderOf(connection, personId))).state === 'ready'
+        return (await this.consents.stateIn(tx, holderOf(connection, personId))).state === 'ready'
       }, 'person_access.asked')
       if (!isReady) return { kind: 'needs_access', questionId }
       // the person was faster than the question

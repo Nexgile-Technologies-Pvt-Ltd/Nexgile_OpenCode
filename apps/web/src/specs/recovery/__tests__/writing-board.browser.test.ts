@@ -11,7 +11,7 @@ import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
 import { HELPERS, minute, PAGES, written, type WorkService } from './work-fixtures'
 
 const fixture = await browserPage(join(import.meta.dir, 'browser/writing-entry.tsx'))
-type InPage = Window & { service: WorkService; other(state: string): void; asked: number; letGo?(): void }
+type InPage = Window & { service: WorkService; other(state: string): void; happened(): void; asked: number; letGo?(): void }
 
 describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
   beforeAll(fixture.start, 120_000)
@@ -30,10 +30,13 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
   const text = async (page: Page, selector: string) => (await page.locator(selector).first().innerText()).replace(/\s+/g, ' ').trim()
   const step = (page: Page, next: Partial<RecoveryWork>, pages?: Partial<RecoveryWorkPages>) => page.evaluate(([a, b]) => (window as unknown as InPage).service.step(a, b ?? undefined), [next, pages ?? null] as const)
   const looks = (page: Page, name = 'get') => page.evaluate((wanted) => (window as unknown as InPage).service.calls.filter((c) => c.name.endsWith(`.${wanted}`)).length, name)
-  const line = (page: Page, how: 'gone' | 'broken' | 'slow' | 'there') => page.evaluate((is) => {
+  const line = (page: Page, how: 'gone' | 'away' | 'refused' | 'broken' | 'slow' | 'there') => page.evaluate((is) => {
     const w = window as unknown as InPage
     w.service.before = () => {
       if (is === 'gone') throw Object.assign(new Error('no line'), { code: 'network', status: 0 })
+      // the server is there, and its database is not
+      if (is === 'away') throw Object.assign(new Error('no'), { code: 'unavailable', status: 503, requestId: '01a2cd24-131e-7186-a959-fd72feb07781' })
+      if (is === 'refused') throw Object.assign(new Error('no'), { code: 'not_found', status: 404 })
       if (is === 'broken') throw Object.assign(new Error('no'), { code: 'internal', status: 500 })
       if (is === 'slow') return new Promise<void>((resolve) => { setTimeout(resolve, 5_000) })
     }
@@ -62,6 +65,29 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
     expect(await page.locator('[data-work-questions] > ul > [data-work-question]').count()).toBe(3)
   }), 60_000)
 
+  test('a product that nobody built: its own pages come first, and nothing speaks of code or of a design (WHL-7)', () => open('?new', async (page) => {
+    await page.locator('[data-work-ready="3"]').waitFor()
+    expect(await page.locator('[data-work-helper]').evaluateAll((all) => all.map((one) => [one.querySelector('bdi')!.textContent, one.querySelector('[data-work-line]')!.textContent]))).toEqual([
+      ['The product itself', 'Writing “Limits and rules”'],
+      ['Invoices', 'Waits for its turn'],
+      ['Check against the sources', 'Comparing the pages with their sources'],
+    ])
+    expect((await page.locator('[data-work-step]').allInnerTexts()).map((words) => words.replace(/\s+/g, ' ').trim())).toEqual([
+      'Read all sources (done)', 'Find what people want to do (done)', 'Agree the tree (done)You', 'Product pages: goals, users, measures, limits (now)3 of 4', 'All features with their criteria (comes later)0 of 6', 'Check each rule against its source (comes later)', 'Report with gaps and next steps (comes later)',
+    ])
+    expect(await page.locator('[data-work-page] th').evaluateAll((all) => all.map((one) => [one.querySelector('bdi')!.textContent, one.textContent!.includes('About the product')]))).toEqual([['Invoices', false], ['Problem', true], ['Users', true]])
+    expect(await page.locator('[data-work-read]').last().getAttribute('href')).toBe('/o/acme-dev/specs/SHOP/product/users')
+    expect(await text(page, '[data-writing-board]')).not.toMatch(/\bcode\b|design/i)
+    // the last number takes what is left of its row, however many stand in one
+    for (const width of [390, 1000, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const [all, last] = await page.evaluate(() => ['[data-work-numbers] dl', '[data-work-number]:last-child'].map((one) => Math.round(document.querySelector(one)!.getBoundingClientRect().right)))
+      expect([width, last]).toEqual([width, all])
+    }
+    await page.evaluate(() => (window as unknown as InPage).service.step({ product: { written: 4, all: 4 }, features: { written: 1, all: 6 } }))
+    await page.locator('[data-work-step="overview"][data-work-step-state="done"]').waitFor()
+    expect(await page.locator('[data-work-step="features"]').getAttribute('data-work-step-state')).toBe('now')
+  }), 60_000)
   test('is less than two seconds behind the run, 19 times of 20', () => open('', async (page) => {
     await page.locator('[data-work-page]').first().waitFor()
     // each time something else is new, at another moment of the looks: a page, a helper, the cost
@@ -108,6 +134,31 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
     await page.locator('[data-work-gone]').getByRole('button').click()
     await page.locator('[data-work-gone]').waitFor({ state: 'detached' })
     expect(await number(page, 'features')).toBe('21 of 23')
+  }), 60_000)
+
+  test('the page of the run and the board in it say once that nobody answers, also when only the database is away, and both catch up', () => open('?view', async (page) => {
+    await page.locator('[data-work-page]').first().waitFor()
+    for (const how of ['gone', 'away'] as const) {
+      await line(page, how)
+      await page.evaluate(() => (window as unknown as InPage).happened())
+      await page.locator('[data-work-gone]').waitFor({ timeout: 10_000 })
+      await page.waitForTimeout(1_500)
+      expect([how, await page.locator('[data-work-gone]').count(), await page.locator('[data-specs-problem]').count()]).toEqual([how, 1, 0])
+      await line(page, 'there')
+      await page.locator('[data-work-gone]').waitFor({ state: 'detached', timeout: 15_000 })
+      expect(await page.locator('[data-specs-problem]').count()).toBe(0)
+    }
+  }), 60_000)
+
+  test('who may not read the run any more is told so, and not that the line is gone', () => open('', async (page) => {
+    await page.locator('[data-work-page]').first().waitFor()
+    await line(page, 'refused')
+    await page.locator('[data-specs-problem]').waitFor({ timeout: 10_000 })
+    expect(await text(page, '[data-specs-problem]')).toContain('This run or area is not there any more.')
+    expect(await page.locator('[data-work-gone]').count()).toBe(0)
+    await line(page, 'there')
+    await page.locator('[data-specs-problem] button').click()
+    await page.locator('[data-specs-problem]').waitFor({ state: 'detached' })
   }), 60_000)
 
   test('the first look fails: one sentence and Try again; a slow one shows that it waits', () => open('?first', async (page) => {
@@ -179,6 +230,18 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
     expect(await press.count()).toBe(0)
     await page.waitForFunction(() => document.activeElement?.getAttribute('data-work-helper-state') === 'waiting')
     expect(await page.evaluate(() => (window as unknown as InPage).service.presses.map((p) => p.body))).toEqual([{ version: 4, stopped: true }, { version: 5, leftOut: false }])
+    // WLK-1: "in the line again" holds while it waits and works, and is gone once it is done
+    const said = page.locator('[data-work-status]')
+    const becomes = (state: 'running' | 'done') => page.evaluate((to) => {
+      const { service } = window as unknown as InPage
+      service.step({ helpers: service.work.helpers.map((h) => (h.name === 'Checkout and orders' ? { ...h, state: to } : h)) })
+    }, state)
+    expect(await said.innerText()).toBe('Checkout and orders is in the line again.')
+    await becomes('running')
+    await card.and(page.locator('[data-work-helper-state="running"]')).waitFor()
+    expect(await said.innerText()).toBe('Checkout and orders is in the line again.')
+    await becomes('done')
+    await page.waitForFunction(() => document.querySelector('[data-work-status]')!.textContent === '')
   }), 60_000)
 
   test('its area changed meanwhile: the press counts with the version of now; a server that fails says so, and it can be pressed again', () => open('', async (page) => {
@@ -255,6 +318,11 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
     expect(await text(page, '[data-work-ready-none]')).toBe('No page is finished yet. Each one stands here as soon as it is written, while the others go on.')
     expect(await text(page, '[data-work-questions-none]')).toBe('Nobody has a question yet.')
     expect([await page.locator('[data-work-helper]').count(), await text(page, '[data-work-helpers] h3'), await page.locator('[data-work-more]').count()]).toEqual([1, '1 helper at work', 0])
+  }), 60_000)
+
+  test('#2420: a run that only compares what is new promises no page', () => open('?empty&compares', async (page) => {
+    await page.locator('[data-work-ready-none]').waitFor()
+    expect(await text(page, '[data-work-ready-none]')).toBe('This run writes no page. It reads what is new beside your pages, and its report names each place where they disagree.')
   }), 60_000)
 
   test('names as they were typed, also 200 characters with signs of every kind', () => open('?long', async (page) => {

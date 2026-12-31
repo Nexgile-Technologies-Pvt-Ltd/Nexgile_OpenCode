@@ -256,6 +256,27 @@ describe('an answer that ended', () => {
     expect(html).toMatch(/<details><summary[^>]*>Show the right total[\s\S]*data-proposal-item-blocked=""[\s\S]*Waits for &lt;i&gt;tax&lt;\/i&gt; rates 🧾/)
   })
 
+  test('WLK-6: lines for a Done when are read whole before they are written, as text, with what happens to those that stand there', () => {
+    const proposal: AgentChatProposal = {
+      id: 'p3',
+      kind: 'work_item_changes',
+      summary: 'Criteria for the basket',
+      changes: [
+        { item: { id: DOC, key: 'BOOK-21', title: 'Show the basket' }, version: 3, addDoneWhen: ['An empty basket says “Your basket is empty”.', 'The total holds <b>tax</b>.'], reason: 'It has none yet.' },
+        { item: { id: '01a2273d-97a2-7000-9e62-0000000000d2', key: 'BOOK-22', title: 'Share it' }, version: 1, addDoneWhen: ['The link works for a day.'], reason: 'It has none yet.' },
+      ],
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [proposal] })] })
+    expect(textOf(html)).toContain('BOOK-21 Show the basket gets 2 new lines under “Done when”:')
+    expect(textOf(html)).toContain('BOOK-22 Share it gets a new line under “Done when”:')
+    expect([...html.matchAll(/<ul[^>]*data-proposal-change-lines=""[^>]*>([\s\S]*?)<\/ul>/g)].map((m) => m[1]!.match(/<li/g)!.length)).toEqual([2, 1])
+    expect(html).toContain('The total holds &lt;b&gt;tax&lt;/b&gt;.')
+    // only what this card does: no word of phases or of canceling
+    expect(html.match(/<p[^>]*data-proposal-note=""[^>]*>([\s\S]*?)<\/p>/)![1]).toBe(en('specs.agent.chat.proposal.itemChangesNoteLines'))
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p3"[^>]*>Apply changes<\/button>/)
+  })
+
   test('WI-2: work item changes list each item with a link, what happens to it and why; Apply changes; once applied, the keys changed', () => {
     const ref = (n: number, title: string) => ({ id: `01a2273d-97a2-7000-9e62-0000000000${String(n).padStart(2, '0')}`, key: `BOOK-${n}`, title })
     const proposal: AgentChatProposal = {
@@ -362,7 +383,7 @@ describe('an answer that ended', () => {
     const messages = (...proposals: AgentChatProposal[]) => ({ messages: [question, answer({ proposals })] })
     const at = answer().id
     const two = messages(doc('p1'), doc('p2', { applied: made }), doc('p3', { documentType: 'note', title: 'Notes.md' }))
-    const on = view(two, { withText: true, onApplyAll: () => {} })
+    const on = view(two, { withText: true, onApplyAll: async () => true })
     expect(on).toContain(`href="/o/acme/specs/AGT/take-over?chat=${CHAT}&amp;answer=${at}&amp;page=${at}.p1"`)
     expect(on).toContain(`href="/o/acme/specs/AGT/take-over?chat=${CHAT}&amp;answer=${at}"`)
     expect(textOf(on)).toContain('Read all 2 pages')
@@ -374,7 +395,12 @@ describe('an answer that ended', () => {
     expect(textOf(on)).not.toContain('as suggestions')
     // one page alone has only its own link
     expect(view(messages(doc('p1')), { withText: true })).not.toContain('data-proposals-read-all')
-    const off = view(two, { onApplyAll: () => {} })
+    // Create all is one press on the server where the pages have their text
+    const calls = { client: { call: async () => { throw new Error('nothing is asked before the press') } } as never, orgId: DOC, projectId: DOC }
+    const all = view(messages(doc('p1'), doc('p2'), doc('p3', { documentType: 'note', title: 'Notes.md' })), { withText: true, onApplyAll: async () => true, takes: calls })
+    expect(textOf(all)).toContain(en('specs.agent.chat.proposal.createAll', { count: 3 }))
+    expect(all.match(/data-proposals-create-all/g)).toHaveLength(1)
+    const off = view(two, { onApplyAll: async () => true })
     expect(off).not.toContain('take-over')
     expect(textOf(off)).toContain(en('specs.agent.chat.proposal.documentTextNote'))
   })

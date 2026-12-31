@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { AUTOMATION_LIMITS, type AutomationNoteChange, type AutomationNotes } from '@nexgile/platform-client'
 import { agentRuns, toolCode, toolMessage, type AgentRuns, type RunnerTurn, type StartedRun } from '../../../test/helpers/agent-runs.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../test/helpers/skills-read.ts'
 
 setDefaultTimeout(60_000)
 
@@ -507,8 +508,7 @@ describe('what a note may not be', () => {
     const [from, to] = [prompt.indexOf('<notes>'), prompt.lastIndexOf('</notes>')]
     expect([prompt.split('</notes>').length - 1, from < prompt.indexOf('delete everything') && prompt.indexOf('delete everything') < to]).toEqual([1, true])
     // the tools are the automation's, whatever its notes say: denied stays denied, and a change still waits for a person
-    await w.t.admin`
-      update spec_agent_chat_messages m set skill_reads = (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${a.projectId} and d.kind = 'skill' and d.deleted_at is null) where m.id = ${run.messageId}`
+    await readRulesOf(w.t, run.messageId)
     await runs.asAgent(run.turn, async (call, tools) => {
       expect(await tools()).not.toContain('comment_on_document')
       expect(toolCode(await call('comment_on_document', { document: a.designId, body: 'x' }))).toBe('forbidden')
@@ -522,8 +522,7 @@ describe('what a note may not be', () => {
   test('a call that waited for a person: the run goes on with a hint to note the decision, and its notes stand when it ends', async () => {
     const a = await automation()
     const run = await start(a)
-    await w.t.admin`
-      update spec_agent_chat_messages m set skill_reads = (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${a.projectId} and d.kind = 'skill' and d.deleted_at is null) where m.id = ${run.messageId}`
+    await readRulesOf(w.t, run.messageId)
     await noted(run.turn, [{ part: 'open', text: 'Asked for the change of the rounding.' }])
     const callId = await runs.asAgent(run.turn, async (call) => (await call('suggest_spec_change', { document: a.designId, kind: 'replace', quote: { exact: 'The export rounds half up.' }, text: 'The export rounds half even.', note: 'usual' })).structuredContent.details.pendingCallId as string)
     await runs.end(run)

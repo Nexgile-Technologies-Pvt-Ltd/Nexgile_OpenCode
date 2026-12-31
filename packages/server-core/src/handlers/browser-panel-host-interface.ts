@@ -12,6 +12,7 @@
  * which only the cloud's host serves; the desktop shows its native view and never sends them.
  */
 
+import type { PageEditor } from '../browser/page-editor'
 import type { ForgottenSignIns } from './rpc/browser-settings'
 import type {
   BrowserAnnotateCapture,
@@ -67,6 +68,8 @@ export interface BrowserPanelCaller {
   /** The member's display name (the token's `name` claim). */
   name: string
   role: 'viewer' | 'editor' | 'owner'
+  /** Of the workspace's rights, those they have; absent: all that `role` allows. */
+  rights?: readonly string[]
 }
 
 /** What opening a step's file gives the cloud: the file's place in the workspace, for WEB-09 to open. */
@@ -92,7 +95,10 @@ export interface IBrowserPanelHost<TWindow = unknown> extends IBrowserPaneManage
   /** Desktop opens the file; the cloud says where it is in the workspace. */
   openStepArtifact(id: string, filePath: string): Promise<void | BrowserStepArtifactOpened>
   panelRecording(id: string, op: 'start' | 'stop'): Promise<BrowserRecordingSummary | null>
-  pickElement(id: string, caller?: BrowserPanelCaller): Promise<BrowserPickResult | null>
+  /** `edit` (SHW-5): the element with what can be changed by hand of it, instead of a picture of it. */
+  pickElement(id: string, caller?: BrowserPanelCaller, options?: { edit?: boolean }): Promise<BrowserPickResult | null>
+  /** The changes by hand of a browser (SHW-5, `browser/page-editor.ts`). */
+  pageEditor(id: string): Pick<PageEditor, 'look' | 'leave' | 'list' | 'set' | 'pictures' | 'check'>
   cancelPick(id: string): Promise<void>
   elementAt(id: string, x: number, y: number): Promise<BrowserPickedElement | null>
   captureForAnnotate(id: string): Promise<BrowserAnnotateCapture>

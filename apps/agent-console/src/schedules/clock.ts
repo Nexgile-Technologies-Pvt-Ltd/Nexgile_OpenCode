@@ -25,6 +25,9 @@ export function shortDay({ language }: Pick<Texts, 'language'>, at: string, now:
 export const clockAt = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string, hasSeconds = false): string =>
   new Intl.DateTimeFormat(tagOf(language), { hour: '2-digit', minute: '2-digit', ...(hasSeconds && { second: '2-digit' }), timeZone }).format(Date.parse(at))
 
+/** `0.4 s`: how long an answer took, and `< 0.1 s` for one that was there at once. */
+export const seconds = ({ language }: Pick<Texts, 'language'>, ms: number): string => `${ms < 100 ? '< ' : ''}${new Intl.NumberFormat(tagOf(language), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.max(100, ms) / 1000)} s`
+
 /** `41 sec`, `3 min`, `2 hr`: how long a run took. */
 export function took({ language }: Pick<Texts, 'language'>, from: string, to: string): string {
   const seconds = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000))

@@ -1,5 +1,9 @@
 /** Who calls: a person with a session, a program with an access key, or nobody. And whether they may call a route. */
-import { type DoorGrant, findAccessKey, type KeyMemory, type GuardGrant, type KeyRole, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
+import { RESTED_DAYS } from '@nexgile/agent-runtime/changes'
+import { addAreaEventIn } from '@nexgile/agent-runtime/record'
+import { type DoorGrant, findAccessKey, type KeyMemory, type GuardGrant, hiddenClasses, type KeyRole, ownFiles, type ProgramGrant, type ProgramMay, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
+import { VISITORS_ROLE } from '@nexgile/agent-runtime/people'
+import { hasFeature } from '../features.ts'
 import type { Runtime } from '../runtime.ts'
 import { HttpError } from './errors.ts'
 import type { Route } from './routes.ts'
@@ -16,6 +20,8 @@ export interface PersonCaller {
   signedInAt: Date
   /** The roles in each area: those of the Runtime, and those that packages name. */
   areas: ReadonlyMap<string, ReadonlySet<string>>
+  /** The access key of the program that acts in their name with a token of the sign-in service (BLD-11). Left out: they do it themselves, in a browser. */
+  through?: string
 }
 
 export interface KeyCaller {
@@ -32,6 +38,8 @@ export interface KeyCaller {
   memory: KeyMemory | null
   /** Which policies a program may ask with that only asks for checks. Null for every other role. */
   guard: GuardGrant | null
+  /** What a key does that was made for one example, and with which workflow or agent. Null for every other role. */
+  program: ProgramGrant | null
   /** Who made the key. What it starts counts as started by this person too. */
   madeBy: string
 }
@@ -39,9 +47,28 @@ export interface KeyCaller {
 export type Caller = PersonCaller | KeyCaller | { kind: 'nobody' }
 
 const proven = new WeakMap<Request, Caller>()
-/** For a door that anyone may knock at, and that finds out by itself who it is: so the log says who that was. */
-export const noteCaller = (request: Request, caller: Caller): void => void proven.set(request, caller)
+/** For whom the database reads: whoever asks, or somebody without an account who talks with an agent that an administrator has opened for them (#2177). */
+export type Reader = Caller | { kind: 'visitor'; area: string }
+const hears = new WeakMap<Request, (reader: Reader) => void>()
+/** For a door that anyone may knock at, and that finds out by itself who it is: so the log says who that was, and the database shows only what they may see. `inWhoseName`: the person for whom a program asks. */
+export function noteCaller(request: Request, caller: Caller, inWhoseName: Caller = caller): void {
+  proven.set(request, caller)
+  hears.get(request)?.(inWhoseName)
+}
+/** The same door for people without an account: they have the role of a visitor in this area and are nobody else. */
+export const noteVisitor = (request: Request, area: string): void => void hears.get(request)?.({ kind: 'visitor', area })
+/** `hear` is called as soon as such a door knows it, before it reads anything for them. */
+export const onCaller = (request: Request, hear: (reader: Reader) => void): void => void hears.set(request, hear)
 export const notedCaller = (request: Request): Caller | undefined => proven.get(request)
+
+/** The classes of cases that the database shows this caller nothing of (GRD-3), in each area of theirs. A door for everybody works as the Runtime, until it knows who knocks. */
+export function hiddenFrom({ classes }: Pick<Runtime, 'classes'>, caller: Reader): string {
+  if (caller.kind === 'nobody') return ''
+  // no file of theirs is known by who has handed it in: a visitor hands in none
+  if (caller.kind === 'visitor') return hiddenClasses([[caller.area, classes.hiddenFrom(caller.area, new Set([VISITORS_ROLE]))]])
+  const hidden = hiddenClasses(caller.kind === 'person' ? [...caller.areas].map(([area, roles]) => [area, classes.hiddenFrom(area, roles)] as const) : [[caller.area, classes.hiddenFrom(caller.area, new Set([caller.role]))]])
+  return hidden && `${hidden}${ownFiles({ kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id })}`
+}
 
 /** Who did it, for the record of an area. */
 export function actorOf(caller: Caller): { kind: 'person' | 'access_key'; id: string } {
@@ -64,9 +91,11 @@ export const COSTS_KEY_START = 'nxc_'
 export const MEMORY_KEY_START = 'nxm_'
 /** How the key of a program begins that only asks for the checks of texts and of tool calls (GRD-6), for the same reason. */
 export const GUARD_KEY_START = 'nxg_'
-const KEY = /^nx[rdacmg]_[A-Za-z0-9_-]{43}$/
+/** How the key of a program begins that does what one example needs, with one workflow or agent (TLK-3), for the same reason. */
+export const PROGRAM_KEY_START = 'nxp_'
+const KEY = /^nx[rdacmgp]_[A-Za-z0-9_-]{43}$/
 /** How a key of this role begins. */
-const STARTS: Partial<Record<KeyRole, string>> = { agent: AGENT_KEY_START, caller: CALLER_KEY_START, costs: COSTS_KEY_START, memory: MEMORY_KEY_START, guard: GUARD_KEY_START }
+const STARTS: Partial<Record<KeyRole, string>> = { agent: AGENT_KEY_START, caller: CALLER_KEY_START, costs: COSTS_KEY_START, memory: MEMORY_KEY_START, guard: GUARD_KEY_START, program: PROGRAM_KEY_START }
 export const keyStartOf = (role: KeyRole): string => STARTS[role] ?? KEY_START
 /** The time of the last use is written at most this often. */
 const TOUCH_MS = 60_000
@@ -84,7 +113,7 @@ export async function keyCaller(runtime: Runtime, header: string | null): Promis
 }
 
 /** The program with this hash, when its row still holds. */
-export async function callerByHash({ store, clock, whole }: Pick<Runtime, 'store' | 'clock' | 'whole'>, hash: string): Promise<KeyCaller | null> {
+export async function callerByHash({ store, clock, whole, settings }: Pick<Runtime, 'store' | 'clock' | 'whole' | 'settings'>, hash: string): Promise<KeyCaller | null> {
   const now = clock.now()
   const found = await store.asAdministrator((tx) => findAccessKey(tx, hash, now), 'access_key')
   if (!found) return null
@@ -93,8 +122,26 @@ export async function callerByHash({ store, clock, whole }: Pick<Runtime, 'store
     whole.askForCall()
     whole.countCall()
   }
-  if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access_key.used')
-  return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, memory: found.memory, guard: found.guard, madeBy: found.createdBy }
+  if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) {
+    await store.asAdministrator(async (tx) => {
+      const last = found.lastUsedAt ?? found.createdAt
+      const isFirst = await touchAccessKey(tx, found.area, found.id, now, found.lastUsedAt)
+      if (!isFirst || now.getTime() - last.getTime() < RESTED_DAYS * 86_400_000 || !hasFeature(settings, found.area, 'changes_overview')) return
+      await addAreaEventIn(tx, found.area, clock, { type: 'key.used_again', v: 1, actor: { kind: 'access_key', id: found.id }, details: { id: found.id, last: last.toISOString() } })
+    }, 'access_key.used')
+  }
+  return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, memory: found.memory, guard: found.guard, program: found.program, madeBy: found.createdBy }
+}
+
+/** A key that was made for one example. */
+export const isProgramKey = (caller: Caller): caller is KeyCaller & { program: ProgramGrant } => caller.kind === 'access_key' && caller.role === 'program' && caller.program !== null
+const DOES: Record<ProgramMay, string> = {
+  start: 'start it and read how it ended', files: 'hand in files for it', ask: 'ask for it over the protocol A2A', answer: 'ask for it over the protocol A2A and answer its questions', talk: 'talk with it over the protocol A2A',
+  tool: 'use it as a tool over MCP',
+}
+/** What such a key can do, for whoever sent it somewhere else. It names nothing that the key does not name itself. */
+export function notForThisKey({ program: { kind, package: name, name: id, may } }: { program: ProgramGrant }): HttpError {
+  return new HttpError('forbidden', `This access key is for the ${kind} "${id}" of the package "${name}" and does nothing else. It may ${may.map((one) => DOES[one]).join(', and ')}.`)
 }
 
 export const noSuchArea = (): HttpError => new HttpError('not_found', 'There is no such area, or you have no role in it.')
@@ -122,6 +169,12 @@ export function authorize({ who }: Route, caller: Caller, area: string): void {
     if (caller.role === 'guard' && !('guardKey' in who && who.guardKey)) throw new HttpError('forbidden', 'This access key can ask for the checks of texts and of tool calls, and do nothing else.')
     return
   }
+  if (isProgramKey(caller)) {
+    if (area !== '' && caller.area !== area) throw noSuchArea()
+    const rights: readonly ProgramMay[] = 'programKey' in who && who.programKey ? who.programKey : []
+    if (!caller.program.may.some((may) => rights.includes(may))) throw notForThisKey(caller)
+    return
+  }
   const isOfMemory = caller.kind === 'access_key' && caller.role === 'memory'
   if (who.kind === 'memory' || isOfMemory) {
     if (area !== '' && (caller.kind === 'person' ? (caller.areas.get(area)?.size ?? 0) === 0 : caller.area !== area)) throw noSuchArea()
@@ -131,7 +184,8 @@ export function authorize({ who }: Route, caller: Caller, area: string): void {
     return
   }
   const peopleOnly = () => {
-    if ((who.kind === 'own' || who.people) && caller.kind !== 'person') throw new HttpError('forbidden', 'Only a person who is signed in may do this, and no access key.')
+    if ((who.kind !== 'own' && !who.people) || caller.kind === 'person') return
+    throw new HttpError('forbidden', 'programKey' in who && who.programKey ? 'Only a person who is signed in may do this, or an access key that an administrator has made for it on the page "Use it from a program".' : 'Only a person who is signed in may do this, and no access key.')
   }
   if (who.kind === 'own' && caller.kind === 'access_key' && caller.area !== area) throw noSuchArea()
   if (who.kind === 'signed_in' || who.kind === 'own') return peopleOnly()

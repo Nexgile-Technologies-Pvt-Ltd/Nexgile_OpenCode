@@ -1,8 +1,9 @@
-import type { WayStep } from '@nexgile/agent-ontology/questions'
+import type { InformationClass } from './classes.ts'
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
+import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
+import type { WayStep } from './questions.ts'
 import type { TextFits } from './fit.ts'
 import type { BenchImage, PackageKind } from './benches.ts'
 import type { ComputerReason } from './computers.ts'
@@ -30,12 +31,19 @@ export type RunEvent =
   | FileDeleted
   | FileMade
   | FileWritten
+  | FileNotWritten
   | SheetMade
   | FileRead
   | FileReadWhole
   | FileRows
+  | ProtectUsed
   | FileCorrected
+  | FilePageRead
+  | FilePieceCorrected
+  | FileReadingAsked
   | FileShown
+  | ListsSent
+  | ListsRead
   | StepStarted
   | StepFinished
   | StepRetried
@@ -46,6 +54,7 @@ export type RunEvent =
   | HelperAsked
   | RuleDecided1
   | RuleDecided2
+  | RuleDecided3
   | AnswerScored
   | PlanMade
   | JobAsked
@@ -101,6 +110,9 @@ export type RunEvent =
   | ConversationHeard
   | CaseGivenOut
   | CaseKeptBack
+  | CaseClassed
+  | CaseClassAsked
+  | CaseClassDecided
   | RunStopped
   | RunContinued
   | RunFinished
@@ -139,12 +151,14 @@ interface RunStartedWithHeaders extends Omit<RunStarted, 'v'> {
   v: 2
   /** By names in small letters. Mostly there are none. They are personal. */
   headers: Record<string, string>
+  /** The choice of the area with which it works, for each connection as the package calls it: `{ supplier: 'south' }` (`../connection-choices`). Left out: there was nothing to choose. */
+  connections?: Record<string, string>
   /** The releases of other packages that this run and all below it take. Only of a run that no other one has started. Left out: it uses none. */
   uses?: Array<{ package: string; /** As the package writes it: `^3.2`. */ range: string } & ({ version: string; digest: string; problem?: undefined } | { /** There was none. */ problem: string; version?: undefined; digest?: undefined })>
 }
 
 /** A file with which the run began (FIL-1), one event for each. An event of its own says when an agent reads one. */
-interface FileGiven {
+interface FileGiven1 {
   type: 'file.given'
   v: 1
   file: string
@@ -159,6 +173,30 @@ interface FileGiven {
   /** The program that found no virus in it. Null: the area names none, so nobody has looked for viruses. */
   lookedBy: string | null
 }
+
+/** Newer: also a file to which somebody has handed in a link (STP-7). */
+interface FileGiven2 extends Omit<FileGiven1, 'v' | 'digest'> {
+  v: 2
+  /** SHA-256 of the file. Null: it stays where it is, so nobody has read all of it. `link.version` is what tells it from every other version then. */
+  digest: string | null
+  /** Null: somebody has handed in the file itself. */
+  link: {
+    /** As the settings of the area name it, and as people called it then. */
+    place: string
+    title: string
+    connection: string
+    /** Below the place, as people read it there. */
+    path: string
+    /** What the system calls this version of the file. When it says something else, nothing more is read. */
+    version: string
+    /** Its bytes are not here: each reading asks the system for the part that it needs. */
+    stays: boolean
+    /** The system looks for viruses, as an administrator has said. */
+    looksItself: boolean
+  } | null
+}
+
+type FileGiven = FileGiven1 | FileGiven2
 
 /** A file that came with the answer of a system (OPN-3), such as an agent of another platform. It belongs to the run from then on. */
 interface FileCame {
@@ -312,6 +350,19 @@ interface FileWritten2 extends Omit<FileWritten1, 'v'> {
 
 type FileWritten = FileWritten1 | FileWritten2
 
+/** A file of JSON was not written, because what it was to hold does not fit the shape that the package says (BLD-5). What came is kept for people to look at, and nothing gets it. */
+interface FileNotWritten {
+  type: 'file.not_written'
+  v: 1
+  step: string
+  /** What came, with all that does not fit. The next one of this step with the same name takes its place. */
+  file: string
+  /** With the signs of what the area hides, as everywhere in the record. */
+  name: string
+  /** So many values do not fit, up to 50. */
+  misfits: number
+}
+
 /** An agent has put something beside a chat, or made its next version (TLK-1). What stands in it lies with the conversation, and the record names it alone. */
 interface SheetMade {
   type: 'sheet.made'
@@ -361,6 +412,27 @@ interface FileReadWhole {
   recognised: { pages: number; words: number; unsure: number; unread: number } | null
 }
 
+/** A step has worked with a key of the area (STP-1): the record says with which one and on how much, and never on what. */
+interface ProtectUsed {
+  type: 'protect.used'
+  v: 1
+  step: string
+  does: 'encrypt' | 'decrypt' | 'sign' | 'check'
+  /** `aes-256-gcm`, `openpgp`. */
+  way: string
+  /** The names of the keys with their numbers: `north-pgp.5f0c93ab12de7781`. For whom something is encrypted, with which it is opened, or whose signature is right. */
+  keys: string[]
+  /** The keys whose signature is inside what was encrypted or opened. Not there: it is not signed, or nobody has asked whose it is. */
+  signers?: string[]
+  /** How many values. Null: it was a file. */
+  count: number | null
+  file: string | null
+  /** Of a signature that was checked. */
+  valid: boolean | null
+  /** Why it does not count: `changed`, `unknown_key`. */
+  why: string | null
+}
+
 /** A step has taken the rows of a table in a file as data (FIL-3). They are in what the step gives, and not here. */
 interface FileRows {
   type: 'file.rows'
@@ -386,6 +458,52 @@ interface FileCorrected {
   now: string
 }
 
+/** A person has looked at a thing that was found on a page (BLD-4): agents read it as it is `now`. Null: nothing stands there. */
+interface FilePieceCorrected {
+  type: 'file.piece_corrected'
+  v: 1
+  file: string
+  page: number
+  /** Its place in the list of the page. The first one is 1. */
+  piece: number
+  /** `handwriting`, `table`, `formula`, `chart`, `stamp`, `signature`, `picture`, `tick` or `print`. */
+  kind: string
+  was: JsonObject
+  now: JsonObject | null
+}
+
+/** A person has said for a file how much is read on its pages that are pictures (BLD-4), or wants one page read with everything on it. So many pages are read next. */
+interface FileReadingAsked {
+  type: 'file.reading_asked'
+  v: 1
+  file: string
+  /** `text`, `everything` or `itself`, for the whole file from now on. Null: only for `page`. */
+  level: string | null
+  page: number | null
+  pages: number
+}
+
+/**
+ * Everything on a page that is a picture was looked for (BLD-4): what is written by hand, charts, stamps and more. `reader`: `here` for the small models of
+ * this machine, so nothing left it. Else the role of the model in the settings of the area, and the picture of the page went to `model`.
+ */
+interface FilePageRead {
+  type: 'file.page_read'
+  v: 1
+  file: string
+  page: number
+  reader: string
+  /** The connection and the name of the model or of the service. Null: `here`. */
+  model: string | null
+  /** So many things were found, and so many of them a person should look at. */
+  pieces: number
+  unsure: number
+  /** `too_much`, `broken`, `not_allowed` or `away`. Null: it was read. */
+  why: string | null
+  /** With what was paid for an answer that nobody could use. */
+  costUsd: Decimal
+}
+
 /** The model of an agent has got pages of a file as pictures (FIL-2). Once for each file and step, and once more when something about it has changed. */
 interface FileShown {
   type: 'file.shown'
@@ -397,6 +515,35 @@ interface FileShown {
   unread: number[]
   /** So many words were covered in black. */
   covered: number
+}
+
+/** Lists that a model has read, by an agent that wants them in a short form (STP-4). Once for each call that has a new one, or one in that form. */
+interface ListsSent {
+  type: 'lists.sent'
+  v: 1
+  step: string
+  /** Those that no call before had, at the places where the agent does not want JSON: where they stood, what they are, what the agent says about lists at that place, how many entries the longest table in each has, and about how many tokens it has and would have as JSON. */
+  lists: Array<{ place: 'input' | 'tools' | 'knowledge'; source: string; setting: 'table' | 'itself'; rows: number; form: 'json' | 'table'; tokens: number; asJson: number }>
+  /** So many lists the whole call had, and their tokens. */
+  of: number
+  tokens: number
+  asJson: number
+  /** What the tokens between the two would have cost in this call. Null: nobody has set a price for the model. */
+  savedUsd: Decimal | null
+  /** The names of the fields in `lists`, in the order in which the model read them. The values stand in the events of the tools, in another order. */
+  order: string[]
+}
+
+/** An answer of an agent came in the short form (STP-4). `isRead` false: it was not written as that form has to be, and the model was asked again. */
+interface ListsRead {
+  type: 'lists.read'
+  v: 1
+  step: string
+  /** What the agent says about its own answer. */
+  setting: 'table' | 'itself'
+  /** The lists of the answer, by their field, each with as many entries as it says itself. */
+  lists: Array<{ field: string; rows: number }>
+  isRead: boolean
 }
 
 interface StepStarted {
@@ -534,6 +681,15 @@ interface RuleDecided2 extends Omit<RuleDecided1, 'v' | 'by' | 'person'> {
   rows: string[]
   /** What each of them gave, where the output does not show it: the numbers of a sum. Null for a list and for a number of rows. */
   gives: JsonObject[] | null
+}
+
+/** Newer: a table with variants. */
+interface RuleDecided3 extends Omit<RuleDecided2, 'v' | 'rows'> {
+  v: 3
+  /** The variant that decided. Null: the basis did, because no variant has the value of this case. */
+  variant: string | null
+  /** As above. Null for a table in which one row decides. */
+  rows: string[] | null
 }
 
 /** What one judge said about an answer, on its own scale. */
@@ -674,7 +830,7 @@ interface MemoryUsed {
   /** Whose vectors were compared, or would have been. */
   model?: string
   /** Why nothing was kept, or null. `known`: the same text stood there already. */
-  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | 'objected' | null
+  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'classed' | 'changed' | 'objected' | null
   input: JsonObject
   /** `texts`: what the model got. */
   output: JsonObject
@@ -842,6 +998,8 @@ interface ComputerOpenedNow {
   forms: string[]
   /** Until it was ready. */
   ms: number
+  /** The browser runs in this account of the customer (APP-4). Left out: in the own box. */
+  place?: string
 }
 
 /** What people see of the page. The bytes lie with the values of the run under this digest, encrypted with the key of the case. */
@@ -1567,8 +1725,10 @@ interface ContentChecked {
   found: ContentFinding[]
   /** What can hurt people, by subject, with its worst level. Never a word of it. */
   harms?: HarmFinding[]
-  /** What servers of the company said, with their reasons. */
+  /** What servers of the company said, with their reasons, and what a model found against rules in words. */
   checks?: CheckFinding[]
+  /** Of the model that judges rules in words: its cost is a part of the cost of the run. */
+  judging?: Judging
   marks: ContentMark[]
   gaps: ContentGap[]
   /** From here on, an action of the run that changes something waits for a person. */
@@ -1619,6 +1779,8 @@ interface CaseGivenOut {
   digest: string
   /** All that goes there, word for word. */
   file: string
+  /** Beside the file: what people wrote about the run, and why judges gave it a low mark. Only a set of tests has it. */
+  note?: string
 }
 
 /** The actor took it back before Studio had said that it is there. */
@@ -1628,6 +1790,48 @@ interface CaseKeptBack {
   test: string
   /** It was on its way already, so it can be in Studio all the same. */
   mayHaveLeft: boolean
+}
+
+/** The case of the run has got a class of information such as PROTECTED (GRD-3), or a higher one: from here on only some models, systems and people get something of it. */
+interface CaseClassed {
+  type: 'case.classed'
+  v: 1
+  class: InformationClass
+  /** Null: it had none. */
+  before: InformationClass | null
+  /** What has said it. `not_read`: nobody could read the class of a file, so it counts as the highest one that a rule names. */
+  because: 'text' | 'file' | 'not_read' | 'document' | 'workflow' | 'person' | 'run' | 'kept'
+  /** The file, the document, the person, the kept value, or the case of the run that belongs to it. */
+  source: string | null
+}
+
+/** A person wants the class of the case, or of one of its files, to go down. Another person decides. */
+interface CaseClassAsked {
+  type: 'case.class_asked'
+  v: 1
+  change: string
+  /** Null: it is about the case itself. */
+  file: string | null
+  before: InformationClass
+  /** Null: none at all. */
+  class: InformationClass | null
+  person: string
+  reason: string
+}
+
+interface CaseClassDecided {
+  type: 'case.class_decided'
+  v: 1
+  change: string
+  file: string | null
+  before: InformationClass
+  class: InformationClass | null
+  /** `withdrawn`: whoever asked has taken it back. `outdated`: a higher class has come in the meantime, so nobody can agree any more. */
+  decision: 'approved' | 'rejected' | 'withdrawn' | 'outdated'
+  askedBy: string
+  /** Who has decided. Null: the Runtime, because it is outdated. */
+  person: string | null
+  note: string | null
 }
 
 /** A person stopped it. `pause` keeps the run, `end` cancels it. */
@@ -1671,7 +1875,7 @@ type RunFinished = RunFinished1 | RunFinished2
  */
 export const RUN_EVENTS = {
   'run.started': [1, 2],
-  'file.given': [1],
+  'file.given': [1, 2],
   'file.came': [1],
   'file.sent': [1],
   'file.fetched': [1],
@@ -1680,11 +1884,18 @@ export const RUN_EVENTS = {
   'file.deleted': [1],
   'file.made': [1],
   'file.written': [1, 2],
+  'file.not_written': [1],
   'sheet.made': [1],
   'file.read': [1, 2],
   'file.rows': [1],
+  'protect.used': [1],
   'file.corrected': [1],
+  'file.page_read': [1],
+  'file.piece_corrected': [1],
+  'file.reading_asked': [1],
   'file.shown': [1],
+  'lists.sent': [1],
+  'lists.read': [1],
   'step.started': [1],
   'step.finished': [1, 2],
   'step.retried': [1],
@@ -1693,7 +1904,7 @@ export const RUN_EVENTS = {
   'steps.taken': [1],
   'answers.pinned': [1],
   'helper.asked': [1],
-  'rule.decided': [1, 2],
+  'rule.decided': [1, 2, 3],
   'answer.scored': [1],
   'plan.made': [1],
   'job.asked': [1],
@@ -1749,6 +1960,9 @@ export const RUN_EVENTS = {
   'conversation.heard': [1],
   'case.given_out': [1],
   'case.kept_back': [1],
+  'case.classed': [1],
+  'case.class_asked': [1],
+  'case.class_decided': [1],
   'run.stopped': [1],
   'run.continued': [1],
   'run.finished': [1, 2],

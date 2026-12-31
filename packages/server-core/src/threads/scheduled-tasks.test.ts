@@ -22,10 +22,11 @@ import { readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex } 
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { parseWakeLink } from '@nexgile/shared/threads/scheduled-tasks'
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
-import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { CreateSessionOptions, SendMessageOptions } from '@nexgile/shared/protocol'
 import type { ScheduleTaskToolResult } from '@nexgile/session-tools-core'
 import { SessionManager, type SessionCompletionEvent } from '../sessions/SessionManager'
 import { setSessionRuntimeHooks, sessionRuntimeHooks } from '../sessions/session-manager/runtime'
+import { nobodySince } from '../sessions/session-manager/turn-persons'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 import { localTimeZone, nextRunOf, runScheduleTool, scheduleTaskRow } from './schedule-tool'
 import { OWNER_SETTINGS_REFUSAL } from '@nexgile/shared/agent/owner-settings-guard'
@@ -186,6 +187,17 @@ describe('schedule_task from the project chat (THR-20)', () => {
     expect(automations().automations!.SchedulerTick!.map(m => m.projectId)).toEqual([other.id, project.id])
   })
 
+  it('AUT-2: a task without times of its own says so, and keeps it when its instructions change', async () => {
+    const project = createProject(root, { name: 'Shop' })
+    const path = resolveAutomationsConfigPath(root)
+    const matcher = { id: 'only-starts', projectId: project.id, name: 'Look at the alarm', timezone: 'Europe/Berlin', actions: [{ type: 'prompt', prompt: 'Look.' }] }
+    writeFileSync(path, JSON.stringify({ version: 2, automations: { SchedulerTick: [matcher] } }))
+    const said = { schedule: 'Only when something starts it', state: 'on', nextRun: 'none (it has no times of its own)' }
+    expect((await runScheduleTool(root, project.id, { action: 'list' })).tasks).toEqual([expect.objectContaining(said)])
+    expect((await runScheduleTool(root, project.id, { action: 'update', task_id: 'only-starts', instructions: 'Look again.' })).task).toMatchObject({ ...said, instructions: 'Look again.' })
+    expect((await runScheduleTool(root, project.id, { action: 'update', task_id: 'only-starts', schedule: 'daily', time: '09:00' })).task!.schedule).toStartWith('Every day at 09:00')
+  })
+
   it('tells the times of a task of another zone in that zone', () => {
     const now = Date.parse('2026-12-24T09:00:00Z')
     const task = { id: 't', name: 'Audit', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }
@@ -308,6 +320,8 @@ describe('Run now and wake links run the task once (THR-20)', () => {
       return { id: 'sess-1' }
     }
     ;(sm as unknown as { sendEvent: unknown }).sendEvent = () => {}
+    // The sessions of the workspace are read: what the task's runs cost is known (AUT-5)
+    sm.sessionsGate.markReady()
     ;(sm as unknown as { sendMessage: unknown }).sendMessage = async () => {}
     setSessionRuntimeHooks({
       startScheduledThread: async (input) => {
@@ -383,7 +397,7 @@ describe('Run now and wake links run the task once (THR-20)', () => {
 })
 
 describe('runs that cannot start are Skipped with the reason; runs that continue one thread (THR-20)', () => {
-  let sent: Array<{ sessionId: string; text: string }>
+  let sent: Array<{ sessionId: string; text: string; options?: SendMessageOptions }>
   function serviceWith(settings: Partial<ThreadsSettings> = {}) {
     sent = []
     const complete = new Set<(evt: SessionCompletionEvent) => void>()
@@ -395,7 +409,7 @@ describe('runs that cannot start are Skipped with the reason; runs that continue
       sessions: {
         createSession: async () => ({ id: 's1' }) as never,
         getSession: async () => null,
-        sendMessage: async (sessionId: string, text: string) => { sent.push({ sessionId, text }) },
+        sendMessage: async (sessionId: string, text: string, _files: unknown, _stored: unknown, options?: SendMessageOptions) => { sent.push({ sessionId, text, options }) },
         onSessionComplete: (l: (evt: SessionCompletionEvent) => void) => { complete.add(l); return () => { complete.delete(l) } },
         onSessionActivity: () => () => {},
       } as never,
@@ -447,7 +461,10 @@ describe('runs that cannot start are Skipped with the reason; runs that continue
     expect(readThreadsIndex(root, project.slug).threads[0]!.scheduled).toMatchObject({ taskId: 'task1', trigger: 'run_now', lastRunAt: expect.any(String) })
     await svc.runner.settled()
     for (let i = 0; i < 50 && !sent.some(m => m.text.includes('runs again in this thread')); i++) await new Promise(r => setTimeout(r, 10))
-    expect(sent.find(m => m.text.includes('runs again in this thread'))).toMatchObject({ sessionId: 's1', text: expect.stringContaining('Check the audit.') })
+    const { options, ...words } = sent.find(m => m.text.includes('runs again in this thread'))!
+    expect(words).toMatchObject({ sessionId: 's1', text: expect.stringContaining('Check the audit.') })
+    // whoever wrote in the thread before is not in front of this run (PRQ-6)
+    expect(options?.actsFor).toEqual([nobodySince('schedule')])
 
     // A run's thread that never started finds the next run at the end of its task.
     const queued = run(svc, project.id, { taskId: 'task2', runMode: 'inside_thread' }) as { threadId: string }
@@ -514,6 +531,8 @@ describe('Skipped runs and GitHub event runs in the history (THR-20)', () => {
     inputs = []
     ;(sm as unknown as { createSession: unknown }).createSession = async () => ({ id: 'sess-1' })
     ;(sm as unknown as { sendEvent: unknown }).sendEvent = () => {}
+    // The sessions of the workspace are read: what the task's runs cost is known (AUT-5)
+    sm.sessionsGate.markReady()
     ;(sm as unknown as { sendMessage: unknown }).sendMessage = async () => {}
     setSessionRuntimeHooks({ startScheduledThread: async (input) => { inputs.push({ ...input }); return answer } })
   })

@@ -17,7 +17,8 @@ describe('the parts of an area in the mode "all on"', () => {
     expect(partsHere('sales', ['chat'], {}, true)).toEqual(['chat'])
     expect(partsHere('sales', ['chat'], { finance: ['web'] }, true)).toEqual(['chat'])
     expect(partsHere('sales', ['chat'], { sales: [] }, true)).toEqual(every)
-    expect(partsHere('sales', [], ['web'], true)).toEqual(without('web'))
+    expect(partsHere('sales', ['chat'], ['web'], true)).toEqual(['chat'])
+    expect(partsHere('sales', [], { sales: ['web'] }, true)).toEqual(without('web'))
   })
 
   test('are those of the settings in the other mode, and where a test is about the switches', () => {
@@ -28,7 +29,7 @@ describe('the parts of an area in the mode "all on"', () => {
   })
 
   test('are without what the test names, and without what stands on it', () => {
-    expect(partsHere('finance', [], ['chat'], true)).toEqual(without('chat', 'channels'))
+    expect(partsHere('finance', [], ['chat'], true)).toEqual(without('chat', 'channels', 'public_agents'))
     expect(partsHere('finance', [], { finance: ['web'] }, true)).toEqual(without('web'))
     expect(partsHere('legal', [], { finance: ['web'] }, true)).toEqual(every)
   })

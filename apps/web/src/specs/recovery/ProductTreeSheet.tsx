@@ -81,10 +81,11 @@ export function FeatureSheet({ sheet, feature: f, isReading, isNew, built, above
         {f.differences.length > 0 && (
           <Section title={t('specs.recovery.tree.sheet.differs')}>
             <ul className="flex min-w-0 flex-col gap-2">
-              {f.differences.map((d, i) => (
+              {f.differences.toSorted((a, b) => Number(a.known ?? false) - Number(b.known ?? false)).map((d, i) => (
                 <li key={i} className="flex min-w-0 flex-col items-start gap-1.5 rounded-lg border border-border bg-sunken p-3" data-tree-difference={d.kind}>
                   <KindChip kind={d.notBuilt ? 'missing' : KINDS[d.kind]} />
                   <p dir="auto" className="max-w-full whitespace-pre-line wrap-anywhere">{d.text}</p>
+                  {d.known && <p className="text-secondary" data-tree-difference-known="">{t('specs.recovery.tree.sheet.known')}</p>}
                 </li>
               ))}
             </ul>

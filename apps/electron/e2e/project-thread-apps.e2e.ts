@@ -188,6 +188,8 @@ test("two threads' apps run at once on different ports, and a thread that change
   await cartApp.getByTestId('thread-app-run').click()
   await expect(cartApp.getByTestId('thread-app-running')).toHaveText(`App running on port ${BASE_PORT + 1}`, { timeout: 30_000 })
   // Both run at once, each answering on the port it was given as PORT.
+  // Only the cloud has addresses for others (SHW-2): this computer offers none
+  await expect(window.locator('[data-share]')).toHaveCount(0)
   await expect.poll(() => answer(BASE_PORT).catch(() => ''), { timeout: 30_000 }).toBe(`shop on ${BASE_PORT}`)
   await expect.poll(() => answer(BASE_PORT + 1).catch(() => ''), { timeout: 30_000 }).toBe(`shop on ${BASE_PORT + 1}`)
   await cartApp.getByTestId('thread-app-output-toggle').click()

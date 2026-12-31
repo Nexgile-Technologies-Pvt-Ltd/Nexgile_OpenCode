@@ -1,7 +1,7 @@
 /** DPH-5: which flags a page gets of what its check left open. */
 import { describe, expect, test } from 'bun:test'
 import { newCourse, type AskedQuestion, type CaseCourse, type FindingCourse, type RequirementCourse } from '@nexgile/spec-model/depth-course'
-import { flagsLeft } from '../check-left.ts'
+import { besideOwn, flagsLeft, type LeftFlag } from '../check-left.ts'
 
 const NAMES = new Map([['limits', 'Limits'], ['done_twice', 'Done twice'], ['no_right', 'No right']])
 const question = (text: string, key = text): AskedQuestion => ({ question: text, why: 'No source says it.', answers: [], who: null, key, reasons: null })
@@ -38,5 +38,12 @@ describe('the flags of what a check left', () => {
   test('a mistake stands at its line; one that is only in the sources stands at the requirement', () => {
     const flags = flagsLeft([row('R1', {}, [finding({}), finding({ kind: 'twice', where: 'source:handbook.md', why: 'Two rules.' }), finding({ kind: 'left_out', where: '1.2', why: 'Lost.' }), finding({ kind: 'not_asked', where: '1.3', why: 'Nobody asked.' })])], NAMES)
     expect(flags.map((f) => [f.kind, f.reason, f.anchor])).toEqual([['contradicts', 'told', '1.1'], ['twice', 'told', 'R1'], ['missing', 'told', '1.2'], ['unclear', 'told', '1.3']])
+  })
+  test('what the page asks itself is not flagged a second time, in other marks and capitals or within a longer question; a mistake always is', () => {
+    const asks = (text: string, reason: LeftFlag['reason'] = 'asked'): LeftFlag => ({ kind: 'missing', reason, anchor: '1.1', text })
+    const left = [asks('How long is a voucher good'), asks('Who may lend a key?'), asks('When?'), asks('Who may lend a key?', 'told')]
+    expect(besideOwn(left, ['HOW LONG is a voucher good, in days?', 'When does it end?', ''])).toEqual([left[1]!, left[2]!, left[3]!])
+    expect(besideOwn(left, ['Who may lend a key', 'when'])).toEqual([left[0]!, left[3]!])
+    expect(besideOwn(left, [])).toEqual(left)
   })
 })

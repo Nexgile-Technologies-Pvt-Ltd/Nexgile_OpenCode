@@ -15,6 +15,7 @@ import {
   generateMessageId,
   timestampAtEnd,
 } from '../helpers'
+import i18n from 'i18next'
 
 /**
  * Handle tool_start - create or update tool message
@@ -106,6 +107,7 @@ export function handleToolResult(
       errorCode: isPersistedOutput ? 'response_too_large' : undefined,
       ...(event.toolInput ? { toolInput: event.toolInput } : {}),
       ...(event.toolDiffStats ? { toolDiffStats: event.toolDiffStats } : {}),
+      ...(event.underRules ? { underRules: event.underRules } : {}),
       ...(event.artifact ? { artifact: event.artifact } : {}),
     })
 
@@ -275,7 +277,7 @@ export function handleTaskCompleted(
   if (toolIndex !== -1) {
     const updatedSession = updateMessageAt(session, toolIndex, {
       toolStatus: event.status === 'failed' ? 'error' : 'completed',
-      toolResult: event.summary || `Background task ${event.status}`,
+      toolResult: event.summary || i18n.t('chatView.backgroundTask', { status: event.status }),
     })
     return { session: updatedSession, streaming }
   }

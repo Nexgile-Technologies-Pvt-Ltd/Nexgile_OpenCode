@@ -426,6 +426,22 @@ A read that is used, or the object that it gives, is not approved. The Runtime r
 - **The check says:** The read "search-invoices" is a draft that nobody has approved. It is used in agents/reader.yaml.
 - **Repair:** Let its owner (role:finance-head) approve it in Studio, or name an approved read in agents/reader.yaml instead ("find-invoices", "get-invoice" or "get-letter"). Never write "state: approved" by hand: that is the decision of a person.
 
+### NO_TOOL_CALLS
+
+**A warning.** An agent has tools or skills, and may call no tool. With `max_tool_calls: 0` every call is refused. So the agent never opens its skills and never looks anything up, and answers without them. A skill that it always reads needs a call too when it has files or programs.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ max_model_calls: 8
+-max_tool_calls: 0
++max_tool_calls: 5
+ timeout: 5m
+```
+
+- **The check says:** The agent "letter-reader" may call no tool in a step, and it needs a call for "refund-letters" and "read:get-invoice". So it works without them.
+- **Repair:** Write "max_tool_calls: 5" in line 35 of agents/letter-reader.yaml, or as many calls as its work needs.
+
 <!-- end -->
 
 ## The order of the steps
@@ -905,6 +921,22 @@ At most five findings of each kind are said for one table. The [page of the tabl
 
 - **The check says:** The row "too-much" never decides anything, because the row "paid" above takes all its cases.
 - **Repair:** Move the row in line 22 of ontology/rules/refund-allowed.yaml further up, or take it out.
+
+### VARIANT_HOLDS_AGAINST_CHANGE
+
+**A warning.** The basis of a decision table was changed in a cell in which a variant has a value of its own. The variant keeps its own value, and that may be right. But nobody has looked since, and the other variants all follow the basis.
+
+`ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ cells:
+-  paid: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "4000.00" } } } }
++  paid: { when: { amount: { at_most: "300.00" } }, basis: { when: { amount: { at_most: "5000.00" } } } }
+   too-much: { when: { amount: { more: "300.00" } } }
+```
+
+- **The check says:** The basis has changed "amount" in the row "paid" from "at most 4000.00" to "at most 5000.00", and the variant "Austria" keeps its own value, "at most 300.00".
+- **Repair:** Look whether the own value still holds in line 36 of ontology/rules/refund-allowed.yaml. If it does, write what the basis says now under "basis" of that row; if not, take the cell out of the variant.
 
 <!-- end -->
 
@@ -1458,6 +1490,274 @@ People can talk with an agent whose memory, or that of a helper, is about a fiel
 - **The check says:** People can talk with the agent "orders", and its memory is about "customerId". Nobody gives an input in a conversation, so nobody could say whose memory it is.
 - **Repair:** Take "chat" out in line 11 of agents/orders.yaml, or "about" out of the memory in "agents/orders.yaml": then all cases of the area share one memory. Or make a second agent for conversations, without this memory.
 
+### PUBLIC_FOR_OTHERS
+
+An agent is made for people without an account, and it is open to somebody else, or not to them. Who has no account has the role "role:visitor" and no other. An agent for visitors and for employees at once would have the tools of one of them wrong.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ chat:
+-  open_to: [role:visitor, role:employee]
++  open_to: [role:visitor]
+   time_zone: Europe/Berlin
+```
+
+- **The check says:** The agent "help" is made for people without an account, and "open_to" names "role:visitor" and "role:employee". Who has no account has the role "role:visitor" and no other.
+- **Repair:** Write open_to: [role:visitor] in line 23 of agents/help.yaml. For people of the company, make a second agent with tools of its own.
+
+### PUBLIC_HAS_MORE
+
+An agent for people without an account has something that no visitor gets: a team, a memory, a computer, files, or a person who looks at its answers. Everybody on the internet would use it, and what one visitor says would reach another one.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ tools: [read:search-help, read:get-order, read:get-parcel, rule:sending-costs]
+-memory: { what: What visitors like, keep: 30d }
+ output:
+```
+
+- **The check says:** The agent "help" is made for people without an account, and it remembers something from one talk for the next. What one visitor says would reach the others.
+- **Repair:** Take "memory" out in line 17 of agents/help.yaml, or make a second agent for people of the company that has it.
+
+### PUBLIC_TOOL
+
+An agent for people without an account has a tool that is not named for them, or that no visitor may have. Everybody on the internet could change something, let a system of the company work, or see what nobody has thought about.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
++  - { use: rule:sending-costs }
+ texts:
+```
+
+- **The check says:** The agent "help" is made for people without an account, and "tools" of "public" does not say that they may have "rule:sending-costs".
+- **Repair:** Write { use: rule:sending-costs } into "tools" of "public" when everybody on the internet may see what it gives, or take it out in line 16 of agents/help.yaml.
+
+### PUBLIC_WITHOUT_PROOF
+
+People without an account can see something about a person, and nobody has to prove who they are. Whoever tries numbers sees the orders of all customers.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:search-help }
+-- { use: read:get-order }
++- { use: read:get-order, proof: { email: email } }
+ - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+```
+
+- **The check says:** Everybody on the internet could see what "read:get-order" gives, and "email" says something about a person.
+- **Repair:** Say how somebody proves that it is theirs in line 32 of agents/help.yaml: { use: read:get-order, proof: { email: email } }, or proof: { number: customerNumber, asks: { en: Your customer number } }. Or take "email" out of "output" in ontology/reads/get-order.yaml.
+
+### PUBLIC_MAYBE_PERSONAL
+
+**A warning.** People without an account can see a field whose name sounds like something about a person. Nobody has to mark a field as personal, so it is easily forgotten, and everybody on the internet sees it.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:get-order, proof: { email: email } }
+-- { use: read:get-parcel, }
++- { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+ - { use: rule:sending-costs }
+```
+
+- **The check says:** Everybody on the internet can see what "read:get-parcel" gives, and "phone" sounds like something about a person.
+- **Repair:** Say how somebody proves that it is theirs in line 33 of agents/help.yaml: { use: read:get-parcel, proof: { email: email } }, or proof: { number: customerNumber, asks: { en: Your customer number } }. When it is about no person, give the field another name, such as "shopPhone".
+
+### PUBLIC_PROOF
+
+The proof of a tool for people without an account names a field that its result does not have, or that cannot be compared. Nobody could ever prove that something is theirs, so no visitor would get an answer.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:search-help }
+-- { use: read:get-order, proof: { email: customer.email } }
++- { use: read:get-order, proof: { email: email } }
+ - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+```
+
+- **The check says:** "read:get-order" gives no field "customer.email", so nobody could compare what a person has proven.
+- **Repair:** Write the name of a field of "output" in ontology/reads/get-order.yaml, or add "customer.email" there.
+
+### PUBLIC_HAND_OVER
+
+A visitor who wants a person begins a workflow that is not there, or that needs more than a message and a way to answer. The case would never begin, and nobody would hear of them.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     privacy: https://shop.example/privacy
+-    hand_over: { workflow: service, contact: contact, message: message }
++    hand_over: { workflow: service, contact: contact, message: message, talk: talk }
+ budget: { money: { amount: "0.10", currency: EUR } }
+```
+
+- **The check says:** The workflow "service" needs "talk" too, and the window asks only for a message and a way to answer. Its case would never begin.
+- **Repair:** Take "talk" out of "required" in workflows/service.yaml, or make a workflow of its own for the visitors.
+
+### PUBLIC_TALK_NOT_SHOWN
+
+**A warning.** A visitor who wants a person is told that what was said goes along, and the person who answers does not see it. They begin with a customer who has to tell everything once more.
+
+`workflows/service.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   ${input.message}
++
++  What was said before:
++
++  ${input.talk}
+ form:
+```
+
+- **The check says:** The window tells the visitor that what was said goes along, and no step of "service" uses ${input.talk}. Whoever answers does not see it, so the visitor has to tell everything once more.
+- **Repair:** Write ${input.talk} into the question in line 21 of workflows/service.yaml, and "talk" into "required" of the input.
+
+### PUBLIC_WORDS_MISSING
+
+**A warning.** The window of an agent has some words in one language, and not in the other one. Visitors who read the other language do not see the questions, or how they reach the company.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ data: Was Sie schreiben, lesen dieses Programm und unsere Hilfe. Wir löschen es nach 30 Tagen, oder sofort, wenn Sie es sagen.
++questions: [Wo ist meine Bestellung?, Wie wechsle ich eine Birne?, Wie schicke ich eine Lampe zurück?, Was kostet der Versand?]
+ closed: Wir haben heute viele Fragen beantwortet. Morgen sind wir wieder da.
+```
+
+- **The check says:** The window has "questions" in "en", and not in "de".
+- **Repair:** Write "questions" for "de" in line 43 of agents/help.yaml, or take it out of "en".
+
+### VISITOR_DECIDES
+
+A package has an agent for people without an account, and somewhere the role of the visitors decides, approves or starts something. That is everybody on the internet.
+
+`workflows/service.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: ask
+-to: role:visitor
++to: role:service
+ question: |
+```
+
+- **The check says:** "role:visitor" stands here, and since the agent "help" is made for people without an account, that is everybody on the internet. They only talk with it: they start, decide and approve nothing.
+- **Repair:** Write the role of people of the company in line 20 of workflows/service.yaml, such as "role:service".
+
+<!-- end -->
+
+## What is encrypted and opened
+
+A step `protect` [encrypts, opens, signs and checks a signature](protect.md). What it has opened is hidden from people, from agents and in the
+record, and most steps get only a sign of it. So not every step can take it.
+
+<!-- codes: protect -->
+
+### PROTECT_DOES_NOT_FIT
+
+A step `protect`, or the list `protect` of a test, works on something that its way, or one of its fields, cannot take. A file, a text and the fields of a list are encrypted in different ways, and the step would fail in each run.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ do: encrypt
+-way: rsa-oaep-256
+-key: bank-rsa
++way: openpgp
++key: bank-pgp
+ value: ${steps.table.output.file}
+```
+
+- **The check says:** RSA alone holds only a few letters, so a file cannot be encrypted with it.
+- **Repair:** Write "way: openpgp" in line 71 of workflows/take-salaries.yaml, which is made for files, or "way: aes-256-gcm".
+
+### PROTECT_FIELD_NOT_THERE
+
+A step `protect`, or the list `protect` of a test, names a field that is not there. Nothing would be encrypted there, and nobody would hear of it.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ value: ${steps.sums.output.people}
+-fields: [account]
++fields: [iban]
+ bound_to: salaries ${input.month}
+```
+
+- **The check says:** There is no field "account" in the value. There are "number", "name", "iban", "gross", "net".
+- **Repair:** Write the name of a field that is there in line 53 of workflows/take-salaries.yaml, or take it out.
+
+### OPENED_VALUE_NOT_HERE
+
+Something that a step `protect` has opened goes to a place where it would not be hidden any more. What was encrypted on its way would stand there in the clear, for everybody who may look there.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+       then: stop
+-  - { id: remember, title: Remember the sum, kind: remember, name: last-sum, set: "${steps.sums.output.gross}" }
+-  - { id: taken, title: The salaries are taken, kind: end, result: taken }
+-output:
+-  people: ${steps.answer.output.people}
+-  gross: ${steps.answer.output.gross}
+-  net: ${steps.answer.output.net}
+-  rows: ${steps.lock.output.value}
+-  for_bank: ${steps.for-bank.output.file}
+-  locked_with: ${steps.lock.output.key}
+-  signed_by: ${steps.open.output.signedBy}
+-kept:
+-  last-sum: { schema: { type: string, format: decimal }, keep: 400d }
++  - { id: taken, title: The salaries are taken, kind: end, result: taken }
++output:
++  people: ${steps.answer.output.people}
++  gross: ${steps.answer.output.gross}
++  net: ${steps.answer.output.net}
++  rows: ${steps.lock.output.value}
++  for_bank: ${steps.for-bank.output.file}
++  locked_with: ${steps.lock.output.key}
++  signed_by: ${steps.open.output.signedBy}
+```
+
+- **The check says:** ${steps.sums.output.gross} was opened by a step "protect", and this would put it into what a workflow keeps for its next run. There it would not be hidden any more.
+- **Repair:** Put in what is not secret in line 108 of workflows/take-salaries.yaml, or encrypt it again in a step "protect" before.
+
+### OPENED_VALUE_IS_A_SIGN
+
+**A warning.** An agent gets something that a step `protect` has opened, and may not read it. The model reads a sign in its place, and answers without knowing the value.
+
+`workflows/take-receipt.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     required: [number, booked, account, amount]
+-  agents_may_read: [number]
++  agents_may_read: [number, booked]
+ - id: note
+```
+
+- **The check says:** ${steps.open.output.value.booked} was opened by a step "protect", and the model reads only a sign such as "[opened 1 kfzqt]" there.
+- **Repair:** Name the field in "agents_may_read" of the step that opens it, when agents may read it. Or leave it out here, when the model does not need it.
+
+### SIGNATURE_NOT_ASKED
+
+**A warning.** A step `protect` looks whether a signature is right, and nothing asks for the answer. Whoever changes the text on its way is found, and the case goes on all the same.
+
+`workflows/take-receipt.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   layout: { as: hex }
+-- { id: refused, title: Somebody has changed it, kind: end, when: "${input.month} == '2027-02'", result: refused, state: failed, message: The signature of the bank is not right. }
++- { id: refused, title: Somebody has changed it, kind: end, when: "not ${steps.is-right.output.valid}", result: refused, state: failed, message: The signature of the bank is not right. }
+ - id: open
+```
+
+- **The check says:** The step "is-right" looks whether the signature is right, and nothing after it asks for the answer. The case goes on in the same way when the signature is wrong.
+- **Repair:** Add a step behind it that ends the case or asks a person, with "when: not ${steps.is-right.output.valid}".
+
 <!-- end -->
 
 ## Files that people give
@@ -1813,6 +2113,22 @@ A judge says how bad a result is that it never gives, or that is good. Nobody wo
 - **The check says:** No result of this judge is "critical": up to 1 is written, and from 1 on an answer is good.
 - **Repair:** Write 0, the only result that is not good, in line 7 of judges/polite.yaml, or take the line out.
 
+### JUDGE_VALUES
+
+The values in the file of a judge are not those that the function "judge" of its program takes. The program would end with a mistake each time, and no answer would ever be judged.
+
+`judges/sums.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: Sums are right
+-code: { language: python, script: sums, values: { tolerence: "0.01" } }
++code: { language: python, script: sums, values: { tolerance: "0.01" } }
+ for: every_test
+```
+
+- **The check says:** The file judges/sums.yaml has the value "tolerence", and the function "judge" does not take it. Did you mean "tolerance"?
+- **Repair:** Write "tolerance" into "values" of judges/sums.yaml.
+
 ### JUDGE_REAL_WORK
 
 A judge says that it is for real work of a kind that it cannot judge. It would never have a result there, and whoever chooses it believes that the work is judged.
@@ -2051,7 +2367,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
@@ -2091,7 +2407,7 @@ A script is not written as its language wants it. Every run would fail at this s
 
 ### SCRIPT_WITHOUT_RUN
 
-A script has no function "run" that takes the input and gives a result. The step would have nothing to call, or no result for the steps after it.
+A script has no function "run" that takes the input and gives a result, or the program of a judge has no function "judge" that gives a mark. The step would have nothing to call, or no result for the steps after it, and the judge would judge nothing.
 
 `scripts/days-late.py`, where `-` is wrong and `+` is right:
 
@@ -2106,22 +2422,22 @@ A script has no function "run" that takes the input and gives a result. The step
 
 ### SCRIPT_WRONG_RESULT
 
-A result that stands in a script does not fit the output of its step. The step would fail each time that the script takes this way.
+A result that stands in a script does not fit the output of its step, or is no mark of its judge. The step would fail each time that the script takes this way, and an answer would not be judged.
 
-`scripts/days-late.py`, where `-` is wrong and `+` is right:
+`scripts/sums.py`, where `-` is wrong and `+` is right:
 
 ```diff
- claim = Decimal(input["value"]) * days * Decimal("0.005")
--return {"days": days}
-+return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+     return {"mark": "wrong", "reason": f"{total} is not {summed}", "places": ["total"]}
+-return {"mark": 7, "reason": f"{len(lines)} lines make {summed}"}
++return {"mark": "right", "reason": f"{len(lines)} lines make {summed}"}
 ```
 
-- **The check says:** The field "claim" is missing in this result, and the output of the step "days-late" of workflows/late-delivery.yaml needs it.
-- **Repair:** Add "claim" to the result in line 11 of scripts/days-late.py, or take it out of "required" in the step "days-late" of workflows/late-delivery.yaml.
+- **The check says:** The program gave the mark 7, and this judge says "right" or "wrong".
+- **Repair:** Give "right" or "wrong" as "mark" in line 10 of scripts/sums.py, with "reason" as text.
 
 ### SCRIPT_RESULT_LEFT_OUT
 
-**A warning.** A script gives a field that the output of its step does not name. The field is left out, and no later step ever sees it.
+**A warning.** A script gives a field that the output of its step does not name, or that no judge takes. The field is left out, and nobody ever sees it.
 
 `scripts/days-late.py`, where `-` is wrong and `+` is right:
 
@@ -2136,19 +2452,19 @@ A result that stands in a script does not fit the output of its step. The step w
 
 ### SCRIPT_UNKNOWN_FIELD
 
-A script takes a field from its input that the step does not give it. The field is never there, so the script fails or works with nothing.
+A script takes a field from its input that the step, or the judge, does not give it. The field is never there, so the script fails or works with nothing.
 
-`scripts/days-late.py`, where `-` is wrong and `+` is right:
+`scripts/sums.py`, where `-` is wrong and `+` is right:
 
 ```diff
- def run(input):
--    due = date.fromisoformat(input["due_date"])
-+    due = date.fromisoformat(input["due"])
-     came = date.fromisoformat(input["came"])
+ def judge(seen, tolerance="0.01"):
+-    lines = seen["calls"]["lines"]
++    lines = seen["output"]["lines"]
+     total = Decimal(seen["output"]["total"])
 ```
 
-- **The check says:** The input of the step "days-late" of workflows/late-delivery.yaml has no field "due_date".
-- **Repair:** Add the field to "input" of the step "days-late" of workflows/late-delivery.yaml, or take it out in line 6 of scripts/days-late.py.
+- **The check says:** The judge "sums" does not see "calls": its file does not name it in "sees".
+- **Repair:** Add "calls" to "sees" of judges/sums.yaml, or take it out in line 5 of scripts/sums.py.
 
 ### SCRIPT_NOT_IN_BOX
 
@@ -2181,7 +2497,7 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 
 ### SCRIPT_UNUSED
 
-**A warning.** No step uses a script. A second person has to read every script before a release, and this one for nothing.
+**A warning.** No step uses a script, and no judge. A second person has to read every script before a release, and this one for nothing.
 
 `scripts/old.py`, where `-` is wrong and `+` is right:
 
@@ -2199,8 +2515,8 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 -    return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
 ```
 
-- **The check says:** No step uses the script "old".
-- **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script".
+- **The check says:** No step uses the script "old", and no judge.
+- **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script" or in "code" of a judge.
 
 <!-- end -->
 
@@ -2658,6 +2974,30 @@ be reached, or where it says nothing.
 
 <!-- end -->
 
+## Lists in a short form
+
+With `lists`, long lists stand in what a model reads with their names once: [Long lists in a short form](short-lists.md).
+
+<!-- codes: lists -->
+
+### NO_LIST_IN_ANSWER
+
+**A warning.** The file of an agent says how lists stand in its answer, and its answer has none. Only a list of objects gets shorter in the short form. This line does nothing, and a reader could think that it does.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   required: [amount, reason]
+-lists: { as: itself, answer: table }
++lists: { as: itself }
+ budget:
+```
+
+- **The check says:** The answer of the agent "letter-reader" has no list of objects, and "lists.answer" says how one stands in it.
+- **Repair:** Take "answer" out in line 32 of agents/letter-reader.yaml.
+
+<!-- end -->
+
 ## Texts that an agent always reads
 
 What stands in `always_read` is in the instructions at every call of the model ([Shared texts](shared-texts.md#always-or-when-it-needs-it)).
@@ -2829,6 +3169,37 @@ A list cannot become a table: its entries have no fields, a column names a field
 
 - **The check says:** No step and no agent uses the template "week.pptx".
 - **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file" or in "write_files" of an agent.
+
+### TAKEN_OUT_OF_PAGE
+
+**A warning.** Something in a template of HTML will not be in the file: a script, a frame, a form, or something from outside. It could do something on the computer of whoever opens the file. A script or a picture from outside stays only where the package says so.
+
+`templates/product.html`, where `-` is wrong and `+` is right:
+
+```diff
+ </style>
+-<script>count("{{sku}}")</script>
+ </head>
+```
+
+- **The check says:** In line 22: a script will not be in the file: &lt;script>
+- **Repair:** Take it out of the template. If people need it, write "html: { scripts: true }" where the template is named: then whoever approves this package approves the script.
+
+### PICTURE_WITHOUT_WORDS
+
+**A warning.** A picture in a template of HTML has no words. Whoever has the page read out does not hear that something is there.
+
+`templates/product.html`, where `-` is wrong and `+` is right:
+
+```diff
+   <li><img src="{{side}}" alt="{{name}}, from the side"></li>
+-  <li><img src="{{sole}}"></li>
++  <li><img src="{{sole}}" alt="The sole of {{name}}"></li>
+ </ul>
+```
+
+- **The check says:** In line 32: the picture has no "alt", and whoever cannot see it hears nothing of it.
+- **Repair:** Write what is on it, alt="…", or alt="" for a picture that only decorates.
 
 ### FILE_NAME_CHANGED
 

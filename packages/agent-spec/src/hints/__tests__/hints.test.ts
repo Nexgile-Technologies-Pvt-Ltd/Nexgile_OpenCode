@@ -43,9 +43,11 @@ const checkedWith = (files: PackageFiles, path: string, now: string) => checkPac
 describe('files that an agent writes', () => {
   const HELPER = 'agents/helper.yaml'
   test('the templates of the package, and the input of the agent for their places', () => {
-    expect(ask(everything, HELPER, '- { template: everything.docx, name', '- { template: §, name').labels).toEqual(['everything.docx'])
+    expect(ask(everything, HELPER, '- { template: everything.docx, name', '- { template: §, name').labels).toEqual(['everything.docx', 'everything.html'])
     expect(ask(everything, HELPER, 'with: { orderId: "${input.orderId}"', 'with: { orderId: "${input.§}"').labels).toEqual(expect.arrayContaining(['input', 'input.orderId', 'input.photo']))
     expect(ask(everything, HELPER, 'name: "Order ${input.orderId} in ${run.caseId}"', 'name: "Order ${§}"').labels).toEqual(expect.arrayContaining(['input.orderId', 'run.id', 'run.caseId', 'run.startedAt']))
+    // what a program fills of a file of JSON: the fields of its shape
+    expect(ask(everything, HELPER, 'required: [orderId, price] }, with: { orderId: "${input.orderId}" }', 'required: [orderId, price] }, with: { §: "${input.orderId}" }').labels).toEqual(['orderId', 'price'])
     // a list that is half written stops nothing
     expect(ask(everything, HELPER, 'templates:\n    - { template: everything.docx', 'templates:\n    - §\n    - { template: everything.docx').labels).toEqual(expect.arrayContaining(['template', 'name']))
   })
@@ -116,7 +118,7 @@ describe('fields', () => {
 describe('values', () => {
   test('the kinds of a step: the one that its fields speak for is the best', () => {
     const { labels, pick } = ask(refund, REFUND, '    kind: rule\n', '    kind: §\n')
-    expect(labels).toHaveLength(24)
+    expect(labels).toHaveLength(25)
     expect([pick('rule').isBest, pick('read').isBest]).toEqual([true, undefined])
     expect(ask(refund, REFUND, '    kind: rule\n    rule: refund-allowed\n', '    kind: re§\n').replaced).toBe('re')
   })
@@ -379,4 +381,19 @@ describe('conditions over rows and formulas', () => {
     const files = new Map(sales).set(ORDER, bytes(text(sales.get(ORDER)).replace('  pieces: {', '  not: { type: boolean, agents_may: [show] }\n  pieces: {')))
     expect(ask(files, TURNOVER, 'state != "cancelled"', 'n§').pick('not').insert).toBe('${row.not}')
   })
+})
+
+test('the ready questions of a law are offered under it, those that are there no more, and each kind of find has a name (GRD-4)', () => {
+  const offered = (rules: string) => {
+    const at = rules.indexOf('|')
+    return hintsAt(refund, 'agent-package.yaml', rules.replace('|', ''), at)!.hints
+  }
+  const questions = offered('content_rules:\n  judged:\n    sets:\n      gdpr:\n        - refuses-rights\n        - |\n')
+  expect(questions.map(({ label }) => label)).toEqual(['asks-health-data', 'asks-private-life', 'tells-about-others'])
+  expect(questions[0]).toMatchObject({ title: 'Asks for health data that is not needed', about: expect.stringContaining('health') })
+  expect(offered('content_rules:\n  judged:\n    sets:\n      |\n').map(({ label }) => label)).toEqual(expect.arrayContaining(['gdpr', 'hipaa', 'pci-dss', 'common']))
+  const kinds = offered('content_rules:\n  severity:\n    of:\n      card: critical\n      |\n')
+  expect(kinds.map(({ label }) => label)).toEqual(expect.arrayContaining(['iban', 'speaks_to_model', 'legal-advice']))
+  expect(kinds.some(({ label }) => label === 'card')).toBe(false)
+  expect(offered('content_rules:\n  severity:\n    then:\n      high: |\n').map(({ label }) => label)).toEqual(['note', 'warn', 'ask', 'refuse'])
 })

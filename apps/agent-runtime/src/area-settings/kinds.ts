@@ -10,17 +10,23 @@ import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { TELLS_USE, type TellsUse } from '@nexgile/agent-spec/studio-link'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { lotsOf, type Quality, QUALITY_ID, type QualityRounds, qualitySchema, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
+import { type PageReading, pageServiceKind, READS_HERE, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
 import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { tellProblems } from '../alert-problems.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
-import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, fitRulesOf, NEEDS_ANSWER_SOURCES, NEEDS_ORGANIZATION_RULES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
+import { AREA_VALUES, type AreaSettings, CALL_MAKERS, CONFIRM_WITHIN_DAYS, contentSchema, judgeMissing, NEEDS_A_JUDGE, NEEDS_ANSWER_SOURCES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, waitingRules, withoutPlaces } from '../settings.ts'
+import { type FileSizesInMb, largerSizes, lessOf, USUAL_SIZES_IN_MB } from '../files-settings.ts'
 import { alertsKind } from './alerts.ts'
 import { guardsKind } from './guards.ts'
 import { channelsKind } from './channels.ts'
+import { type AroundChoices, connectionChoicesKind } from './connection-choices.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
-import { memoryServicesKind, type OrganizationAbove } from './memory-services.ts'
+import { linkPlacesKind } from './link-places.ts'
+import { memoryServicesKind, type OrganizationRulesAbove } from './memory-services.ts'
+import { outsidePlacesKind } from './outside-places.ts'
+import { pageServicesKind, readsPages } from './page-services.ts'
 import { modelConnectionsKind, NO_CONNECTION, problemsWith } from './model-connections.ts'
 import { modelUsers } from './model-users.ts'
 import { type AroundAddresses, eventAddressesKind } from './event-addresses.ts'
@@ -38,13 +44,13 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
+type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'fileSizes' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
+  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses, memoryAbove?: OrganizationAbove, parts: { now: PartsNow; around?: AroundParts } = { now: partsNow({ areas }) }) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections & AroundChoices, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses, { memory: memoryAbove, outside: outsideAbove, cloud: cloudAbove }: OrganizationRulesAbove = {}, parts: { now: PartsNow; around?: AroundParts } = { now: partsNow({ areas }) }) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -91,6 +97,17 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       // asked when somebody writes it down, and not each time it is read: a limit goes on holding when the alerts are turned off after it, only nobody is told
       look: async (id, value) => tellProblems(value, byId.get(id)?.features ?? []),
     }),
+    // it says who may let the Runtime change something in a system without a workflow that somebody has signed: nobody gives that right alone
+    callMakers: oneKind<string[]>({
+      isThere: (id) => byId.get(id)?.features.includes('schedules') ?? false,
+      console: { how: 'free' },
+      second: 'always',
+      forRuns: 'at_once',
+      ofFile: ofFile('callMakers'),
+      isInFile: isInFile('callMakers'),
+      read: (_id, value) => readValue(AREA_VALUES.callMakers, value),
+      write: (value) => [...value],
+    }),
     channels: channelsKind({ areas, signIn }, clock),
     checks: oneKind<AreaChecks>({
       console: { how: 'stricter', than: 'always', join: joinChecks },
@@ -104,6 +121,11 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
         const problems = withoutPlaces(value, kindOfCheck)
         return problems.length > 0 ? { ok: false, problems } : readValue(AREA_VALUES.checks, value)
       },
+      // one that is on already may stay in the value: nothing goes to it, and with another version of the rules it is asked again
+      fits: (_id, value, now) => Object.keys(value).flatMap((id) => {
+        const rule = Object.hasOwn(now('checks') as object, id) ? null : (cloudAbove?.(id) ?? null)
+        return rule === null ? [] : [{ path: [id], message: rule }]
+      }),
       write: (value) => writeChecks(value, kindOfCheck),
       needs: (_id, would) => problemsOfChecks(writeChecks(would, kindOfCheck), kindOfCheck),
     }),
@@ -116,6 +138,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(AREA_VALUES.confirmWithinDays, value),
       write: (value) => value,
     }),
+    connectionChoices: connectionChoicesKind({ areas }, around),
     connections: connectionsKind({ areas, development, folder }, clock, rules, around),
     content: oneKind<ContentPolicy>({
       console: { how: 'stricter', than: 'always', join: joinPolicies },
@@ -130,7 +153,8 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       needs: (id, would, now) => [
         ...(would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
         ...(would.sources && !byId.get(id)?.features.includes('answer_sources') ? [{ path: ['sources'], message: NEEDS_ANSWER_SOURCES }] : []),
-        ...(byId.get(id)?.features.includes('organization_rules') ? [] : fitRulesOf(would).map((rule) => ({ path: [rule], message: NEEDS_ORGANIZATION_RULES }))),
+        ...(byId.get(id)?.features.includes('organization_rules') ? [] : waitingRules(would)),
+        ...(judgeMissing(would, now('models') as object) === null ? [] : [{ path: ['judged'], message: `${NEEDS_A_JUDGE}: "models.${judgeMissing(would, now('models') as object)}"` }]),
         ...(would.onlyTopics.length > 0 && ![JUDGE, EMBEDDING_ROLE].some((role) => role in (now('models') as object)) ? [{ path: ['onlyTopics'], message: NEEDS_TOPICS_SORTED }] : []),
       ],
     }),
@@ -147,6 +171,18 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       isInFile: isInFile('fileDays'),
       read: (_id, value) => readValue(AREA_VALUES.fileDays, value),
       write: (value) => value,
+    }),
+    // larger files give nobody a right: they take room, for which the area has a limit of its own, and reading them takes no more memory
+    fileSizes: oneKind<FileSizesInMb>({
+      isThere: (id) => byId.get(id)?.features.includes('files') ?? false,
+      console: { how: 'stricter', than: 'written', join: lessOf },
+      looser: largerSizes,
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('fileSizes'),
+      isInFile: isInFile('fileSizes'),
+      read: (_id, value) => readValue(AREA_VALUES.fileSizes, value),
+      write: ({ file, start }) => ({ file, start }),
     }),
     guards: guardsKind({ areas }),
     // cases of this area work in another one then, with made-up data, and the names of what went wrong go to Studio
@@ -167,8 +203,9 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       write: (value) => value,
       needs: (_id, would, now) => (would !== false && !(JUDGE in (now('models') as object)) ? [{ path: [], message: 'needs a model that says what cases have in common: "models.judge"' }] : []),
     }),
+    linkPlaces: linkPlacesKind({ areas }),
     memoryServices: memoryServicesKind({ areas, development }, clock, rules, memoryAbove),
-    modelConnections: modelConnectionsKind({ areas, models, development }, clock, rules),
+    modelConnections: modelConnectionsKind({ areas, models, development }, clock, rules, around?.placeRules),
     // it gives no right and says nothing about where data goes: a price, a size, or the day on which a model ends
     modelFacts: keyedKind<ModelFacts>({
       isThere: (id) => byId.get(id)?.features.includes('models') ?? false,
@@ -214,6 +251,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       },
     }),
     observationDays: most('observationDays'),
+    outsidePlaces: outsidePlacesKind({ areas }, rules, outsideAbove),
     pageOwners: oneKind<string[]>({
       console: { how: 'free' },
       // it says who may decide which documents agents work with: nobody gives that right alone
@@ -224,6 +262,30 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(AREA_VALUES.pageOwners, value),
       write: (value) => [...value],
     }),
+    // pictures of pages, on which anything can stand, go to a model or a service then: two administrators agree
+    pageReading: oneKind<PageReading>({
+      isThere: (id) => readsPages(byId.get(id)),
+      console: { how: 'free' },
+      looser: (from, to) => {
+        if (to.by === READS_HERE) return []
+        return [
+          ...(to.by === from.by ? [] : [{ path: ['by'], message: pageServiceKind(to.by) === null ? `lets pictures of pages go to the model with the role "${to.by}"` : `lets pictures of pages go to ${pageServiceKind(to.by)!.title}` }]),
+          ...(to.sends === 'all' && (from.sends !== 'all' || from.by === READS_HERE) ? [{ path: ['sends'], message: 'lets pages go to it on which something stands that nobody could read, though this area hides values from its models' }] : []),
+        ]
+      },
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile('pageReading'),
+      isInFile: isInFile('pageReading'),
+      read: (_id, value) => readValue(AREA_VALUES.pageReading, value),
+      write: (value) => ({ ...value }),
+      needs(id, { level, by }, now) {
+        if (pageServiceKind(by) !== null) return Object.hasOwn(now('pageServices') as object, by) ? [] : [{ path: ['by'], message: `needs this service: "pageServices.${by}"` }]
+        if (by !== READS_HERE) return Object.hasOwn(now('models') as object, by) ? [] : [{ path: ['by'], message: `needs a model with this role: "models.${by}"` }]
+        return level === 'text' || byId.get(id)?.files.pictures.readerFolder ? [] : [{ path: ['by'], message: 'needs the small models that read a page on this machine: whoever runs it names their folder as "files.pictures.readerFolder" in the settings file' }]
+      },
+    }),
+    pageServices: pageServicesKind({ areas, development }, rules),
     parts: partsKind(parts.now, clock, parts.around),
     // a judge decides about nothing. What it reads goes to a model that the settings file names, and what it may cost stands in the setting
     quality: keyedKind<Quality>({

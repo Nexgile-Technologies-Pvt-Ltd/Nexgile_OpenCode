@@ -64,6 +64,10 @@ test('the place that is kept, in numbers', () => {
   expect(scrollFor({ follow: 200, was: 10, is: 10 }, box)).toBeNull()
   expect(scrollFor({ follow: 200, was: 10, is: -40 }, box)).toBe(250)
   expect(scrollFor({ follow: 2000, was: null, is: null }, box)).toBe(600)
+  // who has just answered is taken back to what is written now, and never over the beginning
+  expect(scrollFor({ follow: 100, was: 10, is: 10, most: 250 }, box)).toBe(250)
+  expect(scrollFor({ follow: -300, was: 10, is: 10, most: -150 }, box)).toBe(0)
+  expect(scrollFor({ follow: 450, was: 10, is: 10, most: 800 }, box)).toBe(450)
   expect(scrollFor({ follow: 90, was: null, is: null }, { scrollTop: 0, scrollHeight: 400, clientHeight: 400 })).toBeNull()
 })
 
@@ -169,6 +173,72 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
       await drawn(page)
       expect(await endUnder(page)).toBeLessThanOrEqual(0)
     })
+  }, 60_000)
+
+  test('EAS-2: of one question that is higher than the visible part the beginning shows, also when it comes while the person is at the end', async () => {
+    const option = (id: string) => ({ id, label: `Choice ${id}`, pro: 'What speaks for it, in a few words of its own.', con: 'What speaks against it, in a few words of its own.' })
+    const one = answer({ status: 'done', finishedAt: at(5), text: '', questions: [{ id: 'q1', kind: 'choice', text: 'What happens to the basket when a sign-in fails?', topic: 'Sign-in', why: 'The brief leaves it open.', options: ['a', 'b', 'c', 'd'].map(option), recommended: 'a', other: true }] })
+    const places = (page: Page) =>
+      page.evaluate(() => {
+        const [card, box] = ['[data-chat-questions]', '#box'].map((one) => document.querySelector(one)!.getBoundingClientRect())
+        return { over: Math.round(card!.top - box!.top), under: Math.round(card!.bottom - box!.bottom) }
+      })
+    await fixture.open(async (page) => {
+      await put(page, answer({ text: 'I am reading' }))
+      await drawn(page)
+      await scroll(page, 'end')
+      await drawn(page)
+      await put(page, one)
+      await drawn(page)
+      expect(await page.locator('[data-one-question]').count()).toBe(1)
+      const long = await places(page)
+      expect(long.under).toBeGreaterThan(0)
+      expect(long.over).toBe(8)
+      // who reads its end is not taken back to its beginning
+      await scroll(page, 'end')
+      await drawn(page)
+      await page.locator('[data-one-question] textarea').first().fill('In my own words\n\nand\n\nmore')
+      await drawn(page)
+      expect((await places(page)).over).toBeLessThan(0)
+    })
+    // opened later: at its beginning too
+    await fixture.open(async (page) => {
+      await page.locator('#box').waitFor()
+      await page.evaluate((messages) => (window as unknown as { openChat(m: unknown): void }).openChat(messages), [...before, one])
+      await drawn(page)
+      expect((await places(page)).over).toBe(8)
+    })
+  }, 60_000)
+
+  test('WLK-1: the button that sends a choice comes into view with the choice, by a press and by a key, and what is typed moves nothing', async () => {
+    const option = (id: string) => ({ id, label: `Choice ${id}`, pro: 'What speaks for it, in a few words of its own.', con: 'What speaks against it, in a few words of its own.' })
+    const one = answer({ status: 'done', finishedAt: at(5), text: '', questions: [{ id: 'q1', kind: 'choice', text: 'What happens to the basket when a sign-in fails?', topic: 'Sign-in', why: 'The brief leaves it open.', options: ['a', 'b', 'c', 'd'].map(option), other: true }] as never })
+    /** How far the button stands under the lower edge: 0 or less when all of it shows. */
+    const under = (page: Page) => page.evaluate(() => Math.round(document.querySelector('[data-course-take]')!.getBoundingClientRect().bottom - document.getElementById('box')!.getBoundingClientRect().bottom))
+    const scrolled = (page: Page) => page.evaluate(() => document.getElementById('box')!.scrollTop)
+    for (const by of ['press', 'key'] as const)
+      await fixture.open(async (page) => {
+        await put(page, one)
+        await drawn(page)
+        expect(await under(page)).toBeGreaterThan(0)
+        if (by === 'press') await page.locator('[data-course-choice="1"]').click()
+        else {
+          await page.locator('[data-course-choice="1"] input').focus()
+          await page.keyboard.press('2')
+        }
+        await drawn(page)
+        expect(await under(page)).toBeLessThanOrEqual(0)
+        expect(await page.locator('[data-course-take]').isEnabled()).toBe(true)
+        // the same choice again, and words of the person's own: the page stays where they are
+        await scroll(page, 0)
+        await drawn(page)
+        await page.locator('[data-one-question] textarea').first().evaluate((el) => (el as HTMLTextAreaElement).focus({ preventScroll: true }))
+        await page.keyboard.type('In')
+        const typed = await scrolled(page)
+        await page.keyboard.type(' my own words')
+        await drawn(page)
+        expect(await scrolled(page)).toBe(typed)
+      })
   }, 60_000)
 
   test('a question that is sent from the middle of the chat: its answer is followed from there on', async () => {
@@ -305,6 +375,44 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
       })
     }, 60_000)
 
+    // the walk of #2221: after an answer the chat stood still, or showed the list of what was decided, while the agent wrote below or above it
+    test('EAS-2: who answers a question sees what the agent writes next, with a choice and in their own words; a long list of what was decided does not push it away', async () => {
+      const option = (id: string) => ({ id, label: `Choice ${id}`, pro: 'What speaks for it, in a few words of its own.', con: 'What speaks against it, in a few words of its own.' })
+      const card = (n: number, text: string) =>
+        answer({ id: `01a2273d-97a2-7000-9e62-0000000001${n}0`, status: 'done', finishedAt: at(5), text, questions: [{ id: `q${n}`, kind: 'choice', text: `Question ${n}: what happens to the basket when a sign-in fails?`, topic: 'Sign-in', why: 'The brief leaves it open.', options: ['a', 'b', 'c', 'd'].map(option), recommended: 'a', other: true }] as never })
+      const given = (n: number, own: string | null) =>
+        answer({ id: `01a2273d-97a2-7000-9e62-0000000001${n}1`, role: 'person', status: 'done', text: 'My answer', answers: { messageId: `01a2273d-97a2-7000-9e62-0000000001${n}0`, skipped: false, answers: [{ questionId: `q${n}`, optionId: own === null ? 'b' : null, text: own }] } as never })
+      const decided = Array.from({ length: 6 }, (_, i) => [card(i + 1, ''), given(i + 1, null)]).flat()
+      const show = (page: Page, messages: AgentChatMessage[]) => page.evaluate((all) => (window as unknown as { show(m: unknown, s: unknown): void }).show(all, {}), messages)
+      for (const own of [null, 'It stays for a day, and then it goes'])
+        await fixture.open(async (page) => {
+          await inDrawer(page)
+          await show(page, [...decided, card(7, paragraphs('Before', 2))])
+          await drawn(page)
+          if (own === null) await page.locator('[data-chat-questions][data-questions-state="open"] [data-course-choice="1"]').click()
+          else {
+            await page.locator('[data-chat-questions][data-questions-state="open"] textarea').first().click()
+            await page.keyboard.type(own)
+          }
+          await drawn(page)
+          await page.locator('[data-course-take]').click()
+          await drawn(page)
+          const next = '01a2273d-97a2-7000-9e62-000000000180'
+          const seen: Array<{ over: number; under: number }> = []
+          for (let i = 0; i <= 12; i++) {
+            await show(page, [...decided, card(7, paragraphs('Before', 2)), given(7, own), answer({ id: next, text: i === 0 ? '' : paragraphs('Next', i) })])
+            await drawn(page)
+            if (i > 0)
+              seen.push(await page.evaluate(() => {
+                const written = [...document.querySelectorAll('[data-answer-body] > *')].at(-1)!.getBoundingClientRect()
+                return { over: Math.round(written.top - document.getElementById('box')!.getBoundingClientRect().top), under: Math.round(written.bottom - document.querySelector('[data-chat-dock]')!.getBoundingClientRect().top) }
+              }))
+          }
+          // what is written last shows all the time
+          expect({ own, seen, shows: seen.every((one) => one.over >= 0 && one.under <= 0) }).toMatchObject({ own, shows: true })
+        })
+    }, 60_000)
+
     test('while the person writes there, the text above is what is kept, and the box does not move either', async () => {
       await fixture.open(async (page) => {
         await inDrawer(page)
@@ -370,6 +478,35 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
           await page.locator('textarea').focus()
           expect(await page.evaluate(() => document.getElementById('box')!.scrollTop)).toBe(200)
         }
+      })
+    }, 60_000)
+
+    test('WLK-1: the field for an own answer to a question stays whole over the box, from Tab on and with each new line', async () => {
+      const option = (id: string) => ({ id, label: `Choice ${id}`, pro: 'What speaks for it, in a few words of its own.', con: 'What speaks against it, in a few words of its own.' })
+      const one = answer({ status: 'done', finishedAt: at(5), text: '', questions: [{ id: 'q1', kind: 'choice', text: 'What happens to the basket when a sign-in fails?', topic: 'Sign-in', why: 'The brief leaves it open.', options: ['a', 'b', 'c'].map(option), recommended: 'a', other: true }] as never })
+      await fixture.open(async (page) => {
+        await inDrawer(page, 640)
+        await put(page, one)
+        await drawn(page)
+        // as its class does it, which this page has no styles for
+        await page.addStyleTag({ content: '[data-one-question] textarea { field-sizing: content; box-sizing: border-box; min-height: 36px }' })
+        const field = page.locator('[data-one-question] textarea').first()
+        const height = () => field.evaluate((el) => (el as HTMLElement).offsetHeight)
+        const over = () => field.evaluate((el) => Math.round(el.getBoundingClientRect().bottom - document.querySelector('[data-chat-dock]')!.getBoundingClientRect().top))
+        expect(await over()).toBeGreaterThan(0)
+        await page.locator('[data-course-choice="1"] input').focus()
+        await page.keyboard.press('Tab')
+        expect(await field.evaluate((el) => el === document.activeElement)).toBe(true)
+        await drawn(page)
+        expect(await over()).toBeLessThanOrEqual(0)
+        const before = await height()
+        await page.keyboard.type('It stays.')
+        for (let line = 0; line < 4; line++) {
+          await page.keyboard.press('Shift+Enter')
+          await drawn(page)
+          expect(await over(), `line ${line + 2}`).toBeLessThanOrEqual(0)
+        }
+        expect(await height()).toBeGreaterThan(before + 30)
       })
     }, 60_000)
 

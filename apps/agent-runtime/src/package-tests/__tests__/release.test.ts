@@ -1,13 +1,22 @@
 /** One release for all tests of a package, and what each test adds when its area opens it. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
+import { readPackage } from '@nexgile/agent-spec/files'
 import { verifyRelease } from '@nexgile/agent-spec/release'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
-import { TestReleases, throwawayKey } from '../release.ts'
+import { TestReleases, throwawayKey, withoutStarts } from '../release.ts'
 import { exampleWith } from './bench-world.ts'
 
 const REFUND = exampleWith('refund')
 const key = await throwawayKey()
 const releases = new TestReleases(key)
+function fixture(name: string): AgentPackage {
+  const folder = join(import.meta.dir, '../../../../../packages/agent-spec/fixtures/v1', name)
+  const read = readPackage(new Map([...new Bun.Glob('**/*').scanSync(folder)].map((file) => [file, new Uint8Array(readFileSync(join(folder, file)))])))
+  if (!read.ok) throw new Error(JSON.stringify(read.problems))
+  return read.package.model
+}
 const alone = (part: Partial<PackageTest>): PackageTest => ({ id: 'alone', title: 'One part alone', input: {}, expect: {}, ...part }) as PackageTest
 const [WORKFLOW, AGENT, RULE, ACTION] = [alone({ workflow: 'refund' }), alone({ agent: 'letter-reader' }), alone({ rule: 'refund-allowed' }), alone({ action: 'book-refund' })]
 
@@ -30,6 +39,26 @@ describe('the release of the tests', () => {
     expect(startsOf(pkg)).toEqual([])
     const plain = Object.fromEntries(Object.entries(REFUND.workflows).map(([id, workflow]) => [id, { ...workflow, triggers: [] }]))
     expect(pkg).toEqual({ ...REFUND, workflows: plain, tests: {} })
+  })
+
+  test('keeps the start by hand of the workflow to which an agent for people without an account hands over, or it could not be installed (#2211)', async () => {
+    const help = fixture('lamp-help')
+    const { agent, workflow } = Object.values(help.agents).flatMap(({ id, chat }) => (chat?.public?.hand_over ? [{ agent: id, workflow: chat.public.hand_over.workflow }] : []))[0]!
+    const timed = { ...help, workflows: { ...help.workflows, [workflow]: { ...help.workflows[workflow]!, triggers: [...help.workflows[workflow]!.triggers, { id: 'mornings', kind: 'schedule', cron: '0 6 * * 1-5', time_zone: 'Europe/Berlin' } as never] } } }
+    expect(startsOf(withoutStarts(timed))).toEqual(help.workflows[workflow]!.triggers.filter(({ kind }) => kind === 'manual').map(({ id }) => `${workflow}/${id}`))
+    expect((await installed((await releases.of(help, alone({ agent }))).archive)).agents[agent]).toEqual(help.agents[agent]!)
+  })
+
+  test('has the judges that a step asks while it works, and of the programs those that a step or such a judge runs', async () => {
+    const [bills, letters] = [fixture('bills'), fixture('incoming-letters')]
+    const alone = await installed((await releases.of(bills, { ...AGENT, agent: 'bill-reader' })).archive)
+    expect([Object.keys(alone.judges), Object.keys(alone.python), Object.keys(alone.javascript)]).toEqual([[], [], []])
+    const asks = withoutStarts(letters)
+    expect(Object.keys(asks.judges)).toEqual(['good-answer'])
+    // the same program in a step and in a judge of tests stays, and so does the one of a judge that a step asks
+    const steps = [{ id: 'add', title: 'Adds', kind: 'script', language: 'python', script: 'sums' }, { id: 'better', title: 'Better', kind: 'improve', agent: 'bill-reader', score: { judges: ['dates'] } }]
+    const works = withoutStarts({ ...bills, workflows: { both: { id: 'both', title: 'Both', triggers: [], steps } as never } })
+    expect([Object.keys(works.judges), Object.keys(works.python), Object.keys(works.javascript)]).toEqual([['dates'], ['sums'], ['dates']])
   })
 
   test('is another one for another package', async () => {

@@ -12,6 +12,9 @@ export type LastCheck = NonNullable<Look['last']>
 export type Found = NonNullable<LastCheck['now']>
 export type Result = Found['results'][number]
 export type State = Result['state']
+
+/** Some systems only tell something, such as arXiv: a check has nothing to choose there. */
+export const mayChange = ({ actions }: Pick<AppDescription, 'actions'>): boolean => Object.values(actions).some(({ changes }) => changes)
 type Difference = Result['differences'][number]
 
 export const isAtWork = (last: Pick<LastCheck, 'state'> | null | undefined): boolean => last?.state === 'open' || last?.state === 'leaving'
@@ -73,7 +76,7 @@ export function differenceWords(texts: Texts, { what, at, ours, theirs }: Differ
 export const endWords = ({ t }: Texts, { why }: Pick<LastCheck, 'why'>, system: string): string => t(why === null ? 'connections.check.end.done' : `connections.check.end.${why}`, { system })
 
 /** What of the things that it has made is still there. Null: it has made none. */
-export const leftWords = ({ t }: Texts, { now, left }: Pick<LastCheck, 'now' | 'left'>): string | null => (left.length > 0 ? t('connections.check.left', { count: left.length }) : (now?.made ?? 0) > 0 ? t('connections.check.nothingLeft') : null)
+export const leftWords = ({ t }: Texts, { now, left }: { now: Pick<Found, 'made'> | null; left: readonly unknown[] }): string | null => (left.length > 0 ? t('connections.check.left', { count: left.length }) : (now?.made ?? 0) > 0 ? t('connections.check.nothingLeft') : null)
 
 const REFUSED = ['at_work', 'is_over', 'not_over', 'nothing_left', 'no_round', 'area_not_for_tests', 'connection_not_for_tests', 'own_account_missing', 'not_its_name', 'given_wrong', 'is_stopped', 'sign_in', 'away'] as const
 /** Why the Runtime did not do it. Null: it is no reason of a check. */

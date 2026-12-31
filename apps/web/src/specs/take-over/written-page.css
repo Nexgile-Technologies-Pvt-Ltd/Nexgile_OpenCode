@@ -1,4 +1,7 @@
 /* BIG-2: what stands beside the words of a page that the agent wrote, before somebody takes it over */
+/* What front matter says to agents stands beside the text once the page is in the project (document-frame.css) */
+.written-page .spec-editor-content > .spec-front-matter { display: none; }
+
 .written-page .written-page-choice {
   display: inline-flex;
   align-items: center;
@@ -89,3 +92,6 @@
 }
 .written-page pre.written-page-source-quote { font-family: var(--font-mono, monospace); font-size: 0.75rem; }
 .written-page-raw { max-width: 100%; overflow-x: auto; padding: 1rem; font-family: var(--font-mono, monospace); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Front matter says to agents when they read a page. The page of the document has a panel for it; here is none, so it says nothing, and it is taken over as it is */
+.written-page .spec-editor-content > .spec-front-matter { display: none; }

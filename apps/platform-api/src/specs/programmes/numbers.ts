@@ -12,6 +12,7 @@ import { onListOfAll } from '../open-points/store.ts'
 import { dayOf, lateRequest } from '../project-requests/store.ts'
 import { phasesOf } from '../releases/scope.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { ofToday } from '../past-work/today.ts'
 
 function addPhases(n: ProgrammeNumbers, phases: ReadonlyArray<{ approved: boolean }>): void {
   n.phases.total += phases.length
@@ -28,7 +29,7 @@ export async function numbersOf(tx: OrgTx, projectIds: readonly string[], now: n
     addPhases(all.get(s.projectId)!, phasesOf(s.workflow))
   for (const i of await tx.named('specs.programmes.numbers.items')<{ projectId: string; status: WorkItemStatus; n: number }>`
     select w.project_id as "projectId", w.status, count(*)::int as n from work_items w
-    where w.org_id = ${tx.orgId} and w.project_id = any(${ids}::uuid[])
+    where w.org_id = ${tx.orgId} and w.project_id = any(${ids}::uuid[]) and ${ofToday(tx)}
       and (w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))
     group by w.project_id, w.status`)
     all.get(i.projectId)!.items[i.status] = i.n

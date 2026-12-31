@@ -268,6 +268,12 @@ export function useOpenSystems(orgId: string, store: FlagsStore = flagsStore): {
   )
 }
 
+/** The spaces in which a flag that is off by default is on; `isKnown`: each of them has said it. */
+export function useSpacesWith(key: FlagKey, orgIds: readonly string[], store: FlagsStore = flagsStore): { ids: string[]; isKnown: boolean } {
+  const said = useFlagInAny(key, orgIds, store)
+  return { ids: orgIds.filter((id) => store.isSetOn(id, key)), isKnown: said !== 'wait' && orgIds.every((id) => store.readOffByDefault(id, key) !== 'wait') }
+}
+
 /** After a switch was turned here: the menu and the pages follow at once, not with the next look a minute later. The answer may come from an instance that has not heard it yet. */
 export async function followUntil(orgId: string, isSo: () => boolean, store: Pick<FlagsStore, 'load'> = flagsStore, pause = 300): Promise<void> {
   for (let i = 0; i < 10; i++) {
@@ -283,4 +289,19 @@ export function useFlagOffByDefault(key: FlagKey, orgId: string | null, store: F
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   useEffect(() => store.watch(scope), [store, scope])
   return store.readOffByDefault(scope, key)
+}
+
+/**
+ * `useFlagOffByDefault` for a page that shows several of the person's spaces: `on` as soon as it is on in one of them, `off` once all have
+ * answered, `wait` until then. A space that could not be asked counts as off: the page has nothing to show for it.
+ */
+export function useFlagInAny(key: FlagKey, orgIds: readonly string[], store: FlagsStore = flagsStore): 'wait' | 'on' | 'off' {
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  const ids = orgIds.join(' ')
+  useEffect(() => {
+    const stops = ids.split(' ').filter(Boolean).map((id) => store.watch(id))
+    return () => stops.forEach((stop) => stop())
+  }, [store, ids])
+  if (orgIds.some((id) => store.isSetOn(id, key))) return 'on'
+  return orgIds.some((id) => store.readOffByDefault(id, key) === 'wait') ? 'wait' : 'off'
 }

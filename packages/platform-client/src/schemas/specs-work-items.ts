@@ -58,9 +58,9 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, PageQuery, SpreadsheetQuery, Timestamp } from './common.ts'
 import { PULL_REQUEST_HOSTS } from './git.ts'
+import { COMMENT_LIMITS } from './limits-and-names.ts'
 import { ModelWordChoice } from './model-words.ts'
 import { PROJECT_REQUEST_KEY_PATTERN, PROJECT_REQUEST_STATES, PROJECT_REQUEST_WARNINGS } from './project-request-codes.ts'
-import { COMMENT_LIMITS } from './specs-comments.ts'
 import { RULE_VERDICTS } from './specs-open-point-kinds.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { TimeZone } from './workspaces.ts'
@@ -328,10 +328,10 @@ export const WORK_ITEM_TICKET_PROBLEMS = [
 export type WorkItemTicketProblem = (typeof WORK_ITEM_TICKET_PROBLEMS)[number]
 
 /** The trackers whose tickets work items are kept in step with. */
-export const WORK_ITEM_TICKET_KINDS = ['jira', 'azure_devops', 'github', 'gitlab'] as const
+export const WORK_ITEM_TICKET_KINDS = ['jira', 'azure_devops', 'github', 'gitlab', 'linear'] as const
 export type WorkItemTicketKind = (typeof WORK_ITEM_TICKET_KINDS)[number]
 /** What people call the tracker: a name, the same in every language. */
-export const TICKET_KIND_NAMES: Readonly<Record<WorkItemTicketKind, string>> = { jira: 'Jira', azure_devops: 'Azure DevOps', github: 'GitHub', gitlab: 'GitLab' }
+export const TICKET_KIND_NAMES: Readonly<Record<WorkItemTicketKind, string>> = { jira: 'Jira', azure_devops: 'Azure DevOps', github: 'GitHub', gitlab: 'GitLab', linear: 'Linear' }
 const TICKET_KIND_OF: ReadonlyMap<string, WorkItemTicketKind> = new Map([['github_issues', 'github'], ['gitlab_issues', 'gitlab'], ...WORK_ITEM_TICKET_KINDS.map((kind) => [kind, kind] as const)])
 /** Of the kind of a connection (`TRACKER_CONNECTION_KINDS`); a ticket's own kind is itself. */
 export const ticketKindOf = (connection: string): WorkItemTicketKind => TICKET_KIND_OF.get(connection) ?? 'jira'
@@ -344,6 +344,13 @@ export function ticketKindOfKey(key: string): WorkItemTicketKind {
   if (key.startsWith('#')) return 'azure_devops'
   if (/&\d+$/.test(key)) return 'gitlab'
   return /#\d+$/.test(key) ? (key.includes('/') ? 'gitlab' : 'github') : 'jira'
+}
+/** A ticket in one line (`WorkItemEvent.sourceRef`): its key, and `linear:ENG-12` where the key alone would name another tracker. */
+export const ticketRef = (kind: WorkItemTicketKind, key: string): string => (ticketKindOfKey(key) === kind ? key : `${kind}:${key}`)
+export function ticketOfRef(ref: string): { kind: WorkItemTicketKind; key: string } {
+  const at = ref.indexOf(':')
+  const kind = WORK_ITEM_TICKET_KINDS.find((one) => one === ref.slice(0, Math.max(at, 0)))
+  return kind ? { kind, key: ref.slice(at + 1) } : { kind: ticketKindOfKey(ref), key: ref }
 }
 
 /** JSY-2: the ticket an item is kept in step with. */
@@ -1518,7 +1525,8 @@ export const WorkItemEvent = z.strictObject({
   actorName: z.string().max(200).nullable(),
   /**
    * What made the change: for source `github` the pull request, `<owner>/<repo>#<number>` (SPC-12); for source `mcp`
-   * the MCP client's registered name, or a personal API token's name (HND-01: "via Claude Code"); null otherwise.
+   * the MCP client's registered name, or a personal API token's name (HND-01: "via Claude Code"); for source `tracker`
+   * the ticket (`ticketRef`: `SHOP-12` of Jira, `linear:ENG-12` of Linear); null otherwise.
    */
   sourceRef: z.string().max(300).nullable(),
   at: Timestamp,

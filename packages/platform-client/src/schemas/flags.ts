@@ -23,31 +23,86 @@ export const FLAG_KEYS = [
   'cloud.workspace.create',
   'cloud.cowork.direct',
   'cloud.findings',
+  'cloud.weakness_search',
+  'cloud.incident_agent',
+  // SCN-7: new code is compared with public code before a pull request
+  'cloud.public_code_check',
   'cloud.environments',
+  // MCH-5: Docker and system packages in a workspace
+  'cloud.containers',
   'cloud.runner.wake',
   'cloud.tasks.start',
   // AUT-1: something from outside starts a task of a Cowork workspace
   'cloud.task_starts',
+  // DOR-7: a ticket that is assigned to the agent, or a comment that mentions it, gives it work
+  'cloud.ticket_agents',
+  // DOR-4: threads that people start and follow from a chat program
+  'cloud.chat_programs',
   'cloud.browser_tool',
   'cloud.terminal',
   'cloud.signin',
   'cloud.code_graph',
+  // WIS-1: the code index of the connected repositories on the platform
+  'cloud.platform_code_index',
   'cloud.code_history',
   'cloud.azure_devops',
   'cloud.bitbucket',
   'cloud.git_relay',
   // PRQ-6: commits and pull requests in the person's name
   'cloud.person_commits',
+  // PRQ-7: commits that a Git server calls verified
+  'cloud.signed_commits',
   'cloud.own_machines',
+  // MCH-10: the size with a graphics card in our own cloud
+  'cloud.gpu_size',
+  // EVR-3: dictation in the person's language, everywhere one writes
+  'cloud.dictation_languages',
   // EVR-1: messages on phones and computers
   'cloud.push',
+  // EVR-6: a hint for a first message that leaves out something important
+  'cloud.prompt_hints',
   // CTL-1: budgets in money for a person and for the organisation
   'cloud.person_budgets',
+  // CTL-3: roles that an organisation puts together itself
+  'cloud.own_roles',
+  // MCH-13: short-lived sign-in to a cloud account
+  'cloud.identity_tokens',
+  // CTL-6: named sets of rules for repositories, groups, workspaces, automations and doors
+  'cloud.rule_sets',
+  // CTL-13: what people write, files and results are checked before they go to a model
+  'cloud.message_rules',
+  // CLI-10: the settings of an organisation through the API
+  'cloud.settings_api',
+  // EVR-5: the app in other languages
+  'cloud.languages',
+  // CTL-7: sources that each person signs in to with their own account
+  'cloud.personal_sign_ins',
   'cloud.previews',
+  // SHW-4: one chat shared with people of the organisation, to read or to work in
+  'cloud.shared_chats',
+  // SHW-6: an open build of VS Code in the browser, for each person of a workspace
+  'cloud.web_editor',
+  // SHW-5: a page in the Browser panel changed by hand, for the agent to write into the code
+  'cloud.page_edits',
+  // SHW-7: suggestions while somebody types in the code editor
+  'cloud.code_completion',
+  'cloud.handoff',
+  // SHW-3: a creation with an address that others open without a workspace
+  'cloud.published_creations',
   'cloud.private_network',
+  // PRQ-4: the open pull requests, and a page that shows and explains one
+  'cloud.pull_request_page',
   // WIS-3: a wiki for each repository that keeps itself up to date
   'cloud.repository_wiki',
+  // WIS-4: databases and warehouses that a chat can ask
+  'cloud.data_agent',
   'cloud.thread_machines',
+  // AUT-7: a workstream with a goal that is a number, and regular work on it
+  'cloud.workstream_goal',
+  // WIS-7: a look through the notes of a memory: doubles, contradictions, what is gone
+  'cloud.memory_tidy',
+  // CTL-4: the addresses from which an organisation is reached
+  'cloud.ip_list',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',
@@ -246,6 +301,9 @@ export const FLAG_KEYS = [
   'specs.word_changes',
   // #2219: the plan "Specs in full depth"
   'specs.full_depth',
+  'specs.outside_actions',
+  // NXT-2: several models answer one hard question and judge each other
+  'specs.several_answers',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',
@@ -264,13 +322,19 @@ export const FLAG_KEYS = [
   'specs.model_words',
   // PRQ-1: pull requests are reviewed by themselves, in the repositories that an owner or admin chose
   'cloud.auto_review',
+  // PRQ-9: small pull requests are approved by a rule of the organisation, once an owner opened its lock
+  'cloud.auto_approve',
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',
   // DOR-1: threads of Cowork that are started from outside the app
   'cloud.start_outside',
+  'cloud.comment_commands',
+  // CLI-1: the page with the terminal program, and its sign-in with a code
+  'cloud.terminal_program',
   // MCH-7: a workspace's screen for programs that are no web page
   'cloud.desktop_screen',
+  'cloud.side_services',
   // STU-1: the Studio area and every route of it, off until the owner opens it
   'studio.enabled',
   'studio.given_projects',

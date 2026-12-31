@@ -76,12 +76,12 @@ describe('where a repository is made', () => {
 
 const branch = (n: number, name: string, git: StudioBranch['git'], more: Partial<StudioBranch> = {}): StudioBranch => StudioBranch.parse({
   id: id(n), name, isMain: n === 1, version: 3, madeFrom: n === 1 ? null : { id: id(1), name: 'main', version: 2 }, madeBy: null, madeAt: AT,
-  lastChange: { at: AT, by: null, madeBy: 'git', message: '', changedFiles: 1 }, ahead: 0, behind: 0, protected: false, mayRelease: n === 1, mayChange: true, deleted: null, git, ...more,
+  lastChange: { at: AT, by: null, madeBy: 'git', message: '', changedFiles: 1 }, ahead: 0, behind: 0, protected: false, mayRelease: n === 1, mayChange: true, step: null, deleted: null, git, ...more,
 })
 const MAIN = branch(1, 'main', { branch: 'main', state: 'in_step' })
 const outside = (branches: StudioBranchOutside[], more: Partial<NonNullable<StudioBranches['outside']>> = {}) => ({ repository: 'acme/shop', lookedAt: AT, more: false, branches, ...more })
 const only = (name: string, why: StudioBranchOutside['why'] = 'same'): StudioBranchOutside => ({ name, commit: 'abcdef0123456789abcdef0123456789abcdef01', url: `https://github.test/acme/shop/commit/abcdef01`, why })
-const list = (branches: StudioBranch[], more: Partial<StudioBranches> = {}) => StudioBranches.parse({ branches, deleted: [], may: { change: true, rule: true }, limit: 200, outside: null, ...more })
+const list = (branches: StudioBranch[], more: Partial<StudioBranches> = {}) => StudioBranches.parse({ branches, deleted: [], may: { change: true, rule: true }, limit: 200, next: null, outside: null, ...more })
 const show = (of: StudioBranches) => html(<Branches client={client()} params={{ orgId: IDS.acme, projectId: id(1) }} orgSlug="acme-dev" list={of} onAction={() => {}} onDone={() => {}} />)
 const rowOf = (page: string, name: string) => new RegExp(`<tr[^>]*data-branch="${name}".*?</tr>`).exec(page)![0]
 
@@ -106,10 +106,10 @@ describe('the branches of the repository', () => {
   test('those that are in Git alone say why, and can be taken in by who may change branches', () => {
     const all = STUDIO_BRANCH_OUTSIDE_WHY.map((why) => only(`b-${why}`, why))
     const page = show(list([MAIN], { outside: outside(all) }))
-    expect(words(page)).toContain('5 branches only in Git')
+    expect(words(page)).toContain(`${all.length} branches only in Git`)
     for (const why of STUDIO_BRANCH_OUTSIDE_WHY) expect(words(page)).toContain(`b-${why} ${i18n.t(outsideWords(why))}`)
-    expect(new Set(STUDIO_BRANCH_OUTSIDE_WHY.map((why) => i18n.t(outsideWords(why)))).size).toBe(5)
-    expect([...page.matchAll(/data-take-in=""/g)]).toHaveLength(5)
+    expect(new Set(STUDIO_BRANCH_OUTSIDE_WHY.map((why) => i18n.t(outsideWords(why)))).size).toBe(all.length)
+    expect([...page.matchAll(/data-take-in=""/g)]).toHaveLength(all.length)
     expect(page).toContain('aria-label="Work on it here: the branch b-same"')
     expect(show(list([MAIN], { outside: outside(all), may: { change: false, rule: false } }))).not.toContain('data-take-in')
     // as many as there can be: nothing more comes in

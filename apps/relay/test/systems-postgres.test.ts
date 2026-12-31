@@ -190,6 +190,7 @@ test('what came before the encryption does not count, on neither side', async ()
 test.each<[string, typeof mode, string]>([
   ['a database that cannot encrypt', { tls: false, auth: 'scram' }, 'cannot encrypt the connection'],
   ['one that refuses the user', { tls: true, auth: 'none', refuse: ['28P01', 'password authentication failed for user "reader"'] }, "db.acme.internal refused the user of the relay's file."],
+  ['one whose rules keep the user out of this database', { tls: true, auth: 'none', refuse: ['28000', 'no pg_hba.conf entry for host "10.1.2.3", user "reader", database "x"'] }, "db.acme.internal does not let the user of the relay's file into this database."],
   ['one that does not have the database', { tls: true, auth: 'none', refuse: ['3D000', 'database "x" does not exist'] }, 'db.acme.internal: database "x" does not exist'],
   ['one that asks for a way to sign in that is not known', { tls: true, auth: 'gss' }, 'asks to sign in in a way that the relay does not know'],
   ['one that does not prove that it knows the user', { tls: true, auth: 'liar' }, 'could not prove that it knows the user'],
@@ -243,8 +244,11 @@ test('the relay says of each system whether it can be used', async () => {
   expect(await checkSystem(orders, { hosts: connect.hosts })).toBe('certificate_unknown')
   expect(await checkSystem({ ...orders, signIn: { user: 'reader', password: { env: 'SYSTEMS_TEST_WRONG' } } }, connect)).toBe('credential_refused')
   expect(await checkSystem({ ...orders, signIn: { user: 'reader', password: { env: 'SYSTEMS_TEST_MISSING' } } }, connect)).toBe('credential_refused')
-  mode = { tls: true, auth: 'none', refuse: ['3D000', 'database "postgres" does not exist'] }
-  expect(await checkSystem(orders, connect)).toBeNull()
+  // the check asks for the database "postgres", which says nothing of the ones that programs open
+  for (const refuse of [['3D000', 'database "postgres" does not exist'], ['28000', 'no pg_hba.conf entry for host "10.1.2.3", user "reader", database "postgres"']] as [string, string][]) {
+    mode = { tls: true, auth: 'none', refuse }
+    expect(await checkSystem(orders, connect)).toBeNull()
+  }
   mode = { tls: false, auth: 'scram' }
   expect(await checkSystem(orders, connect)).toBe('certificate_unknown')
 })

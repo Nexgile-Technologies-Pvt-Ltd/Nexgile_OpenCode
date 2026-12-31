@@ -1,0 +1,24 @@
+id: people-in-asana
+title: Read who is in a project in Asana
+object: project
+connection: asana
+call: { action: read-people-of-project, version: "1", limit: 100 }
+input:
+  type: object
+  properties:
+    project: { type: string, title: Number of the project, maxLength: 300 }
+  required: [project]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      person: { type: string, title: Number of the person }
+      name: { type: string, title: Name }
+      may: { type: string, title: What they may do }
+    required: [person, name]
+  maxItems: 100
+state: approved
+source: { kind: service, ref: asana, place: read-people-of-project }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

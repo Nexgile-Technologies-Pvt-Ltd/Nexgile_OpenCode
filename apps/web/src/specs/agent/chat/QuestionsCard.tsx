@@ -7,14 +7,27 @@
  * card then says the defaults are chosen), so Submit keeps every default the person leaves as it is. Once answered it
  * shows the answers read-only; a card a later message closed shows its questions, unanswered.
  *
+ * DPH-8: the card also shows what the agent took from pictures and notes (`taken/TakenLists.tsx`), above its questions: a person leaves lines
+ * out and adds others, and **Write the criteria** sends both with the answers. A question that nobody answers stays open then.
+ *
+ * EAS-2: with `course` (Specs in full depth) the open card shows one question at a time (`OneQuestion.tsx`). A card whose defaults are all
+ * chosen stays one form, because there is nothing to go through.
+ * A card with the lists of what was taken from pictures stays one form too: its questions are about its lines.
+ *
  * Every control has its label (a question's legend names its group), so the card works by keyboard and with a screen
  * reader; the logic is in `questions.ts`.
  */
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { AGENT_CHAT_LIMITS, type AgentChatMessage, type AgentChatQuestion } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { holdsTooLong, linesLeft, newTakenDraft, picturesToKeep, takenAnswer, withTyped, type TakenDraft } from '../../taken/model'
+import { TakenLists, type TakenListsProps } from '../../taken/TakenLists'
+import { InsteadLine, type PointHref } from './AnswerWords'
+import type { wentOnWith } from './course'
+import { OneQuestion, type OneQuestionProps } from './OneQuestion'
 import { answeredLine, checkDraft, initialDraft, isPreselected, OTHER, pickOf, skippedAnswers, submittedAnswers, type CardAnswers, type CardDraft, type CardStanding, type QuestionPick } from './questions'
 
 export interface QuestionsCardProps {
@@ -25,6 +38,16 @@ export interface QuestionsCardProps {
   busy: boolean
   locale: string
   onAnswer(answers: CardAnswers): void
+  /** DPH-8: what the agent took, and whether the person may keep its pictures in Knowledge. */
+  taken?: (Pick<TakenListsProps, 'lists' | 'orgId' | 'chatId'> & { mayKeep: boolean }) | undefined
+  /** EAS-2: one question at a time; absent in the chats that show a card at once. */
+  course?: CardCourse | undefined
+}
+
+export interface CardCourse extends Pick<OneQuestionProps, 'stand' | 'isPlan' | 'ask'> {
+  pointHref: PointHref
+  /** What the person sent instead of answers. */
+  closedBy: ReturnType<typeof wentOnWith>
 }
 
 const BOX_BASE = 'min-h-12 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
@@ -39,22 +62,48 @@ export function QuestionsCard(props: QuestionsCardProps) {
   const titleId = `${id}-title`
   const count = props.questions.length
   const state = props.standing.kind
+  const { course, taken } = props
+  const card = useRef<HTMLElement>(null)
+  /** One question that is behind the person: the question and the answer say what it is. */
+  const isAlone = course !== undefined && taken === undefined && state === 'answered' && count === 1
+  const isOneByOne = course !== undefined && taken === undefined && state === 'open' && !props.questions.every(isPreselected)
+  // the buttons go with the answer: the focus stays in the card, from where the next question takes it
+  const wasOneByOne = useRef(isOneByOne)
+  useEffect(() => {
+    if (wasOneByOne.current && !isOneByOne && isFocusLost()) card.current?.focus({ preventScroll: true })
+    wasOneByOne.current = isOneByOne
+  }, [isOneByOne])
+  if (isOneByOne)
+    return (
+      <section ref={card} className="@container flex min-w-0 flex-col rounded-xl border border-border bg-raised p-3.5" aria-label={t('specs.agent.chat.questions.title', { count })} data-chat-questions={props.message.id} data-questions-state={state}>
+        <OneQuestion messageId={props.message.id} questions={props.questions} stand={course.stand} isPlan={course.isPlan} ask={course.ask} busy={props.busy} locale={props.locale} onAnswer={props.onAnswer} />
+      </section>
+    )
   return (
     <section
-      className={`flex min-w-0 flex-col gap-2 rounded-md border p-2 ${state === 'open' ? 'border-info' : 'border-border'}`}
+      ref={card}
+      {...(course ? { tabIndex: -1 } : {})}
+      className={`flex min-w-0 flex-col gap-2 rounded-md border p-2 outline-none ${state === 'open' ? 'border-info' : 'border-border'}`}
       aria-labelledby={titleId}
       data-chat-questions={props.message.id}
       data-questions-state={state}
+      data-questions-taken={taken ? '' : undefined}
     >
-      <h3 id={titleId} className="text-label-sm font-semibold">
-        {state === 'answered' ? t('specs.agent.chat.questions.answeredTitle') : t('specs.agent.chat.questions.title', { count })}
+      <h3 id={titleId} className={isAlone ? 'sr-only' : 'text-label-sm font-semibold'}>
+        {taken ? t(state === 'open' ? 'specs.taken.card.open' : 'specs.taken.card.closed') : state === 'answered' ? t('specs.agent.chat.questions.answeredTitle') : t('specs.agent.chat.questions.title', { count })}
       </h3>
       {props.standing.kind === 'open' ? (
         <OpenCard {...props} ids={{ id }} />
       ) : props.standing.kind === 'answered' ? (
-        <AnsweredCard questions={props.questions} answers={props.standing.answers} />
+        <>
+          {taken && <TakenLists {...taken} draft={null} answer={props.standing.answers.skipped ? null : (props.standing.answers.taken ?? null)} />}
+          <AnsweredCard questions={props.questions} answers={props.standing.answers} isChanged={props.standing.changed === true} isAlone={isAlone} hasLists={taken !== undefined} pointHref={course?.pointHref} />
+        </>
       ) : (
-        <ClosedCard questions={props.questions} />
+        <>
+          {taken && <TakenLists {...taken} draft={null} />}
+          <ClosedCard questions={props.questions} hasLists={taken !== undefined} by={course?.closedBy} />
+        </>
       )}
     </section>
   )
@@ -63,24 +112,30 @@ export function QuestionsCard(props: QuestionsCardProps) {
 /** A question's text, numbered as the agent reads it. */
 const numbered = (i: number, q: AgentChatQuestion) => `${i + 1}. ${q.text}`
 
-function OpenCard({ questions, busy, locale, onAnswer, message, ids }: QuestionsCardProps & { ids: { id: string } }) {
+function OpenCard({ questions, busy, locale, onAnswer, message, ids, taken }: QuestionsCardProps & { ids: { id: string } }) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState<CardDraft>(() => initialDraft(questions))
+  const [lists, setLists] = useState<TakenDraft>(newTakenDraft)
   const check = checkDraft(questions, draft)
+  const typed = taken ? withTyped(taken.lists, lists) : lists
+  const canSubmit = taken ? check.tooLong.size === 0 && !check.noteTooLong && !holdsTooLong(taken.lists, lists) && linesLeft(taken.lists, typed) > 0 : check.canSubmit
+  const pictures = taken?.mayKeep ? picturesToKeep(taken.lists, typed) : 0
   const setPick = (questionId: string, patch: Partial<QuestionPick>) =>
     setDraft((d) => ({ ...d, picks: { ...d.picks, [questionId]: { ...pickOf(d, questionId), ...patch } } }))
   const max = formatNumber(AGENT_CHAT_LIMITS.answerChars, { locale })
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!busy && check.canSubmit) onAnswer(submittedAnswers({ id: message.id, questions }, draft))
+    if (!busy && canSubmit) onAnswer({ ...submittedAnswers({ id: message.id, questions }, draft), ...(taken ? { taken: takenAnswer(taken.lists, lists, taken.mayKeep) } : {}) })
   }
   const noteId = `${ids.id}-note`
   const noteHintId = `${ids.id}-note-hint`
   return (
     <form className="flex min-w-0 flex-col gap-3" onSubmit={submit} data-questions-form="">
       <p className="text-label-sm text-foreground/70">
-        {t('specs.agent.chat.questions.intro')}
+        {t(taken ? 'specs.taken.card.intro' : 'specs.agent.chat.questions.intro')}
       </p>
+      {taken && <TakenLists {...taken} busy={busy} draft={lists} onDraft={setLists} />}
+      {taken && questions.length > 0 && <h4 className="text-label-sm font-semibold">{t('specs.agent.chat.questions.title', { count: questions.length })}</h4>}
       {questions.some(isPreselected) && (
         <p className="text-label-sm text-foreground/70" data-questions-defaults="">
           {t('specs.agent.chat.questions.defaultsChosen')}
@@ -181,30 +236,36 @@ function OpenCard({ questions, busy, locale, onAnswer, message, ids }: Questions
           </p>
         )}
       </div>
-      {check.answered === 0 && !draft.note.trim() && (
+      {pictures > 0 && (
+        <label className="flex min-h-6 min-w-0 items-start gap-2 text-label-sm" data-taken-keep="">
+          <input type="checkbox" checked={lists.keep} disabled={busy} onChange={(e) => setLists((d) => ({ ...d, keep: e.target.checked }))} className="mt-0.5 shrink-0" />
+          <span className="min-w-0">{t('specs.taken.card.keep', { count: pictures })}</span>
+        </label>
+      )}
+      {!taken && check.answered === 0 && !draft.note.trim() && (
         <p className="text-label-sm text-foreground/65" data-questions-nothing="">
           {t('specs.agent.chat.questions.nothingYet')}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={busy || !check.canSubmit} data-questions-submit="">
-          {busy ? t('specs.agent.chat.sending') : t('specs.agent.chat.questions.submit')}
+        <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={busy || !canSubmit} data-questions-submit="">
+          {busy ? t('specs.agent.chat.sending') : t(taken ? 'specs.taken.card.write' : 'specs.agent.chat.questions.submit')}
         </PrimaryButton>
         <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || !check.canSkip} onClick={() => onAnswer(skippedAnswers(message, draft))} data-questions-skip="">
-          {t('specs.agent.chat.questions.skip')}
+          {t(taken ? 'specs.taken.card.skip' : 'specs.agent.chat.questions.skip')}
         </SecondaryButton>
       </div>
     </form>
   )
 }
 
-function AnsweredCard({ questions, answers }: { questions: readonly AgentChatQuestion[]; answers: Extract<CardStanding, { kind: 'answered' }>['answers'] }) {
+function AnsweredCard({ questions, answers, isChanged, isAlone, hasLists, pointHref }: { questions: readonly AgentChatQuestion[]; answers: Extract<CardStanding, { kind: 'answered' }>['answers']; isChanged: boolean; isAlone: boolean; hasLists: boolean; pointHref: PointHref | undefined }) {
   const { t } = useTranslation()
   return (
     <>
       {answers.skipped && (
         <p className="text-label-sm text-foreground/70" data-questions-skipped="">
-          {t('specs.agent.chat.questions.skipped')}
+          {t(hasLists ? 'specs.taken.card.skipped' : 'specs.agent.chat.questions.skipped')}
         </p>
       )}
       <ol className="flex min-w-0 flex-col gap-1.5">
@@ -212,7 +273,7 @@ function AnsweredCard({ questions, answers }: { questions: readonly AgentChatQue
           const line = answeredLine(q, answers)
           return (
             <li key={q.id} className="flex min-w-0 flex-col" data-question={q.id} data-question-answer={line.kind}>
-              <span className="break-words text-label-sm font-medium">{numbered(i, q)}</span>
+              <span className="break-words text-label-sm font-medium">{isAlone ? q.text : numbered(i, q)}</span>
               <span className={`whitespace-pre-wrap break-words text-label-sm ${line.kind === 'none' ? 'text-foreground/65' : ''}`}>
                 {line.kind === 'option' ? (
                   <>
@@ -224,14 +285,21 @@ function AnsweredCard({ questions, answers }: { questions: readonly AgentChatQue
                   t('specs.agent.chat.questions.yourOtherAnswer', { answer: line.text })
                 ) : line.kind === 'text' ? (
                   t('specs.agent.chat.questions.yourAnswer', { answer: line.text })
-                ) : (
+                ) : line.kind === 'none' ? (
                   t('specs.agent.chat.questions.notAnswered')
+                ) : (
+                  <InsteadLine line={line} pointHref={pointHref} />
                 )}
               </span>
             </li>
           )
         })}
       </ol>
+      {isChanged && (
+        <p className="text-label-sm text-foreground/70" data-questions-changed="">
+          {t('specs.agent.chat.course.changed')}
+        </p>
+      )}
       {answers.note && (
         <p className="whitespace-pre-wrap break-words text-label-sm" data-questions-sent-note="">
           {t('specs.agent.chat.questions.yourNote', { note: answers.note })}
@@ -241,12 +309,12 @@ function AnsweredCard({ questions, answers }: { questions: readonly AgentChatQue
   )
 }
 
-function ClosedCard({ questions }: { questions: readonly AgentChatQuestion[] }) {
+function ClosedCard({ questions, hasLists, by }: { questions: readonly AgentChatQuestion[]; hasLists: boolean; by: ReturnType<typeof wentOnWith> }) {
   const { t } = useTranslation()
   return (
     <>
       <p className="text-label-sm text-foreground/70" data-questions-closed="">
-        {t('specs.agent.chat.questions.closed')}
+        {t(by === 'message' ? 'specs.agent.chat.course.closedByMessage' : by === 'change' ? 'specs.agent.chat.course.closedByChange' : hasLists ? 'specs.taken.card.notAnswered' : 'specs.agent.chat.questions.closed')}
       </p>
       <ol className="flex min-w-0 flex-col gap-1.5">
         {questions.map((q, i) => (

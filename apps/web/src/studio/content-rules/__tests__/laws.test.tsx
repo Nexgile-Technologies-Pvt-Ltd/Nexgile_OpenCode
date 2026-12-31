@@ -9,7 +9,7 @@ import {
 import { StudioContentRulesPage, StudioRuleSetsSeen } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { IDS } from '../../../shell/__tests__/fake-fetch'
-import { answerOf, areasNow, consolePageOf, factOf, isFound, keptOf, missingOf, pointsNow, proofLines, shareOf } from '../laws'
+import { answerOf, areasNow, consolePageOf, factOf, isFound, isLeftToYou, keptOf, missingOf, pointsKept, pointsNow, proofLines, setKept, shareOf } from '../laws'
 import { LawsPage } from '../LawsPage'
 import { RepairWords } from '../RuleParts'
 import { type Rules, withAnswer } from '../rules'
@@ -196,6 +196,44 @@ describe('the points of a standard', () => {
     expect([now({ says: 'yes', words: 'The handbook, page 4.' }).state, now({ says: 'no' }).state, now({ says: 'not_ours', words: 'We have no office.' }).state]).toEqual(['kept', 'not_kept', 'not_ours'])
     expect(now({ says: 'yes', words: 'The handbook, page 4.' }).answer).toMatchObject({ words: 'The handbook, page 4.' })
   })
+  test('an assessment is counted by the points of the assessor, every other set by its rules', () => {
+    for (const id of LAW_SET_IDS) {
+      const rules = answered(on({}, id), id)
+      const lines = rulesNow(id, rules, sets.outside)
+      const points = pointsNow(t, id, rules, lines, answerOfPoint)
+      expect(setKept(id, lines, points), id).toEqual(id === 'irap' ? pointsKept(points) : keptOf(lines))
+    }
+  })
+  test('the card of IRAP goes up with each point that somebody answers, and leaves out what is not about you', () => {
+    const start = answered(on({}, 'irap'), 'irap')
+    const cardOf = (rules: Rules) => {
+      const shown = laws(rules, sets, 'irap')
+      const card = /data-law="irap" data-on="true" data-kept="(\d+)" data-all="(\d+)"/.exec(shown)!
+      return { card: [Number(card[1]), Number(card[2])], left: Number(/data-laws-left="(\d+)"/.exec(shown)?.[1] ?? 0), words: plain(shown) }
+    }
+    const yours = pointsOfSet(findLawSet('irap')).filter(({ rules }) => rules.length === 0).map(({ id }) => id)
+    const before = cardOf(start)
+    expect(before).toMatchObject({ card: [58 - yours.length, 58], left: yours.length })
+    expect(before.words).toContain(`${58 - yours.length} of 58 kept`)
+    expect(before.words).toContain(`${yours.length} points have no rule here: you do them outside of the product, and nobody has said yet that they are done. Show the points for you`)
+    // every rule is kept, and still nobody reads that nothing is missing
+    expect(before.words).toContain(t('studio.contentRules.sets.laws.everyRule'))
+    expect(before.words).not.toContain(t('studio.contentRules.sets.laws.nothing'))
+    const say = (says: SetAnswer['says'], ...points: string[]) => points.reduce((all, point) => withAnswer('irap', answerOfPoint(point), { says, words: 'The plan, page 4.' })(all), start)
+    expect(cardOf(say('yes', yours[0]!))).toMatchObject({ card: [59 - yours.length, 58], left: yours.length - 1 })
+    expect(cardOf(say('no', yours[0]!))).toMatchObject({ card: [58 - yours.length, 58], left: yours.length })
+    expect(cardOf(say('not_ours', yours[0]!))).toMatchObject({ card: [58 - yours.length, 57], left: yours.length - 1 })
+    expect(cardOf(say('yes', ...yours.slice(1))).words).toContain('1 point has no rule here: you do it outside of the product, and nobody has said yet that it is done.')
+    const all = cardOf(say('yes', ...yours))
+    expect(all).toMatchObject({ card: [58, 58], left: 0 })
+    expect(all.words).toContain(t('studio.contentRules.sets.laws.nothing'))
+  })
+  test('a point with a rule is never left to you, whatever its rule says', () => {
+    for (const state of ['kept', 'not_kept', 'needs_answer', 'not_ours', 'old', 'not_known', 'outside', null] as const) {
+      expect([state, isLeftToYou({ rules: [{ id: 'log-stays', title: 'x', state: 'kept' }], state })]).toEqual([state, false])
+      expect([state, isLeftToYou({ rules: [], state })]).toEqual([state, state === 'outside' || state === 'not_kept'])
+    }
+  })
   test('an answer is read by its own name alone', () => {
     const rules = on({}, 'soc2')
     for (const name of ['constructor', '__proto__', 'toString']) expect(answerOf(rules, 'soc2', name), name).toBeUndefined()
@@ -231,6 +269,13 @@ describe('the page', () => {
     expect(card(shown, 'pci-dss')).toContain('data-share="most"')
     expect(card(shown, 'soc2')).toContain('data-on="false"')
   })
+  test('beside them the classes of information, which are changed on the page of the rules', () => {
+    const shown = laws({ content: { classes: { scheme: 'pspf', rules: [{ from: 'protected', models: { connections: ['own-au'] }, roles: ['case-officer'] }] } } } as Rules, seenAs([area('finance')]))
+    const classes = shown.split('data-rules-card="classes"')[1]!.split('</section>')[0]!
+    expect(plain(classes)).toContain('PROTECTED and higher: only the model “own-au”, only the role case-officer.')
+    expect(classes).toContain('/studio/content-rules"')
+    expect(classes).not.toContain('<button')
+  })
   test('the table is about the set of the address, else the first one that is on, else the first of all', () => {
     const of = (shown: string) => /data-laws-set="([^"]+)"/.exec(shown)![1]
     expect([of(laws({})), of(laws(on({}, 'pci-dss', 'hipaa'))), of(laws(on({}, 'pci-dss'), NOBODY, 'gdpr'))]).toEqual(['soc2', 'pci-dss', 'gdpr'])
@@ -246,9 +291,16 @@ describe('the page', () => {
     expect(plain(shown)).toContain('PCI DSS: what is missing Read as of ')
   })
   test('nothing is missing: it says so', () => {
-    const shown = laws(answered(on({}, 'pci-dss'), 'pci-dss'), seenAs([area('finance')]))
+    const rules = answered(on({}, 'pci-dss'), 'pci-dss')
+    const yours = pointsOfSet(findLawSet('pci-dss')).filter(({ list, rules: held }) => list === 'yours' && held.length === 0)
+    const all = yours.reduce((so, { id }) => withAnswer('pci-dss', answerOfPoint(id), { says: 'yes', words: 'The handbook, page 4.' })(so), rules)
+    const shown = laws(all, seenAs([area('finance')]))
     expect(shown).toContain('data-laws-nothing')
     expect(plain(shown)).toContain('Nothing is missing.')
+    // with a point that nobody has answered it does not
+    const open = plain(laws(rules, seenAs([area('finance')])))
+    expect(open).toContain('Every rule is kept, or somebody wrote why it is not about you.')
+    expect(open).not.toContain('Nothing is missing.')
   })
   test('two sets ask for the same: both numbers, and which one holds', () => {
     const both = laws(on({}, 'soc2', 'pci-dss'))
@@ -256,6 +308,14 @@ describe('the page', () => {
     expect(same).toMatch(/after 15 minutes at the latest for PCI DSS and after 30 minutes at the latest for SOC 2\. It holds: after 15 minutes at the latest\.$/)
     expect(laws(on({}, 'pci-dss'))).toContain('data-laws-together="0"')
     expect(plain(laws(on({}, ...STANDARDS)))).toContain('Several sets ask for the same')
+    // of many sets, those that ask for the same number stand together: no number stands there twice
+    const every = laws(on({}, ...LAW_SET_IDS)).split('data-laws-same="').slice(1).map((part) => plain(`<${part.split('</li>')[0]!}`).split(' It holds: ')[0]!)
+    expect(every.length).toBeGreaterThan(1)
+    for (const line of every) {
+      const numbers = [...line.matchAll(/(?:after )?(\d+ [a-z]+(?: [a-z]+)*?) for /g)].map((found) => found[1]!)
+      expect(numbers.length, line).toBeGreaterThan(1)
+      expect(new Set(numbers).size, line).toBe(numbers.length)
+    }
   })
   test('whoever only reads has no switch that turns, no answer to give, and may look how it is repaired', () => {
     const shown = laws(on({}, 'pci-dss'), seenAs([area('finance', { idle_minutes: 45 })]), null, null)

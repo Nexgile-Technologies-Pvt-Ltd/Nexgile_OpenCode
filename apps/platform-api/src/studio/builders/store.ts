@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import { STUDIO_BUILT_THINGS, type StudioBuildersBy, type StudioBuildersSums, type StudioBuiltThing } from '@nexgile/platform-client'
 import { isPlace, isTime, keysOf, LEVEL, movedDay, NOT_TOLD, placeOf, timeKey, zoneOf, type Days, type Fragment, type Place } from '../all-runtimes/use-store.ts'
 import { uuidList } from '../lists.ts'
+import { forgetDays, SHOWS } from '../../modules/orgs/people/days.ts'
 
 export interface BuildersQuestion {
   days: Days
@@ -157,18 +158,19 @@ export async function triesFrom(tx: OrgTx): Promise<string | null> {
   return row!.day
 }
 
-/** Whether Owners and Admins see what single people do in Studio (`settings.studio.showsPeople`; absent: yes). */
+/** Whether Owners and Admins see what single people do in Studio: here, and in the list of the members (SEE-5). */
 export async function showsPeople(tx: OrgTx): Promise<boolean> {
-  const [row] = await tx.named('studio.builders.shows_people')<{ is: boolean }>`select coalesce(settings->'studio'->'showsPeople' <> 'false'::jsonb, true) as "is" from organizations where id = ${tx.orgId}`
+  const [row] = await tx.named('studio.builders.shows_people')<{ is: boolean }>`select ${SHOWS(tx)} as "is" from organizations where id = ${tx.orgId}`
   return row!.is
 }
-/** What it was. The row is held until the end of the transaction, so that two people who switch at once are recorded in their order. */
+/** What it was. Switched off, the days on which somebody was here go too. The row is held until the end of the transaction, so that two people who switch at once are recorded in their order. */
 export async function setShowsPeople(tx: OrgTx, shown: boolean): Promise<boolean> {
   await tx.named('studio.builders.hold_org')`select 1 from organizations where id = ${tx.orgId} for update`
   const was = await showsPeople(tx)
   if (was !== shown) {
     await tx.named('studio.builders.set_shows_people')`
       update organizations set settings = jsonb_set(settings, '{studio}', coalesce(settings->'studio', '{}'::jsonb) || jsonb_build_object('showsPeople', ${shown}::boolean), true) where id = ${tx.orgId}`
+    if (!shown) await forgetDays(tx)
   }
   return was
 }

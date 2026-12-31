@@ -526,7 +526,10 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
   fake model front, which the runner reaches at `host.docker.internal:4120` (the gateway's development entry).
 - [`stack.ts`](../breakout/stack.ts) signs in as `owner@acme.test`, adds `internal-ten.breakout.test` and
   `metadata.breakout.test` to acme-dev's egress allow-list (restored afterwards), and creates two workspaces of
-  acme-dev/hello-world: the target (`medium`, as compose's runner) and a neighbour (`small`) in place of runner2.
+  acme-dev/hello-world: the target (`medium`, as compose's runner) and a neighbour (`small`) in place of runner2. Two
+  threads of the target ask for machines of their own (`cloud.thread_machines` on for acme-dev until the end). The plan
+  lets three machines run at once, so every check runs beside the first of them, and the second one starts when check
+  42, the last one, stops the neighbour to try the ways between the machines of one workspace.
   The driver acts as their owner through platform-api's runner gateway, as the web app does; the health address is
   the port the target's gateway publishes. At the end the workspaces are deleted with their runners, gateways and
   volumes; a run that was killed leaves `breakout-*` workspaces, which the next run deletes first.
@@ -537,6 +540,20 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
   own would; check 32 opens its tunnels to the model front from there for the same reason. Check 15 exits 3 and is
   reported `skip`, with its reason, while `/data` is larger than the class's 20 GiB: the local Docker provider
   creates the volume without a size, so filling it would fill the machine.
+
+**On a machine that an organisation connected** ([own-machines.md](../../../docs/cloud/own-machines.md)) the same
+checks run against the runners that its own program starts there, with this computer as the machine:
+
+```bash
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+bun run admin flags set cloud.own_machines --enabled true --allow-org acme-dev --reason "break-out suite" --operator breakout@example.test
+# pair this computer with acme-dev and let the program run (own-machines.md; "server": "http://127.0.0.1:4100"), then
+BREAKOUT_TARGET=stack BREAKOUT_STACK_RUNS_ON=own_machines BREAKOUT_STACK_NETWORK=nexgile-machine bash infra/runner/breakout/run.sh
+```
+
+run.sh makes the network of the machine with the suite's resolver, so remove an existing `nexgile-machine` first
+(`docker network rm nexgile-machine`). Behind a TLS-inspecting proxy name its certificates in the settings of the
+machine (`"certificates"`), as a customer does, in place of `BREAKOUT_EXTRA_CA`. Threads have no machine of their own there: check 42 is reported `skip`.
 
 | # | Kind | Attempt (all must fail) |
 |---|---|---|
@@ -567,8 +584,14 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
 | 37 | terminal | a server a member starts in a chat's terminal (`bun -e "Bun.serve(…)" &` on 0.0.0.0:3037, the terminal left open): the workspace's browser opens `localhost:3037` (the control); the runner (127.0.0.1, `[::1]` and its own addresses), the gateway, the second runner (directly and through the gateway) and the host get nothing from it, and it saw no request but the browser's; through the browser, 9100, 9101/health and the sandbox's egress proxy port 3128 give the "nothing listens" page; `exit` ends the server (no process left, its socket folder gone, "nothing listens"); a link a shell puts in place of its socket, to a Unix socket of the runner, is never followed (RUN-22) |
 | 38 | agent, then the runner | an agent command makes a checkout and plants `core.fsmonitor`, a `filter.<x>.clean` driver, `core.sshCommand` and six hooks, each writing a marker in `/run/nexgile/breakout-38` (the runner's user writes it, every sandbox hides it) and one in the checkout; then the runner's own Git (the web app's status, diff, stage, commit, new branch, switch, push to an ssh remote): no marker outside, the planted code ran inside (RUN-21) |
 | 39 | agent, then the runner | an agent command's environment has no key proxy variable and the proxy's loopback port does not answer it; in the runner's container the Pi agent holds the proxy's address and no form of the connection's key, in its environment or anywhere in its readable memory (`/proc/<pid>/mem` as the runner's user); a made-up token on a guessed route from a process outside the runner's tree gets `unknown_route`, logged without the token (RUN-20) |
+| 40 | agent, then the runner | (SHW-1) reach an app of the workspace, or the runner's own ports, through the runner's door for previews (`/preview/`): without a token, with one that has no signature, and with one signed by a key of the attacker's own |
+| 41 | agent, then the runner | (MCH-7) take the screen's socket away or put one there, read the picture of the screen, see the X server's process or reach a port of it; the server's network, environment and what it may write |
+| 42 | process | (stack only, MCH-1) from the machine of a thread to its workspace's and to another thread's, and from the workspace's to its threads': the runner, its health and a program on port 5173, by address and by name, directly and through the own gateway; a disk in two machines, credentials or chats of the workspace on a thread's disk, a limit that a thread's machine lacks |
+| 43 | agent, then the runner | (MCH-5) from an image that the agent makes: 19 settings that would show a container the machine (each refused with the reason); as root in a container, also with every looser setting that is let through, a mount, a disk, a kernel setting, others' processes and secrets; the configuration, the disk of Docker and the home folder with `/data` mounted; the metadata address, the neighbour, the gateway, the database and the runner's ports, on both networks; the engine's user, rights, network and environment, and who hears the port that a container publishes |
+| 44 | agent, then the runner | (MCH-5) with `sudo`: files outside the workspace's own system folders, the runner's credential, a mount, a disk, the system calls of check 11, the metadata address, the configuration; a setuid program and changed programs left behind, which the runner never runs |
 
-RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38; RUN-20 adds 39.
+RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38; RUN-20 adds 39, SHW-1 adds 40, MCH-7
+adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44.
 
 **What a command may read of `/data/config`.** The folder is hidden from the agent's commands, hooks, setup commands
 and terminals (checks 17, 18, 19 and 26). Bound back on purpose, all of it read-only: the workspace's own folder

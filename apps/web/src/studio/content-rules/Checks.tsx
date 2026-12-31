@@ -6,7 +6,7 @@ import { AWAY_RULES, type AwayRule, FOUND_RULES, type FoundRule } from '@nexgile
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { Switch } from '../judges/parts'
 import { Card, type CardProps, ChangeDialog, Choice, Places, SMALL_BUTTON } from './parts'
-import { checkAtFirst, checkOf, CLOUDS, isCloud, isOwnKind, type OneCheck, OWN_KINDS, ownChecks, type Rules, withCheck } from './rules'
+import { checkAtFirst, checkOf, CLOUDS, findsPeopleOnly, isCloud, isOwnKind, type OneCheck, OWN_KINDS, ownChecks, type Rules, withCheck } from './rules'
 import { checkName, checkWords } from './words'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,62}$/
@@ -33,7 +33,7 @@ export function CloudChecks({ rules, edit }: CardProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<string | null>(null)
   return (
-    <Card title={t('studio.contentRules.checks.clouds')} name="clouds">
+    <Card title={t('studio.contentRules.checks.clouds')} name="cloud-checks">
       <ul role="list" className="flex min-w-0 flex-col">
         {CLOUDS.map((id) => <Line key={id} id={id} rules={rules} edit={edit} onOpen={() => setOpen(id)} />)}
       </ul>
@@ -107,7 +107,7 @@ function CheckDialog({ id, rules, edit, onClose }: { id: string; rules: Rules; e
       {hasPlaces
         ? <Places label={t('studio.contentRules.checks.where')} hint={t('studio.contentRules.checks.whereModel')} places={check.places} problem={isTouched ? placesProblem : null} onChange={(places) => setCheck({ ...check, places })} />
         : <p className="text-label-sm text-secondary">{t('studio.contentRules.checks.whereOpa')}</p>}
-      {isCloud(id) && <Choice<FoundRule> name="check-found" label={t('studio.contentRules.checks.foundLabel')} value={check.found} options={FOUND_RULES.toReversed().map((one) => [one, t(`studio.contentRules.checks.found.${one}`)] as const)} onChange={(found) => setCheck({ ...check, found })} />}
+      {isCloud(id) && !findsPeopleOnly(id) && <Choice<FoundRule> name="check-found" label={t('studio.contentRules.checks.foundLabel')} value={check.found} options={FOUND_RULES.toReversed().map((one) => [one, t(`studio.contentRules.checks.found.${one}`)] as const)} onChange={(found) => setCheck({ ...check, found })} />}
       <Choice<AwayRule> name="check-away" label={t('studio.contentRules.checks.awayLabel')} value={check.away} options={AWAY_RULES.toReversed().map((one) => [one, t(`studio.contentRules.checks.away.${one}`)] as const)} onChange={(away) => setCheck({ ...check, away })} />
     </ChangeDialog>
   )

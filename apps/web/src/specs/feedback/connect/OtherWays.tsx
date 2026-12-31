@@ -256,7 +256,7 @@ function ApiPanel({ org, project }: Pick<OtherWaysProps, 'org' | 'project'>) {
       {isMaking && (
         <CreateTokenDialog
           orgId={org.orgId}
-          role={org}
+          who={org}
           scopes={FEEDBACK_ONLY}
           chosen={['feedback:write']}
           title={t('specs.feedback.connect.api.make')}

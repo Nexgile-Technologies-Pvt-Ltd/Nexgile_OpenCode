@@ -173,6 +173,19 @@ describe('the draft', () => {
   }
   const finding = (more: Partial<StudioFinding> = {}): StudioFinding => ({ code: 'NO_SUCH_ACTION', severity: 'error', file: 'workflows/refund.yaml', line: 12, path: [], message: 'There is no action pay-back.', fix: 'Write ontology/actions/pay-back.yaml.', ...more })
 
+  test('a file that had gaps only before is no mistake: the draft fills them (#2211)', () => {
+    const from = draft()
+    const withFiles = (...unreadable: { file: string; before: boolean; after: boolean }[]) => show(draft({ comparison: { ...from.comparison!, unreadable } }))
+    const [filled, broken] = [{ file: 'ontology/actions/book.yaml', before: true, after: false }, { file: 'agents/desk.yaml', before: false, after: true }]
+    const only = withFiles(filled)
+    expect(only).toContain('data-draft-repairs="1"')
+    expect(words(only)).toContain('ontology/actions/book.yaml')
+    expect(words(only)).not.toMatch(/ha(s|ve) a mistake/)
+    const both = withFiles(filled, broken)
+    expect(both).toContain('data-draft-repairs="1"')
+    expect(words(both)).toMatch(/agents\/desk\.yaml/)
+    expect(withFiles(broken)).not.toContain('data-draft-repairs')
+  })
   test('says what it is for, that nothing is saved, the changes as sentences, and has one button for all of it', () => {
     const page = show(draft())
     for (const part of ['Refunds up to 100 euros without a person.', 'Compared with version 2, the newest one. Nothing of it is in the project yet.', 'The check finds nothing wrong.', 'Refund a customer', 'Take it into the project', 'Throw it away']) expect(words(page), part).toContain(part)

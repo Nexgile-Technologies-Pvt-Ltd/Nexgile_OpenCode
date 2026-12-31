@@ -18,6 +18,7 @@ import type { Places } from '@nexgile/platform-client'
 import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { openToolLink } from './support/feature-tools.ts'
 import { openFacts } from './support/facts.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
@@ -54,8 +55,7 @@ test('RPL-7: the matrix by keyboard: places, 50 cells as one action with an undo
   const [ana, vic] = [ANA, VIC].map((who) => team.people[who]!.page) as [Page, Page]
 
   // the way in, and nothing there yet
-  await openShown(ana, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, ana.locator('[data-places-link]'))
-  await ana.locator('[data-places-link]').focus()
+  await (await openToolLink(ana, team, KEY, 'places')).focus()
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-places-none]')).toBeVisible()
   await expectNoSeriousViolations(ana, { include: 'main' })
@@ -266,10 +266,11 @@ test('RPL-7: for one place: a step that is over proposes the state, the feature 
   await expect(ana.locator('[data-feature-no-old]')).toBeVisible()
   // so is the search in this project
   await expect.poll(async () => (await client.call('specs.search.query', { params: { orgId: team.orgId }, query: { q: `project:${KEY} Rechnung` } })).items.length, { message: 'the text is in the search', timeout: 30_000, intervals: [1_000, 2_000] }).toBeGreaterThan(0)
-  await openShown(ana, team, `/o/${team.orgSlug}/specs/search?q=${encodeURIComponent(`project:${KEY} Rechnung`)}`, ana.locator('[data-search-for-place]'))
-  await expect(ana.locator('[data-search-for-place]')).toHaveValue(spain)
+  const forPlace = ana.locator('[data-search-for-place], [data-search-choice="place"]')
+  await openShown(ana, team, `/o/${team.orgSlug}/specs/search?q=${encodeURIComponent(`project:${KEY} Rechnung`)}`, forPlace)
+  await expect(forPlace).toHaveValue(spain)
   await expect(ana.locator('[data-search-in-place="not_yet"]').first()).toContainText('In Spain: Not yet')
-  await ana.locator('[data-search-for-place]').selectOption(france)
+  await forPlace.selectOption(france)
   await expect(ana.locator('[data-search-in-place="live"]').first()).toContainText('In France: Live since')
   await expectNoSeriousViolations(ana, { include: 'main' })
   expect(ana.url()).not.toContain(france)
@@ -300,16 +301,16 @@ test('RPL-7: 1,000 features in 100 places are on the page in less than two secon
     places: Array.from({ length: 100 }, (_, n) => ({ id: id(1, n), name: `Ort ${n + 1}`, group: `Welle ${Math.floor(n / 25) + 1}` })),
     features: Array.from({ length: 1_000 }, (_, n) => ({ id: id(2, n), name: `f-${n}`, title: `Funktion ${n + 1}`, level: 1, states: [{ state: 'live', since: '2026-12-01', places: Array.from({ length: 50 }, (_, p) => p * 2) }, { state: 'pilot', since: null, places: Array.from({ length: 25 }, (_, p) => p * 4 + 1) }] })),
   }
-  await openShown(ana, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, ana.locator('[data-places-link]'))
+  const link = await openToolLink(ana, team, KEY, 'places')
   await ana.route(`**/spec-projects/${params.projectId}/places`, (route) => route.fulfill({ json: answer }))
   // the page's own code is loaded once, so that the time is that of the matrix
-  await ana.locator('[data-places-link]').click()
+  await link.click()
   await expect(grid(ana)).toBeVisible()
   await ana.goBack()
-  await expect(ana.locator('[data-places-link]')).toBeVisible()
-  const ms = await ana.evaluate(async () => {
+  await expect(link).toBeVisible()
+  const ms = await link.evaluate(async (element: HTMLElement) => {
     const from = performance.now()
-    document.querySelector<HTMLAnchorElement>('[data-places-link]')!.click()
+    element.click()
     while (!document.querySelector('[role="gridcell"]')) await new Promise((next) => requestAnimationFrame(next))
     return performance.now() - from
   })

@@ -95,14 +95,13 @@ export function makingRoom(quota: RunnerQuota, stopOne: (tx: OrgTx) => Promise<b
   }
   return {
     ...quota,
-    async beforeCreate(tx, resourceClass, start = true) {
-      if (!start) return quota.beforeCreate(tx, resourceClass, false)
-      await room(tx, null)
-      await quota.beforeCreate(tx, resourceClass)
+    async beforeCreate(tx, resourceClass, start = true, isElsewhere) {
+      if (start) await room(tx, null)
+      await quota.beforeCreate(tx, resourceClass, start, isElsewhere)
     },
-    async beforeRun(tx, ws) {
+    async beforeRun(tx, ws, isElsewhere) {
       await room(tx, ws.id)
-      await quota.beforeRun(tx, ws)
+      await quota.beforeRun(tx, ws, isElsewhere)
     },
   }
 }

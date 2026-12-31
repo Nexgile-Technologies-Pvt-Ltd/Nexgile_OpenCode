@@ -7,7 +7,9 @@
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
- * AUT-1 `task_start.changed`.
+ * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`;
+ * AUT-7 `workstream_goal.changed`; CLI-9 `setup.taken`, `setup.keys_saved` and `setup.commands_allowed`; MCH-5
+ * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6).
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -16,11 +18,15 @@ import { z } from 'zod'
 import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
 import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
-import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS } from '../schemas/cowork-threads.ts'
+import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS, CoworkThreadPlanStep } from '../schemas/cowork-threads.ts'
+import { IncidentReport } from '../schemas/incidents.ts'
+import { MESSAGE_FOUND_KINDS, MESSAGE_OUTCOMES, MESSAGE_PLACES, MESSAGE_RULE_LIMITS } from '../schemas/message-rules.ts'
+import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
+import { CodeMeasurement } from '../schemas/code-findings.ts'
 import { UsageSpendFields } from './spend.ts'
-import { TASK_RUN_STATES } from '../schemas/task-starts.ts'
+import { TASK_LIMITED_BY, TASK_RUN_STATES } from '../schemas/task-starts.ts'
 
 /** The most `data` may hold, as UTF-8 JSON. */
 export const RUNNER_EVENT_DATA_MAX_BYTES = 8 * 1024
@@ -181,6 +187,9 @@ export const BrowserProjectFileChangedData = z.strictObject({
   contentHash: z.string().regex(/^[0-9a-f]{64}$/),
 })
 
+/** CLI-9: somebody took over what they had set up in other tools: how many of each kind (`command 4, hook 1`), never a name or a path */
+export const SetupTakenData = z.strictObject({ kinds: z.string().regex(/^[a-z]+ \d+(?:, [a-z]+ \d+)*$/).max(200) })
+
 // --- HND-02 ---------------------------------------------------------------------------------------------------------
 
 /** A thread's state (`ThreadState` of `packages/shared/src/threads/state.ts`). */
@@ -238,8 +247,36 @@ export const OutsideThreadChangedData = z.strictObject({
   pr: z
     .strictObject({ url: z.url().max(2_000), number: z.int().positive(), state: z.enum(['open', 'draft', 'merged', 'closed']), checks: z.enum(['none', 'pending', 'passing', 'failing']) })
     .optional(),
+  /** DOR-7: it finished and its folder holds no change, so no pull request will follow. */
+  changedNothing: z.literal(true).optional(),
   branch: z.string().min(1).max(300).optional(),
+  /** DOR-9: the branch of an open pull request onto which it puts its commits, and the newest of them that the code host has there. */
+  landed: z.strictObject({ branch: z.string().min(1).max(300), commit: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/) }).optional(),
+  /** DOR-7: the steps of its plan, only of a thread that was started with `tellPlan`. */
+  plan: z.array(CoworkThreadPlanStep).max(COWORK_THREAD_LIMITS.planSteps).optional(),
+  /** AUT-6: what it found out about an alarm, only of a thread that was started with `tellIncident`. */
+  incident: IncidentReport.optional(),
+  /** SCN-5: the numbers of its repair, before it and after it, only of a thread that was started with `tellMeasured`. */
+  measured: z
+    .array(
+      z.strictObject({
+        finding: z.int().min(1).max(20),
+        moment: CodeMeasurement.shape.moment,
+        way: CodeMeasurement.shape.way,
+        value: CodeMeasurement.shape.value,
+        unit: CodeMeasurement.shape.unit,
+        of: CodeMeasurement.shape.of,
+        by: CodeMeasurement.shape.by,
+        passed: CodeMeasurement.shape.passed,
+        missing: CodeMeasurement.shape.missing,
+        at: iso,
+      }),
+    )
+    .max(40)
+    .optional(),
   spentUsd: z.number().min(0).finite(),
+  /** DOR-3: its model has no price, so what it cost is not known, and its budget does not stop it. */
+  withoutPrice: z.literal(true).optional(),
   /** Only once a person approved more than the budget it was started with. */
   budgetUsd: z.number().positive().finite().optional(),
   at: iso,
@@ -308,6 +345,21 @@ export const WorkItemThreadTriedData = CloudRunTry.omit({ why: true, recordingSe
 
 /** SHW-1: a chat was deleted whose app has or had a preview address (`sessionId` of the event): its previews end with it. */
 export const SessionDeletedData = z.strictObject({})
+
+/** The most commits that one `session.committed` tells of. */
+export const SESSION_COMMITTED_MAX = 50
+/**
+ * PRQ-6: commits that were made in a chat (`sessionId`, `title` of the event) and are at the Git server now, of one repository and in one
+ * name. The event's `userId` is the person whose name it is, or who stands beside our bot. `why`: why it is our bot's
+ * (`COMMIT_BOT_REASONS`; one that the platform does not know yet is left out). Sent again after a restart: a commit is kept once.
+ * `signed` (PRQ-7): it carries a signature; said only to a platform that has signed commits.
+ */
+export const SessionCommittedData = z.strictObject({
+  repositoryId: z.uuid(),
+  as: z.enum(COMMIT_NAMES),
+  why: Code.optional(),
+  commits: z.array(z.strictObject({ sha: CommitSha, at: iso, signed: z.literal(true).optional() })).min(1).max(SESSION_COMMITTED_MAX),
+})
 /**
  * AUT-1: how the run stands that something from outside started, at most one event every 2 seconds for each thread. `startId` is the
  * start that its latest run came from; the thread of a task whose runs continue one thread stands for the starts before it too. A run is
@@ -326,7 +378,108 @@ export const TaskStartChangedData = z.strictObject({
   at: iso,
 })
 
+/**
+ * AUT-5: a limit of a task skipped starts (`skipped`, once a day at most), or the task switched itself off (`off`) because so many starts in a
+ * row were skipped or failed. The envelope's `title` is the name of the task, `projectSlug` its project. For the owners of the workspace.
+ */
+export const TaskLimitsReachedData = z.strictObject({
+  taskId: z.string().min(1).max(100),
+  kind: z.enum(['skipped', 'off']),
+  why: z.enum(['skipped', 'failed']),
+  by: z.enum(TASK_LIMITED_BY).optional(),
+  /** How many starts. */
+  count: z.number().int().min(1).max(100_000_000),
+  /** When there is room again. */
+  until: iso.optional(),
+})
+
+/**
+ * AUT-5: a person changed the limits of a task (`set`), raised them until midnight (`raised`) or ended that (`raise_ended`); the event's
+ * `userId` is the person. `limits` hold from then on, `null` being no limit. Audit row `workspace.task_limits_changed`.
+ */
+export const TaskLimitsChangedData = z.strictObject({
+  taskId: z.string().min(1).max(100),
+  change: z.enum(['set', 'raised', 'raise_ended']),
+  limits: z.strictObject({
+    runUsd: z.number().min(0).finite().nullable(),
+    perHour: z.number().int().min(0).nullable(),
+    perDay: z.number().int().min(0).nullable(),
+    monthUsd: z.number().min(0).finite().nullable(),
+    atOnce: z.number().int().min(0).nullable(),
+    offAfter: z.number().int().min(1).nullable(),
+    whenFull: z.enum(['skip', 'wait']),
+  }),
+})
+
+/**
+ * AUT-7: a person set the goal of a workstream, changed it, or paused, resumed or ended it; `counted`: the values count from now on although what
+ * measures them was changed; `round`: measured at once. The event's `userId` is the person. No words of the goal. Audit row
+ * `workspace.workstream_goal_changed`.
+ */
+export const WorkstreamGoalChangedData = z.strictObject({
+  projectId: z.string().min(1).max(100),
+  goalId: z.string().min(1).max(100),
+  change: z.enum(['set', 'changed', 'paused', 'resumed', 'ended', 'counted', 'round']),
+  measure: z.enum(['command', 'check', 'source']),
+  target: z.number().finite(),
+  weeklyUsd: z.number().min(0).finite(),
+})
+
+/**
+ * MCH-5: what Docker and the system packages of the workspace used since the last such event: at a start when there is something new, every ten
+ * minutes while Docker runs, and when it ends. `can`: whether this machine can have Docker, and `reason` why not.
+ */
+export const ContainersUsedData = z.strictObject({
+  can: z.boolean(),
+  reason: z.string().min(1).max(500).optional(),
+  /** For how long Docker ran since then. */
+  seconds: z.number().int().min(0).max(31 * 86_400),
+  /** The most memory that Docker with its containers used since then. */
+  memoryBytes: z.number().int().min(0),
+  /** What images, containers and volumes take of the disk. */
+  diskBytes: z.number().int().min(0),
+  packages: z.number().int().min(0).max(100_000),
+  packagesBytes: z.number().int().min(0),
+})
+
+/** The most packages that one event names; `count` counts them all. */
+export const CONTAINERS_CHANGED_NAMES_MAX = 30
+
+/**
+ * MCH-5: a person turned Docker off or on in the workspace, deleted what it keeps, or added or removed system packages in the settings of a
+ * project; the event's `userId` is the person. Audit row `workspace.containers_changed`. What a command does (`apt-get install`) is not in it.
+ */
+export const ContainersChangedData = z.strictObject({
+  change: z.enum(['docker_on', 'docker_off', 'docker_reset', 'packages_added', 'packages_removed', 'packages_reset']),
+  packages: z.array(z.string().min(1).max(200)).max(CONTAINERS_CHANGED_NAMES_MAX).optional(),
+  count: z.number().int().min(1).optional(),
+})
+
+/**
+ * MCH-6: a person turned a database beside the workspace on or off, changed its version, port, file or variables, or emptied it; the event's `userId` is the
+ * person. Audit row `workspace.side_service_changed`.
+ */
+export const SideServiceChangedData = z.strictObject({
+  service: z.enum(['postgres', 'mysql', 'redis']),
+  change: z.enum(['on', 'off', 'changed', 'emptied']),
+  version: z.string().min(1).max(20),
+})
+
 /** Every event type and the schema of its `data`. */
+/** CTL-13: a rule for messages found something. Never what it was; the event's `userId` is whoever the work was for. */
+export const MessageRuleHitData = z.strictObject({
+  ruleId: z.uuid(),
+  ruleName: z.string().max(MESSAGE_RULE_LIMITS.name),
+  kind: z.enum(MESSAGE_FOUND_KINDS),
+  count: z.number().int().min(1).max(1_000_000),
+  outcome: z.enum(MESSAGE_OUTCOMES),
+  place: z.enum(MESSAGE_PLACES),
+  /** Some words around it, with a sign in the place of whatever a rule finds; only where the organisation switched that on. */
+  excerpt: z.string().max(MESSAGE_RULE_LIMITS.excerpt + 2).optional(),
+  /** The id of an earlier event: this is what came of that find, not one more. */
+  of: z.uuid().optional(),
+})
+
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
   'repository.untrusted': RepositoryUntrustedData,
@@ -341,6 +494,7 @@ export const RUNNER_EVENT_TYPES = {
   'thread.wait_over': ThreadWaitOverData,
   'session.turn_finished': SessionTurnFinishedData,
   'session.deleted': SessionDeletedData,
+  'session.committed': SessionCommittedData,
   'task.finished': TaskFinishedData,
   'usage.ai_tokens': UsageAiTokensData,
   'runner.warning': RunnerWarningData,
@@ -350,11 +504,21 @@ export const RUNNER_EVENT_TYPES = {
   'browser_secret.deleted': BrowserSecretChangedData,
   'browser_project_file.approved': BrowserProjectFileChangedData,
   'browser_project_file.revoked': BrowserProjectFileChangedData,
+  'setup.taken': SetupTakenData,
+  'setup.keys_saved': z.strictObject({}),
+  'setup.commands_allowed': z.strictObject({}),
   'work_item_thread.changed': WorkItemThreadChangedData,
   'work_item_thread.steps': WorkItemThreadStepsData,
   'work_item_thread.tried': WorkItemThreadTriedData,
   'outside_thread.changed': OutsideThreadChangedData,
   'task_start.changed': TaskStartChangedData,
+  'task_limits.reached': TaskLimitsReachedData,
+  'task_limits.changed': TaskLimitsChangedData,
+  'workstream_goal.changed': WorkstreamGoalChangedData,
+  'containers.used': ContainersUsedData,
+  'containers.changed': ContainersChangedData,
+  'side_service.changed': SideServiceChangedData,
+  'message_rule.hit': MessageRuleHitData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

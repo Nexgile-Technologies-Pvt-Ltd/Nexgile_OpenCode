@@ -18,7 +18,7 @@ import { KIND_LOOK } from '../components/KindChip'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { swallowClick, swallowClickOnRelease } from '../components/swallow-click'
 import { dropZoneAt } from '../features/tree-model'
-import { askedBy, BUILT_KEYS, dropOn, isUnsent, isWaiting, markOf, treeKey, treeRows, type Arrow, type BuiltState, type DropZone, type Tick, type TreeRow } from './product-tree'
+import { askedBy, BUILT_KEYS, dropOn, isUnsent, isWaiting, markOf, newDifferences, tickable, treeKey, treeRows, type Arrow, type BuiltState, type DropZone, type Tick, type TreeRow } from './product-tree'
 
 export type FeatureAct = 'show' | 'rename' | 'move' | 'join' | 'divide' | 'add_part' | 'leave_out' | 'first' | 'later' | 'into_first'
 export const featureSheetName = (id: string): string => `feature:${id}`
@@ -77,6 +77,7 @@ export function ProductTreeRows(props: ProductTreeRowsProps) {
   const helpId = useId()
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(() => treeRows(features, closed), [features, closed])
+  const open = useMemo(() => (mayChoose ? tickable(features) : null), [features, mayChoose])
   const [at, setAt] = useState<string | null>(null)
   const [menuOf, setMenuOf] = useState<string | null>(null)
   const items = useRef<HTMLUListElement>(null)
@@ -126,7 +127,7 @@ export function ProductTreeRows(props: ProductTreeRowsProps) {
     const row = rows.find((r) => r.feature.id === stop)!
     const { feature } = row
     const free = mayChange && isWaiting(feature) && !isUnsent(feature.id)
-    const done = treeKey(rows, stop, event, { mayChange: free, isChoosing: ticks !== null && mayChoose && isWaiting(feature) })
+    const done = treeKey(rows, stop, event, { mayChange: free, isChoosing: ticks !== null && open?.has(stop) === true })
     if (!done) return
     event.preventDefault()
     if (done.is === 'focus') return hands.focus(done.id)
@@ -155,7 +156,7 @@ export function ProductTreeRows(props: ProductTreeRowsProps) {
             tick={ticks?.get(row.feature.id) ?? null}
             mayChange={mayChange}
             isNew={isNew}
-            mayChoose={mayChoose}
+            mayChoose={open?.has(row.feature.id) === true}
             built={built.get(row.feature.id) ?? null}
             isShown={row.feature.id === shownId}
             isFresh={fresh.has(row.feature.id)}
@@ -180,6 +181,7 @@ interface RowProps {
   tick: Tick | null
   mayChange: boolean
   isNew: boolean
+  /** Something can still be written, there or in a part. */
   mayChoose: boolean
   /** How far the code is with the page that the project has of it; null: it has none. */
   built: BuiltState | null
@@ -201,8 +203,11 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
   const mark = markOf(f, t, (list) => formatList(list))
   const isSent = !isUnsent(f.id)
   const isApproved = f.approvedAt !== null
-  const differences = f.differences.length
-  const differs = differences === 0 ? null : differences === 1 ? f.differences[0]!.short : t('specs.recovery.tree.differ', { count: differences, number: formatNumber(differences) })
+  const found = newDifferences(f)
+  const differences = found.length
+  const differs = differences === 0 ? null : differences === 1 ? found[0]!.short : t('specs.recovery.tree.differ', { count: differences, number: formatNumber(differences) })
+  // what differs is the reason to look at the row: it is read whole, on a second line where the first one has no room for it
+  const oneLine = differs === null ? '@md/tree:flex-nowrap' : ''
   const DiffersIcon = KIND_LOOK.differs.icon
   const BuiltIcon = BUILT_LOOK[built ?? 'built'].icon
   const asked = isNew ? askedBy(f, t, (list) => formatList(list)) : null
@@ -215,7 +220,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
     <li
       role="treeitem"
       aria-labelledby={words}
-      aria-describedby={mark ? `${words}-by` : undefined}
+      aria-describedby={[mark && `${words}-by`, asked && `${words}-asked`].filter(Boolean).join(' ') || undefined}
       aria-level={level}
       aria-posinset={row.posinset}
       aria-setsize={row.setsize}
@@ -257,7 +262,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
           aria-hidden="true"
           className="size-4 shrink-0 accent-[var(--color-accent)] pointer-coarse:size-6"
           checked={tick === 'yes'}
-          disabled={!mayChoose || !isWaiting(f)}
+          disabled={!mayChoose}
           ref={(box) => {
             if (box) box.indeterminate = tick === 'some'
           }}
@@ -266,10 +271,10 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
           data-tree-tick={tick}
         />
       )}
-      <span id={words} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-0.5 @md/tree:flex-nowrap">
+      <span id={words} className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-0.5 ${oneLine}`}>
         <span className={`inline-flex w-fit min-w-12 shrink-0 justify-center rounded-md border border-transparent px-1.5 py-0.5 text-caption font-medium tabular-nums ${level === 1 ? 'bg-accent-tint text-accent' : 'bg-foreground/[0.06] text-secondary'}`} data-tree-code-chip="">{f.code}</span>
-        {/* on one line: a sentence for which only a letter or two are left is not shown, and not said either */}
-        <span className="contents min-w-0 flex-1 gap-x-2 @md/tree:flex">
+        {/* on one line: a sentence for which only a letter or two are left is not shown, and not said either; the name keeps its place, and the marks beside it get shorter */}
+        <span className="contents min-w-0 flex-1 gap-x-2 @md/tree:flex @md/tree:min-w-[45%]">
           <span
             dir="auto"
             title={f.name}
@@ -280,29 +285,30 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
             {f.name}
           </span>
           {f.sentence && (
-            <span className="min-w-0 flex-1 basis-40 text-secondary wrap-anywhere @md/tree:basis-0 @md/tree:[container:sentence/inline-size]">
+            <span className="min-w-0 flex-1 basis-56 text-secondary wrap-anywhere @md/tree:basis-0 @md/tree:[container:sentence/inline-size]">
               <span dir="auto" title={f.sentence} className="block @md/tree:truncate @md/tree:@max-[3rem]/sentence:hidden" data-tree-sentence="">{f.sentence}</span>
             </span>
           )}
         </span>
-        <span className="ms-auto flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @md/tree:shrink-0 @md/tree:flex-nowrap">
-          {asked && <span title={asked.said} className="inline-flex max-w-44 min-w-0 items-center gap-1 text-caption text-secondary" data-tree-asked-by={f.sources.length}><FileText aria-hidden="true" className="size-3.5 shrink-0" /><span aria-hidden="true" dir="auto" className="truncate">{asked.name}</span>{asked.more > 0 && <span aria-hidden="true" className="shrink-0">{t('specs.recovery.tree.new.fromMore', { more: formatNumber(asked.more) })}</span>}<span className="sr-only">{asked.said}</span></span>}
+        <span className={`ms-auto flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden ${oneLine}`}>
+          {asked && <span title={asked.said} className="inline-flex max-w-44 min-w-0 items-center gap-1 text-caption text-secondary" data-tree-asked-by={f.sources.length}><FileText aria-hidden="true" className="size-3.5 shrink-0" /><span dir="auto" className="truncate">{asked.name}</span>{asked.more > 0 && <span className="shrink-0">{t('specs.recovery.tree.new.fromMore', { more: formatNumber(asked.more) })}</span>}</span>}
           {f.idea !== undefined && <span title={t('specs.recovery.tree.new.ideaWhy', { why: f.idea })} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-transparent bg-foreground/[0.06] px-1.5 py-0.5 text-caption font-medium text-secondary" data-tree-idea=""><Lightbulb aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.new.idea')}</span>}
           {f.later && <span title={t('specs.recovery.tree.new.laterWhy')} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-caption text-secondary" data-tree-later=""><CalendarClock aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.new.later')}</span>}
           {built && <span title={t(BUILT_KEYS[built].why)} className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-caption ${BUILT_LOOK[built].look}`} data-tree-built={built}><BuiltIcon aria-hidden="true" className="size-3.5" />{t(BUILT_KEYS[built].word)}</span>}
           {isApproved && <span className="inline-flex items-center gap-1 rounded-md border border-transparent bg-success-tint px-1.5 py-0.5 text-caption text-success" data-tree-approved=""><Check aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.approved')}</span>}
           {mark && <span title={mark.said} className="rounded-md border border-transparent bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-secondary" data-tree-mark={f.changed.join(' ')}>{mark.word}</span>}
           {differs !== null && (
-            <span title={f.differences.map((d) => d.text).join('\n')} onClick={show} className="inline-flex max-w-52 min-w-0 cursor-pointer items-center gap-1 rounded-md border border-transparent bg-info-tint px-1.5 py-0.5 text-caption font-medium text-info" data-tree-differs={differences}>
-              <DiffersIcon aria-hidden="true" className="size-3.5 shrink-0" /><span className="truncate">{differs}</span>
+            <span title={found.map((d) => d.text).join('\n')} onClick={show} className="inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md border border-transparent bg-info-tint px-1.5 py-0.5 text-caption font-medium text-info" data-tree-differs={differences}>
+              <DiffersIcon aria-hidden="true" className="size-3.5 shrink-0" /><span dir="auto" className="min-w-0 wrap-anywhere">{differs}</span>
             </span>
           )}
           {parts > 0 && <span className="shrink-0 text-end text-secondary @md/tree:min-w-14" data-tree-parts={parts}>{t('specs.recovery.tree.parts', { count: parts, number: formatNumber(parts) })}</span>}
         </span>
       </span>
       {mark && <span id={`${words}-by`} hidden>{mark.said}</span>}
+      {asked && <span id={`${words}-asked`} hidden>{asked.said}</span>}
       {isStop ? (
-        <FeatureMenu key={String(isMenuOpen)} feature={f} opensAtOnce={isMenuOpen} isBusy={!isSent} isNew={isNew} mayChange={mayChange && !isApproved} mayChoose={mayChoose && !isApproved} hands={hands} />
+        <FeatureMenu key={String(isMenuOpen)} feature={f} opensAtOnce={isMenuOpen} isBusy={!isSent} isNew={isNew} mayChange={mayChange && !isApproved} mayChoose={mayChoose} hands={hands} />
       ) : (
         <button
           type="button"

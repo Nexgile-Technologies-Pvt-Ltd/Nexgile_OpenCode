@@ -21,7 +21,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds, steady } from '../support/waits.ts'
 import { goToProjectTab, projectTabs } from './support/project-tabs.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -78,6 +78,8 @@ const TABS_OF: Record<string, Tab[]> = {
 }
 /** What had no tab, and stands on All tools. */
 const NEW_TOOLS = ['differences', 'recovery', 'parity', 'results']
+/** The tools that hung below the features before, and are tools of their own with the depth of Specs (EAS-1). */
+const TOOLS_IN_DEPTH = ['wholeProduct', 'cutover', 'measurements', 'lostPrograms', 'upgrades', 'whatChanged', 'ruleChecks', 'ruleCheckProgress', 'ruleReasons', 'sharedRequirements', 'places', 'forks', 'merge', 'compareSystems']
 
 const home = (team: SpecsTeam, key = 'SHOP') => specsPaths.project(team.orgSlug, key)
 const at = (path: string) => (url: URL) => url.pathname === path
@@ -172,13 +174,17 @@ test('the eight places in their groups, by mouse and by G and the letter; every 
   for (const id of [...EIGHT.map((p) => p.id), ...(await openTools(page, base))]) {
     // the check of the code against the documents is a part of the settings until it has a page of its own (DFT-2)
     if (id === 'differences') continue
+    // a page of the whole organisation has no menu of one project
+    if (id === 'compareSystems') continue
     await openShown(page, team, base, menu(page))
     if (EIGHT.some((p) => p.id === id)) await place(page, id).click()
     else await goToProjectTab(page, id)
-    await expect(active(page)).toHaveAttribute('data-place', id)
+    // WHL-6: the one start of the whole product writes requirements, and is marked there
+    const isWhole = id === 'wholeProduct'
+    await expect(active(page)).toHaveAttribute('data-place', isWhole ? 'specs' : id)
     await expect(page.locator('[data-specs-skeleton]')).toHaveCount(0)
     const own = EIGHT.find((p) => p.id === id)
-    await expect(heading(page), id).toHaveText(own && 'heading' in own ? en(own.heading) : await active(page).locator('.project-menu-name').innerText(), { timeout: 5_000 })
+    await expect(heading(page), id).toHaveText(isWhole ? en('specs.wholeProduct.title') : own && 'heading' in own ? en(own.heading) : await active(page).locator('.project-menu-name').innerText(), { timeout: 5_000 })
   }
 })
 
@@ -212,7 +218,8 @@ test('@speed another place stands within 200 ms when its data are there', async 
   if (await budgetCounts(page)) expect(Math.max(...took.map(({ named }) => named))).toBeLessThan(200)
 })
 
-test('everybody has the places that are theirs: Owner, Admin, Editor, Viewer, a part of the project, a guest; another organisation finds nothing', async ({ page, browser, specsTeam }) => {
+// Each opens every place that they have, so all six at once are too much for one test in Firefox on a slow machine
+for (const some of [['owner', 'admin', 'editor'], ['viewer', 'part', 'guest']]) test(`everybody has the places that are theirs: ${some.join(', ')}`, async ({ page, browser, specsTeam }) => {
   test.setTimeout(480_000)
   const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }, { email: MEMBER, orgRole: 'editor' }])
   const project = await shop(team)
@@ -221,28 +228,35 @@ test('everybody has the places that are theirs: Owner, Admin, Editor, Viewer, a 
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   const feature = await clientOf(team).call('specs.projectDocs.create', { params, body: { kind: 'feature', title: 'Shipping', name: 'shipping' } })
   await clientOf(team).call('specs.areas.put', { params: { ...params, userId: team.people[MEMBER]!.userId }, body: { role: 'editor', documentIds: [feature.id] } })
-  const email = newAddress('ada')
-  const endsOn = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
-  const invited = await clientOf(team).call('specs.guests.invite', { params, body: { email, wholeProject: true, role: 'viewer', endsOn } })
-  if (invited.result !== 'invited') throw new Error('the guest was one already')
-  const guest = await newGuest(browser, email)
-  await signInNew(guest.page, email, '/account')
-  await guest.page.goto(invited.acceptUrl)
-  await guest.page.locator('[data-guest-open]').click()
-  await expect(guest.page.locator('[data-project-guest], [data-guest-project-link]').first()).toBeVisible()
-  signedInNow(guest)
+  const invite = async () => {
+    const email = newAddress('ada')
+    const endsOn = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
+    const invited = await clientOf(team).call('specs.guests.invite', { params, body: { email, wholeProject: true, role: 'viewer', endsOn } })
+    if (invited.result !== 'invited') throw new Error('the guest was one already')
+    const guest = await newGuest(browser, email)
+    await signInNew(guest.page, email, '/account')
+    await guest.page.goto(invited.acceptUrl)
+    await guest.page.locator('[data-guest-open]').click()
+    await expect(guest.page.locator('[data-project-guest], [data-guest-project-link]').first()).toBeVisible()
+    signedInNow(guest)
+    return guest
+  }
+  const guest = some.includes('guest') ? await invite() : null
 
   const base = home(team)
   const people = [
     { who: 'owner', page }, { who: 'admin', page: team.people[ADMIN]!.page }, { who: 'editor', page: team.people[EDITOR]!.page }, { who: 'viewer', page: team.people[VIEWER]!.page },
-    { who: 'part', page: team.people[MEMBER]!.page }, { who: 'guest', page: guest.page },
-  ]
+    { who: 'part', page: team.people[MEMBER]!.page }, ...(guest ? [{ who: 'guest', page: guest.page }] : []),
+  ].filter(({ who }) => some.includes(who))
   const seesFew = (who: string) => who === 'part' || who === 'guest'
+  const isDeep = await isInDepth(team)
+  const isNew = (id: string) => NEW_TOOLS.includes(id) || (isDeep && TOOLS_IN_DEPTH.includes(id))
   const walk = async ({ who, page: own }: (typeof people)[number]) => {
     await openShown(own, team, base, menu(own))
     const now = await projectTabs(own)
     const sorted = (places: { id: string }[]) => places.map(({ id }) => id).sort()
-    expect(sorted(now.filter(({ id }) => !NEW_TOOLS.includes(id))), `the places of the ${who}`).toEqual([...TABS_OF[who]!].sort())
+    // DGN-4: with the depth of Specs somebody with a part of the project sees where its features live
+    expect(sorted(now.filter(({ id }) => !isNew(id))), `the places of the ${who}`).toEqual([...TABS_OF[who]!, ...(isDeep && who === 'part' ? ['design'] : [])].sort())
     // Settings opens the first of its pages that the person sees
     const settings = who === 'owner' || who === 'admin' ? TABS.settings : '/settings/members'
     for (const { id, path } of now) if (id in TABS) expect(path, `${id} for the ${who}`).toBe(base + (id === 'settings' ? settings : TABS[id as Tab]))
@@ -254,17 +268,21 @@ test('everybody has the places that are theirs: Owner, Admin, Editor, Viewer, a 
       await openShown(own, team, path, menu(own))
       await expect(own.locator('[data-specs-skeleton]')).toHaveCount(0)
       await expect(notFound(own), `${path} for the ${who}`).toHaveCount(0)
-      await expect(active(own)).toHaveAttribute('data-place', id === 'features' || id === 'product' ? 'specs' : id)
+      await expect(active(own)).toHaveAttribute('data-place', id === 'features' || id === 'product' || id === 'wholeProduct' ? 'specs' : id)
     }
     await expectNoSeriousViolations(own)
-    if (who === 'guest') expect(guest.refused, 'nothing that the guest\'s pages asked for was refused').toEqual([])
+    if (who === 'guest') expect(guest!.refused, 'nothing that the guest\'s pages asked for was refused').toEqual([])
     // All tools is no page of theirs, as every other page that they do not have
     await openShown(own, team, `${base}/tools`, seesFew(who) ? notFound(own) : menu(own))
   }
-  // everybody has a window of their own, so three of them go at once
-  for (const some of [people.slice(0, 3), people.slice(3)]) await Promise.all(some.map(walk))
+  // everybody has a window of their own, so they go at once
+  expect(people.map(({ who }) => who)).toEqual(some)
+  await Promise.all(people.map(walk))
+})
 
-  // somebody of another organisation: no project, no numbers
+test('somebody of another organisation finds no project and no numbers', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await shop(team)
   const { request } = await signedInRequestContext('owner@globex.test')
   try {
     const answer = await request.get(`/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/menu-counts`)
@@ -318,7 +336,7 @@ test('All tools: found by the new and the old name; three pins and no fourth; th
   await expect(active(own)).toHaveAttribute('data-place', 'tools')
   const all = await idsOf(own.locator('[data-tool]'), 'data-tool')
   await expect(place(own, 'tools').locator('[data-count]')).toHaveText(new RegExp(`^${all.length}`))
-  expect(await idsOf(own.locator('[data-tool-group]'), 'data-tool-group')).toEqual(['quality', 'planning', 'oldSystems', 'history'])
+  expect(await idsOf(own.locator('[data-tool-group]'), 'data-tool-group')).toEqual(['quality', 'planning', 'oldSystems', ...((await isInDepth(team)) ? ['products'] : []), 'history'])
   // each says what it is for
   for (const id of all) await expect(tool(own, id!).locator('p').first()).toHaveText(/\S{3}/)
 
@@ -601,7 +619,7 @@ test('the keys: only where nobody writes, within a moment, and off when the pers
 
   await page.keyboard.press('?')
   await expect(keys).toBeVisible()
-  expect(await idsOf(keys.locator('[data-shortcut]'), 'data-shortcut')).toEqual(['home', ...EIGHT.map(({ id }) => id), 'search', 'agent', 'keys'])
+  expect(await idsOf(keys.locator('[data-shortcut]'), 'data-shortcut')).toEqual(['home', ...EIGHT.map(({ id }) => id), 'next', 'previous', 'search', 'agent', 'keys'])
   await expectNoSeriousViolations(page)
   // not over a dialog
   await page.keyboard.press('g')
@@ -676,8 +694,11 @@ test('at every width, light and dark, with 200 % zoom and large letters nothing 
   await lower(40)
   await expect.poll(isWhole).toBe(true)
   await list.hover()
-  await page.mouse.wheel(0, -2_000)
-  await expect.poll(() => list.evaluate((one) => one.scrollTop)).toBe(0)
+  // Firefox can lose a turn of the wheel that comes right after the list got lower. Whoever sees that nothing moved turns it again
+  await expect(async () => {
+    await page.mouse.wheel(0, -2_000)
+    await expect.poll(() => list.evaluate((one) => one.scrollTop), { timeout: 2_000 }).toBe(0)
+  }).toPass({ timeout: 15_000 })
   await lower(60)
   await steady(() => list.evaluate((one) => `${one.clientHeight} ${one.scrollTop}`), 300)
   expect(await list.evaluate((one) => one.scrollTop)).toBe(0)
@@ -871,6 +892,12 @@ const ADDRESSES: Record<string, string> = {
   '/items/SHOP-1': 'items', '/s/pay-by-card': 'specs', '/s/pay-by-card/requirements': 'specs', '/s/pay-by-card/design': 'design', '/s/pay-by-card/tasks': 'specs', '/s/pay-by-card/impact': 'specs', '/s/pay-by-card/plan': 'specs',
 }
 
+/** With the depth of Specs the tools that hung below the features are tools of their own. */
+const OWN_IN_DEPTH: Record<string, string> = {
+  '/checks': 'ruleChecks', '/checks/progress': 'ruleCheckProgress', '/places': 'places', '/shared-requirements': 'sharedRequirements', '/upgrades': 'upgrades', '/measurements': 'measurements',
+  '/recovery': 'specs', '/lost-programs': 'lostPrograms', '/what-changed': 'whatChanged', '/forks': 'forks', '/merge': 'merge', '/switch-over': 'cutover',
+}
+
 /** Loads in one tab: Firefox, while Playwright steers it, never gives back the memory of a page that was left, and after about fifty it stands still for seconds. */
 const LOADS_IN_A_TAB = 20
 for (let from = 0; from < Object.keys(ADDRESSES).length; from += LOADS_IN_A_TAB) {
@@ -883,7 +910,9 @@ for (let from = 0; from < Object.keys(ADDRESSES).length; from += LOADS_IN_A_TAB)
     await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Print the label' } })
     const url = home(team)
     const wrong: string[] = []
-    for (const [path, id] of some) {
+    const isDeep = await isInDepth(team)
+    for (const [path, before] of some) {
+      const id = (isDeep && OWN_IN_DEPTH[path]) || before
       await openShown(page, team, `${url}${path}?from=mail#there`, menu(page))
       await expect(page.locator('[data-specs-skeleton]')).toHaveCount(0)
       const marked = await idsOf(active(page), 'data-place')

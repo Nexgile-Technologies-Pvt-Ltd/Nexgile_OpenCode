@@ -10,7 +10,7 @@ import type { Settings } from '../settings.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { telemetryPart, type TelemetryPart } from '../telemetry-part.ts'
 import { addPerson, call } from './callers.ts'
-import { newRelease } from './installed-release.ts'
+import { installedRelease, newRelease } from './installed-release.ts'
 import { recordedRun } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -138,6 +138,36 @@ test('the use of agents goes to Studio for the area that says so, with people on
   expect(whole()).toHaveLength(1)
 }, 60_000)
 
+test('Studio hears which agents people reach in a chat program, of an area that has the part and of a bot that is for them (BLD-3)', async () => {
+  const says = (features: string, agent: string) => t.settings((text) => text.replace('https://studio.example.com', server.url)
+    .replace('  finance:\n    name:', `  finance:\n    forTests: true\n    features: [${features}]\n${features.includes('channels') ? `    channels: { telegram: { agents: [${agent}], botToken: { env: MODEL_KEY } } }\n` : ''}    name:`))
+  studio.agents.clear()
+  await run(`pair --code ${newCode()}`)
+  const doors = async (settings: Settings) => {
+    const program = await start(settings)
+    await until('its agents are there', async () => {
+      await program.runtime.studio!.tellAgents()
+      return studio.agents.has('finance')
+    })
+    await program.stop()
+    const told = (studio.agents.get('finance') as Array<{ package: string; agent: string; doors: string[] }>).map(({ package: name, agent, doors }) => [`${name}.${agent}`, doors] as const)
+    studio.agents.clear()
+    return told
+  }
+  const written = (id: string) => `id: ${id}\ntitle: ${id}\nrole: You help the shop.\ninstructions: Say what is asked.\nmodel: main\nmode: read\ntools: []\ninput: { type: object, properties: {} }\noutput: { type: object, properties: { answer: { type: string, maxLength: 200 } }, required: [answer] }\nbudget: { money: { amount: "0.20", currency: EUR } }\nmax_model_calls: 3\n`
+  const files = new Map(Object.entries({ 'agent-package.yaml': 'format: nexgile.agents/v1\nname: help-desk\nversion: "1.0.0"\ntitle: Help desk\ndescription: Answers.\nowner: role:finance-head\n', 'models.yaml': 'models:\n  main: { description: It reads. }\n', 'agents/clerk.yaml': written('clerk'), 'agents/reader.yaml': written('reader') })
+    .map(([path, text]) => [path, new TextEncoder().encode(text)] as const))
+  const first = await start(says('chat', ''))
+  const releaseId = await installedRelease(first, { files })
+  const active = await first.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+  expect(active.kind === 'refused' ? active.message : '').toBe('')
+  await first.stop()
+  const without = await doors(says('chat', ''))
+  expect(without).toEqual([['help-desk.clerk', []], ['help-desk.reader', []]])
+  expect(await doors(says('chat, channels', 'help-desk.clerk'))).toEqual([['help-desk.clerk', ['channel']], ['help-desk.reader', []]])
+  expect(await doors(says('chat, channels', 'other-desk.clerk'))).toEqual(without)
+}, 60_000)
+
 test('Studio is not there: the program starts, is ready, works and ends, and says it in its log and in the status', async () => {
   await run(`pair --code ${newCode()}`)
   studio.does = 503
@@ -210,6 +240,13 @@ test('an operator installs a release from the list of Studio, and one that is ta
   Object.assign(finance, { forTests: true })
   expect(await inTests()).toBe(true)
   Object.assign(finance, { forTests: false })
+  // one that the way of the organisation has for other areas is not offered here, and cannot be installed here (BLD-9)
+  const [elsewhere, here] = [{ ...good, version: '4.5.0', digest: 'f'.repeat(64), areas: ['sales'] }, { ...good, areas: ['finance', 'sales'] }]
+  studio.publish([gone, here, strange, swapped, untrusted, onlyTests, elsewhere])
+  const inSales = async () => ((await call(program, await addPerson(program, 'Sam', { sales: ['operator'] }), 'GET', '/api/v1/areas/sales/studio/releases')).body as { releases: Array<{ digest: string }> }).releases.map(({ digest }) => digest)
+  await until('the other area has it', async () => (await inSales()).includes(elsewhere.digest))
+  expect((await list()).releases.map(({ digest }) => digest)).not.toContain(elsewhere.digest)
+  expect((await list()).releases).toHaveLength(5)
 
   const install = (digest: string, who = operator) => call(program, who, 'POST', `${at}/${digest}/install`)
   const error = (status: number, code: string, reason?: string) => ({ status, body: { error: { code, ...(reason && { reason }) } } })
@@ -217,6 +254,7 @@ test('an operator installs a release from the list of Studio, and one that is ta
   expect(await install('A'.repeat(64))).toMatchObject(error(400, 'bad_request'))
   expect(await install('9'.repeat(64))).toMatchObject(error(404, 'not_found'))
   expect(await install(gone.digest)).toMatchObject(error(409, 'conflict', 'taken_back'))
+  expect(await install(elsewhere.digest)).toMatchObject(error(409, 'conflict', 'other_area'))
   expect(await install(swapped.digest)).toMatchObject(error(400, 'bad_request', 'digest_differs'))
   expect(await install(untrusted.digest)).toMatchObject(error(400, 'bad_request', 'unknown_key'))
   studio.does = 'away'

@@ -195,11 +195,16 @@ async function orgPart(ctx: ExportPartContext): Promise<void> {
   ctx.archive.addJson('org.json', { id: org.id, name: org.name, slug: org.slug, createdAt: iso(org.created_at), createdBy: org.created_by, settings: org.settings ?? {} })
 }
 
+/** On which days a member was in the organisation last (SEE-5); empty where it does not show what single people do. */
+interface LastDays { signed_in_on: string | null; signed_in_by: string | null; used_on: string | null; token_used_on: string | null }
+const lastDays = (tx: Tx) => tx.fragment`m.signed_in_on::text as signed_in_on, m.signed_in_by, m.used_on::text as used_on, m.token_used_on::text as token_used_on`
+const daysOf = (r: LastDays) => ({ lastSignInOn: r.signed_in_on, lastSignInBy: r.signed_in_by, lastActiveOn: r.used_on, tokenLastUsedOn: r.token_used_on })
+
 async function membersPart(ctx: ExportPartContext): Promise<void> {
   const rows = await ctx.db.withOrg(
     ctx.orgId!,
-    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null; ends_at: Date | null; ends_set_by: string | null; role_group: string | null; studio_approver: boolean; auditor: boolean }>`
-      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by, m.ends_at, m.ends_set_by, m.role_group, m.studio_approver, m.auditor
+    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null; ends_at: Date | null; ends_set_by: string | null; role_group: string | null; studio_approver: boolean; auditor: boolean } & LastDays>`
+      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by, m.ends_at, m.ends_set_by, m.role_group, m.studio_approver, m.auditor, ${lastDays(tx)}
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
       order by m.created_at, m.user_id`,
@@ -207,7 +212,7 @@ async function membersPart(ctx: ExportPartContext): Promise<void> {
   )
   ctx.archive.addJson(
     'members.json',
-    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, roleGroup: r.role_group, joinedAt: iso(r.created_at), invitedBy: r.invited_by, endsAt: r.ends_at ? iso(r.ends_at) : null, endsSetBy: r.ends_set_by, studioApprover: r.studio_approver, auditor: r.auditor })),
+    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, roleGroup: r.role_group, joinedAt: iso(r.created_at), invitedBy: r.invited_by, endsAt: r.ends_at ? iso(r.ends_at) : null, endsSetBy: r.ends_set_by, studioApprover: r.studio_approver, auditor: r.auditor, ...daysOf(r) })),
   )
   ctx.count('members', rows.length)
 }
@@ -264,6 +269,7 @@ interface WorkspaceFacts {
   created_at: Date
   last_active_at: Date | null
   own_machine_id: string | null
+  own_machine_pool_id: string | null
 }
 
 /** The workspace's sessions, each as a redacted bundle; returns how many. Throws RunnerCallError when the runner cannot be reached. */
@@ -316,8 +322,8 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
     ctx.orgId!,
     async (tx) => ({
       workspaces: await tx.named('privacy.export_workspaces')<WorkspaceFacts>`
-        select id, name, kind, owner_user_id, spec_project_id, resource_class, idle_stop_minutes, time_zone, desired_state, created_at, last_active_at, own_machine_id
-        from workspaces where org_id = ${tx.orgId} and deleted_at is null and kind not in ('environment_build', 'thread')
+        select id, name, kind, owner_user_id, spec_project_id, resource_class, idle_stop_minutes, time_zone, desired_state, created_at, last_active_at, own_machine_id, own_machine_pool_id
+        from workspaces where org_id = ${tx.orgId} and deleted_at is null and kind not in ('environment_build', 'thread', 'search_agent', 'code_index')
         order by created_at, id`,
       repos: await tx.named('privacy.export_workspace_repos')<{ workspace_id: string; repository_id: string; position: number; full_name: string; provider: string; html_url: string | null }>`
         select wr.workspace_id, wr.repository_id, wr.position, r.full_name, r.provider, r.html_url
@@ -342,6 +348,7 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
       idleStopMinutes: ws.idle_stop_minutes,
       timeZone: ws.time_zone,
       ownMachineId: ws.own_machine_id,
+      ownMachinePoolId: ws.own_machine_pool_id,
       createdAt: iso(ws.created_at),
       lastActiveAt: iso(ws.last_active_at),
       repositories: repos.filter((r) => r.workspace_id === ws.id).map((r) => ({ id: r.repository_id, provider: r.provider, fullName: r.full_name, url: r.html_url, position: r.position })),
@@ -384,7 +391,7 @@ async function auditPart(ctx: ExportPartContext): Promise<void> {
       log: ctx.log,
       orgId: ctx.orgId!,
       format: 'jsonl',
-      filters: { from: '1970-01-01T00:00:00.000Z', to: new Date(ctx.now.getTime() + 1000).toISOString(), actorType: null, actorId: null, targetType: null, targetId: null, outcome: null, actions: [] },
+      filters: { from: '1970-01-01T00:00:00.000Z', to: new Date(ctx.now.getTime() + 1000).toISOString(), actorType: null, actorId: null, targetType: null, targetId: null, outcome: null, actions: [], kind: null },
       actor: { type: 'user', id: ctx.userId },
       request: { ip: null, userAgent: null, requestId: null },
       version: d.config.version,
@@ -465,12 +472,12 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
 // A person's parts
 
 async function profilePart(ctx: ExportPartContext): Promise<void> {
-  const { user, identities, gitIdentities, gitAccounts, sessions } = await ctx.db.withUser(
+  const { user, identities, gitIdentities, gitAccounts, signingKeys, outsideAccounts, gitCommits, sessions } = await ctx.db.withUser(
     ctx.userId,
     async (tx: Tx) => ({
       user: (
-        await tx.named('privacy.export_profile')<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: string | null; accepts_at_once: boolean; created_at: Date; last_sign_in_at: Date | null }>`
-          select id, primary_email, email_verified, display_name, work_area, accepts_at_once, created_at, last_sign_in_at from users where id = ${ctx.userId}`
+        await tx.named('privacy.export_profile')<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: string | null; accepts_at_once: boolean; quiet_use_sign: boolean; language: string | null; browser_language: string | null; created_at: Date; last_sign_in_at: Date | null }>`
+          select id, primary_email, email_verified, display_name, work_area, accepts_at_once, quiet_use_sign, language, browser_language, created_at, last_sign_in_at from users where id = ${ctx.userId}`
       )[0],
       identities: await tx.named('privacy.export_identities')<{ id: string; provider: string; subject: string; email: string | null; created_at: Date }>`
         select id, provider, subject, email, created_at from user_identities where user_id = ${ctx.userId} order by created_at, id`,
@@ -480,6 +487,15 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
       // PRQ-6: their accounts for commits in their name, without the access that is kept of some
       gitAccounts: await tx.named('privacy.export_git_accounts')<{ org_id: string; provider: string; base_url: string; host_user_id: string; login: string; display_name: string; commit_email: string; state: string; linked_at: Date; updated_at: Date }>`
         select org_id, provider, base_url, host_user_id, login, display_name, commit_email, state, linked_at, updated_at from person_git_accounts where user_id = ${ctx.userId} order by org_id, base_url`,
+      // PRQ-7: their own keys for signing what is in their name, without the private half
+      signingKeys: await tx.named('privacy.export_signing_keys')<{ id: string; org_id: string; public_key: string; fingerprint: string; origin: string; signs_from: Date; ends_at: Date | null; checks: Record<string, unknown>; created_at: Date; updated_at: Date }>`
+        select id, org_id, public_key, fingerprint, origin, signs_from, ends_at, checks, created_at, updated_at from commit_signing_keys where user_id = ${ctx.userId} order by org_id, created_at, id`,
+      // NXT-1: their own accounts in the systems that their organisations connected, without the token
+      outsideAccounts: await tx.named('privacy.export_outside_accounts')<{ org_id: string; connection_id: string; account_id: string; account_name: string; expires_at: Date | null; ended_at: Date | null; added_at: Date }>`
+        select org_id, connection_id, account_id, account_name, expires_at, ended_at, added_at from outside_action_accounts where user_id = ${ctx.userId} order by org_id, connection_id`,
+      // PRQ-6: the last commits that agents made with their name on it
+      gitCommits: await tx.named('privacy.export_git_commits')<{ id: string; org_id: string; workspace_id: string; repository_id: string; sha: string; session_id: string; title: string | null; named_as: string; user_id: string; why: string | null; signature: string | null; signature_doubt: string | null; committed_at: Date; created_at: Date }>`
+        select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, signature, signature_doubt, committed_at, created_at from agent_commits where user_id = ${ctx.userId} order by committed_at, id`,
       sessions: await tx.named('privacy.export_sign_in_sessions')<{
         id: string
         created_at: Date
@@ -510,6 +526,9 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
     displayName: user.display_name,
     workArea: user.work_area,
     acceptsAtOnce: user.accepts_at_once,
+    quietUseSign: user.quiet_use_sign,
+    language: user.language,
+    browserLanguage: user.browser_language,
     createdAt: iso(user.created_at),
     lastSignInAt: iso(user.last_sign_in_at),
   })
@@ -550,11 +569,40 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
     )
     ctx.count('gitAccounts', gitAccounts.length)
   }
+  if (signingKeys.length > 0) {
+    ctx.archive.addJson(
+      'git-signing-keys.json',
+      signingKeys.map((k) => ({
+        id: k.id, orgId: k.org_id, publicKey: k.public_key, fingerprint: k.fingerprint, origin: k.origin, signsFrom: iso(k.signs_from), ...(k.ends_at === null ? {} : { endsAt: iso(k.ends_at) }), checks: k.checks,
+        createdAt: iso(k.created_at), updatedAt: iso(k.updated_at),
+      })),
+    )
+    ctx.count('signingKeys', signingKeys.length)
+  }
+  if (outsideAccounts.length > 0) {
+    ctx.archive.addJson(
+      'outside-accounts.json',
+      outsideAccounts.map((a) => ({
+        orgId: a.org_id, connectionId: a.connection_id, accountId: a.account_id, name: a.account_name,
+        ...(a.expires_at === null ? {} : { expiresAt: iso(a.expires_at) }), ...(a.ended_at === null ? {} : { endedAt: iso(a.ended_at) }), addedAt: iso(a.added_at),
+      })),
+    )
+    ctx.count('outsideAccounts', outsideAccounts.length)
+  }
+  if (gitCommits.length > 0) {
+    ctx.archive.addJson(
+      'git-commits.json',
+      gitCommits.map((c) => ({
+        id: c.id, orgId: c.org_id, workspaceId: c.workspace_id, repositoryId: c.repository_id, commit: c.sha, sessionId: c.session_id, title: c.title, namedAs: c.named_as, why: c.why, ...(c.signature === null ? {} : { signature: c.signature, signatureDoubt: c.signature_doubt }), committedAt: iso(c.committed_at), createdAt: iso(c.created_at),
+      })),
+    )
+    ctx.count('gitCommits', gitCommits.length)
+  }
   ctx.count('identities', identities.length)
   ctx.count('signInSessions', sessions.length)
 }
 
-interface MyOrg {
+interface MyOrg extends LastDays {
   org_id: string
   name: string
   slug: string
@@ -570,7 +618,7 @@ async function myOrgs(ctx: ExportPartContext): Promise<MyOrg[]> {
   return ctx.db.withUser(
     ctx.userId,
     (tx) => tx.named('privacy.export_my_orgs')<MyOrg>`
-      select m.org_id, o.name, o.slug, m.role, m.created_at, m.invited_by, m.ends_at, m.studio_approver, m.auditor
+      select m.org_id, o.name, o.slug, m.role, m.created_at, m.invited_by, m.ends_at, m.studio_approver, m.auditor, ${lastDays(tx)}
       from memberships m join organizations o on o.id = m.org_id
       where m.user_id = ${ctx.userId} and o.deleted_at is null
       order by m.created_at, m.org_id`,
@@ -582,7 +630,7 @@ async function membershipsPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await myOrgs(ctx)
   ctx.archive.addJson(
     'memberships.json',
-    orgs.map((m) => ({ org: { id: m.org_id, name: m.name, slug: m.slug }, role: m.role, joinedAt: iso(m.created_at), invitedBy: m.invited_by, endsAt: m.ends_at ? iso(m.ends_at) : null, studioApprover: m.studio_approver, auditor: m.auditor })),
+    orgs.map((m) => ({ org: { id: m.org_id, name: m.name, slug: m.slug }, role: m.role, joinedAt: iso(m.created_at), invitedBy: m.invited_by, endsAt: m.ends_at ? iso(m.ends_at) : null, studioApprover: m.studio_approver, auditor: m.auditor, ...daysOf(m) })),
   )
   ctx.count('memberships', orgs.length)
 }
@@ -639,10 +687,16 @@ async function notificationsPart(ctx: ExportPartContext): Promise<void> {
     { name: 'privacy.export_my_prefs' },
   )
   const notes: Note[] = []
+  // how they want to hear of the findings of agents (EVA-8)
+  const digests: Array<{ org_id: string; every: string; at_hour: number; time_zone: string; of_all: boolean; sent_at: Date | null }> = []
   for (const o of orgs) {
     await ctx.db.withOrg(
       o.org_id,
       async (tx) => {
+        digests.push(
+          ...(await tx.named('privacy.export_my_finding_choice')<(typeof digests)[number]>`
+            select org_id, every, at_hour, time_zone, of_all, sent_at from studio_finding_choices where org_id = ${tx.orgId} and user_id = ${ctx.userId}`),
+        )
         prefs.push(
           ...(await tx.named('privacy.export_my_org_prefs')<Pref>`
             select org_id, type, channel, enabled, updated_at from notification_preferences where org_id = ${tx.orgId} and user_id = ${ctx.userId} order by type, channel`),
@@ -657,6 +711,9 @@ async function notificationsPart(ctx: ExportPartContext): Promise<void> {
     )
   }
   ctx.archive.addJson('notification-preferences.json', prefs.map((p) => ({ orgId: p.org_id, type: p.type, channel: p.channel, enabled: p.enabled, updatedAt: iso(p.updated_at) })))
+  if (digests.length > 0) {
+    ctx.archive.addJson('findings-summary.json', digests.map((d) => ({ orgId: d.org_id, every: d.every, atHour: d.at_hour, timeZone: d.time_zone, ofAllAgents: d.of_all, lastSentAt: iso(d.sent_at) })))
+  }
   ctx.archive.addJson(
     'notifications.json',
     notes.map((n) => ({

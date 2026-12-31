@@ -63,7 +63,7 @@ import { sideways } from '../support/sideways.ts'
 import { expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { itemBox, itemField, itemRow } from './support/item-screen.ts'
 import { expectNoProjectTab, expectProjectTab, goToProjectTab } from './support/project-tabs.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
 import { expectBackAt, hasTool, openFilters, pressTool, tool } from './support/own-bar.ts'
 import { criterionIdsOf, draftRunChecks, draftRunVerdict } from '@nexgile/spec-model/skills/draft-test-cases'
@@ -1267,6 +1267,48 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
 
+test('WLK-6: Draft from requirements offers the features too, whose pages hold the requirements in full depth; one without any is said so; the other drawer texts are for the page', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(120_000)
+  const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await shareConnection(team, model)
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'TF')
+  await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
+  const feature = (name: string, title: string) => clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { kind: 'feature', name, title } })
+  const [full, bare] = [(await feature('give-tools-back', 'Give tools back')).id, (await feature('cancel-a-hire', 'Cancel a hire')).id]
+  await seedDocument(team, full, `# Give tools back\n\n## Requirements\n\n### REQ-GTB-001: Bring a tool back\n\n**User Story:** As the counter, I want to scan a tool, so that it is free again.\n\n#### Acceptance Criteria\n\n1. WHEN the counter scans a label THEN THE shop SHALL mark the tool as free within 5 seconds.\n`)
+  await seedDocument(team, bare, '# Cancel a hire\n\n## Overview\n\nNobody wrote it yet.\n')
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(testsUrl(team, target.project.key))
+  await editor.locator('[data-draft-cases-open]').click()
+  const dialog = editor.locator('[data-settings-dialog="draft-test-cases"]')
+  const choice = dialog.locator('[data-draft-spec]')
+  // with features there is something to choose
+  await expect(choice).toHaveValue('')
+  await expect(dialog.locator('[data-draft-open-agent]')).toBeDisabled()
+  await expect(choice.locator('optgroup option')).toHaveText([new RegExp(target.spec.title), /Give tools back/, /Cancel a hire/])
+  await expectNoSeriousViolations(editor)
+  // nothing to test on its page: said here, before an agent is asked
+  await choice.selectOption(bare)
+  await dialog.locator('[data-draft-open-agent]').click()
+  await expect(dialog.locator('[data-draft-feature-bare]')).toHaveText(en('specs.tests.draft.bare', { feature: 'Cancel a hire' }))
+  await expect(drawer(editor)).toHaveCount(0)
+  await choice.selectOption(full)
+  await expect(dialog.locator('[data-draft-feature-bare]')).toHaveCount(0)
+  await expect(dialog.locator('[data-draft-document="feature"]')).toHaveText(en('specs.tests.draft.fromFeature'))
+  await dialog.locator('[data-draft-open-agent]').click()
+  await expect(dialog).toHaveCount(0)
+  await expect(box(editor)).toHaveValue(en('specs.tests.draft.featurePageRequest', { feature: 'Give tools back' }))
+  await expect(drawer(editor).locator('[data-chat-ref="document"]')).toContainText('Give tools back')
+  // the spec as before
+  await editor.goto(testsUrl(team, target.project.key))
+  await editor.locator('[data-draft-cases-open]').click()
+  await choice.selectOption(target.spec.id)
+  await dialog.locator('[data-draft-open-agent]').click()
+  await expect(box(editor)).toHaveValue(new RegExp(`\\(${target.spec.slug}\\)`))
+})
+
 test('TST-2.2: Draft test cases and Draft from requirements open the agent with the request, the skill and the spec; nothing is sent; a Commenter and a Viewer see neither; the kill switch hides both; 320 px', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(180_000)
   // the drawer shows its question box only with an AI connection it can use; the model answers nothing here
@@ -1411,7 +1453,7 @@ test('TST-2.2: a spec deleted after Draft from requirements listed it is said so
   await dialog.locator('[data-draft-spec]').selectOption(doomed.id)
   await clientOf(team).call('specs.specs.delete', { params: { orgId: team.orgId, specId: doomed.id } })
   await dialog.locator('[data-draft-open-agent]').click()
-  await expect(dialog.locator('[data-draft-spec-gone]')).toHaveText(en('specs.tests.draft.gone', { spec: doomed.title }))
+  await expect(dialog.locator('[data-draft-spec-gone]')).toHaveText(en((await isInDepth(team)) ? 'specs.tests.draft.gonePage' : 'specs.tests.draft.gone', { spec: doomed.title }))
   await expect(drawer(editor)).toHaveCount(0)
   // read again: the spec that is left, and nothing of the deleted one
   await expect(dialog.locator(`[data-draft-spec] option[value="${doomed.id}"]`)).toHaveCount(0)

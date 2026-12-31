@@ -63,6 +63,7 @@ function ForAdministrator({ area, base, me }: OfBase) {
             </div>
           )}
           {data.state?.state === 'goes' && <Notice>{t('bases.graph.goes.more')}</Notice>}
+          {data.state?.state === 'classed' && <Notice>{t('bases.graph.classed.more')}</Notice>}
           {isClosed ? (
             <Notice>{t(data.now ? 'bases.graph.file.there' : 'bases.graph.file.here', { title: data.title })}</Notice>
           ) : (

@@ -75,8 +75,9 @@ export function sayLeft(terminal: Terminal, left: readonly LeftBehind[]): boolea
   return true
 }
 
-/** Says what came of it, and writes the report and the tests. `tests`: where they lie in the repository. True: something differs, or something is left. */
-export function writeDown({ report, name, way, left, terminal, folder, tests }: { report: CheckReport; name: string; way: string; left: readonly LeftBehind[]; terminal: Terminal; folder: string; tests: string }): boolean {
+/** Says what came of it, and writes the report and the tests. `repositoryTests`: where the tests of a real system lie; what a made-up copy says otherwise than itself belongs into none of them. True: something differs, or something is left. */
+export function writeDown({ report, name, way, isMadeUp, left, terminal, folder, repositoryTests }: { report: CheckReport; name: string; way: string; isMadeUp: boolean; left: readonly LeftBehind[]; terminal: Terminal; folder: string; repositoryTests: string }): boolean {
+  const tests = isMadeUp ? folder : repositoryTests
   const counts = countsOf(report.results)
   terminal.say(`\n${counts.works} work, ${counts.refused} refused and right so, ${counts.differs} differ from our copy, ${counts.not_tried} not tried. It took ${sayLength(report.ms)}.`)
   terminal.say(report.made === 0 ? 'It made nothing.' : `It made ${things(report.made)} and took ${report.takenAway} away again.`)
@@ -84,7 +85,7 @@ export function writeDown({ report, name, way, left, terminal, folder, tests }: 
 
   mkdirSync(folder, { recursive: true })
   const file = freeName(folder, `${report.system}-${report.day}`, '.md')
-  writeFileSync(file, reportText(report, { name }, { way }))
+  writeFileSync(file, reportText(report, { name }, { way, isMadeUp }))
   terminal.say(`\nThe report holds nothing of the account and can go into an issue: ${file}`)
   const text = testText(report)
   if (text !== null) {
@@ -97,7 +98,7 @@ export function writeDown({ report, name, way, left, terminal, folder, tests }: 
 }
 
 /** Nothing of an earlier check of this day is written over. */
-function freeName(folder: string, name: string, ending: string): string {
+export function freeName(folder: string, name: string, ending: string): string {
   for (let time = 1; ; time++) {
     const path = join(folder, `${name}${time === 1 ? '' : `-${time}`}${ending}`)
     if (!existsSync(path)) return path

@@ -7,9 +7,11 @@ import { allWait, answer, around, ask, button, dialog, FACT_AREA, fact, factsOf,
 import { fits } from './support/fits.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
 import { walkTo } from './support/walk.ts'
+import { rests } from './support/whole-graph.ts'
 
 
 test('who sees what: whoever only searches asks and changes nothing, another role finds no fact of a document that it may not read, and an area without the part has no such page', async ({ context, page, bench, browser }) => {
+  await bench.asWritten(BASE_AREA)
   const secret = { key: 'secret', title: 'For the board', text: '# For the board\n\nOrder 4799 waits for unit U-7.', readers: ['role:board'] }
   const { at } = await factsOf(bench, context, page, { changes: [[...PLANT, secret]], facts: [...PLANT_FACTS, fact('secret', ['order', '4799'], 'waits-for', ['unit', 'U-7'], 'Order 4799 waits for unit U-7.')], path: '/facts' })
   await ask(page)
@@ -260,6 +262,15 @@ const LOOKS: Record<string, { path: string; open?(page: Page): Promise<unknown> 
       await expect(answer(page)).toContainText('4711')
     },
   },
+  'the whole graph (KNW-5)': {
+    path: '/facts?view=whole',
+    // everything that can be open beside it is open
+    async open(page) {
+      await rests(page)
+      await main(page).locator('[data-looks] button[aria-expanded]').first().click()
+    },
+  },
+  'the whole graph as a table (KNW-5)': { path: '/facts?view=table&list=facts', open: (page) => expect(main(page).locator('[data-list] [data-fact]').first()).toBeVisible() },
   'what waits, by document': { path: '/facts/waiting' },
   'what one document says': { path: '/facts/waiting', open: (page) => main(page).getByRole('link', { name: 'Übergröße' }).click().then(() => expect(main(page).getByRole('checkbox')).toHaveCount(1)) },
   'names that may mean the same': { path: '/facts/names' },

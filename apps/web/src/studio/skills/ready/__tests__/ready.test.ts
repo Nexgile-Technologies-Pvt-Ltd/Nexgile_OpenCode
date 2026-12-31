@@ -1,18 +1,31 @@
 import { describe, expect, test } from 'bun:test'
 import { READY_SKILLS } from '@nexgile/agent-spec/skills/ready'
-import { PlatformApiError, StudioReadySkill } from '@nexgile/platform-client'
+import { PlatformApiError, StudioReadySkill, type StudioBranch } from '@nexgile/platform-client'
 import { matchStudioRoute, studioNewerReadyPath, studioReadySkillPath, studioReadySkillsPath } from '../../../paths'
 import { inProjectProblem, skillProblem, sourceWords } from '../../skill-words'
-import { besideText, findReady, freeName, lacksWords, languageFor, measuredWords, needsWords, ownWords } from '../ready-words'
+import { besideText, branchToStart, findReady, freeName, lacksWords, languageFor, measuredWords, needsWords, ownWords } from '../ready-words'
 
 /** The words of the key with the values behind them, so that a test sees both. */
 const t = ((key: string, values?: Record<string, unknown>) => (values ? `${key} ${JSON.stringify(values)}` : key)) as never
 const ID = '01890000-0000-7000-8000-000000000001'
 const nothing: StudioReadySkill['needs'] = { sees: false, tables: false, sources: false, writes: [] }
-const agent = { id: 'one', title: 'One', always: [], whenNeeded: [], tables: false, sources: false, writes: [] }
+const agent = { id: 'one', title: 'One', always: [], whenNeeded: [], tables: false, sources: false, writes: [], callsTools: true }
 /** The ones that come with this version, as the service sends them. */
 const skills = READY_SKILLS.map(({ id, version, areas, words, search, needs, programs, cases }) => StudioReadySkill.parse({ id, version, areas, words, search, needs: { ...nothing, ...needs }, programs, cases, measured: null, library: 0, projects: 0, older: 0 }))
 const file = (path: string, isProgram = false) => ({ path, sizeBytes: 1, sha256: 'a'.repeat(64), isProgram, runsIn: null, content: 'x' })
+
+describe('the branch that gets a skill', () => {
+  const branch = (id: string, mayChange: boolean, isMain = false) => ({ id, isMain, mayChange }) as StudioBranch
+  test('is the one from which the person came, else the main one, else the first that they may change', () => {
+    const all = [branch('main', true, true), branch('old', false), branch('next', true)]
+    expect(branchToStart(all, 'next')?.id).toBe('next')
+    expect(branchToStart(all, null)?.id).toBe('main')
+    expect(branchToStart(all, 'of-another-project')?.id).toBe('main')
+    expect(branchToStart(all, 'old')?.id).toBe('main')
+    expect(branchToStart([branch('main', false, true), branch('old', false), branch('next', true)], 'main')?.id).toBe('next')
+    expect(branchToStart([branch('main', false, true)], 'main')).toBeNull()
+  })
+})
 
 describe('the addresses of the pages', () => {
   test('lead to the list, to one, and to the newer version of a copy in a project or in the library', () => {

@@ -109,6 +109,15 @@ development script (`apps/platform-api/scripts/dev-notify.ts`, PLT-12's `notify(
 `freshOwner(label)` for `test.use({ orgOwner: freshOwner('…') })` (a new person each test, for journeys that change a
 person's own settings), and Mailpit's messages by address (`mailTo`, `waitForMail`, `unsubscribeLinks`) at
 `stack.mail`; neither the script nor Mailpit is on staging (`NEEDS_LOCAL_STACK`).
+`support/budgets.ts` (CTL-1) has `budgetsOn(org)` and `seedSpend(org, uses)`: what people spent on models, made up through
+`apps/platform-api/scripts/seed-spend.ts`, without a workspace. `seedPeople(org, 1_000)` makes made-up members
+(`seed-people.ts`), for the pages of a large organisation.
+`apps/platform-api/scripts/seed-reviews.ts` (PRQ-2) makes up what the automatic review did: reviews, findings, answers and cost of each
+month, and what a limit left out, or `--repositories 1000` of them, without a model and a runner (`automatic-review.e2e.ts`).
+`apps/platform-api/scripts/seed-approvals.ts` (PRQ-9) makes up rules that approve small pull requests, with up to 1,000 entries of what they did
+(`approval-rules.e2e.ts`). Its test marked `@slow` asks no made-up rows: agents in real workspaces review, a rule approves at the made-up GitHub.
+`apps/platform-api/scripts/seed-public-code.ts` (SCN-7) makes up checks of new code against public code, with or without something that was found
+(`cowork-public-code.e2e.ts`).
 `support/error-tracker-web.ts` (OPS-07) is `startErrorTrackerWeb()`: a fake error tracker that logs every request,
 and a Vite dev server of the web app on `localhost:<free port>` whose build names it in
 `NEXGILE_WEB_PUBLIC_SENTRY_DSN` (the stack's build has none, so its reporter never loads), with a cache folder of its
@@ -252,6 +261,17 @@ NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_PROVIDER=deepseek NEXGILE_E2E_MOD
 ```
 
 Without the key they skip. Each run makes its own organisation and repository on the fake and deletes them.
+
+`cowork-databases-real.nightly.e2e.ts` runs the same way (two minutes and about 5 cents with DeepSeek): the model asks a made-up shop's
+database, where one row tries to give it orders. `screen-real.nightly.e2e.ts` runs the same way (a minute and about 2 cents with DeepSeek): the model looks at a desktop program on
+the workspace's screen, repairs the wrong label it finds there and shows a film of it.
+
+`docker-real.nightly.e2e.ts` also runs the same way (about two minutes and two cents with DeepSeek): the model repairs a function
+whose test needs PostgreSQL, which it starts with `docker` in the workspace. The test then runs the repaired function with other
+values. The workspace needs an image of PostgreSQL that it can pull.
+
+`page-edits-real.nightly.e2e.ts` also runs the same way: twenty changes by hand on the page of a made-up shop, in four kinds of
+projects, which the model writes into the code. At least 18 must be the same on the page afterwards. It prints its calls and tokens.
 
 ## The idea-to-code eval
 

@@ -1,5 +1,6 @@
 /** What the checks of the content say to a file that leaves with a call (FIL-5, #2026). In a file no sign can stand for a value, so nothing in it is hidden. */
 import type { RulesForFiles } from '../content-checks/index.ts'
+import { keptNote, saysSomething } from '../content-checks/note.ts'
 import type { ContentAbout, ContentAnswer, ContentChecks, FoundInFile, RunEvent, RunScope, SentFile } from '../contracts/index.ts'
 import { inputDigest } from '../ledger/index.ts'
 import type { FilesToSend } from './parts.ts'
@@ -40,9 +41,9 @@ export async function checkedFile(
 }
 
 /** What the record hears of a look at a value that leaves or comes in. Null: there is nothing to say. The same answer twice stands there once. */
-export function contentEvent(requestKey: string, place: 'to_system' | 'from_outside', { verdict, found, harms, checks, marks, gaps, raisesApproval }: ContentAnswer): { eventKey: string; event: RunEvent } | null {
-  if (found.length + (harms?.length ?? 0) + (checks?.length ?? 0) + marks.length + gaps.length === 0 && verdict === 'pass' && !raisesApproval) return null
-  const what = { verdict, found, ...(harms && { harms }), ...(checks && { checks }), marks, gaps, raisesApproval }
+export function contentEvent(requestKey: string, place: 'to_system' | 'from_outside', note: ContentAnswer): { eventKey: string; event: RunEvent } | null {
+  if (!saysSomething(note) && !note.raisesApproval) return null
+  const what = keptNote(note)
   const digest = inputDigest(JSON.parse(JSON.stringify(what))).slice(0, 16)
   return { eventKey: `${requestKey}/content/${place}/${digest}`, event: { type: 'content.checked', v: 1, step: null, requestKey, place, ...what } }
 }

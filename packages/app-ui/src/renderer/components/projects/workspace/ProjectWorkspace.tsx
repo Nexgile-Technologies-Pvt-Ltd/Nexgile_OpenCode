@@ -47,6 +47,7 @@ import {
   PinOff,
   Play,
   Settings,
+  Target,
   Trash2,
   X,
 } from 'lucide-react'
@@ -80,6 +81,7 @@ import {
   projectOpenThreadAtom,
   projectPageTabRequestAtom,
   projectArtifactAtom,
+  projectGoalPagesAtom,
   projectPanelAtom,
   projectRenameRequestAtom,
   projectSettingsOpenAtom,
@@ -93,7 +95,9 @@ import { isSnoozed, isWaiting } from '@nexgile/shared/threads/overview'
 import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
-import { addressWithoutThread, useThreadOfAddress } from './thread-in-address'
+import { GoalPage, GoalSide } from '@/components/projects/goal/GoalPage'
+import { useWorkstreamGoal } from '@/components/projects/goal/use-goal'
+import { addressWithoutThread, asksForChanges, useGoalOfAddress, useThreadOfAddress } from './thread-in-address'
 import { ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectArtifactLinks, ProjectArtifactsGrid } from '@/components/projects/ProjectArtifacts'
@@ -105,6 +109,8 @@ import { LoadError, ProjectChatColumn, stopThread, useProjectThreads } from '@/c
 import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
 import { ProjectThreadsPanel, type ProjectChatRow } from '@/components/projects/threads/ProjectOverview'
 import { ThreadPane } from '@/components/projects/threads/ThreadPane'
+import { ThreadAppsProvider } from '@/components/projects/threads/ThreadApp'
+import { ThreadMachinesContext } from '@/components/projects/threads/ThreadOwnMachine'
 import { ThreadsSideBySide } from '@/components/projects/threads/ProjectAttempts'
 import { ProjectSidePane, useProjectSideQuestions } from '@/components/projects/threads/ProjectSidePane'
 import { setProjectPaused } from '@/components/projects/threads/ThreadLimitLines'
@@ -112,6 +118,8 @@ import { ProjectSettingsDialog } from './ProjectSettingsDialog'
 import { projectCommandAction } from './project-chat-commands'
 import { parseGoalCommand, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
+import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { localPort } from '@/lib/local-port'
 import { goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { notifyGoalChanged } from '@/components/editor-commands/GoalChip'
 import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
@@ -175,16 +183,27 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const archived = isProjectArchived(project)
   const pinned = isProjectPinned(project)
 
+  // AUT-7: the page Goal takes the place of the chat's messages, where a workstream can have a goal that is a number
+  const [goalPages, setGoalPage] = useAtom(projectGoalPagesAtom)
+  const wantsGoal = goalPages.includes(project.config.id)
+  const measuredGoal = useWorkstreamGoal(workspaceId, project.config.id, slug, wantsGoal)
+  const hasGoalPage = measuredGoal.view !== null && (measuredGoal.view !== undefined || measuredGoal.error !== null)
+  const goalOpen = wantsGoal && measuredGoal.view !== null
+  const showGoal = useCallback((isOpen: boolean) => setGoalPage(project.config.id, isOpen), [setGoalPage, project.config.id])
+
   const setPanel = useCallback((next: ProjectPanel | undefined) => {
     setPanels(prev => (prev[slug] === next ? prev : { ...prev, [slug]: next }))
   }, [setPanels, slug])
-  const setPane = useCallback((next: { threadId: string; runInsights?: boolean } | undefined) => {
+  const setPane = useCallback((next: { threadId: string; runInsights?: boolean; changes?: boolean } | undefined) => {
     setPanes(prev => ({ ...prev, [slug]: next }))
   }, [setPanes, slug])
 
-  const openThread = useCallback((threadId: string, runInsights?: boolean) => {
+  // The threads and the open one as they are when an address is clicked, for `openThreadUrl`
+  const threadsNow = useRef<ReadonlyMap<string, ThreadRecord>>(new Map())
+  const openPane = useRef(pane)
+  const openThread = useCallback((threadId: string, runInsights?: boolean, changes?: boolean) => {
     setCompared(null)
-    setPane({ threadId, ...(runInsights ? { runInsights } : {}) })
+    setPane({ threadId, ...(runInsights && { runInsights }), ...(changes && { changes }) })
     void window.electronAPI.threads.markRead(workspaceId, slug, [threadId]).catch(() => {})
   }, [setPane, workspaceId, slug])
   const closePanel = useCallback(() => {
@@ -199,6 +218,16 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     if (opensInBrowserPanel({ url, external, host: hostKind, panelId: browserDockId, panelAvailable })) closePanel()
     onOpenUrl(url, external, browserDockId)
   }, [onOpenUrl, browserDockId, closePanel, hostKind])
+  // MCH-2: an app on a thread's own machine is at `localhost` only there: it opens in that thread's browser
+  const openThreadUrl = useCallback((threadId: string, url: string, external = false) => {
+    const thread = threadsNow.current.get(threadId)
+    if (!thread?.machine || !thread.sessionId || localPort(url) === null) {
+      openProjectUrl(url, external)
+      return
+    }
+    if (openPane.current?.threadId !== threadId) openThread(threadId)
+    onOpenUrl(url, external, thread.sessionId)
+  }, [openProjectUrl, openThread, onOpenUrl])
   const showPanel = useCallback((next: ProjectPanel, toggle = true) => {
     if (toggle && panel === next && !pane && !compared) {
       closePanel()
@@ -236,8 +265,9 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     else if (tabRequest.tab === 'context') showPanel('library', false)
     else if (tabRequest.tab === 'artifacts') showPanel('artifacts', false)
     else if (tabRequest.tab === 'settings') openSettings()
+    if (tabRequest.tab === 'goal' || tabRequest.tab === 'chat') showGoal(tabRequest.tab === 'goal')
     setTabRequest(null)
-  }, [tabRequest, slug, showPanel, openSettings, setTabRequest])
+  }, [tabRequest, slug, showPanel, openSettings, showGoal, setTabRequest])
 
   // Leaving the project (a session opened from Settings > Usage, say) closes its Settings pop-up,
   // so it does not open again by itself when the person comes back.
@@ -371,14 +401,35 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const paneThread = pane && state ? state.threads.find(th => th.id === pane.threadId) : undefined
   const threadDirectory = paneThread?.worktreeRemovedAt ? paneThread.folder : paneThread?.workDir || paneThread?.worktree || paneThread?.folder
   const threadsById = useMemo(() => new Map((state?.threads ?? []).map(th => [th.id, th])), [state?.threads])
+  threadsNow.current = threadsById
+  openPane.current = pane
+  const threadMachines = useMemo(() => (state?.machines ? { offer: state.machines, worksOn: projectThreadSettings(project.config).worksOn } : null), [state?.machines, project.config])
   // The address names one of this project's threads: it opens beside the chat as soon as the threads are here
   const threadAsked = useThreadOfAddress()
   useEffect(() => {
     // Not one of these: the address may lead to another project, whose page is not here yet
     if (!threadAsked || !threadsById.has(threadAsked)) return
+    const changes = asksForChanges(window.location.search)
     window.history.replaceState(window.history.state, '', addressWithoutThread(window.location.href))
-    openThread(threadAsked)
+    openThread(threadAsked, false, changes)
   }, [threadAsked, threadsById, openThread])
+  const goalAsked = useGoalOfAddress()
+  useEffect(() => {
+    if (!goalAsked || (goalAsked !== slug && goalAsked !== project.config.id)) return
+    window.history.replaceState(window.history.state, '', addressWithoutThread(window.location.href))
+    showGoal(true)
+  }, [goalAsked, slug, project.config.id, showGoal])
+  /** From the page Goal back to the chat, at one entry of it. */
+  const goalButton = useRef<HTMLButtonElement>(null)
+  const openChat = useCallback((entryId?: string) => {
+    showGoal(false)
+    // The messages are hidden until the page is gone, and what had the focus goes with it
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const card = entryId ? rowRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`) : null
+      card?.scrollIntoView({ block: 'center' })
+      ;(card?.querySelector('button') ?? goalButton.current)?.focus({ preventScroll: true })
+    }))
+  }, [showGoal])
   const panelOpen = !!compared || !!paneThread || !!panel
   const projectBrowserOpen = !panelOpen && browserSessions.has(browserDockId)
   // The open thread's browser (at the right of its chat): the panel takes room for both
@@ -451,6 +502,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         // A thread without its own profile runs on the project's threads one, else its New sessions one
         threadsConnection={projectThreadSettings(project.config).threads.connection ?? project.config.sessionDefaults?.llmConnection}
         runInsights={pane?.runInsights}
+        changes={pane?.changes}
         pausedAt={state.pausedAt}
         runningElsewhere={state.runningElsewhere}
         onClose={closePanel}
@@ -521,11 +573,20 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     panelContent = <ProjectSidePane side={side} onClose={closePanel} />
   }
 
+  // "This week" and "Planned" stand beside the goal where there is room, as a panel of the project would
+  const goalBeside = goalOpen && !panelOpen && !projectBrowserOpen && !narrow && !!measuredGoal.view?.file
+  const goalProps = {
+    workspaceId, projectSlug: slug, projectId: project.config.id, state: measuredGoal, chat: state?.chat ?? [], threads: threadsById,
+    onOpenThread: openThread, onOpenChat: openChat,
+  }
+  const goalSide = measuredGoal.view?.file ? <GoalSide {...goalProps} view={{ ...measuredGoal.view, file: measuredGoal.view.file }} isTitled={!goalBeside} /> : null
+
   const headerTitle = (
     <div className="flex min-w-0 items-center gap-1">
       <button
         type="button"
-        className="grid size-7 shrink-0 place-items-center rounded-md bg-fill-hover transition-colors duration-micro hover:bg-fill-pressed"
+        // On a phone the name needs its room; Settings in the name's menu opens the same page
+        className="grid size-7 shrink-0 place-items-center rounded-md bg-fill-hover transition-colors duration-micro hover:bg-fill-pressed in-data-compact:pointer-coarse:hidden"
         aria-label={t('projectWorkspace.customizeIcon')}
         title={t('projectWorkspace.customizeIcon')}
         onClick={() => openSettings('general')}
@@ -583,13 +644,30 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
           )}
         </StyledDropdownMenuContent>
       </DropdownMenu>
-      <ProjectGoalLine goal={goal} />
+      {goalOpen ? <span className="shrink-0 text-label text-secondary" data-testid="project-header-page">{t('projectGoal.page')}</span> : <ProjectGoalLine goal={goal} />}
       {archived && <Info_Badge>{t('projectArchive.archivedBadge')}</Info_Badge>}
     </div>
   )
 
   const headerActions = (
     <div className="flex items-center gap-0.5" data-testid="project-header-actions">
+      {hasGoalPage && (
+        <IconButton
+          ref={goalButton}
+          tooltipSide="bottom"
+          size="md"
+          aria-label={t('projectGoal.page')}
+          tooltip
+          aria-pressed={goalOpen}
+          icon={<Target className="size-4" />}
+          onClick={() => {
+            showGoal(!goalOpen)
+            // On a small screen the panel stands over it
+            if (!goalOpen && panelOpen && fill) closePanel()
+          }}
+          data-testid="project-goal-button"
+        />
+      )}
       <span className="relative">
         <IconButton
           tooltipSide="bottom"
@@ -658,9 +736,12 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   return (
     <ArtifactPanelContext.Provider value={artifactOpener}>
     <MarkdownLinkScope directory={state?.folder || project.config.workingDirectory || project.folderPath} onUrlClick={openProjectUrl}>
+    <ThreadMachinesContext.Provider value={threadMachines}>
+    <ThreadAppsProvider workspaceId={workspaceId} projectSlug={slug} available={state?.appsAvailable === true} openUrl={openThreadUrl}>
     <div className="@container/chatpage flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
       {/* A hairline under the title row, as the session view's when content scrolls under it. */}
-      <PanelHeader titleRow={headerTitle} actions={headerActions} className="border-b border-subtle" />
+      {/* On a phone an open thread has the page to itself: its own header leads back here */}
+      <PanelHeader titleRow={headerTitle} actions={headerActions} className={cn('border-b border-subtle', isCompactMode && paneThread && !compared && 'hidden')} />
       <div ref={rowRef} className={cn('flex min-h-0 flex-1', projectBrowserOpen && '@max-[719px]/chatpage:flex-col')}>
         <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', ((panelOpen && fill) || (projectBrowserOpen && browserExpanded)) && 'hidden')}>
           {archived && (
@@ -696,6 +777,9 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
               project={project}
               state={state}
               reload={() => { void reload() }}
+              instead={goalOpen ? <GoalPage {...goalProps} side={goalBeside ? null : goalSide} /> : undefined}
+              onOpenGoal={hasGoalPage ? () => showGoal(true) : undefined}
+              onSent={() => showGoal(false)}
               onOpenThread={openThread}
               onSideQuestion={(question) => {
                 showPanel('side', false)
@@ -706,6 +790,14 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
             />
           )}
         </div>
+        {goalBeside && state && (
+          <aside className="flex w-[clamp(300px,28%,400px)] shrink-0 flex-col border-l border-separator bg-background" aria-label={t('projectGoal.week.title')} data-testid="goal-side">
+            <header className="flex h-12 shrink-0 items-center border-b border-separator px-4">
+              <h2 className="truncate text-label font-medium text-foreground">{t('projectGoal.week.title')}</h2>
+            </header>
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">{goalSide}</div>
+          </aside>
+        )}
         {projectBrowserOpen && (
           <LiveDock key={browserDockId} dockId={browserDockId} sessionId={state?.coordinatorSessionId} onClose={closeBrowser} followPlace />
         )}
@@ -726,7 +818,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
             ) : (
               <ProjectPanelSash panelRef={panelRef} onResize={setPanelWidth} onResized={keepPanelWidth} onReset={() => keepPanelWidth(null)} />
             ))}
-            <MarkdownLinkScope directory={threadDirectory}>
+            <MarkdownLinkScope directory={threadDirectory} {...(paneThread?.machine && !compared && { onUrlClick: (url: string, external?: boolean) => openThreadUrl(paneThread.id, url, external) })}>
               {panelContent}
             </MarkdownLinkScope>
           </aside>
@@ -754,6 +846,8 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         placeholder={t('projectsList.createDialogNamePlaceholder')}
       />
     </div>
+    </ThreadAppsProvider>
+    </ThreadMachinesContext.Provider>
     </MarkdownLinkScope>
     </ArtifactPanelContext.Provider>
   )

@@ -36,10 +36,11 @@ import { BeginWith } from './BeginWith'
 import { ExamplesCard } from './Examples'
 import { FitCard, TalkCard } from './Fit'
 import { afterTried, fitSaid, isTalk, type Talk } from './fit-words'
+import { triedWords } from './judged-words'
 import { Card, Choice, Refused } from './parts'
 import { ReadCard, readProblem, SentencesCard, withFile } from './Sentences'
 import { FoundCard, ReadsCard } from './TriedText'
-import { asksForRuntime, endWords, foundLines, TEXT_FIELD, tryProblem, versionWords, whichOf } from './try-words'
+import { asksForRuntime, endWords, foundLines, revisionOf, TEXT_FIELD, tryProblem, versionWords, whichOf } from './try-words'
 import { useExampleRuns } from './use-examples'
 import { useFile } from './use-file'
 import { useRules } from './use-rules'
@@ -62,10 +63,6 @@ export interface TryViewProps {
   take(page: StudioContentRulesPage): void
   again(): void
 }
-
-/** Another word for each change of the version. */
-const revisionOf = ({ draft, newest }: StudioContentRulesPage, which: StudioWhichRules): string =>
-  which === 'draft' ? `${draft?.version.id} ${draft?.version.revision}` : which === 'newest' ? `${newest?.version.number ?? 0}` : `${which}`
 
 export function TryRulesView({ client, org, page, older, projects, examples, chosen, onChoose, take, again }: TryViewProps) {
   const { t } = useTranslation()
@@ -110,7 +107,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
     !sentences ? [] : sentences.claims === 0 ? triedLines(t, sentences) : [t('studio.sentences.done', { held: formatNumber(sentences.held), claims: formatNumber(sentences.claims) }), ...triedLines(t, sentences)]
   const resultWords = (tried: Parameters<typeof foundLines>[1], at: ContentPlace): string => {
     const count = foundLines(t, tried, at).length + tried.more
-    return [t('studio.contentRules.try.done', { count, number: formatNumber(count) }), ...endWords(t, tried, at).map((line) => line.text), ...(tried.fit ? [fitSaid(t, tried.fit)] : []), ...sentencesWords(tried)].join(' ')
+    return [t('studio.contentRules.try.done', { count, number: formatNumber(count) }), ...endWords(t, tried, at).map((line) => line.text), ...(tried.judged ? [triedWords(t, tried.judged)] : []), ...(tried.fit ? [fitSaid(t, tried.fit)] : []), ...sentencesWords(tried)].join(' ')
   }
 
   const file = useFile(client, orgId, ({ name, text: taken }) => {

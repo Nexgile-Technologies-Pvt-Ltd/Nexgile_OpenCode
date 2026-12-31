@@ -31,7 +31,7 @@ import {
 } from '@nexgile/platform-client'
 import { FileGone } from '../../../host/files/file-gone'
 import { hashInWorker } from '../../../host/files/hash'
-import { SignedPutError, xhrPut, type UploadFile } from '../../../host/files/large-files'
+import { SignedPutError, xhrPut, type UploadFile } from '../../../host/files/signed-request'
 
 /** What the person is told: `specs.editor.attachments.<reason>` (`attachmentFailureKey`). */
 export type AttachmentFailure =

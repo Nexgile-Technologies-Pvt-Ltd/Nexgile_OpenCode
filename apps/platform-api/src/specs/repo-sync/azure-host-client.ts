@@ -35,8 +35,10 @@
  * a `HostRequestError` that may be tried again, any other answer one that may not, with Azure DevOps' own message (at most
  * 300 characters).
  */
+import { createHash } from 'node:crypto'
+import { unzipSync } from 'fflate'
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
-import { azureChecks, azureLastIterationOf, azureNewestStatuses, azurePoliciesOf, azureReview, azureStatusesOf } from '@nexgile/shared/threads/host-checks'
+import { AZURE_POLICY, azureChecks, azureLastIterationOf, azureNewestStatuses, azurePoliciesOf, azureReview, azureStatusesOf, type AzurePolicy } from '@nexgile/shared/threads/host-checks'
 import { SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import { AzureBusyError, AzureRefusedError, errorCodeOf, itemsOf, objectOf, type AzureDevOpsApi, type AzureRequest } from '../../modules/git/azure-devops/api.ts'
 import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
@@ -47,6 +49,7 @@ import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, 
 import { branchesOf, CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, firstBranches, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type FirstCommit, type GitBranch, type GitBranchDeleted, type GitBranches, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { besideFolders, outermost, rootsOf } from './gitlab-host-client.ts'
 import { folderOf } from './paths.ts'
+import { azureReviewersOf, checkOf, fileOf, personOf, summaryOf, type CommitToRead, type FileToRead, type HostCheck, type OpenRequest, type RequestsToRead, type RequestToRead } from './request-to-read.ts'
 import { TreeParts } from './tree-parts.ts'
 import { unifiedDiff } from './unified-diff.ts'
 
@@ -79,10 +82,16 @@ const ENTRY_JSON_BYTES = 330
 const LONG_TIMEOUT_MS = 60_000
 const PUSH_TIMEOUT_MS = 120_000
 const ANSWER_MAX_BYTES = 16 * 1024 * 1024
+/** Of what an archive of blobs may hold when it is unpacked. */
+const ZIP_MAX_BYTES = 32 * 1024 * 1024
 const CHANGES_PAGE = 1_000
 const REFS_PAGE = 1_000
 const REFS_PAGES_MAX = 10
 const DIFFS_AT_ONCE = 6
+/** Files whose two sides come in one call. */
+const DIFFS_IN_ZIP = 40
+/** A `POST` that changes nothing. */
+const READS: ReadonlySet<string> = new Set(['pull_requests.query', 'blobs.zip'])
 const SHA = /^[0-9a-f]{40}$/
 const HEADS = 'refs/heads/'
 /** Azure DevOps writes a person who is named in a text by their id: `@<8c8c7d32-…>`. */
@@ -169,7 +178,8 @@ const branchOf = (ref: unknown): string | null => (typeof ref === 'string' && re
 const pathOf = (v: unknown): string | null => (typeof v === 'string' && v.startsWith('/') && v.length > 1 ? v.slice(1) : null)
 const at = (commitSha: string) => `versionDescriptor.version=${enc(commitSha)}&versionDescriptor.versionType=commit`
 
-const messageOf = (res: SafeResponse) => (text(objectOf(res).message) ?? `Azure DevOps answered ${res.status}.`).slice(0, 300)
+/** Azure DevOps' own words for an error. */
+export const messageOf = (res: SafeResponse) => (text(objectOf(res).message) ?? `Azure DevOps answered ${res.status}.`).slice(0, 300)
 
 function treeEntry(v: unknown): GitTreeEntry | null {
   const e = obj(v)
@@ -179,12 +189,14 @@ function treeEntry(v: unknown): GitTreeEntry | null {
   return { path: e.relativePath, mode: String(e.mode ?? '').padStart(6, '0'), type, sha: id, ...(type === 'blob' && typeof e.size === 'number' ? { size: e.size } : {}) }
 }
 
-interface Change {
+export interface Change {
   path: string
   status: 'added' | 'removed' | 'modified' | 'renamed'
   previousPath: string | null
   before: string | null
   after: string | null
+  /** `changeTrackingId`: the file through the iterations of a pull request, which a comment on it names. */
+  tracking?: number
 }
 
 /**
@@ -203,7 +215,7 @@ export function changesOf(list: readonly unknown[]): Change[] {
     if (!path || item.isFolder === true || item.gitObjectType === 'tree' || kinds.has('sourcerename')) continue
     const renamed = !removed && kinds.has('rename') && before !== null && before !== path
     const status = removed ? 'removed' : renamed ? 'renamed' : kinds.has('add') || kinds.has('undelete') ? 'added' : 'modified'
-    out.push({ path, status, previousPath: renamed ? before : null, before: status === 'added' ? null : sha(item.originalObjectId), after: removed ? null : sha(item.objectId) })
+    out.push({ path, status, previousPath: renamed ? before : null, before: status === 'added' ? null : sha(item.originalObjectId), after: removed ? null : sha(item.objectId), ...(typeof c.changeTrackingId === 'number' ? { tracking: c.changeTrackingId } : {}) })
   }
   return out
 }
@@ -250,7 +262,7 @@ export interface AzureComment {
   authorId: string | null
 }
 
-export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
+export class AzureDevOpsHostClient implements GitHostClient, FollowedHost, RequestsToRead {
   private access: Promise<AzureAccess> | null = null
   readTreePart?: NonNullable<GitHostClient['readTreePart']>
   private readonly maxTreeBytes: number
@@ -280,10 +292,10 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
   }
 
   /** One call below the repository, or below the organisation when `path` has its own `/_apis`; any status under 500 but a refusal is the caller's. */
-  private async send(op: string, path: string, init: AzureRequest = {}): Promise<SafeResponse> {
+  async send(op: string, path: string, init: AzureRequest = {}): Promise<SafeResponse> {
     const { api, repositoryId } = await this.connection()
     const address = path.includes('/_apis/') ? path : `/_apis/git/repositories/${repositoryId}${path}`
-    const writes = init.method !== undefined && init.method !== 'GET' && op !== 'pull_requests.query'
+    const writes = init.method !== undefined && init.method !== 'GET' && !READS.has(op)
     let res: SafeResponse
     try {
       res = await api.request(address, { maxBytes: ANSWER_MAX_BYTES, ...init })
@@ -325,13 +337,13 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     return new AzureHostRequestError(op, res.status, messageOf(res), false, errorCodeOf(res))
   }
 
-  private ok(op: string, res: SafeResponse): SafeResponse {
+  ok(op: string, res: SafeResponse): SafeResponse {
     if (res.status < 200 || res.status >= 300) throw this.failed(op, res)
     return res
   }
 
   /** The answer's object for a 2xx; null for a 404. */
-  private async find(op: string, path: string, init: AzureRequest = {}): Promise<Record<string, unknown> | null> {
+  async find(op: string, path: string, init: AzureRequest = {}): Promise<Record<string, unknown> | null> {
     const res = await this.send(op, path, init)
     return res.status === 404 ? null : objectOf(this.ok(op, res))
   }
@@ -542,20 +554,47 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
   private async withDiffs(repo: RepoRef, files: readonly Change[], diffs: number): Promise<ComparedFileChanges[]> {
     const out: ComparedFileChanges[] = files.map(({ path, status, previousPath, before, after }) => ({ path, status, previousPath, additions: 0, deletions: 0, patch: null, ...(status === 'renamed' && before !== after ? { edited: true as const } : {}) }))
     const nothing = new Uint8Array()
-    const side = async (id: string | null) => (id ? this.readBlobUpTo(repo, id, AZURE_DIFF_MAX_BYTES) : nothing)
-    const asked = files.slice(0, diffs)
-    for (let i = 0; i < asked.length; i += DIFFS_AT_ONCE) {
-      await Promise.all(
-        asked.slice(i, i + DIFFS_AT_ONCE).map(async (f, n) => {
-          // the same file elsewhere, or a side Azure DevOps does not name
-          if (f.before === f.after || (f.before === null && f.status !== 'added') || (f.after === null && f.status !== 'removed')) return
-          const [before, after] = await Promise.all([side(f.before), side(f.after)])
-          const diff = before && after ? unifiedDiff(before, after) : null
-          if (diff) Object.assign(out[i + n]!, diff)
-        }),
-      )
+    // without the same file elsewhere, and a side that Azure DevOps does not name
+    const asked = files.slice(0, diffs).flatMap((f, n) => (f.before === f.after || (f.before === null && f.status !== 'added') || (f.after === null && f.status !== 'removed') ? [] : [{ ...f, n }]))
+    for (let part = 0; part < asked.length; part += DIFFS_IN_ZIP) {
+      const wanted = asked.slice(part, part + DIFFS_IN_ZIP)
+      const known = await this.blobsOf(wanted.flatMap((f) => [f.before, f.after]))
+      const side = async (id: string | null) => (id ? (known.get(id) ?? this.readBlobUpTo(repo, id, AZURE_DIFF_MAX_BYTES)) : nothing)
+      for (let i = 0; i < wanted.length; i += DIFFS_AT_ONCE) {
+        await Promise.all(
+          wanted.slice(i, i + DIFFS_AT_ONCE).map(async (f) => {
+            const [before, after] = await Promise.all([side(f.before), side(f.after)])
+            const diff = before && after ? unifiedDiff(before, after) : null
+            if (diff) Object.assign(out[f.n]!, diff)
+          }),
+        )
+      }
     }
     return out
+  }
+
+  /**
+   * Several blobs in one call (https://learn.microsoft.com/en-us/rest/api/azure/devops/git/blobs/get-blobs-zip), so that a change of many files does
+   * not take two calls for each. What the names in the archive are is not written anywhere, so each entry is known by its content, whose hash
+   * is the blob's id. What is not in it (too large, or Azure DevOps gave no archive) is read alone.
+   */
+  private async blobsOf(ids: ReadonlyArray<string | null>): Promise<Map<string, Uint8Array>> {
+    const wanted = new Set(ids.filter((id) => id !== null))
+    const found = new Map<string, Uint8Array>()
+    if (wanted.size <= 2) return found
+    try {
+      const res = await this.send('blobs.zip', '/blobs', { method: 'POST', json: [...wanted], accept: 'application/zip', timeoutMs: LONG_TIMEOUT_MS })
+      if (res.status !== 200) return found
+      let room = ZIP_MAX_BYTES
+      const entries = unzipSync(res.body, { filter: (f) => f.originalSize <= AZURE_DIFF_MAX_BYTES && (room -= f.originalSize) >= 0 })
+      for (const bytes of Object.values(entries)) {
+        const id = createHash('sha1').update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
+        if (wanted.has(id)) found.set(id, bytes)
+      }
+    } catch (err) {
+      if (err instanceof HostAccessError || err instanceof HostScopeError || err instanceof HostRateLimitError) throw err
+    }
+    return found
   }
 
   async parentsOf(_repo: RepoRef, commitSha: string): Promise<string[] | null> {
@@ -710,6 +749,11 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     this.ok('pull_requests.update', await this.send('pull_requests.update', `/pullrequests/${number}`, { method: 'PATCH', json: { description: description(body) } }))
   }
 
+  /** Abandoned, as it is called there (https://learn.microsoft.com/rest/api/azure/devops/git/pull-requests/update?view=azure-devops-rest-7.1, read 2026-12-31). */
+  async closePullRequest(_repo: RepoRef, number: number): Promise<void> {
+    this.ok('pull_requests.update', await this.send('pull_requests.update', `/pullrequests/${number}`, { method: 'PATCH', json: { status: 'abandoned' } }))
+  }
+
   async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const pr = await this.pullRequest(number)
     return pr ? { state: pr.state, branch: pr.sourceBranch, headSha: pr.sha, mergeCommitSha: pr.mergeCommitSha, body: pr.description } : null
@@ -819,6 +863,46 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     }
   }
 
+  /**
+   * PRQ-9: the checks that speak of the push with `headSha`. A branch policy goes on saying how the build of an earlier push ended until its next one is queued, which for a policy that
+   * people start by hand may be never; and a status does not have to name its push. So a build counts when it was queued after the push came
+   * (https://learn.microsoft.com/en-us/rest/api/azure/devops/build/builds/get), and such a status when it was written after it. Null: the connection may not see the builds.
+   */
+  async checksOfPush(number: number, headSha: string): Promise<HostCheck[] | null> {
+    const pushes = itemsOf(this.ok('iterations.list', await this.send('iterations.list', `/pullRequests/${number}/iterations`)))
+    const push = pushes.findLast((i) => sha(obj(i.sourceRefCommit).commitId) === headSha)
+    const came = whenOf(push?.createdDate)?.getTime() ?? Infinity
+    const listed = itemsOf(this.ok('statuses.list', await this.send('statuses.list', `/pullRequests/${number}/statuses`)))
+    const old = new Set(listed.filter((s) => typeof s.iterationId !== 'number' && !((whenOf(s.creationDate)?.getTime() ?? 0) >= came)).map((s) => s.id))
+    const statuses = azureStatusesOf({ value: listed }).filter((s) => !old.has(s.id))
+    const project = await this.projectOf()
+    const policies: AzurePolicy[] = []
+    for (const p of await this.policiesOf(project, number)) {
+      if (p.type !== AZURE_POLICY.build || p.buildId === null || p.status === 'notApplicable') {
+        policies.push(p)
+        continue
+      }
+      const queued = await this.queuedAt(project, p.buildId)
+      if (queued === null) return null
+      policies.push(queued >= came ? p : { ...p, status: 'queued' })
+    }
+    return azureChecks({ statuses: azureNewestStatuses(statuses, typeof push?.id === 'number' ? push.id : 0), policies, url: (await this.pageOf(number)).url }).map(checkOf)
+  }
+
+  /** When a build was queued. Null: we may not see it. One that was deleted meanwhile is an old one. */
+  private async queuedAt(project: string, build: number): Promise<number | null> {
+    try {
+      const res = await this.send('builds.get', `/${enc(project)}/_apis/build/builds/${build}`)
+      if (res.status === 403) return null
+      if (res.status === 404) return 0
+      return whenOf(objectOf(this.ok('builds.get', res)).queueTime)?.getTime() ?? 0
+    } catch (err) {
+      // a personal token without the scope is refused like one that ended, which would have been refused before
+      if (err instanceof HostScopeError || err instanceof HostAccessError) return null
+      throw err
+    }
+  }
+
   /** `GET /pullrequests`, pages of 100. A list has only the first 400 characters of a description: a longer one is asked for. */
   async followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]> {
     const out: ListedRequest[] = []
@@ -837,37 +921,132 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     return out
   }
 
+  // ── PRQ-4: a pull request to read ────────────────────────────────────────
+
+  async openRequests(max: number): Promise<{ items: OpenRequest[]; isMore: boolean }> {
+    const items: OpenRequest[] = []
+    for (let skip = 0; items.length <= max; skip += REQUESTS_PAGE) {
+      const page = itemsOf(this.ok('pull_requests.list', await this.send('pull_requests.list', `/pullrequests?searchCriteria.status=active&$top=${REQUESTS_PAGE}&$skip=${skip}`)))
+      for (const item of page) {
+        const pr = pullRequestOf(item)
+        if (pr) items.push(openRequestOf(pr, item, (await this.pageOf(pr.number)).url))
+      }
+      if (page.length < REQUESTS_PAGE) return { items: items.slice(0, max), isMore: items.length > max }
+    }
+    return { items: items.slice(0, max), isMore: true }
+  }
+
+  /** The pull request with its statuses and branch policies, and how many files its last push changes. */
+  async requestToRead(number: number): Promise<RequestToRead | null> {
+    const found = await this.find('pull_requests.get', `/pullrequests/${number}`)
+    if (!found) return null
+    const pr = pullRequestOf(found)
+    if (!pr) throw new AzureHostRequestError('pull_requests.get', 200, 'Azure DevOps gave the pull request no state or branch.', false)
+    const project = text(obj(obj(found.repository).project).id) ?? (await this.projectOf())
+    const [all, last, policies, files, { url }] = await Promise.all([
+      this.send('statuses.list', `/pullRequests/${number}/statuses`).then((res) => azureStatusesOf(objectOf(this.ok('statuses.list', res)))),
+      this.lastIteration(number),
+      this.policiesOf(project, number),
+      this.listPullRequestFiles(number, COUNTED_FILES, 0),
+      this.pageOf(number),
+    ])
+    const reviewers = azureReviewersOf(found.reviewers)
+    const votes = (Array.isArray(found.reviewers) ? found.reviewers : []).map((r) => obj(r).vote).filter((v): v is number => typeof v === 'number')
+    const checks = azureChecks({ statuses: azureNewestStatuses(all, last?.id ?? 0), policies, url })
+    const wanted = policies.filter((p) => p.blocking && p.type === AZURE_POLICY.minimumReviewers && p.status !== 'approved' && p.status !== 'notApplicable').map((p) => count(p.settings.minimumApproverCount))
+    return {
+      ...openRequestOf(pr, found, url),
+      ...summaryOf(pr.state, pr.draft, checks, azureReview(votes, policies)),
+      headSha: pr.sha ?? last?.head ?? null,
+      body: pr.description,
+      baseSha: sha(obj(found.lastMergeTargetCommit).commitId),
+      checks: checks.map(checkOf),
+      reviewers,
+      approvalsMissing: wanted.length > 0 ? Math.max(1, Math.max(...wanted) - reviewers.filter((r) => r.state === 'approved').length) : null,
+      additions: null,
+      deletions: null,
+      files: files.files.length,
+      commits: null,
+      changedAt: pr.state === 'open' ? null : (whenOf(found.closedDate)?.toISOString() ?? null),
+      mergedAt: pr.mergedAt?.toISOString() ?? null,
+    }
+  }
+
+  /** `GET …/pullRequests/{id}/commits` (https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-commits/get-pull-request-commits), the newest first. */
+  async commitsToRead(number: number, max: number): Promise<{ commits: CommitToRead[]; isMore: boolean }> {
+    const found: CommitToRead[] = []
+    for (let after = ''; ; ) {
+      const res = this.ok('pull_requests.commits', await this.send('pull_requests.commits', `/pullRequests/${number}/commits?$top=${Math.min(max + 1, COMMITS_PAGE)}${after ? `&continuationToken=${enc(after)}` : ''}`))
+      for (const c of itemsOf(res)) {
+        const id = sha(c.commitId)
+        if (id) found.push({ sha: id, title: (text(c.comment) ?? '').split('\n')[0]!, author: text(obj(c.author).name), at: whenOf(obj(c.author).date)?.toISOString() ?? null })
+      }
+      const next = res.headers.get('x-ms-continuationtoken') ?? ''
+      if (found.length > max || !next || next === after) return { commits: found.slice(0, max).reverse(), isMore: found.length > max }
+      after = next
+    }
+  }
+
+  async filesToRead(number: number, max: number): Promise<{ files: FileToRead[]; isMore: boolean }> {
+    const { files, truncated } = await this.listPullRequestFiles(number, max)
+    return { files: files.map((f) => fileOf(f, false)), isMore: truncated }
+  }
+
   // ── drift checks on pull requests ────────────────────────────────────────
 
   /** The pull request's last iteration (each push to its branch makes one) with its head commit; null when it has none. */
   private async lastIteration(number: number): Promise<{ id: number; head: string | null } | null> {
+    return (await this.iterations(number)).at(-1) ?? null
+  }
+
+  /** All of them, the oldest first. */
+  private async iterations(number: number): Promise<Array<{ id: number; head: string | null }>> {
     const list = itemsOf(this.ok('iterations.list', await this.send('iterations.list', `/pullRequests/${number}/iterations`)))
-    return list.reduce<{ id: number; head: string | null } | null>((last, i) => (typeof i.id === 'number' && i.id > (last?.id ?? 0) ? { id: i.id, head: sha(obj(i.sourceRefCommit).commitId) } : last), null)
+    return list.flatMap((i) => (typeof i.id === 'number' ? [{ id: i.id, head: sha(obj(i.sourceRefCommit).commitId) }] : [])).sort((a, b) => a.id - b.id)
+  }
+
+  /** The last iteration that has `headSha` as its newest commit, and what it changes, without diffs; null: there is none (yet). */
+  async iterationAt(number: number, headSha: string): Promise<{ id: number; files: Change[] } | null> {
+    const found = (await this.iterations(number)).findLast((i) => i.head === headSha)
+    return found ? { id: found.id, files: (await this.changesIn(number, found.id, AZURE_COMPARE_MAX_FILES)).files } : null
+  }
+
+  /** Files with their diffs, those of the first `diffs`. */
+  diffsOf(files: readonly Change[], diffs = files.length): Promise<ComparedFileChanges[]> {
+    return this.withDiffs(NO_REF, files, diffs)
   }
 
   /** The files the pull request changes, at most `max`, with the diffs of the first `diffs`; `truncated` when it changes more. */
   async listPullRequestFiles(number: number, max: number, diffs = max): Promise<{ files: ComparedFileChanges[]; truncated: boolean }> {
     const iteration = await this.lastIteration(number)
+    if (iteration === null) return { files: [], truncated: false }
+    const { files, isMore } = await this.changesIn(number, iteration.id, max)
+    return { files: await this.withDiffs(NO_REF, files.slice(0, max), Math.min(max, diffs)), truncated: isMore || files.length > max }
+  }
+
+  /** What an iteration changes against what it has in common with the target branch: `max` files, or a page more. */
+  private async changesIn(number: number, iteration: number, max: number): Promise<{ files: Change[]; isMore: boolean }> {
     const changes: unknown[] = []
     let files: Change[] = []
-    let next: number | null = iteration === null ? null : 0
+    let next: number | null = 0
     while (next !== null && files.length <= max) {
-      const res = this.ok('iterations.changes', await this.send('iterations.changes', `/pullRequests/${number}/iterations/${iteration!.id}/changes?$top=${CHANGES_PAGE}&$skip=${next}`, { timeoutMs: LONG_TIMEOUT_MS }))
+      const res = this.ok('iterations.changes', await this.send('iterations.changes', `/pullRequests/${number}/iterations/${iteration}/changes?$top=${CHANGES_PAGE}&$skip=${next}`, { timeoutMs: LONG_TIMEOUT_MS }))
       const page = objectOf(res)
       if (Array.isArray(page.changeEntries)) changes.push(...page.changeEntries)
       files = changesOf(changes)
       next = count(page.nextSkip) > next ? count(page.nextSkip) : null
     }
-    return { files: await this.withDiffs(NO_REF, files.slice(0, max), Math.min(max, diffs)), truncated: next !== null || files.length > max }
+    return { files, isMore: next !== null }
   }
 
   /**
-   * Makes the pull request show the drift check's status for the commit `headSha`: on its last iteration, where a branch
+   * Makes the pull request show a status (the drift check's, or that of `context`) for the commit `headSha`: on its last iteration, where a branch
    * policy reads it, once (`shown`: it is there already). `older`: the pull request has newer commits, and nothing is
    * written; a status of an older commit would take the place of theirs. A push whose iteration is not made yet is asked
    * for again. A pull request of more than 100,000 files has no iterations: the status is then the whole pull request's.
    */
-  async showStatus(number: number, headSha: string, s: { state: AzureStatusState; description: string; targetUrl: string | null }): Promise<'set' | 'shown' | 'older'> {
+  async showStatus(number: number, headSha: string, s: { state: AzureStatusState; description: string; targetUrl: string | null; context?: { genre: string; name: string } }): Promise<'set' | 'shown' | 'older'> {
+    const context = s.context ?? AZURE_DRIFT_STATUS
     const iteration = await this.lastIteration(number)
     if (iteration?.head && iteration.head !== headSha) {
       if ((await this.pullRequest(number))?.sha !== headSha) return 'older'
@@ -875,10 +1054,10 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     }
     const wanted = [...s.description].slice(0, 255).join('')
     const newest = itemsOf(this.ok('statuses.list', await this.send('statuses.list', `/pullRequests/${number}/statuses`)))
-      .filter((v) => obj(v.context).genre === AZURE_DRIFT_STATUS.genre && obj(v.context).name === AZURE_DRIFT_STATUS.name && typeof v.id === 'number' && (v.iterationId ?? null) === (iteration?.id ?? null))
+      .filter((v) => obj(v.context).genre === context.genre && obj(v.context).name === context.name && typeof v.id === 'number' && (v.iterationId ?? null) === (iteration?.id ?? null))
       .sort((a, b) => (b.id as number) - (a.id as number))[0]
     if (newest?.state === s.state && (s.state === 'pending' || newest.description === wanted)) return 'shown'
-    const json = { state: s.state, description: wanted, context: AZURE_DRIFT_STATUS, ...(s.targetUrl ? { targetUrl: s.targetUrl } : {}), ...(iteration ? { iterationId: iteration.id } : {}) }
+    const json = { state: s.state, description: wanted, context, ...(s.targetUrl ? { targetUrl: s.targetUrl } : {}), ...(iteration ? { iterationId: iteration.id } : {}) }
     this.ok('statuses.create', await this.send('statuses.create', `/pullRequests/${number}/statuses`, { method: 'POST', json }))
     return 'set'
   }
@@ -916,9 +1095,23 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
   }
 }
 
+/** Files that are counted for the size of a pull request in a list. */
+const COUNTED_FILES = 2_000
+const COMMITS_PAGE = 1_000
+
+function openRequestOf(pr: AzurePullRequest, found: Record<string, unknown>, url: string): OpenRequest {
+  const by = obj(found.createdBy)
+  return {
+    number: pr.number, title: pr.title, state: pr.draft ? 'draft' : 'open', url, headRef: pr.sourceBranch, baseRef: pr.targetBranch, headSha: pr.sha,
+    author: personOf(by.id, by.uniqueName, by.displayName), isByProgram: byKindOfProgram(by),
+    openedAt: whenOf(found.creationDate)?.toISOString() ?? null, changedAt: null,
+  }
+}
+
 const NO_REF: RepoRef = { orgId: '', repositoryId: '', owner: '', name: '' }
 /** A build service or an app of the organisation wrote it, by the kind of its identity, or this platform did with a person's token. */
-const byProgram = (comment: Record<string, unknown>) => /^(?:svc|aadsp|s2s)\./.test(text(obj(comment.author).descriptor) ?? '') || String(comment.content).startsWith('<!-- nexgile-')
+const byKindOfProgram = (identity: Record<string, unknown>) => /^(?:svc|aadsp|s2s)\./.test(text(identity.descriptor) ?? '')
+const byProgram = (comment: Record<string, unknown>) => byKindOfProgram(obj(comment.author)) || String(comment.content).startsWith('<!-- nexgile-')
 const namesOf = (person: unknown) => [obj(person).displayName, obj(person).uniqueName].flatMap((name) => text(name) ?? [])
 const withoutIds = (v: unknown) => changeText(v).replace(MENTION, '@somebody')
 const description = (body: string) => shortened(body, AZURE_DESCRIPTION_MAX, '_This text is cut: Azure DevOps takes 4,000 characters here._')

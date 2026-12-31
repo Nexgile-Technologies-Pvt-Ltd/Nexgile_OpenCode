@@ -89,7 +89,7 @@ or status proposals that a person accepts or rejects. The editor side is
 
 | Limit | Default (platform-api setting) | What you see |
 |---|---|---|
-| What one job may cost | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | The job stops: "The agent reached this job's cost limit and stopped." |
+| What one job may cost | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | The job stops: "The agent reached this job's cost limit and stopped." In a [long run](recovery-runs.md) the look whether its pages are complete has the budget of the run as its limit |
 | How long one job may run | 10 minutes (`SPECS_AGENT_JOB_TIMEOUT_MS`) | "The agent took too long and was stopped." |
 | What an organisation's jobs may cost in a UTC day (finished jobs' cost plus the cap of each job still running, with the agent's answers, runs of test cases and walks through old programs) | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | "Your organisation's agents reached today's cost limit. An Owner or Admin can raise it under Settings, AI. A new day begins at midnight UTC." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)). While only what the agent works on now holds the rest of the day, it says to try again in a few minutes |
 | Jobs running at once in an organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`), or what an owner or admin set | Others stay **Queued** and start in order as one ends. |
@@ -170,7 +170,7 @@ queued before an owner turned it off ends **Refused** (`no_ai_connection`) witho
 | "The agent could not start, because a limit of the plan is reached." | The plan has no room for the project's agent workspace, which counts as a workspace, or another limit of the plan is reached. | Delete a workspace that nobody needs, or ask an owner or admin for a larger plan. |
 | "The agent stopped or could not start, because the workspaces have used the time that the plan allows in a month." | The agent sleeps when nobody asks it anything, and waking it needs runner time ([usage-and-quotas.md](../cloud/usage-and-quotas.md)). | Wait for the next month, or ask an owner or admin for a larger plan. |
 | "This job did not start: the agent had no AI connection it could use." | An automation queued the job while the organisation had no shared AI connection the agent can use (see "What the agent sees and keeps"). | An Owner or Admin checks it under Settings, AI. |
-| "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. A new version of the service alone does not end a job: the agent works on in its workspace, the job shows **Starting** for a moment, and its answer is picked up. | Start it again. |
+| "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. A new version of the service alone does not end a job: the agent works on in its workspace, the job shows **Starting** for a moment, and its answer is picked up. A job that asks the model several times (such as [is it complete?](checks.md#is-it-complete)) goes on by itself about two minutes after its server was killed; after three servers in a row it ends with this sentence. | Start it again. |
 | "The document or its spec was deleted before the agent started." | The target went away while the job waited. | Nothing to do. |
 
 Your document is unchanged in every case.
@@ -370,6 +370,8 @@ name the items and themes it was given; anything else in its answer is dropped a
   A job that has all it needs in its prompt (below: "no tools") has none at all: it opens no file and runs no command,
   whatever a text in that prompt asks for.
   It runs hidden, with no connected sources or tools of the workspace and no memory between jobs.
+  It is told the day, and not the time, its session or the skills of the workspace: many such jobs read the same long text one after the other, and the provider takes
+  a tenth or less for words that it read a moment ago, but only up to the first word that differs.
 - **Confidentiality labels** hold for a job as for a chat ([confidentiality-labels.md](confidentiality-labels.md#what-the-agent-gets)): it gets
   only what the model of its connection may get. When files were left out, the first suggestion of the job says how many. A picked source
   that is kept from the model by the time the job starts is left out too.
@@ -495,8 +497,14 @@ name the items and themes it was given; anything else in its answer is dropped a
   [difference between code and documents](drift-checks.md#what-follows-from-an-answer). It gets the places that say the old thing and nothing
   else, has no tools and no repository, and writes suggestions. These routes answer its counts only.
 - Nor is `same_value` (SOU-3): a value that changed in a page starts it, as the person who decided the change
-  ([value-changes.md](value-changes.md)). It gets the sentences that still have the old value and says of each whether it means the same. It has no
-  tools and no repository, reads no page that this person may not open, and changes nothing: a person presses. It costs at most 0.05 US dollars.
+  ([value-changes.md](value-changes.md)). It gets the sentences that still have the old value and says of each whether it means the same. Of the
+  rules that a meeting decided anew it gets at most 120 sentences about the same things, and names those that still tell an old rule, with their new words. It has no
+  tools and no repository, reads no page that this person may not open, and changes nothing: a person presses. It costs at most 0.05 US dollars, and
+  about rules 0.10.
+- Nor is `outside_actions` (NXT-1): **What follows in other systems?** beside a meeting, on a finished run or a decided point starts it, and so does a
+  question on the page of the actions, or an agent that a person asks ([outside-actions.md](outside-actions.md)). It gets the words that the list is made
+  from and the tickets, pages and messages that may be about them, as far as this person may open them, and answers entries of a list. It has no
+  tools and no repository, and writes nothing anywhere: a person reads each entry and says yes to it, in a browser. It costs at most 0.10 US dollars.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

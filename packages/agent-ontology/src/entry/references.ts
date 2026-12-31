@@ -9,6 +9,7 @@ import { fieldOf, type OpenPoint } from './open.ts'
 export const REFERENCES: Readonly<Record<EntryKind, readonly (readonly [field: string, to: EntryKind])[]>> = {
   object: [],
   rule: [],
+  variant: [['rule', 'rule']],
   link: [['from.object', 'object'], ['to.object', 'object']],
   number: [['object', 'object']],
   // its query names several of them, by their names in a query

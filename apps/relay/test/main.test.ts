@@ -4,7 +4,7 @@
  * shows (docs/specs/connect-relay.md) is one that it takes. What it does with an order is tested in worker.test.ts, and with
  * a server and a source beside it in apps/platform-api/src/relay/__tests__/relay-program.integration.ts.
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -12,6 +12,9 @@ import { createRunnerCa } from '../../platform-api/src/modules/runners/providers
 import { parseConfig } from '../src/config.ts'
 import { codeFrom } from '../src/main.ts'
 import { VERSION } from '../src/version.ts'
+
+// each command is a program of its own, and some tests start five of them, which takes longer than five seconds on a busy machine
+setDefaultTimeout(30_000)
 
 const MAIN = resolve(import.meta.dir, '../src/main.ts')
 const WIKI = { ref: 'wiki', name: 'Wiki of the plant', kind: 'confluence', address: 'http://wiki.example.test', space: 'SHOP', token: 'hunter2' }

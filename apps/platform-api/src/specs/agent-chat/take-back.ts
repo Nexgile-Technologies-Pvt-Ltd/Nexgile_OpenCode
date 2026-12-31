@@ -29,6 +29,8 @@ export interface ItemBefore {
   phaseId?: string | null
   /** It was canceled, with the reason that it was blocked for (null: it was not). */
   canceled?: { blockedReason: string | null }
+  /** The lines of its Done when before the card added some. */
+  doneWhen?: string[]
   /** The comments that say what it was merged into, or what was merged into it. */
   notes?: string[]
 }
@@ -69,6 +71,8 @@ export const ITEM_PLACES: Readonly<Record<string, 'any' | 'other' | 'with'>> = {
   'spec_rule_holds.item_id': 'any',
   'spec_work_item_shared_chats.item_id': 'any',
   'test_case_work_items.work_item_id': 'any',
+  // an agent at work on the ticket that the item is of (DOR-7)
+  'ticket_agent_runs.item_id': 'any',
   'tracker_links.item_id': 'any',
   'urgent_fixes.work_item_id': 'any',
   'work_item_comments.item_id': 'any',
@@ -178,6 +182,7 @@ export async function itemsInUse(tx: OrgTx, ids: readonly string[], since: Date,
         or exists (select 1 from spec_rule_holds x where x.org_id = ${tx.orgId} and x.item_id = m.id)
         or exists (select 1 from spec_work_item_shared_chats x where x.org_id = ${tx.orgId} and x.item_id = m.id)
         or exists (select 1 from test_case_work_items x join test_cases tc on tc.org_id = x.org_id and tc.id = x.case_id and tc.deleted_at is null where x.org_id = ${tx.orgId} and x.work_item_id = m.id)
+        or exists (select 1 from ticket_agent_runs x where x.org_id = ${tx.orgId} and x.item_id = m.id)
         or exists (select 1 from tracker_links x where x.org_id = ${tx.orgId} and x.item_id = m.id)
         or exists (select 1 from urgent_fixes x where x.org_id = ${tx.orgId} and x.work_item_id = m.id)
         or exists (select 1 from test_bug_work_items x where x.org_id = ${tx.orgId} and x.work_item_id = m.id)
@@ -274,8 +279,8 @@ export async function takeCasesBack(tx: OrgTx, env: TestsEnv, actor: TestsActor,
 }
 
 /**
- * Gives the items that Apply changed what they had: a canceled one its status, one that was moved its phase, and the comments about a
- * merge go. An item whose status or phase somebody set since keeps all of it, and so does one whose earlier phase is gone. `versions`: what
+ * Gives the items that Apply changed what they had: a canceled one its status, one that was moved its phase, one that got lines its Done when
+ * of before, and the comments about a merge go. An item whose status, phase or Done when somebody set since keeps all of it, and so does one whose earlier phase is gone. `versions`: what
  * each item that has everything back is at now, so that the card can be applied again.
  */
 export async function giveItemsBack(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, undo: CardUndo): Promise<TakenBackOut & { versions: Map<string, number> }> {
@@ -306,7 +311,7 @@ export async function giveItemsBack(tx: OrgTx, c: WorkItemsContext, actor: WorkI
     const row = rows.get(before.id)
     if (!row) continue
     const fields = since.get(before.id)
-    const isSet = (before.canceled && (row.status !== 'canceled' || fields?.has('status'))) || (before.phaseId !== undefined && fields?.has('phase'))
+    const isSet = (before.canceled && (row.status !== 'canceled' || fields?.has('status'))) || (before.phaseId !== undefined && fields?.has('phase')) || (before.doneWhen !== undefined && fields?.has('acceptance'))
     const isPhaseGone = Boolean(before.phaseId && !phases.has(before.phaseId))
     if (isSet || isPhaseGone) {
       stays.push({ id: row.id, name: keyOf(row) })
@@ -321,6 +326,7 @@ export async function giveItemsBack(tx: OrgTx, c: WorkItemsContext, actor: WorkI
           : await restoreWorkItem(tx, one, actor, row.id)
       }
       if (before.phaseId !== undefined) after = await updateWorkItem(tx, one, actor, row.id, { phaseId: before.phaseId })
+      if (before.doneWhen !== undefined) after = await updateWorkItem(tx, one, actor, row.id, { description: { acceptance: before.doneWhen } })
       versions.set(row.id, after.version)
       notes.push(...(before.notes ?? []))
       gone++

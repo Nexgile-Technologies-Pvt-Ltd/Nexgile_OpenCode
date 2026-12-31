@@ -7,7 +7,7 @@ import { ALL, askedOf, secretsPath } from '../address.ts'
 import { aboutOf, type Draft, draftOf, EMPTY, nameOfDraft, problemsOf } from '../draft.ts'
 import { wasDone } from '../lost.ts'
 import { shortNameOf } from '../short-name.ts'
-import { countWords, fromWords, keepWords, missingOf, pageOf, roleWord, type Use, untilWords, usedWords, useWords, whoWords } from '../words.ts'
+import { countWords, fromWords, keepWords, liesWhere, missingOf, pageOf, roleWord, type Use, untilWords, usedWords, useWords, whoWords } from '../words.ts'
 
 const { t } = textsOf('en')
 /** Every kind of place that the Runtime can name. A new one fails here until the pages have words and a link for it. */
@@ -30,15 +30,17 @@ describe('the places that use one', () => {
     expect(countWords(t, [use('connection', 'connections.a'), use('connection', 'connections.b'), use('worker', 'connections.c#key-1'), use('worker', 'connections.c#key-2')])).toBe('2 connections, 1 worker')
   })
   test('each kind that has a page leads there, and only whoever may open it', () => {
-    const features = ['connections', 'mcp', 'a2a', 'models', 'channels', 'event_addresses', 'memory', 'settings', 'usage']
+    const features = ['connections', 'mcp', 'a2a', 'models', 'channels', 'event_addresses', 'memory', 'sealed_box', 'settings', 'usage']
     const area = { id: 'finance', roles: ['administrator'], features } as unknown as Parameters<typeof pageOf>[0]
     const at = Object.fromEntries(USES_OF.map((of) => [of, pageOf(area, use(of))]))
     expect(at).toEqual({
       connection: 'areas/finance/connections/all/shop', worker: 'areas/finance/connections/all/shop', site: 'areas/finance/connections/all/shop', mcp: 'areas/finance/connections/shop', other_agent: 'areas/finance/connections/a2a/shop',
-      model: 'areas/finance/models', channel: 'areas/finance/channels?open=shop', event_address: 'areas/finance/starts/systems?open=shop', memory: 'areas/finance/memory/where', report: 'areas/finance/cost',
+      model: 'areas/finance/models', channel: 'areas/finance/channels?open=shop', event_address: 'areas/finance/starts/systems?open=shop', memory: 'areas/finance/memory/where', report: 'areas/finance/cost', outside_place: 'areas/finance/sealed-box',
       // they stand in the settings file alone
-      start: null, check: null,
+      start: null, check: null, page_service: null,
     })
+    // the page of the places outside is there with either of the two parts that use one
+    expect(['sealed_box', 'computers', 'web'].map((one) => pageOf({ ...area, features: [one] } as unknown as typeof area, use('outside_place')))).toEqual(['areas/finance/sealed-box', 'areas/finance/sealed-box', null])
     for (const of of USES_OF) {
       expect(pageOf({ ...area, roles: ['employee'] }, use(of))).toBeNull()
       expect(pageOf({ ...area, features: [] }, use(of))).toBeNull()
@@ -46,8 +48,8 @@ describe('the places that use one', () => {
     }
   })
   test('what it was made out of has words, also when the place is gone', () => {
-    expect(['connections.shop', 'connections.shop#events', 'modelConnections.eu#key', 'channels.slack#botToken', 'eventAddresses.orders_returns__k3', 'memoryServices.mem0'].map((from) => fromWords(t, from))).toEqual([
-      'Connection “shop”', 'Connection “shop”, its events', 'Models “eu”', 'Channel “slack”, botToken', 'Address for events “orders_returns__k3”', 'Memory service “mem0”',
+    expect(['connections.shop', 'connections.shop#events', 'modelConnections.eu#key', 'channels.slack#botToken', 'eventAddresses.orders_returns__k3', 'memoryServices.mem0', 'pageServices.amazon-textract', 'outsidePlaces.e2b'].map((from) => fromWords(t, from))).toEqual([
+      'Connection “shop”', 'Connection “shop”, its events', 'Models “eu”', 'Channel “slack”, botToken', 'Address for events “orders_returns__k3”', 'Memory service “mem0”', 'Service that reads pages “Amazon Textract”', 'Place outside of this network “E2B”',
     ])
     expect(fromWords(t, 'something.new')).toBe('something.new')
   })
@@ -86,7 +88,7 @@ describe('a form', () => {
     expect(aboutOf(EMPTY)).toEqual({ place: 'stored' })
     const all = draft({ name: 'shop-key', about: ' For orders ', owner: 'operator', place: 'vault', reference: ' kv/finance/shop#key ', renewBy: '2027-06-03' })
     expect(aboutOf(all)).toEqual({ title: 'Shop key', about: 'For orders', owner: 'operator', renewBy: '2027-06-03', place: { vault: 'kv/finance/shop#key' } })
-    expect(draftOf({ title: null, name: 'shop-key', about: null, owner: null, place: null, renewBy: null })).toEqual({ ...EMPTY, name: 'shop-key' })
+    expect(draftOf({ title: null, name: 'shop-key', about: null, owner: null, place: null, renewBy: null, purposes: null })).toEqual({ ...EMPTY, name: 'shop-key' })
     expect([nameOfDraft(draft()), nameOfDraft(draft({ name: ' own ' }))]).toEqual(['shop-key', 'own'])
   })
 })
@@ -130,4 +132,10 @@ test('after an answer that never came, the next one says whether it was done', (
     ['end', now({ oldUntil: at }), now(), true], ['end', now({ oldUntil: at }), now({ oldUntil: at }), false],
   ]
   for (const [what, before, after, is] of cases) expect([what, before, after, wasDone(what, before, after)]).toEqual([what, before, after, is])
+})
+
+test('a key that steps use lies in the Runtime, and nobody has typed it; everything else is as it was', () => {
+  expect(liesWhere(t, { place: { kind: 'stored' }, purposes: ['lock'] })).toBe('In this Runtime')
+  expect(liesWhere(t, { place: { kind: 'stored' }, purposes: null })).toBe('Typed here')
+  expect(liesWhere(t, { place: { kind: 'vault' }, purposes: null })).toBe('Vault')
 })

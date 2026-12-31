@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { isGuideAddress } from '@nexgile/shared/docs/guide-links'
+import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { ShellLink } from '../../components/parts'
 import { ListItem } from '../../comments/markdown'
 import type { FileLinks } from '../../comments/read-markdown'
@@ -86,7 +87,7 @@ function Inline({ parts, citations, place, onCiteHere, files }: { parts: AnswerI
   return parts.map((p, i) => {
     switch (p.type) {
       case 'text':
-        return <span key={i}>{p.text}</span>
+        return <span key={i}><TextWithSigns text={p.text} /></span>
       case 'strong':
         return <strong key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} files={files} /> : p.text}</strong>
       case 'em':

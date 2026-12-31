@@ -177,7 +177,7 @@ export interface PartEnd {
 export type NextStep = ({ goes: 'now' } | { goes: 'later'; waitMs: number } | { ends: AgentWorkEnd }) & Pick<StoredWork, 'quiet' | 'failures'>
 
 /** The ends of a part that another part cannot mend. */
-const FINAL: Partial<Record<AgentChatErrorCode, AgentWorkEnd>> = { feature_disabled: 'stopped', limit_reached: 'day', running_limit: 'failed', runner_time_limit: 'plan', plan_limit: 'plan', code_unavailable: 'failed' }
+const FINAL: Partial<Record<AgentChatErrorCode, AgentWorkEnd>> = { feature_disabled: 'stopped', limit_reached: 'day', running_limit: 'failed', runner_time_limit: 'plan', plan_limit: 'plan', budget_ended: 'budget', code_unavailable: 'failed' }
 
 /** What follows the part of `work` that ended. The limits of time and money are the caller's (`goOnIn`): this says whether there is anything to go on with. */
 export function afterPart(work: Pick<StoredWork, 'kind' | 'part' | 'seen' | 'quiet' | 'failures'>, end: PartEnd, seen: Seen): NextStep {
@@ -197,6 +197,8 @@ export function afterPart(work: Pick<StoredWork, 'kind' | 'part' | 'seen' | 'qui
   const final = FINAL[code]
   if (final) return { ends: final, ...same }
   if (code === 'timeout' || code === 'cost_limit' || code === 'context_full') return again(work.quiet, progressed)
+  // its calls failed again and again: once more from a new beginning when it had come further before that, and else it would only do the same
+  if (code === 'mistakes') return progressed ? again(work.quiet, true) : { ends: 'mistakes', ...same }
   // the model or the workspace did not answer. What never began is told at once, as any answer is; a server that went away in the first
   // seconds, as at each new version, takes no request with it
   if (work.part === 1 && !seen.began && code !== 'lost') return { ends: 'failed', ...same }

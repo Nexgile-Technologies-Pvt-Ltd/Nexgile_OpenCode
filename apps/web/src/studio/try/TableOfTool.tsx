@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
-import { activeLanguage, formatDateTime, formatList } from '../../format'
+import { activeLanguage, formatDateTime, formatList, formatNumber } from '../../format'
 import { spreadsheetSeparator } from '../../specs/spreadsheet'
 import { ranWords } from './words'
 
@@ -64,7 +64,7 @@ export function TableOfTool({ tool, answer, model }: { tool: TryTool; answer: Ta
 
 /** `1.1 MB read of at most 500 MB`, or `1,204 documents looked at` */
 function readWords(t: TFunction, language: string, { readBytes, statedBytes, most, documents }: NonNullable<TryTool['query']>): string | null {
-  if (documents !== undefined) return t('studio.try.table.how.documents', { count: documents, shown: new Intl.NumberFormat(language).format(documents) })
+  if (documents !== undefined) return t('studio.try.table.how.documents', { count: documents, shown: formatNumber(documents) })
   const size = readBytes ?? statedBytes
   if (size === null) return null
   const read = { size: sizeText(size, language), most: most.bytes === null ? '' : sizeText(most.bytes, language) }

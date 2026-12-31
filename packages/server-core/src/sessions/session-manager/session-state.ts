@@ -7,7 +7,7 @@
 
 import { unregisterSessionScopedToolCallbacks, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext, cleanupSourceRuntimeArtifacts } from '@nexgile/shared/agent/backend'
-import { getLlmConnection, assertAllowedInEdition, canSwitchClaudeAccount } from '@nexgile/shared/config'
+import { getAllowedConnectionModel, getLlmConnection, assertAllowedInEdition, canSwitchClaudeAccount } from '@nexgile/shared/config'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -22,6 +22,7 @@ import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
+import { areDatabasesOffered } from '@nexgile/shared/databases/offered'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug, isBuiltInExploreHelper, exploreHelperSwitchRefusal } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
@@ -29,6 +30,7 @@ import { sessionLog } from './runtime'
 import { applyModeProfile, rememberModeProfile, type ModeProfileOutcome } from './mode-profiles'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
+import { sourceTurnOf } from './own-sign-ins'
 import { hasConversationStarted, resolveSupportsBranching, type ManagedSession } from './managed-session'
 import { connectionModelWindow, connectionSwitchRefusal } from './connection-switch'
 import { validCostLimit } from './chat-cost-limit'
@@ -42,7 +44,9 @@ import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nex
 import { normalizeAdditionalDirectories } from '@nexgile/shared/protocol'
 import { sourcesOnForSession, sourceSlugsOnForSession } from './project-tools'
 import { forgetTurnPersons } from './turn-persons'
+import { stopDatabaseQuestions } from './databases'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
+import { setSharedChatTurn } from '@nexgile/shared/agent/shared-chat-guard'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
@@ -324,7 +328,7 @@ export async function setSessionSources(this: SessionManager, sessionId: string,
     const sources = sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, sourceSlugs))
     // Pass session path so large API responses can be saved to session folder
     const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
-    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.agent.getSummarizeCallback())
+    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.agent.getSummarizeCallback(), managed.isProcessing ? sourceTurnOf.call(this, managed) : undefined)
     if (errors.length > 0) {
       sessionLog.warn(`Source build errors:`, errors)
     }
@@ -474,7 +478,7 @@ export function setSessionAdditionalDirectories(this: SessionManager, sessionId:
 export async function updateSessionModel(this: SessionManager, sessionId: string, workspaceId: string, model: string | null, connection?: string, { remember = true }: { remember?: boolean } = {}): Promise<void> {
   sessionLog.info(`[updateSessionModel] sessionId=${sessionId}, model=${model}, connection=${connection}`)
   // Managed settings (issue #79): a model the organization's allow-list excludes cannot be picked.
-  const managedSettings = getManagedSettings()
+  const managedSettings = getManagedSettings(sessionId)
   if (model && !isAutoModel(model) && !isModelAllowed(managedSettings, model)) {
     throw new Error(modelNotAllowedMessage(managedSettings, model)!)
   }
@@ -559,7 +563,9 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       const wsConfig = loadWorkspaceConfig(managed.workspace.rootPath)
       const sessionConn = resolveSessionConnection(managed.llmConnection, wsConfig?.defaults?.defaultLlmConnection)
       // "Auto" sets the agent's model per turn (startAutoModelRoute); until then the default stands in.
-      const effectiveModel = withoutAutoModel(model ?? undefined) ?? withoutAutoModel(wsConfig?.defaults?.model) ?? sessionConn?.defaultModel!
+      const chosen = withoutAutoModel(model ?? undefined) ?? withoutAutoModel(wsConfig?.defaults?.model)
+      // Where nobody chose one, the default one or one that the rules allow (CTL-6)
+      const effectiveModel = chosen ?? (sessionConn && getAllowedConnectionModel(sessionConn, sessionId)) ?? sessionConn?.defaultModel!
       sessionLog.info(`[updateSessionModel] Calling agent.setModel(${effectiveModel}) [agent exists=${!!managed.agent}, connectionLocked=${managed.connectionLocked}]`)
       managed.agent.setModel(effectiveModel)
     } else {
@@ -654,6 +660,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   // Get workspace slug before deleting
   const workspaceRootPath = managed.workspace.rootPath
 
+  stopDatabaseQuestions(sessionId)
   // If processing is in progress, force-abort via Query.close() and wait for cleanup
   if (managed.isProcessing && managed.agent) {
     managed.agent.forceAbort(AbortReason.UserStop)
@@ -679,6 +686,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   // Clean up session-scoped tool callbacks to prevent memory accumulation
   unregisterSessionScopedToolCallbacks(sessionId)
   setTurnFromOwner(sessionId, undefined)
+  setSharedChatTurn(sessionId, undefined)
   clearActiveCheckpointTurn(sessionId)
 
   // Destroy browser instances bound to this session
@@ -712,6 +720,8 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   this.sessions.delete(sessionId)
   forgetTurnPersons(sessionId)
   this.personGitHost?.forget(sessionId)
+  this.cloudSignInHost?.forget(sessionId)
+  this.ownSignInsHost?.stopWaiting(sessionId)
 
   // Clean up session metadata in AutomationSystem (prevents memory leak)
   const automationSystem = this.automationSystems.get(workspaceRootPath)
@@ -916,7 +926,8 @@ export function switchSessionModeFromAgent(
   if (!managed) return { ok: false, error: 'Session not found.' }
   if (managed.modeLocked) return { ok: false, error: MODE_LOCKED_AGENT_REFUSAL(managed.modeSlug) }
   const customModes = loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
-  const listed = listedModes(getAllModes(customModes)).map(mode => mode.slug).join(', ')
+  const hasDatabases = areDatabasesOffered()
+  const listed = listedModes(getAllModes(customModes), { databases: hasDatabases }).map(mode => mode.slug).join(', ')
   const mode = getModeBySlug(normalizeSessionModeSlug(modeSlug), customModes)
   if (!mode) return { ok: false, error: `Unknown mode "${modeSlug}". Modes you can switch to: ${listed}.` }
   // The Explore helper is delegated to with new_task, never switched to (MSH-07)
@@ -925,6 +936,7 @@ export function switchSessionModeFromAgent(
     return { ok: false, error: `The ${mode.name} mode ("${mode.slug}") is hidden and cannot be switched to. Modes you can switch to: ${listed}.` }
   }
   if (managed.modeSlug === mode.slug) return { ok: true, slug: mode.slug, name: mode.name, unchanged: true }
+  if (mode.onlyWith === 'databases' && !hasDatabases) return { ok: false, error: `The ${mode.name} mode needs a database that this person may ask, and there is none. Modes you can switch to: ${listed}.` }
   void setSessionMode.call(this, sessionId, mode.slug)
   if (managed.isProcessing) managed.pendingModeContinuation = { slug: mode.slug, name: mode.name }
   return { ok: true, slug: mode.slug, name: mode.name }

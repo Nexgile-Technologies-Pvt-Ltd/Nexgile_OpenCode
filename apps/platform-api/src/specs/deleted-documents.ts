@@ -8,6 +8,7 @@
  * What the delete changed around it is put back:
  * - a feature stands in the tree where it was, and the sub-features that moved up are below it again (`putBack`, feature-tree.ts);
  * - the demands that its rules answered are answered again (`followDeletedDocuments`);
+ * - the design of a feature that went with it is there again (DGN-5);
  * - links to the file of a system design document lead to the document again (`documentAtPath`);
  * - its goals are measured again.
  *
@@ -84,6 +85,7 @@ export async function restoreDocument(tx: OrgTx, ctx: SpecsContext, actor: Specs
   const who = eventActor(actor)
   const isLiveFeature = found.kind === 'feature' && !found.isRetired
   const subFeatures = isLiveFeature ? await putBack(tx, projectId, documentId) : 0
+  const hasDesign = found.kind === 'feature' && (await restoreItsDesign(tx, ctx, actor, projectId, documentId, found.deletedAt))
   if (isLiveFeature) await followDeletedDocuments(tx, ctx, who, { documentId }, false)
   const isDesign = found.kind === 'system_design'
   if (isDesign) await documentAtPath(tx, projectId, found.exportPath ?? defaultDesignExportPath(DEFAULT_STEERING_ROOT, found.name ?? ''), documentId)
@@ -100,7 +102,17 @@ export async function restoreDocument(tx: OrgTx, ctx: SpecsContext, actor: Specs
   await notifyRightsChanged(tx, projectId)
   await touchProject(tx, projectId, at)
   if (hasGoalDocumentKind(found.kind)) await followGoalsInTx(tx, ctx, who, projectId, at)
-  return { ...answer, subFeatures }
+  return { ...answer, subFeatures, ...(hasDesign ? { withDesign: true as const } : {}) }
+}
+
+/** Brings back the design that was deleted with its feature, at the same moment; not one that somebody deleted by itself, and none beside a newer one. */
+async function restoreItsDesign(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, featureId: string, deletedAt: Date): Promise<boolean> {
+  const [design] = await tx.named('specs.project_docs.design_deleted_with')<{ id: string }>`
+    select d.id from spec_documents d
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.design_feature_id = ${featureId} and d.deleted_at = ${deletedAt}
+      and not exists (select 1 from spec_documents o where o.org_id = d.org_id and o.design_feature_id = d.design_feature_id and o.deleted_at is null)`
+  if (design) await restoreDocument(tx, ctx, actor, projectId, design.id)
+  return design !== undefined
 }
 
 type R = Pick<typeof SPECS_PROJECT_DOCS_ROUTES, 'specs.projectDocs.listDeleted' | 'specs.projectDocs.restore'>

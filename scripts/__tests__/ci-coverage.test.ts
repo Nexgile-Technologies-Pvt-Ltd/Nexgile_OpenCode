@@ -47,7 +47,7 @@ describe('the repository', () => {
   it('finds every workspace package, including the cloud and specs ones', () => {
     const root = JSON.parse(require('fs').readFileSync(join(ROOT, 'package.json'), 'utf-8')) as RootPackageJson
     const dirs = listWorkspacePackages(ROOT, root).map(p => p.dir)
-    for (const dir of ['apps/electron', 'apps/cli', 'apps/web', 'apps/cloud-runner', 'apps/platform-api', 'packages/shared', 'packages/db', 'packages/spec-model', 'packages/session-mcp-server', 'packages/agent-spec', 'packages/agent-ontology', 'packages/agent-connectors', 'packages/agent-picture', 'packages/agent-runtime', 'packages/adk', 'apps/agent-runtime', 'apps/agent-console']) {
+    for (const dir of ['apps/electron', 'apps/test-client', 'apps/web', 'apps/cloud-runner', 'apps/platform-api', 'packages/shared', 'packages/db', 'packages/spec-model', 'packages/session-mcp-server', 'packages/agent-spec', 'packages/agent-ontology', 'packages/agent-connectors', 'packages/agent-picture', 'packages/agent-runtime', 'packages/adk', 'apps/agent-runtime', 'apps/agent-console']) {
       expect(dirs).toContain(dir)
     }
   })
@@ -55,7 +55,7 @@ describe('the repository', () => {
   it('lints the cloud, specs and agent packages through lint:platform', () => {
     const root = JSON.parse(require('fs').readFileSync(join(ROOT, 'package.json'), 'utf-8')) as RootPackageJson
     const linted = followScript(root, listWorkspacePackages(ROOT, root), 'lint').linted
-    for (const dir of ['apps/web', 'apps/cloud-runner', 'apps/platform-api', 'apps/relay', 'apps/own-machine', 'packages/browser-host', 'packages/platform-client', 'packages/db', 'packages/spec-model', 'packages/agent-spec', 'packages/agent-ontology', 'packages/agent-connectors', 'packages/agent-picture', 'packages/agent-runtime', 'packages/adk', 'apps/agent-runtime', 'apps/agent-console']) {
+    for (const dir of ['apps/web', 'apps/cloud-runner', 'apps/platform-api', 'apps/relay', 'apps/own-machine', 'apps/terminal', 'packages/browser-host', 'packages/platform-client', 'packages/db', 'packages/spec-model', 'packages/agent-spec', 'packages/agent-ontology', 'packages/agent-connectors', 'packages/agent-picture', 'packages/agent-runtime', 'packages/adk', 'apps/agent-runtime', 'apps/agent-console']) {
       expect(linted.has(dir)).toBe(true)
     }
   })
@@ -138,7 +138,7 @@ describe('reading commands', () => {
   })
 
   it('handles Windows separators in cd', () => {
-    expect(interpretCommand('cd ..\\cli', 'apps/electron')).toEqual({ kind: 'cd', dir: 'apps/cli' })
+    expect(interpretCommand('cd ..\\test-client', 'apps/electron')).toEqual({ kind: 'cd', dir: 'apps/test-client' })
   })
 })
 

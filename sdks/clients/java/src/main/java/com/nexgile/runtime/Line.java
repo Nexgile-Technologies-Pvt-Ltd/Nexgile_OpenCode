@@ -71,6 +71,15 @@ final class Line {
         int status() { return response.statusCode(); }
         String header(String name) { return response.headers().firstValue(name).orElse(""); }
         BufferedReader lines() { return new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8)); }
+        /** The data of the next event of an open line, and only when all of it is there: a line can break in the middle of one. Null: the line has ended. */
+        static String nextData(BufferedReader lines, Answer answer) throws IOException {
+            var data = new StringJoiner("\n");
+            for (String text; (text = lines.readLine()) != null; answer.alive()) {
+                if (text.startsWith("data:")) data.add(text.substring(5));
+                else if (text.isEmpty() && data.length() > 0) return data.toString();
+            }
+            return null;
+        }
         byte[] bytes() throws IOException {
             var all = new ByteArrayOutputStream();
             for (byte[] piece; (piece = response.body().readNBytes(8_192)).length > 0; alive()) all.write(piece);

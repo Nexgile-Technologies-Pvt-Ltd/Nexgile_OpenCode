@@ -32,6 +32,8 @@ describe('commits in the name of the person who works', () => {
     forget: id => { calls.push(`forget ${id}`) },
     commandEnv: () => env,
     handsOf: async () => ({}),
+    ownEnv: async () => ({}),
+    openedAs: () => null,
     onAsk: listener => { tell = listener; return () => { calls.push('stopped') } },
   }
   const cards = () => managed.messages.filter(message => message.gitAccount)
@@ -73,6 +75,20 @@ describe('commits in the name of the person who works', () => {
     expect(sessions[0]!.person()).toEqual({ kind: 'person', id: 'olivia' })
     managed.turnPersons!.add('eddie')
     expect(sessions[0]!.person()).toEqual({ kind: 'several' })
+  })
+
+  it('says where it works and in which chat: of a helper, the one that it helps, and no name of a hidden one', async () => {
+    managed.workingDirectory = '/work/shop'
+    managed.additionalDirectories = ['/work/api']
+    await beginTurnGit.call(sm, managed)
+    expect(sessions[0]!.place()).toEqual({ folders: ['/work/shop', '/work/api'], chat: { id: 'chat', title: 'Checkout' } })
+    const helper = createManagedSession({ id: 'helper', name: 'Look for it' }, { id: 'ws', name: 'WS', rootPath: root, createdAt: 1 } as never, { messagesLoaded: true })
+    Object.assign(helper, { parentSessionId: 'chat', workingDirectory: '/work/shop' })
+    sm.sessions.set('helper', helper)
+    await beginTurnGit.call(sm, helper)
+    expect(sessions[1]!.place()).toEqual({ folders: ['/work/shop'], chat: { id: 'chat', title: 'Checkout' } })
+    managed.hidden = true
+    expect(sessions[1]!.place().chat).toEqual({ id: 'chat' })
   })
 
   it('the agent hears only what is refused', async () => {

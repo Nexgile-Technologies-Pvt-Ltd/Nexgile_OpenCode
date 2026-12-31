@@ -4,9 +4,11 @@
  */
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, Unreachable } from '../../api/client.ts'
-import { FileRow, type FileRules, useEnds, useFileDesk } from '../../files/FileField.tsx'
+import { FileRow, type FileRules, limitsOf, LINK, useEnds, useFileDesk, wantsLink } from '../../files/FileField.tsx'
 import { type FileLimits, isOnItsWay } from '../../files/sending.ts'
 import { problemOfCode } from '../../files/sending.ts'
+import type { LinkedFile } from '../../files/LinkToFile.tsx'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -38,8 +40,12 @@ export interface ComposerProps<Taken> {
   draft: string
   /** A text that the person has chosen for the field. */
   wanted?: { text: string } | null
+  /** A file that the person has chosen beside the field, for the next message. */
+  given?: { file: File } | null
   /** The person has come here to write. */
   isFirst?: boolean
+  /** False: something else on the page is missing before a message can go, and the page says what. */
+  isReady?(): boolean
   /** Null: it was taken, and only the conversation says so. */
   onTaken(taken: Taken | null): void
   /** Looks what holds now. */
@@ -60,7 +66,7 @@ export function moveDraft(from: string, to: string): void {
 }
 export const hasDraft = (place: string): boolean => (drafts.get(place) ?? '').trim() !== ''
 
-export function Composer<Taken>({ area, agent, files: rules, send, newest, at, draft, wanted = null, isFirst = false, onTaken, onFailed, children }: ComposerProps<Taken>) {
+export function Composer<Taken>({ area, agent, files: rules, send, newest, at, draft, wanted = null, given = null, isFirst = false, isReady, onTaken, onFailed, children }: ComposerProps<Taken>) {
   const { t } = useTexts()
   const { voice } = useConsole()
   const id = useId()
@@ -72,11 +78,12 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
   const desk = useFileDesk(area, rules)
   const [keys, setKeys] = useState<readonly string[]>([])
   const [note, setNote] = useState<string | null>(null)
+  const [isLinking, setLinking] = useState(false)
   /** Of the message as it stands there. Another text is another message. `behind`: the newest one before it. */
   const sent = useRef<{ text: string; files: string[]; key: string; behind: number } | null>(null)
   const isBusy = useRef(false)
   const words = text.trim()
-  const limits: FileLimits = { types: null, most: rules?.most ?? 0 }
+  const limits: FileLimits = rules ? limitsOf(rules) : { types: null, most: 0 }
   const own = keys.flatMap((key) => desk?.known.get(key) ?? [])
   const isComing = own.some(isOnItsWay)
   useEnds(own, limits)
@@ -106,6 +113,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     desk?.files.handOver()
     setKeys([])
     setNote(null)
+    setLinking(false)
     voice.say(t('chat.sent'))
     onTaken(what)
   }
@@ -119,6 +127,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     if (isComing) return voice.say(t('chat.files.wait'))
     const ready = own.flatMap((file) => (file.state === 'ready' && file.id !== null ? [{ key: file.key, id: file.id }] : []))
     if (words === '' && ready.length === 0) return field.current?.focus()
+    if (isReady && !isReady()) return
     const files = ready.map((file) => file.id)
     if (sent.current?.text !== words || sent.current.files.join() !== files.join()) sent.current = { text: words, files, key: crypto.randomUUID(), behind: newest?.number ?? 0 }
     isBusy.current = true
@@ -151,6 +160,13 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     setNote(hasFolder ? t('sending.note.folder') : fitting.length < chosen.length ? t('sending.note.tooMany', { count: MOST_FILES }) : null)
     setKeys([...keys, ...fitting.map((file) => desk.files.add(file, limits))])
   }
+  const hasTaken = useRef<{ file: File } | null>(null)
+  useEffect(() => {
+    if (!given || !desk || hasTaken.current === given) return
+    hasTaken.current = given
+    take([given.file])
+    field.current?.focus()
+  }, [given, desk])
   const remove = (key: string): void => {
     desk?.files.remove(key)
     setKeys(keys.filter((one) => one !== key))
@@ -187,6 +203,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
         </ul>
       )}
       <Said className="text-label break-words empty:hidden">{note}</Said>
+      {desk && rules && (isLinking || wantsLink(own, limits)) && <OpenPage page={LINK} area={area} links={rules.links} of={t('chat.files')} isOff={isSending || own.length >= MOST_FILES} isAsked={isLinking} classOf={desk.files.classOf} onTaken={(there: LinkedFile) => setKeys((before) => [...before, desk.files.addLinked(there, limits)])} />}
       <div data-drop={desk ? '' : undefined} className={`rounded-xl border bg-paper has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-1 has-[textarea:focus-visible]:outline-focus ${isOver ? 'border-accent bg-fill-selected' : 'border-control'}`}>
         <label htmlFor={id} className="sr-only">
           {t('chat.write', { agent })}
@@ -216,6 +233,11 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
               <Button title={t('chat.files.add')} aria-label={t('chat.files.add')} disabled={isSending} onClick={() => chooser.current?.click()} className="shrink-0 border-transparent bg-transparent px-2.5">
                 <Icon name="clip" />
               </Button>
+              {limits.mostOfLink !== undefined && (
+                <Button title={t('sending.byLink')} aria-label={t('sending.byLink')} aria-expanded={isLinking} disabled={isSending} onClick={() => setLinking(!isLinking)} className="shrink-0 border-transparent bg-transparent px-2.5">
+                  <Icon name="link" />
+                </Button>
+              )}
               <input
                 ref={chooser}
                 type="file"

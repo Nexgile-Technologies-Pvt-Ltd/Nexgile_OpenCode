@@ -386,6 +386,14 @@ describe('message admission', () => {
     expect(turns.map(t => t.message)).toEqual(['q1'])
   })
 
+  it('does not start the turn when Stop comes as soon as its message is taken in (EVR-2)', async () => {
+    const { turns } = idleSession('stopped-at-once')
+    await sm.sendMessage('stopped-at-once', 'look at it', [], [], undefined, undefined, undefined, () => { void sm.cancelProcessing('stopped-at-once') })
+    expect(turns).toHaveLength(0)
+    await waitFor(() => events.some(e => e.type === 'complete' || e.type === 'interrupted'), 'the end of the turn')
+    expect(sm.getSessions().find(s => s.id === 'stopped-at-once')?.isProcessing ?? false).toBe(false)
+  })
+
   it('runs messages queued before a restart ahead of the send that loads the session', async () => {
     const { managed, turns } = idleSession('recovered')
     managed.messages = [{ id: 'saved-queued', role: 'user', content: 'sent before the restart', timestamp: Date.now() - 1000, isQueued: true }]

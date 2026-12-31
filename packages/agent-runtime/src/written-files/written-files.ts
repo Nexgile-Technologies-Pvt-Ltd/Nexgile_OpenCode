@@ -8,16 +8,17 @@ import type { LookKind } from '@nexgile/agent-spec/file-templates'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import type { WrittenKind } from '@nexgile/agent-spec/schema'
 import { idFrom } from '../calculations/ids.ts'
-import { type Clock, NotNow, type RunScope } from '../contracts/index.ts'
+import { type Clock, NotNow, type RunScope, type SentFile, type OpenedMark } from '../contracts/index.ts'
 import { createPrinter, type OpensOldFiles, type Printed, type PrintedType, type Printer } from '../documents/index.ts'
-import { fileName, type Files, FileParts, MOST_OF_A_FILE } from '../files/index.ts'
-import { folderOfFile } from '../files/gone.ts'
+import { fileName, type Files, FileParts, MOST_OF_A_MADE_FILE } from '../files/index.ts'
+import { folderOfFile } from '../files/folder.ts'
+import { FILE_ID } from '../files/in-input.ts'
 import { newFileKey, PART_BYTES } from '../files/parts.ts'
 import { ScannerAway } from '../files/viruses/index.ts'
 import { ENDINGS, type MarkedPicture } from '../pictures/mark.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { addWrittenFile, type DrawnBy, type FileFound, type FilePart, type FileRow, getFile, keepPages, lastWritten, listDrawn, type MostWritten, type WrittenFile as NewVersion, sha256, type Store, type ToldFile } from '../store/index.ts'
-import type { FileOrder, FileSource, OwnKind } from './make.ts'
+import { addUnfit, addWrittenFile, type DrawnBy, type FileFound, type FilePart, type FileRow, getFile, keepPages, lastWritten, listDrawn, type MostWritten, type WrittenFile as NewVersion, sha256, type Store, type ToldFile } from '../store/index.ts'
+import type { Draft, FileOrder, FileSource, OwnKind } from './make.ts'
 import { createFileWriter, type FileWriter } from './writer.ts'
 
 /** Of one case, with all versions. */
@@ -40,12 +41,18 @@ export interface FileToWrite {
   order: FileOrder
   /** The name of the template in the package. */
   template: string | null
+  /** Values that a step has opened stand in the data (`markOf`). */
+  opened?: OpenedMark
 }
 
 /** `isNew`: whether this step has written it, and not another one the same before. */
 export type FileWritten = { kind: 'written'; file: FileRow; isNew: boolean }
 /** `code`: for the package, which can answer it with `on_failure`. `again`: another attempt may go better. */
-export type NotWritten = { kind: 'refused'; code: 'file_not_written' | 'too_many_files' | 'files_not_here' | 'pdf_not_made'; message: string; again: boolean }
+export type NotWritten = {
+  kind: 'refused'; code: 'file_not_written' | 'too_many_files' | 'files_not_here' | 'pdf_not_made'; message: string; again: boolean
+  /** Of a value that does not fit its shape: under this number a person looks at what came. `message` can have a piece of the value in it then, so whoever passes it on has it looked at. */
+  unfit?: { file: string; name: string; misfits: number }
+}
 
 /** A file that `write` has written, of which a PDF is made. */
 export interface FileToPrint {
@@ -69,6 +76,8 @@ export type PicturesKept = { kind: 'kept'; files: FileWritten[] }
 export interface WrittenFiles {
   /**
    * Writes a file and keeps it for the case.
+   *
+   * What does not fit the shape of a JSON is never a file, and is kept for people to look at until this step has written the same name once more.
    *
    * - Repeat: the same step with the same data has the same file, and no second version.
    * - Restart: what was not kept is written again.
@@ -106,6 +115,8 @@ export interface WrittenFilesOptions {
   keys: RuntimeKeys
   clock: Pick<Clock, 'now'>
   files: Pick<Files, 'lookAt'>
+  /** The files of the case with their bytes, for the pictures in a page. Left out: a page that wants one is not written. */
+  given?: { of(scope: RunScope, ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>> }
   /** Whether an area works with files. */
   isOn(areaId: string): boolean
   /** The service that prints files, or null: this machine does it where it can. */
@@ -135,24 +146,32 @@ export class StoredWrittenFiles implements WrittenFiles {
     this.printer = options.printer ?? createPrinter(options.office)
   }
 
-  async write(by: WrittenBy, { name: given, as, order, template }: FileToWrite, signal?: AbortSignal): Promise<(FileWritten & { bytes: Uint8Array }) | NotWritten> {
+  async write(by: WrittenBy, { name: given, as, order, template, opened }: FileToWrite, signal?: AbortSignal): Promise<(FileWritten & { bytes: Uint8Array }) | NotWritten> {
     const { store, isOn } = this.options
     const { areaId, runId, caseId } = by.scope
     if (!isOn(areaId)) return refused('files_not_here', 'This area does not work with files. An operator can switch that on.')
     const name = nameOfFile(given, as)
     if (name === null) return refused('file_not_written', 'The name of the file is empty.')
-    const made = await this.writer.write({ ...order, source: this.withLook(areaId, order.source) }, signal)
-    if (!made.ok) return refused('file_not_written', made.message)
+    const whole = { ...order, source: this.withLook(areaId, order.source) }
+    let mark = opened ?? null
+    let made = await this.writer.write(whole, signal)
+    if (!made.ok && made.needs) {
+      const pictures = await this.picturesFor(by.scope, made.needs, signal)
+      if (pictures.kind === 'refused') return pictures
+      mark = stricter(mark, pictures.opened)
+      made = await this.writer.write({ ...whole, pictures: pictures.here }, signal)
+    }
+    if (!made.ok) return made.draft ? this.keepUnfit(by, name, made.draft, made.message, mark) : refused('file_not_written', made.message)
     const { bytes, holds } = made
     const digest = sha256(bytes)
-    const id = idFrom('file', [areaId, runId, callOf(by), name, digest])
+    const id = idFrom('file', [areaId, runId, callOf(by), name, digest, ...(mark ? [JSON.stringify(mark)] : [])])
     const known = await store.inArea(areaId, async (tx) => {
       const last = (await getFile(tx, id)) ?? (await lastWritten(tx, { caseId, name }))
-      return last?.digest === digest && last.state === 'ready' ? last : null
+      return last?.digest === digest && last.state === 'ready' && JSON.stringify(last.opened) === JSON.stringify(mark) ? last : null
     }, 'files.written')
     if (known) return { ...writtenBy(by, known), bytes }
     signal?.throwIfAborted()
-    const kept = await this.keep(by, { id, name, template, digest, bytes, madeFrom: null, told: null, holds: holds.length > 0 ? holds : null })
+    const kept = await this.keep(by, { id, name, template, digest, bytes, madeFrom: null, told: null, holds: holds.length > 0 ? holds : null, opened: mark })
     return kept.kind === 'written' ? { ...kept, bytes } : kept
   }
 
@@ -168,15 +187,54 @@ export class StoredWrittenFiles implements WrittenFiles {
     const bytes = printed.ok ? printed.pdf : new TextEncoder().encode(standsIn(from))
     const digest = sha256(bytes)
     const pages = printed.ok ? ((await this.options.countPages?.(bytes, signal)) ?? null) : null
-    const kept = await this.keep(by, { id: idFrom('file', [areaId, runId, callOf(by), name, digest, from.id]), name, template: from.template, digest, bytes, madeFrom: from.id, told: printed.ok ? null : 'text', holds: pages === null ? null : [{ what: 'pages', count: pages }] })
+    const kept = await this.keep(by, { id: idFrom('file', [areaId, runId, callOf(by), name, digest, from.id]), name, template: from.template, digest, bytes, madeFrom: from.id, opened: from.opened, told: printed.ok ? null : 'text', holds: pages === null ? null : [{ what: 'pages', count: pages }] })
     // a workbook has rows and sheets, and on how many pages it is printed says nothing about it
     if (kept.kind === 'written' && pages !== null && from.type === TYPES.docx) await store.inArea(areaId, (tx) => keepPages(tx, { id: from.id, pages }), 'files.written')
     return kept
   }
 
+  /** The pictures of the case that stand in a page, each inside the file. */
+  private async picturesFor(scope: RunScope, ids: readonly string[], signal?: AbortSignal): Promise<{ kind: 'loaded'; here: Record<string, string>; opened: OpenedMark | null } | NotWritten> {
+    const found = (await this.options.given?.of(scope, ids)) ?? (new Map() as ReadonlyMap<string, SentFile>)
+    const no = (why: string): NotWritten => refused('file_not_written', why)
+    const pictures: Record<string, string> = {}
+    let left = MOST_OF_PICTURES
+    for (const id of ids) {
+      const file = found.get(id)
+      if (!file) return no(`One of the pictures of the page is no file of this case${FILE_ID.test(id) ? `: ${id}` : ''}.`)
+      if (file.isTold) {
+        // a test names its files, and has no bytes of a picture
+        pictures[id] = MADE_UP_PICTURE
+        continue
+      }
+      if (!IN_A_PAGE.has(file.mediaType)) return no(`“${file.name}” cannot stand in a page: that takes pictures of the kinds PNG, JPEG, GIF and WebP.`)
+      if (file.size > MOST_OF_A_PICTURE) return no(`“${file.name}” is larger than ${MOST_OF_A_PICTURE / 1024 / 1024} MB, and no picture in a page may be. Make it smaller first.`)
+      if ((left -= file.size) < 0) return no(`The pictures of the page have more than ${MOST_OF_PICTURES / 1024 / 1024} MB together. Take fewer, or smaller ones.`)
+      const bytes = Buffer.concat(await Array.fromAsync(file.read(signal)))
+      pictures[id] = `data:${file.mediaType};base64,${bytes.toString('base64')}`
+    }
+    return { kind: 'loaded', here: pictures, opened: [...found.values()].reduce<OpenedMark | null>((all, { opened }) => stricter(all, opened ?? null), null) }
+  }
+
+  /** What came of a file that does not fit its shape. No program gets it, so nobody looks for viruses in it. */
+  private async keepUnfit(by: WrittenBy, name: string, draft: Draft, message: string, opened: OpenedMark | null): Promise<NotWritten> {
+    const { store, keys, clock } = this.options
+    const { areaId, runId, caseId } = by.scope
+    const bytes = new TextEncoder().encode(JSON.stringify(draft))
+    const digest = sha256(bytes)
+    const id = idFrom('file', [areaId, runId, callOf(by), name, digest, 'unfit'])
+    const answer: NotWritten = { ...refused('file_not_written', message), unfit: { file: id, name, misfits: draft.misfits.length } }
+    // written once more, its bytes would have another key than its row has
+    if ((await store.inArea(areaId, (tx) => getFile(tx, id), 'files.unfit'))?.state === 'refused') return answer
+    const row = { id, dataKey: newFileKey(keys, areaId, id) }
+    const parts = await this.partsOf(areaId, row, bytes)
+    await store.inArea(areaId, (tx) => addUnfit(tx, { ...row, name, type: TYPES.json, size: bytes.length, digest, hasPassword: false, parts, lookedBy: null, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: callOf(by) }), 'files.unfit')
+    return answer
+  }
+
   /** A document without a template of the package has the look of the company. */
   private withLook(areaId: string, source: FileSource): FileSource {
-    const look = source.way === 'content' && (source.as === 'docx' || source.as === 'pptx') ? this.options.lookOf?.(areaId)[source.as] : undefined
+    const look = (source.way === 'content' || source.way === 'blocks') && (source.as === 'docx' || source.as === 'pptx') ? this.options.lookOf?.(areaId)[source.as] : undefined
     return look === undefined ? source : { ...source, look } as FileSource
   }
 
@@ -239,7 +297,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     const { keys, clock, files } = this.options
     const { areaId, runId, caseId } = by.scope
     const { id, name, madeFrom } = of
-    if (bytes.length > MOST_OF_A_FILE) return refused(madeFrom === null ? 'file_not_written' : 'pdf_not_made', `${name} would be larger than ${MOST_OF_A_FILE / 1024 / 1024} MB. Give it less data, or write several files.`)
+    if (bytes.length > MOST_OF_A_MADE_FILE) return refused(madeFrom === null ? 'file_not_written' : 'pdf_not_made', `${name} would be larger than ${MOST_OF_A_MADE_FILE / 1024 / 1024} MB. Give it less data, or write several files.`)
     let found: FileFound
     try {
       // a template came with a package and the data from anywhere, so somebody looks into it as into every other file
@@ -250,9 +308,14 @@ export class StoredWrittenFiles implements WrittenFiles {
     }
     if (found.state === 'refused') return refused('file_not_written', found.why === 'virus' ? 'The program that looks for viruses found one in the file, so nobody gets it.' : 'The file was refused by the look into it.')
     const row = { id, dataKey: newFileKey(keys, areaId, id) }
+    const parts = await this.partsOf(areaId, row, bytes)
+    return { ...of, ...row, type: OF_A_PROGRAM[name.slice(name.lastIndexOf('.') + 1)] ?? found.type, size: bytes.length, hasPassword: false, parts, lookedBy: found.lookedBy, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: callOf(by) }
+  }
+
+  private async partsOf(areaId: string, row: Pick<FileRow, 'id' | 'dataKey'>, bytes: Uint8Array): Promise<FilePart[]> {
     const parts: FilePart[] = []
     for (let at = 0; at < bytes.length; at += PART_BYTES) parts.push(await this.parts.write(areaId, row, at, bytes.subarray(at, at + PART_BYTES)))
-    return { ...of, ...row, type: found.type, size: bytes.length, hasPassword: false, parts, lookedBy: found.lookedBy, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: callOf(by) }
+    return parts
   }
 
   /** No row names these bytes. */
@@ -261,7 +324,20 @@ export class StoredWrittenFiles implements WrittenFiles {
   }
 }
 
-type ToLookAt = { bytes: Uint8Array } & Pick<NewVersion, 'id' | 'name' | 'digest' | 'template' | 'madeFrom' | 'told' | 'holds' | 'drawn'>
+const MOST_OF_A_PICTURE = 10 * 1024 * 1024
+/** In the page they take a third more, and a file has at most `MOST_OF_A_MADE_FILE`. */
+const MOST_OF_PICTURES = 36 * 1024 * 1024
+/** Every browser shows them, and none of them can hold a program. */
+const IN_A_PAGE: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+/** A grey field, for a picture of which a test has only the name. */
+export const MADE_UP_PICTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAAAAADhZOFXAAAADklEQVR42mM4AQUMlDEACLEyAbXAq2UAAAAASUVORK5CYII='
+/** The look reads the beginning of a file, and a long JSON looks like any text there. These were written by a program, so it is known what they are. */
+const OF_A_PROGRAM: Readonly<Record<string, string>> = { json: TYPES.json, jsonl: TYPES.jsonl, xml: TYPES.xml }
+
+/** Agents may read a file that holds two of them when they may read both. */
+const stricter = (one: OpenedMark | null, other: OpenedMark | null): OpenedMark | null => (one && other ? { agents: one.agents === true && other.agents === true } : (one ?? other))
+
+type ToLookAt = { bytes: Uint8Array } & Pick<NewVersion, 'id' | 'name' | 'digest' | 'template' | 'madeFrom' | 'told' | 'holds' | 'drawn' | 'opened'>
 class TooMany extends Error {}
 
 const tooMany = (most: MostWritten): NotWritten => refused('too_many_files', `This case has as many written files as one may have: ${most.files.toLocaleString('en-US')}, or ${most.bytes / 1024 / 1024 / 1024} GB.`)
@@ -299,7 +375,7 @@ const MOST_BEFORE_A_NUMBER = 150
 
 function stemOf(given: string, isItsEnding: (ending: string) => boolean): string | null {
   const plain = given.replace(/\s+/g, ' ').replace(NOT_IN_A_NAME, '-').trim()
-  const ending = /\.([a-z]{2,4})$/i.exec(plain)?.[1]
+  const ending = /\.([a-z]{2,5})$/i.exec(plain)?.[1]
   const stem = (ending !== undefined && isItsEnding(ending.toLowerCase()) ? plain.slice(0, -ending.length - 1) : plain).replace(/(?<![. ])[. ]+$/, '')
   return stem.replace(/[-. ]/g, '') === '' ? null : stem
 }

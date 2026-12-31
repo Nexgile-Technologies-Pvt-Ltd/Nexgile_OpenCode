@@ -27,7 +27,7 @@
  *   - `restrictedTexts` (TRC-9): one entry for the texts from restricted sources that wait for the person's answer.
  * - `prompts`: the prompt chips that apply (`PROJECT_HOME_PROMPTS`, in that order), each only for people with the
  *   right to act on it: `write_product_overview` (`document.edit`: no product or steering document holds text of its
- *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec), `connect_repository`
+ *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec; DPH-7: nor a feature, where a feature has one page), `connect_repository`
  *   (`repositories.manage`: none connected), `items_without_phase` (`workItem.write`: the project has phases and an
  *   open item is in none), `requirements_without_design` (`document.edit`: of the 20 newest specs whose requirements or
  *   bug report are approved and whose design is not, one has a design with no text of its own) and
@@ -46,7 +46,8 @@
  *   such a product (area-steps.ts); null when Get started asked about none.
  *
  * - `rules` (RUL-2, while `specs.rule_certainty` is on): how many rules the project's features have, and how many of
- *   them were read in the code, concluded or confirmed; null while nobody said any of this.
+ *   them were read in the code, concluded or confirmed; null while nobody said any of this, and for a product without
+ *   code (`rulesOf`).
  * - `sources` (TRC-7, while `specs.source_coverage` is on): how many requirements the project's specs have, and how many
  *   of them have a source (source-coverage.ts); null while there is no requirement.
  * - `agentsAtWork` (SHL-4): what agents do in the project now (agents-at-work/), as `waits` in a
@@ -112,11 +113,14 @@ import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
 import { expertInterviewsOn } from './expert-interviews/env.ts'
 import { openedHandlers } from './opened.ts'
 import { questionSetsOn } from './question-sets/flag.ts'
+import { RECOVERY_FLAG } from './recovery/service.ts'
+import { isWholeProductWritten, lacksWholeProduct } from './recovery/whole-product.ts'
 import { ruleChecksOn } from './rule-checks/service.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
 import { menuCountHandlers } from './menu-counts.ts'
 import { PRODUCT_STARTER_LINES } from './where-to-begin.ts'
+import { ofToday } from './past-work/today.ts'
 
 // ---- prompts ----
 
@@ -132,6 +136,18 @@ export async function hasLiveSpec(tx: OrgTx, projectId: string): Promise<boolean
   const rows = await tx.named('specs.home.any_spec')<{ one: number }>`
     select 1 as one from specs where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null limit 1`
   return rows.length > 0
+}
+
+/**
+ * Whether the project has a page that says what to build: a spec, or, where a feature has one page (DPH-7, `onePage`), a feature. A run that writes
+ * them all, or did, counts too (WHL-6): they wait to be taken over, and nobody is told to begin with the first one.
+ */
+export async function hasFirstPage(tx: OrgTx, projectId: string, onePage: boolean): Promise<boolean> {
+  if (await hasLiveSpec(tx, projectId)) return true
+  if (!onePage) return false
+  const rows = await tx.named('specs.home.any_feature')<{ one: number }>`
+    select 1 as one from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null limit 1`
+  return rows.length > 0 || (await isWholeProductWritten(tx, projectId))
 }
 
 async function hasRepository(tx: OrgTx, projectId: string): Promise<boolean> {
@@ -206,7 +222,7 @@ export async function promptsFor(ctx: RequestContext, deps: AppDeps, tx: OrgTx, 
   const out: ProjectHomePrompt[] = []
   // SGN-7: the product document and the phases are the whole project's, so somebody with a role on a part has neither to do
   if (!part && allowed.has('document.edit') && (await needsProductOverview(tx, projectId))) out.push('write_product_overview')
-  if (allowed.has('spec.create') && !(await hasLiveSpec(tx, projectId))) out.push('first_spec')
+  if (allowed.has('spec.create') && !(await hasFirstPage(tx, projectId, fullDepthOn(deps.flags, tx.orgId, actorOf(ctx).userId)))) out.push('first_spec')
   if (allowed.has('repositories.manage') && !(await hasRepository(tx, projectId))) out.push('connect_repository')
   if (!part && allowed.has('workItem.write') && (await hasItemsWithoutPhase(tx, projectId))) out.push('items_without_phase')
   if (allowed.has('document.edit') && (await hasRequirementsWithoutDesign(tx, projectId))) out.push('requirements_without_design')
@@ -252,6 +268,18 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
   return unfilled.some((r) => hasOwnText(r.markdown, requirementStarters(r.kind, r.title, r.type, settings)))
 }
 
+/**
+ * RUL-2: how sure the rules are, which says something where there is code to read. Of a product that nobody built yet it said of the rules from its
+ * brief that they had "no code named" (WLK-1): there it is null, and `sources` says how many requirements say where they come from.
+ */
+async function rulesOf(tx: OrgTx, projectId: string, at: Date): Promise<ProjectHome['rules']> {
+  const rules = await markedRules(tx, projectId, at)
+  if (!rules || rules.counts.read + rules.counts.observed + rules.counts.confirmed > 0) return rules
+  const [found] = await tx.named('specs.home.has_code')<{ hasCode: boolean }>`
+    select exists (select 1 from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId}) as "hasCode"`
+  return found!.hasCode ? rules : null
+}
+
 /** The five steps, done or not, in `PROJECT_CHECKLIST_STEPS` order. */
 export async function checklistFor(tx: OrgTx, projectId: string): Promise<ProjectHome['checklist']> {
   const rows = await tx.named('specs.home.checklist')<ChecklistRow>`
@@ -262,7 +290,7 @@ export async function checklistFor(tx: OrgTx, projectId: string): Promise<Projec
           and (f.status in ('processing', 'ready') or (f.status = 'uploading' and f.current_version > 1))) as knowledge,
       exists (select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id
               where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and not ${databaseCopySql(tx)}) as repository,
-      exists (select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId}) as "workItems",
+      exists (select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and ${ofToday(tx, 'work_items')}) as "workItems",
       (
         exists (
           select 1 from specs
@@ -314,6 +342,8 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
           if (!role) throw new ApiError('not_found')
           return { project, role, allowed: new Set(allowed), areas, guest }
         }, { userId, name: 'specs.projects.home.person' })
+        // WHL-6: the one start of the whole product, for who may start a run
+        const offersStart = !areas && !guest && project.kind !== 'programme' && allowed.has('document.edit') && fullDepthOn(deps.flags, orgId, userId) && deps.flags.isEnabled(RECOVERY_FLAG, { orgId, userId })
         const read = async (tx: OrgTx) => {
           // `waits` names a list that cannot be read, so with it the home is there without that list
           const list = <T>(read: () => Promise<HomeList<T>>) => orEmpty(ctx.log, tx, read)
@@ -335,8 +365,9 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             prompts: await promptsFor(ctx, deps, tx, project.id, allowed, areas === true),
             checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
             areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId, userId }) ? await areaStepsFor(tx, project.id) : null,
-            rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId, userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
+            rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId, userId }) ? await rulesOf(tx, project.id, new Date(deps.now())) : null,
             sources: coverageOn(deps.flags, orgId, userId) ? await sourceCounts(tx, project.id) : null,
+            ...(offersStart && (await lacksWholeProduct(tx, { userId, projectId: project.id }, deps.flags.isEnabled('specs.knowledge', { orgId, userId }))) ? { lacksWholeProduct: true as const } : {}),
           }
         }
         const env = { db: deps.db, now: deps.now, logger: ctx.log }

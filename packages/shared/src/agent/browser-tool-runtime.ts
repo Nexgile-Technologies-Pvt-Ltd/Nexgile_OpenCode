@@ -52,6 +52,7 @@ import {
   type BrowserMediaFeature,
 } from '@nexgile/protocol/browser-devices';
 import { BROWSER_EVALUATE_ANSWERS_REFUSAL, browserEvaluateAnswersRequests } from '@nexgile/protocol/browser-mocks';
+import type { PageEditCheck } from '@nexgile/protocol/page-edits';
 import { PARITY_COMMANDS, PARITY_HELP_LINES, executeParityCommand } from './browser-tool-parity.ts';
 
 export interface BrowserCommandImage {
@@ -156,6 +157,7 @@ export function getBrowserToolHelp(): string {
     '                [--contrast more|no-preference] [--media screen|print]   (value "default" or "reset" undoes)',
     '  network-state <online|offline>                 take the session offline (every request fails)',
     ...PARITY_HELP_LINES,
+    '  check-edits                                    after changes by hand came into the chat: loads the page and says which are in the code',
     '  start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]   record the page (GIF by default)',
     '  video-chapter <title> [--description <text>] [--duration <ms>]       chapter card in the recording',
     '  stop-video                                     save the recording; the step links the file',
@@ -163,7 +165,7 @@ export function getBrowserToolHelp(): string {
     '  stop-tracing                                   save the trace (index.html viewer + trace.har)',
     '',
     'Batching (string mode, semicolon-separated, stops after navigation commands):',
-    '  fill @e1 user@example.com; fill @e2 password123; click @e3',
+    '  fill @e1 Berlin; fill @e2 Paris; click @e3',
     '',
     'Array mode (JSON array input, no batch splitting/tokenization):',
     '  ["evaluate", "var x = 1; var y = 2; x + y"]',
@@ -174,7 +176,7 @@ export function getBrowserToolHelp(): string {
     '  click @e12',
     '  click-at 350 200',
     '  drag 100 200 300 400',
-    '  fill @e5 user@example.com',
+    '  fill @e5 Berlin',
     '  type Hello World',
     '  upload @e3 /path/to/file.pdf',
     '  set-clipboard Name\\tAge\\nAlice\\t30',
@@ -1060,6 +1062,9 @@ export async function executeBrowserToolCommand(args: {
   const card = watchCards && !result.dialogOpened ? await readPageCard(fns) : null;
   // Every result that reaches a page ends with what went wrong there since the last one (BRW-06)
   const health = fns.takePageHealth && reachesPage(args.command) ? await fns.takePageHealth().catch(() => null) : null;
+  // What a person changed by hand on the page is not in the code (SHW-5): the agent would take it for the code's page
+  const byHand = fns.pageEdits && looksAtPage(args.command) ? await fns.pageEdits.onPage().catch(() => 0) : 0;
+  if (byHand > 0) notes.push(changedByHandNote(byHand));
   if (notes.length === 0 && !health && !card) return redactResult(fns, result);
   const output = [...notes, result.output, ...(card ? [describePageCardForAgent(card)] : []), ...(health ? [health] : [])].join('\n\n');
   return redactResult(fns, { ...result, output });
@@ -1181,6 +1186,31 @@ async function redactResult(fns: BrowserPaneFns, result: BrowserCommandResult): 
 const NO_PAGE_COMMANDS = new Set(['--help', '-h', 'help', 'release', 'close', 'hide', 'windows', 'route-list', 'tabs']);
 
 /** Whether a call (one command or a batch) acts on or reads a page. */
+const LOOKS: ReadonlySet<string> = new Set(['snapshot', 'find', 'screenshot', 'screenshot-region', 'evaluate', 'verify-element', 'verify-text', 'verify-list', 'verify-value']);
+/** Whether a call reads what the page shows. */
+function looksAtPage(command: string | string[]): boolean {
+  if (Array.isArray(command)) return LOOKS.has(command[0]?.toLowerCase() ?? '');
+  return command.split(';').some(part => LOOKS.has(part.trim().split(/\s+/)[0]?.toLowerCase() ?? ''));
+}
+
+export const changedByHandNote = (count: number): string =>
+  `A person changed ${count === 1 ? 'one thing' : `${count} things`} by hand on this page and has not sent ${count === 1 ? 'it' : 'them'} yet. The page shows ${count === 1 ? 'it' : 'them'}, the code does not have ${count === 1 ? 'it' : 'them'}. Leave ${count === 1 ? 'it' : 'them'} to the person.`;
+
+/** `check-edits` in words: what is in the code now, and what is not, with what the page has instead. */
+export function describePageEditChecks(checks: PageEditCheck[] | null): string {
+  if (!checks || checks.length === 0) return 'No changes by hand were sent from this browser.';
+  const done = checks.filter(one => one.isSame).length;
+  const lines = checks.map(({ edit, isSame, now, wanted }, at) => {
+    const name = [edit.target.tagName, edit.target.name && JSON.stringify(edit.target.name)].filter(Boolean).join(' ');
+    if (isSame) return `${at + 1}. ok: ${name}: ${edit.what}`;
+    return `${at + 1}. not yet: ${name}: ${edit.what}: ${now === undefined ? 'the element was not found on the page' : `the page has ${JSON.stringify(shortText(now, 200))}`}${wanted === undefined ? '' : `, wanted is ${JSON.stringify(shortText(wanted, 200))}`}`;
+  });
+  return [
+    done === checks.length ? `All ${done} changes by hand are in the code: the page was loaded again and shows them.` : `${done} of ${checks.length} changes by hand are in the code. The page was loaded again for this.`,
+    ...lines,
+  ].join('\n');
+}
+
 function reachesPage(command: string | string[]): boolean {
   const names = Array.isArray(command)
     ? [command[0]]
@@ -2663,6 +2693,11 @@ async function executeSingleCommand(args: {
     if (!fns.recording) throw new Error(`${cmd} is not available here: this browser cannot record.`);
     const result = await fns.recording(action);
     return { output: result.text, appendReleaseHint: false };
+  }
+
+  if (cmd === 'check-edits') {
+    if (!fns.pageEdits) throw new Error('check-edits is not available here: nobody changes a page by hand in this browser.');
+    return { output: describePageEditChecks(await fns.pageEdits.check()), appendReleaseHint: false };
   }
 
   // The Coding Agent's other browser tools, as commands (BRW-14: see browser-tool-parity.ts)

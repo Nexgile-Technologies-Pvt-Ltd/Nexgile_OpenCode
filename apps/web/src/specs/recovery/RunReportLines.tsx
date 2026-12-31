@@ -6,10 +6,11 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle } from 'lucide-react'
 import type { RecoveryReport, RecoveryReportCost, RecoveryReportKind, RecoveryReportLine } from '@nexgile/platform-client'
-import { decidedWords, kindWords, sideWords } from '@nexgile/spec-model/run-report-words'
+import { decidedWords, groupWords, kindWords, sideWords } from '@nexgile/spec-model/run-report-words'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { usePrinting } from '../../printing'
+import { useKnownSession } from '../../shell/session'
 import { KIND_LOOK, type FindingKind } from '../components/KindChip'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SheetLink } from '../components/SideSheet'
@@ -18,10 +19,10 @@ import { SPECS_LINK } from '../components/specs-styles'
 import type { RecoveryProblem } from './model'
 import { usePersonName } from './parts'
 import { TREE_CARD } from './ProductTreeCards'
-import { aboutOf, elsewhereHref, linesOf, SHOWN_AT_FIRST, SHOWN_MORE } from './run-report'
+import { aboutOf, askedOf, elsewhereHref, linesOf, othersOf, SHOWN_AT_FIRST, SHOWN_MORE } from './run-report'
 
 /** What is decided somewhere else, and the way there. */
-type Elsewhere = Exclude<RecoveryReportLine['does'], 'decide'>
+type Elsewhere = Exclude<RecoveryReportLine['does'], 'decide' | 'waiting'>
 export const ELSEWHERE: Record<Elsewhere, { says: string; to: string }> = {
   flag: { says: 'specs.recovery.report.elsewhere.flag', to: 'specs.recovery.report.act.toFlag' },
   rules: { says: 'specs.recovery.report.elsewhere.rules', to: 'specs.recovery.report.act.toRules' },
@@ -74,6 +75,8 @@ export interface LinePlace {
 
 export interface LinesProps {
   report: RecoveryReport
+  /** Who reads it: what they were asked stands before everything else. */
+  userId: string | null
   place: LinePlace
   /** Lines whose question is on its way. */
   asking: ReadonlySet<string>
@@ -85,19 +88,21 @@ export interface LinesProps {
 const ROW_BUTTON = 'min-h-8 max-w-full px-2.5 py-1 text-label-sm pointer-coarse:min-h-11'
 
 /** The one button of a line. */
-export function LineButton({ line, report, place, asking, onAsk }: Omit<LinesProps, 'problems'> & { line: RecoveryReportLine }) {
+export function LineButton({ line, report, place, asking, onAsk }: Omit<LinesProps, 'problems' | 'userId'> & { line: RecoveryReportLine }) {
   const { t } = useTranslation()
+  const { session } = useKnownSession()
   const may = (what: RecoveryReport['allowed'][number]) => report.allowed.includes(what)
   const of = (action: string) => t('specs.recovery.report.actionOf', { action, title: line.title.slice(0, 120) })
   const open = (words: string, does: string) => <SecondaryButton className={ROW_BUTTON} onClick={() => openSheet(lineSheet(line.id))} aria-label={of(words)} data-report-does={does}>{words}</SecondaryButton>
-  if (line.does !== 'decide' && line.state !== 'decided') {
+  if (line.does !== 'decide' && line.does !== 'waiting' && line.state !== 'decided') {
     // a flag has its answers at its sentence, one press away
     const words = t(line.does === 'flag' ? (may('decide') ? 'specs.recovery.report.act.decide' : 'specs.recovery.report.act.open') : ELSEWHERE[line.does].to)
     return <ShellLink href={elsewhereHref(line, place, report.runId)} className={`${SECONDARY_BUTTON_CLASS} ${ROW_BUTTON}`} aria-label={of(words)} data-report-does={line.does}>{words}</ShellLink>
   }
   if (line.state === 'decided' || !may('decide')) return open(t('specs.recovery.report.act.open'), 'open')
   if (line.group === 'differs' || line.state === 'asked') return open(t('specs.recovery.report.act.decide'), 'decide')
-  if (!line.mayKnow || !may('ask')) return open(t('specs.recovery.report.act.answer'), 'answer')
+  // nobody has to ask themselves
+  if (!line.mayKnow || line.mayKnow.id === session?.user.id || !may('ask')) return open(t('specs.recovery.report.act.answer'), 'answer')
   const isAsking = asking.has(line.id)
   const words = t('specs.recovery.report.act.ask', { name: line.mayKnow.name ?? t('specs.members.unnamed') })
   return (
@@ -113,16 +118,18 @@ function LineRow({ line, ...props }: LinesProps & { line: RecoveryReportLine }) 
   const costWords = useCostWords()
   const stateWords = useStateWords()
   const [why, state] = [line.state === 'open' ? costWords(line) : null, stateWords(line)]
+  const elsewhere = [...new Set(othersOf(props.report.lines, line).flatMap((l) => (l.page && l.page.title !== line.page?.title ? [l.page.title] : [])))]
   return (
     <li className="grid min-w-0 grid-cols-1 gap-x-3 gap-y-2 py-3 @lg:grid-cols-[8.5rem_minmax(0,1fr)_auto] @lg:items-center" data-report-line={line.id} data-report-kind={line.kind} data-report-state={line.state}>
       <div className="flex flex-wrap items-center gap-1.5"><LineChip kind={line.kind} />{line.isNew && line.state === 'open' && <span className="rounded-md bg-accent-tint px-1.5 py-0.5 text-caption font-medium text-accent" data-report-new="">{t('specs.recovery.report.isNew')}</span>}</div>
       <div className="flex min-w-0 flex-col gap-0.5 text-label-sm">
-        <h4 className="font-semibold wrap-anywhere"><SheetLink sheet={lineSheet(line.id)} className="rounded-sm hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><span dir="auto">{line.title}</span></SheetLink></h4>
+        <h4 className="font-semibold wrap-anywhere"><SheetLink sheet={lineSheet(line.id)} className="rounded-sm hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:relative pointer-coarse:-my-3.5 pointer-coarse:block pointer-coarse:py-3.5"><span dir="auto">{line.title}</span></SheetLink></h4>
         {line.sides.length > 0 && (
           <p className="line-clamp-3 text-foreground/70 wrap-anywhere print:line-clamp-none" data-report-sides={line.sides.length}>
             {line.sides.map((side, i) => <span key={i}>{i > 0 && ' '}<bdi>{sideWords(side, { t: (key, values) => t(key, values) })}</bdi>: <bdi>{side.says ?? t('specs.recovery.report.saysNothing')}</bdi>{/[.!?…]$/.test(side.says ?? '') ? '' : '.'}</span>)}
           </p>
         )}
+        {elsewhere.length > 0 && <p className="text-foreground/70 wrap-anywhere" data-report-also={elsewhere.length}>{t('specs.recovery.report.same.pages', { pages: formatList(elsewhere) })}</p>}
         {why && <p className="text-foreground/70 wrap-anywhere" data-report-why=""><bdi>{why}</bdi></p>}
         {state && <p className="font-medium wrap-anywhere" data-report-said=""><bdi>{state}</bdi></p>}
         {line.change && <ChangeState line={line} />}
@@ -201,18 +208,19 @@ function Group({ group, beside, children, ...props }: LinesProps & { group: 'dif
   const id = useId()
   const n = props.report.counts[group]
   const { open, asked, decided } = linesOf(props.report.lines, group)
+  const others = asked.filter((l) => l.asked?.person.id !== props.userId)
   const all = n.open + n.asked + n.decided
   const words = (key: string, count: number) => t(`specs.recovery.report.${key}`, { count, formatted: formatNumber(count) })
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col" data-report-group={group} data-open={n.open} data-all={all}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border pb-2">
-        <h3 id={id} className="text-label-lg font-semibold">{all === 0 ? t(`specs.recovery.report.group.${group}None`) : words(`group.${group}`, n.open)}</h3>
+        <h3 id={id} className="text-label-lg font-semibold">{groupWords(group, { newProduct: props.report.newProduct, all, count: n.open }, { t: (key, values) => t(key, values), number: formatNumber })}</h3>
         {open.length > 1 && beside}
       </div>
       {all > 0 && n.open === 0 && <p className="py-2.5 text-label-sm text-foreground/70" data-report-all-done="">{t('specs.recovery.report.group.allDone')}</p>}
       {open.length > 0 && <Rows {...props} lines={open} first={SHOWN_AT_FIRST} />}
       {children}
-      <Folded {...props} name="asked" lines={asked} words={words('group.asked', n.asked)} />
+      <Folded {...props} name="asked" lines={others} words={words('group.asked', n.asked - (asked.length - others.length))} />
       <Folded {...props} name="decided" lines={decided} words={words('group.decided', n.decided)} />
     </section>
   )
@@ -222,8 +230,16 @@ function Group({ group, beside, children, ...props }: LinesProps & { group: 'dif
 export function ReportLines({ orderState, ...props }: LinesProps & { orderState: ReactNode }) {
   const { t } = useTranslation()
   const { report } = props
+  const id = useId()
+  const mine = askedOf(report.lines, props.userId)
   return (
     <div className={`${TREE_CARD} @container gap-5 px-4 sm:px-5`} data-report-lines={report.lines.length}>
+      {mine.length > 0 && (
+        <section aria-labelledby={id} className="flex min-w-0 flex-col" data-report-mine={mine.length}>
+          <h3 id={id} className="border-b border-border pb-2 text-label-lg font-semibold">{t('specs.recovery.report.group.mine', { count: mine.length, formatted: formatNumber(mine.length) })}</h3>
+          <Rows {...props} lines={mine} first={SHOWN_AT_FIRST} />
+        </section>
+      )}
       <Group {...props} group="differs" beside={<span className="text-label-sm text-foreground/70">{t('specs.recovery.report.costlyFirst')}</span>} />
       <Group {...props} group="nobody" />
       {report.more > 0 && <p className="text-label-sm text-foreground/70" data-report-not-listed={report.more}>{t('specs.recovery.report.more', { count: report.more, formatted: formatNumber(report.more) })}</p>}

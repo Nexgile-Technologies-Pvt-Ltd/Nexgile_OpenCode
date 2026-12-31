@@ -39,7 +39,7 @@ export interface MoveResult {
   failed: number
   /** Where they are now; null: in no theme. */
   to: MoveTarget
-  what: 'moved' | 'declined' | 'undone'
+  what: 'moved' | 'closed' | 'declined' | 'changed' | 'undone'
   problem: FeedbackProblem | null
   /** The moved ones as they are now, each with where it was. */
   undo: Movable[]
@@ -48,10 +48,15 @@ export interface MoveResult {
 export interface Moves {
   saving: ReadonlySet<string>
   result: MoveResult | null
-  move(items: readonly Movable[], to: MoveTarget): Promise<void>
+  /** Each answers what became of it; null: nothing was sent. */
+  move(items: readonly Movable[], to: MoveTarget): Promise<MoveResult | null>
   /** Marks them as declined: nobody has to sort them any more. */
-  decline(items: readonly Movable[]): Promise<void>
-  undo(): Promise<void>
+  decline(items: readonly Movable[]): Promise<MoveResult | null>
+  /** Marks them as done. */
+  close(items: readonly Movable[]): Promise<MoveResult | null>
+  /** One was changed elsewhere on the page, and the page went on to another (EAS-3): it is said, and can be taken back, as if it was moved here. */
+  tell(before: Movable, updatedAt: string): void
+  undo(): Promise<MoveResult | null>
   dismiss(): void
 }
 
@@ -91,27 +96,29 @@ export function useMoves(client: SpecsClient, orgId: string, onMoved: () => void
   changed.current = onMoved
 
   const send = useCallback(
-    async (items: readonly Movable[], what: MoveResult['what'], to: MoveTarget, change: (item: Movable) => Change) => {
-      if (isBusy.current || items.length === 0) return
+    async (items: readonly Movable[], what: MoveResult['what'], to: MoveTarget, change: (item: Movable) => Change): Promise<MoveResult | null> => {
+      if (isBusy.current || items.length === 0) return null
       isBusy.current = true
       setResult(null)
       setSaving(new Set(items.map((item) => item.id)))
       const outcome = await changeEach(client, orgId, items, change)
       isBusy.current = false
       setSaving(NOTHING)
-      setResult({ ...outcome, to, what })
+      const result = { ...outcome, to, what }
+      setResult(result)
       changed.current()
+      return result
     },
     [client, orgId],
   )
   const move = useCallback((items: readonly Movable[], to: MoveTarget) => send(items.filter((item) => item.themeId !== (to?.id ?? null)), 'moved', to, (item) => changeOfMove(item, to)), [send])
   const decline = useCallback((items: readonly Movable[]) => send(items, 'declined', null, () => ({ status: 'declined' })), [send])
+  const close = useCallback((items: readonly Movable[]) => send(items, 'closed', null, () => ({ status: 'done' })), [send])
+  const tell = useCallback((before: Movable, updatedAt: string) => setResult({ moved: 1, conflicts: 0, failed: 0, problem: null, to: null, what: 'changed', undo: [{ ...before, updatedAt }] }), [])
   // a message goes back to where it was; the ones of one move may come from different themes
-  const undo = useCallback(async () => {
-    if (result) await send(result.undo, 'undone', null, changeOfUndo)
-  }, [result, send])
+  const undo = useCallback(async () => (result ? send(result.undo, 'undone', null, changeOfUndo) : null), [result, send])
   const dismiss = useCallback(() => setResult(null), [])
-  return { saving, result, move, decline, undo, dismiss }
+  return { saving, result, move, decline, close, tell, undo, dismiss }
 }
 
 /** Time to read it and to press Undo. Whoever is at it, with the pointer or the keyboard, has as much again. */
@@ -138,7 +145,7 @@ export function MoveNotice({ moves }: { moves: Moves }) {
   if (!result) return null
   const { moved, conflicts, failed, to, what } = result
   const parts = [
-    moved > 0 && (what === 'undone' ? t('specs.feedback.desk.move.undone', { count: moved }) : what === 'declined' ? t('specs.feedback.desk.move.declined', { count: moved }) : to ? t('specs.feedback.desk.move.moved', { count: moved, theme: to.key }) : t('specs.feedback.desk.move.takenOut', { count: moved })),
+    moved > 0 && (what === 'undone' ? t('specs.feedback.desk.move.undone', { count: moved }) : what === 'declined' ? t('specs.feedback.desk.move.declined', { count: moved }) : what === 'closed' ? t('specs.feedback.desk.move.closed', { count: moved }) : what === 'changed' ? t('specs.feedback.desk.move.changed', { key: result.undo[0]?.key ?? '' }) : to ? t('specs.feedback.desk.move.moved', { count: moved, theme: to.key }) : t('specs.feedback.desk.move.takenOut', { count: moved })),
     conflicts > 0 && t('specs.feedback.desk.move.conflicts', { count: conflicts }),
     failed > 0 && t('specs.feedback.desk.move.failed', { count: failed }),
   ].filter(Boolean)

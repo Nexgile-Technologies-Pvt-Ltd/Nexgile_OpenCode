@@ -12,7 +12,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { workspaceManifests } from '../dockerfile-rules.ts'
@@ -98,11 +98,26 @@ describe('the Dockerfile of each image', () => {
     const folders = [...new Set(programs.flatMap((p) => [p, ...workspaceFoldersLoadedBy(p)]))]
     expect(importsLeftOut(folders, ignore)).toEqual([])
     const isOut = leftOutBy(ignore)
-    expect(['apps/platform-api/src/studio/tests/routes.ts', 'apps/platform-api/src/http/__tests__/app.test.ts', 'apps/platform-api/src/config.test.ts', 'apps/platform-api/test/helpers/db.ts', 'infra/tests/image-rules.test.ts', 'docs/agents/runtime.md', 'docs/agents/expressions.md', 'node_modules/x/index.js'].map(isOut)).toEqual([false, true, true, true, true, true, false, true])
+    expect(['apps/platform-api/src/studio/tests/routes.ts', 'apps/platform-api/src/http/__tests__/app.test.ts', 'apps/platform-api/src/config.test.ts', 'apps/platform-api/test/helpers/db.ts', 'infra/tests/image-rules.test.ts', 'docs/agents/runtime.md', 'docs/agents/expressions.md', 'node_modules/x/index.js', 'CLAUDE.md', 'packages/shared/CLAUDE.md'].map(isOut)).toEqual([false, true, true, true, true, true, false, true, true, true])
     // What broke the image on main: Studio keeps its saved tests in a folder called tests, and the service stopped at its first import.
     expect(importsLeftOut(['apps/platform-api'], ignore.replace('!**/src/**/tests/\n', ''))).toContain('apps/platform-api/src/handlers.ts imports apps/platform-api/src/studio/tests/routes.ts, which .dockerignore leaves out')
     // It reads the sources of every package that a program loads: 7 seconds on GitHub's machine, right after the images were built.
   }, 60_000)
+
+  test('.dockerignore lets in everything that an image copies from this repository', () => {
+    const ignore = readFileSync(join(ROOT, '.dockerignore'), 'utf8')
+    const copied = (dockerfile: string): string[] =>
+      [...readFileSync(join(ROOT, dockerfile), 'utf8').replaceAll('\\\n', ' ').matchAll(/^COPY (?!--from)(.+)$/gm)].flatMap(([, line]) => line!.split(/\s+/).filter((part) => part !== '' && !part.startsWith('--')).slice(0, -1))
+    const leftOut = (given: string): string[] => {
+      const isOut = leftOutBy(given)
+      // an image with a list of its own beside its Dockerfile has a test of its own
+      const ofRoot = [...new Set(images.map(({ dockerfile }) => dockerfile))].filter((one) => !existsSync(join(ROOT, `${one}.dockerignore`)))
+      return ofRoot.flatMap((one) => copied(one).filter((path) => existsSync(join(ROOT, path)) && statSync(join(ROOT, path)).isFile() && isOut(path)).map((path) => `${one} copies ${path}`))
+    }
+    expect(leftOut(ignore)).toEqual([])
+    // What broke the image on main: the Runtime got a second program of the box, and the list named only the first
+    expect(leftOut(ignore.replace('!infra/agent-runtime/box/outside.py\n', ''))).toEqual(['infra/Dockerfile.agent-runtime copies infra/agent-runtime/box/outside.py'])
+  })
 
   test('SHP-1: the image of the agent Runtime copies the sources of every workspace package that the program loads', () => {
     // The two that it does not load: the bench of the ontology is a script, and curry replaces an npm package that the Runtime does not have.

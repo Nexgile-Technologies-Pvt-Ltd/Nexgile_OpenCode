@@ -4,12 +4,13 @@ import { X509Certificate } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MachineFacts, MachineLoad } from '@nexgile/platform-client/schemas/own-machines'
+import { MachineLoad } from '@nexgile/platform-client/schemas/own-machines'
 import { confinementOf, tryOut } from '../src/confinement.ts'
 import { withoutValues } from '../src/docker.ts'
-import { cardsFrom, dockerInfo, Load, memoryUsed, processorTimes, type DockerInfo } from '../src/facts.ts'
+import { dockerInfo, Load, memoryUsed, processorTimes, type DockerInfo } from '../src/facts.ts'
 import { variablesFor } from '../src/machine.ts'
 import { RunnerCertificates } from '../src/tls.ts'
+import { factsOf } from '../src/worker.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'machine-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -82,16 +83,21 @@ describe('what the machine has', () => {
     expect(asked({ ...info, OSType: 'windows' })).rejects.toThrow('Linux on x86-64')
     expect(asked({ ...info, Architecture: 'riscv64' })).rejects.toThrow('Linux on x86-64')
   })
-  test('its graphics cards, and how busy it is', () => {
-    expect(cardsFrom('NVIDIA RTX 6000 Ada Generation, 49140\nNVIDIA A100, 40960\n')).toEqual([{ name: 'NVIDIA RTX 6000 Ada Generation', memoryMiB: 49_140 }, { name: 'NVIDIA A100', memoryMiB: 40_960 }])
-    expect(cardsFrom('NVIDIA-SMI has failed because it could not communicate with the driver.')).toEqual([])
+  test('is all of it for workspaces, or as much as its administrator gives', async () => {
+    const all = await asked(info)
+    const given = async (limits: Parameters<typeof factsOf>[2]) => (({ processors, memoryMiB }) => ({ processors, memoryMiB }))(factsOf(all, dir, limits, []))
+    expect(await given({})).toEqual({ processors: 32, memoryMiB: 131_072 })
+    expect(await given({ processors: 24, memoryGiB: 96 })).toEqual({ processors: 24, memoryMiB: 98_304 })
+    // more than there is stays what there is
+    expect(await given({ processors: 64, memoryGiB: 1_024 })).toEqual({ processors: 32, memoryMiB: 131_072 })
+  })
+  test('how busy it is', () => {
     expect(processorTimes('cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 1 1 1')).toEqual({ busy: 150, all: 1_000 })
     expect(processorTimes('nothing')).toBeNull()
     expect(memoryUsed('MemTotal:       1000 kB\nMemFree: 1 kB\nMemAvailable:    250 kB\n')).toBe(75)
     const load = new Load(['/nowhere', dir]).now()
     expect(MachineLoad.parse(load)).toEqual(load)
     expect(load.disk).toBeGreaterThan(0)
-    expect(MachineFacts.shape.graphicsCards.safeParse(cardsFrom(Array.from({ length: 40 }, () => 'x, 1').join('\n'))).success).toBe(true)
   })
 })
 

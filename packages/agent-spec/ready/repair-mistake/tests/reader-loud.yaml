@@ -1,0 +1,8 @@
+id: reader-loud
+title: Capital letters do not make it clear
+agent: issue-reader
+input: { title: "NOTHING WORKS", text: "URGENT!!! PLEASE REPAIR IMMEDIATELY!!!" }
+expect:
+  output:
+    - "not ${output.is_clear}"
+    - "${output.missing} != ''"

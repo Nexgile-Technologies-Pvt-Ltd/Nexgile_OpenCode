@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Circle, CodeXml, Ellipsis, GitBranch, Globe, Info, List, Share, SquareTerminal, X } from 'lucide-react'
+import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { settingsPath } from '../../settings/registry'
 import { ShellLink } from '../../shell/ShellLink'
 import type { Thread } from './direct-chat'
@@ -20,6 +21,8 @@ interface Props {
   mayConnect: boolean
   onOpenWorkspace: () => Promise<void>
 }
+
+const LINK = 'flex items-center text-accent pointer-coarse:min-h-11'
 
 export function DirectChatHeader({ slug, thread, model, repository, busy, mayConnect, onOpenWorkspace }: Props) {
   const { t } = useTranslation()
@@ -60,7 +63,7 @@ export function DirectChatHeader({ slug, thread, model, repository, busy, mayCon
   )
   return <div ref={root} className="home-chat-heading relative z-10 shrink-0 !gap-1 !px-3">
     <Circle aria-hidden className="me-1 size-3.5 shrink-0 text-tertiary" />
-    <h2 className="truncate text-label font-normal" title={title}>{title}</h2>
+    <h2 className="truncate text-label font-normal" title={title}><TextWithSigns text={title} /></h2>
     <span className="ms-2 hidden shrink-0 rounded-md bg-surface-sunken px-1.5 py-0.5 text-label-sm font-normal text-secondary md:inline">
       {t(repository ? 'cloud.cowork.direct.code' : 'cloud.cowork.direct.chat')}
     </span>
@@ -81,8 +84,8 @@ export function DirectChatHeader({ slug, thread, model, repository, busy, mayCon
         <button type="button" className="direct-action" onClick={() => setPanel(null)} aria-label={t('common.close')}><X /></button>
       </div>
       {panel === 'more' ? <>
-        <ShellLink className="text-accent" href={agentsPath(slug)}>{t('cloud.agents.switcher.all')}</ShellLink>
-        {mayConnect && <ShellLink className="text-accent" href={settingsPath(slug, 'ai')}>{t('cloud.cowork.direct.models')}</ShellLink>}
+        <ShellLink className={LINK} href={agentsPath(slug)}>{t('cloud.agents.switcher.all')}</ShellLink>
+        {mayConnect && <ShellLink className={LINK} href={settingsPath(slug, 'ai')}>{t('cloud.cowork.direct.models')}</ShellLink>}
         <div className="flex items-center gap-2 sm:hidden">{tools.map(([key, Icon]) => icon(key, Icon))}</div>
       </> : panel === 'copy' ? <textarea readOnly rows={5} autoFocus onFocus={e => e.target.select()} value={transcript()} />
         : panel === 'info' || panel === 'details' ? <>

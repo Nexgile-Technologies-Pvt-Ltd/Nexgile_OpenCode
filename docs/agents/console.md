@@ -45,7 +45,7 @@ The first time somebody opens Knowledge bases, Cost, Quality or the pages for em
 
 ## Runs
 
-The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first (for somebody who has only a role that a package names, the runs in their own name, and the page says so): the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, a whole receipt, or the whole number of a run. Beside it stand the state, and when a run ended: in the last 24 hours or 7 days, however long ago it began. All of it stands in the address, so a link comes to the same list.
+The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first (for somebody who has only a role that a package names, the runs in their own name, and the page says so): the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. While the pages of [a long scan](files.md#a-long-scan) are read, it says how many are done, and the page of the run has a bar. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, a whole receipt, or the whole number of a run. Beside it stand the state, and when a run ended: in the last 24 hours or 7 days, however long ago it began. All of it stands in the address, so a link comes to the same list.
 
 With the switch `run_questions`, **Ask about runs** stands beside the list, and folded above it where the window is narrower than 1,280 pixels: somebody asks in their own words, and each number in the answer opens the runs behind it ([Ask about runs in plain language](run-questions.md)).
 
@@ -90,7 +90,7 @@ In an area with the [part](runtime.md#new-parts-of-an-area) `models`, **Agents a
 - When two things happened at once, such as two items of a list, the moment counts once: for the model before a tool, for a tool before a person, then for the queue, a wait, and a rule.
 - **Not told by the vendor** stands where a vendor does not say a number. It is never 0. **Not measured** stands in runs from before this part was there, and with calls that were made while the area had it off. Their time counts for the program itself, and the page says so.
 - **A call that was broken off**, because its run was canceled or the time of its step was over, has a line too: "it was broken off". Its time, its first word, its tokens and its cost are those until then ([the stop switches](stops.md#a-call-of-a-model)). It counts for the run, but not for how long the model takes.
-- When a model gave no answer and the step asks once more after a pause, the pause counts for the model. The table has each of these calls, with why it failed.
+- When a model gave no answer and the step asks once more after a pause, the pause counts for the model. The table has each of these calls, with why it failed and after how long the step asked again. From one second on, a sentence below says how long all pauses were together.
 - Of a very long run the picture has the 200 longest lines and the table the first 1,000 calls, and the page says how many more there are. The numbers at the top count all of it.
 - While the run goes on, all of it is asked for again every three seconds.
 - A program reads the same with `GET /api/v1/areas/<area>/runs/<run>/times` ([the description of all routes](runtime-openapi.json)). It has no word of the case.
@@ -101,7 +101,7 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 
 | Part | What it does |
 | --- | --- |
-| Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: tokens, first word later than, dearer than, more thinking than, score of a judge, error, what stands in its record (a text in which something was found, a yes or a no of a person, an answer, a decision of a rule, a stop, a fault), mark of a person, tag, conversation, case, what a run has (a file, a first word, thinking, a score, a wait for a person), who, what kind of start, chat program, language, workflow, package, release, [cost centre](usage.md#cost-centres), and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
+| Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: tokens, first word later than, dearer than, more thinking than, score of a judge, error, what stands in its record (a text in which something was found, a yes or a no of a person, an answer, a decision of a rule, a stop, a fault), mark of a person, tag, conversation, case, what a run has (a file, a first word, thinking, a score, a wait for a person), who, what kind of start, chat program, language, workflow, package, release, [cost centre](usage.md#cost-centres), [with which of several connections](connection-choices.md) it worked, and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
 | Several values | **Several, or all but some …** at the end of a list opens it with ticks. The runs have one of the values that are ticked, or none of them with **All but these**. Tokens, times, costs and scores take a number from and a number to. **Runs with** takes what a run has to have and what it must not have. Different filters hold all at once |
 | Six numbers above it | [Each beside the time before](#six-numbers-above-the-runs) |
 | How long a run takes | Half of the runs, 95% and 99% of them are over within this time. It is the time in which a run works, without the times at which it waits for a person, an event or a day. Runs that are not over do not count here |
@@ -129,7 +129,7 @@ The list is a table (`src/runs/pages/RunTable.tsx`, SEE-2):
 | The name of a column | The rows go by it, the largest first. With one more press the smallest come first |
 | **Columns 8 of 33** | Which columns stand there, and in which order: pulled at the handle, with the arrow keys on it, or with the buttons beside the name. They are kept for the person, for each area and each kind of row, so they are there in another browser too. The line between two names makes a column wider or narrower, with the pointer or with the arrow keys, and a double click gives it its own width back |
 | The columns of a view or a link | They come with it, and those of the person stay as they are. The page says how many of them are not for the role of whoever looks |
-| The sign at the end of a name | Opens the run beside the table (`src/runs/pages/RunBeside.tsx`): what went in and what came out, its numbers, what the judges say, and the way to its page. The arrow keys go to the run above and below, and Escape goes back into its row. On a window narrower than 1,280 pixels it lies over the page |
+| The sign at the end of a name | Opens the run beside the table (`src/runs/pages/RunBeside.tsx`): what went in and what came out, its numbers, what the judges say, and the way to its page. Of a row that adds up several runs, such as a conversation, it is the newest one, and the panel says so. The arrow keys go to the run above and below, and Escape goes back into its row. On a window narrower than 1,280 pixels it lies over the page |
 
 - The arrangement stands in the address beside the filter (`rows`, `sort`, `order`, `columns`, `open`), only where it is not as usual.
 - **"At least"** stands before a number when one of the runs of the row has not told its own. A dash stands where nobody has told one. Neither is ever a 0.
@@ -501,6 +501,7 @@ The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the
 - What a person does there can take the page itself away, such as the base that they delete. Its dialog stays until it is known how it went, also when the answer got lost (`kept.ts`).
 - Each tab but the first loads its own code and texts when somebody opens it (`BasePage.tsx`), so that a new one does not make the others slower.
 - **Test a search** keeps the question out of the address and out of the storage of the browser, because it can hold a name. It is remembered while the Console is open, and no longer (`TestSearch.tsx`). The numbers of a measurement are said in `testing.ts`, whose tests count them against lists made by hand.
+- **Several bases as one** are a page of their own under the list (`TestAsOne.tsx`), and a choice in the field **Search in** of **Test a search**. What both show is said in `together.ts`. The address names the group, and never the question. `e2e/knowledge-base-together.e2e.ts` tries it.
 
 ## Memory
 
@@ -514,7 +515,7 @@ There is one more part, **Values of workflows**: what each workflow keeps from o
 
 ## Models
 
-The page **Models** (`areas/<area>/models`) is there when the area has the part [`models`](models.md#models-in-their-order). It shows [which model plays each role, and which ones step in](models.md#the-page-models). Administrators and operators test them. Beside the roles stand [the providers](models.md#providers-on-the-page): how the Runtime signs in at each one, and which of its models have passed a test. With the part `settings`, administrators change the order and the values, and add and change providers, each time with a reason. More than six roles or eight providers have a search. **Choose a model** leads to [every model that the area can have](models.md#choose-a-model), with its price, its size and your own test results, to compare up to four of them, to try them in the chat of Studio, and to give one to a role.
+The page **Models** (`areas/<area>/models`) is there when the area has the part [`models`](models.md#models-in-their-order). It shows [which model plays each role, and which ones step in](models.md#the-page-models). Administrators and operators test them. Beside the roles stand [the providers](models.md#providers-on-the-page): how the Runtime signs in at each one, and which of its models have passed a test. With the part `settings`, administrators change the order and the values, and change providers, each time with a reason. [**Add a provider**](models.md#add-a-provider) is a page of its own (`models/add`): the makers of models that are ready to choose, what each can and where its data goes, its models with their prices, and a test before anything is saved. **Its models** on the card of a provider leads to the same list for one that is there. More than six roles or eight providers have a search. **Choose a model** leads to [every model that the area can have](models.md#choose-a-model), with its price, its size and your own test results, to compare up to four of them, to try them in the chat of Studio, and to give one to a role.
 
 ## Quality
 
@@ -532,6 +533,8 @@ The page **Connections** (`areas/<area>/connections`) is there when the area has
 
 With `connections`, administrators, operators, builders and auditors see [every connection of the area](connections.md#the-page), those of the settings file included, with its kind, its state and who uses it. `connections/all/<name>` is one of them. Administrators and operators test it. Administrators also give and replace its secret, change it, copy it to another area, take it over from the settings file and remove it, with the part `settings` too. **Add a connection** (`connections/new-connection`) has a form for each kind; `connections/new-http` and `connections/new-database` lead to two of them.
 
+With the switch `questions`, the page of a database leads to **Questions in plain language** (`connections/all/<name>/questions`): what its tables mean and who sees which rows, a place to ask an agent about them, and, for administrators, a first description of what is in the database ([questions.md](questions.md#in-the-console)).
+
 **Ready connections** (`connections?list=ready`) are the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), found by their name or by a task such as "send a mail". For each of them stands what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back.
 
 With `a2a`, the same people see the agents of other platforms that agents of the area may ask (`connections?list=agents`), how ours sign in there, and how much of it may be used. With the part `settings` too, administrators add one (`connections/new-a2a`) and change it (`connections/a2a/<name>`): the page reads the card of the other agent and shows whether its signature is right ([other-agents.md](other-agents.md#add-an-agent-on-the-page)). Beside it, **They ask ours** shows which of our workflows and agents others may ask, who may, how often that happened and what was refused. Administrators switch them on and off there, and send the address of a card to the other side ([asked-by-others.md](asked-by-others.md#switch-one-on)).
@@ -542,9 +545,25 @@ With `mcp`, the same people see the MCP servers that agents of the area use (`co
 
 The page **For programs** (`areas/<area>/programs`) is there when the area has the part [`programs`](programs.md). Administrators, operators and auditors see how another program follows runs, which addresses the Runtime calls, for which events, and how the last call to each went. More than ten addresses have a search. `programs/<id>` is one address, and `programs/calls` lists what was sent and what waits, 50 at a time. Administrators and operators send a test, and send a call once more. Administrators add an address or allow a host, change it, switch it off and on, give it another secret and remove it, each time with a reason. A secret is shown once: when the answer with it got lost, the page says that nobody has it, and that a new one is needed.
 
+### Use it from a program
+
+With the part `programs`, each agent on the list and on its own page, each workflow and each start under **Starts**, and each conversation has the link **Use it from a program** (its address is that of the page it is on, with `/code` at the end). The page has ready code for this one agent or workflow in cURL, Python, TypeScript, Java and C#, a key that can do only this, and a try beside it. [Ready code](ready-code.md#the-page-use-it-from-a-program) describes it.
+
+### gRPC
+
+Where the settings turn on the [gRPC interface](grpc.md), the page has the card **gRPC**. `areas/<area>/programs/grpc` has the file from which a program makes its client, an example in Go, Java, C# and Python, how the interface stands in the settings, which programs of the area are joined to an access key, and each call beside the request that it is in REST. Without the setting, the page says how to turn it on, and no other page leads to it.
+
 ### Guardrails as a service
 
 In an area with the part `organization_rules` the page **For programs** has the card **Guardrails as a service**, also where the part `programs` is off. `areas/<area>/programs/guard` is for [programs with a model of their own](checks-for-programs.md): the request in cURL, Python, TypeScript, Java and C# with the names of the area, **Try it**, how much was asked today, and the policies. Administrators write a policy with fields or as text, and see all of its versions under `policies/<name>`. `calls` lists each request without its text. The same numbers stand under **Content rules**. Builders and operators see everything but the names of the people who have tried one.
+
+## Public agents
+
+The page **Public agents** (`areas/<area>/public-agents`) is there when the area has the part [`public_agents`](public-agents.md): people without an account talk with these agents. Administrators, operators and auditors see for each one where it stands, how many talks there were today and how many questions had no answer, what they cost of the amount for the day, who was refused and why, how many cases went to a person, which walls hold, and what the agent may use. More than six agents have a search.
+
+- **Administrators open an agent** of an active release, with a reason: in a window on the websites that they name, on a page of its own with a link, or for programs of others over A2A, when that part of the area is on. They change its limits, and what somebody else has changed in the meantime is not overwritten.
+- **Close now** closes it for everybody in the same second. Nobody has to say why first. **Open it again** has the terms of before.
+- **`public-agents/<id>`** is one agent: the line of script for the website, the websites that wanted the window today and may not show it, the address of the page, the address of the card for programs, and the questions without an answer. What a visitor wrote is shown one question at a time, to the roles that may read talks (`conversations.textsFor`), and each look stands in the [record of the area](record.md).
 
 ## People outside
 
@@ -563,13 +582,20 @@ The page **Alerts** (`areas/<area>/alerts`) is there when the area has the part 
 
 ## Sealed box
 
-The page **Sealed box** (`areas/<area>/sealed-box`) is there when the area has the part [`sealed_box`](sealed-box.md). Administrators, operators and auditors see what code in a box can do, what a program of the Runtime tried from the inside on this server and was refused, which walls are in use, how many boxes are at work, and what was broken off today in the area. When the service does not work or does not answer, the page says why, and something that was *not* refused stands there in red. Administrators allow code in the area, and forbid it again, each time with a reason for the record.
+The page **Sealed box and computers** (`areas/<area>/sealed-box`, in the list of pages **Sealed box**) is there when the area has the part [`sealed_box`](sealed-box.md) or [`computers`](computer.md). It begins with [where code and browsers of the area run now](outside-places.md) and what leaves the network with them, and with a card in which somebody [tries a search in the web](web.md). Below it, for the own box, administrators, operators and auditors see what code in a box can do, what a program of the Runtime tried from the inside on this server and was refused, which walls are in use, how many boxes are at work, and what was broken off today in the area. When the service does not work or does not answer, the page says why, and something that was *not* refused stands there in red. Administrators allow code in the area, and forbid it again, each time with a reason for the record.
 
 ## Changes
 
 The page **Changes** (`areas/<area>/changes`) is there when the area has the part [`settings`](area-settings.md). Administrators and auditors see each setting that a page can change, whether its value comes from the settings file, from here or from both, and every change with who, when and why, the newest first. A long list has a search by setting, person and words of the reason. `changes/<number>` is one change: what it made different, compared with what held before it or with what holds now.
 
 An administrator changes a setting with a reason and goes back to any older value, which makes a new change. When another administrator has to agree, the change stands on top of the page until somebody agrees, refuses it or takes it back. Whoever is slower than another administrator reads that change first and keeps what they have written. A setting that the settings file fixes has no button.
+
+With the part `changes_overview` too, the page begins with the [overview](audit-overview.md#in-the-runtime): the changes of a time in numbers and charts, what is worth a look in the record of the area, and whether that record is whole. `changes?days=90&name=<setting>&result=refused` leads to the same numbers and the same list for everybody, and `changes/print` is the overview for paper.
+
+## Requests of people
+
+The page **Requests of people** (`areas/<area>/requests`) is there when the area has the part [`organization_rules`](runtime.md#new-parts-of-an-area). Operators note there what somebody asks about their own data, see where something of
+them is, delete it, and say what the person was told. Auditors read it. [How it works](requests-of-people.md).
 
 ## Evidence
 

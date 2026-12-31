@@ -9,17 +9,17 @@ import { SENT, WhatIsSent } from '../WhatIsSent'
 
 /** The messages that a Runtime sends, by the route that takes them. An answer is what somebody in Studio has asked for. */
 const MESSAGES: Record<string, keyof typeof link | null> = {
-  pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', tests: 'StudioLinkTestsWanted', proofs: 'StudioLinkProofDays', use: 'StudioLinkUse', progress: null, answer: null,
+  pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', caseSets: 'StudioLinkCaseSet', tests: 'StudioLinkTestsWanted', proofs: 'StudioLinkProofDays', use: 'StudioLinkUse', progress: null, answer: null,
 }
 /** What stands in a list of a message and has fields of its own. */
-const INSIDE = ['StudioLinkArea', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow', 'StudioLinkProofDay', 'StudioLinkFact', 'StudioLinkUseDay', 'StudioLinkUseLine', 'StudioLinkPayer', 'StudioLinkSteps'] as const
+const INSIDE = ['StudioLinkArea', 'StudioLinkPrograms', 'StudioLinkOpen', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow', 'StudioLinkJudge', 'StudioLinkMeasured', 'StudioLinkProofDay', 'StudioLinkFact', 'StudioLinkRequest', 'StudioLinkUseDay', 'StudioLinkUseLine', 'StudioLinkPayer', 'StudioLinkSteps'] as const
 /** Which sentence says it. */
 const SAID: Record<keyof typeof SENT, readonly string[]> = {
   itself: ['Pair.code', 'Pair.publicKey', 'Pair.version', 'Ask.link', 'Ask.version', 'Ask.takes', 'Ask.health', 'Ask.clockBehindMs', 'Ask.busy', 'Ask.waiting', 'Ask.free', 'Ask.heard', 'Ask.wait', 'Ask.textKey'],
-  areas: ['Ask.areas', ...['id', 'isTest', 'open', 'active', 'models', 'files', 'chat', 'code', 'databases', 'improves', 'systems'].map((name) => `Area.${name}`)],
+  areas: ['Ask.areas', ...['id', 'isTest', 'open', 'active', 'models', 'files', 'chat', 'code', 'databases', 'improves', 'systems', 'rates'].map((name) => `Area.${name}`)],
   numbers: [
     'Numbers.days', ...['day', 'area', 'package', 'started', 'done', 'failed', 'canceled', 'overdue', 'costUsd', 'quality', 'keptBack'].map((name) => `Day.${name}`),
-    'Agents.days', 'Agents.areas', ...['day', 'area', 'package', 'agent', 'runs', 'failed', 'costUsd'].map((name) => `AgentDay.${name}`), ...['package', 'agent', 'lastUsedAt', 'asked', 'problem', 'lowWaiting'].map((name) => `Agent.${name}`),
+    'Agents.days', 'Agents.areas', ...['day', 'area', 'package', 'agent', 'runs', 'failed', 'costUsd', 'quality'].map((name) => `AgentDay.${name}`), ...['package', 'agent', 'lastUsedAt', 'asked', 'problem', 'lowWaiting', 'doors'].map((name) => `Agent.${name}`),
   ],
   use: [
     'AreaNow.use', 'Use.days', ...['day', 'area', 'tells', 'keptBack', 'lines'].map((name) => `UseDay.${name}`),
@@ -28,10 +28,12 @@ const SAID: Record<keyof typeof SENT, readonly string[]> = {
   ],
   now: ['Now.keepsBack', 'Now.areas', 'AreaNow.id', 'AreaNow.waiting', 'AreaNow.budget'],
   console: ['Now.console'],
+  programs: ['AreaNow.programs', 'Programs.has', 'Programs.open', ...['kind', 'package', 'name', 'address'].map((name) => `Open.${name}`)],
   rules: ['Ask.releases', 'Ask.rules', 'Ask.contentRules', 'Ask.mailDesigns', 'Ask.limits'],
-  proofs: ['AreaNow.proofs', 'AreaNow.facts', 'ProofDays.days', ...['day', 'area', 'counts', 'facts', 'whole'].map((name) => `ProofDay.${name}`), ...['fact', 'value', 'changed'].map((name) => `Fact.${name}`)],
+  judges: ['AreaNow.judges', ...['role', 'prices', 'measured'].map((name) => `Judge.${name}`), ...['digest', 'of', 'right', 'missed', 'wrongAlarms', 'notJudged', 'p95Ms', 'costUsd', 'at'].map((name) => `Measured.${name}`)],
+  proofs: ['AreaNow.proofs', 'AreaNow.facts', 'ProofDays.days', ...['day', 'area', 'counts', 'facts', 'requests', 'whole'].map((name) => `ProofDay.${name}`), ...['fact', 'value', 'changed'].map((name) => `Fact.${name}`), ...['number', 'what', 'laws', 'came', 'due', 'answered', 'answer', 'done'].map((name) => `Request.${name}`)],
   asked: ['progress', 'answer'],
-  cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],
+  cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'name', 'package', 'replaced', 'moved', 'tests', 'rows', 'isLast'].map((name) => `CaseSet.${name}`), ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],
 }
 
 describe('everything that a Runtime sends', () => {

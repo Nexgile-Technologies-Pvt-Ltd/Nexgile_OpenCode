@@ -702,7 +702,7 @@
             "given_tables": {
               "type": "boolean",
               "const": true,
-              "description": "The tables of the CSV and Excel files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind \"tables\"."
+              "description": "The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind \"tables\"."
             },
             "person": {
               "type": "string",
@@ -833,11 +833,87 @@
               },
               "description": "Only for a connection of the kind \"knowledge\": only the documents for which all of these are true. The model hears that others are left out, and cannot ask for them."
             },
+            "age": {
+              "type": "object",
+              "properties": {
+                "counts": {
+                  "type": "string",
+                  "enum": [
+                    "not_at_all",
+                    "a_little",
+                    "much"
+                  ],
+                  "description": "\"a_little\": of two parts that fit alike, the one of the newer document comes first; what is new counts up to a tenth more. \"much\": after two years a document counts half as much, but never less than 0.3. \"not_at_all\": also when the settings of the knowledge base say something else."
+                },
+                "half_after_days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 36500,
+                  "description": "In place of \"counts\": after so many days, a document counts half as much."
+                },
+                "never_below": {
+                  "type": "number",
+                  "minimum": 0.05,
+                  "maximum": 0.95,
+                  "description": "Only beside \"half_after_days\": however old a document is, it counts at least so much. 0.3 when nothing is written."
+                },
+                "day": {
+                  "type": "string",
+                  "enum": [
+                    "changed",
+                    "made"
+                  ],
+                  "description": "Which day counts: when the document was changed, or when it was made. Without this and without \"field\", what the settings of the knowledge base say, and else \"changed\"."
+                },
+                "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "In place of \"day\": a field of the documents that holds a day, such as \"valid from\". Before that day has come, a document counts as an old one."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Only for a connection of the kind \"knowledge\": how much newer documents count more in this search. Left out, the settings of the knowledge base say it."
+            },
             "limit": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
               "description": "The most parts of documents. It can be left out for a connection of the kind \"knowledge\": then the settings of the knowledge base say it."
+            },
+            "finds": {
+              "type": "string",
+              "enum": [
+                "pages",
+                "news",
+                "pictures",
+                "videos"
+              ],
+              "description": "Only for the web: what is looked for. \"pages\", when nothing is written. Not every search finds \"news\", \"pictures\" and \"videos\"."
+            },
+            "since": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: only what is not older, \"day\", \"week\", \"month\", \"year\" or a day such as \"2027-01-31\". \"${input.since}\" lets the agent choose."
+            },
+            "until": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web, and only with a day in \"since\": the last day that counts, such as \"2027-03-31\"."
+            },
+            "country": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: the two letters of the country for which is searched, such as \"DE\". Without it, that of the settings of the connection."
+            },
+            "language": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: the two letters of the language in which is searched, such as \"de\". Without it, that of the settings of the connection."
             }
           },
           "required": [
@@ -899,6 +975,45 @@
           "required": [
             "ask_facts",
             "limit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ask_web": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "The question, in plain words: \"${input.question}\". A service on the internet answers it from the sites that the area and this package allow, and names its sources."
+            },
+            "since": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: only what is not older, \"day\", \"week\", \"month\", \"year\" or a day such as \"2027-01-31\". \"${input.since}\" lets the agent choose."
+            },
+            "until": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web, and only with a day in \"since\": the last day that counts, such as \"2027-03-31\"."
+            },
+            "country": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: the two letters of the country for which is searched, such as \"DE\". Without it, that of the settings of the connection."
+            },
+            "language": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: the two letters of the language in which is searched, such as \"de\". Without it, that of the settings of the connection."
+            }
+          },
+          "required": [
+            "ask_web"
           ],
           "additionalProperties": false
         },
@@ -1243,8 +1358,8 @@
             "max_bytes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 52428800,
-              "description": "The largest file, in bytes."
+              "maximum": 104857600,
+              "description": "The largest file, in bytes, up to 104857600 (100 MB). An area takes 50 MB until its administrator changes that."
             },
             "types": {
               "minItems": 1,
@@ -1255,6 +1370,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [

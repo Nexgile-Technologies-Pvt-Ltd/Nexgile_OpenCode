@@ -179,6 +179,7 @@ export type {
   SecurityScanToolResult,
   BatchStartWorkersToolResult,
   RunJourneysToolResult,
+  ToolPictures,
   BackgroundTaskInfo,
   SendAgentMessageResult,
   ResolvedLabelsResult,
@@ -207,6 +208,7 @@ export type {
   ThreadJourneyRun,
   ReportToProjectToolInput,
   StartThreadToolInput,
+  ThreadMachineChoice,
   CardThreadToolInput,
   ProposeThreadsToolInput,
   StartAttemptsToolInput,
@@ -328,7 +330,9 @@ export {
   handleCodeGraph,
   handleCodeHistory,
   handleRepositoryWiki,
+  handleDatabases,
   handleFetchLargeFile,
+  handleLookAt3dModel,
   handleAskHelpers,
   handleSecurityScan,
   handleRunJourneys,
@@ -467,6 +471,7 @@ export {
   CODING_ONLY_TOOLS,
   ARTIFACT_SURFACE_TOOLS,
   CODE_GRAPH_TOOL_NAMES,
+  DATABASE_TOOL_NAMES,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
   TRY_OUT_ONLY_TOOLS,
@@ -513,6 +518,7 @@ export {
 } from './runtime/path-security.ts';
 
 export type { RunJourneysToolArgs } from './handlers/run-journeys.ts';
+export type { LookAt3dModelToolArgs } from './handlers/look-at-3d-model.ts';
 // Questions to the user (ask_followup_question, ask_questions; the Coding Agent's)
 export {
   handleAskFollowupQuestion,

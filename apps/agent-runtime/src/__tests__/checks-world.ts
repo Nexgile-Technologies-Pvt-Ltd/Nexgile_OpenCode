@@ -22,7 +22,7 @@ export class ChecksWorld {
   private text = ''
 
   /** In `finance`, which is there for tests, stands each copy under its name. `more`: other lines there, by the name of the connection. The area `sales` has the first copy, for real work. */
-  static async open(copies: readonly string[], { more = () => ({}), options = {} }: { more?: (line: (copy: string, settings?: object, about?: object) => string) => Record<string, string>; options?: ProgramOptions } = {}): Promise<ChecksWorld> {
+  static async open(copies: readonly string[], { more = () => ({}), options = {} }: { more?: (line: (copy: string, settings?: object, about?: object) => string, direct: { made_up: string }) => Record<string, string>; options?: ProgramOptions } = {}): Promise<ChecksWorld> {
     const world = new ChecksWorld()
     world.apps = await startFakeApps({ port: 0 })
     // what a system takes in a minute is tried elsewhere
@@ -33,7 +33,7 @@ export class ChecksWorld {
       const { system = copy, sign_in = 'key', fields = {} } = COPIES[copy]!
       return JSON.stringify({ kind: 'app', settings: { app: system, sign_in, made_up: world.way.url, per_second: 1_000, ...(Object.keys(fields).length > 0 && { fields }), ...settings }, secret: { env: world.envOf(copy) }, ...about })
     }
-    const lines = Object.entries({ ...Object.fromEntries(copies.map((copy) => [copy, line(copy)])), ...more(line) }).map(([name, text]) => `      ${name}: ${text}\n`).join('')
+    const lines = Object.entries({ ...Object.fromEntries(copies.map((copy) => [copy, line(copy)])), ...more(line, { made_up: world.apps.url }) }).map(([name, text]) => `      ${name}: ${text}\n`).join('')
     world.t = await createInstallation((text) => (world.text = text
       .replace(/^( {2}finance:\n)/m, `$1    forTests: true\n    features: [connections]\n    connections:\n${lines}`)
       .replace(/^( {2}sales:\n)/m, `$1    features: [connections]\n    connections: { ${copies[0]}: ${line(copies[0]!)} }\n`)))

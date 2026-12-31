@@ -23,6 +23,7 @@ import type { BrowserRecordingAction, BrowserRecordingResult } from '@nexgile/pr
 import type { BrowserEmulationAction, BrowserEmulationResult } from '@nexgile/protocol/browser-devices';
 import { browserScreenshotResult, type BrowserModelVision } from './browser-screenshot-result.ts';
 import type { BrowserPageToolRequest, BrowserPageToolResult } from '@nexgile/protocol/browser-page-tools';
+import type { PageEditCheck } from '@nexgile/protocol/page-edits';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -257,6 +258,11 @@ export interface BrowserPaneFns {
    * such tools (the user's Chrome through the extension).
    */
   pageTool?: (request: BrowserPageToolRequest) => Promise<BrowserPageToolResult>;
+  /**
+   * Changes by hand (SHW-5, `check-edits`): how many of a person's are on the page and not in the code, and whether the page of the code has the ones
+   * that they sent to the chat last (null: none were sent). Missing where nobody changes a page by hand.
+   */
+  pageEdits?: { onPage(): Promise<number>; check(): Promise<PageEditCheck[] | null> };
 }
 
 // ============================================================================
@@ -301,7 +307,7 @@ Examples:
 - \`click @e12\`
 - \`click-at 350 200\` — click at pixel coordinates (for canvas elements)
 - \`drag 100 200 300 400\` — drag from (100,200) to (300,400)
-- \`fill @e5 user@example.com\`
+- \`fill @e5 Berlin\`
 - \`type Hello World\` — type into currently focused element (no ref needed)
 - \`select @e3 optionValue\`
 - \`select @e75 CNAME --assert-text Target --timeout 3000\`
@@ -338,7 +344,7 @@ Examples:
 - \`check-accessibility main\` — axe-core WCAG 2.2 A/AA check of the page or a part, worst rules first
 - \`verify-element button "Sign in"\`, \`verify-text Welcome back\`, \`verify-value @e4 checkbox true\`, \`verify-list @e9 Apples Pears\`
 - \`generate-locator @e12\` — a Playwright locator for the element
-- \`fill-form @e1=alice @e2=secret @e3=true\` — several fields at once
+- \`fill-form @e1=alice @e2=green @e3=true\` — several fields at once
 - \`hover @e7\`, \`mouse-click 412 388 right\`, \`mouse-down\` / \`mouse-up\`, \`mouse-wheel 0 400\`
 - \`drop @e3 --path /path/to/photo.png\` — drop a file on a drop zone
 - \`network-request 12\` — one request of \`network\` in full (headers and bodies)

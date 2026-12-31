@@ -9,12 +9,14 @@
  * Every browser message counts against the connection's limits first (limits.ts), the handshake included.
  */
 import type { ServerWebSocket } from 'bun'
+import type { PersonPlace } from '@nexgile/platform-client'
 import type { RunnerTokenSubject } from '@nexgile/platform-client/internal'
-import type { CloudRole } from '@nexgile/shared/protocol/cloud-availability'
 import type { GatewayConfig } from '../../config.ts'
+import type { Principal } from '../../http/context.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { RequestSpan } from '../../observability/tracing.ts'
 import type { WebSocketData } from '../../server.ts'
+import type { CameFrom } from '../address-lists/came-from.ts'
 import type { RunningRunner } from '../runners/index.ts'
 import type { ChannelTable } from './channel-policy.ts'
 import { ABNORMAL_CLOSE, CLOSE, GOING_AWAY, INTERNAL_ERROR, NORMAL_CLOSE } from './close-codes.ts'
@@ -42,14 +44,17 @@ export interface GatewayData extends Record<string, unknown> {
   tokenExpiresAtMs: number | null
   orgId: string
   workspaceId: string
-  /** The person's workspace role (PLT-07's grant): the runner token's `role` and the channel policy's role. */
-  role: CloudRole
+  /** What the person is in the workspace and may do there (`placeFor`): the runner token's `role` and rights, and the channel policy's. */
+  place: PersonPlace
   displayName: string
   /**
    * OPS-04: the W3C `traceparent` the upgrade carried (the header, or the web app's `traceparent` query parameter),
    * validated; the connection's span continues it and the runner connection carries the span on. Absent: a new trace.
    */
   traceparent?: string | null
+  /** From where they came (CTL-4), and who they are: null until the handshake of a token connection. A list that is changed later ends the connection. */
+  from: CameFrom | undefined
+  caller: Principal | null
 }
 
 export type GatewaySocket = ServerWebSocket<WebSocketData<GatewayData>>
@@ -474,7 +479,8 @@ export class GatewayConnection {
         org: this.data.orgId,
         ws: this.data.workspaceId,
         rid: running.runnerInstanceId,
-        role: this.data.role,
+        role: this.data.place.role,
+        rights: this.data.place.rights,
         name: this.data.displayName.slice(0, 200),
         cid: this.data.connectionId,
       })
@@ -514,7 +520,7 @@ export class GatewayConnection {
     const { orgId, userId } = this.data
     const disabledBy = this.ctx.disabledBy
     this.relay = new Relay({
-      role: this.data.role,
+      place: this.data.place,
       capabilities: rewritten.capabilities,
       table: this.ctx.table,
       ...(disabledBy ? { disabledBy: (channel: string) => disabledBy(channel, orgId, userId) } : {}),
@@ -545,7 +551,7 @@ export class GatewayConnection {
         this.state = 'open'
         this.reachedOpen = true
         this.ackAtMs = Date.now()
-        if (!this.sendBrowser(filterHandshakeAck(env, { id: this.data.userId, role: this.data.role }, this.ctx.config.maxMessageBytes, this.ctx.table))) return
+        if (!this.sendBrowser(filterHandshakeAck(env, { id: this.data.userId, ...this.data.place }, this.ctx.config.maxMessageBytes, this.ctx.table))) return
         this.ctx.metrics.messages.inc({ direction: 'to_browser', type: 'handshake_ack' })
         this.ctx.opened(this)
         const queued = this.queue

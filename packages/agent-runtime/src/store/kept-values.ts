@@ -2,6 +2,7 @@
  * What a workflow keeps from one run for the next one (#2084). The row of a value is held while somebody changes it, so runs that change it at
  * the same moment do it one after the other. A step of a run that comes twice finds what it has done, and does nothing more.
  */
+import type { InformationClass } from '@nexgile/agent-spec/classes'
 import type { Json } from '../contracts/index.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 
@@ -27,6 +28,8 @@ export interface KeptRow {
   version: number
   changedAt: Date
   until: Date
+  /** Of the cases whose runs have kept it (GRD-3). */
+  class: InformationClass | null
 }
 
 export type KeptWay = 'set' | 'add' | 'put' | 'forget'
@@ -54,7 +57,7 @@ export async function holdKept(tx: AreaTx, { package: name, workflow, name: of, 
   const [first] = keys
   const find = async () =>
     one(await sql<KeptRow>`
-      select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until from kept_values
+      select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until, class from kept_values
       where area_id = ${tx.area} and package = ${name} and workflow = ${workflow} and try_case = ${tryCase ?? ''} and name = ${of}
         and key = any(array(select jsonb_array_elements_text(${listOf(keys)}::text::jsonb)))
       order by key = ${first!} desc limit 1 for update`)
@@ -75,10 +78,10 @@ export async function holdKept(tx: AreaTx, { package: name, workflow, name: of, 
 export async function findKept(tx: AreaTx, { package: name, workflow, tryCase }: Omit<KeptOwner, 'name' | 'keys'>, places: ReadonlyArray<Pick<KeptOwner, 'name' | 'keys'>>): Promise<KeptRow[]> {
   // each one is looked up by itself: a join would read all keys of the workflow
   return all(await sqlOf(tx)<KeptRow>`
-    select found.id, found.package, found.workflow, found.name, found.key, found.value, found.entries, found.version, found."changedAt", found.until
+    select found.id, found.package, found.workflow, found.name, found.key, found.value, found.entries, found.version, found."changedAt", found.until, found.class
     from jsonb_array_elements(${JSON.stringify(places.flatMap(({ name: of, keys }) => keys.map((key) => [of, key])))}::text::jsonb) one
     cross join lateral (
-      select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until from kept_values
+      select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until, class from kept_values
       where area_id = ${tx.area} and package = ${name} and workflow = ${workflow} and try_case = ${tryCase ?? ''} and name = one->>0 and key = one->>1 limit 1
     ) found`)
 }
@@ -200,7 +203,7 @@ const pattern = (text: string): string => `%${text.replace(/[\\%_]/g, (sign) => 
 export async function listKept(tx: AreaTx, now: Date, { text = null, keys = [], package: name = null, workflow = null, after = null, limit }: KeptSearch = {}): Promise<KeptRow[]> {
   const like = text === null || text === '' ? null : pattern(text)
   return all(await sqlOf(tx)<KeptRow>`
-    select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until from kept_values
+    select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until, class from kept_values
     where area_id = ${tx.area} and try_case = '' and until > ${now} and (value is not null or entries > 0)
       and (${name}::text is null or package = ${name}) and (${workflow}::text is null or workflow = ${workflow})
       and (${like}::text is null or name ilike ${like} or workflow ilike ${like} or value::text ilike ${like} or (key ilike ${like} and key !~ '^(hidden|sha256):')
@@ -218,7 +221,7 @@ export async function listKeptNames(tx: AreaTx, now: Date): Promise<Array<{ pack
 /** Held, so that no run changes it in between. Null: it is not there, or it belongs to a try. */
 export async function getKept(tx: AreaTx, id: string): Promise<KeptRow | null> {
   return one(await sqlOf(tx)<KeptRow>`
-    select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until from kept_values
+    select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until, class from kept_values
     where area_id = ${tx.area} and id = ${id} and try_case = '' for update`)
 }
 
@@ -264,7 +267,7 @@ export interface KeptOfTry extends KeptRow {
 
 export async function listKeptOfTry(tx: AreaTx, caseId: string): Promise<KeptOfTry[]> {
   return all(await sqlOf(tx)<KeptOfTry>`
-    select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until,
+    select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until, class,
       (select coalesce(jsonb_agg(jsonb_build_object('does', does, 'before', before, 'after', after, 'wasThere', was_there, 'runId', run_id, 'requestKey', request_key) order by version desc), '[]')
         from kept_changes c where c.area_id = v.area_id and c.value_id = v.id and c.run_id is not null) as changes,
       (select coalesce(jsonb_agg(distinct jsonb_build_object('runId', run_id, 'requestKey', request_key)), '[]') from kept_entries e where e.area_id = v.area_id and e.value_id = v.id and e.run_id is not null) as puts

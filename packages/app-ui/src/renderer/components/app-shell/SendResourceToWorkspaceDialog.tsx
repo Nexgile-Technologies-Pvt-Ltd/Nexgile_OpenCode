@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { useWorkspaceIcons } from '@/hooks/useWorkspaceIcon'
 import { WorkspaceTargetList } from './WorkspaceTargetList'
 import type { Workspace, ExportResourcesOptions, ResourceImportMode } from '../../../shared/types'
+import { useTranslation } from 'react-i18next'
 
 export type SendResourceType = 'source' | 'skill' | 'automation'
 
@@ -43,10 +44,11 @@ export interface SendResourceToWorkspaceDialogProps {
   onTransferComplete?: () => void
 }
 
-const RESOURCE_TYPE_LABELS: Record<SendResourceType, { singular: string; plural: string }> = {
-  source: { singular: 'source', plural: 'sources' },
-  skill: { singular: 'skill', plural: 'skills' },
-  automation: { singular: 'automation', plural: 'automations' },
+/** What it is, in the number of what is sent. */
+const RESOURCE_TYPE_LABELS: Record<SendResourceType, string> = {
+  source: 'sendResource.what.source',
+  skill: 'sendResource.what.skill',
+  automation: 'sendResource.what.automation',
 }
 
 export function SendResourceToWorkspaceDialog({
@@ -59,6 +61,7 @@ export function SendResourceToWorkspaceDialog({
   activeWorkspaceId,
   onTransferComplete,
 }: SendResourceToWorkspaceDialogProps) {
+  const { t } = useTranslation()
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null)
   const [isSending, setIsSending] = useState(false)
   const workspaceIconMap = useWorkspaceIcons(workspaces)
@@ -74,12 +77,10 @@ export function SendResourceToWorkspaceDialog({
 
     setIsSending(true)
     const targetName = targetWorkspace.name
-    const { singular, plural } = RESOURCE_TYPE_LABELS[resourceType]
-    const count = resourceIds.length
-    const label = count === 1 ? singular : plural
+    const label = t(RESOURCE_TYPE_LABELS[resourceType], { count: resourceIds.length })
     const mode: ResourceImportMode = 'skip'
 
-    const toastId = toast.loading(`Sending ${resourceLabel} to ${targetName}...`)
+    const toastId = toast.loading(t('sendResource.sendingTo', { resourceLabel, targetName }))
 
     try {
       // 1. Export the selected resource(s) from current workspace
@@ -106,13 +107,13 @@ export function SendResourceToWorkspaceDialog({
       const skipped = bucket?.skipped?.length ?? 0
 
       if (imported > 0 && skipped === 0) {
-        toast.success(`Sent ${resourceLabel} to ${targetName}`, { id: toastId })
+        toast.success(t('sendResource.sentTo', { resourceLabel, targetName }), { id: toastId })
       } else if (imported > 0 && skipped > 0) {
-        toast.success(`Sent ${imported} ${label}, ${skipped} already existed`, { id: toastId })
+        toast.success(t('sendResource.sentAlreadyExisted', { imported, label, skipped }), { id: toastId })
       } else if (skipped > 0) {
-        toast.info(`${resourceLabel} already exists in ${targetName}`, { id: toastId })
+        toast.info(t('sendResource.alreadyThere', { resourceLabel, targetName }), { id: toastId })
       } else {
-        toast.warning(`Nothing was sent to ${targetName}`, { id: toastId })
+        toast.warning(t('sendResource.nothingWasSentTo', { targetName }), { id: toastId })
       }
 
       if (exportWarnings.length > 0) {
@@ -126,15 +127,13 @@ export function SendResourceToWorkspaceDialog({
       const isUnsupported = error?.code === 'CHANNEL_NOT_FOUND' ||
         (error?.message ?? '').includes('No handler for')
       const message = isUnsupported
-        ? `${targetName} is running an older version that doesn't support resource import. Update the remote server and try again.`
-        : error instanceof Error ? error.message : 'Unknown error'
-      toast.error(`Failed to send ${label}`, { id: toastId, description: message })
+        ? t('sendResource.olderServer', { targetName })
+        : error instanceof Error ? error.message : t('common.unknownError')
+      toast.error(t('sendResource.failedToSend', { label }), { id: toastId, description: message })
     } finally {
       setIsSending(false)
     }
   }, [selectedWorkspaceId, activeWorkspaceId, resourceIds, resourceType, resourceLabel, workspaces, onOpenChange, onTransferComplete])
-
-  const { singular, plural } = RESOURCE_TYPE_LABELS[resourceType]
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => {
@@ -147,10 +146,10 @@ export function SendResourceToWorkspaceDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Send className="size-4 text-tertiary" />
-            Send to Workspace
+            {t('sendResource.sendToWorkspace')}
           </DialogTitle>
           <DialogDescription>
-            Send {resourceLabel} to another workspace.
+            {t('sendResource.description', { resourceLabel })}
           </DialogDescription>
         </DialogHeader>
 
@@ -161,7 +160,7 @@ export function SendResourceToWorkspaceDialog({
           onSelect={setSelectedWorkspaceId}
           disabled={isSending}
           iconById={workspaceIconMap}
-          emptyLabel="No other workspaces available."
+          emptyLabel={t('sendResource.noOtherWorkspacesAvailable')}
         />
 
         <DialogFooter>
@@ -170,14 +169,14 @@ export function SendResourceToWorkspaceDialog({
             onClick={() => onOpenChange(false)}
             disabled={isSending}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             variant="primary"
             onClick={handleSend}
             disabled={!selectedWorkspaceId || isSending}
           >
-            {isSending ? 'Sending...' : 'Send'}
+            {t(isSending ? 'sendResource.sending' : 'sendResource.send')}
           </Button>
         </DialogFooter>
       </DialogContent>

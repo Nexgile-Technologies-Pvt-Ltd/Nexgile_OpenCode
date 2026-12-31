@@ -113,8 +113,8 @@ const Doing = z.object({ words: z.enum(DOES), meaning: z.enum(DOES), /** By the 
 
 /** The index that a base keeps for itself in a store of the company. */
 const Own = z.object({
-  /** `empty`: no document has a vector yet. `begins`: the store is asked to make it. `fills`: the base is searched in the database of the Runtime until all is there. `settles`: all is written, and the store needs its time until a search finds it. `ready`: searches ask it. */
-  state: z.enum(['empty', 'begins', 'fills', 'settles', 'ready']),
+  /** `empty`: no document has a vector yet. `begins`: the store is asked to make it. `fills`: the base is searched in the database of the Runtime until all is there. `settles`: all is written, and the store needs its time until a search finds it. `ready`: searches ask it. `classed`: a document has a class of information that may not lie there, so the index is taken away. */
+  state: z.enum(['empty', 'begins', 'fills', 'settles', 'ready', 'classed']),
   /** That it has in the store. */
   name: z.string().nullable(),
   /** When it came into this state. */
@@ -279,7 +279,7 @@ export const knowledgeIndexRoutes = [
     feature,
     summary: 'From now on the knowledge base is searched in this index of the company, by agents and by people. It is tested first, and kept only when a search finds something in it. It is a change of the setting `connections.<name>` with its rules: another place, another field for the rights, or opening it to all needs a second administrator. With `use: write` the documents stay where they are, and their vectors are written into an index that the Runtime makes there. The way back is `knowledge_bases.take_index_away`.',
     params: BasePath,
-    body: ToTry.extend({ secretEndsAt: ToSave.shape.secretEndsAt, reason: ToSave.shape.reason }),
+    body: ToTry.extend({ secretEndsAt: ToSave.shape.secretEndsAt, /** The store is there for tests: "Check everything" (`proofs.begin`) may make an index of its own in it. */ test: ToSave.shape.test.default(false), reason: ToSave.shape.reason }),
     errors: ['conflict', 'too_large'],
     answer: WasSaved,
     async handle(ctx) {

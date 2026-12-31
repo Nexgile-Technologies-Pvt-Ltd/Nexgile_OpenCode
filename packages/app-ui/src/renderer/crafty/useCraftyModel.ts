@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { isSessionConnectionUnavailable, type LlmConnectionWithStatus } from '@config/llm-connections'
 import { DEFAULT_THINKING_LEVEL, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import * as storage from '@/lib/local-storage'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 import type { ComposerModelMenuProps } from '@/components/app-shell/input/ComposerModelMenu'
 import { useModelPickerState } from '@/components/app-shell/input/useModelPickerState'
 import { useModelVisionToggle } from '@/components/app-shell/input/useModelVisionToggle'
@@ -59,9 +60,10 @@ export function useCraftyModel({ workspaceId, invocationId, session, rememberPic
 
   const llmConnections = connections ?? NO_CONNECTIONS
   const usable = useMemo(() => usableChoice(choice, llmConnections), [choice, llmConnections])
+  const { unchosen } = useAllowedModels()
   const resolved = useMemo(
-    () => resolveCraftyModel({ connections: llmConnections, defaults, choice: usable, session }),
-    [defaults, llmConnections, session, usable],
+    () => resolveCraftyModel({ connections: llmConnections, defaults, choice: usable, session, unchosen }),
+    [defaults, llmConnections, session, usable, unchosen],
   )
   const connectionUnavailable = !!session && isSessionConnectionUnavailable(session.llmConnection, llmConnections)
 

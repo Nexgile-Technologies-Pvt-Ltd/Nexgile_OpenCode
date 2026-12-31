@@ -124,7 +124,8 @@ async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
   if (!server) return no(404, NOT_HERE)
   if (/\/info\/lfs\//.test(url.pathname)) return no(501, 'Files in Git LFS do not go through the relay.')
   const request = readGitRequest(server.kind, method, target)
-  if (!request) return no(403, new GitRelayError('request_not_allowed').message)
+  // PRQ-9: only a rule of the organisation approves, and platform-api asks for that itself
+  if (!request || (request.about === 'repository' && request.approves)) return no(403, new GitRelayError('request_not_allowed').message)
   const repository = request.about === 'repository' ? repositoryOf(request, server.kind, server.listed) : null
   if (request.about === 'repository' && !repository) return no(404, NOT_HERE)
   if (request.writes && !repository?.canPush) return no(403, READ_ONLY)

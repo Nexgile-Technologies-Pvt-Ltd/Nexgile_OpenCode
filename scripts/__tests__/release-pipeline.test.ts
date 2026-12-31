@@ -16,6 +16,7 @@ import {
   generated,
   mergeFeeds,
   parseFeed,
+  parseTerminalNote,
   prepareRelease,
   setStagingPercentage,
   stagingPercentageOf,
@@ -77,7 +78,7 @@ import {
   releaseLine,
   releaseTagProblem,
 } from '../check-version'
-import { BUILD_MATRIX, main as matrixMain, matrixFor, matrixOutputs, ONLY_VALUES, parseOnly, publishes, requiredBuildsFor } from '../release/matrix'
+import { BUILD_MATRIX, main as matrixMain, matrixFor, matrixOutputs, ONLY_VALUES, parseOnly, publishes, requiredBuildsFor, requiredTerminalBuildsFor } from '../release/matrix'
 import { main as updateE2eMain, updateE2eMatrix, updateTestVersion } from '../release/update-e2e'
 import { compareVersions } from '../../packages/shared/src/version/manifest'
 import { bulletsUnderHeadings, main as notesMain, notesVersion, releaseNotesFor, summarize, SUMMARY_MAX } from '../release/notes'
@@ -99,6 +100,7 @@ import {
   type ReleaseAsset,
 } from '../release/github-release'
 import { checkWorkflow } from '../ci/workflow-rules'
+import { archiveName, noteName, type ArchiveNote, type System } from '../../apps/terminal/scripts/systems'
 import { setVersion, setVersionInPackageJson } from '../release'
 import { parseBuildArgs } from '../build'
 import { spawnSync } from 'child_process'
@@ -132,6 +134,17 @@ function fakeAllBuilds(root: string, version: string): void {
   fakeBuild(join(root, 'build-darwin-x64'), 'latest-mac.yml', version, ['Nexgile-Code-x64.zip', 'Nexgile-Code-x64.dmg'])
   fakeBuild(join(root, 'build-win32-x64'), 'latest.yml', version, ['Nexgile-Code-x64.exe'])
   fakeBuild(join(root, 'build-linux-x64'), 'latest-linux.yml', version, ['Nexgile-Code-x64.AppImage'])
+}
+
+/** The archive of the program for the terminal and the note of it, as apps/terminal/scripts/build.ts leaves them. */
+function fakeTerminal(root: string, version: string, system: System, changed: Partial<ArchiveNote> = {}): string {
+  const dir = join(root, `build-terminal-${system}`)
+  mkdirSync(dir, { recursive: true })
+  const body = Buffer.from(`terminal ${system} ${version}`)
+  writeFileSync(join(dir, archiveName(system)), body)
+  const note: ArchiveNote = { version, system, file: archiveName(system), size: body.length, sha256: createHash('sha256').update(body).digest('hex'), ...changed }
+  writeFileSync(join(dir, noteName(system)), JSON.stringify(note))
+  return dir
 }
 
 const ALL = ['darwin-arm64', 'darwin-x64', 'linux-x64', 'win32-x64']
@@ -204,6 +217,55 @@ describe('feed assembly', () => {
     const empty = join(work, 'empty')
     mkdirSync(empty)
     await expect(prepareRelease(empty, { version: '1.2.0', releasesUrl: RELEASES_URL })).rejects.toThrow(/No update feeds/)
+  })
+
+  it('takes the program for the terminal into the same release, and its note not (CLI-1)', async () => {
+    fakeAllBuilds(work, '1.2.0')
+    fakeTerminal(work, '1.2.0', 'linux-arm64')
+    fakeTerminal(work, '1.2.0', 'win32-x64')
+    const options = { version: '1.2.0', releasesUrl: RELEASES_URL }
+    const release = await prepareRelease(work, { ...options, require: [...ALL, 'terminal-linux-arm64', 'terminal-win32-x64'] })
+    const names = release.binaries.map(b => b.name)
+    expect(names).toContain('nexgile-linux-arm64.tar.gz')
+    expect(names).toContain('nexgile-win32-x64.zip')
+    expect(names.filter(name => name.endsWith('.json'))).toEqual([])
+    const file = readFileSync(join(work, 'build-terminal-linux-arm64', 'nexgile-linux-arm64.tar.gz'))
+    const sha256 = createHash('sha256').update(file).digest('hex')
+    expect(release.manifest.binaries['terminal-linux-arm64']).toEqual({ url: `${RELEASES_URL}/1.2.0/nexgile-linux-arm64.tar.gz`, sha256, size: file.length, filename: 'nexgile-linux-arm64.tar.gz' })
+    expect(release.metadata.find(m => m.name === 'SHA256SUMS')!.content!).toContain(`${sha256}  nexgile-linux-arm64.tar.gz\n`)
+    // The app updates from its feeds, which know nothing of it
+    for (const { name, content } of release.metadata.filter(m => m.name.endsWith('.yml'))) expect([name, content!.includes('nexgile-')]).toEqual([name, false])
+    expect(contentTypeFor('nexgile-linux-arm64.tar.gz')).toBe('application/gzip')
+
+    await expect(prepareRelease(work, { ...options, require: ['terminal-darwin-x64'] })).rejects.toThrow(/missing required builds: terminal-darwin-x64/)
+  })
+
+  it('refuses a program for the terminal of another version, another build or without its file (CLI-1)', async () => {
+    fakeAllBuilds(work, '1.2.0')
+    const prepare = () => prepareRelease(work, { version: '1.2.0', releasesUrl: RELEASES_URL })
+    const refused = async (dir: string, words: RegExp) => {
+      await expect(prepare()).rejects.toThrow(words)
+      rmSync(dir, { recursive: true })
+    }
+    await refused(fakeTerminal(work, '1.1.9', 'linux-x64'), /nexgile-linux-x64\.json is for version 1\.1\.9, but the release is 1\.2\.0/)
+    await refused(fakeTerminal(work, '1.2.0', 'linux-x64', { sha256: '0'.repeat(64) }), /nexgile-linux-x64\.tar\.gz: size or sha256 does not match/)
+    const noFile = fakeTerminal(work, '1.2.0', 'linux-x64')
+    rmSync(join(noFile, 'nexgile-linux-x64.tar.gz'))
+    await refused(noFile, /names nexgile-linux-x64\.tar\.gz, which is not among the build outputs/)
+    // An archive without its note: nobody says what it is
+    const noNote = fakeTerminal(work, '1.2.0', 'linux-x64')
+    rmSync(join(noNote, 'nexgile-linux-x64.json'))
+    expect((await prepare()).manifest.binaries['terminal-linux-x64']).toBeUndefined()
+    rmSync(noNote, { recursive: true })
+    await prepare()
+
+    const good = { version: '1.2.0', system: 'linux-x64', file: 'nexgile-linux-x64.tar.gz', size: 1, sha256: 'a'.repeat(64) }
+    expect(parseTerminalNote(JSON.stringify(good), 'x')).toEqual(good as ArchiveNote)
+    for (const [change, words] of [
+      [{ version: '../1' }, /no valid version/], [{ system: 'linux-ia32' }, /unknown system/], [{ file: '../../nexgile-linux-x64.tar.gz' }, /is not the file of linux-x64/],
+      [{ size: '1' }, /needs size and sha256/], [{ sha256: 'A'.repeat(64) }, /needs size and sha256/],
+    ] as const) expect(() => parseTerminalNote(JSON.stringify({ ...good, ...change }), 'x')).toThrow(words)
+    expect(() => parseTerminalNote('null', 'x')).toThrow(/no valid version/)
   })
 
   it('keeps versions.json newest first without duplicates', () => {
@@ -899,11 +961,20 @@ describe('the build matrix and the platform filter (DSK-04 step 2)', () => {
     }
     expect(matrixOutputs('darwin', false)).toEqual({
       matrix: JSON.stringify({ include: matrixFor('darwin') }),
-      required: 'darwin-arm64,darwin-x64',
+      required: 'darwin-arm64,darwin-x64,terminal-darwin-arm64,terminal-darwin-x64',
       linux: 'false',
+      terminal: 'true',
       publish: 'false',
     })
     expect(matrixOutputs('linux', true).linux).toBe('true')
+    expect(requiredTerminalBuildsFor('all')).toEqual(['darwin-arm64', 'darwin-x64', 'win32-x64', 'win32-arm64', 'linux-x64', 'linux-arm64'].map(system => `terminal-${system}`))
+  })
+
+  it('builds no program for the terminal for the TAA edition (CLI-1)', () => {
+    expect(matrixOutputs('all', false, 'taa')).toMatchObject({ terminal: 'false', required: requiredBuildsFor('all').join(',') })
+    const printed: string[] = []
+    expect(matrixMain(['--only', 'all', '--edition', 'taa'], line => printed.push(line))).toBe(0)
+    expect(printed).toContain('terminal=false')
   })
 
   it('takes all for a tag push (no input) and refuses anything else', () => {
@@ -925,7 +996,7 @@ describe('the build matrix and the platform filter (DSK-04 step 2)', () => {
       { os: 'windows-latest', platform: 'win32', arch: 'x64' },
       { os: 'windows-11-arm', platform: 'win32', arch: 'arm64' },
     ] })
-    expect(outputs).toMatchObject({ required: 'win32-x64,win32-arm64', linux: 'false', publish: 'false' })
+    expect(outputs).toMatchObject({ required: 'win32-x64,win32-arm64,terminal-win32-x64,terminal-win32-arm64', linux: 'false', terminal: 'true', publish: 'false' })
     expect(matrixMain(['--only', 'macos'], () => {})).toBe(2)
   })
 
@@ -941,6 +1012,7 @@ describe('the build matrix and the platform filter (DSK-04 step 2)', () => {
       matrix: '${{ steps.matrix.outputs.matrix }}',
       required: '${{ steps.matrix.outputs.required }}',
       linux: '${{ steps.matrix.outputs.linux }}',
+      terminal: '${{ steps.matrix.outputs.terminal }}',
       publish: '${{ steps.matrix.outputs.publish }}',
     })
     const matrixStep = (prepare.steps as Array<Record<string, any>>).find(step => step.id === 'matrix')!
@@ -956,6 +1028,29 @@ describe('the build matrix and the platform filter (DSK-04 step 2)', () => {
     expect(publish.if).toContain("needs.build.result == 'success'")
     expect(publish.if).toContain("needs.linux-packages.result == 'skipped' && needs.prepare.outputs.linux != 'true'")
     expect(stepNamed(publish, 'Publish to the update feed').env.REQUIRED_BUILDS).toBe('${{ needs.prepare.outputs.required }}')
+  })
+
+  it('release.yml builds, signs and tries the program for the terminal where the app is built, and publish waits for it (CLI-1)', () => {
+    const { jobs } = releaseWorkflow()
+    const { terminal, build, publish, prepare } = jobs
+    expect((prepare.steps as Array<Record<string, any>>).find(step => step.id === 'matrix')!.run).toContain('--edition "$EDITION"')
+    expect(terminal.if).toBe("needs.prepare.outputs.terminal == 'true'")
+    // The same machines, so the same certificates; and the same environment, so the same approval
+    for (const key of ['runs-on', 'environment', 'strategy', 'permissions'] as const) expect(terminal[key]).toEqual(build[key])
+    const made = (terminal.steps as Array<Record<string, any>>).find(step => String(step.run).includes('apps/terminal/scripts/build.ts'))!
+    expect(made.run).toContain('if [ "$RELEASE" = "true" ]; then args+=(--release); fi')
+    const signed = (build.steps as Array<Record<string, any>>).find(step => step.env?.WIN_CSC_LINK)!
+    const signing = (env: Record<string, string>) => Object.entries(env).filter(([name]) => /^(?:CSC_|APPLE_|NEXGILE_(?:WIN|AZURE)|AZURE_|WIN_CSC)/.test(name))
+    expect(signing(made.env)).toEqual(signing(signed.env))
+    const names = (terminal.steps as Array<Record<string, any>>).map(step => step.name)
+    expect(names.indexOf('Try the packed program')).toBeLessThan(names.indexOf('Keep the archive'))
+    // publish takes every artifact with this beginning
+    const taken = (publish.steps as Array<Record<string, any>>).find(step => step.with?.pattern)!
+    expect(taken.with.pattern).toBe('build-*')
+    expect((terminal.steps as Array<Record<string, any>>).at(-1)!.with.name).toBe('build-terminal-${{ matrix.platform }}-${{ matrix.arch }}')
+    expect(publish.needs).toContain('terminal')
+    expect(publish.if).toContain("needs.terminal.result == 'success'")
+    expect(publish.if).toContain("needs.terminal.result == 'skipped' && needs.prepare.outputs.terminal != 'true'")
   })
 })
 
@@ -2495,7 +2590,7 @@ describe('the workflows and the update key (DSK-15)', () => {
     const workflow = releaseWorkflow()
     const realReleaseOnly = "${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release' || '' }}"
     const withEnvironment = Object.entries(workflow.jobs as Record<string, any>).filter(([, job]) => job.environment !== undefined).map(([name, job]) => [name, job.environment])
-    expect(withEnvironment).toEqual([['build', realReleaseOnly], ['publish', realReleaseOnly]])
+    expect(withEnvironment).toEqual([['build', realReleaseOnly], ['terminal', realReleaseOnly], ['publish', realReleaseOnly]])
     // What the expression gives for each way the workflow starts
     const environmentFor = (event: string, dryRun: boolean | null) => ((event === 'push' || dryRun === false) && 'release') || ''
     expect(environmentFor('push', null)).toBe('release')

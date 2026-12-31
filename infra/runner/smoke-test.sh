@@ -194,8 +194,8 @@ tool_ok gh "gh --version" "2.106.0"
 # RUN-03: the gh wrapper first on PATH, the Git credential helper, and an /etc/gitconfig that names no host.
 gh_path="$(exsh 'command -v gh')"
 if [ "$gh_path" = /opt/nexgile/bin/gh ]; then pass "gh on PATH is the wrapper /opt/nexgile/bin/gh (the real one: /usr/bin/gh)"; else fail "gh on PATH is $gh_path, not /opt/nexgile/bin/gh"; fi
-helper_modes="$(exsh 'stat -c "%U %a" /opt/nexgile/bin/git-credential-nexgile /opt/nexgile/bin/gh /etc/gitconfig' | tr '\n' ' ')"
-if [ "$helper_modes" = "root 755 root 755 root 644 " ]; then pass "git-credential-nexgile and gh are root 0755, /etc/gitconfig root 0644"; else fail "helper owners and modes: $helper_modes"; fi
+helper_modes="$(exsh 'stat -c "%U %a" /opt/nexgile/bin/git-credential-nexgile /opt/nexgile/bin/git-sign-nexgile /opt/nexgile/bin/nexgile-sign-commit /opt/nexgile/bin/gh /etc/gitconfig' | tr '\n' ' ')"
+if [ "$helper_modes" = "root 755 root 755 root 755 root 755 root 644 " ]; then pass "git-credential-nexgile, git-sign-nexgile, nexgile-sign-commit and gh are root 0755, /etc/gitconfig root 0644"; else fail "helper owners and modes: $helper_modes"; fi
 if exsh "! grep -qi 'github\\.com' /etc/gitconfig" \
   && [ "$(exsh 'git config --system --get protocol.allow')" = never ] \
   && [ "$(exsh 'git config --system --get-all credential.helper | tail -n 1')" = /opt/nexgile/bin/git-credential-nexgile ]; then
@@ -209,6 +209,13 @@ if [[ "$helper_out" == *"quit=1"* && "$helper_out" == *"credential socket is not
   pass "without a credential socket git-credential-nexgile answers quit=1 with the reason"
 else
   fail "git-credential-nexgile without a socket: $helper_out"
+fi
+# PRQ-7: a commit that has to be signed is not made when the runner does not answer; ssh-keygen checks signatures.
+sign_out="$(exsh "cd /tmp && rm -rf sign && /usr/bin/git init -q sign && cd sign && /usr/bin/git -c gpg.format=ssh -c gpg.ssh.program=/opt/nexgile/bin/git-sign-nexgile -c 'user.signingKey=key::ssh-ed25519 AAAA nexgile:0193a000-0000-7000-8000-0000000000a1:/tmp/sign/none.sock' -c user.name=x -c user.email=x@acme.test commit -qS --allow-empty -m x 2>&1; /usr/bin/git rev-parse --verify -q HEAD || echo none; /opt/nexgile/bin/git-sign-nexgile -Y nothing 2>&1; rm -rf /tmp/sign")"
+if [[ "$sign_out" == *"Commits are signed here, and the program that does it does not answer"* && "$sign_out" == *"none"* && "$sign_out" == *"Unsupported operation for -Y"* ]]; then
+  pass "without the runner's socket git-sign-nexgile signs nothing, and Git makes no commit"
+else
+  fail "git-sign-nexgile without a socket: $sign_out"
 fi
 tool_ok ripgrep "rg --version"
 # Pi's Find tool (its getToolPath takes fd or fdfind from PATH, and downloads fd where neither is)
@@ -408,17 +415,17 @@ fi
 if [ -n "$model_key" ]; then
   provider_args=()
   [ "$model_provider" = deepseek ] && provider_args=(--provider deepseek)
-  echo "  running apps/cli --validate-server against the container ($model_provider, key from $model_key)"
+  echo "  running apps/test-client --validate-server against the container ($model_provider, key from $model_key)"
   # The token goes in the environment, not on a command line that `ps` shows. umask 000: the CLI writes some
   # workspace files itself (automations.json, for one) and the runner, uid 10001, must be able to rewrite them.
-  if (umask 000; NEXGILE_SERVER_TOKEN="$token" exec bun run apps/cli/src/index.ts --validate-server --no-spinner --timeout 180000 --url "ws://127.0.0.1:$rpc_port" \
+  if (umask 000; NEXGILE_SERVER_TOKEN="$token" exec bun run apps/test-client/src/index.ts --validate-server --no-spinner --timeout 180000 --url "ws://127.0.0.1:$rpc_port" \
     ${provider_args[@]+"${provider_args[@]}"}) 2>&1 | redact | sed 's/^/  /'; then
-    pass "apps/cli --validate-server against the container ($model_provider)"
+    pass "apps/test-client --validate-server against the container ($model_provider)"
   else
-    fail "apps/cli --validate-server against the container ($model_provider)"
+    fail "apps/test-client --validate-server against the container ($model_provider)"
   fi
 else
-  skip "apps/cli --validate-server: neither ANTHROPIC_API_KEY nor DEEPSEEK_API_KEY is set"
+  skip "apps/test-client --validate-server: neither ANTHROPIC_API_KEY nor DEEPSEEK_API_KEY is set"
 fi
 
 # 6. docker stop (SIGTERM): exit code 0 within 30 s.

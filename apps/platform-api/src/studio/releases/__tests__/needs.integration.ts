@@ -5,7 +5,7 @@ import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import type { PackageTest } from '@nexgile/agent-spec/schema'
 import { withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
-import { DRAFTS, REFUND, SALES } from '../../ontology/__tests__/map-world.ts'
+import { DRAFTS, example, REFUND, SALES } from '../../ontology/__tests__/map-world.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { DAY, ENTRIES, HEAD, reportOf, releasesWorld, teamOf, textOf, type ReleasesWorld, type ReportOptions } from './releases-world.ts'
 
@@ -128,6 +128,25 @@ describe('each condition', () => {
     expect(await r.missing(id)).toEqual([])
   })
 
+  test('a decision table with variants: each of them that nobody approved is named, and is no error of the package beside that (STP-2)', async () => {
+    const drafts = example('countries').map(({ path, content }) => ({ path, content: content.replaceAll(/^( *)state: approved$/gm, '$1state: draft').replaceAll(/^ *approved: \{.*\}\n/gm, '') }))
+    const id = await r.m.project(drafts)
+    const [table, days] = ['ontology/rules/refund-by-country.yaml', 'ontology/rules/days-to-answer.yaml']
+    const need = async (code: string) => (await r.page(id)).needs.find((one) => one.code === code)!
+    const { total } = (await need('map')) as unknown as { total: number }
+    // two tables, three variants of the one and those of the other
+    expect(total).toBeGreaterThan(5)
+    expect(await need('map')).toMatchObject({ ok: false, left: total, waiting: expect.arrayContaining([table, `${table}#austria`, `${table}#france`, `${table}#switzerland`, days]) })
+    expect(await need('check')).toMatchObject({ ok: true, errors: 0 })
+    for (const key of ['rule/refund-by-country', 'variant/refund-by-country.austria', 'variant/refund-by-country.france', 'rule/days-to-answer']) await r.m.approve(id, key, A.admin)
+    for (const { id: name } of (await r.m.map(id, '?kind=variant')).entries.filter(({ id: name }) => name.startsWith('days-to-answer.'))) await r.m.approve(id, `variant/${name}`, A.admin)
+    // the table alone is not enough, and its file is named with the variant
+    expect(await need('map')).toMatchObject({ ok: false, left: 1, total, waiting: [`${table}#switzerland`], message: expect.stringContaining('1 entry of the business map is not approved') })
+    expect(await need('check')).toMatchObject({ ok: true })
+    await r.m.approve(id, 'variant/refund-by-country.switzerland', A.admin)
+    expect(await need('map')).toMatchObject({ ok: true, left: 0, total })
+  })
+
   test('approved entries whose files do not say so, after a version from before the approvals came back: what the page asks for can be done', async () => {
     const id = await r.approved(DRAFTS)
     const { version } = await r.files(id)
@@ -197,7 +216,7 @@ describe('each condition', () => {
     await r.m.save(broken, [], [HEAD])
     const page = await r.page(broken)
     expect(page.package).toBeNull()
-    expect(page.needs.find(({ code }) => code === 'number')).toMatchObject({ ok: false, problem: 'missing', message: expect.stringContaining('does not say its name and its version') })
+    expect(page.needs.find(({ code }) => code === 'number')).toMatchObject({ ok: false, problem: 'missing', message: expect.stringContaining('The name and the version of the package cannot be read yet.') })
   })
 
   test('somebody who may approve and changed nothing', async () => {

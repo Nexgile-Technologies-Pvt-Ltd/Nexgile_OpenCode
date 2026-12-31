@@ -20,6 +20,9 @@ back.
 It shows a run and its result in Python, TypeScript, Java and C#, to copy. [Libraries for your programs](program-libraries.md) says how to get one. A
 token of Studio opens no Runtime: such a program needs an access key of its area.
 
+**Ready code for one agent or one workflow** is not on this page but where that one is open: [Use it from a program](ready-code.md#in-studio) above its picture or in
+its form shows how a program calls it in the area where it works.
+
 **Checks for a program with a model of its own** has the request with which a chat or an assistant of another team [asks our checks](checks-for-programs.md) before
 its model reads a text, and before the answer goes out. It is an example: the page **For programs** in the Console of an area has it with the names of that area, and can try it.
 
@@ -30,12 +33,13 @@ You can make the token on your account page too, under **API tokens**, and choos
 | A token may | What it opens |
 | --- | --- |
 | `studio:read` | Look: projects, versions and their files, the map, tests, tries, reports, releases, the library, the app store, the Runtimes, [the page over all of them](all-runtimes.md) and [who builds](who-builds.md#for-programs), also as a file for a table |
-| `studio:write` | Make a project, save a version, draw a branch, start tests and tries, bring files in, write judges, shared texts and notes, turn on [the look at an agent that begins by itself](improve.md#it-begins-by-itself), and say what is with a finding |
+| `studio:write` | Make a project, save a version, draw a branch, start tests and tries, [try models for an agent and put one into the draft](models.md#studio-proposes-one), bring files in, write judges, shared texts and notes, turn on [the look at an agent that begins by itself](improve.md#it-begins-by-itself), and say what is with a finding |
 | `studio:release` | Ask for a release, follow it to a Runtime, and withdraw what was asked for |
 
 The right to write does not hold the right to read: give a build server all that it needs, and nothing else.
 
-Two routes ask for a right of the organisation instead, because they are for whoever checks: the [report for a time](rules-for-laws.md#the-report-for-a-time) over the laws and standards, and its files, take
+Four routes ask for a right of the organisation instead, because they are for whoever checks: the [report for a time](rules-for-laws.md#the-report-for-a-time) over the laws and standards and its files, and
+the [findings of all projects](improve.md#for-auditors) without a word of a case and their file, take
 [`audit:read`](../cloud/api-tokens.md), with the token of an Owner, an Admin or an auditor.
 
 **A token never has more rights than you.** Your role in the organisation and [your right on the project](project-members.md) are asked at each request.
@@ -51,19 +55,19 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Only people | Why the program has to stop here |
 | --- | --- |
 | Approve, refuse, sign or take back a release, or allow an exception from the rules of its tests. Approve, refuse or sign [content rules](content-rules.md#in-studio) of the organisation | A second person says yes to what works for real |
-| Approve or refuse an entry of the business map or a version of a [table in the library](decision-tables.md#the-library-of-the-organisation), and say how the map is reviewed | Whoever knows the business says what is right |
+| Approve or refuse an entry of the business map, a version of a [table in the library](decision-tables.md#the-library-of-the-organisation) or the [program of a judge](judges.md#a-program-of-your-own), and say how the map is reviewed | Whoever knows the business says what is right |
 | Set the key that signs releases, and say how long a test report counts | Whoever has the key can sign anything |
-| Say who sees a project and who may do what in it, change groups and [units](units.md) and what belongs to them, and look up whom a [note](notes.md) can name | A program could give itself more, and has no need for a list of people |
-| Lock and unlock tests, and say that a case is right | A program could take away the test that it fails |
+| Say who sees a project and who may do what in it, change groups and [units](units.md) and what belongs to them, and look up whom a [note](notes.md) can name or to whom a [finding](improve.md#give-a-finding-to-somebody) can be given | A program could give itself more, and has no need for a list of people |
+| Lock and unlock tests, say that a case is right, and accept or decline [real runs](test-sets.md#sets-of-real-runs) for the project | A program could take away the test that it fails, or let one in that nobody has looked at |
 | [Lock and unlock a project](project-locks.md) or a part of it. A program can ask for it | Whoever locked it has a reason, such as an audit |
 | Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |
 | Accept, withdraw or delete something in the app store | Everybody builds on it |
 | Give a project of the app store to other organisations, take it back, or report one of another organisation | It leaves the organisation, and somebody answers for it |
 | Approve or refuse a version of a [skill](skills.md) | Every project can take it, and somebody has to have looked at it |
-| Connect a Runtime or a repository, and choose a side when both were changed. Order, change and end a Runtime [hosted by Nexgile](hosted-runtime.md), bring it back to a moment, say when it gets another version, take everything of it along, say where a break of it is told, and let our support look inside | It opens a way to another system |
-| Talk with the assistant, and take what it proposes | It proposes, and a person decides |
+| Connect a Runtime or a repository, bring one branch of a project into another one or bring that back, and choose a side when both were changed. Choose the [way](ways.md) of a project from development to live, and write the values of its steps. Order, change and end a Runtime [hosted by Nexgile](hosted-runtime.md), bring it back to a moment, say when it gets another version, take everything of it along, say where a break of it is told, and let our support look inside | It opens a way to another system |
+| Talk with the assistant, and take what it proposes. Have a model propose [names and descriptions of tools](drafts-from-openapi.md), and take them | It proposes, and a person decides |
 | Take over or refuse a change that a Runtime wrote after [what went wrong](improve.md). A program can let one be tried | The same |
-| Say what holds for all agents of the organisation, such as its content rules, [from which addresses](skills.md#which-addresses-are-allowed) skills may come, how bad a finding of a [judge](judges.md) is and which [new parts](new-parts.md) are on, and take the file with the rules | It holds for everybody |
+| Say what holds for all agents of the organisation, such as its content rules, its [ways from development to live](ways.md), [from which addresses](skills.md#which-addresses-are-allowed) skills may come, how bad a finding of a [judge](judges.md) is and which [new parts](new-parts.md) are on, and take the file with the rules. Say who hears of [findings](improve.md#messages), into which chats they go, and whether the page of [who builds](who-builds.md) shows names | It holds for everybody |
 
 ## Files that are no text
 

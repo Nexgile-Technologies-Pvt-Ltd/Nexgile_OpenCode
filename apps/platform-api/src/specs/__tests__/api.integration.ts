@@ -20,6 +20,7 @@ import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person
 import { specsActionsOf, type SpecsAction, type SpecsRole } from '../authz.ts'
 import { archiveProject, connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
 import { createApprovalTemplate } from '../approval-templates.ts'
+import { FLAGS } from '../../flags/registry.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
@@ -544,6 +545,16 @@ interface RouteCase {
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
+/**
+ * What a route behind `specs.full_depth` (#2219) answers here, where nobody turned the switch on or off for the organisation: `status` where
+ * it is on for everybody, and 403 `feature_disabled` where it is not. The tests of each part turn it on by themselves.
+ */
+const inDepth = (status: number): number => (FLAGS.some((f) => f.key === 'specs.full_depth' && f.defaultOn) ? status : 403)
+
+/** #2408: the project as a copy (of itself) that stopped before its labels. */
+const aStoppedCopy = (projectId: string) =>
+  w.t.admin`insert into spec_project_copies (id, org_id, source_project_id, project_id, parts, done, status, failed_part, error) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${projectId}, '{product,labels}', '{product}', 'failed', 'labels', 'interrupted') on conflict do nothing`
+
 const MATRIX: Record<string, RouteCase> = {
   'specs.projects.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/spec-projects?limit=100`) },
   'specs.projects.create': {
@@ -599,6 +610,25 @@ const MATRIX: Record<string, RouteCase> = {
       // the shared scene stands for a project made as a copy (of itself)
       await w.t.admin`insert into spec_project_copies (id, org_id, source_project_id, project_id, parts, done, status) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${s.projectId}, '{labels}', '{labels}', 'done') on conflict do nothing`
       return api(who, 'GET', `${org()}/spec-projects/${s.projectId}/copy`)
+    },
+  },
+  // #2408: the parts that are not there yet, and "keep it as it is" (more of both: src/specs/__tests__/project-copy-rest.integration.ts)
+  'specs.projects.copyRest': {
+    action: 'project.delete',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      await aStoppedCopy(s.projectId)
+      return api(who, 'POST', `${org()}/spec-projects/${s.projectId}/copy/rest`)
+    },
+  },
+  'specs.projects.keepCopy': {
+    action: 'project.delete',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      await aStoppedCopy(s.projectId)
+      return api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/copy/rest`)
     },
   },
   'specs.projects.listArchived': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/archived-spec-projects?limit=100`) },
@@ -911,15 +941,26 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.ofSpec': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/features`) },
   'specs.features.setForSpec': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/features`, { documentIds: [] }) },
   'specs.features.changes': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/changes`) },
-  // EAS-1: how complete they are; behind specs.full_depth, which is off here (the rest: src/specs/depth/__tests__/numbers.integration.ts)
-  'specs.features.numbers': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/numbers`) },
+  // EAS-1: how complete they are; behind specs.full_depth (the rest: src/specs/depth/__tests__/numbers.integration.ts)
+  'specs.features.numbers': { action: 'document.read', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/numbers`) },
   // DPH-7: what comes next for a feature; behind the same switch (the rest: src/specs/one-page/__tests__/feature-next.integration.ts)
-  'specs.features.next': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/next`) },
+  'specs.features.next': { action: 'document.read', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/next`) },
+  // DGN-4: the features on the map; behind specs.full_depth too (the rest: src/specs/design-map/__tests__/feature-map.integration.ts)
+  'specs.mapFeatures.get': { action: 'document.read', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/features`) },
+  'specs.mapFeatures.about': { action: 'document.read', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/about?feature=${s.featureId}`) },
+  'specs.mapFeatures.place': { action: 'document.edit', ok: inDepth(404), fresh: { feature: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.featureId}/map-places`, { add: ['name:orders'], version: 0 }) },
+  // DPH-7: a feature and its second page; behind the same switch (the rest: src/specs/one-page/__tests__/join.integration.ts)
+  'specs.featurePairs.list': { action: 'document.edit', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-pairs`) },
+  'specs.featurePairs.join': { action: 'document.edit', ok: inDepth(409), fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-pairs/join`, { featureId: s.featureId, specId: s.specId }) },
+  'specs.featurePairs.takeBack': { action: 'document.edit', ok: inDepth(404), fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-pairs/take-back`, { joinId: s.featureId }) },
   'specs.features.tree': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/tree`) },
   'specs.features.connected': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/connected`) },
   // MAP-4: how each feature works inside; a feature with nothing to write its design from is refused (the rest: src/specs/feature-designs/__tests__)
   'specs.featureDesigns.list': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-designs`) },
   'specs.featureDesigns.write': { action: 'document.edit', ok: 409, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-designs`, { featureIds: [s.featureId] }) },
+  // DGN-5: the place of a design that nobody wrote yet; behind specs.full_depth (the rest: src/specs/feature-designs/__tests__/places.integration.ts)
+  'specs.featureDesigns.place': { action: 'document.read', ok: inDepth(200), fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-designs/places/checkout`) },
+  'specs.featureDesigns.begin': { action: 'spec.create', ok: inDepth(201), fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-designs/places`, { featureId: s.featureId, text: 'A table.' }) },
   // MAP-1: the map of the project's designs, and the parts that the code shows (the rest of its cases: specs/design-map/__tests__/design-map.integration.ts)
   'specs.designMap.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map`) },
   'specs.designMap.marks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/marks?component=Checkout`) },
@@ -957,8 +998,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.reviewWalk.skip': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/skip`, { threadId: s.threadId ?? s.designId }) },
   'specs.reviewWalk.ask': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/ask`, { threadId: s.threadId ?? s.designId, userId: P.owner.userId }) },
   // SOU-2: a comment that is not there is no flag to decide, and a chat of nobody has none (the rest: src/specs/flags/__tests__)
-  // SOU-2: behind specs.full_depth, which is off here (the rest: src/specs/flags/__tests__/flags.integration.ts)
-  'specs.flags.decide': { action: 'document.suggest', ok: 403, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/${crypto.randomUUID()}/decide`, { madeAt: '2026-12-30T10:00:00.000Z', n: 0 }) },
+  // SOU-2: behind specs.full_depth (the rest: src/specs/flags/__tests__/flags.integration.ts)
+  'specs.flags.decide': { action: 'document.suggest', ok: inDepth(404), call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/${crypto.randomUUID()}/decide`, { madeAt: '2026-12-30T10:00:00.000Z', n: 0 }) },
   'specs.secondLook.get': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.start': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.take': { action: 'document.suggest', ok: 404, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look/take`, { jobId: crypto.randomUUID(), as: 'suggestion', rules: [0] }) },
@@ -968,10 +1009,10 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.meetings.read': { action: 'document.suggest', ok: 409, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/read`, {}) },
   'specs.meetings.update': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/points/${crypto.randomUUID()}`, { ticked: false }) },
   'specs.meetings.suggest': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/suggest`, { points: [crypto.randomUUID()] }) },
-  // SOU-4: behind specs.full_depth, which is off here (the rest: meetings/__tests__/cases.integration.ts)
-  'specs.meetings.cases': { action: 'project.view', ok: 403, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/cases`, {}) },
-  'specs.meetings.answer': { action: 'project.view', ok: 403, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/questions/${crypto.randomUUID()}`, { answer: 'skip' }) },
-  'specs.meetings.ask': { action: 'project.view', ok: 403, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/ask`, { questions: [crypto.randomUUID()] }) },
+  // SOU-4: behind specs.full_depth (the rest: meetings/__tests__/cases.integration.ts)
+  'specs.meetings.cases': { action: 'document.suggest', ok: inDepth(409), fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/cases`, {}) },
+  'specs.meetings.answer': { action: 'project.view', ok: inDepth(404), fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/questions/${crypto.randomUUID()}`, { answer: 'skip' }) },
+  'specs.meetings.ask': { action: 'project.view', ok: inDepth(404), fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/ask`, { questions: [crypto.randomUUID()] }) },
   // KNW-6: a person's own meetings; no place is connected here (the rest: knowledge/meetings/__tests__)
   'specs.arrivals.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', arrivalsPath(s)) },
   'specs.arrivals.series': { action: 'project.keep', ok: 404, call: (s, who) => api(who, 'GET', `${arrivalsPath(s)}/series/${crypto.randomUUID()}`) },
@@ -1484,6 +1525,9 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.shares.mine': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/shared-documents`) },
   // SPC-14: every member may search; the search keeps to the projects they can view (search.integration.ts)
+  // EAS-5: behind specs.full_depth (the rest: src/specs/search/everywhere/__tests__)
+  'specs.search.everywhere': { action: 'org.read', ok: inDepth(200), call: (_s, who) => api(who, 'GET', `${org()}/specs-search/everywhere?q=matrix`) },
+  'specs.search.code': { action: 'project.view', ok: inDepth(200), call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-search?q=matrix`) },
   'specs.search.query': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/specs-search?q=matrix`) },
   'specs.knowledge.search': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge/search?q=matrix`) },
   'specs.knowledge.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}`) },
@@ -1729,7 +1773,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { SPECS_DEPTH_ROUTES, SPECS_REQUIREMENT_CASE_ROUTES, SPECS_SUMMARY_ROUTES, SPECS_DRAWING_ROUTES, SPECS_FEEDBACK_MAIL_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_AUTOMATION_OFFER_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_PAST_WORK_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_VALUE_CHANGE_ROUTES, SPECS_OLD_SYSTEM_FILE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_PAGES_TO_TAKE_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_RESULT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECOVERY_TREE_ROUTES, SPECS_RECOVERY_REPORT_ROUTES, SPECS_RECOVERY_WORK_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
+    const { SPECS_PAGE_TAKE_ROUTES, SPECS_SENT_PAGE_ROUTES, SPECS_DEPTH_ROUTES, SPECS_SEVERAL_ANSWERS_ROUTES, SPECS_REQUIREMENT_CASE_ROUTES, SPECS_SUMMARY_ROUTES, SPECS_DRAWING_ROUTES, SPECS_FEEDBACK_MAIL_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_AUTOMATION_OFFER_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_PAST_WORK_ROUTES, SPECS_RULE_REASONS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_VALUE_CHANGE_ROUTES, SPECS_OUTSIDE_ACTION_ROUTES, SPECS_OLD_SYSTEM_FILE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_PAGES_TO_TAKE_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_RESULT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECOVERY_TREE_ROUTES, SPECS_RECOVERY_REPORT_ROUTES, SPECS_RECOVERY_WORK_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1836,6 +1880,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_REQUIREMENT_CASE_ROUTES) &&
             // DPH-5: depth/__tests__/checks.integration.ts
             !(id in SPECS_DEPTH_ROUTES) &&
+            // NXT-2: several-answers/__tests__/several-answers.integration.ts
+            !(id in SPECS_SEVERAL_ANSWERS_ROUTES) &&
             // SCP-11: what a requirement is worth and what fits, with their own (src/specs/scope/__tests__/scope.integration.ts)
             !(id in SPECS_SCOPE_ROUTES) &&
             // SCP-14: the goals of a project and what serves them, with their own (src/specs/goals/__tests__/goals.integration.ts)
@@ -1886,6 +1932,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_CODE_SORTS_ROUTES) &&
             // PAS-1's too (past-work.integration.ts)
             !(id in SPECS_PAST_WORK_ROUTES) &&
+            // SOU-5's too (rule-reasons.integration.ts)
+            !(id in SPECS_RULE_REASONS_ROUTES) &&
             // RVW-4: what a finding offers is a suggestion on the document, with its own (finding-offers.integration.ts)
             !(id in SPECS_OFFER_ROUTES) &&
             // OLD-3's too (rule-verdicts.integration.ts)
@@ -1895,6 +1943,8 @@ describe('the permission matrix over HTTP', () => {
             // OLD-6's too (src/specs/word-changes/__tests__/word-changes.integration.ts)
             !(id in SPECS_WORD_CHANGE_ROUTES) &&
             !(id in SPECS_VALUE_CHANGE_ROUTES) &&
+            // NXT-1's too: a yes also needs an account over there (src/specs/outside-actions/__tests__/outside-actions.integration.ts)
+            !(id in SPECS_OUTSIDE_ACTION_ROUTES) &&
             // OLD-7's too: what is in the files decides who gets them (src/specs/old-system-files/__tests__/old-system-files.integration.ts)
             !(id in SPECS_OLD_SYSTEM_FILE_ROUTES) &&
             // OLD-1's too (old-system.integration.ts)
@@ -1955,6 +2005,10 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_RELEASES_ROUTES) &&
             !(id in SPECS_AGENT_CHAT_ROUTES) &&
             !(id in SPECS_PAGES_TO_TAKE_ROUTES) &&
+            // BIG-3: a press belongs to who pressed (src/specs/page-takes/__tests__/page-takes.integration.ts)
+            !(id in SPECS_PAGE_TAKE_ROUTES) &&
+            // BIG-3: a page that was sent to somebody (src/specs/page-sends/__tests__/page-sends.integration.ts)
+            !(id in SPECS_SENT_PAGE_ROUTES) &&
             // SOU-2: the flags of a page that waits belong to the person of the chat too (src/specs/flags/__tests__/flags.integration.ts)
             id !== 'specs.flags.proposed',
         )
@@ -1999,7 +2053,9 @@ describe('the permission matrix over HTTP', () => {
       const own = ['specs.agentJobs.cancel', 'specs.cloudRuns.stop', 'specs.views.update', 'specs.views.delete'].includes(id)
       const writes = ofProject && !own && !specsActionsOf('viewer', 'owner').includes(route.action as SpecsAction)
       if (writes && ['members.manage', 'project.delete'].includes(route.action)) kept.push(id)
-      const want = writes && !kept.includes(id) ? 403 : expectedStatus(route, 'owner')
+      // #2408: whoever may archive it may finish a copy that stopped, but nothing comes into a project that is read only
+      const comesIn = ['specs.projects.copyRest', 'specs.projects.keepCopy'].includes(id)
+      const want = comesIn || (writes && !kept.includes(id)) ? 403 : expectedStatus(route, 'owner')
       const before = want >= 400 ? await count('spec_activity', {}) : 0
       const answer = await route.call(s, P.owner)
       if (answer.status !== want) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)}), expected ${want}`)

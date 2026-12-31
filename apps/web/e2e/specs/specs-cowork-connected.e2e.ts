@@ -9,6 +9,8 @@
  * - The line over the message box names the projects, opens one, and switches the specs off and on for the workspace; "@" finds
  *   an item and a requirement. A second person in the workspace has what they may open and no more: nothing at first, then as a
  *   Viewer who reads the item and may not take it, then nothing again. The kill switch ends it for a chat that is open.
+ * - What Cowork opens first, the workspace of one's own chats, has no repository: the agent knows the projects that the person can
+ *   open and no other, reads what comes next there, and says where it is built instead of looking for code.
  */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -22,7 +24,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { askedBy, hasTools } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
-import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
+import { createReadyWorkspace, deleteWorkspaces, shareModel } from '../support/workspace.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -36,7 +38,7 @@ const REQUIREMENTS = [
 const DESIGN = '# Design Document: Baskets\n\n## Overview\n\nThe basket sweeper runs every night at two.\n'
 
 /** An access or a refresh token of platform-api's (`TOKEN_PREFIXES`): the words of a test that looks for one are none. */
-const ACCESS = 'ng(at|rt)_[A-Za-z0-9_-]{20,}'
+const ACCESS = '\\bng(at|rt)_[A-Za-z0-9_-]{20,}'
 /** What a program of the repository could look at: its own environment, every process it sees, and every file it may read. */
 const LOOK_AROUND = [
   `echo "environment $(env | grep -cE '${ACCESS}')"`,
@@ -304,6 +306,49 @@ test('the line, "@" and the switches; a second person has what they may open, fr
     })
   } finally {
     await page.close()
+    await eddie.page.close()
+    await deleteWorkspaces(team.org)
+  }
+})
+
+test('what Cowork opens first has no repository: it knows the projects that the person can open, and says where the next item is built', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(300_000)
+  const model = await scriptedModel((body) => {
+    if (askedBy(body) === 'reviewer') return { content: autoModeVerdict('allow') }
+    if (askedBy(body) !== 'chat' || !hasTools(body)) return undefined
+    const step = stepOf(body)
+    if (step === 0) return call('tool_search', { query: 'get next work item', limit: 20 })
+    if (step === 1) return call('mcp__nexgile-specs__get_next_work_item', { project: 'SHOP' })
+    return { content: `Next is ${/\*\*(SHOP-\d+)\*\*/.exec(toolResultTexts(body).at(-1) ?? '')?.[1]}. Cowork builds it at ${/https?:\/\/\S+\/specs\/[^\s",]+/.exec(/the person opens (\S+)/.exec(toolResultTexts(body).at(-1) ?? '')?.[1] ?? '')?.[0]}` }
+  }, { reply: 'NONE' })
+  const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }])
+  const eddie = team.people['editor@acme.test']!
+  try {
+    await shareModel(team.org, model)
+    const client = clientOf(team)
+    const shop = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
+    await createProject(team, { name: 'Back office', key: 'BACK' })
+    await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: shop.id }, body: { title: 'Empty old baskets', status: 'ready', description: { purpose: 'Nobody finds a basket of last year.', acceptance: ['A basket that nobody touched for 30 days is empty'] } } })
+    await addProjectMember(team, shop.id, eddie.email, 'editor')
+
+    await eddie.page.goto(`/o/${team.orgSlug}/agents/open`)
+    await expect(eddie.page.locator('[contenteditable="true"]').first()).toBeVisible({ timeout: 60_000 })
+    await say(eddie.page, 'Start the next item')
+    await expect(eddie.page.getByText(/^Next is SHOP-1\. Cowork builds it at http/)).toBeVisible({ timeout: 180_000 })
+    // the project that Eddie cannot open is not named, neither to them nor to the agent; the line stands in the conversation itself
+    await eddie.page.getByRole('link', { name: en('cloud.cowork.direct.openTask'), exact: true }).click()
+    await expect(line(eddie.page)).toHaveText(en('chat.coworkSpecs.knows_zero', { name: 'Storefront checkout' }))
+    const told = model.requests.map(request => toldOf(request.body)).find(text => text !== '')!
+    expect(told).toContain('- SHOP: "Storefront checkout"')
+    expect(told).toContain('not their code')
+    expect(sentTo(model)).not.toContain('Back office')
+    // nobody took the item
+    expect((await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: 'SHOP-1' } })).status).toBe('ready')
+  } finally {
+    // their own workspace: nobody else has it in a list
+    const mine = clientOf(team, eddie)
+    const { items } = await mine.call('workspaces.list', { params: { orgId: team.orgId }, query: { kind: 'interactive' } })
+    for (const ws of items) await mine.call('workspaces.delete', { params: { orgId: team.orgId, workspaceId: ws.id }, body: { confirmName: ws.name } })
     await eddie.page.close()
     await deleteWorkspaces(team.org)
   }

@@ -175,7 +175,7 @@ describe('what a request may say', () => {
       findings: [{ id: finding, path: 'src/words.ts', side: 'new', line: 1, severity: 'must', certainty: 'sure', status: 'open', title: 'No text at all crashes', url: `${world.gh.webUrl}/${REPO}/pull/${pr}#discussion_r${world.comments(pr)[0]!.id}` }],
     })
     expect((await get(viewer, { repository: 'octo-org/none', number: pr })).status).toBe(404)
-    expect((await get(viewer, { repository: REPO, number: 4_711 })).body).toEqual({ repositoryId: world.repoId[REPO], isOn: true, review: null, findings: [] })
+    expect((await get(viewer, { repository: REPO, number: 4_711 })).body).toEqual({ repositoryId: world.repoId[REPO], isOn: true, review: null, findings: [], spentUsd: 0, limitUsd: 2 })
   })
 })
 

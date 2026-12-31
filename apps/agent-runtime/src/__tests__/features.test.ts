@@ -1,4 +1,5 @@
 /** The switches of an area (docs/agents/new-parts.md). What a running program says about them is in features.integration.ts. */
+import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -43,6 +44,18 @@ test('a name turns one part on in one area, in the same order whoever wrote it',
   expect(features).toEqual(['files', 'sealed_box'])
   expect([hasFeature(settings, id, 'files'), hasFeature(settings, id, 'chat'), hasFeature(settings, 'nowhere', 'files')]).toEqual([true, false, false])
   for (const name of AREA_FEATURES) expect(read(`features: [${name}]`).areas[0]!.features).toEqual([name])
+})
+
+test('to ask for every area of an organisation, again and again, reads the list of its areas once, and what goes on or off meanwhile counts at once', () => {
+  let read = 0
+  const areas = Array.from({ length: 300 }, (_, i) => ({ get id() { read++; return `area-${i}` }, features: (i % 2 === 0 ? ['knowledge'] : []) as AreaFeature[] }))
+  for (let round = 0; round < 10; round++) for (let i = 0; i < 300; i++) expect(hasFeature({ areas }, `area-${i}`, 'knowledge')).toBe(i % 2 === 0)
+  expect(read).toBe(300)
+  areas[1]!.features = ['knowledge']
+  areas[2]!.features = []
+  expect([1, 2, 3, 300].map((i) => hasFeature({ areas }, `area-${i}`, 'knowledge'))).toEqual([true, false, false, false])
+  // other settings of the same areas are asked for themselves
+  expect(hasFeature({ areas: [{ id: 'area-1', features: [] }] }, 'area-1', 'knowledge')).toBe(false)
 })
 
 test('a name that nobody knows is a mistake, with its line and the names that exist', () => {
@@ -99,6 +112,16 @@ test('an agent of another platform needs its own switch', () => {
   expect(read(connection('\n    features: [a2a]')).areas[0]!.connections).toMatchObject([{ name: 'freight', kind: 'a2a' }])
 })
 
+test('a value that never goes to a system, of a kind that an area asks for by name, needs the part that finds it (GRD-7)', () => {
+  const connection = (hide: string, more = '') => `connections: { freight: { kind: a2a, settings: { url: https://freight.acme.test, sign_in: bearer, skills: { find-shipment: reads }, hide: [${hide}] }, secret: { env: NEXGILE_SHOP_PASSWORD } } }\n    features: [a2a${more}]`
+  const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.freight.settings.hide`
+  expect(problemOf(connection('email, card'))).toBe('')
+  for (const kind of SHAPES_BY_CHOICE) {
+    expect(problemOf(connection(`email, ${kind}`))).toBe(`${field}.1 (${LINE}): is found by a part that is off in this area. Write "features: [organization_rules]" beside "connections" to switch it on`)
+    expect(read(connection(`email, ${kind}`, ', organization_rules')).areas[0]!.connections).toMatchObject([{ name: 'freight', settings: { hide: ['email', kind] } }])
+  }
+})
+
 test('a new way to sign in over HTTP needs the switch too, and the ways that were there before need none', () => {
   const connection = (settings: string, more = '') => `connections: { dock: { kind: http, settings: { url: https://dock.acme.test/api, ${settings} }${settings.includes('machine') ? '' : ', secret: { env: NEXGILE_SHOP_PASSWORD }'} } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.dock.settings`
@@ -131,7 +154,7 @@ describe('what the API says of them', () => {
     const settings = features === '' ? parseSettings(SOUND, { folder: '/tmp', env: ENV }) : read(`features: ${features}`)
     // the row of the area, its content rules, those of the organisation and those of the packages are all that a route here asks for
     const store = { inArea: async (area: string) => ({ id: area, name: 'Finance', timeZone: 'Europe/Berlin' }) }
-    const runtime = { settings, areaSettings: { look: async () => {}, of: () => settings.areas[0]!.content }, organizationRules: { look: async () => {}, held: null }, releases: { activeReleases: async () => [] }, store, version: '1.2.3', log: jsonLog(() => {}) } as unknown as Runtime
+    const runtime = { settings, areaSettings: { look: async () => {}, of: () => settings.areas[0]!.content }, classes: { hiddenFrom: () => [] }, organizationRules: { look: async () => {}, held: null }, releases: { activeReleases: async () => [] }, store, version: '1.2.3', log: jsonLog(() => {}) } as unknown as Runtime
     const answer = requestHandler(runtime, new RouteTable(table), async () => caller)
     return async (path: string, body?: unknown) => {
       const response = await answer(new Request(`https://tools.example.com/agents${path}`, { method: body ? 'POST' : 'GET', headers: { origin: 'https://tools.example.com', 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }))

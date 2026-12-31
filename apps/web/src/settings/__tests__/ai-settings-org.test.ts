@@ -37,7 +37,6 @@ import {
   defaultPermissionModes,
   emptyConnectionForm,
   keyHint,
-  LAST_ERROR_KEYS,
   lastErrorView,
   linesOf,
   modelIdVerdict,
@@ -65,6 +64,7 @@ import {
   modelDetailsOf,
   takesModelDetails,
 } from '../ai-settings-org-model'
+import { LAST_ERROR_KEYS } from '../ai-last-error'
 
 setupI18n()
 
@@ -107,13 +107,13 @@ describe('the page and who may change it', () => {
   test('every member sees AI (no action); owners and admins change connections and policies, the others read', () => {
     const def = orgSettingsRegistry.page('ai')!
     expect(def).toBeDefined()
-    expect([def.titleKey, def.action, def.minRole]).toEqual(['web.settings.ai.title', undefined, undefined])
-    expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual([...ORG_ROLES])
+    expect([def.titleKey, def.action]).toEqual(['web.settings.ai.title', undefined])
+    expect(ORG_ROLES.filter(role => pageAllowed(def, { role }))).toEqual([...ORG_ROLES])
     expect('ai' in PENDING_PAGES).toBe(false)
-    expect(aiPageControls('owner')).toEqual({ manageConnections: true, editPolicy: true })
-    expect(aiPageControls('admin')).toEqual({ manageConnections: true, editPolicy: true })
-    expect(aiPageControls('editor')).toEqual({ manageConnections: false, editPolicy: false })
-    expect(aiPageControls('viewer')).toEqual({ manageConnections: false, editPolicy: false })
+    expect(aiPageControls({ role: 'owner' })).toEqual({ manageConnections: true, editPolicy: true })
+    expect(aiPageControls({ role: 'admin' })).toEqual({ manageConnections: true, editPolicy: true })
+    expect(aiPageControls({ role: 'editor' })).toEqual({ manageConnections: false, editPolicy: false })
+    expect(aiPageControls({ role: 'viewer' })).toEqual({ manageConnections: false, editPolicy: false })
   })
 
   test('the key column shows only the last four characters', () => {

@@ -10,16 +10,17 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
+import type { Talks } from '@nexgile/agent-runtime/channels'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
+import { COMPARED_TEXTS, HARMFUL } from '@nexgile/agent-runtime/company-checks'
 import { designFile, GREEN, RED } from '@nexgile/agent-runtime/mail-designs/testing'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { leaveStudio } from '@nexgile/agent-runtime/studio-link'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { createDocumentReader, serveOffice, type WholeType } from '@nexgile/agent-runtime/documents'
-import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_CLOUD_MEMORIES, MADE_UP_KEY, madeUpMem0, opaServer, pdfFile, startContentVendors } from '@nexgile/agent-runtime/testing'
-import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
+import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_CLOUD_MEMORIES, MADE_UP_KEY, MADE_UP_PAGE_SERVICES, type MadeUpPage, madeUpMem0, madeUpOwnMemory, type MadeUpOwnOptions, madeUpSupermemory, madeUpToolsMemory, type MadeUpToolsOptions, opaServer, pdfFile, startContentVendors } from '@nexgile/agent-runtime/testing'
+import { fillMemory, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
 import { fillBase, type GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
 import { type FilledFact, fillFacts } from '@nexgile/agent-runtime/knowledge-facts'
@@ -28,14 +29,20 @@ import { madeUpPart, testKey, testRelease } from '@nexgile/agent-runtime/release
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { readTool } from '@nexgile/agent-spec/mcp'
+import type { MakerId } from '@nexgile/agent-spec/model-makers'
 import { partsFromStart } from '@nexgile/agent-spec/parts'
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import { readPublicKey, verifyRelease } from '@nexgile/agent-spec/release'
 import { addAreaEvent, type AreaEventInput, deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
-import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
-import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_JIRA, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
+import { goodAtTheTest, handbookFiles, type MadeUpMakers, madeUpModelsOf, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, deleteConnection, endSettingProposal, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
+import { talksIn } from '../conversations-part.ts'
+import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
+import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
+import { algoliaKey, DEV_ALGOLIA } from '../../../../infra/dev/fake-apps/algolia.ts'
+import { contentfulToken, DEV_CONTENTFUL } from '../../../../infra/dev/fake-apps/contentful.ts'
+import { n8nKey, n8nPassphrase } from '../../../../infra/dev/fake-apps/n8n.ts'
 import { HelpDoors, type ToldDoor } from '../help-doors.ts'
 import { helpLooks } from '../hosted/help.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
@@ -55,22 +62,31 @@ import { addKey, addPerson } from './callers.ts'
 import { caseOut, manyCaseTests, wayOfCase } from './cases-out.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
+import { CHAT_KEYS, chatLines } from './chat-connections.ts'
+import { CLASS_AREAS, CLASS_CONNECTION, CLASS_PARTS, classSettings } from './classes-bench.ts'
+import { CONTENT_KEYS, contentLines } from './content-connections.ts'
 import { DeliveriesBench, DELIVERY_AREAS, type DeliveryPlay } from './deliveries-bench.ts'
 import { OWNER as BASE_OWNER } from './knowledge-base.ts'
 import { activeLetters, keep } from './letters.ts'
 import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
-import { filesOfCase } from './files-of-case.ts'
+import type { PiecesReader, ReadingTestsParts } from '@nexgile/agent-runtime/recognition'
+import { showDots } from '@nexgile/text-recognition'
+import { testPageWithEverything } from '@nexgile/text-recognition/pieces/test-pages/pages'
+import { answerOf, deliveryNote, filesOfCase, type FoundThere, longScan } from './files-of-case.ts'
 import { factsModel } from './facts-model.ts'
 import { freePort } from './free-port.ts'
-import { MIA, officeKey, officeLine } from './google-office.ts'
+import { entry as entryOf, filesOfOffice, FREE as FREELY, GOOGLE as GOOGLE_APP, MIA, officeKey, officeLine } from './google-office.ts'
 import { kindDaysOf, manyPieces, moveToYesterday } from './quality-kinds-scene.ts'
 import { daysOf, manyLow, runsOf, serviceIn } from './quality-scene.ts'
-import { QualityWorld } from './quality-world.ts'
+import { lettersIn as writerIn, QualityWorld } from './quality-world.ts'
+import { memoryLetters } from './proposing-letters.ts'
+import { HUB_KEY, hubLine } from './hubspot-office.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { pressIn, shownIn } from './cards-there.ts'
 import { type GivenIndex, INDEX_AREAS, INDEX_OF_FILE, indexOfFile, type MadeUpDatabase, MadeUpIndexes } from './made-up-indexes.ts'
 import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
 import { madeUpBoxes } from './made-up-boxes.ts'
+import { PLACE_AREAS, PLACE_PARTS, PlacesBench, SEARCH_AREAS } from './places-bench.ts'
 import { activate } from './orders.ts'
 import { SOCIAL_FILES, SOCIAL_KEYS, socialLines, SYSTEM_OF } from './social-office.ts'
 import { refundsToCompare, runWithRounds } from './pictured-runs.ts'
@@ -78,31 +94,43 @@ import { Nights } from './nights.ts'
 import { activeRepairs, sponsorRepairs, startLedgerly } from './repairs.ts'
 import { RepairsBench, type RepairPlay, REPAIR_AREAS } from './repairs-bench.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
+import { ALL_ON, partsHere } from './all-parts.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { MAY_ASK, SALES_KEY, salesLine } from './salesforce-office.ts'
+import { AREA_FEATURES, type AreaFeature } from '../features.ts'
+import { PROJECT_KEYS, projectLines } from '../package-tests/__tests__/project-connections.ts'
 import { VISIT_KEYS, visitLines } from '../package-tests/__tests__/visit-connections.ts'
 import { TICKET, ticketFiles } from './ticket-desk.ts'
+import { openStock, STOCK_SECRET } from './stock-service.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { longTalk, manyTalks } from './many-talks.ts'
 import { refundWithAnswer, timedStory } from './timed-runs.ts'
 import { CHECK_AREAS, ChecksDesk } from './checks-desk.ts'
+import { CHOICE_AREAS, ChoiceAreas, WITHOUT_CHOICES } from './choice-areas.ts'
 import { CUSTOMER_AREAS, CustomersDesk } from './customers-desk.ts'
 import { DRAWER_AREAS, filesOfDrawer } from './area-files-desk.ts'
+import { LINK_AREAS, LinkAreas, TALKS_WITH_LINKS, WITH_PLACE } from './link-areas.ts'
 import { OFFICE_AREAS, OfficesDesk, type OtherRelease } from './two-packages.ts'
 import { officesAsConnections } from './two-offices.ts'
-import { FIGURE_AREAS, FiguresDesk } from './figures-desk.ts'
+import { FIGURE_AREAS, FiguresDesk, WITH_OWN_FILES } from './figures-desk.ts'
 import { askedParts, AskedRunsDesk, askedSettings, type AskedTrouble, PLAIN_QUESTION_AREAS } from './asked-runs-desk.ts'
 import { startFakeWeb } from '../../../../infra/dev/fake-web.ts'
 import { KEYS as SEARCH_KEYS, SEARCH_AT } from '../../../../infra/dev/fake-web/searches.ts'
 import { startDocumentCompany } from '../../../../infra/dev/fake-document-company.ts'
 import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../../../infra/dev/fake-document-company/connections.ts'
+import { MODEL_MAKER_HOSTS } from '../../../../infra/dev/fake-model-makers/hosts.ts'
+import { startModelMakers } from '../../../../infra/dev/fake-model-makers.ts'
 import { drawnSite } from '../../../../infra/dev/fake-drawn-site.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, helpSite, ODD_ROBOTS, startFakeWebsite } from '../../../../infra/dev/fake-website.ts'
+import { foundInText, JUDGED_RULE_AREAS, JUDGED_RULE_MODELS, JUDGED_RULE_PARTS, judgedRuleSettings, startRulesJudges } from './judged-bench.ts'
+import { LISTED_AREAS, OpenInvoicesDesk } from './open-invoices-desk.ts'
 import { SCORED_AREAS, ScoredLettersDesk } from './scored-letters-desk.ts'
+import { PUBLIC_AREAS, PUBLIC_PARTS, PublicDesk } from './public-desk.ts'
 import { PARTS_AREAS, PartsDesk } from './parts-desk.ts'
+import { CHECKED_KINDS_AREAS, ProofsDesk } from './proofs-desk.ts'
 import { type PortalLook, SUPPLIER_AREAS, SuppliersBench } from './suppliers-bench.ts'
-import { CITED_AREAS, SourcesDesk } from './sources-desk.ts'
+import { CITED_AREAS, CITED_SCAN, SourcesDesk } from './sources-desk.ts'
 import { SHEET_AREAS, SheetsDesk, type SheetsAsked } from './sheets-desk.ts'
 import { COUNT_AREAS, DRAWS, JUDGED_AREAS, TALK_AREAS, TalkDesk, TALKS_OUTSIDE, WORK_AREAS } from './talk-desk.ts'
 import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
@@ -189,9 +217,21 @@ const programAt = async (url: string | URL | Request, init?: RequestInit): Promi
 }
 const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['teams', 'Microsoft Teams'], ['slack', 'Slack'], ['telegram', 'Telegram']], atoll: [['teams', 'Microsoft Teams']], geyser: [] })
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
+/** In a chat program made-up agents answer. Where charts stand beside a conversation (`sheets-desk.ts`), the agent itself does. */
+const talksOf = (area: string): Talks => {
+  const { settings, conversations, files } = program!.runtime
+  return SHEET_AREAS.includes(area) ? talksIn(settings, conversations, files) : channels.talks
+}
+const talksThere: Talks = {
+  agents: (area, person) => talksOf(area).agents(area, person),
+  say: (said) => talksOf(said.areaId).say(said),
+  turn: (area, at) => talksOf(area).turn(area, at),
+  stop: (area, asked) => talksOf(area).stop(area, asked),
+  file: (area, person, ref) => talksOf(area).file(area, person, ref),
+}
 // and those in which a page sets up a chat program (#1990, #1991): one as it is drawn, one for each test, one where the settings file does it, and one where no page may. The buttons are pressed in the first
 const BOT_AREAS: Record<string, string> = {
-  quay: '', gantry: '', winch: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '', lightship: '', seawall: '', pontoon: '', towpath: '',
+  quay: '', gantry: '', winch: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '', 'sheet-chat': '', lightship: '', seawall: '', pontoon: '', towpath: '',
   jetty: `    channels: { teams: { appId: ${DEV_ENTRA.bot.clientId}, tenant: ${DEV_ENTRA.tenantId}, name: Agents of the jetty, agents: [refunds.agent], secret: { env: TEAMS_BOT } } }\n`,
 }
 const NO_PAGE_SETS_UP = 'isthmus'
@@ -200,20 +240,28 @@ BOOKING_AREAS.push(...Object.keys(BOT_AREAS), NO_PAGE_SETS_UP)
 const BOX_AREAS = ['canyon', 'grotto', 'cavern']
 BOOKING_AREAS.push(...BOX_AREAS)
 const boxes = await madeUpBoxes()
+// and those of the page that says where all of it runs, with accounts outside, and lets somebody try a search (#2149)
+BOOKING_AREAS.push(...PLACE_AREAS)
 // and those in which runs are repeated (#2071), with the workflow and the finance system of repairs.ts. The buttons are pressed in the first
 const REPEAT_AREAS = ['chisel', 'mallet', 'trowel', 'awl', 'hacksaw']
 BOOKING_AREAS.push(...REPEAT_AREAS)
 const repairBooks = startLedgerly()
 // and those of the pages of scans and photos (#2023). Their buttons are pressed in `darkroom`
 const PHOTO_AREAS = ['darkroom', 'album', 'easel', 'frieze', 'mosaic', 'mural', 'fresco', 'gazette', 'almanac', 'folio', 'ledger']
+// and those of everything on the pages of scans (BLD-4): in each, a made-up reader says what stands there. The buttons are pressed in `lens`
+// and those of the page about who reads them, how well, and for how much. The buttons are pressed in `duplicator`
+const ABOUT_READERS = ['copier', 'plotter', 'teleprinter', 'facsimile', 'duplicator']
+const READER_AREAS = ['lens', 'loupe', 'prism', 'monocle', 'spyglass', 'telescope', 'periscope', 'magnifier', 'eyeglass', 'mirror', ...ABOUT_READERS]
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
 // and those of the files that a run has written (#2025), each for a test of its own
-const WRITTEN_AREAS = ['scribe', 'quill', 'inkwell', 'blotter', 'typeset', 'galley', 'proof', 'errata', 'outbox', 'courier']
-const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, ...WRITTEN_AREAS, 'loft']
+const WRITTEN_AREAS = ['scribe', 'quill', 'inkwell', 'blotter', 'typeset', 'galley', 'proof', 'errata', 'outbox', 'courier', 'showroom', 'counting-house', 'back-office', 'stockroom', 'pocket-390', 'pocket-320', 'slow-lane']
+/** Where a person says how large files can be. */
+const LARGE_FILES = ['planroom', 'speedroom', 'nightroom']
+const FILE_AREAS = [...LARGE_FILES, 'silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, ...READER_AREAS, ...WRITTEN_AREAS, 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)
 const scanner = await testClamd()
 /** What the settings of an area say about its files. In the last one, nobody looks for viruses. */
-const filesIn = (area: string): string => (FILE_AREAS.slice(0, -1).includes(area) ? `    files: { viruses: { clamd: '${scanner.address}' } }\n` : area === 'newsroom' ? '    files: { links: { minutes: 10 } }\n' : '')
+const filesIn = (area: string): string => (FILE_AREAS.slice(0, -1).includes(area) || area === WITH_PLACE ? `    files: { viruses: { clamd: '${scanner.address}' } }\n` : area === 'newsroom' ? '    files: { links: { minutes: 10 } }\n' : '')
 // and those of the settings that change in the Console (#1981). The buttons are pressed in `echo`
 const SETTING_AREAS: Record<string, string> = {
   atelier: '',
@@ -244,6 +292,12 @@ SETTING_AREAS.parish = ''
 // and those of what the record shows for the rules of a standard (#2179): two where nothing has happened yet, and one for a long list
 const PROOF_AREAS = ['chronicle', 'testimony', 'affidavit']
 for (const area of PROOF_AREAS) SETTING_AREAS[area] = ''
+// and those with requests of people about their data (#2180): for the whole way, for a phone, for a long list, for the buttons, and one where nobody has asked anything
+const REQUEST_AREAS = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation']
+for (const area of REQUEST_AREAS) if (area !== 'petition') SETTING_AREAS[area] = ''
+// and those with the overview above the list of the changes (#2199): one with a history, one for a phone, one where nothing has happened yet
+const OVERVIEW_AREAS = ['lookout', 'watchtower', 'crowsnest']
+for (const area of OVERVIEW_AREAS) SETTING_AREAS[area] = '    observationDays: 90\n'
 const rulesKey = await newRulesKey('Organization')
 BOOKING_AREAS.push(...Object.keys(SETTING_AREAS).filter((area) => !JUDGED_AREAS.includes(area)))
 // and those where judges look at conversations, at single answers and at calls (EVA-3)
@@ -268,6 +322,11 @@ for (const id of ['gauntlet', 'gorget', 'greave', 'vambrace', 'sabaton', 'pauldr
 BUDGET_AREAS.tasset = { parts: ['organization_rules'] }
 // in this one a model can say what a text is about
 BUDGET_AREAS.cuisse = { parts: ['organization_rules', 'programs'] }
+// and those of rules in words (GRD-4), which a model judges
+const ruleJudges = await startRulesJudges()
+for (const id of JUDGED_RULE_AREAS) BUDGET_AREAS[id] = { parts: JUDGED_RULE_PARTS, settings: judgedRuleSettings(id) }
+// and those with classes of information (GRD-3)
+for (const id of CLASS_AREAS) BUDGET_AREAS[id] = { parts: CLASS_PARTS, settings: classSettings(id) }
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
 for (const id of ['florin', 'batzen', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 // limits by the hour and for any 24 hours, for one key and one person alone, and whom they tell (#2209)
@@ -296,8 +355,16 @@ BUDGET_AREAS.belltower = { parts: SCHEDULE_PARTS, settings: '    twoPeople: [sch
 BUDGET_AREAS.meridian = { parts: SCHEDULE_PARTS, settings: `    locked: [schedules]\n    schedules: { orders_returns__ofthefil: { title: Of the file, at: ["0 7 * * *"], timeZone: Europe/Berlin, input: { order: { time: day } } } }\n` }
 BUDGET_AREAS.almucantar = { parts: SCHEDULE_PARTS, settings: `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', input: { order: { time: 'day' } } }])))}\n` }
 // and those whose schedule is tried again when it fails (STP-5): the form, the history, who may what, what goes wrong, a telephone, and a thousand nights. The buttons are pressed in `vigil`
-const NIGHT_AREAS = ['dusk', 'midnight', 'cockcrow', 'moonrise', 'owlery', 'nightfall', 'daybreak', 'twilight', 'vigil', 'afterglow']
+const NIGHT_AREAS = ['dusk', 'midnight', 'cockcrow', 'moonrise', 'owlery', 'nightfall', 'daybreak', 'twilight', 'vigil', 'afterglow', 'smallhours']
 for (const id of NIGHT_AREAS) BUDGET_AREAS[id] = { parts: [...SCHEDULE_PARTS, 'flows', 'memory', 'runs'] }
+// and those whose schedules call a web address by themselves (STP-6), over the connection `stock`: a new one, what goes wrong, who may what, a telephone, a connection that goes away, where two people have to agree, and a thousand of the file. The buttons are pressed in `teletype`
+const CLOCK_CALL_AREAS = ['telegraph', 'semaphore', 'switchroom', 'heliograph', 'intercom', 'pigeonry', 'ticker', 'teletype']
+for (const id of CLOCK_CALL_AREAS) BUDGET_AREAS[id] = { parts: [...SCHEDULE_PARTS, 'connections', 'runs'] }
+BUDGET_AREAS.pigeonry!.settings = '    twoPeople: [schedules]\n'
+BUDGET_AREAS.ticker!.settings = `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`call__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', call: { connection: 'stock', method: 'GET', path: `/stock/${i + 1}` } }])))}\n`
+const stock = openStock()
+/** Each area has a path of its own there. In `intercom` a person connects it, so that it can go away. */
+const stockIn = (area: string): string => (CLOCK_CALL_AREAS.includes(area) && area !== 'intercom' ? `      stock: { kind: http, settings: { url: '${stock.url}/${area}', sign_in: { header: X-Api-Key } }, secret: { env: STOCK_KEY } }\n` : '')
 // and those with addresses for events (FLW-2): the normal way twice, what an operator does, who may what, what goes wrong, a telephone, where two people have to agree, where only the file may, with a thousand of the file, and with none yet. The buttons are pressed in the last one
 const ADDRESS_PARTS = ['budgets', 'event_addresses', 'schedules', 'settings']
 for (const id of ['doorbell', 'letterbox', 'porter', 'knocker', 'keyhole', 'gatepost', 'peephole', 'wicket']) BUDGET_AREAS[id] = { parts: ADDRESS_PARTS }
@@ -311,9 +378,13 @@ const TURNED_AREAS = ['switchyard', 'signalbox', 'turntable', 'roundhouse', 'sid
 const BEGINS_WITH_PARTS = 'seedling'
 const FOR_ALL_PARTS = 'testbed'
 TURNED_AREAS.push(BEGINS_WITH_PARTS, FOR_ALL_PARTS)
+/** Every part is on in it, also when the rest of the tests has them as each test says (RDY-2). */
+const EVERY_PART = 'panorama'
+TURNED_AREAS.push(EVERY_PART)
 /** It has no model, and the settings file names one part and keeps another one from the page. */
 const NO_MODEL = 'siding'
 for (const id of TURNED_AREAS) BUDGET_AREAS[id] = { parts: [] }
+BUDGET_AREAS[EVERY_PART] = { parts: [...AREA_FEATURES] }
 BUDGET_AREAS.junction = { parts: [], settings: '    twoPeople: [parts]\n' }
 BUDGET_AREAS.interlock = { parts: [], settings: '    twoPeople: [parts]\n' }
 // and those with the numbers above the runs (SEE-3): the normal way, a choice of cards, what goes wrong, few runs, and a page of an agent. The buttons are pressed in `odometer`, and the thousand runs stand in `hygrometer`
@@ -333,6 +404,7 @@ const clouds = startContentVendors()
 const CLOUDS_ENV = { CLOUD_KEY: MADE_UP_KEY, CLOUD_ID: MADE_UP_AWS.accessKeyId, CLOUD_SECRET: MADE_UP_AWS.secretAccessKey }
 const COMPANY_CHECKS = `checks:
   content-safety: { kind: azure-content-safety, name: Azure AI Content Safety, url: '${clouds.address}', access: { key: { env: CLOUD_KEY } }, seconds: 2 }
+  personal: { kind: azure-ai-language, name: Azure AI Language, url: '${clouds.address}', region: West Europe, access: { key: { env: CLOUD_KEY } }, categories: [Default, City, GPE], seconds: 2 }
   guardrail: { kind: bedrock-guardrail, name: Amazon Bedrock Guardrails, url: '${clouds.address}', region: ${KNOWN.region}, guardrail: ${KNOWN.guardrail}, version: 3, access: { accessKeyId: { env: CLOUD_ID }, secretAccessKey: { env: CLOUD_SECRET } }, seconds: 2 }
   rails: { kind: nemo-guardrails, name: 'Schienen für die ${'Donaudampfschifffahrt'.repeat(2)} مراجعة 🧾', url: '${clouds.address}/v1/checks', requireTls: false, config: ${KNOWN.config}, model: made-up, access: { key: { env: CLOUD_KEY } }, seconds: 2 }
   export-control: { kind: http, name: Export control, url: '${exportControl.url}', requireTls: false, secret: { env: CHECK_SECRET }, seconds: 2 }
@@ -345,7 +417,7 @@ const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glasswor
 const TASK_AREAS = ['brewery', 'cannery', 'dyery', 'foundry']
 /** With Google Workspace (#2013): each person their own account, and a service account for two mailboxes. */
 const GOOGLE_AREA = 'chandlery'
-/** For tests: a person tries the actions of the made-up GitHub on its page (#2142), in the third one those of the made-up Salesforce (#2140), in `visits` those of Google Maps, LinkedIn and Apollo (#2146), and in the last one those of X, YouTube, Instagram and Instantly (#2147). In the second one the buttons are pressed. */
+/** For tests: a person tries the actions of the made-up GitHub on its page (#2142), in the third one those of the made-up Salesforce (#2140), in `visits` those of Google Maps, LinkedIn and Apollo (#2146), Asana and Trello (#2144), and Contentful, Algolia, n8n, arXiv and Hacker News (#2148), and in the last one those of X, YouTube, Instagram and Instantly (#2147). In the second one the buttons are pressed. */
 const TRY_AREAS = ['workbench', 'toolroom', 'salesroom', 'visits', 'newsroom']
 BOOKING_AREAS.push(...APP_AREAS, GOOGLE_AREA, ...TRY_AREAS)
 // and those of the models (#2030): each has a list for `main`, with made-up vendors
@@ -396,6 +468,11 @@ Object.assign(MODEL_AREAS, {
   crucible: { is: `${OWN_PROVIDERS}    twoPeople: [modelConnections]\n`, roles: '{}' },
   bloomery: { is: `${OWN_PROVIDERS}    locked: [modelConnections]\n`, roles: `{ ${MAIN_LIST} }` },
   trove: { is: OWN_PROVIDERS, roles: '{}' },
+  // the makers that are ready to choose (BLD-1): of the target picture and the way into a role, what goes wrong, what the buttons do, and one in which nobody has added anything
+  minting: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
+  assaying: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
+  casting: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
+  alloying: { is: OWN_PROVIDERS, roles: '{}' },
 })
 const THOUSAND_PROVIDERS = `  areaConnections:
     trove: { ${Array.from({ length: 1000 }, (_, i) => `provider-${String(i + 1).padStart(4, '0')}: { kind: openai-compatible, address: '${foundry.address}/v1/${i + 1}', key: none }`).join(', ')} }
@@ -414,6 +491,8 @@ const QUALITY_AREAS: Record<string, string> = {
   aubade: '', serenade: '    qualityRounds: { money: "0.001" }\n', madrigal: '', motet: '', capriccio: '', partita: '',
   // many real runs that become tests in one go (EVA-6): of the target picture, ticked runs with everything that a case can have, what the buttons do, a second person who sends them back, and where the file allows none
   sonatina: '', bagatelle: '', arietta: '', canzona: '', passacaglia: '    testsFromCases: false\n',
+  // judges that are programs (EVA-5): two areas with a box, and one without
+  berceuse: '', barcarole: '', humoresque: '',
   ballad: '    twoPeople: [quality]\n', opera: `    locked: [quality]\n${ALL_JUDGED}`,
   symphony: `    quality: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`agent-${i + 1}`, judgedBy(`agent-${String(i + 1).padStart(4, '0')}`)])))}\n`,
 }
@@ -422,6 +501,7 @@ MODEL_AREAS.priory = {
   is: '    content: { places: { input: { email: note }, to_model: { email: hide } }, marks: { coded_part: note, foreign_sign: note, invisible_characters: note, speaks_to_model: note, unseen_text: note }, own: [{ name: Project names, words: [Bluebird], then: note }], harm: { places: { input: { threats: { medium: ask, high: refuse } } } } }\n',
   roles: `{ ${MAIN_LIST}, judge: { connection: in-our-network, model: medium, ${CHEAP} } }`,
 }
+const WITH_PROGRAM_JUDGES = ['berceuse', 'barcarole']
 const LETTER_MODEL = "{ connection: letters, model: made-up, prices: { input: '1.00', output: '2.00' } }"
 /** Where agents book refunds, so that a case has a system, an action and an approval. */
 const WITH_BOOKINGS = ['prelude']
@@ -462,9 +542,10 @@ WITH_RUNS.push(...TIMED_AREAS)
 WITH_RUNS.push('aubade', 'serenade', 'madrigal', 'motet', 'capriccio', 'bagatelle', 'canzona')
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
 MODEL_AREAS.cuisse = MODEL_AREAS.forge!
+for (const id of JUDGED_RULE_AREAS) MODEL_AREAS[id] = { roles: JUDGED_RULE_MODELS(id) }
 /** Who draws for agents (FIL-6). */
 const drawing = startPictureVendors()
-const MODEL_CONNECTIONS = (): string => `    drawing: { kind: openai-compatible, address: '${drawing.address}/v1', key: { env: MEANING_KEY } }
+const MODEL_CONNECTIONS = (): string => `${ruleJudges.connection}${CLASS_CONNECTION}    drawing: { kind: openai-compatible, address: '${drawing.address}/v1', key: { env: MEANING_KEY } }
     meanings: { kind: openai-compatible, address: '${holdable.url.origin}/v1', key: { env: MEANING_KEY } }
     letters: { kind: openai-compatible, address: '${quality.writer.url}', key: none }
     judges: { kind: openai-compatible, address: '${quality.judge.url}', key: none }
@@ -488,7 +569,7 @@ models.otherwise = ({ body, path, headers }) => {
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? goodAtTheTest({ body }) ?? { kind: 'text' }
 }
 const apps = await startFakeApps({ port: 0 })
-const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, ...SOCIAL_KEYS, GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
+const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, ...PROJECT_KEYS, ...CONTENT_KEYS, ...CHAT_KEYS, ...SOCIAL_KEYS, ...HUB_KEY, CONFLUENCE_KEY: confluenceToken('olivia', true), CONFLUENCE_SERVER_KEY: confluenceToken('olivia', false), GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
 /** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
 const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
@@ -500,8 +581,9 @@ const microsoftLine = (name: string, way: string, mailboxes: string[]): string =
   `      ${name}: { kind: app, settings: { app: microsoft-365, sign_in: { ${way}: { client_id: ${DEV_ENTRA.connections.clientId}, acts_for: [${mailboxes.join(', ')}] } }, fields: { tenant: ${DEV_ENTRA.domain} }, made_up: '${apps.url}' }, secret: { env: MICROSOFT_CLIENT }, test: true }\n`
 const githubLine = (name: string, settings: object, more: object): string => `      ${name}: ${JSON.stringify({ kind: 'app', settings: { app: 'github', sign_in: 'key', ...settings }, secret: { env: 'GITHUB_KEY' }, ...more })}\n`
 /** Excel in depth (#2135): the account of the area, for these actions alone. The workbook lies in the files of Mia. */
-const EXCEL = ['read-cells', 'change-cells', 'put-cells-back', 'format-cells', 'sort-cells', 'list-sheets', 'make-sheet', 'delete-sheet', 'find-row', 'change-row', 'make-chart', 'read-chart-as-picture', 'share-file', 'make-workbook']
+const EXCEL = ['read-cells', 'change-cells', 'put-cells-back', 'format-cells', 'sort-cells', 'list-sheets', 'make-sheet', 'delete-sheet', 'find-row', 'add-rows', 'take-rows-away', 'change-row', 'make-chart', 'read-chart-as-picture', 'share-file', 'make-workbook']
 await apps.do('microsoft', 'workbook', { in: 'mia', path: 'Budget 2027.xlsx', sheets: { January: { rows: [['Item', 'Plan'], ['Rent', 4000], ['Wages', 3900], ['Power', 600], ['All', '=SUM(B2:B4)']] } } })
+await apps.do('microsoft', 'workbook', { in: 'mia', path: 'Payments 2027.xlsx', tables: { Payments: [['Invoice', 'Amount', 'Paid on'], ['4700', 80, 46457]] } })
 const excelLine = `      books: ${JSON.stringify({ kind: 'app', settings: { app: 'microsoft-365', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.domain }, actions: EXCEL, starts: ['workbook-changed', 'row-added'], only: { 'share-file': { mail: ['acme.test'] } }, made_up: apps.url }, secret: { env: 'MICROSOFT_CLIENT' }, test: true })}\n`
 /** Teams in depth (#2136): every action under its headings, but for the notes of a meeting, which are more private. */
 const TEAMS = Object.entries((await loadApp('microsoft-365'))!.actions).flatMap(([id, { part, when_named: isNamed }]) => (['talks', 'messages', 'teams'].includes(part ?? '') && !isNamed ? [id] : []))
@@ -510,6 +592,16 @@ const teamsLine = `      talks: ${JSON.stringify({ kind: 'app', settings: { app:
 const SITES = Object.entries((await loadApp('microsoft-365'))!.actions).flatMap(([id, { part }]) => (['sites', 'list-care', 'lists', 'versions', 'rights', 'files', 'mail', 'mail-folders'].includes(part ?? '') ? [id] : []))
 await apps.do('microsoft', 'site', { site: 'Finance', app: 'fullcontrol', owners: ['olivia', 'adam'], members: ['mia', 'eddie'], visitors: ['victor'] })
 const sitesLine = `      sites: ${JSON.stringify({ kind: 'app', settings: { app: 'microsoft-365', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.domain, sharepoint: 'fabrikam' }, actions: SITES, starts: ['file-came', 'list-item-came'], made_up: apps.url }, secret: { env: 'MICROSOFT_CLIENT' }, test: true })}\n`
+/** Google Docs and Google Tasks (#2143): every action under these headings, with the account of the area. */
+const PAPERS = Object.entries((await loadApp('google-workspace'))!.actions).flatMap(([id, { part }]) => (['docs-read', 'docs-change', 'docs-beside', 'tasks'].includes(part ?? '') ? [id] : []))
+const papersLine = `      papers: ${JSON.stringify({ kind: 'app', settings: { app: 'google-workspace', sign_in: { area: { client_id: DEV_GOOGLE.client.clientId } }, actions: PAPERS, starts: ['document-changed', 'task-due'], made_up: apps.url }, secret: { env: 'GOOGLE_CLIENT' }, test: true })}\n`
+/** HubSpot in depth (#2141): every action, those too that need to be named, and every start. */
+const { actions: HUB_ACTIONS, starts: HUB_STARTS } = (await loadApp('hubspot'))!
+/** Notion, Telegram and Discord with everything that they can do (ACT-11). */
+const chatsLines = await chatLines(apps)
+/** Confluence with everything it can do (ACT-5), in the cloud and on own servers. */
+const wikiLines = ([['confluence', { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site }, 'CONFLUENCE_KEY'], ['confluence-data-center', { host: DEV_CONFLUENCE.host }, 'CONFLUENCE_SERVER_KEY']] as const)
+  .map(([app, fields, env]) => `      ${app}: ${JSON.stringify({ kind: 'app', settings: { app, sign_in: 'key', fields, made_up: apps.url }, secret: { env }, test: true })}\n`).join('')
 /** One that is a made-up copy, one of which each person has an own account, and one for real work, to which no try goes. */
 const toTryIn = (): string => [
   githubLine('code', { made_up: apps.url }, { test: true }),
@@ -518,10 +610,11 @@ const toTryIn = (): string => [
   excelLine,
   teamsLine,
   sitesLine,
+  papersLine,
 ].join('')
 const appsIn = (area: string): string => {
-  if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n`
-  if (area === 'visits') return visitLines(apps.url, () => true)
+  if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n${hubLine(apps, { actions: Object.keys(HUB_ACTIONS), starts: Object.keys(HUB_STARTS ?? {}) })}\n`
+  if (area === 'visits') return visitLines(apps.url, () => true) + projectLines(apps, true) + contentLines(apps) + wikiLines + chatsLines
   if (area === 'newsroom') return socialLines(apps)
   if (TRY_AREAS.includes(area)) return toTryIn()
   if (area === GOOGLE_AREA) return `      office-of-each: { kind: app, settings: { app: google-workspace, sign_in: { person: { client_id: ${DEV_GOOGLE.client.clientId} } }, made_up: '${apps.url}' }, secret: { env: GOOGLE_CLIENT }, test: true }\n${officeLine(apps, ['service-desk@fabrikam.test', MIA])}\n${microsoftLine('mails-of-each', 'person', [INVOICES])}${microsoftLine('mails', 'program', [INVOICES, 'service-desk@fabrikam.test'])}`
@@ -540,6 +633,9 @@ const appsIn = (area: string): string => {
 const BASE_AREAS = ['scriptorium', 'papyrus', 'parchment', 'vellum', 'wellhouse', 'servicedesk']
 /** Its bases read websites (KBS-6), each test a made-up one of its own on this machine. `members` signs in at the first of them. */
 const SITE_AREA = 'wellhouse'
+/** Everything about knowledge at once, for the walk over the epic KNW (#2118): websites and document systems, facts, and an index at the company. */
+const KNOWLEDGE_WALK = 'waterworks'
+BASE_AREAS.push(KNOWLEDGE_WALK)
 const websites = new Map<string, FakeWebsite>()
 const newWebsite = (options: Parameters<typeof startFakeWebsite>[0]): FakeWebsite => {
   const site = startFakeWebsite(options)
@@ -547,10 +643,13 @@ const newWebsite = (options: Parameters<typeof startFakeWebsite>[0]): FakeWebsit
   return site
 }
 const membersSite = newWebsite({ pages: helpSite({ guides: 2 }) })
-const sitesIn = (area: string): string => (area === SITE_AREA ? `      members: { kind: http, settings: { url: '${membersSite.origin}/members/', sign_in: { basic: { user: ${FAKE_SITE_USER} } } }, secret: { env: MEMBERS_PASSWORD } }\n${documentsIn}` : '')
+const sitesIn = (area: string): string => ([SITE_AREA, KNOWLEDGE_WALK].includes(area) ? `      members: { kind: http, settings: { url: '${membersSite.origin}/members/', sign_in: { basic: { user: ${FAKE_SITE_USER} } } }, secret: { env: MEMBERS_PASSWORD } }\n${documentsIn}` : '')
 /** Its bases also read the made-up document systems (KBS-8), each test a library, a drive or a space of its own there. */
 const companyFolder = mkdtempSync(join(tmpdir(), 'bench-documents-'))
 const company = await startDocumentCompany({ folder: companyFolder })
+/** The makers of models that are ready to choose, under their real names (BLD-1). */
+const makersFolder = mkdtempSync(join(tmpdir(), 'made-up-makers-'))
+const modelMakers = await startModelMakers({ folder: makersFolder })
 const documentsIn = Object.entries(COMPANY_CONNECTIONS).map(([name, { settings, file }]) => `      ${name}: { kind: document_system, settings: ${JSON.stringify(settings)}, secret: { file: '${join(companyFolder, file)}' } }\n`).join('')
 // and those in which an administrator connects an account there on a page (KBS-8), one for each test
 const ACCOUNT_AREAS = ['gristmill', 'haystack', 'tileworks']
@@ -560,9 +659,13 @@ BASE_AREAS.push(...INDEX_AREAS, INDEX_OF_FILE)
 /** Its bases take scans and photos too, because it has the part `files` (KBS-10). */
 const SCAN_AREA = 'scanhouse'
 BASE_AREAS.push(SCAN_AREA)
+/** And a made-up reader finds more than words on them (BLD-4), one area for each test. */
+const SCANS_IN_BASES = ['quire', 'flyleaf', 'endpaper', 'colophon']
+BASE_AREAS.push(...SCANS_IN_BASES)
 /** The facts out of the documents of its bases can be asked (KBS-9). */
 const FACT_AREA = 'almanack'
 BASE_AREAS.push(FACT_AREA)
+BASE_AREAS.push('petition')
 BOOKING_AREAS.push(...BASE_AREAS)
 const embeddings = startEmbeddingVendors()
 /** The model of `papyrus` makes no vector while a test holds it. The one that writes there takes so long for each text. */
@@ -577,12 +680,16 @@ const holdable = Bun.serve({
     return new Response(await answer.arrayBuffer(), { status: answer.status, headers: { 'content-type': 'application/json' } })
   },
 })
+/** Two notes say the same when both speak of an invoice (REM-3). */
+const pairsModel = (asked: string): string => asked.split('\n\n').map((pair, at) => `${at + 1} ${(pair.match(/^[AB]: .*invoice/gim) ?? []).length === 2 ? 'same' : 'no'}`).join('\n')
+/** What a note is, by a word in it (REM-3). */
+const kindsModel = (asked: string): string => asked.split('\n').map((line, at) => `${at + 1} ${/pays/i.test(line) ? 'agreement' : /wants|likes/i.test(line) ? 'preference' : /leaks|broken/i.test(line) ? 'problem' : '-'}`).join('\n')
 /** A question to the part of a document that it gets, or a draft of an answer. */
 async function writtenBy({ messages }: { messages: Array<{ role: string; content: unknown }> }): Promise<Response> {
   await Bun.sleep(meaning.writesMs)
   const said = messages.map(({ content }) => (typeof content === 'string' ? content : JSON.stringify(content))).join('\n')
   const title = /# (.+)/.exec(said)?.[1]
-  const ofFacts = factsModel(said, String(messages.at(-1)?.content))
+  const ofFacts = said.includes('You get numbered pairs of notes') ? pairsModel(String(messages.at(-1)?.content)) : said.includes('Say of each note what kind it is') ? kindsModel(String(messages.at(-1)?.content)) : factsModel(said, String(messages.at(-1)?.content))
   const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
   const text = [
     { choices: [{ index: 0, delta: { role: 'assistant', content: ofFacts ?? (said.includes('Write one question') ? `What does “${title}” say about it?` : 'A hotel costs at most 120 euros a night.') }, finish_reason: null }] },
@@ -604,23 +711,53 @@ const MEMORY_AREAS = ['annals', 'memoirs', 'blankbook', 'gleanings', 'hayloft', 
 const MOVING_AREAS = ['orangery', 'dovecote', 'icehouse', 'sacristy', 'refectory', 'catacomb', 'undercroft', 'gatehouse']
 const [TWO_AGREE, WITHOUT_SETTING_PAGES] = ['undercroft', 'gatehouse']
 // and those whose memory goes to a cloud, from one to another and back (REM-1): one for each test, and one that may use Mem0 alone
-const [CLOUD_AREAS, ONLY_MEM0] = [['oriel', 'moorgate', 'lychgate', 'brickyard', 'weirside', 'yeoford'], 'millrace']
+const [CLOUD_AREAS, ONLY_MEM0] = [['oriel', 'moorgate', 'lychgate', 'brickyard', 'weirside', 'yeoford', 'quoin', 'corbel', 'spandrel', 'purlin', 'squinch', 'voussoir', 'trumeau', 'soffit'], 'millrace']
 // and those whose conversations stand there too: one for each test
 const SESSION_AREAS = ['sessions-one', 'sessions-two', 'sessions-pressed']
 // and those where programs write what agents remember (REM-4): for all tests, with a thousand entries, and where no program has written yet
 const PROGRAM_MEMORIES = ['switchboard', 'numbered-letters', 'scrapbook']
+// and those that say what kinds of entries they have, how entries fade and who may have which (REM-3): for all tests, with a thousand entries, and for the buttons
+const KIND_AREAS = ['cabinet', 'thousand-drawers', 'cabinet-pressed']
+// and those in whose memory the nightly look finds what is wrong: for all tests, with a model, and where nobody looks
+const [REPAIR_AREA, NOBODY_LOOKS] = ['darning', 'bare-shelf']
+// and those that show what was done with the memory lately: for all tests, with a thousand calls, and where nothing was done
+const CALL_AREAS = ['logbook-room', 'logbook-busy', 'logbook-still']
+// and those where people try what an agent gets: with a model for the meaning, and without one
+const TRIED_AREAS = ['asking-room', 'asking-by-words']
+// and those with entries from before there were kinds: with a model, for the buttons, and with none
+const [SORTED_AREAS, WITHOUT_SORTER] = [['labelling-room', 'labelling-pressed'], 'labelling-by-hand']
 /** The access key of each program there, by its area and its name. */
 const memoryKeys = new Map<string, ReturnType<typeof addKey>>()
 MOVING_AREAS.push(...CLOUD_AREAS, ONLY_MEM0, ...SESSION_AREAS)
-MEMORY_AREAS.push(...MOVING_AREAS, ...PROGRAM_MEMORIES)
+MEMORY_AREAS.push(...MOVING_AREAS, ...PROGRAM_MEMORIES, ...KIND_AREAS, REPAIR_AREA, NOBODY_LOOKS, ...CALL_AREAS, ...TRIED_AREAS, ...SORTED_AREAS, WITHOUT_SORTER)
 BOOKING_AREAS.push(...MEMORY_AREAS)
 const memoryService = madeUpMem0({ keys: { 'm0-first': 'first', 'm0-again': 'first', 'm0-other': 'other' } })
 await memoryService.service.open()
-const memoryClouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex() }
+/** What the service of the company's own does wrong. The tests share it, so each says it anew. */
+const ownMemory: MadeUpOwnOptions = {}
+/** The same for the MCP server whose tools are a memory. */
+const toolsMemory: MadeUpToolsOptions = {}
+const memoryClouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex(), supermemory: madeUpSupermemory(), own: madeUpOwnMemory(ownMemory), mcp: madeUpToolsMemory(toolsMemory), mcpFacts: madeUpToolsMemory({ style: 'facts', header: 'X-Api-Key' }) }
+/** A service that reads pages (BLD-4), as strict as the one of Azure. */
+const pageService = MADE_UP_PAGE_SERVICES['azure-document-intelligence']()
+await pageService.service.open()
 for (const one of Object.values(memoryClouds)) await one.service.open()
-for (const area of ['folklore', 'legends', FACT_AREA, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
-const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }SERVICES }\n'.replace('SERVICES', area === ONLY_MEM0 ? ', services: [mem0]' : '') : '')
+MODEL_AREAS[WITHOUT_SORTER] = { roles: '{}' }
+for (const area of ['folklore', 'legends', 'asking-room', ...SORTED_AREAS, REPAIR_AREA, FACT_AREA, KNOWLEDGE_WALK, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
+const KINDS_THERE = ', kinds: { warranty: { words: [warranty], importance: high, roles: [operator], agents: [refund/letter-reader] }, date: { fades: month } }, weight: { fades: year }'
+const REPAIRS_THERE = ', kinds: { warranty: { words: [warranty], roles: [operator] } }, health: { days: 30, usd: 1 }'
+const CALLS_THERE = ', kinds: { warranty: { words: [warranty], roles: [operator] } }, health: false'
+/** The agent `letters/writer` has neither prices nor plans, and of the people only operators see the plans and the warranties. */
+const TRIED_THERE = ', kinds: { warranty: { words: [warranty], importance: high, roles: [operator] }, price: { words: [price], agents: [plans/planner] }, strategy: { words: [strategy], roles: [operator], agents: [plans/planner] } }, weight: { fades: month }, health: false'
+const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }MORE }\n'.replace('MORE', area === ONLY_MEM0 ? ', services: [mem0]' : KIND_AREAS.includes(area) ? KINDS_THERE : area === REPAIR_AREA ? REPAIRS_THERE : area === NOBODY_LOOKS ? ', health: false' : [...CALL_AREAS, ...SORTED_AREAS].includes(area) ? CALLS_THERE : area === WITHOUT_SORTER ? `, usualKinds: []${CALLS_THERE}` : TRIED_AREAS.includes(area) ? TRIED_THERE : '') : '')
 const withLetters = new Map<string, Promise<unknown>>()
+const withWriter = new Map<string, Promise<unknown>>()
+/** What agents do with their memory. */
+const memoryOfAgents = (): StoredAgentMemory => {
+  const { runtime } = program!
+  const { store, clock, content, settings } = runtime
+  return new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(area), runtime.memoryServices.ring(area)), rulesOf: memoryRules(settings) })
+}
 /** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
 const lettersIn = async (area: string): Promise<void> => {
   const change = { 'workflows/letters-of-a-day.yaml': ['output:\n', 'output:\n  before: ${kept.last-letter}\n'] as [string, string] }
@@ -668,7 +805,7 @@ const agentsIn = (area: string): string => {
   return area === MANY_AGENTS ? Array.from({ length: 1000 }, (_, at) => one(`agent-${at + 1}`, `https://agent-${at + 1}.example.com/.well-known/agent-card.json`)).join('') : ''
 }
 // and those of the page for all connections (#2009): for one test each, one with a thousand of every kind, and one whose settings file names one of every kind
-const CONNECTION_AREAS = ['tinworks', 'printworks', 'coppersmith', 'basketry', 'candlery', 'mintage', 'bellfoundry', 'lamplight', 'glasshouse']
+const CONNECTION_AREAS = ['tinworks', 'printworks', 'coppersmith', 'basketry', 'candlery', 'mintage', 'bellfoundry', 'lamplight', 'glasshouse', 'glazery', 'pressroom']
 BOOKING_AREAS.push(...CONNECTION_AREAS)
 const [MANY_CONNECTIONS, CONNECTIONS_OF_FILE] = ['mintage', 'bellfoundry']
 const everyKindIn = (area: string): string => {
@@ -683,8 +820,8 @@ const everyKindIn = (area: string): string => {
   if (area === MANY_CONNECTIONS) return Array.from({ length: 999 }, (_, at) => kinds[at % kinds.length]!(`system-${at + 1}`)).join('')
   return area === CONNECTIONS_OF_FILE ? ['shop', 'orders-old', 'tickets', 'to-dos', 'functions'].map((name, at) => kinds[at]!(name)).join('') : ''
 }
-// and those of the named secrets (#2150): one with each kind of place that can use one, one for each test, one where a second administrator agrees, one whose settings file names a thousand, and one with none. The buttons are pressed in `echo`
-const SECRET_AREAS = ['keybox', 'latchkey', 'doorkey', 'padlock', 'masterkey', 'keyring', 'keycard']
+// and those of the named secrets (#2150): one with each kind of place that can use one, one for each test, one where a second administrator agrees, one whose settings file names a thousand, one with none, and one with keys for steps that encrypt and sign (#2169). The buttons are pressed in `echo`
+const SECRET_AREAS = ['keybox', 'latchkey', 'doorkey', 'padlock', 'masterkey', 'keyring', 'keycard', 'locksmith']
 BOOKING_AREAS.push(...SECRET_AREAS)
 MODEL_AREAS.keybox = { roles: '{}' }
 BOT_AREAS.keybox = ''
@@ -699,11 +836,14 @@ const secretsIn = (area: string): string => {
 const desk = new TalkDesk()
 BOOKING_AREAS.push(...TALK_AREAS, ...WORK_AREAS)
 const WITH_DESK = [...TALK_AREAS, ...SESSION_AREAS, ...WORK_AREAS, ...TOUR_AREAS, ...TURNED_AREAS.filter((area) => area !== NO_MODEL)]
+// and those of ready code (TLK-3): one as it is drawn, one where nothing is open for programs yet, one where each test has its own workflows, one for what goes wrong, one with a thousand workflows
+const CODE_AREAS = ['primer', 'grammar', 'syntax', 'lexicon', 'thesaurus']
+for (const areas of [BOOKING_AREAS, WITH_DESK]) areas.push(...CODE_AREAS)
 // and the one in which the table of the runs shows the answers of a real conversation (#2195)
 for (const areas of [BOOKING_AREAS, WITH_DESK, WITH_RUNS]) areas.push('snug')
 // and those where the agent puts something beside the conversation (#2176)
 const sheets = new SheetsDesk()
-BOOKING_AREAS.push(...SHEET_AREAS)
+BOOKING_AREAS.push(...SHEET_AREAS.filter((id) => !Object.hasOwn(BOT_AREAS, id)))
 // and those where the agent is asked about tables (#2007)
 const figures = await FiguresDesk.open()
 const askedRuns = await AskedRunsDesk.open()
@@ -711,17 +851,30 @@ BOOKING_AREAS.push(...FIGURE_AREAS)
 // and those where letters are answered with scores (#2067)
 const scoredLetters = new ScoredLettersDesk()
 BOOKING_AREAS.push(...SCORED_AREAS)
+// and the one whose agent people without an account talk with (#2177)
+const publicAgents = new PublicDesk()
+BOOKING_AREAS.push(...PUBLIC_AREAS)
+// and those where an agent reads long lists in a short form (#2172)
+const openInvoices = new OpenInvoicesDesk()
+BOOKING_AREAS.push(...LISTED_AREAS)
 // and those where an agent plans how it works out an offer (#2068)
 const partsOffers = new PartsDesk()
 BOOKING_AREAS.push(...PARTS_AREAS)
 // and those where an agent answers the tickets of customers (#2016)
 const customers = new CustomersDesk(apps)
+/** One name of a package stands for several accounts there (#2151). */
+const accounts = new ChoiceAreas()
+BOOKING_AREAS.push(...CHOICE_AREAS, WITHOUT_CHOICES)
 BOOKING_AREAS.push(...CUSTOMER_AREAS)
 // and those where every sentence of an answer rests on a source (#2037)
 const cited = new SourcesDesk()
 BOOKING_AREAS.push(...CITED_AREAS)
 // and those with files of many cases (#2028). Their buttons are pressed in `drawer`
 BOOKING_AREAS.push(...Object.keys(DRAWER_AREAS))
+// and those with links to large files (#2175)
+const links = new LinkAreas()
+BOOKING_AREAS.push(...LINK_AREAS)
+WITH_DESK.push(TALKS_WITH_LINKS)
 // and those where one package calls another one (#2066)
 const offices = new OfficesDesk()
 BOOKING_AREAS.push(...OFFICE_AREAS)
@@ -731,6 +884,10 @@ BOOKING_AREAS.push(...SUPPLIER_AREAS)
 // and those whose connections are checked as a whole (RDY-3)
 const wholeChecks = await ChecksDesk.open(apps)
 BOOKING_AREAS.push(...CHECK_AREAS)
+// and those whose databases, indexes and models are (RDY-4)
+const wholeProofs = await ProofsDesk.open()
+BOOKING_AREAS.push(...CHECKED_KINDS_AREAS)
+for (const area of CHECKED_KINDS_AREAS) MODEL_AREAS[area] = { roles: wholeProofs.models }
 // null: this machine has nothing with which a workbench could be played
 const deliveries = DeliveriesBench.open()
 const repairs = deliveries && RepairsBench.open(deliveries)
@@ -738,13 +895,13 @@ BOOKING_AREAS.push(...DELIVERY_AREAS, ...REPAIR_AREAS)
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => SECRET_AREAS.includes(area) ? ['connections', 'settings', ...(area === 'keybox' ? ['models', 'chat', 'channels', 'mcp', 'a2a', 'web', 'memory', ...ADDRESS_PARTS.filter((part) => part !== 'settings')] : [])] : [...(TRY_AREAS.includes(area) ? ['connections', 'files'] : []), ...(TRIAL_AREAS.includes(area) ? ['hosted'] : []), ...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : TURNED_AREAS.includes(area) ? [] : [...WITH_DESK, ...SHEET_AREAS].includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'quality', 'questions'] : [...CUSTOMER_AREAS, ...CHECK_AREAS].includes(area) ? ['connections'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files'] : OFFICE_AREAS.includes(area) ? ['flows', 'usage'] : SUPPLIER_AREAS.includes(area) ? ['computers', 'connections', 'files', 'settings', 'web'] : [...DELIVERY_AREAS, ...REPAIR_AREAS].includes(area) ? ['connections', 'files', 'sealed_box', 'settings', 'web', 'workbench'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(JUDGED_AREAS.includes(area) ? ['alerts', 'quality'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge', ...(area === SCAN_AREA ? ['files'] : []), ...(area === FACT_AREA ? ['knowledge_facts'] : []), ...(area === SITE_AREA ? ['sealed_box'] : [])] : []), ...([...INDEX_AREAS, INDEX_OF_FILE].includes(area) ? ['outside_index'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) || PROGRAM_MEMORIES.includes(area) ? ['programs'] : []), ...(area === 'errata' ? ['chat'] : []), ...(FILE_AREAS.includes(area) || area === 'gouache' ? ['files'] : Object.hasOwn(DRAWER_AREAS, area) ? ['files', 'settings'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) || ACCOUNT_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'maquette' ? ['chat'] : []), ...(area === 'echo' || area === RULES_AREA || area === 'trellis' || PROOF_AREAS.includes(area) ? ['organization_rules'] : []), ...(area === RULES_AREA ? ['answer_sources'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || INDEX_AREAS.includes(area) || ACCOUNT_AREAS.includes(area) || [WITH_CATALOGUE, FACT_AREA].includes(area) ? ['connections'] : []), ...(TASK_AREAS.includes(area) ? ['schedules'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality', ...(area === 'scherzo' ? ['alerts'] : [])] : [])]
+const partsIn = (area: string): string[] => PLACE_AREAS.includes(area) ? PLACE_PARTS : LISTED_AREAS.includes(area) ? ['flows', 'models', 'runs'] : PUBLIC_AREAS.includes(area) ? PUBLIC_PARTS : SECRET_AREAS.includes(area) ? ['connections', 'settings', ...(area === 'keybox' ? ['models', 'chat', 'channels', 'mcp', 'a2a', 'web', 'memory', ...ADDRESS_PARTS.filter((part) => part !== 'settings')] : area === 'locksmith' ? ['files', 'flows'] : [])] : [...(TRY_AREAS.includes(area) ? ['connections', 'files'] : []), ...(TRIAL_AREAS.includes(area) ? ['hosted'] : []), ...(ABOUT_READERS.includes(area) ? ['connections', 'settings'] : []), ...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : TURNED_AREAS.includes(area) ? [] : [...WITH_DESK, ...SHEET_AREAS].includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'quality', 'questions', ...(area === WITH_OWN_FILES ? ['files'] : [])] : [...CUSTOMER_AREAS, ...CHECK_AREAS].includes(area) ? ['connections'] : (CHECKED_KINDS_AREAS as readonly string[]).includes(area) ? ['connections', 'knowledge', 'outside_index'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files', ...(area === CITED_SCAN ? ['knowledge'] : [])] : OFFICE_AREAS.includes(area) ? ['flows', 'usage'] : SUPPLIER_AREAS.includes(area) ? ['computers', 'connections', 'files', 'settings', 'web'] : [...DELIVERY_AREAS, ...REPAIR_AREAS].includes(area) ? ['connections', 'files', 'sealed_box', 'settings', 'web', 'workbench'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(LARGE_FILES.includes(area) ? ['settings'] : []), ...(JUDGED_AREAS.includes(area) ? ['alerts', 'quality'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge', ...(area === SCAN_AREA || SCANS_IN_BASES.includes(area) ? ['files'] : []), ...([FACT_AREA, KNOWLEDGE_WALK].includes(area) ? ['knowledge_facts'] : []), ...([SITE_AREA, KNOWLEDGE_WALK].includes(area) ? ['sealed_box'] : [])] : []), ...([...INDEX_AREAS, INDEX_OF_FILE, KNOWLEDGE_WALK].includes(area) ? ['outside_index'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) || PROGRAM_MEMORIES.includes(area) ? ['programs'] : []), ...(CODE_AREAS.includes(area) ? ['a2a', 'programs', 'settings'] : []), ...(area === 'errata' ? ['chat'] : []), ...(FILE_AREAS.includes(area) || area === 'gouache' ? ['files'] : Object.hasOwn(DRAWER_AREAS, area) ? ['files', 'settings'] : LINK_AREAS.includes(area) ? ['connections', ...(area === TALKS_WITH_LINKS ? [] : ['files']), 'settings'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) || ACCOUNT_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'maquette' ? ['chat'] : []), ...(area === 'echo' || area === RULES_AREA || area === 'trellis' || [...PROOF_AREAS, ...REQUEST_AREAS].includes(area) ? ['organization_rules'] : []), ...(OVERVIEW_AREAS.includes(area) ? ['changes_overview'] : []), ...(area === RULES_AREA ? ['answer_sources'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || INDEX_AREAS.includes(area) || ACCOUNT_AREAS.includes(area) || [WITH_CATALOGUE, FACT_AREA, KNOWLEDGE_WALK].includes(area) ? ['connections'] : []), ...(TASK_AREAS.includes(area) ? ['schedules'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality', ...(area === 'scherzo' ? ['alerts'] : []), ...(WITH_PROGRAM_JUDGES.includes(area) ? ['sealed_box'] : [])] : []), ...(CHOICE_AREAS.includes(area) ? ['chat', 'connections', 'event_addresses', 'flows', 'programs', 'runs', 'schedules', 'settings', 'usage'] : area === WITHOUT_CHOICES ? ['runs'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${[...TRY_AREAS, CHECK_AREAS[0], FOR_ALL_PARTS].includes(id) ? '    forTests: true\n' : ''}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, ...SECRET_AREAS, FACT_AREA, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${secretsIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : SHEET_AREAS.includes(id) ? sheets.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) || NIGHT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${wholeChecks.connections(id)}${partsOffers.systems(id)}${suppliers.systems(id)}${deliveries?.systems(id) ?? ''}${repairs?.systems(id) ?? ''}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${[...new Set(partsIn(id))].join(', ')}]\n`}${[...TRY_AREAS, ...SEARCH_AREAS, CHECK_AREAS[0], CHECKED_KINDS_AREAS[0], FOR_ALL_PARTS].includes(id) ? '    forTests: true\n' : ''}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...PLACE_AREAS, ...CLOCK_CALL_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, ...SECRET_AREAS, ...ABOUT_READERS, ...CHOICE_AREAS, FACT_AREA, SITE_AREA, KNOWLEDGE_WALK].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${secretsIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${links.settings(id)}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${LISTED_AREAS.includes(id) ? openInvoices.ledger(id) : WITH_DESK.includes(id) ? desk.world.origin : SHEET_AREAS.includes(id) ? sheets.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) || NIGHT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}${LISTED_AREAS.includes(id) ? '' : '/ledgerly'}', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${accounts.connections(id)}${wholeChecks.connections(id)}${wholeProofs.connections(id)}${partsOffers.systems(id)}${suppliers.systems(id)}${deliveries?.systems(id) ?? ''}${repairs?.systems(id) ?? ''}${cited.connections(id)}${publicAgents.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${placesBench.connections(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${stockIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${links.connections(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -764,8 +921,8 @@ const CLINIC = `  clinic:
 /** Beside the model that `withLedgerly` gives to `finance`. */
 const withBookings = (text: string): string =>
   `${text
-    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${sheets.connection}${figures.connection}${askedRuns.connection}${scoredLetters.connection}${partsOffers.connection}${customers.connection}${cited.connection}${offices.connection}${suppliers.connection}${deliveries?.connection ?? ''}${MODEL_CONNECTIONS()}`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => id === NO_MODEL ? `    ${id}: {}\n` : WITH_DESK.includes(id) ? `    ${id}: ${desk.models(id)}\n` : SHEET_AREAS.includes(id) ? `    ${id}: ${sheets.models}\n` : FIGURE_AREAS.includes(id) ? `    ${id}: ${figures.models}\n` : SCORED_AREAS.includes(id) ? `    ${id}: ${scoredLetters.models}\n` : PARTS_AREAS.includes(id) ? `    ${id}: ${partsOffers.models}\n` : CUSTOMER_AREAS.includes(id) ? `    ${id}: ${customers.models}\n` : CITED_AREAS.includes(id) ? `    ${id}: ${cited.models}\n` : OFFICE_AREAS.includes(id) ? `    ${id}: ${offices.models}\n` : SUPPLIER_AREAS.includes(id) ? `    ${id}: ${suppliers.models}\n` : deliveries && [...DELIVERY_AREAS, ...REPAIR_AREAS].includes(id) ? `    ${id}: ${deliveries.models}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
+    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${sheets.connection}${figures.connection}${askedRuns.connection}${scoredLetters.connection}${openInvoices.connections}${partsOffers.connection}${customers.connection}${cited.connection}${offices.connection}${suppliers.connection}${deliveries?.connection ?? ''}${wholeProofs.connection}${MODEL_CONNECTIONS()}`)
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => id === NO_MODEL ? `    ${id}: {}\n` : WITH_DESK.includes(id) ? `    ${id}: ${desk.models(id)}\n` : SHEET_AREAS.includes(id) ? `    ${id}: ${sheets.models}\n` : FIGURE_AREAS.includes(id) ? `    ${id}: ${figures.models}\n` : SCORED_AREAS.includes(id) ? `    ${id}: ${scoredLetters.models}\n` : LISTED_AREAS.includes(id) ? `    ${id}: ${openInvoices.models(id)}\n` : PARTS_AREAS.includes(id) ? `    ${id}: ${partsOffers.models}\n` : CUSTOMER_AREAS.includes(id) ? `    ${id}: ${customers.models}\n` : CITED_AREAS.includes(id) ? `    ${id}: ${cited.models}\n` : OFFICE_AREAS.includes(id) ? `    ${id}: ${offices.models}\n` : SUPPLIER_AREAS.includes(id) ? `    ${id}: ${suppliers.models}\n` : deliveries && [...DELIVERY_AREAS, ...REPAIR_AREAS].includes(id) ? `    ${id}: ${deliveries.models}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -785,6 +942,7 @@ valid: { from: 2026-01-01, until: null }
 }
 
 const port = await freePort()
+const grpcPorts = await freePorts()
 const address = `http://127.0.0.1:${port}/agents`
 
 const service = await startFakeSignIn({
@@ -804,6 +962,7 @@ const collector = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Respo
 /** The systems in which the actions of a run change something. */
 const business = await startFakeBusiness({ port: 0, tlsPort: 0 })
 const madeUpWeb = await startFakeWeb()
+const placesBench = new PlacesBench(madeUpWeb)
 const yard = business.openWorld({ yardly: { deliveries: DELIVERIES } }).urls.yardly!
 /** The service that prints files of Word: a page for every so many lines, without LibreOffice. */
 const OFFICE_KEY = 'a-key-of-the-service-for-the-bench-0001'
@@ -825,6 +984,8 @@ const office = serveOffice({
 /** A Studio with which this Runtime is not connected until a person enters its code on the page "Studio". */
 const studio = new MadeUpStudio(systemClock)
 const studioServer = studio.serve()
+/** The programs of an area that come over gRPC, with certificates of the company. */
+const certificates = await certificatesOfPrograms()
 const installation = await createInstallation(
   (text) =>
     withBookings(withLedgerly(text, business))
@@ -834,8 +995,8 @@ const installation = await createInstallation(
       .replace('https://sign-in.example.com', service.issuer)
       .replace(/^( {2})issuer: .*\n/m, '$&$1programs: { audience: "https://agents.acme.test", scopes: [agents.ask] }\n')
       // the made-up document systems have their real names, and are reached through a proxy with an authority of its own
-      .replace(/^network: \{ (noProxy: .*) \}\n/m, (_, before: string) => `network: { ${before}, otherProxies: [{ hosts: [${COMPANY_HOSTS.join(', ')}], proxy: '${company.url}' }], certificates: ['${join(companyFolder, 'authority.pem')}'] }\n`)
-      .replace(/^areas:\n/m, `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\n${COMPANY_CHECKS}office: { address: "${office.url}", requireTls: false, key: { file: office-key } }\nareas:\n`),
+      .replace(/^network: \{ (noProxy: .*) \}\n/m, (_, before: string) => `network: { ${before}, otherProxies: [{ hosts: [${COMPANY_HOSTS.join(', ')}], proxy: '${company.url}' }, { hosts: [${MODEL_MAKER_HOSTS.join(', ')}], proxy: '${modelMakers.url}' }], certificates: ['${join(companyFolder, 'authority.pem')}', '${join(makersFolder, 'authority.pem')}'] }\n`)
+      .replace(/^areas:\n/m, `${grpcPart(grpcPorts, certificates, { isMutual: true, programs: ['{ area: buoy, key: erp, certificate: "spiffe://acme.test/erp" }', '{ area: buoy, key: letters, certificate: letters.acme.test }'] })}telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\n${COMPANY_CHECKS}office: { address: "${office.url}", requireTls: false, key: { file: office-key } }\nareas:\n`),
 )
 await Bun.write(join(installation.folder, 'office-key'), OFFICE_KEY)
 
@@ -897,12 +1058,62 @@ let helpLater = 0
 /** The program that is told by Studio which doors there are. The clock of the doors can go on, and nothing else with it. */
 const helpDoors = Object.assign(new HelpDoors({ file: join(installation.folder, 'help.json'), clock: { now: () => new Date(Date.now() + helpLater) }, store: () => program?.runtime.store ?? null, without: [] }), { isIn: (area: string) => hosted.has(area) })
 const helpLook = helpLooks({ doors: helpDoors, log: null, state: async () => ({}), program: () => program })
+/** In the mode "all on", an area has every part while a test is at work in it. The bench has 340 areas, and all parts looking for work in all of them at once keep a processor core busy. */
+const everyPart = new Set<string>()
+/** Somebody who administers every area is at work in these two: a test opens a page of one of them. */
+const [MANY_AREAS, OPENED]: [number, ReadonlySet<string>] = [20, new Set(['finance', 'echo'])]
+/** Their tests turn parts on and off, and look what is on. */
+const ABOUT_SWITCHES: ReadonlySet<string> = new Set([...TURNED_AREAS, BEGINS_WITH_PARTS])
+/** Areas that this test wants as the settings write them: it is about a part that is off. */
+const asWritten = new Set<string>()
+const partsWritten = new Map(installation.settings(undefined, 'as-written').areas.map(({ id, features }) => [id, features] as const))
+/** What the made-up reader of an area says of every page from now on, and of how many it was asked. Null: it is still at it. */
+const pageReaders = new Map([...READER_AREAS, ...SCANS_IN_BASES, CITED_SCAN].map((area) => [area, { says: null as FoundThere | null, asked: 0, waits: [] as Array<() => void> }]))
+const readsHere = (folder: string): PiecesReader => ({
+  async read(_, signal) {
+    const reader = pageReaders.get(folder)!
+    reader.asked += 1
+    while (reader.says === null && !signal?.aborted) await new Promise<void>((done) => (reader.waits.push(done), signal?.addEventListener('abort', () => done(), { once: true })))
+    signal?.throwIfAborted()
+    return answerOf(reader.says!)
+  },
+})
+/** A made-up page of a measurement (BLD-4): the one of the delivery note, which nobody has to draw. */
+const pageOfTest = (async () => {
+  const { pieces, picture: { width, height, data } } = testPageWithEverything()
+  return { png: (await showDots({ width, height, data, channels: 3 }, { mostSide: height, as: 'jpeg' })).bytes, kind: 'note' as const, pieces }
+})()
+const readingTests: Pick<ReadingTestsParts, 'againAfterMs' | 'draw' | 'words'> = { againAfterMs: [200], draw: () => pageOfTest, words: { read: async () => ({ ok: true, read: { isBlank: false, width: 1000, height: 1400, angle: 0, certainty: 90, lines: [], marks: 9 } }) } }
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
+  const settings = installation.settings(undefined, 'as-written')
+  // each with files of its own: areas of which nothing is written share one
+  for (const one of settings.areas) if (pageReaders.has(one.id) || one.id === SCAN_AREA) one.files = { ...one.files, pictures: { ...one.files.pictures, readerFolder: pageReaders.has(one.id) ? one.id : null } }
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...wholeChecks.env, ...suppliers.env, ...repairs?.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...placesBench.env, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...accounts.env, ...wholeChecks.env, ...wholeProofs.env, ...suppliers.env, ...repairs?.env, ...links.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', STOCK_KEY: STOCK_SECRET, MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels: { ...channels, talks: talksThere }, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch), readsHere, readingTests }, settings)
+  for (const area of everyPart) turnIn(program, area)
 }
 await start()
+
+function turn(area: string, isOn: boolean): void {
+  if (!ALL_ON || everyPart.has(area) === isOn || (isOn && (asWritten.has(area) || ABOUT_SWITCHES.has(area)))) return
+  if (isOn) everyPart.add(area)
+  else everyPart.delete(area)
+  if (program) turnIn(program, area)
+}
+function turnIn({ runtime }: Program, area: string): void {
+  const features = runtime.settings.areas.find(({ id }) => id === area)?.features as AreaFeature[] | undefined
+  if (!features) return
+  const [file, written] = [runtime.newParts.inFile(area) as AreaFeature[], partsWritten.get(area) ?? []]
+  file.splice(0, file.length, ...(everyPart.has(area) ? partsHere(area, written) : written))
+  // what a test has turned on in the Console stays on
+  const turned = AREA_FEATURES.filter((name) => runtime.areaSettings.stored(area).get(`parts.${name}`)?.row.value === true)
+  const before = [...features]
+  features.splice(0, features.length, ...new Set([...file, ...turned]))
+  // each part hears its name, as after a click on the page "New parts"
+  const others = AREA_FEATURES.filter((name) => before.includes(name) !== features.includes(name))
+  if (others.length > 0) runtime.areaSettings.renew(area, ...others.map((name) => `parts.${name}` as 'parts'))
+}
 
 const hasEnded = (area: string, runId: string) => until('the run is over', async () => (await program!.runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.endedAt !== null)
 
@@ -920,7 +1131,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async restored({ area, otherRuns = false, notThere = 0, unclear = 0, since }) {
     if (since) {
       const others = program!.runtime.doneSince
-      Object.assign(program!.runtime, { doneSince: async (of: string) => (of === area ? since : await others(of)) })
+      Object.assign(program!.runtime, { doneSince: async (...asked: Parameters<typeof others>) => (asked[0] === area ? since : await others(...asked)) })
     }
     const { recoveries } = program!.runtime
     const recoveryId = crypto.randomUUID()
@@ -961,10 +1172,16 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       google: { url: apps.url, key: APPS_ENV.GOOGLE_KEY! },
       messages: { url: apps.url, discord: DEV_DISCORD_BOT.token, channel: DISCORD_CHANNELS.general, calendly: calendlyToken('mia') },
       work: {
-        url: apps.url, atlassian: DEV_JIRA.cloud, jiraHost: DEV_JIRA.host, confluenceHost: DEV_CONFLUENCE.host, asana: DEV_ASANA.workspace, clickup: CLICKUP_WORKSPACE, trello: DEV_TRELLO.key,
+        url: apps.url, atlassian: DEV_JIRA.cloud, jiraHost: DEV_JIRA.host, confluenceHost: DEV_CONFLUENCE.host, asana: DEV_ASANA.workspace, clickup: CLICKUP_WORKSPACE, trello: DEV_TRELLO.key, contentful: DEV_CONTENTFUL.fabrikam, algolia: DEV_ALGOLIA.fabrikam,
         keys: {
           jira: jiraToken('mia', true), 'jira-data-center': jiraToken('mia', false), confluence: confluenceToken('mia', true), 'confluence-data-center': confluenceToken('mia', false), github: githubToken('mia'),
-          linear: linearKey('mia'), asana: asanaToken('mia'), trello: trelloToken('mia'), clickup: clickupToken('mia'), notion: notionToken('connection'), 'google-maps': VISIT_KEYS.MAPS_KEY, apollo: VISIT_KEYS.APOLLO_KEY,
+          linear: linearKey('mia'), asana: asanaToken('mia'), trello: trelloToken('mia'), clickup: clickupToken('mia'), notion: notionToken('connection'), 'google-maps': VISIT_KEYS.MAPS_KEY, apollo: VISIT_KEYS.APOLLO_KEY, instantly: SOCIAL_KEYS.INSTANTLY_KEY,
+          algolia: algoliaKey('fabrikam', 'search'), contentful: contentfulToken(), n8n: n8nKey(), 'n8n-passphrase': n8nPassphrase(),
+        },
+        // the app of the company at each, with which an administrator agrees over there
+        apps: {
+          linkedin: [DEV_LINKEDIN.clientId, DEV_LINKEDIN.clientSecret], x: [DEV_X.clientId, DEV_X.clientSecret], youtube: [DEV_GOOGLE.client.clientId, DEV_GOOGLE.client.clientSecret],
+          instagram: [DEV_INSTAGRAM.clientId, DEV_INSTAGRAM.clientSecret],
         },
       },
       microsoft: { url: apps.url, client: DEV_ENTRA.connections.clientId, key: DEV_ENTRA.connections.clientSecret, tenant: DEV_ENTRA.domain },
@@ -972,6 +1189,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       handbook: { url: mcp.servers.of('handbook').url },
       parts: { url: ledger.url, key: MCP_KEY, digest: (await readTool(ledger.kind.content.tools!.find(({ name }) => name === 'part_stock')!))!.digest! },
       web: { url: `${madeUpWeb.url}${SEARCH_AT.brave}`, key: SEARCH_KEYS.brave },
+      git: repairs?.typed() ?? null,
       // where a client asks for the account of a person
       signIn: { authorize_url: `${business.url}/a`, token_url: `${business.url}/t` },
     }
@@ -1059,6 +1277,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const files = workflows.map(({ id, title, onlyPeople }) => Object.entries(workflow({ id, ...(onlyPeople && { triggers: '- { id: by-hand, kind: manual }' }) })).map(([path, text]) => [path, text.replace('title: Take back an order', `title: ${JSON.stringify(title)}`)]))
     await activate(program!, Object.fromEntries(files.flat()), area, name)
   },
+  /** A package with these files, and with a manifest when they have none (TLK-3). The same name again is its next release. */
+  async flows({ area, name, files }: { area: string; name: string; files: Record<string, string> }) {
+    await activate(program!, files, area, name)
+  },
   /** A program that may be named as one that asks. `clientId`: it comes from the sign-in service. */
   async caller({ area, name, clientId }: { area: string; name: string; clientId?: string }) {
     return addKey(program!, area, 'caller', { name, clientId })
@@ -1078,11 +1300,43 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await addKey(program!, area, role)
   },
   /** What stands in the record of an area itself, as if somebody, or the program, had done it now. */
-  async areaEvents({ area, events }: { area: string; events: Array<{ type: string; by?: string; details: AreaEventInput['details'] }> }) {
+  async areaEvents({ area, events }: { area: string; events: Array<{ type: string; by?: string; /** So long ago. */ hoursAgo?: number; details: AreaEventInput['details'] }> }) {
     const { store, clock } = program!.runtime
     await store.inArea(area, async (tx) => {
-      for (const { type, by, details } of events) await addAreaEvent(tx, clock, { type, v: 1, actor: by === undefined ? { kind: 'system' } : { kind: 'person', id: by }, details })
+      for (const { type, by, hoursAgo = 0, details } of events) {
+        await addAreaEvent(tx, { now: () => new Date(clock.now().getTime() - hoursAgo * 3_600_000) }, { type, v: 1, actor: by === undefined ? { kind: 'system' } : { kind: 'person', id: by }, details })
+      }
     })
+  },
+  /**
+   * What administrators changed in an area that is so many days old, each at its time, as if they had done it then: with its seal, but without an event in the
+   * record. `ended`: what somebody wanted and another administrator refused, or what was overtaken.
+   */
+  async pastChanges({ area, days, changes = [], ended = [] }: {
+    area: string
+    days: number
+    changes?: Array<{ name: string; value: Parameters<typeof addSetting>[1]['value']; by: string; approvedBy?: string; daysAgo: number; reason: string; backTo?: number }>
+    ended?: Array<{ name: string; value: Parameters<typeof addSetting>[1]['value']; by: string; refusedBy?: string; daysAgo: number; reason: string }>
+  }) {
+    const { store, clock, settings } = program!.runtime
+    const ago = (much: number): Date => new Date(clock.now().getTime() - much * 86_400_000)
+    await installation.owner`update areas set created_at = ${ago(days)} where id = ${area}`
+    await store.inArea(area, async (tx) => {
+      for (const { daysAgo, approvedBy = null, backTo = null, ...one } of changes) {
+        const { next } = (await holdSettings(tx))!
+        const row = { ...one, number: next, replaces: (await getNewestSetting(tx, one.name))?.number ?? null, backTo, approvedBy, at: ago(daysAgo) }
+        await addSetting(tx, { ...row, ...sealSetting(settings.encryptionKeys, area, row) })
+      }
+      for (const { daysAgo, refusedBy, ...one } of ended) {
+        const id = crypto.randomUUID()
+        await addSettingProposal(tx, { ...one, id, replaces: null, backTo: null, at: ago(daysAgo + 0.1) })
+        await endSettingProposal(tx, id, { state: refusedBy === undefined ? 'outdated' : 'refused', by: refusedBy ?? null, at: ago(daysAgo), reason: refusedBy === undefined ? null : 'Not now', number: null })
+      }
+    })
+  },
+  /** Somebody with every right on the database writes another reason into the record. */
+  async breakRecord({ area, number }: { area: string; number: number }) {
+    await installation.owner`update area_events set details = details || '{"reason": "Another one"}' where area_id = ${area} and number = ${number}`
   },
   /**
    * A connection for action workers with the name `shop`: the settings name its function `sendLetter` with a secret, and the package
@@ -1128,6 +1382,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async timedRun({ area, kind, ago, caseKey }) {
     const release = (await drawnOnce(`timed ${area}`, () => refundWithAnswer(program!, area))) as { id: string; package: string }
     return { id: await timedStory(program!, installation.owner, { area, kind, release, caseKey, ...(ago !== undefined && { began: new Date(Date.now() - ago) }) }) }
+  },
+  /** What a rule for texts has found, `FoundInText` of judged-bench.ts. */
+  async foundInText(found) {
+    await foundInText(program!, found)
+    return {}
   },
   /** `refundsToCompare` of pictured-runs.ts: the runs `slow`, `quick` and `broken` of a refund. They are made once in an area. */
   async refundsToCompare({ area }) {
@@ -1183,11 +1442,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return drawnOnce(JSON.stringify(options), async () => ({ runId: await runWithRounds(program!, installation.owner, options) }))
   },
   /** A knowledge base with a version for each of `changes`. The people of `searchers` may read in it. `more`: other settings of it. */
-  async base({ area, id, changes, needsApproval = false, searchers = [], ...more }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn'> & { changedOn?: string }>>; needsApproval?: boolean; searchers?: string[]; title?: string; about?: string; owner?: string; editors?: string[]; agents?: string[] }) {
+  async base({ area, id, changes, needsApproval = false, searchers = [], ...more }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn' | 'madeOn'> & { changedOn?: string; madeOn?: string }>>; needsApproval?: boolean; searchers?: string[]; title?: string; about?: string; owner?: string; editors?: string[]; agents?: string[]; labels?: string[]; examples?: string[] }) {
     const { bases } = program!.runtime
     await bases.make(area, BASE_OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers, agents: ['*'], needsApproval, forTests: false, keepDays: 365, ...more })
     for (const put of changes) {
-      const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, ...one }) => ({ ...one, ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 20_000)
+      const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, madeOn, ...one }) => ({ ...one, ...(madeOn !== undefined && { madeOn: new Date(madeOn) }), ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 20_000)
       if (!endedAt) throw new Error('Nobody has read the documents.')
     }
     return {}
@@ -1199,16 +1458,41 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (isWaiting) await installation.owner`update knowledge_facts set state = 'draft', by_rule = false, decided_by = null, decided_at = null where area_id = ${area} and base_id = ${base}`
     return {}
   },
+  /** Very many facts more in a base that has its kinds and documents already: as many along each of its links, between things that nobody has named. `hub`: so many lead to one thing alone, along the first link. `without`: a link that gets none. */
+  async manyFacts({ area, base, count, hub = 0, without = '' }: { area: string; base: string; count: number; hub?: number; without?: string }) {
+    await installation.owner.begin(async (sql) => {
+      const [{ links }] = (await sql`select jsonb_array_length(links) as links from knowledge_fact_maps where area_id = ${area} and base_id = ${base}`) as [{ links: number }]
+      const things = Math.max(Math.ceil(count / links / 5), hub, 2)
+      await sql`create temp table many on commit drop as
+        select nextval(pg_get_serial_sequence('knowledge_things', 'id')) as id, k.kind->>'id' as kind, k.kind->>'title' || ' no. ' || n as name, n from knowledge_fact_maps m, jsonb_array_elements(m.kinds) k(kind), generate_series(1, ${things}::int) n where m.area_id = ${area} and m.base_id = ${base}`
+      await sql`insert into knowledge_things (area_id, base_id, id, kind, name, key, loose, root_id, made_at) overriding system value select ${area}, ${base}, id, kind, name, lower(name), replace(lower(name), ' ', ''), id, now() from many`
+      await sql`create index on many (kind, n)`
+      await sql`
+        insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, decided_by, decided_at, made_at)
+        select ${area}, ${base}, d.ids[1 + (g.n + g.at) % cardinality(d.ids)], a.id, g.link, b.id, a.name || ' and ' || b.name || '.', 1, 'Page ' || g.n % 40, 'approved', 'cora', now(), now()
+        from (select l.link->>'id' as link, l.link->>'from' as one, l.link->>'to' as other, l.at, n, 1 + floor(random() * ${things}::int)::int as x, case when l.at = 1 and n <= ${hub}::int then null else 1 + floor(random() * ${things}::int)::int end as y
+          from knowledge_fact_maps m, jsonb_array_elements(m.links) with ordinality l(link, at), generate_series(1, ceil(${count}::numeric / ${links}::int)::int) n where m.area_id = ${area} and m.base_id = ${base} and l.link->>'id' <> ${without}) g
+        join many a on a.kind = g.one and a.n = case when g.y is null then g.n else g.x end join many b on b.kind = g.other and b.n = coalesce(g.y, 1) and b.id <> a.id
+        cross join (select array_agg(d.id) as ids from search_documents d join knowledge_bases k on k.shelf_id = d.shelf_id where k.area_id = ${area} and k.id = ${base}) d
+        on conflict do nothing`
+    })
+    await installation.owner`analyze knowledge_facts, knowledge_things`
+    return {}
+  },
   /** A made-up website with so many guides beside its first page, its lists, its prices, its imprint and its contact. `isOdd`: with everything that goes wrong on real ones. */
   async website({ guides = 2, isOdd = false, isDrawn = false }: { guides?: number; isOdd?: boolean; /** Its pages show their text only after their scripts have run (infra/dev/fake-drawn-site.ts). */ isDrawn?: boolean }) {
     const site = newWebsite(isDrawn ? { pages: drawnSite() } : { pages: helpSite({ guides, isOdd }), robots: isOdd ? ODD_ROBOTS : '' })
     return { origin: site.origin, members: membersSite.origin }
   },
-  /** Something else on such a site. `text`: on the page `path`. */
-  async changeWebsite({ origin, path, text, isGone = false, ...site }: { origin: string; path?: string; text?: string; isGone?: boolean; slowMs?: number; isDown?: boolean; robots?: string }) {
+  /** Something else on such a site. `text`: on the page `path`. `isDrawn`: only a browser sees it, after its script has run. */
+  async changeWebsite({ origin, path, text, isDrawn = false, isGone = false, ...site }: { origin: string; path?: string; text?: string; isDrawn?: boolean; isGone?: boolean; slowMs?: number; isDown?: boolean; robots?: string }) {
     const one = websites.get(origin)!
     if (path !== undefined && isGone) one.pages.delete(path)
-    if (path !== undefined && text !== undefined) one.pages.set(path, { ...one.pages.get(path), main: `<h1>${one.pages.get(path)?.title ?? 'New'}</h1><p>${text}</p>` })
+    if (path !== undefined && text !== undefined && isDrawn) {
+      const [title, ...lines] = text.split('\n').filter((line) => line !== '')
+      const draws = `const add = (name, words) => { const one = document.createElement(name); one.textContent = words; document.querySelector('main').append(one) }; add('h1', ${JSON.stringify(title)}); for (const line of ${JSON.stringify(lines)}) add('p', line)`
+      one.pages.set(path, { raw: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body><main></main><script>${draws}</script></body></html>` })
+    } else if (path !== undefined && text !== undefined) one.pages.set(path, { ...one.pages.get(path), main: `<h1>${one.pages.get(path)?.title ?? 'New'}</h1><p>${text}</p>` })
     Object.assign(one, site)
     return { asked: one.log.map((request) => request.path) }
   },
@@ -1228,6 +1512,25 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       select ${area}, ${source}::uuid, 'http://127.0.0.1:1/guides/' || lpad(i::text, 5, '0'), 1, 1, 2, 1, 1, 'page', 'Guide ' || i, case when i % 100 = 0 then 'changed' else 'same' end, 'http://127.0.0.1:1/', case when i % 2 = 0 then jsonb_build_object('way', 'browser', 'ms', 2000 + i, 'why', 'empty', 'words', i % 20) else jsonb_build_object('way', 'plain', 'ms', 100 + i) end from generate_series(1, ${count}::int) i`
     await installation.owner`analyze knowledge_source_pages`
     return {}
+  },
+  /** As if the system of this source could not reach the Runtime, until somebody asks again. */
+  async notReached({ area, source }: { area: string; source: string }) {
+    const [watch] = await installation.owner`update knowledge_source_watches w set state = 'none', why = 'not_reached', since = now(), next_at = now() + interval '1 hour'
+      from knowledge_source_news n where n.area_id = ${area} and n.source_id = ${source}::uuid and w.area_id = n.area_id and w.id = n.watch_id and w.state = 'arrive' returning w.id`
+    return { isSet: watch !== undefined }
+  },
+  /** As if every system had been asked for notices three minutes ago: only then somebody knows that no first word comes. */
+  async noticesWaited({ area }: { area: string }) {
+    await installation.owner`update knowledge_source_channels set asked_at = asked_at - interval '3 minutes', made_at = made_at - interval '3 minutes' where area_id = ${area} and begun_at is null`
+    await installation.owner`update knowledge_source_watches set next_at = '-infinity', since = since - interval '3 minutes' where area_id = ${area} and state = 'asked'`
+    return {}
+  },
+  /** The last reading of a source, so many times more, each a minute after the one before, as if there had been as many changes. */
+  async longNews({ area, source, count }: { area: string; source: string; count: number }) {
+    const again = await installation.owner`insert into knowledge_readings select (jsonb_populate_record(null::knowledge_readings, to_jsonb(r) || jsonb_build_object('number', r.number + i, 'begun_at', r.begun_at + i * interval '1 minute' - ${count}::int * interval '1 minute', 'started_at', r.started_at + i * interval '1 minute' - ${count}::int * interval '1 minute', 'ended_at', r.ended_at + i * interval '1 minute' - ${count}::int * interval '1 minute', 'changed_at', r.changed_at + i * interval '1 minute' - ${count}::int * interval '1 minute'))).*
+      from (select * from knowledge_readings where area_id = ${area} and source_id = ${source}::uuid order by number desc limit 1) r, generate_series(1, ${count}::int) i returning number`
+    await installation.owner`analyze knowledge_readings`
+    return { readings: again.length }
   },
   /** So many knowledge bases, with nothing in them. */
   async bases({ area, count }: { area: string; count: number }) {
@@ -1261,9 +1564,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner`analyze search_documents, search_parts`
   },
   /** A run that has asked a knowledge base, by whoever is named, and ended with what it found. Its workflow is `ask` of the package `handbook`. */
-  async searchingRun({ area, base, question, person, limit = 3 }: { area: string; base: string; question: string; person: string; limit?: number }) {
+  async searchingRun({ area, base, group, question, person, limit = 3 }: { area: string; base?: string; /** Several as one (KNW-8). */ group?: { label: string } | { bases: string[] }; question: string; person: string; limit?: number }) {
     const { runtime } = program!
-    const releaseId = await installedRelease(program!, { files: handbookFiles({ base, by: null, limit }) }, area)
+    const releaseId = await installedRelease(program!, { files: handbookFiles({ ...(group ? { group } : { base }), by: null, limit }) }, area)
     const active = await runtime.releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
     if (active.kind === 'refused') throw new Error(active.message)
     const result = await runtime.starts.start({ areaId: area, workflow: 'ask', input: { number: crypto.randomUUID(), question }, by: { kind: 'person', id: person } })
@@ -1601,6 +1904,36 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         from files f, generate_series(1, ${many}::int) i where f.id = ${made.files.at(-1)!}`
     return made
   },
+  /** How much is read on the scans of a base, as its owner says it (BLD-4). */
+  async baseReads({ area, base, reading }: { area: string; base: string; reading: 'text' | 'everything' | 'itself' | null }) {
+    await program!.runtime.bases.set(area, BASE_OWNER, base, { reading })
+    return {}
+  },
+  /** The delivery note of `files` as somebody would hand it in: three pages, and the second is a picture. */
+  deliveryNote: async () => ({ base64: Buffer.from(await deliveryNote()).toString('base64') }),
+  /** A scan of so many pages, each a picture of a delivery note. */
+  /** The store of large files: as in the beginning, or away for its next answers. Gives how many bytes it has sent. */
+  /** `silent`: so many of the next questions get no answer. */
+  async store({ silent = 0 }: { silent?: number }) {
+    links.fill()
+    if (silent > 0) links.store.fail(Array.from({ length: silent }, () => 'silent' as const))
+    return { sent: links.store.bytesSent() }
+  },
+  longScan: async ({ pages }: { pages: number }) => ({ base64: Buffer.from(await longScan(pages)).toString('base64') }),
+  /** Without `says`, nothing changes. */
+  async pageReader({ area, says }) {
+    const reader = pageReaders.get(area)!
+    if (says !== undefined) reader.says = says
+    for (const done of reader.waits.splice(0)) done()
+    return { asked: reader.asked }
+  },
+  /** The service that reads pages: what it says stands on each page from now on, and what goes wrong with its next answers. Gives its address and its key. */
+  async pageService({ says, does }: { says?: MadeUpPage; does?: object }) {
+    if (says) pageService.says = () => says
+    Object.assign(pageService.does, does)
+    const { address } = pageService.setting({ isDirect: true })
+    return { address, key: pageService.key, asked: pageService.pictures.length }
+  },
   /** Files of many cases: `filesOfDrawer` of area-files-desk.ts. */
   async filesOfArea(options) {
     return filesOfDrawer(program!, installation.owner, options)
@@ -1637,6 +1970,28 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async due({ area, schedule, at = new Date().toISOString() }: { area: string; schedule: string; at?: string }) {
     const moved = await installation.owner`update triggers set next_at = ${new Date(at)} where area_id = ${area} and id = ${schedule} returning id`
     if (moved.length !== 1) throw new Error(`There is no ${schedule} in ${area}`)
+  },
+  /** What the service `stock` was asked for by that area (STP-6), and what it says next: `[{ status: 503, body: "Come back later", afterMs: 400 }]`. */
+  async stock({ area, next }: { area: string; next?: Array<{ status: number; body?: string; headers?: Record<string, string>; afterMs?: number }> }) {
+    // what a test before this one left there is not for it
+    if (next) stock.next.splice(0, stock.next.length, ...next.map(({ status, body = '', headers = {}, afterMs = 0 }) => async () => {
+      await Bun.sleep(afterMs)
+      return new Response(status === 204 ? null : body, { status, headers })
+    }))
+    return { url: `${stock.url}/${area}`, secret: STOCK_SECRET, asked: stock.asked.filter(({ path }) => path.startsWith(`/${area}/`)).map(({ path, ...one }) => ({ ...one, path: path.slice(area.length + 1) })) }
+  },
+  /** That schedule, which has called once, has called on each of so many days before today too: every tenth call got 503. */
+  async pastCalls({ area, schedule, count }: { area: string; schedule: string; count: number }) {
+    await installation.owner.begin(async (sql) => {
+      const [last] = await sql`select run_id from schedule_calls where area_id = ${area} and trigger_id = ${schedule} order by at desc limit 1`
+      const [id, days] = [sql`'day-' || i`, sql`from generate_series(1, ${count}::int) i`]
+      await sql`insert into runs select (jsonb_populate_record(r, jsonb_build_object('id', ${id}, 'created_at', r.created_at - i * interval '1 day', 'started_at', r.started_at - i * interval '1 day', 'ended_at', r.ended_at - i * interval '1 day'))).*
+        from runs r, generate_series(1, ${count}::int) i where r.area_id = ${area} and r.id = ${last.run_id}`
+      await sql`insert into schedule_starts (area_id, id, trigger_id, planned_at, at, outcome, run_id) select ${area}, ${id}, ${schedule}, date_trunc('day', now()) - i * interval '1 day', date_trunc('day', now()) - i * interval '1 day' + interval '1 second', 'started', ${id} ${days}`
+      await sql`insert into schedule_calls (area_id, id, trigger_id, run_id, at, took_ms, status, problem, begins)
+        select ${area}, ${id}, ${schedule}, ${id}, date_trunc('day', now()) - i * interval '1 day' + interval '1 second', 100 + i, case when i % 10 = 0 then 503 else 200 end, case when i % 10 = 0 then 'system_away' end, '{ "day": ' || i || ' }' ${days}`
+    })
+    await installation.owner`analyze schedule_calls`
   },
   /** It was paused so many hours ago. */
   async pausedSince({ area, schedule, hours }: { area: string; schedule: string; hours: number }) {
@@ -1682,6 +2037,38 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async microsoft({ command, ...input }: { command: string }) {
     return apps.do('microsoft', command, input)
   },
+  /** A command of the made-up Google Workspace, such as `file`. */
+  async googleWorkspace({ command, ...input }: { command: string }) {
+    return apps.do('google', command, input)
+  },
+  /** A team changes the price in a document over its connection `papers`, and an operator sees the words of now and the new ones before it happens (#2143). `sponsor`: who answers for it. */
+  async priceOfPaper({ area, sponsor }: { area: string; sponsor: string }) {
+    const { releases, identities } = program!.runtime
+    const [connection, values, text] = ['papers', {}, { type: 'string', maxLength: 2000 }]
+    const reads = { check: { read: 'words', with: { document: '${input.document}', find: '${input.text}' }, expect: '${output.count} > 0' } }
+    const files = filesOfOffice({ [connection]: { kind: 'app', app: GOOGLE_APP, title: 'The documents of the team', access: 'itself' } },
+      entryOf('words', { action: 'find-in-document', title: 'Where it says so', takes: ['document', 'find'], connection, values }),
+      entryOf('reword', { action: 'replace-text', title: 'Write the new price', takes: ['document', 'find', 'text'], connection, values, undo: 'back', decides: { key: ['${run.caseId}', '${input.text}'], ...FREELY, ...reads, approval: { when: 'always', by: 'role:operator', deadline: '1h', stand_in: 'role:administrator' } } }),
+      entryOf('back', { action: 'put-text-back', title: 'Put it back as it was', takes: ['document', 'before'], connection, values, decides: { effect: 'final', undo: null, key: ['${run.caseId}', '${input.document}'], ...FREELY, check: { read: 'words', with: { document: '${input.document}', find: 'a' }, expect: 'true' } } }),
+      ['workflows/reword.yaml', JSON.stringify({
+        id: 'reword', title: 'A new price', time_zone: 'Europe/Berlin', case: { key: '${input.name}' }, triggers: [{ id: 'by-hand', kind: 'manual' }],
+        input: { type: 'object', properties: { name: text, document: text, find: text, text }, required: ['name', 'document', 'find', 'text'] },
+        steps: [{ id: 'reword', title: 'Write the new price', kind: 'action', action: 'reword', with: { document: '${input.document}', find: '${input.find}', text: '${input.text}' }, on_failure: 'stop' }], deadline: '1d',
+      })],
+      ['tests/comes-back.yaml', JSON.stringify({ id: 'comes-back', title: 'It is written', workflow: 'reword', input: { name: 'one', document: 'none', find: 'a', text: 'b' }, must: true, expect: { actions: [{ action: 'reword', times: 1 }] } })],
+    )
+    const releaseId = await installedRelease(program!, { files: packageOf(files) }, area)
+    const active = await releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+    if (active.kind === 'refused') throw new Error(active.message)
+    const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+    const result = await identities.put(area, { package: 'orders', kind: 'workflow', id: 'reword', sponsor, until, connections: { [connection]: connection } }, { kind: 'person', id: 'test' })
+    if (result.kind === 'refused') throw new Error(result.message)
+    return {}
+  },
+  /** The documents, files and tasks of the made-up Google Workspace. */
+  async googleState() {
+    return apps.state('google')
+  },
   /** The pages of the made-up SharePoint, with what everybody sees of them. */
   async microsoftPages() {
     return (await apps.state('microsoft')).pages
@@ -1702,22 +2089,50 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return apps.do('todoist', command, input)
   },
   /** `document` and `approvedPage` of approved-page.ts: a document that nobody has approved, and one that somebody has. */
-  /** What an agent has kept in runs before: `{ value, texts, field, agent }`. Gives the id of the memory. */
-  async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, days = 90, replaces }) {
-    const { runtime } = program!
-    const { store, clock, content, settings } = runtime
-    const memory = new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(), runtime.memoryServices.ring(area)), rulesOf: memoryRules(settings) })
+  /** What an agent has kept in runs before: `{ value, texts, field, agent }`, and `kinds` with what each text is. Gives the id of the memory. */
+  async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, kinds = [], days = 90, replaces, isOld = false }) {
+    const { store } = program!.runtime
+    const memory = memoryOfAgents()
     let id = ''
     const scope = await scopeOf(program!, await openRun(program!, { area }), area)
     for (const [index, text] of (texts as string[]).entries()) {
       const place = { scope, package: name, agent, about: value === null ? null : { field, value } }
-      const done = await memory.remember(place, { text, replaces: replaces ?? null, keepMs: days * 86_400_000, requestKey: `remember/${index}`, observationIds: [], personalReads: [] })
+      const done = await memory.remember(place, { text, kind: kinds[index] ?? null, replaces: replaces ?? null, keepMs: days * 86_400_000, requestKey: `remember/${index}`, observationIds: [], personalReads: [] })
       if (done.kind !== 'kept') throw new Error(JSON.stringify(done))
       id = done.memory
     }
     // nothing stands in it yet: something was only found for it
+    // from before the area had kinds: nobody has looked at it
+    if (isOld) await installation.owner`update agent_memory_state set kind = null, kind_by = null where area_id = ${area} and memory_id = ${id}`
     if (id === '') id = (await store.inArea(area, (tx) => holdMemory(tx, { package: name, agent, field: value === null ? null : field, subjects: [value ?? ''], tryCase: null }, `memory-${crypto.randomUUID()}`)))!.id
     return { id, run: scope.runId }
+  },
+  /** An agent looks into its memory in a run of its own, or wants to keep `keeps` there. Gives the run and what became of it. */
+  async looked({ area = 'logbook-room', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', words = null, keeps }) {
+    const scope = await scopeOf(program!, await openRun(program!, { area }), area)
+    const place = { scope, package: name, agent, about: value === null ? null : { field, value } }
+    if (keeps !== undefined) return { run: scope.runId, did: await memoryOfAgents().remember(place, { text: keeps, kind: null, replaces: null, keepMs: 86_400_000, requestKey: 'looked', observationIds: [], personalReads: [] }) }
+    return { run: scope.runId, texts: (await memoryOfAgents().recall(place, words, { requestKey: 'looked' })).entries.map(({ text }) => text) }
+  },
+  /** What was done before: each of `rows` is `{ hoursAgo, did, by, why, count, package, agent, times }`, and `times` of them stand there, a second after each other. */
+  async calledBefore({ area = 'logbook-room', rows }: { area?: string; rows: Array<Record<string, unknown>> }) {
+    for (const { hoursAgo = 0, did = 'read', by = 'agent', why = '', count = 1, package: name = 'refund', agent = 'letter-reader', times = 1 } of rows) {
+      await installation.owner`insert into agent_memory_calls (area_id, id, at, by, who, package, agent, did, why, count)
+        select ${area}, gen_random_uuid(), now() - make_interval(hours => ${hoursAgo as number}, secs => n), ${by as string}, ${by === 'person' || by === 'program' ? 'somebody' : null}, ${name as string}, ${agent as string}, ${did as string}, ${why as string}, ${count as number} from generate_series(1, ${times as number}) n`
+    }
+    return {}
+  },
+  /** Nothing was done with the memory of the area, and nothing is in it. */
+  async callsForgotten({ area = 'logbook-room' }) {
+    await installation.owner`delete from agent_memories where area_id = ${area}`
+    await installation.owner`delete from agent_memory_calls where area_id = ${area}`
+    return {}
+  },
+  /** The package `letters`, whose agent `writer` has a memory of each customer, is active in the area. */
+  async withWriter({ area }) {
+    if (!withWriter.has(area)) withWriter.set(area, writerIn(program!, memoryLetters(), area))
+    await withWriter.get(area)
+    return {}
   },
   /**
    * What a program sends into the memory of the area, with an access key of its own, so that a second call with this name is the same program. `entries`: as
@@ -1751,9 +2166,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { address: memoryService.service.url, texts: memoryService.shown().map(({ memory }) => memory).filter((text) => text.includes(about)) }
   },
   /** The same for the memory of a cloud: also its key and what an administrator writes about its place. Google is asked as the machine, and the others with a key. */
-  async memoryCloud({ kind, does = {}, fault, change = {}, take = [], about = '' }: { kind: keyof typeof memoryClouds; does?: object; fault?: 'none' | 'no_answer' | { status: number }; change?: Record<string, string>; take?: string[]; about?: string }) {
+  async memoryCloud({ kind, does = {}, wrong, fault, change = {}, take = [], about = '' }: { kind: keyof typeof memoryClouds; does?: object; /** Of the company's own, and of the MCP server. */ wrong?: MadeUpOwnOptions | MadeUpToolsOptions; fault?: 'none' | 'no_answer' | { status: number }; change?: Record<string, string>; take?: string[]; about?: string }) {
     const cloud = memoryClouds[kind]
     Object.assign(cloud.does, does)
+    if (wrong) Object.assign(kind === 'mcp' ? toolsMemory : ownMemory, kind === 'mcp' ? { forgetsEverybody: false, takesAnyKey: false, listsAtMost: undefined, refuses: undefined } : { without: undefined, mixesOwners: false, takesAnyKey: false }, wrong)
     if (fault !== undefined) cloud.service.fault = fault
     for (const one of [...cloud.kept.values()]) {
       if (take.some((text) => one.text.startsWith(text))) cloud.kept.delete(one.id)
@@ -1798,6 +2214,60 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const back = (ago: number) => new Date(Date.now() - ago * 86_400_000)
     await installation.owner`update agent_memory_entries set written_at = ${back(days)} where memory_id = ${memory}`
     await installation.owner`update agent_memory_state set changed_at = ${back(days)}, first_at = ${back(days)}, idle_since = ${back(readBefore ?? days)}, used_at = ${readBefore === null ? null : back(readBefore)} where memory_id = ${memory}`
+    return {}
+  },
+  /** Somebody does not wait for the night: goes through the memory of the area from the beginning to the end. Gives how much waits for a person, by what it is. */
+  async lookedAtMemory({ area = REPAIR_AREA }) {
+    const { memoryRepairs } = program!.runtime
+    const [{ number }] = (await installation.owner`select coalesce(max(number), 0)::int as number from agent_memory_looks where area_id = ${area}`) as [{ number: number }]
+    // one that was under way may have been past what is new here
+    const isUnderWay = (await memoryRepairs.lookNow(area)) === 'looking'
+    const over = async (after: number) => ((await installation.owner`select from agent_memory_looks where area_id = ${area} and number > ${after} and began_at is null`) as unknown[]).length > 0
+    if (isUnderWay) {
+      await until('the look before is over', () => over(number - 1))
+      await memoryRepairs.lookNow(area)
+    }
+    await until('the look is over', () => over(number))
+    return (await memoryRepairs.now(area, { roles: ['operator'] })).open
+  },
+  /** The model has not answered: the look of the night rests, and nobody goes on with it before then. */
+  async lookRests({ area = REPAIR_AREA, until }) {
+    await installation.owner`update agent_memory_looks set began_at = now(), step = 'ask', rests = 2, held_by = null, held_until = ${new Date(until)} where area_id = ${area}`
+    return {}
+  },
+  /** What an agent of a package has kept that is in use no more, nor in a run that is still open. Gives the id of the memory. */
+  async leftBehind({ area = REPAIR_AREA, value, field = 'customer_id', texts, days = 0 }) {
+    const { store, clock, content, settings } = program!.runtime
+    await fillMemory({ store, clock, content, keys: settings.encryptionKeys }, area, texts.map((text: string) => ({ package: 'old-letters', agent: 'writer', about: { field, value }, text, keepMs: 90 * 86_400_000 })))
+    const { id } = (await store.inArea(area, (tx) => holdMemory(tx, { package: 'old-letters', agent: 'writer', field, subjects: [value], tryCase: null }, `memory-${crypto.randomUUID()}`)))!
+    if (days > 0) await DEEDS.longAgo!({ memory: id, days })
+    return { id }
+  },
+  /** So often somebody has gone through the memory of the area. */
+  async looksAtMemory({ area = REPAIR_AREA }) {
+    const [row] = (await installation.owner`select number, began_at is not null as is_under_way from agent_memory_looks where area_id = ${area}`) as Array<{ number: number; is_under_way: boolean }>
+    return { count: (row?.number ?? 0) - Number(row?.is_under_way ?? false) }
+  },
+  /** Nothing is remembered in the area any more. */
+  async forgotten({ area = REPAIR_AREA }) {
+    await installation.owner`delete from legal_holds where area_id = ${area}`
+    await installation.owner`delete from agent_memories where area_id = ${area}`
+    await installation.owner`delete from agent_memory_kind_jobs where area_id = ${area}`
+    return {}
+  },
+  /** The work that gives entries a kind waits for a person: it has cost `usd` of `mostUsd`, and `why` says why. */
+  async kindsWait({ area = SORTED_AREAS[0]!, why, usd = '0.004', mostUsd = '0.005' }) {
+    await installation.owner`update agent_memory_kind_jobs set state = 'paused', why = ${why}, step = 'ask', ended_at = null, held_by = null, held_until = null, usd = ${usd}::numeric, most_usd = ${mostUsd}::numeric where area_id = ${area}`
+    return {}
+  },
+  /** The model does not answer, and nobody asks it again before then. */
+  async kindsRest({ area = SORTED_AREAS[0]!, until }) {
+    await installation.owner`update agent_memory_kind_jobs set state = 'open', why = null, step = 'ask', ended_at = null, rests = 2, held_by = null, held_until = ${new Date(until)}, usd = 0.004, most_usd = 0.02 where area_id = ${area}`
+    return {}
+  },
+  /** Somebody with this address has worked here, and has left. */
+  async left({ email }) {
+    await addPerson(program!, 'Liam', {}, { email, deactivated: true })
     return {}
   },
   /** So many entries of an area, written over the last fourteen months, and of each month more were used than of the one before. `value`: whom they are about; without one, each is about a customer of its own. */
@@ -2130,7 +2600,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         const [line] = (await sql`
           insert into usage_lines (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre)
             values (${area}, ${kind}, ${payer}, 'bookings', 'mail', ${`made up ${index}`}, ${agent}, 'own', ${model}, ${centre})
-            on conflict (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre, callers) do update set model = excluded.model returning id`) as [{ id: string }]
+            on conflict on constraint usage_lines_once do update set model = excluded.model returning id`) as [{ id: string }]
         await sql`insert into usage_days (area_id, day, line, part, calls, tokens_in, tokens_cached, tokens_out, usd, runs, day_runs, agent_runs, model_runs, both_runs)
           values (${area}, ${`${month}-01`}::text::date, ${line.id}, 0, ${runs}, ${tokensIn}, ${cached}, ${tokensOut}, ${usd}::text::numeric, ${runs}, ${runs}, ${runs}, ${runs}, ${runs})`
       }
@@ -2153,7 +2623,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
             ${usd}::text::numeric / ${runs}::int, (${middle}::int * (0.4 + 1.2 * (i - 0.5) / ${runs}::int))::bigint, array['agent:' || ${agent}::text, 'model:own/' || ${model}::text], case when i <= ${talks}::int then 640 end,
             case when i > ${runs}::int - ${waited}::int then 60000 else 0 end, nullif(${centre}::text, ''), 'person', payer, i <= ${talks}::int from worked`
         await sql`insert into usage_lines (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre)
-          select distinct ${area}, 'person', payer, ${pkg}, ${workflow}, ${release}, ${agent}, 'own', ${model}, ${centre} from worked on conflict (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre, callers) do nothing`
+          select distinct ${area}, 'person', payer, ${pkg}, ${workflow}, ${release}, ${agent}, 'own', ${model}, ${centre} from worked on conflict on constraint usage_lines_once do nothing`
         // what cannot be shared out evenly stands at the first one
         await sql`with whole as (select payer, count(*)::int as runs, row_number() over (order by payer) as place from worked group by payer)
           insert into usage_days (area_id, day, line, part, calls, tokens_in, tokens_out, usd, runs, day_runs, agent_runs, model_runs, both_runs)
@@ -2289,6 +2759,22 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async boxes(options) {
     await boxes.are(options)
   },
+  /** What a test needs to connect the made-up E2B and Browserbase. */
+  async places() {
+    return placesBench.known()
+  },
+  /** How they and the searches of the made-up web are from now on: `{ isBlocked, away, search: ['brave', 'used_up', 1] }`. Without anything, all of it works. */
+  async placesAre(options) {
+    placesBench.are(options)
+  },
+  /** A browser outside asked for this site, and the Runtime refused it: `{ area, site }`. */
+  async refusedSite({ area, site }) {
+    const run = await recordedRun(program!, { area, events: [] })
+    await installation.owner`
+      insert into computers (area_id, run_id, step, case_id, title, sites, most_ms, work, started_at, ended_at, place, refused_site, refused_at)
+      select area_id, id, 'look', case_id, 'Look', '[]', 1, '{}', now(), now(), 'browserbase', ${site}, now() from runs where area_id = ${area} and id = ${run}`
+    return { run }
+  },
   /** Programs of an area that came to these limits, `{ area, limits: ['time'] }`. */
   async brokenOff({ area, limits }) {
     const ended = (limit: BoxLimit, n: number): RunEvent => ({ type: 'code.ended', v: 1, step: 'sum', requestKey: `sum/${n}`, result: 'broke_off', limit, refusal: null, way: 'gvisor', limits: null, times: null, exit: null, output: '', errors: '', files: [] })
@@ -2386,6 +2872,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { count: models.seen.length }
   },
   /** A made-up resource in Azure, another one each time, and what somebody gives to get in there with a key. `identity`: from now on the machine is somebody else there, or has other roles, until it is told nothing. */
+  /** A made-up maker of models (BLD-1): its key, its models, and why it refused requests. `what`: what its next requests get. `list`: `{ status }` in place of its list, `{ more }` models more, `{}` as before. */
+  async maker({ maker, what = [], list }: { maker: MakerId; what?: Parameters<MadeUpMakers['plan']>[1][]; list?: { status?: number; more?: number } }) {
+    const { makers, url } = modelMakers
+    makers.plan(maker, ...what)
+    if (list) await fetch(`${url}/_dev/list`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ maker, ...list }) })
+    return { key: makers.keyOf(maker), models: madeUpModelsOf(maker), address: makers.addressOf(maker), refused: makers.refused, refusedHosts: modelMakers.refused }
+  },
   async cloud({ identity }: { identity?: { name?: string; roles?: string[] } }) {
     const machine = cloud.identities[0]!
     // its name stands in the token. Its roles stand at the resource, so a token that it has already gets them too
@@ -2417,9 +2910,17 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async askedRuns({ area, ...trouble }: AskedTrouble & { area: string }) {
     askedRuns.plan(area, trouble)
   },
+  /** The agent for people without an account: `{ state }`, which is 'none', 'open' or 'closed'. */
+  async publicAgent(asked: Parameters<PublicDesk['openIn']>[2]) {
+    return publicAgents.openIn(program!, installation.owner, asked)
+  },
   /** Letters are answered there with scores: `{ area }`. */
   async scoredLetters({ area }: { area: string }) {
     await scoredLetters.openIn(program!, area)
+  },
+  /** An agent decides there which of so many open invoices are paid today: `OpenInvoicesDesk`. */
+  async openInvoices({ area, ...of }: { area: string } & Parameters<OpenInvoicesDesk['openIn']>[2]) {
+    await openInvoices.openIn(program!, area, of)
   },
   /** An agent plans its own work there: `{ area }`. */
   async partsOffer({ area }: { area: string }) {
@@ -2463,6 +2964,19 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async citedAnswers({ area }: { area: string }) {
     await cited.openIn(program!, area)
   },
+  /** A package that works with one of three suppliers is there: `{ area }`. `more`: other files of it. */
+  async suppliersToChoose({ area, more }: { area: string; more?: Record<string, string> }) {
+    await accounts.openIn(program!, area, more)
+  },
+  /** The package `spares` waits to be activated, for which the area has no connection of the right name: `{ area }`. */
+  async sparesToActivate({ area }: { area: string }) {
+    await accounts.installIn(program!, area)
+  },
+  /** What each supplier did until now, `{ north: ['read A-1', 'booked A-1'] }`. `away`: one of them gives no answer, until it is told again without it. */
+  async suppliersDid({ away }: { away?: string } = {}) {
+    for (const [name, shop] of Object.entries(accounts.world.shops)) shop.isAway = name === away
+    return Object.fromEntries(Object.entries(accounts.world.shops).map(([name, { did }]) => [name, did]))
+  },
   /** The desk that answers tickets is there: `{ area }`. */
   async customersDesk({ area }: { area: string }) {
     await customers.openIn(program!, area, program!.url)
@@ -2494,6 +3008,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async inSalesforce({ command, input = {} }: { command: string; input?: Record<string, unknown> }) {
     return (await apps.do('salesforce', command, input)) ?? {}
   },
+  /** The same in another made-up system, as somebody who works there: `{ system: "trello", command: "card", input }`. */
+  async inProjects({ system, command, input = {} }: { system: 'asana' | 'trello' | 'contentful' | 'n8n' | 'algolia'; command: string; input?: Record<string, unknown> }) {
+    return (await apps.do(system, command, input)) ?? {}
+  },
   /** The package of a team that speaks for its company on X, YouTube, Instagram and with Instantly (#2147). `sponsor`: the person who answers for what it does there. */
   async speaksForUs({ area, sponsor }: { area: string; sponsor: string }) {
     const { releases, identities } = program!.runtime
@@ -2523,6 +3041,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async inSystem({ system, command, input = {} }: { system: Parameters<typeof apps.state>[0]; command: string; input?: Record<string, unknown> }) {
     return (await apps.do(system as never, command as never, input as never)) ?? {}
   },
+  /** Some minutes go by in the made-up systems. The search of Jira then knows what was just changed. */
+  async minutesGoBy({ minutes }: { minutes: number }) {
+    await apps.forward(minutes * 60_000)
+    return {}
+  },
   /** What stands in the made-up Zendesk or in another system by now: its tickets with their messages, and the mails that went to customers. */
   async deskState({ system = 'zendesk' }: { system?: Parameters<typeof apps.state>[0] }) {
     return apps.state(system)
@@ -2541,6 +3064,22 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** What stands in the system behind that connection with the name of a check. */
   async marksOfChecks({ name }: { name: Parameters<ChecksDesk['marks']>[0] }) {
     return { marks: wholeChecks.marks(name) }
+  },
+  /** How the model, the store of the indexes and its sign-in are from now on, for the checks of each kind (RDY-4). */
+  async wholeProofs({ model, storeIsAway, isStoreSignInOver }: { model?: Parameters<ProofsDesk['model']>[0]; storeIsAway?: number | null; isStoreSignInOver?: boolean }) {
+    if (model !== undefined) wholeProofs.model(model)
+    if (storeIsAway !== undefined) wholeProofs.storeIsAway(storeIsAway)
+    if (isStoreSignInOver !== undefined) wholeProofs.storeSignIn(isStoreSignInOver)
+    return {}
+  },
+  /** The names of the indexes that are in the store. */
+  async indexesThere() {
+    return { there: await wholeProofs.there() }
+  },
+  /** What an administrator of the database runs there: the script that the page shows. */
+  async runInDatabase({ statements }: { statements: string[] }) {
+    await wholeProofs.run(statements)
+    return {}
   },
   /** Somebody asks the help desk in a thread, in which others have written before: `{ area, person, text, before: [{ by, at, text }] }`. */
   async askedInThread({ area, person, text, before }) {
@@ -2566,6 +3105,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** The package `service` of quality-scene.ts, active in one of QUALITY_AREAS: `ServiceOptions`, and `ago`, so many days ago. */
   async service(options) {
     return { releaseId: await serviceIn(program!, installation.owner, options) }
+  },
+  /** An administrator has allowed that code runs in this area. */
+  async allowCode({ area, isOn = true }) {
+    await program!.runtime.code.turn(area, isOn, 'The judges of the letters are programs', { kind: 'person', id: 'test' })
   },
   /** Days of the past with their scores: `{ area, days: DayOfScene[] }`. */
   async scores({ area, days }) {
@@ -2653,7 +3196,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** How often somebody has tried one of them. */
   async cloudTests() {
-    return { times: clouds.seen.filter(({ texts }) => texts.includes(HARMFUL)).length }
+    const compared: readonly string[] = Object.values(COMPARED_TEXTS)
+    return { times: clouds.seen.filter(({ texts }) => texts.includes(HARMFUL)).length, compared: clouds.seen.filter(({ texts }) => texts.some((text) => compared.includes(text))).length }
   },
   /** A version of the Runtime that comes later has stored a setting that this one does not know. */
   async newerSetting({ area, by }) {
@@ -2691,6 +3235,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { id } = (await readPublicKey(RELEASE_KEY.trust.public_key))!
     await installation.owner`update releases set key_ids = array[${id}] where key_ids = '{}' and not is_draft`
   },
+  /** Until this test is over, these areas have only the parts that the settings of the bench write. */
+  async asWritten({ areas }) {
+    for (const area of areas) {
+      asWritten.add(area)
+      turn(area, false)
+    }
+  },
+  /** The next test begins with the parts that the settings of the bench write. */
+  async over() {
+    asWritten.clear()
+    for (const area of [...everyPart]) turn(area, false)
+  },
   async start({ next }) {
     await start(next ? nextConsole() : undefined)
   },
@@ -2703,7 +3259,10 @@ const control = Bun.serve({
     try {
       const deed = DEEDS[new URL(request.url).pathname.slice(1)]
       if (!deed || request.method !== 'POST') return new Response('no such deed', { status: 404 })
-      return Response.json((await deed(await request.json())) ?? {})
+      const input = (await request.json()) as { area?: unknown; roles?: Record<string, unknown> }
+      const named = Object.keys(input.roles ?? {})
+      for (const area of [input.area, ...(named.length > MANY_AREAS ? named.filter((one) => OPENED.has(one)) : named)]) if (typeof area === 'string') turn(area, true)
+      return Response.json((await deed(input)) ?? {})
     } catch (err) {
       return new Response(err instanceof Error ? err.stack : String(err), { status: 500 })
     }
@@ -2725,6 +3284,9 @@ await embeddings.close()
 await drawing.close()
 await Promise.all([...websites.values()].map((site) => site.stop()))
 await company.close()
+await links.store.stop()
+await modelMakers.close()
+rmSync(makersFolder, { recursive: true, force: true })
 rmSync(companyFolder, { recursive: true, force: true })
 await collector.stop(true)
 await bookings.stop()
@@ -2734,21 +3296,27 @@ await apps.stop()
 await mcp.close()
 await business.stop()
 await madeUpWeb.close()
-await boxes.stop()
+await Promise.all([boxes.stop(), placesBench.stop()])
 await scanner.close()
 await studioServer.stop()
+await certificates.remove()
 await office.stop()
 await models.close()
 await Promise.all([foundry.close(), cloud.close()])
 await desk.world.stop()
 await figures.world.stop()
+await pageService.service.close()
 await askedRuns.stop()
 await scoredLetters.world.stop()
+await openInvoices.stop()
 await partsOffers.stop()
 await customers.world.stop()
 wholeChecks.stop()
+await wholeProofs.stop()
 await cited.stop()
 await offices.stop()
+await accounts.stop()
+await ruleJudges.stop()
 await suppliers.stop()
 await repairs?.stop()
 await deliveries?.stop()

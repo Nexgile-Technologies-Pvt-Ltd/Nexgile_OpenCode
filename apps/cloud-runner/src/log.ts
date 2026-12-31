@@ -19,11 +19,13 @@ export { clearSecretValues, MIN_REDACTED_SECRET_LENGTH, registerSecretValue } fr
 export type RunnerLogEvent =
   | 'runner.start'
   | 'runner.config_warning'
+  | 'runner.graphics_card'
   | 'runner.handshake'
   | 'runner.ready_changed'
   | 'runner.jwks_fetch'
   | 'runner.shutdown_step'
   | 'runner.platform_call'
+  | 'runner.database_asked'
   | 'runner.platform_request'
   | 'runner.platform_skipped'
   | 'runner.credential'
@@ -38,6 +40,7 @@ export type RunnerLogEvent =
   | 'runner.engine_workspace'
   | 'runner.register'
   | 'runner.heartbeat'
+  | 'runner.people'
   | 'volume.claim'
   | 'volume.copy'
   | 'volume.hold'
@@ -50,6 +53,14 @@ export type RunnerLogEvent =
   // MCH-12: the systems of the company's network
   | 'systems.list'
   | 'systems.connection'
+  // CTL-6: an answer with the sets of rules: taken, refused or not reached; and what holds from now on. Never their names
+  | 'rules.answer'
+  | 'rules.held'
+  | 'person_sources.rules'
+  | 'person_sources.for_all'
+  | 'person_sources.file'
+  | 'public_code.check'
+  | 'public_code.follow'
   | 'secrets.name_skipped'
   | 'secrets.env_too_large'
   | 'rpc.refused'
@@ -59,7 +70,18 @@ export type RunnerLogEvent =
   | 'runner.sandbox_bridge'
   | 'runner.disk'
   // WEB-14: one line per large file transfer (direction, outcome, transfer id, bytes, reason; never a name or path)
-  | 'runner.file_transfer'
+  | 'runner.file_transfer' | 'runner.file_transfers_settled' | 'runner.file_transfers_settle_failed'
+  | 'runner.chat_moved'
+  | 'runner.chat_given'
+  | 'runner.publication_made'
+  | 'runner.all_work'
+  | 'runner.all_work_answered'
+  // SHW-4: the copies of shared chats, their files, and what readers write and answer; numbers and reasons, never a word of a chat
+  | 'runner.shared_chats'
+  | 'runner.shared_chat_file'
+  | 'runner.shared_chat_said'
+  | 'runner.shared_chat_answered'
+  | 'runner.chat_moves_tidied'
   // CWK-5: how a film of a cloud run went to the platform (outcome, run id, round, bytes, reason; never a word of it, a name or a path)
   | 'runner.run_film'
   | 'runner.session_reaped'
@@ -74,12 +96,18 @@ export type RunnerLogEvent =
   | 'egress.stopping'
   | 'github.token_refresh'
   | 'github.token_refused'
+  | 'cloud_sign_in.socket'
+  | 'cloud_sign_in.tokens'
   | 'git.credential_request'
   | 'git.credential_socket'
   | 'git.host_tokens'
   // PRQ-6: what sessions do in a person's name
   | 'git.api_request'
+  | 'git.commits'
   | 'git.person_account'
+  | 'git.person_choice'
+  | 'git.signing_choice'
+  | 'git.sign'
   | 'git.person_folder'
   | 'git.person_pull'
   | 'gitlab.request'
@@ -97,6 +125,7 @@ export type RunnerLogEvent =
   // A new disk that began as the copy of a build's
   | 'environment.disk'
   | 'code_index.refresh'
+  | 'code_index.pack'
   | 'code_index.report'
   // The code graphs (code-graph.ts): the repository's name, never a file's path, a question or code
   | 'code_graph.ready'
@@ -113,6 +142,7 @@ export type RunnerLogEvent =
   | 'trust.record_mismatch'
   | 'trust.reconcile'
   | 'trust.threads'
+  | 'threads.far'
   // The agent's browser (browser.ts, RUN-06): never a URL path, a page's content or a secret
   | 'runner.browser'
   | 'runner.browser_no_gateway'
@@ -130,6 +160,7 @@ export type RunnerLogEvent =
   | 'drain.started'
   | 'thread.auto_resumed'
   | 'schedule.missed'
+  | 'code_completion'
   | 'runner.features'
   | 'runner.time_zone'
   | 'runner.background_start'
@@ -145,6 +176,8 @@ export type RunnerLogEvent =
   | 'runner.channel_used'
   | 'usage.event'
   | 'usage.marks'
+  // CTL-1: budgets in money (spending/): what was asked, held and recovered, by ids and counts; never a text or an amount of a person
+  | 'spending'
   // OPS-04: the task durability ledger (telemetry/turn-ledger.ts): counts of cut and lost turns, never a session's content
   | 'turn_ledger.cut'
   | 'turn_ledger.lost'
@@ -167,6 +200,26 @@ export type RunnerLogEvent =
   | 'screen.picture'
   | 'screen.takeover'
   | 'screen.film'
+  // Docker in the workspace (containers/, MCH-5): its start with the time it took and its limits, its end and why, a host
+  // that the gateway refused; never an image's name, a container's name or a command
+  | 'containers.started'
+  | 'containers.ended'
+  | 'containers.reset'
+  | 'containers.socket'
+  | 'containers.certificates'
+  | 'containers.use'
+  // MCH-5: the system packages of the workspace (system/packages.ts)
+  | 'system_packages.start'
+  | 'system_packages.changed'
+  | 'system_packages.again'
+  | 'system_packages.reset'
+  | 'containers.host_refused'
+  // MCH-6: the databases beside the workspace (side-services/): their start with the time it took, why one ended, how long a file took to fill one; never a
+  // name, an address or a line of the file
+  | 'side_services.started'
+  | 'side_services.failed'
+  | 'side_services.filled'
+  | 'side_services.stopped'
   // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
   // file name or a page
   | 'browser.recording'
@@ -182,6 +235,8 @@ export type RunnerLogEvent =
   | 'git.sandbox_refused'
   | 'runner.key_proxy'
   | 'key_proxy.refused'
+  // The rules for messages (message-rules/, CTL-13): results and reasons, never a text, a value or a name of a rule
+  | 'message_rules'
   | 'sandbox.file_tool_refused'
   // The artifact pages (artifacts.ts, RUN-15): kinds, results, times and sizes, never a name, a document or a page's content
   | 'runner.artifact_pages'
@@ -200,6 +255,16 @@ export type RunnerLogEvent =
   | 'port_router.refused'
   // Preview addresses (previews.ts, SHW-1): preview ids, ports, results, statuses and times, never a path or a header
   | 'preview.call'
+  // What somebody brought along from other tools: counts of each kind, never a name (CLI-9)
+  | 'setup.taken'
+  | 'setup.keys_saved'
+  | 'setup.commands_allowed'
+  // The editor in the browser (web-editor/, layers/, SHW-6): persons' ids, results, times and sizes, never a path, a setting or an extension's name
+  | 'layer.fetch'
+  | 'web_editor.start'
+  | 'web_editor.end'
+  | 'web_editor.extensions'
+  | 'web_editor.settings'
   | 'pty_host.started'
   | 'pty_host.exited'
   | 'pty_host.error'

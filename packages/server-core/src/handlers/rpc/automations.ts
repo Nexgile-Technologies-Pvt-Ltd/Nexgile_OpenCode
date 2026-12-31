@@ -6,6 +6,8 @@ import { appendAutomationHistoryEntry } from '@nexgile/shared/automations/histor
 import { AUTOMATION_HISTORY_MAX_RUNS_PER_MATCHER } from '@nexgile/shared/automations/constants'
 import type { WebhookReplay } from '@nexgile/shared/automations'
 import type { RpcServer } from '@nexgile/server-core/transport'
+import type { RaisedLimits, TaskLimitsView } from '@nexgile/shared/automations/task-limits'
+import { sessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import type { HandlerDeps } from '../handler-deps'
 
 // History file name — matches AUTOMATIONS_HISTORY_FILE from @nexgile/shared/automations/constants
@@ -118,7 +120,13 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.UPDATE_SCHEDULE,
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
   RPC_CHANNELS.automations.START_TASKS,
+  RPC_CHANNELS.automations.GET_LIMITS,
+  RPC_CHANNELS.automations.SET_LIMITS,
+  RPC_CHANNELS.automations.RAISE_LIMITS,
 ] as const
+
+const raisedValues = (raised: TaskLimitsView['raised']): RaisedLimits =>
+  raised ? { ...(raised.perHour === undefined ? {} : { perHour: raised.perHour }), ...(raised.perDay === undefined ? {} : { perDay: raised.perDay }), ...(raised.monthUsd === undefined ? {} : { monthUsd: raised.monthUsd }) } : {}
 
 /** What a failed webhook run of the history needs to be sent again; undefined for one that did not keep it. */
 async function failedWebhookRun(workspaceRootPath: string, automationId: string, ts: number): Promise<WebhookReplay | undefined> {
@@ -276,6 +284,12 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
       // Prompt action
       // Parse @mentions from the prompt to resolve source/skill references
       const references = parsePromptReferences(action.prompt)
+      // AUT-5: a test is a run like any other for the limits of the task
+      const admission = payload.automationId ? (await deps.sessionManager.admitTaskTest?.(payload.workspaceId, payload.automationId)) ?? null : null
+      if (admission && !admission.ok) {
+        results.push({ type: 'prompt', success: false, stderr: admission.words, duration: Date.now() - start })
+        continue
+      }
 
       try {
         const { sessionId } = await deps.sessionManager.executePromptAutomation({
@@ -294,6 +308,8 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
           // turn finish". Return once the session is created so a long run doesn't
           // trip the 30s RPC timeout (craft-agents-oss#943).
           waitForCompletion: false,
+          ...(admission?.runUsd != null ? { costLimitUsd: admission.runUsd } : {}),
+          onCreated: created => admission?.began({ sessionId: created }),
         })
         results.push({
           type: 'prompt',
@@ -312,6 +328,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
           }
         }
       } catch (err: unknown) {
+        admission?.release(true)
         results.push({
           type: 'prompt',
           success: false,
@@ -376,6 +393,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         cron: input.cron,
         timezone: input.timezone,
         ...(input.runAt ? { runAt: input.runAt } : {}),
+        ...(input.noTimes ? { noTimes: true } : {}),
         ...(project ? { projectId: project.config.id } : {}),
         // THR-20: how each run goes and a GitHub event trigger belong to a project's task.
         ...(project && input.runMode ? { runMode: input.runMode } : {}),
@@ -423,6 +441,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         cron: input.cron,
         timezone: input.timezone,
         ...(input.runAt ? { runAt: input.runAt } : {}),
+        ...(input.noTimes ? { noTimes: true } : {}),
         ...(projectId && input.runMode ? { runMode: input.runMode } : {}),
         ...(projectId && input.githubTrigger !== undefined ? { githubTrigger: input.githubTrigger } : {}),
       }, Date.now())
@@ -443,7 +462,25 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
   // AUT-1: what the platform received from outside starts runs, in its order and each once.
   server.handle(RPC_CHANNELS.automations.START_TASKS, async (_ctx, workspaceId: string, starts: unknown) => {
     if (!deps.sessionManager.startTasks) throw new Error('This server runs no scheduled tasks')
-    return { results: await deps.sessionManager.startTasks(workspaceId, starts) }
+    return deps.sessionManager.startTasks(workspaceId, starts)
+  })
+
+  // AUT-5: what a task may use at most, and what it used. Only an owner of a cloud workspace changes it (`minRole`).
+  server.handle(RPC_CHANNELS.automations.GET_LIMITS, async (_ctx, workspaceId: string, taskId: unknown) => {
+    if (!deps.sessionManager.getTaskLimits) throw new Error('This server runs no scheduled tasks')
+    return deps.sessionManager.getTaskLimits(workspaceId, taskId)
+  })
+  server.handle(RPC_CHANNELS.automations.SET_LIMITS, async (ctx, workspaceId: string, taskId: unknown, limits: unknown, from: unknown) => {
+    if (!deps.sessionManager.setTaskLimits) throw new Error('This server runs no scheduled tasks')
+    const view = await deps.sessionManager.setTaskLimits(workspaceId, taskId, limits, from)
+    sessionRuntimeHooks.taskLimitsSet?.({ workspaceId, taskId: view.taskId, change: 'set', limits: view.limits, ...(ctx.principal ? { by: ctx.principal.sub } : {}) })
+    return view
+  })
+  server.handle(RPC_CHANNELS.automations.RAISE_LIMITS, async (ctx, workspaceId: string, taskId: unknown, raised: unknown) => {
+    if (!deps.sessionManager.raiseTaskLimits) throw new Error('This server runs no scheduled tasks')
+    const view = await deps.sessionManager.raiseTaskLimits(workspaceId, taskId, raised, ctx.principal?.name)
+    sessionRuntimeHooks.taskLimitsSet?.({ workspaceId, taskId: view.taskId, change: view.raised ? 'raised' : 'raise_ended', limits: { ...view.limits, ...raisedValues(view.raised) }, ...(ctx.principal ? { by: ctx.principal.sub } : {}) })
+    return view
   })
 
   // Automation enabled state management (toggle enabled/disabled in automations.json)

@@ -1,6 +1,7 @@
 /** The web in the catalogue of ready connections (CNX-10): it is no system with actions, so it has a card of its own, which leads to its form or to its settings. */
 import type { Answer } from '../api/client.ts'
-import type { Card, SystemState } from './state.ts'
+import type { Card } from './catalogue.ts'
+import type { SystemState } from './state.ts'
 
 type Listed = Answer<'connections.list'>['connections'][number]
 export type WebState = Exclude<SystemState, 'people' | 'waits'> | 'no_key'

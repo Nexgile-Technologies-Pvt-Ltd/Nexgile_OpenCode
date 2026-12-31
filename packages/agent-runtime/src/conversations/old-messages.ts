@@ -35,7 +35,7 @@ export async function deleteOldMessages({ store, clock, keys }: OldMessagesOptio
         if (!held || turns.length === 0) return 0
         const runIds = turns.flatMap((turn) => turn.runIds)
         const readToo = await listAnswersWithFilesOf(tx, id, runIds)
-        if (!(await deleteValuesOfRuns(tx, keys, held.caseId, runIds))) return 0
+        if (!(await deleteValuesOfRuns(tx, keys, held.caseId, runIds, clock.now()))) return 0
         // the engine keeps the text of a file with each answer that has read it
         await letEngineForget(tx, readToo)
         const { personId, package: name, agent } = held

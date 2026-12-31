@@ -1,0 +1,5 @@
+id: rule-other
+title: What is not meant for us gets nothing
+rule: gets-an-answer
+input: { kind: "other" }
+expect: { output: ["${output.gets} == 'nothing'"] }

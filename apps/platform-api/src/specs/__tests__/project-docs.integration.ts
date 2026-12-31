@@ -300,6 +300,31 @@ describe('rename', () => {
     expect([names.length, names[0], names.at(-1)]).toEqual([20, 't-1', 't-20'])
   })
 
+  test('`called` asks for the one document of an address: by its name of now or one of before, and only what the person may read', async () => {
+    const projectId = await aProject()
+    const made = async (kind: string, name: string) => (await create(P.editor, projectId, { kind, name, title: name })).body.id as string
+    const [tech, stack, pay] = [await made('steering', 'tech'), await made('product', 'stack'), await made('feature', 'pay')]
+    const called = async (query: string, who = P.viewer) => {
+      const answer = await w.call(who, 'GET', `${docs(projectId)}?${query}`)
+      return answer.status === 200 ? answer.body.items.map((d: { id: string }) => d.id) : answer.status
+    }
+    expect([await called('called=tech'), await called('called=stack'), await called('called=te'), await called('called=TECH'), await called('called=%25')]).toEqual([[tech], [stack], [], [], []])
+    // each kind has its addresses
+    expect([await called('called=pay'), await called('kind=feature&called=pay'), await called('kind=feature&called=tech')]).toEqual([[], [pay], []])
+    // the address of before leads to it, also while another one is called so now
+    expect((await w.call(P.editor, 'PATCH', doc(pay), { name: 'checkout' })).status).toBe(200)
+    expect([await called('kind=feature&called=pay'), await called('kind=feature&called=checkout')]).toEqual([[pay], [pay]])
+    // a page that shows one follows it to any name, and gets the one that has its name now too
+    const other = await made('feature', 'pay')
+    expect([await called(`kind=feature&called=pay&shown=${pay}`), await called(`kind=feature&called=gone&shown=${pay}`)]).toEqual([[pay, other], [pay]])
+    // but no document of another kind or project
+    expect([await called(`kind=feature&called=gone&shown=${tech}`), await called(`called=gone&shown=${Bun.randomUUIDv7()}`), await called('called=gone&shown=pay')]).toEqual([[], [], 400])
+    // one that is gone is not told; nor is anything to somebody who may not read it
+    expect((await w.call(P.owner, 'DELETE', doc(stack))).status).toBe(204)
+    expect([await called('called=stack'), await called(`called=stack&shown=${stack}`)]).toEqual([[], []])
+    expect([await called('called=tech', P.outsider), await called('called='), await called(`called=${'a'.repeat(65)}`), await called('called=tech&called=stack')]).toEqual([404, 400, 400, 400])
+  })
+
   test('an exported document keeps its name (409 name_locked) and can still change its title', async () => {
     const projectId = await aProject()
     const made = await create(P.editor, projectId, { kind: 'steering', name: 'tech', title: 'Tech' })

@@ -7,7 +7,7 @@
  *   connection and sends `Last-Event-ID`, so nothing is missed.
  * - When the server answered an error (the stream is then closed for good: signed out, rate limited, a restart), a
  *   new `EventSource` is made with backoff from 1 s to 30 s and `?lastEventId=` of the last event seen.
- * - Events are `{ id, type, verb, objectType, objectId, documentId?, at }`; pages listen for `document.changed`,
+ * - Events are `{ id, type, verb, objectType, objectId, documentId?, specId?, at }`; pages listen for `document.changed`,
  *   `comment.changed`, `suggestion.changed`, `approval.changed`, `work_item.changed`, … An event that does not read as
  *   one is ignored.
  * - SHL-4: what agents do in the project changes far more often than its documents, and only a page that shows it wants to
@@ -27,7 +27,7 @@
  *   would show it wrongly until the next change. So a new stream names how long ago the page began to read (`readMs`), and the
  *   server sends what changed since. Where the request itself waited long for a free connection, the subscribers read once more.
  * - In a crowd a page tells its subscribers of a change a little later, and of several at once (`crowd.ts`): the server says with the
- *   event how many pages hear it.
+ *   event how many pages hear it. What is not about the page (`notePageIsAbout`, `isAbout`) waits longer than what is.
  * - A page that is online again, or whose computer slept, opens the stream again too (`comes-back.ts`): the old one may be dead
  *   without a word, and what its last event asked for may not have been read any more.
  */
@@ -43,6 +43,7 @@ export interface ProjectEvent {
   objectType: string
   objectId: string
   documentId?: string
+  specId?: string
   at: string
   /** How many open pages of the project hear it, when they are many (`crowd.ts`). */
   pages?: number
@@ -105,6 +106,16 @@ export interface SubscribeProjectEventsOptions {
    * that changed and asks the server one or two questions about it, such as the comments of the open document.
    */
   atOnce?: (e: ProjectEvent) => boolean
+  /**
+   * In a crowd: whether the event is about what this subscriber shows. What is not is told all the same, only later. Default: what the
+   * page said that it is about (`notePageIsAbout`), and everything for a page that said nothing, such as a list.
+   */
+  isAbout?: (e: ProjectEvent) => boolean
+  /**
+   * When the server was asked for what this subscriber shows (`now`), where that was before it could listen. A stream that does not
+   * tell all that came since then says 'reconnecting' before 'open', as after a drop, and the page reads once more.
+   */
+  readAt?: number
   /** The EventSource class (default: `globalThis.EventSource`). */
   EventSource?: EventSourceFactory
   /** Backoff between new connections after an error (default 1 s to 30 s, with jitter). */
@@ -203,6 +214,7 @@ export function parseProjectEvent(data: string): ProjectEvent | null {
     objectType: e.objectType as string,
     objectId: e.objectId as string,
     ...(typeof e.documentId === 'string' ? { documentId: e.documentId } : {}),
+    ...(typeof e.specId === 'string' ? { specId: e.specId } : {}),
     at: e.at as string,
     ...(pages !== undefined ? { pages } : {}),
   }
@@ -214,6 +226,39 @@ const rolesRead = new Map<string, string>()
 /** Called by whoever reads a project for a page: the next opening of its stream names this role. */
 export function noteOwnRole(projectId: string, role: string): void {
   rolesRead.set(projectId, role)
+}
+
+/** When the server was asked for what the page shows, by the project's id, where that was before the page was there. */
+const pagesRead = new Map<string, number>()
+
+/**
+ * A page says so before anything on it opens the project's stream, which tells what came since then. It holds for that stream only: the
+ * subscriber with the same `readAt` takes it away.
+ */
+export function notePageRead(projectId: string, at: number): void {
+  pagesRead.set(projectId, at)
+}
+
+/** What the open page shows, by the project's id: the ids of its document, feature or work item. */
+const pagesAbout = new Map<string, Set<readonly string[]>>()
+
+/** A page of one thing says so while it is open: in a crowd it then follows the changes of this thing sooner than all others. Answers how to end it. */
+export function notePageIsAbout(projectId: string, ids: readonly string[]): () => void {
+  const all = pagesAbout.get(projectId) ?? new Set()
+  pagesAbout.set(projectId, all.add(ids))
+  return () => {
+    all.delete(ids)
+    if (all.size === 0 && pagesAbout.get(projectId) === all) pagesAbout.delete(projectId)
+  }
+}
+
+/** Whether the event is about one of these things, or about what somebody may do here, which no page shows wrongly for long. */
+export const isEventAbout = (e: ProjectEvent, ids: readonly string[]): boolean =>
+  e.objectType === 'member' || e.objectType === 'project' || ids.includes(e.objectId) || (e.documentId !== undefined && ids.includes(e.documentId)) || (e.specId !== undefined && ids.includes(e.specId))
+
+function isAboutPage(projectId: string, e: ProjectEvent): boolean {
+  const all = pagesAbout.get(projectId)
+  return !all || [...all].some((ids) => isEventAbout(e, ids))
 }
 
 export function projectEventsUrl(baseUrl: string, orgId: string, projectId: string, lastEventId: string | null, role?: string, readMs?: number): string {
@@ -229,27 +274,42 @@ interface StreamListener {
   onRefused(): void
   onAgentsAtWork(): void
   atOnce?(e: ProjectEvent): boolean
+  isAbout?(e: ProjectEvent): boolean
 }
 
 /** Opens a stream for these listeners, who hear of its events in the pace of a crowd. */
 function openStreamFor(ES: EventSourceFactory, orgId: string, projectId: string, opts: SubscribeProjectEventsOptions, listeners: ReadonlySet<StreamListener>, onStatus: (s: ProjectEventsStatus) => void): { close(): void } {
-  /** Who heard an event at once, while it waits for the others. */
-  const early = new WeakMap<ProjectEvent, Set<StreamListener>>()
+  /** Who has heard an event, while it waits for the others. */
+  const heard = new WeakMap<ProjectEvent, Set<StreamListener>>()
+  /** For whom it waits longer, because it is not about what they show. */
+  const later = new WeakMap<ProjectEvent, Set<StreamListener>>()
+  const tell = (e: ProjectEvent, to: Iterable<StreamListener>) => {
+    const told = heard.get(e) ?? new Set()
+    heard.set(e, told)
+    tellEach([...to].filter((l) => !told.has(l)), (l) => {
+      told.add(l)
+      l.onEvent(e)
+    })
+  }
   const pace = crowdPace((what) => {
     if (what === null) return tellEach(listeners, (l) => l.onAgentsAtWork())
-    const told = early.get(what)
-    tellEach(listeners, (l) => {
-      if (!told?.has(l)) l.onEvent(what)
-    })
+    tell(what, [...listeners].filter((l) => !later.get(what)?.has(l)))
   }, opts.crowdClock)
+  const elsewhere = crowdPace((what) => {
+    if (what !== null) tell(what, [...listeners].filter((l) => later.get(what)?.has(l)))
+  }, opts.crowdClock, true)
   const stream = openStream(ES, orgId, projectId, opts, {
     onEvent(e) {
-      if (e.pages !== undefined) {
-        const told = new Set([...listeners].filter((l) => l.atOnce?.(e)))
-        early.set(e, told)
-        tellEach(told, (l) => l.onEvent(e))
+      if (e.pages === undefined) {
+        // at once, with all that waits
+        elsewhere.hear(e, undefined)
+        return pace.hear(e, undefined)
       }
-      pace.hear(e, e.pages)
+      tell(e, [...listeners].filter((l) => l.atOnce?.(e)))
+      const others = [...listeners].filter((l) => !heard.get(e)!.has(l) && !(l.isAbout?.(e) ?? isAboutPage(projectId, e)))
+      later.set(e, new Set(others))
+      if (others.length > 0) elsewhere.hear(e, e.pages)
+      if (others.length < listeners.size) pace.hear(e, e.pages)
     },
     onAgentsAtWork: (pages) => pace.hear(null, pages),
     onStatus,
@@ -259,11 +319,12 @@ function openStreamFor(ES: EventSourceFactory, orgId: string, projectId: string,
     close() {
       stream.close()
       pace.close()
+      elsewhere.close()
     },
   }
 }
 
-interface StreamTold extends Omit<StreamListener, 'onAgentsAtWork' | 'atOnce'> {
+interface StreamTold extends Omit<StreamListener, 'onAgentsAtWork' | 'atOnce' | 'isAbout'> {
   onAgentsAtWork(pages: number | undefined): void
 }
 
@@ -282,7 +343,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
   /** Events may have been missed since the page read what it shows. */
   let missed = asleep
   const now = opts.now ?? Date.now
-  const began = now()
+  const began = Math.min(now(), opts.readAt ?? Infinity)
   let reopening: ReturnType<typeof setTimeout>[] = []
 
   const connect = () => {
@@ -388,6 +449,8 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
 
 interface SharedStream {
   listeners: Set<StreamListener>
+  /** Its first answer tells all that came since then. */
+  began: number
   status: ProjectEventsStatus
   stream: { close(): void } | null
 }
@@ -432,7 +495,7 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
   if (!ES) throw new Error('subscribeProjectEvents: no EventSource in this environment')
   const status = (s: ProjectEventsStatus) => opts.onStatus?.(s)
   const refused = () => opts.onRefused?.()
-  const me: StreamListener = { onEvent, onStatus: status, onRefused: refused, onAgentsAtWork: () => opts.onAgentsAtWork?.(), atOnce: (e) => opts.atOnce?.(e) ?? false }
+  const me: StreamListener = { onEvent, onStatus: status, onRefused: refused, onAgentsAtWork: () => opts.onAgentsAtWork?.(), atOnce: (e) => opts.atOnce?.(e) ?? false, ...(opts.isAbout ? { isAbout: opts.isAbout } : {}) }
 
   if (opts.lastEventId !== undefined) {
     const own = openStreamFor(ES, orgId, projectId, opts, new Set([me]), status)
@@ -451,14 +514,18 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
   let byUrl = shared.get(ES)
   if (!byUrl) shared.set(ES, (byUrl = new Map()))
   let entry = byUrl.get(key)
+  const began = Math.min((opts.now ?? Date.now)(), opts.readAt ?? Infinity, pagesRead.get(projectId) ?? Infinity)
+  if (!entry || opts.readAt !== undefined) pagesRead.delete(projectId)
   if (entry) {
     entry.listeners.add(me)
+    // the others have heard what this one missed
+    if (opts.readAt !== undefined && (entry.status === 'open' || opts.readAt < entry.began)) status('reconnecting')
     status(entry.status)
   } else {
-    const made: SharedStream = { listeners: new Set([me]), status: 'connecting', stream: null }
+    const made: SharedStream = { listeners: new Set([me]), began, status: 'connecting', stream: null }
     entry = made
     byUrl.set(key, made)
-    made.stream = openStreamFor(ES, orgId, projectId, opts, made.listeners, (s) => {
+    made.stream = openStreamFor(ES, orgId, projectId, { ...opts, readAt: began }, made.listeners, (s) => {
       made.status = s
       tellEach(made.listeners, (l) => l.onStatus(s))
     })

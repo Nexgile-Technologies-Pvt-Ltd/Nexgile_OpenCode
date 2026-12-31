@@ -1,9 +1,9 @@
 /** RPO-7.3: the page's address, its filters, times and amounts in words, and creating the documents of an area one after another. */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument } from '@nexgile/platform-client'
+import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument, type RecoveryRun } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, endedWithoutReason, fewerAtOnce, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readProgress, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, stopWords, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -14,6 +14,25 @@ test('a plan that was discarded hides no run that did something', () => {
   expect(openedRun([run({ id: uid(4), state: 'planned', startedAt: null }), gone, did])).toBe(uid(4))
   expect(openedRun([gone])).toBe(gone.id)
   expect(openedRun([])).toBeNull()
+})
+
+test('that fewer agents write at once than could is said only while somebody waits for that (WLK-1)', () => {
+  const of = (waiting: number, running: number, state: RecoveryRun['state'] = 'running') => fewerAtOnce({ state, atOnce: { now: 3, most: 6, why: 'plan' }, areas: { waiting, running, done: 4, failed: 0, left_out: 0 } })
+  expect([of(1, 3), of(4, 0), of(40, 3)]).toEqual(['plan', 'plan', 'plan'])
+  // one feature, or the last ones: nobody waits for a place
+  expect([of(0, 1), of(0, 3), of(1, 2), of(0, 0), of(4, 3, 'paused')]).toEqual([null, null, null, null, null])
+  expect(fewerAtOnce({ state: 'running', atOnce: { now: 6, most: 6, why: null }, areas: { waiting: 9, running: 6, done: 0, failed: 0, left_out: 0 } })).toBeNull()
+})
+
+test('the reading says how much is read, and once the tree is made how much of it is compared (WLK-1)', () => {
+  const words = (reading: NonNullable<RecoveryRun['reading']>) => {
+    const { done: read, of: parts, label, text } = readProgress(reading)
+    return [en(label), en(text, { count: parts, read, parts })]
+  }
+  expect(words({ step: 'parts', parts: 2, read: 1 })).toEqual(['How much is read', '1 of 2 parts read.'])
+  expect(words({ step: 'tree', parts: 2, read: 2 })).toEqual(['How much is read', '2 of 2 parts read.'])
+  expect(words({ step: 'tree', parts: 2, read: 2, compared: { done: 0, of: 9 } })).toEqual(['How much is compared', '0 of 9 groups of features compared.'])
+  expect(words({ step: 'tree', parts: 2, read: 2, compared: { done: 1, of: 1 } })).toEqual(['How much is compared', '1 of 1 group of features compared.'])
 })
 
 describe('the address', () => {
@@ -97,6 +116,22 @@ describe('words', () => {
     expect(createProblem(refused('limit_reached', 422, { limit: 'design_documents_per_project', max: 1_000 })).key).toBe('specs.recovery.errors.tooManyDesigns')
     for (const error of [refused('limit_reached', 422, { limit: 'documents_per_day', max: 5 }), refused('limit_reached', 422), refused('forbidden', 403)]) expect(i18n.exists(createProblem(error).key)).toBe(true)
     expect(createProblem(refused('forbidden', 403)).key).toBe('specs.agent.chat.errors.applyForbidden')
+  })
+})
+
+describe('ending a run', () => {
+  test('WHL-7: the button and its question speak of the same thing: what is read, the tree, the plan, or the run', () => {
+    const said = (o: Partial<RecoveryRun>) => {
+      const { title, text, save } = stopWords({ ...run(), startedAt: null, ...o })
+      return [i18n.t(save), i18n.t(title), i18n.t(text).includes('Nothing was written yet')]
+    }
+    expect(said({ state: 'reading' })).toEqual(['Stop reading', 'Stop reading?', true])
+    expect(said({ state: 'planned', treeVersion: 2 })).toEqual(['Discard this tree', 'Discard this tree?', true])
+    // a run whose tree somebody waits for, and one that was planned by folders
+    expect(said({ state: 'paused', treeVersion: 2 })).toEqual(['Discard this tree', 'Discard this tree?', true])
+    for (const state of ['planning', 'planned'] as const) expect(said({ state })).toEqual(['Discard the plan', 'Discard this plan?', false])
+    expect(said({ state: 'running', startedAt: '2026-12-30T10:00:00.000Z', treeVersion: 2 })).toEqual(['Stop the run', 'End this run?', false])
+    expect(stopWords({ ...run(), kind: 'check', state: 'planned', startedAt: null }).text).not.toBe(stopWords({ ...run(), state: 'planned', startedAt: null }).text)
   })
 })
 
@@ -258,4 +293,18 @@ test('of the areas whose agent stopped for no reason of its own, the last one', 
   expect(lastStopped([early, late, stopped(3, '09'), stopped(4, '11', 'cost_limit'), stopped(5, null, null)])).toBe(late)
   expect(lastStopped([stopped(1, null)])?.position).toBe(1)
   expect([lastStopped([]), lastStopped([area(1), stopped(4, '11', 'timeout')])]).toEqual([null, null])
+})
+
+test('what the provider said may be why an area stopped, or why the reading before the areas did', () => {
+  const failed = area(1, { lastError: 'turn_failed', startedAt: '2026-12-20T09:00:00.000Z' })
+  const away = run({ state: 'paused', pause: 'agent_unavailable' })
+  const ofRun = { errorCode: null, at: away.createdAt }
+  expect(endedWithoutReason(run(), [failed])).toEqual({ errorCode: 'turn_failed', at: failed.startedAt })
+  expect(endedWithoutReason(away, [failed])).toEqual({ errorCode: 'turn_failed', at: failed.startedAt })
+  expect(endedWithoutReason(away, [])).toEqual(ofRun)
+  expect(endedWithoutReason(run({ state: 'paused', pause: 'failures' }), [])).toEqual(ofRun)
+  expect(endedWithoutReason(run({ state: 'reading', restsUntil: '2026-12-20T09:01:00.000Z' }), [])).toEqual(ofRun)
+  // a person paused it, its money is used up, it works, or its areas say something else: that is reason enough
+  for (const other of [run({ state: 'paused', pause: 'person' }), run({ state: 'paused', pause: 'budget' }), run(), run({ state: 'reading' })]) expect(endedWithoutReason(other, [])).toBeNull()
+  expect(endedWithoutReason(away, [area(1, { lastError: 'timeout' })])).toBeNull()
 })

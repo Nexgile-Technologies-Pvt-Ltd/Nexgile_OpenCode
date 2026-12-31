@@ -1,6 +1,6 @@
 /** What the platform asks this machine to do, with made-up runners: the order of work, what is refused, and the ways to a runner. */
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { CallAnswer, MachineCall, MachineSpec } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
+import { WS_OPENED, type CallAnswer, type MachineCall, type MachineSpec } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
 import { CLOSED, Mux, type Header, type MuxStream } from '../../platform-api/src/modules/own-machines/wire/mux.ts'
 import { runnerLabels, volumeSpec } from '../../platform-api/src/modules/runners/provider.ts'
 import { FakeRunnerProvider, type FakeRunnerProviderOptions } from '../../platform-api/src/modules/runners/providers/fake.ts'
@@ -153,9 +153,9 @@ describe('the ways to a runner', () => {
     stream.send(new Uint8Array(3 * 1024 * 1024).fill(9))
     stream.send('close')
     expect(await over).toEqual([4001, 'told to'])
-    expect(got.length).toBe(3)
-    expect(got.slice(0, 2)).toEqual(['text', new Uint8Array([0, 255, 7])])
-    expect((got[2] as Uint8Array).byteLength).toBe(3 * 1024 * 1024)
+    expect(got.length).toBe(4)
+    expect(got.slice(0, 3)).toEqual([WS_OPENED, 'text', new Uint8Array([0, 255, 7])])
+    expect((got[3] as Uint8Array).byteLength).toBe(3 * 1024 * 1024)
     expect(seen[0]).toMatchObject({ authorization: 'Bearer signed', 'sec-websocket-protocol': 'nexgile.v1' })
     expect(seen[0]!.cookie).toBeUndefined()
     expect(seen[0]!.host).toStartWith('127.0.0.1')
@@ -165,5 +165,14 @@ describe('the ways to a runner', () => {
     const { begin } = await withRunner()
     const code = await new Promise<number>((resolve) => begin({ k: 'ws', ref: 'nobody', headers: {} }).handle({ onMessage: () => {}, onClose: (c) => resolve(c) }))
     expect(code).toBe(CLOSED.gone)
+  })
+
+  test('to a runner that does not listen yet: closed, and never said to be open', async () => {
+    const made = machine({ endpoint: () => ({ rpcUrl: 'ws://127.0.0.1:9/rpc', healthUrl: 'http://127.0.0.1:9/health' }) as never })
+    const ref = refOf(await made.ask({ do: 'create', spec: spec() }))
+    await made.ask({ do: 'start', ref })
+    const got: unknown[] = []
+    const code = await new Promise<number>((resolve) => made.begin({ k: 'ws', ref, headers: {} }).handle({ onMessage: (m) => void got.push(m), onClose: (c) => resolve(c) }))
+    expect([code, got]).toEqual([CLOSED.gone, []])
   })
 })

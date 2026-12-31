@@ -52,6 +52,7 @@ import {
 } from './bitbucket-host-client.ts'
 import { followedOf, whenOf, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { rootsOf } from './gitlab-host-client.ts'
+import { bitbucketReviewersOf, checkOf, fileOf, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestToRead } from './request-to-read.ts'
 
 /** Comments read of one pull request to find the drift check's: a pull request with more gets a new one. */
 const COMMENTS_MAX = 1_000
@@ -255,6 +256,11 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     this.ok('pull_requests.update', await this.send('pull_requests.update', `/pullrequests/${number}`, { method: 'PUT', json: { title: pr.title, description: shortened(body, BITBUCKET_DESCRIPTION_MAX), reviewers }, scope: CLOUD_SCOPES.writeRequests }))
   }
 
+  /** `POST …/decline` (https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/, read 2026-12-31). */
+  async closePullRequest(_repo: RepoRef, number: number): Promise<void> {
+    this.ok('pull_requests.decline', await this.send('pull_requests.decline', `/pullrequests/${number}/decline`, { method: 'POST', scope: CLOUD_SCOPES.writeRequests }))
+  }
+
   async pullRequest(number: number): Promise<BitbucketPullRequest | null> {
     const found = await this.find('pull_requests.get', `/pullrequests/${number}`, { scope: CLOUD_SCOPES.readRequests })
     if (!found) return null
@@ -309,6 +315,64 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
       if (!pr || (wanted.state === 'merged' && (pr.mergedAt?.getTime() ?? 0) < wanted.since.getTime())) return []
       return [{ number: pr.number, title: pr.title, body: text(obj(item.summary).raw) ?? pr.description, headRef: pr.sourceBranch }]
     })
+  }
+
+  // ── PRQ-4: a pull request to read (https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/) ──
+
+  /** A list names no reviewers: each pull request says them. */
+  async openRequests(max: number): Promise<{ items: OpenRequest[]; isMore: boolean }> {
+    const list = await this.pages('pull_requests.list', `/pullrequests?q=${enc('state="OPEN"')}&sort=-updated_on&pagelen=50`, max, { scope: CLOUD_SCOPES.readRequests })
+    const items: OpenRequest[] = []
+    for (const found of list?.items ?? []) {
+      const pr = pullRequestOf(found)
+      if (pr) items.push(openRequestOf(pr, found, (await this.pageOf(pr.number)).url))
+    }
+    return { items, isMore: list?.more ?? false }
+  }
+
+  async requestToRead(number: number): Promise<RequestToRead | null> {
+    const found = await this.find('pull_requests.get', `/pullrequests/${number}`, { scope: CLOUD_SCOPES.readRequests })
+    if (!found) return null
+    const pr = pullRequestOf(found)
+    if (!pr) throw new BitbucketHostRequestError('pull_requests.get', 200, 'Bitbucket gave the pull request no state or branch.', false)
+    const [builds, missing, { files }, headSha, { url }] = await Promise.all([
+      pr.head === null ? null : this.find('statuses.list', `/commit/${enc(pr.head)}/statuses?pagelen=100`, { scope: CLOUD_SCOPES.read }),
+      pr.state === 'open' ? this.approvalsMissing(number) : false,
+      this.listPullRequestFiles(number, COUNTED_FILES, false),
+      this.headOf(pr),
+      this.pageOf(number),
+    ])
+    const checks = bitbucketChecks(bitbucketBuildsOf(builds))
+    return {
+      ...openRequestOf(pr, found, url),
+      ...summaryOf(pr.state, pr.draft, checks, bitbucketReview(bitbucketVerdictsOf(found), missing)),
+      headSha,
+      body: text(obj(found.summary).raw) ?? pr.description,
+      baseSha: null,
+      checks: checks.map(checkOf),
+      reviewers: bitbucketReviewersOf(found),
+      approvalsMissing: null,
+      additions: files.reduce((sum, f) => sum + f.additions, 0),
+      deletions: files.reduce((sum, f) => sum + f.deletions, 0),
+      files: files.length,
+      commits: null,
+      mergedAt: pr.mergedAt?.toISOString() ?? null,
+    }
+  }
+
+  async commitsToRead(number: number, max: number): Promise<{ commits: CommitToRead[]; isMore: boolean }> {
+    const list = await this.pages('pull_requests.commits', `/pullrequests/${number}/commits?pagelen=100`, max, { scope: CLOUD_SCOPES.readRequests })
+    const commits = (list?.items ?? []).flatMap((c) => {
+      const id = text(c.hash)
+      const by = obj(c.author)
+      return id ? [{ sha: id, title: (text(c.message) ?? '').split('\n')[0]!, author: text(obj(by.user).display_name) ?? text(by.raw)?.replace(/\s*<[^>]*>\s*$/, '') ?? null, at: whenOf(c.date)?.toISOString() ?? null }] : []
+    })
+    return { commits: commits.reverse(), isMore: list?.more ?? false }
+  }
+
+  async filesToRead(number: number, max: number): Promise<{ files: FileToRead[]; isMore: boolean }> {
+    const { files, truncated } = await this.listPullRequestFiles(number, max)
+    return { files: files.map((f) => fileOf(f, true)), isMore: truncated }
   }
 
   /** The whole id of a pull request's newest commit; null when this repository does not have it (a fork's). */
@@ -400,6 +464,19 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     const people = said.filter((c) => c.deleted !== true && c.pending !== true && text(obj(c.content).raw) && !byProgram(c)).slice(0, CHANGE_COMMENTS_MAX)
     const { url } = await this.pageOf(number)
     return { name: `#${number}`, title: changeText(pr.title), body: withoutIds(obj(pr.summary).raw ?? pr.description), url, comments: people.map((c) => withoutIds(obj(c.content).raw)), people: [pr.author, ...people.map((c) => c.user)].flatMap(namesOf) }
+  }
+}
+
+/** Files that are counted for the size of a pull request in a list. */
+const COUNTED_FILES = 2_000
+
+function openRequestOf(pr: BitbucketPullRequest, found: Record<string, unknown>, url: string): OpenRequest {
+  const by = obj(found.author)
+  return {
+    number: pr.number, title: pr.title, state: pr.draft ? 'draft' : 'open', url, headRef: pr.sourceBranch, baseRef: pr.targetBranch, headSha: pr.head === null ? null : wholeSha(pr.head),
+    // an access token of a repository or a workspace is an app user there
+    author: personOf(by.uuid, by.nickname, by.display_name), isByProgram: by.type !== undefined && by.type !== 'user',
+    openedAt: whenOf(found.created_on)?.toISOString() ?? null, changedAt: whenOf(found.updated_on)?.toISOString() ?? null,
   }
 }
 

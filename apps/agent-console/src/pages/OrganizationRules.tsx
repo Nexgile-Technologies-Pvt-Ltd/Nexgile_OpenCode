@@ -5,6 +5,7 @@
 import { type FormEvent, useState } from 'react'
 import { type Answer, ApiError } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
+import { makersIn, placesIn } from '../models/goes-to.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { failureOf, isHeard, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
@@ -56,7 +57,7 @@ function Version({ rules: { version } }: { rules: Rules }) {
   const texts = useTexts()
   const { t, language } = texts
   if (version === null) return <p>{t('rules.none')}</p>
-  const { number, organization, approvedAt, approvedBy, writtenBy, reason, takenAt, through, models, memory } = version
+  const { number, organization, approvedAt, approvedBy, writtenBy, reason, takenAt, through, models, memory, outside, clouds } = version
   return (
     <div className="space-y-1">
       <p className="flex items-baseline gap-2 font-medium">
@@ -71,10 +72,12 @@ function Version({ rules: { version } }: { rules: Rules }) {
       </p>
       {models && (
         <p className="text-label break-words">
-          {[...(models.names ? [t('rules.models.names', { names: listOf(texts, models.names.map(visible)) })] : []), ...(models.labels.length > 0 ? [t('rules.models.labels', { labels: listOf(texts, models.labels.map(visible)), count: models.labels.length })] : [])].join(' ')}
+          {[...(models.names ? [t('rules.models.names', { names: listOf(texts, models.names.map(visible)) })] : []), ...(models.labels.length > 0 ? [t('rules.models.labels', { labels: listOf(texts, models.labels.map(visible)), count: models.labels.length })] : []), ...(models.notFrom.length > 0 ? [t('rules.models.notFrom', { names: makersIn(texts, models.notFrom) })] : []), ...(models.notIn.length > 0 ? [t('rules.models.notIn', { places: placesIn(texts, models.notIn) })] : [])].join(' ')}
         </p>
       )}
+      {outside && <p className="text-label break-words">{outside.places.length === 0 ? t('rules.outside.nowhere') : t('rules.outside.only', { names: listOf(texts, outside.places.map(({ title }) => visible(title))) })}</p>}
       {memory && <p className="text-label break-words">{memory.services.length === 0 ? t('rules.memory.nowhere') : t('rules.memory.only', { names: listOf(texts, memory.services.map(({ title }) => visible(title))) })}</p>}
+      {clouds && <p className="text-label break-words">{clouds.services.length === 0 ? t('rules.clouds.nowhere') : t('rules.clouds.only', { names: listOf(texts, clouds.services.map(({ title }) => visible(title))) })}</p>}
     </div>
   )
 }

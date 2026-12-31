@@ -20,6 +20,7 @@ import {
   createDiskWatch,
   diskFullOverride,
   nextFull,
+  roomLeft,
   usedRatio,
   type DiskState,
   type StatFsLike,
@@ -58,6 +59,25 @@ describe('usedRatio', () => {
     expect(usedRatio({ blocks: 100, bfree: 200, bavail: 200, bsize: 4096 })).toBeNull()
     expect(usedRatio({ blocks: Number.NaN, bfree: 0, bavail: 0, bsize: 4096 })).toBeNull()
     expect(usedRatio({ blocks: 100, bfree: 100, bavail: 0, bsize: 4096 })).toBeNull()
+  })
+})
+
+describe('roomLeft', () => {
+  it('is what may be written until the volume counts as full', () => {
+    // 950 of 1000 blocks may be used
+    expect(roomLeft(volume(50))).toBe(450 * 4096)
+    expect(roomLeft(volume(0))).toBe(950 * 4096)
+    expect(roomLeft(volume(94))).toBe(10 * 4096)
+    // As `usedRatio`, without the blocks reserved for root
+    expect(roomLeft(volume(50, 50))).toBe(450 * 4096)
+    // A volume that takes it all is just not full
+    const left = roomLeft(volume(50))! / 4096
+    expect(usedRatio(volume(50 + (left - 1) / 10))!).toBeLessThan(DISK_FULL_AT)
+  })
+
+  it('is never less than nothing, and null for a reading that makes no sense', () => {
+    for (const percent of [95, 97, 100]) expect(roomLeft(volume(percent))).toBe(0)
+    expect(roomLeft({ blocks: 0, bfree: 0, bavail: 0, bsize: 4096 })).toBeNull()
   })
 })
 
@@ -185,6 +205,21 @@ describe('createDiskWatch', () => {
   it('reports an error without a code by its message', () => {
     const { watch } = harness({ '/data': new Error('boom'), '/tmp': volume(1) })
     expect(watch.check().data.error).toBe('boom')
+  })
+
+  it('says how much room there is, read at that moment; none while it is full, null when it cannot be read', () => {
+    const { watch, readings } = harness({ '/data': volume(50) })
+    expect(watch.room()).toBe(450 * 4096)
+    readings['/data'] = volume(80)
+    expect(watch.room()).toBe(150 * 4096)
+    readings['/data'] = volume(96)
+    watch.check()
+    // Still full until it is below 90%
+    readings['/data'] = volume(92)
+    watch.check()
+    expect(watch.room()).toBe(0)
+    const unread = harness({ '/data': new Error('EIO') })
+    expect(unread.watch.room()).toBeNull()
   })
 
   it('starts not full and unread before the first check', () => {

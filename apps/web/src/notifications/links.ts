@@ -87,14 +87,31 @@ function workspaceLink(item: InboxItem, org: { slug: string }): string | null {
 
 registerNotificationLink('thread.', workspaceLink)
 registerNotificationLink('workspace.', workspaceLink)
+// AUT-5: the page of the task, where its owner raises the limit or switches it on again
+const taskLink: NotificationLink = (item, org) => {
+  const [workspaceId, taskId] = [payloadString(item, 'workspaceId'), payloadString(item, 'taskId')]
+  return workspaceId && taskId ? `${orgPath(org, `/agents/w/${enc(workspaceId)}`)}?route=${enc(`automations/automation/${taskId}`)}` : null
+}
+registerNotificationLink('workspace.task_full', taskLink)
+registerNotificationLink('workspace.task_off', taskLink)
 // TIM-4: the list of the busy workspaces, where the person stops their own work
 registerNotificationLink('workspace.asked_for', (_item, org) => orgPath(org, '/agents?busy'))
+// SHW-4: the page of the shared chat, which needs no place in its workspace
+registerNotificationLink('chat.shared', (item, org) => {
+  const id = payloadString(item, 'sharedChatId')
+  return id ? orgPath(org, `/agents/shared/${enc(id)}`) : orgPath(org, '/agents/shared')
+})
 // A service token's notice goes to the organisation's API tokens page (WEB-18), a personal token's to the person's own, and that of the
 // company's directory to the page where the owners make the next one
 registerNotificationLink('api_token.expiring', (item, org) => (item.payload.directory === true ? orgPath(org, '/settings/sso') : payloadString(item, 'kind') === 'service' ? orgPath(org, '/settings/api-tokens') : '/account/api-tokens'))
 registerNotificationLink('quota.warning', (_item, org) => orgPath(org, '/settings/usage'))
 registerNotificationLink('budget.organization', (_item, org) => orgPath(org, '/settings/usage'))
-registerNotificationLink('budget.person', () => '/account/usage')
+const ownUsage: NotificationLink = (_item, org) => `/account/usage?space=${enc(org.slug)}`
+registerNotificationLink('budget.person', ownUsage)
+// CTL-2: whoever looks after a group's budget may not see the use of the organisation: they read and answer on their own page
+registerNotificationLink('budget.group', (item, org) => (item.payload.isOwn === true ? ownUsage(item, org) : orgPath(org, '/settings/usage')))
+registerNotificationLink('budget.request', ownUsage)
+registerNotificationLink('budget.request_answered', ownUsage)
 registerNotificationLink('member.joined', (_item, org) => orgPath(org, '/settings/members'))
 registerNotificationLink('setup.handover_finished', (_item, org) => orgPath(org, '/settings/setup'))
 registerNotificationLink('setup.handover_ending', (_item, org) => orgPath(org, '/settings/setup'))
@@ -116,6 +133,18 @@ registerNotificationLink('security.', (item, org) => {
 })
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
+// WIS-5: the page of a kept answer
+registerNotificationLink('data.', (item, org) => {
+  const id = payloadString(item, 'pageId')
+  return id ? orgPath(org, `/agents/data/${enc(id)}`) : orgPath(org, '/agents/data')
+})
+registerNotificationLink('machine.', (_item, org) => orgPath(org, '/settings/machines'))
+// MCH-4: the build that failed, with why
+registerNotificationLink('environment.', (item, org) => {
+  const [environment, number, proposal] = [payloadString(item, 'environmentId'), item.payload.number, payloadString(item, 'proposalId')]
+  if (proposal) return orgPath(org, `/settings/environments?proposal=${enc(proposal)}`)
+  return orgPath(org, `/settings/environments${environment ? `?environment=${enc(environment)}${typeof number === 'number' ? `&version=${number}` : ''}` : ''}`)
+})
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))
 // OPS-07: the breach notice opens the organisation; the details follow from support by email
 registerNotificationLink('privacy.breach_notice', (_item, org) => orgPath(org, '/agents'))

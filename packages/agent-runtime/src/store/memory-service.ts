@@ -41,13 +41,27 @@ export interface MemoryServiceRow {
   /** It takes no conversations at this moment. Its entries can go there nevertheless. */
   talksAwaySince: Date | null
   talksAwayWhy: string | null
+  /** When somebody has tried it the last time, and what came out. Null: nobody has. */
+  triedAt: Date | null
+  tried: MemoryServiceTried | null
+}
+/** What a trial of the service has shown. Not a word of what the service has answered stands in `lines`. */
+export interface MemoryServiceTried {
+  /** Null: it does what it should. */
+  problem: string | null
+  message: string | null
+  /** What was looked at one by one, where the kind has that (`MEMORY_CHECKS` of `@nexgile/agent-spec/memory-service`). */
+  lines: Array<{ id: string; is: 'ok' | 'wrong' | 'missing' | 'not_looked'; problem: string | null }> | null
+  slowestMs: number | null
+  /** After so long a new entry was found by a question. */
+  foundAfterMs: number | null
 }
 
 /** The service that the area uses. When it uses none, the one that it moves to, or one that it leaves, or else the last one that it has left. */
 export async function getMemoryService(tx: AreaTx): Promise<MemoryServiceRow | null> {
   return one(await sqlOf(tx)<MemoryServiceRow>`
     select id, kind, setting, space, state, began_at as "beganAt", used_at as "usedAt", leaving_at as "leavingAt", over_at as "overAt", entries, deleted, given_up as "givenUp", away_since as "awaySince", away_why as "awayWhy",
-      talks, talks_since as "talksSince", talks_found as "talksFound", talks_lost as "talksLost", talks_away_since as "talksAwaySince", talks_away_why as "talksAwayWhy"
+      talks, talks_since as "talksSince", talks_found as "talksFound", talks_lost as "talksLost", talks_away_since as "talksAwaySince", talks_away_why as "talksAwayWhy", tried_at as "triedAt", tried
     from memory_services where area_id = ${tx.area} order by case state when 'used' then 0 when 'moving' then 1 when 'leaving' then 2 else 3 end, over_at desc, began_at desc limit 1`)
 }
 
@@ -55,7 +69,7 @@ export async function getMemoryService(tx: AreaTx): Promise<MemoryServiceRow | n
 export async function getMemoryServices(tx: AreaTx): Promise<MemoryServiceRow[]> {
   return all(await sqlOf(tx)<MemoryServiceRow>`
     select id, kind, setting, space, state, began_at as "beganAt", used_at as "usedAt", leaving_at as "leavingAt", over_at as "overAt", entries, deleted, given_up as "givenUp", away_since as "awaySince", away_why as "awayWhy",
-      talks, talks_since as "talksSince", talks_found as "talksFound", talks_lost as "talksLost", talks_away_since as "talksAwaySince", talks_away_why as "talksAwayWhy"
+      talks, talks_since as "talksSince", talks_found as "talksFound", talks_lost as "talksLost", talks_away_since as "talksAwaySince", talks_away_why as "talksAwayWhy", tried_at as "triedAt", tried
     from memory_services where area_id = ${tx.area} and state <> 'over' order by case state when 'used' then 0 when 'moving' then 1 when 'leaving' then 2 else 3 end, began_at`)
 }
 
@@ -70,6 +84,11 @@ export async function beginMemoryService(tx: AreaTx, { id, kind, setting, space,
 /** Another change says where its key lies. The address is the same. */
 export async function setMemoryService(tx: AreaTx, kind: string, setting: number): Promise<void> {
   await sqlOf(tx)`update memory_services set setting = ${setting} where area_id = ${tx.area} and kind = ${kind} and state in ('moving', 'used')`
+}
+
+/** What came out when somebody has tried it. False: the area does not use it any more. */
+export async function noteMemoryServiceTried(tx: AreaTx, kind: string, { at, ...tried }: MemoryServiceTried & { at: Date }): Promise<boolean> {
+  return all(await sqlOf(tx)`update memory_services set tried_at = ${at}, tried = ${JSON.stringify(tried)}::text::jsonb where area_id = ${tx.area} and kind = ${kind} and state in ('moving', 'used') returning id`).length > 0
 }
 
 /** Agents read from this database again, from this moment on. A service that is away stays so until it answers. */
@@ -154,6 +173,8 @@ export interface CarriedRow extends MemoryEntryKey {
 export interface EntryToCarry extends CarriedRow, Pick<MemoryRow, 'package' | 'agent' | 'field' | 'subject'> {
   newest: number
   text: string
+  /** Of the newest version. Null: a person or a program has written it. */
+  runId: string | null
   at: Date
   until: Date
 }
@@ -172,6 +193,8 @@ export async function takeMemoryToCarry(tx: AreaTx, service: string, { holder, u
       select o.memory_id, o.number, o.tried_at from memory_outside o join agent_memory_state s on s.area_id = o.area_id and s.memory_id = o.memory_id and s.number = o.number
       where o.area_id = ${tx.area} and o.service = ${service} and o.state in ('waits', 'doubt') and s.deletion_id is null and (o.after is null or o.after <= ${now}) and (o.held_until is null or o.held_until <= ${now})
         and exists (select from memory_services m where m.area_id = o.area_id and m.id = o.service and m.state in ('moving', 'used'))
+        -- as long as somebody deletes what is there about a person, nothing new about them goes there: the service may be told to forget all of it at once
+        and not exists (select from memory_outside g where g.area_id = o.area_id and g.service = o.service and g.about = o.about and g.state = 'goes' and g.held_until > ${now})
       order by o.after nulls first limit ${most} for update of o skip locked
     ), taken as (
       update memory_outside o set holder = ${holder}, held_until = ${until}, tried_at = case when o.there is null then coalesce(o.tried_at, ${now}::timestamptz) else o.tried_at end from due
@@ -179,9 +202,20 @@ export async function takeMemoryToCarry(tx: AreaTx, service: string, { holder, u
       returning o.memory_id, o.number, o.about, o.state, o.there, o.version, o.sent, due.tried_at, o.seen_at, o.tries
     )
     select t.memory_id as memory, t.number, t.about, t.state, t.there, t.version, t.sent, t.tried_at as "triedAt", t.seen_at as "seenAt", t.tries, m.package, m.agent, nullif(m.field, '') as field, m.subject,
-      s.version as newest, e.text, e.written_at as at, e.until
+      s.version as newest, e.text, e.run_id as "runId", e.written_at as at, e.until
     from taken t join agent_memories m on m.area_id = ${tx.area} and m.id = t.memory_id join agent_memory_state s on s.area_id = ${tx.area} and s.memory_id = t.memory_id and s.number = t.number
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version`)
+}
+
+/** What is there from cases that have one of these classes by now is looked at once more: it comes back, and the service deletes it. `null`: cases without a class. Gives how many. */
+export async function takeMemoryBack(tx: AreaTx, classes: ReadonlyArray<string | null>): Promise<number> {
+  return (await sqlOf(tx)`
+    update memory_outside o set state = 'waits', tries = 0, after = null
+    from agent_memory_state s join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version
+      cross join lateral (select case_id from runs where area_id = e.area_id and id = e.run_id limit 1) r
+    where o.area_id = ${tx.area} and o.state in ('there', 'differs') and s.area_id = o.area_id and s.memory_id = o.memory_id and s.number = o.number
+      and coalesce((select class from case_classes where area_id = ${tx.area} and case_id = r.case_id), '-') in (select jsonb_array_elements_text(${JSON.stringify(classes.map((one) => one ?? '-'))}::text::jsonb))
+    returning o.number`).length
 }
 
 /** Takes what the service has to delete about one subject. */
@@ -207,6 +241,20 @@ export async function livingOutside(tx: AreaTx, service: string, entries: readon
   return all(await sqlOf(tx)<MemoryEntryKey>`
     select memory_id as memory, number from memory_outside where area_id = ${tx.area} and service = ${service} and state <> 'goes'
       and (memory_id, number) in (select memory, number from jsonb_to_recordset(${JSON.stringify(entries)}::text::jsonb) as e(memory text, number int))`)
+}
+
+/** Whether anything about somebody is to be in the service, or can stand there still. */
+export async function isAboutOutside(tx: AreaTx, service: string, about: string): Promise<boolean> {
+  return one(await sqlOf(tx)<{ is: boolean }>`select exists (select from memory_outside where area_id = ${tx.area} and service = ${service} and about = ${about} and state <> 'goes') as is`)!.is
+}
+
+/** What stands in the service or can stand there, in one order. */
+export async function listLeftOutside(tx: AreaTx, service: string, { after, limit }: { after: MemoryEntryKey | null; limit: number }): Promise<CarriedRow[]> {
+  return all(await sqlOf(tx)<CarriedRow>`
+    select memory_id as memory, number, about, state, there, version, sent, tried_at as "triedAt", seen_at as "seenAt", tries from memory_outside
+    where area_id = ${tx.area} and service = ${service} and (there is not null or tried_at is not null)
+      and (${after?.memory ?? null}::text is null or (memory_id, number) > (${after?.memory ?? null}::text, ${after?.number ?? null}::int))
+    order by memory_id, number limit ${limit}`)
 }
 
 /** What has become of an entry that this program holds. */

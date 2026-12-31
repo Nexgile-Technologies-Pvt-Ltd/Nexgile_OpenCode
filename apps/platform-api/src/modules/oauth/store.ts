@@ -19,7 +19,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { OAuthClientKind, OAuthResourcePath, OAuthScope } from '@nexgile/platform-client'
-import { OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES } from '@nexgile/platform-client'
+import { isCoworkOAuthScope, OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES, OAUTH_WEB_PATHS } from '@nexgile/platform-client'
 import type { Db, ModelReader, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import { COWORK_CLIENT_ID } from './cowork-client.ts'
@@ -28,6 +28,9 @@ import { OWN_CLIENT_IDS } from './own-clients.ts'
 import { textArray } from './clients.ts'
 import { verifyPkce } from './pkce.ts'
 import { accessExpiry, CODE_TTL_SECONDS, familyEnd, hashCredential, newCredential, REFRESH_REUSE_GRACE_SECONDS, REQUEST_TTL_SECONDS, refreshExpiry, type TokenLifetimes } from './tokens.ts'
+
+/** Where the answer of a sign-in with a code goes (device.ts): to no address, because the program comes and asks. No client can register this. */
+export const DEVICE_REDIRECT = 'urn:nexgile:device'
 
 /** At most this many live grants per person; a new one beyond revokes the one used least recently. */
 export const MAX_LIVE_GRANTS = OAUTH_MAX_LIVE_GRANTS
@@ -63,19 +66,19 @@ export interface NewRequest {
   now: Date
 }
 
-/** Authorize: stores the request (10 minutes) and returns its id. */
-export async function createRequest(db: Db, input: NewRequest): Promise<string> {
+export async function insertRequest(tx: Tx, input: NewRequest): Promise<string> {
   const id = randomUUID()
   const expiresAt = new Date(input.now.getTime() + REQUEST_TTL_SECONDS * 1000)
-  await db.system(
-    'oauth.clients',
-    (tx) => tx.named('oauth.request.create')`
-      insert into oauth_requests (id, client_id, redirect_uri, scopes, resources, state, code_challenge, created_at, expires_at)
-      values (${id}, ${input.clientId}, ${input.redirectUri}, ${textArray(input.scopes)}::text[], ${textArray(input.resources)}::text[],
-        ${input.state}, ${input.codeChallenge}, ${input.now}, ${expiresAt})`,
-    { name: 'oauth.request.create' },
-  )
+  await tx.named('oauth.request.create')`
+    insert into oauth_requests (id, client_id, redirect_uri, scopes, resources, state, code_challenge, created_at, expires_at)
+    values (${id}, ${input.clientId}, ${input.redirectUri}, ${textArray(input.scopes)}::text[], ${textArray(input.resources)}::text[],
+      ${input.state}, ${input.codeChallenge}, ${input.now}, ${expiresAt})`
   return id
+}
+
+/** Authorize: stores the request (10 minutes) and returns its id. */
+export async function createRequest(db: Db, input: NewRequest): Promise<string> {
+  return db.system('oauth.clients', (tx) => insertRequest(tx, input), { name: 'oauth.request.create' })
 }
 
 /** A client's `last_used_at`, the clock of `oauth.cleanup` (at most once an hour). Never fails the caller. */
@@ -180,6 +183,10 @@ export interface DecisionInput {
   allow: boolean
   /** Narrows what is granted (Allow read only); must be a subset of the requested scopes. */
   scopes?: readonly string[]
+  /** DOR-3: whether the person has an organisation in which the scopes of Cowork count. Without one none of them is granted. */
+  hasCowork?: boolean
+  /** CLI-1: whether the person may allow a sign-in with a code (device.ts). */
+  hasDevice?: boolean
   /** The issuer, sent as `iss` (RFC 9207). */
   issuer: string
   /** The person's session: what the grant remembers of a sign-in through their organisation's provider (PLT-18). */
@@ -193,12 +200,13 @@ export interface DecisionInput {
 export type DecisionResult =
   | { kind: 'not_found' }
   | { kind: 'scope_not_requested' }
+  | { kind: 'device_off' }
   | { kind: 'redirect'; redirectTo: string; clientId: string; grantId: string | null }
 
 /**
  * The person's Allow or Cancel. Allow makes or extends their grant for the client (the union of what they allowed),
  * revokes their least recently used grant beyond 50, and issues a code (60 seconds) for the scopes allowed this time;
- * Cancel sends `access_denied`. A request is decided once. Allowed in a session of an organisation's identity provider,
+ * Cancel sends `access_denied`. For a sign-in with a code (CLI-1) the browser goes to a page that says so, with no code in its address. A request is decided once. Allowed in a session of an organisation's identity provider,
  * the grant counts as that sign-in until the session's end (PLT-18's enforcement); allowed in another session, it keeps
  * what it had.
  */
@@ -208,8 +216,11 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
     async (tx): Promise<DecisionResult> => {
       const row = await lockRequest(tx, requestId)
       if (!isOpen(row, userId, input.now)) return { kind: 'not_found' }
-      const requested = orderedScopes(row.scopes)
+      const requested = input.hasCowork ? orderedScopes(row.scopes) : orderedScopes(row.scopes).filter((scope) => !isCoworkOAuthScope(scope))
       const resources = orderedResources(row.resources)
+      const isDevice = row.redirect_uri === DEVICE_REDIRECT
+      if (isDevice && input.allow && !input.hasDevice) return { kind: 'device_off' }
+      if (input.allow && requested.length === 0) return { kind: 'scope_not_requested' }
       if (input.scopes && input.scopes.some((s) => !(requested as string[]).includes(s))) return { kind: 'scope_not_requested' }
       await tx.named('oauth.request.decide')`
         update oauth_requests set user_id = ${userId}, decided_at = ${input.now}, decision = ${input.allow ? 'allow' : 'deny'}
@@ -225,13 +236,13 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
             target: { type: 'oauth_client', id: row.client_id },
             outcome: 'success',
             ...meta,
-            details: { client_id: row.client_id, client_kind: row.client_kind, scopes: requested, resources },
+            details: { client_id: row.client_id, client_kind: row.client_kind, scopes: orderedScopes(row.scopes), resources },
           },
           tx,
         )
         return {
           kind: 'redirect',
-          redirectTo: withQuery(row.redirect_uri, { error: 'access_denied', error_description: 'The person cancelled the sign-in.', state: row.state, iss: input.issuer }),
+          redirectTo: isDevice ? `${OAUTH_WEB_PATHS.device}?done=refused` : withQuery(row.redirect_uri, { error: 'access_denied', error_description: 'The person cancelled the sign-in.', state: row.state, iss: input.issuer }),
           clientId: row.client_id,
           grantId: null,
         }
@@ -248,7 +259,8 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
       await tx.named('oauth.code.insert')`
         insert into oauth_codes (code_hash, request_id, grant_id, scopes, created_at, expires_at)
         values (${hashCredential(code)}, ${requestId}, ${grantId}, ${textArray(allowed)}::text[], ${input.now}, ${expiresAt})`
-      return { kind: 'redirect', redirectTo: withQuery(row.redirect_uri, { code, state: row.state, iss: input.issuer }), clientId: row.client_id, grantId }
+      // of a sign-in with a code nobody hears this one: the row says what was allowed, and the program that waits asks for it with its own (device.ts)
+      return { kind: 'redirect', redirectTo: isDevice ? `${OAUTH_WEB_PATHS.device}?done=allowed` : withQuery(row.redirect_uri, { code, state: row.state, iss: input.issuer }), clientId: row.client_id, grantId }
     },
     { name: 'oauth.request.decide' },
   )
@@ -497,7 +509,7 @@ export type TokenResult =
 
 const refuse = (error: TokenError, description: string, reason: string): TokenResult => ({ ok: false, error, description, reason })
 
-interface Holder {
+export interface Holder {
   user_id: string
   grant_revoked_at: Date | null
   client_kind: OAuthClientKind
@@ -506,7 +518,7 @@ interface Holder {
 }
 
 /** Why a grant can no longer be used: revoked, its client turned off, or its person disabled, suspended or deleted. */
-function holderRefusal(h: Holder): string | null {
+export function holderRefusal(h: Holder): string | null {
   if (h.grant_revoked_at) return 'grant_revoked'
   if (h.client_disabled_at) return 'client_disabled'
   if (h.user_inactive) return 'user_inactive'
@@ -530,7 +542,7 @@ export interface CodeExchange {
  * The grant's `last_client_info`: the client's `User-Agent` (200 characters at most), written when it changed. Merged
  * into the object, so the MCP client's name and version that HND-01's `/mcp` keeps there (`mcpClient`) stay.
  */
-async function recordClientInfo(tx: Tx, grantId: string, userAgent: string | null): Promise<void> {
+export async function recordClientInfo(tx: Tx, grantId: string, userAgent: string | null): Promise<void> {
   const ua = userAgent?.trim().slice(0, 200)
   if (!ua) return
   const info = { userAgent: ua }

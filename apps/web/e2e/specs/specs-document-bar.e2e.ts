@@ -576,7 +576,7 @@ test('"/" in the text opens the list of what can be added', async ({ page, brows
   expect(Math.min(Math.abs(own!.y + own!.height - line.y), Math.abs(own!.y - line.y - line.height)), 'the list is at its line, above or below').toBeLessThan(12)
   await slash(page).locator('[data-document-action="design-docs.mention"]').click()
   await expect(slash(page)).toHaveCount(0)
-  await expect(page.getByRole('combobox')).toBeFocused()
+  await expect(page.locator('[data-mention-query]')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(editorContent(page)).toBeFocused()
   expect(await documentText(page)).toContain('I need not fill it again.')

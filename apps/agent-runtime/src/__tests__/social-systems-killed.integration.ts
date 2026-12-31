@@ -6,10 +6,10 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { DEV_GOOGLE, DEV_INSTAGRAM, DEV_X, type FakeApps, instantlyKey, jpegOf, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { names } from './falling-programs.ts'
 import { filesOfOffice, FREE } from './google-office.ts'
-import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
+import { LESS_THAN_A_MINUTE, ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 import { at, flow, step } from './social-office.ts'
 
-setDefaultTimeout(900_000)
+setDefaultTimeout(1_500_000)
 
 const TEXT = { type: 'string', maxLength: 200 }
 const FILE = { type: 'string', format: 'file' }
@@ -19,7 +19,7 @@ type Kind = (typeof KINDS)[number]
 const once = (read: string, input: object, expected: string, more: object = {}) => ({ key: ['${run.caseId}'], effect: 'final', undo: null, ...FREE, check: { read, with: input, expect: expected, late: '90s' }, ...more })
 /** When a look proves that nothing has happened, the step does it again. */
 const doing = (id: Kind, fields: Record<string, object>, given: object) => flow(id, `Do ${id}`, fields, [step('work', 'Do it', { kind: 'action', action: id, with: given, retry: { attempts: 5, wait: '1s' } })])
-const [ASKS, HAS_TEXT] = [{ approval: { when: 'always', by: 'role:shop-lead', deadline: '24h' } }, 'contains(pick(${output}, "text"), ${input.text})']
+const [ASKS, HAS_TEXT] = [{ approval: { when: 'always', by: 'role:shop-lead', stand_in: 'role:shop-team', deadline: '24h' } }, 'contains(pick(${output}, "text"), ${input.text})']
 const POST = { takes: ['text'], gives: ['post', 'link'] }
 /** `video`, `picture`: those under which people have written. */
 const filesWith = (video: string, picture: string) => filesOfOffice(
@@ -30,7 +30,7 @@ const filesWith = (video: string, picture: string) => filesOfOffice(
   at('instagram', 'pictures', 'list-posts', 'What we posted', { takes: [], gives: ['post', 'text'] }),
   at('instagram', 'talk', 'read-comments', 'Comments under a picture', { takes: ['post'], gives: ['comment', 'text'] }),
   at('instantly', 'campaigns', 'find-campaigns', 'Campaigns with a name', { takes: ['name'], gives: ['campaign', 'name'] }),
-  at('instantly', 'leads', 'find-leads', 'People with a mail', { takes: ['mails'], gives: ['lead', 'mail'] }),
+  at('instantly', 'leads', 'find-leads', 'People of a campaign', { takes: ['campaign'], gives: ['lead', 'mail'] }),
   at('x', 'post', 'write-post', 'Write a post', { ...POST, decides: once('our-posts', {}, HAS_TEXT) }),
   at('x', 'post-later', 'write-post', 'Write a post when somebody says so', { ...POST, decides: once('our-posts', {}, HAS_TEXT, ASKS) }),
   at('youtube', 'answer', 'answer-comment', 'Answer a comment', { takes: ['comment', 'text'], decides: once('comments', { video }, HAS_TEXT) }),
@@ -38,7 +38,7 @@ const filesWith = (video: string, picture: string) => filesOfOffice(
   at('instagram', 'reply', 'answer-comment', 'Answer a comment there', { takes: ['comment', 'text'], decides: once('talk', { post: picture }, HAS_TEXT) }),
   at('instagram', 'picture', 'write-post', 'Post a picture', { takes: ['text', 'pictures', 'pictureTexts'], decides: once('pictures', {}, HAS_TEXT) }),
   at('instantly', 'campaign', 'make-campaign', 'Make a campaign', { takes: ['name', 'mails', 'senders', 'zone'], decides: once('campaigns', { name: '${input.name}' }, 'len(${output}) > 0') }),
-  at('instantly', 'lead', 'add-leads', 'Bring somebody', { takes: ['campaign', 'people'], decides: once('leads', { mails: ['${input.people[0].mail}'] }, 'len(${output}) > 0') }),
+  at('instantly', 'lead', 'add-leads', 'Bring somebody', { takes: ['campaign', 'people'], decides: once('leads', { campaign: '${input.campaign}' }, 'contains(pick(${output}, "mail"), join(pick(${input.people}, "mail"), ""))') }),
   doing('post', {}, { text: 'News: ${input.name}' }),
   doing('post-later', {}, { text: 'Later: ${input.name}' }),
   doing('answer', { comment: TEXT }, { comment: '${input.comment}', text: 'Thank you, ${input.name}' }),
@@ -70,7 +70,7 @@ beforeAll(async () => {
     x: agreed(DEV_X.clientId, DEV_X.clientSecret, ['post', 'post-later'], ['write-post']),
     youtube: agreed(DEV_GOOGLE.client.clientId, DEV_GOOGLE.client.clientSecret, ['answer', 'film'], ['answer-comment']),
     instagram: agreed(DEV_INSTAGRAM.clientId, DEV_INSTAGRAM.clientSecret, ['reply', 'picture'], ['answer-comment', 'write-post']),
-    instantly: { settings: { sign_in: 'key' }, key: instantlyKey('fabrikam'), workflows: ['campaign', 'lead'] },
+    instantly: { settings: { sign_in: 'key', asks_nobody: ['add-leads'] }, key: instantlyKey('fabrikam'), workflows: ['campaign', 'lead'] },
   }, filesWith(film.video, picture.post), ['connections', 'files'], { more: '    files: { links: { minutes: 10 } }\n', isReachable: true })
 }, 60_000)
 afterAll(async () => {
@@ -105,7 +105,7 @@ function worksOf(sign: string, count: number): { all: Work[]; check(): void } {
       expect(times(pictures.comments, 'text', as('reply', 'Thank you, '))).toEqual(ones('reply'))
       expect(times(pictures.posts, 'text', as('picture', 'Look: '))).toEqual(ones('picture'))
       expect(times(mails.campaigns, 'name', as('campaign', 'To '))).toEqual(ones('campaign'))
-      expect(times(mails.leads, 'email', of.lead.map((name) => `${name}@firm.test`.toLowerCase()))).toEqual(ones('lead'))
+      expect(times(mails.leads, 'email', of.lead.map((name) => `${name}@firm.test`))).toEqual(ones('lead'))
       // and nothing else has come
       expect({ posts: xs.length, videos: tube.videos.length, answers: tube.comments.length, pictures: pictures.posts.length, replies: pictures.comments.length, campaigns: mails.campaigns.length, leads: mails.leads.length }).toEqual({
         posts: before.posts + 2 * count, videos: before.videos + count, answers: before.answers + count, pictures: before.pictures + count, replies: before.replies + count, campaigns: before.campaigns + count, leads: before.leads + count,
@@ -120,27 +120,38 @@ async function whenDone(all: readonly Work[], withinMs?: number): Promise<void> 
   expect(all.flatMap(({ name }) => (states[name] === 'done' ? [] : [[name, states[name]]]))).toEqual([])
   expect(await programs.unknown()).toEqual([])
 }
-/** Says yes for a moment between two and eight seconds ahead, until it has done it so often. */
+/** How many posts have been asked about until now. */
+let asked = 0
+/** Says yes for a moment between two and eight seconds ahead to whatever waits for one, until so many more have it. */
 async function putOff(count: number): Promise<void> {
-  for (let said = 0; said < count; await Bun.sleep(300)) said += await programs.sayYes('post-later', () => new Date(Date.now() + 2_000 + Math.random() * 6_000).toISOString())
+  asked += count
+  for (const last = Date.now() + 180_000; ; await Bun.sleep(300)) {
+    const agreed = await programs.sayYes('post-later', () => new Date(Date.now() + 2_000 + Math.random() * 6_000).toISOString())
+    if (agreed >= asked) return
+    if (Date.now() > last) throw new Error(`${asked - agreed} of ${count} got no yes in three minutes`)
+  }
 }
 
 test('three programs are killed more than 50 times while they work in the four systems: each thing is there once, also what a yes let go out later', async () => {
   let [falls, runs, seconds] = [0, 0, 0]
-  // For less than a minute at a time: a call that was killed goes again after 70 seconds, and after its third time a run asks a person to look
-  for (const sign of ['K', 'L', 'M', 'N']) {
-    if (falls > 50) break
-    const works = worksOf(sign, 6)
+  const cut = () => line.cut.before + line.cut.after
+  // For less than a minute at a time: a call that was killed goes again after 70 seconds, and after its third time a run asks a person to look.
+  // Once more until enough has fallen in the middle of a call, too: how many do is chance
+  for (const sign of ['K', 'L', 'M', 'N', 'O', 'P']) {
+    if (falls > 50 && cut() > 10) break
+    const works = worksOf(sign, 9)
     runs += works.all.length
     const began = performance.now()
-    falls += await programs.fallWhile(26, () => Promise.all([putOff(6), ...works.all.map(async (one) => (await Bun.sleep(Math.random() * 30_000), begin(one)))]), { copies: 3, mostMs: 55_000 })
+    // who is asked goes on saying yes after the last fall
+    const agreed = putOff(9)
+    falls += await programs.fallWhile(26, () => Promise.all(works.all.map(async (one) => (await Bun.sleep(Math.random() * 40_000), begin(one)))), LESS_THAN_A_MINUTE)
     seconds += (performance.now() - began) / 1_000
-    await whenDone(works.all, 200_000)
+    await Promise.all([agreed, whenDone(works.all, 200_000)])
     works.check()
   }
   expect(falls).toBeGreaterThan(50)
   // else nothing was tried
-  expect(line.cut.before + line.cut.after).toBeGreaterThan(10)
+  expect(cut()).toBeGreaterThan(10)
   console.log(`${falls} falls in ${Math.round(seconds)} seconds, ${runs} runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)
   await programs.stopAll()
 })

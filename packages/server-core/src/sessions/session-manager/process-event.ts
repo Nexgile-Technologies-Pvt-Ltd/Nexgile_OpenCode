@@ -23,6 +23,7 @@ import { noteLargeResultFileUse } from '../../decisions/large-results'
 import { countOpenTurn, countTurnUsage } from './turn-usage-count'
 import { stopTurnAtCostLimit } from './chat-cost-limit'
 import { noteToolOutcome } from './model-settings'
+import { stepEnded } from './moves'
 import { isEmptySearchResult, isEmptyConflictMarkerResult } from '@nexgile/core/utils'
 import { allowInvestigatorRecovery } from './investigator-recovery'
 import { getAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
@@ -38,10 +39,18 @@ import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { answersWithFileText, sessionSecretMask } from '@nexgile/shared/agent/secret-output'
+import { keptUnderRules, messageRulesOf } from '@nexgile/shared/message-rules'
 import { artifactRefFromDelete, artifactRefFromToolResult, referenceArtifactCardVersion } from '../../artifacts/tool-callbacks'
 
-export async function processEvent(this: SessionManager, managed: ManagedSession, event: AgentEvent): Promise<void> {
+export async function processEvent(this: SessionManager, managed: ManagedSession, given: AgentEvent): Promise<void> {
   const sessionId = managed.id
+  let event = given
+  // CTL-13: before anything keeps it or hears of it
+  if (event.type === 'tool_result' && event.result && messageRulesOf(sessionId)) {
+    const { toolUseId } = event
+    const input = managed.messages.find(m => m.toolUseId === toolUseId)?.toolInput
+    event = { ...event, result: await keptUnderRules(sessionId, { tool: event.toolName ?? '', id: toolUseId, ...(input && { input }) }, event.result) }
+  }
   const workspaceId = managed.workspace.id
   this.notifySessionActivity(sessionId, event)
   // OpenTelemetry export of agent activity (#80): a no-op unless export is turned on
@@ -390,6 +399,9 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         ? await toolCallChangeStats(getSessionStoragePath(managed.workspace.rootPath, sessionId), event.toolUseId, existingToolMsg.toolName || toolName, existingToolMsg.toolInput).catch(() => null)
         : null
 
+      // CTL-13: which rule held something of it back
+      const underRules = messageRulesOf(sessionId)?.said(sessionId, event.toolUseId) ?? undefined
+
       // ART-13: what an artifact tool wrote, from its result (never the model's text), for the chat card
       const artifactRef = wasAlreadyComplete
         ? undefined
@@ -408,6 +420,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         existingToolMsg.toolStatus = inferredError ? 'error' : 'completed'
         existingToolMsg.isError = inferredError
         if (toolDiffStats) existingToolMsg.toolDiffStats = toolDiffStats
+        if (underRules) existingToolMsg.underRules = underRules
         if (redactedToolInput) existingToolMsg.toolInput = redactedToolInput
         // If message doesn't have parent set, use event's parentToolUseId
         if (!existingToolMsg.parentToolUseId && event.parentToolUseId) {
@@ -436,6 +449,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           parentToolUseId,
           isError: inferredError,
           ...(artifactRef ? { artifact: artifactRef } : {}),
+          ...(underRules ? { underRules } : {}),
         }
         managed.messages.push(toolMessage)
       }
@@ -460,6 +474,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           ...(redactedToolInput ? { toolInput: redactedToolInput } : {}),
           ...(toolDiffStats ? { toolDiffStats } : {}),
           ...(artifactRef ? { artifact: artifactRef } : {}),
+          ...(underRules ? { underRules } : {}),
         }, workspaceId)
       }
 
@@ -496,6 +511,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         const turn = managed.messages.findLast(m => m.role === 'user')?.id ?? ''
         const recover = inferredError && allowInvestigatorRecovery(managed, managed.modeSlug, turn, toolName, formattedResult)
         if (!recover) await noteToolOutcome.call(this, managed, inferredError)
+        await stepEnded.call(this, managed)
       }
       break
     }

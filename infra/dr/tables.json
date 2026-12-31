@@ -23,6 +23,9 @@
   "ai_test_sets": {
     "optional": true
   },
+  "api_token_workspaces": {
+    "optional": true
+  },
   "api_tokens": {
     "optional": true
   },
@@ -41,12 +44,39 @@
   "audit_chain_heads": {
     "optional": false
   },
+  "audit_counted": {
+    "optional": true
+  },
+  "audit_day_actors": {
+    "optional": true
+  },
+  "audit_day_counts": {
+    "optional": true
+  },
   "audit_events": {
     "optional": false
   },
   "audit_export_locks": {
     "optional": true,
     "counts": false
+  },
+  "audit_looks_seen": {
+    "optional": true
+  },
+  "audit_month_actors": {
+    "optional": true
+  },
+  "audit_person_countries": {
+    "optional": true
+  },
+  "audit_person_quarters": {
+    "optional": true
+  },
+  "audit_proofs": {
+    "optional": true
+  },
+  "audit_readers": {
+    "optional": true
   },
   "automation_case_debounce": {
     "optional": true,
@@ -147,6 +177,15 @@
     "optional": true
   },
   "control_states": {
+    "optional": true
+  },
+  "cowork_callback_hosts": {
+    "optional": true
+  },
+  "cowork_thread_callbacks": {
+    "optional": true
+  },
+  "cowork_thread_calls": {
     "optional": true
   },
   "cowork_thread_changes": {
@@ -280,6 +319,9 @@
   "feature_rule_prefixes": {
     "optional": true
   },
+  "feature_map_places": {
+    "optional": true
+  },
   "feature_place_changes": {
     "optional": true
   },
@@ -299,6 +341,12 @@
     "optional": true
   },
   "feature_comparisons": {
+    "optional": true
+  },
+  "feature_join_rows": {
+    "optional": true
+  },
+  "feature_joins": {
     "optional": true
   },
   "feature_look_pairs": {
@@ -353,6 +401,9 @@
     "optional": true
   },
   "feedback_quotes": {
+    "optional": true
+  },
+  "feedback_replies": {
     "optional": true
   },
   "feedback_senders": {
@@ -620,6 +671,10 @@
     "optional": true,
     "counts": false
   },
+  "oauth_device_codes": {
+    "optional": true,
+    "counts": false
+  },
   "oauth_grants": {
     "optional": true
   },
@@ -684,10 +739,31 @@
   "org_ai_settings": {
     "optional": true
   },
+  "org_address_lists": {
+    "optional": true
+  },
+  "org_address_ranges": {
+    "optional": true
+  },
+  "org_address_refusals": {
+    "optional": true
+  },
+  "org_address_ways_back": {
+    "optional": true
+  },
   "org_domains": {
     "optional": true
   },
   "org_git_settings": {
+    "optional": true
+  },
+  "hosted_code_indexes": {
+    "optional": true
+  },
+  "hosted_code_files": {
+    "optional": true
+  },
+  "code_index_copies": {
     "optional": true
   },
   "person_git_accounts": {
@@ -699,6 +775,27 @@
   "git_person_apps": {
     "optional": true
   },
+  "person_sources": {
+    "optional": true
+  },
+  "person_source_places": {
+    "optional": true
+  },
+  "person_source_sign_ins": {
+    "optional": true
+  },
+  "person_source_tries": {
+    "optional": true
+  },
+  "web_editor_profiles": {
+    "optional": true
+  },
+  "commit_signing_keys": {
+    "optional": true
+  },
+  "agent_commits": {
+    "optional": true
+  },
   "org_group_members": {
     "optional": true
   },
@@ -706,6 +803,51 @@
     "optional": true
   },
   "org_guest_grants": {
+    "optional": true
+  },
+  "org_role_grants": {
+    "optional": true
+  },
+  "org_roles": {
+    "optional": true
+  },
+  "message_rule_days": {
+    "optional": true
+  },
+  "message_rule_hits": {
+    "optional": true
+  },
+  "org_message_rules": {
+    "optional": true
+  },
+  "org_message_rules_for_all": {
+    "optional": true
+  },
+  "cloud_sign_in_places": {
+    "optional": true
+  },
+  "cloud_sign_in_uses": {
+    "optional": true
+  },
+  "cloud_sign_ins": {
+    "optional": true
+  },
+  "identity_keys": {
+    "optional": true
+  },
+  "identity_names": {
+    "optional": true
+  },
+  "org_rule_set_places": {
+    "optional": true
+  },
+  "org_rule_sets": {
+    "optional": true
+  },
+  "settings_marks": {
+    "optional": true
+  },
+  "workspace_rules_held": {
     "optional": true
   },
   "org_guest_reads": {
@@ -765,7 +907,25 @@
   "own_machine_people": {
     "optional": true
   },
+  "own_machine_pool_people": {
+    "optional": true
+  },
+  "own_machine_pool_repositories": {
+    "optional": true
+  },
+  "own_machine_pools": {
+    "optional": true
+  },
   "own_machines": {
+    "optional": true
+  },
+  "page_sends": {
+    "optional": true
+  },
+  "page_take_pages": {
+    "optional": true
+  },
+  "page_takes": {
     "optional": true
   },
   "parity_closing_checks": {
@@ -849,10 +1009,67 @@
   "platform_settings": {
     "optional": true
   },
+  "preview_guest_passes": {
+    "optional": true
+  },
   "preview_passes": {
     "optional": true
   },
+  "preview_people": {
+    "optional": true
+  },
+  "chat_moves": {
+    "optional": true
+  },
+  "work_lists": {
+    "optional": true
+  },
+  "work_entries": {
+    "optional": true
+  },
+  "preview_rules": {
+    "optional": true
+  },
   "previews": {
+    "optional": true
+  },
+  "publication_people": {
+    "optional": true
+  },
+  "publication_rows": {
+    "optional": true
+  },
+  "publication_rules": {
+    "optional": true
+  },
+  "publication_versions": {
+    "optional": true
+  },
+  "publication_visitors": {
+    "optional": true
+  },
+  "publications": {
+    "optional": true
+  },
+  "shared_chat_entries": {
+    "optional": true
+  },
+  "shared_chat_files": {
+    "optional": true
+  },
+  "shared_chat_people": {
+    "optional": true
+  },
+  "shared_chat_reads": {
+    "optional": true
+  },
+  "shared_chat_rules": {
+    "optional": true
+  },
+  "shared_chat_words": {
+    "optional": true
+  },
+  "shared_chats": {
     "optional": true
   },
   "product_merge_features": {
@@ -916,6 +1133,30 @@
   "publish_targets": {
     "optional": true
   },
+  "pull_request_drafts": {
+    "optional": true
+  },
+  "pull_request_explanations": {
+    "optional": true
+  },
+  "pull_request_own_reviews": {
+    "optional": true
+  },
+  "pull_request_pages": {
+    "optional": true
+  },
+  "pull_request_questions": {
+    "optional": true
+  },
+  "pull_request_read_files": {
+    "optional": true
+  },
+  "pull_request_repairs": {
+    "optional": true
+  },
+  "pull_request_repositories": {
+    "optional": true
+  },
   "pull_request_review_findings": {
     "optional": true
   },
@@ -926,6 +1167,9 @@
     "optional": true
   },
   "published_pages": {
+    "optional": true
+  },
+  "pull_requests": {
     "optional": true
   },
   "push_deliveries": {
@@ -963,6 +1207,9 @@
     "optional": true
   },
   "recovery_jobs": {
+    "optional": true
+  },
+  "recovery_orders": {
     "optional": true
   },
   "recovery_promises": {
@@ -1082,7 +1329,28 @@
   "restricted_findings": {
     "optional": true
   },
+  "review_approval_rules": {
+    "optional": true
+  },
+  "review_approvals": {
+    "optional": true
+  },
+  "review_kinds": {
+    "optional": true
+  },
+  "comment_command_repositories": {
+    "optional": true
+  },
+  "comment_commands": {
+    "optional": true
+  },
   "review_repositories": {
+    "optional": true
+  },
+  "review_rules": {
+    "optional": true
+  },
+  "review_workspaces": {
     "optional": true
   },
   "rule_check_answers": {
@@ -1100,6 +1368,12 @@
   "rule_sample_grades": {
     "optional": true
   },
+  "rule_sample_files": {
+    "optional": true
+  },
+  "rule_sample_file_rows": {
+    "optional": true
+  },
   "rule_sample_layers": {
     "optional": true
   },
@@ -1112,6 +1386,24 @@
   "rule_samples": {
     "optional": true
   },
+  "rule_wishes": {
+    "optional": true
+  },
+  "rule_reason_rules": {
+    "optional": true
+  },
+  "rule_reason_repositories": {
+    "optional": true
+  },
+  "rule_reason_pairs": {
+    "optional": true
+  },
+  "rule_reason_jobs": {
+    "optional": true
+  },
+  "rule_reason_checks": {
+    "optional": true
+  },
   "old_system_publications": {
     "optional": true
   },
@@ -1119,6 +1411,18 @@
     "optional": true
   },
   "word_changes": {
+    "optional": true
+  },
+  "outside_action_kinds": {
+    "optional": true
+  },
+  "outside_action_accounts": {
+    "optional": true
+  },
+  "outside_action_lists": {
+    "optional": true
+  },
+  "outside_actions": {
     "optional": true
   },
   "value_changes": {
@@ -1175,6 +1479,9 @@
   "role_requests": {
     "optional": true
   },
+  "org_containers": {
+    "optional": true
+  },
   "org_directory_groups": {
     "optional": true
   },
@@ -1185,6 +1492,9 @@
     "optional": true
   },
   "setup_handovers": {
+    "optional": true
+  },
+  "several_answers": {
     "optional": true
   },
   "shared_requirement_versions": {
@@ -1496,13 +1806,31 @@
   "spend_entries": {
     "optional": true
   },
+  "spend_group_budgets": {
+    "optional": true
+  },
+  "spend_group_choices": {
+    "optional": true
+  },
+  "spend_group_notices": {
+    "optional": true
+  },
+  "spend_groups": {
+    "optional": true
+  },
   "spend_notices": {
     "optional": true
   },
   "spend_orgs": {
     "optional": true
   },
+  "spend_places": {
+    "optional": true
+  },
   "spend_purses": {
+    "optional": true
+  },
+  "spend_requests": {
     "optional": true
   },
   "sso_break_glass_uses": {
@@ -1572,6 +1900,21 @@
   "studio_branches": {
     "optional": true
   },
+  "studio_promotions": {
+    "optional": true
+  },
+  "studio_promotion_answers": {
+    "optional": true
+  },
+  "studio_ways": {
+    "optional": true
+  },
+  "studio_project_ways": {
+    "optional": true
+  },
+  "studio_step_values": {
+    "optional": true
+  },
   "studio_project_origins": {
     "optional": true
   },
@@ -1584,6 +1927,9 @@
   "studio_projects": {
     "optional": true
   },
+  "studio_registry_fields": {
+    "optional": true
+  },
   "studio_registry_folders": {
     "optional": true
   },
@@ -1591,6 +1937,12 @@
     "optional": true
   },
   "studio_registry_outside": {
+    "optional": true
+  },
+  "studio_registry_value_history": {
+    "optional": true
+  },
+  "studio_registry_values": {
     "optional": true
   },
   "studio_registry_views": {
@@ -1687,6 +2039,12 @@
     "optional": true
   },
   "studio_texts": {
+    "optional": true
+  },
+  "studio_tool_text_proposals": {
+    "optional": true
+  },
+  "studio_tool_text_rounds": {
     "optional": true
   },
   "studio_trial_calls": {
@@ -1954,6 +2312,12 @@
   "thread_machines": {
     "optional": true
   },
+  "workspace_container_days": {
+    "optional": true
+  },
+  "workspace_containers": {
+    "optional": true
+  },
   "workspace_copies": {
     "optional": true
   },
@@ -2086,6 +2450,15 @@
   "studio_judge_measurements": {
     "optional": true
   },
+  "studio_judge_tries": {
+    "optional": true
+  },
+  "studio_judged_runs": {
+    "optional": true
+  },
+  "studio_model_tries": {
+    "optional": true
+  },
   "studio_judge_severities": {
     "optional": true
   },
@@ -2093,6 +2466,12 @@
     "optional": true
   },
   "studio_rule_examples": {
+    "optional": true
+  },
+  "studio_control_states": {
+    "optional": true
+  },
+  "studio_paper_files": {
     "optional": true
   },
   "studio_decision_tables": {
@@ -2140,6 +2519,54 @@
   "studio_watch_months": {
     "optional": true
   },
+  "notification_rules": {
+    "optional": true
+  },
+  "studio_finding_chats": {
+    "optional": true
+  },
+  "studio_finding_choices": {
+    "optional": true
+  },
+  "studio_finding_sends": {
+    "optional": true
+  },
+  "studio_look_costs": {
+    "optional": true
+  },
+  "studio_watch_limits": {
+    "optional": true
+  },
+  "incident_agents": {
+    "optional": true
+  },
+  "incident_alarms": {
+    "optional": true
+  },
+  "incident_events": {
+    "optional": true
+  },
+  "incident_messages": {
+    "optional": true
+  },
+  "incidents": {
+    "optional": true
+  },
+  "code_search_parts": {
+    "optional": true
+  },
+  "code_search_settings": {
+    "optional": true
+  },
+  "code_searches": {
+    "optional": true
+  },
+  "public_code_checks": {
+    "optional": true
+  },
+  "public_code_settings": {
+    "optional": true
+  },
   "security_finding_events": {
     "optional": true
   },
@@ -2149,10 +2576,58 @@
   "security_findings": {
     "optional": true
   },
+  "security_repairs": {
+    "optional": true
+  },
+  "security_repair_findings": {
+    "optional": true
+  },
   "security_settings": {
     "optional": true
   },
   "security_takes": {
+    "optional": true
+  },
+  "security_batch_pieces": {
+    "optional": true
+  },
+  "security_batches": {
+    "optional": true
+  },
+  "security_source_entries": {
+    "optional": true
+  },
+  "security_source_pages": {
+    "optional": true
+  },
+  "security_source_projects": {
+    "optional": true
+  },
+  "security_sources": {
+    "optional": true
+  },
+  "cowork_chat_accounts": {
+    "optional": true
+  },
+  "cowork_chat_conversations": {
+    "optional": true
+  },
+  "cowork_chat_events": {
+    "optional": true
+  },
+  "cowork_chat_installs": {
+    "optional": true
+  },
+  "cowork_chat_messages": {
+    "optional": true
+  },
+  "cowork_chat_programs": {
+    "optional": true
+  },
+  "cowork_chat_rooms": {
+    "optional": true
+  },
+  "cowork_repository_looks": {
     "optional": true
   },
   "cowork_task_messages": {
@@ -2167,6 +2642,30 @@
   "cowork_tasks": {
     "optional": true
   },
+  "data_connection_people": {
+    "optional": true
+  },
+  "data_connections": {
+    "optional": true
+  },
+  "data_notes": {
+    "optional": true
+  },
+  "data_pages": {
+    "optional": true
+  },
+  "data_questions": {
+    "optional": true
+  },
+  "data_schedule_runs": {
+    "optional": true
+  },
+  "data_schedules": {
+    "optional": true
+  },
+  "data_tables": {
+    "optional": true
+  },
   "environments": {
     "optional": true
   },
@@ -2177,6 +2676,24 @@
     "optional": true
   },
   "environment_build_log": {
+    "optional": true
+  },
+  "environment_proposals": {
+    "optional": true
+  },
+  "ticket_agent_comments": {
+    "optional": true
+  },
+  "ticket_agent_news": {
+    "optional": true
+  },
+  "ticket_agent_projects": {
+    "optional": true
+  },
+  "ticket_agent_runs": {
+    "optional": true
+  },
+  "ticket_agent_settings": {
     "optional": true
   }
 }

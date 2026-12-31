@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DbClosedError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../errors.ts'
-import { throughOutage } from '../outage.ts'
+import { inTransaction } from '../open.ts'
+import { asPatientAsAsked, patiently, throughOutage } from '../outage.ts'
 
 /** Refuses with each of `errors`, then answers. */
 const answersAfter = (...errors: unknown[]) => {
@@ -37,5 +38,60 @@ describe('throughOutage', () => {
     const started = Date.now()
     await expect(throughOutage(() => Promise.reject(new DbStatementTimeoutError(`try.n${++calls}`)), { forMs: 600 })).rejects.toMatchObject({ name: 'DbStatementTimeoutError', queryName: 'try.n2' })
     expect(Date.now() - started).toBeLessThan(600)
+  })
+})
+
+describe('patiently', () => {
+  const refusal = () => new DbStatementTimeoutError('a.b')
+
+  test('each transaction of the work is asked again by itself, however deep in it; what was done before is not done again', async () => {
+    const done: string[] = []
+    const away: string[] = []
+    const slow = answersAfter(refusal(), refusal())
+    const step = async (name: string, run: () => Promise<unknown>) => {
+      await Bun.sleep(1)
+      await asPatientAsAsked(run)
+      done.push(name)
+    }
+    await patiently(async () => {
+      await step('one', async () => {})
+      await step('two', slow.run)
+      await step('three', async () => {})
+    }, { onAway: (err) => away.push(err.reason) })
+    expect([done, slow.calls(), away]).toEqual([['one', 'two', 'three'], 3, ['statement_timeout', 'statement_timeout']])
+  })
+
+  test('without it, after it, and inside another transaction, a refusal is thrown at once', async () => {
+    const [plain, late, inner] = [answersAfter(refusal()), answersAfter(refusal()), answersAfter(refusal())]
+    await expect(asPatientAsAsked(plain.run)).rejects.toBeInstanceOf(DbStatementTimeoutError)
+    const over = Promise.withResolvers<void>()
+    let left: Promise<unknown> = Promise.resolve()
+    await patiently(async () => {
+      left = over.promise.then(() => asPatientAsAsked(late.run))
+      left.catch(() => {})
+      await expect(inTransaction('outer', () => asPatientAsAsked(inner.run))).rejects.toBeInstanceOf(DbStatementTimeoutError)
+    })
+    over.resolve()
+    await expect(left).rejects.toBeInstanceOf(DbStatementTimeoutError)
+    expect([plain.calls(), late.calls(), inner.calls()]).toEqual([1, 1, 1])
+  })
+
+  test('a change that may be stored is not made again: the error comes as it is', async () => {
+    const unsure = Object.assign(new DbUnavailableError('connection', 'gone', 'a.b'), { maybeDone: true })
+    const { run, calls } = answersAfter(unsure)
+    expect(await patiently(() => asPatientAsAsked(run)).catch((e: unknown) => e)).toBe(unsure)
+    expect(calls()).toBe(1)
+  })
+
+  test('an outage that a service made an error of its own of is one; when the time is over, that error comes', async () => {
+    const own = () => new Error('try again', { cause: refusal() })
+    const { run, calls } = answersAfter(own(), own())
+    expect(await patiently(() => asPatientAsAsked(run))).toBe('answer')
+    expect(calls()).toBe(3)
+    const always = answersAfter(...Array.from({ length: 20 }, own))
+    await expect(patiently(() => asPatientAsAsked(always.run), { forMs: 300 })).rejects.toThrow('try again')
+    const mistake = answersAfter(new Error('no', { cause: new TypeError('a mistake') }))
+    await expect(patiently(() => asPatientAsAsked(mistake.run))).rejects.toThrow('no')
+    expect(mistake.calls()).toBe(1)
   })
 })

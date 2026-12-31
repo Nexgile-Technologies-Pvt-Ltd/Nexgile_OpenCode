@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
@@ -217,7 +218,7 @@ test('who reads only, another organisation, and the page as it was with the swit
   }
   expect((await meetingOf(shop, file)).points.flatMap((p) => p.questions).map((q) => q.state)).toEqual(['open', 'open'])
 
-  await setFlag('specs.full_depth', '--remove-allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const { page: own } = team.owner
   await own.setViewportSize(DESK)
   await openShown(own, team, address, panelOf(own))
@@ -237,7 +238,8 @@ test('slow, refused and lost answers, and where the agent is with the cases', as
   const own = questionOf(page, OFTEN.text).getByLabel(needs('yourAnswer'))
 
   await test.step('five seconds and then no: one request, a sentence, and what was typed is still there', async () => {
-    consoleGuard.allow(/status of 50[03]|ERR_INTERNET_DISCONNECTED|ERR_FAILED/)
+    consoleGuard.allow(/status of 50[03]/)
+    consoleGuard.allow(OFFLINE_ERRORS)
     const sent: string[] = []
     await page.route(`**/meetings/${file}/questions/*`, async (route) => {
       sent.push(route.request().postData() ?? '')

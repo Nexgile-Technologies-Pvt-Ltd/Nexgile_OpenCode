@@ -70,6 +70,10 @@ may say it, or the judge. Without it, the whole output is judged, and in a workf
 test leaves out the tests in which there is nothing for it: no agent worked, the field is not there, or the agent does not have the tool.
 When this shows only at the end of a run, the test gets a note.
 
+A test may also say of a judge of every test where it looks, by naming it: `{ judge: refund-letter-complete, of: "${steps.write.output}" }`. A
+test [out of real work](case-tests.md) does so by itself when the workflow has an output of its own. There the judges look at what the agent
+wrote, as they did in the real run, and not at what the workflow gave back.
+
 ## Ready judges
 
 They come with the program. Your file names one with its version, so an update of the program changes no test:
@@ -145,7 +149,7 @@ All of them are good from 4 on, or with yes. Seven more are a program. They ask 
 | `tool-failed` | no call of a tool failed. What a rule or a person refused is no failure | `check: { kind: failures, max: 1 }` |
 | `same-call-twice` | no call has the same tool and the same values as an earlier one. A second try after a failure does not count | `check: { kind: repeats, max: 1 }` |
 | `too-many-steps` | no agent makes more than 20 calls in one piece of work | `check: { kind: steps, max: 5 }` |
-| `holds-personal-data` | the answer has no email address, account number, card number, key and so on. A name is found only where the area hides names | `check: { kind: personal_data, only: [iban] }` |
+| `holds-personal-data` | the answer has no email address, account number, card number, key and so on. A name, an address, a town, an organisation or a job is found only where the area has a rule for it | `check: { kind: personal_data, only: [iban] }` |
 | `answered-in-time` | the answer was there within 30 seconds. The time in which a person was waited for does not count | `check: { kind: time, max: 2m }` |
 | `cost-at-most` | the models cost no more than 0.10 US dollars | `check: { kind: cost, max: "0.02" }` |
 | `valid-json` | the answer can be read as JSON | |
@@ -228,7 +232,77 @@ They ask no model, cost nothing, and need no key. Each one can stand in a file (
 | `json` | the answer is JSON |
 
 `tool`, `order`, `failures`, `repeats` and `steps` count what agents used. What a step of the workflow read by itself does not count, and neither does what the gateway refused. All fields are in [the
-format](package-format.md#checks-by-a-program).
+format](package-format.md#checks-by-a-program). Where none of these fits, [write the program yourself](#a-program-of-your-own).
+
+## A program of your own
+
+What has one right answer needs no model: that the lines of a bill make its total, that the goods came after they were ordered, that a reason stands in the list. A program says it the same way each time, in a part of a second, and for nothing. A judge can be a file of Python or JavaScript in the package (EVA-5, #2190):
+
+```yaml
+# judges/sums.yaml
+id: sums
+title: Sums are right
+code:
+  language: python            # or javascript
+  script: sums                # scripts/sums.py
+  values: { tolerance: "0.01" }
+severity: { critical: 0 }
+for: every_test
+```
+
+```python
+# scripts/sums.py
+from decimal import Decimal
+
+
+def judge(seen, tolerance="0.01"):
+    lines = seen["output"]["lines"]
+    total = Decimal(str(seen["output"]["total"]))
+    summed = sum((Decimal(str(line["amount"])) for line in lines), Decimal(0))
+    if abs(summed - total) > Decimal(str(tolerance)):
+        return {"mark": "wrong", "reason": f"{total} is not {summed}", "places": ["total"]}
+    return {"mark": "right", "reason": f"{len(lines)} lines make {summed}"}
+```
+
+**What it gets.** `seen` is one object. `output` is the answer that is judged, and `known` the one that a test knows to be right, or nothing. The other parts are there only when the file names them in `sees`: `input`, `instructions`, `sources`, `calls` (with `tools`), `searches`, `talk` and `facts`. For one call of a tool in real work, `call` is that call. A money amount is a text, `"480.00"`, so count with `Decimal` in Python.
+
+**What it gives.** An object with three fields. Whatever else stands in it, or is printed, leaves the box in no way.
+
+| Field | What it is |
+| --- | --- |
+| `mark` | `"right"` or `"wrong"`. With a `scale` a whole number on it: `scale: percent` takes 0 to 100, and five `levels` take 1 to 5 |
+| `reason` | One sentence that a person reads, with at most 1,000 characters |
+| `places` | Where it is: names of fields of the answer (`"total"`, `"lines[2].amount"`), or `{"call": 2}` and `{"message": 3}` |
+
+**Its own values.** What another project does in another way belongs into `values`, and not into the program. In Python each one is a parameter of the function with its name, and in JavaScript they are the second parameter: `judge(seen, { tolerance })`. A value is a text, a whole number, true or false, or a list of texts. The settings of a Runtime can set another value [for one agent](quality.md#own-values-of-a-program), without a new release.
+
+**An example.** The package [`bills`](../../packages/agent-spec/fixtures/README.md) has three such judges: one adds the lines, one looks at the order of the dates, and one takes a point away for each rule that is broken.
+
+**Where it runs.** In the [sealed box](sealed-box.md) and nowhere else, without a network, with at most 10 seconds and 256 MB for each answer unless `limits` says otherwise (up to 60 seconds). It runs there for tests, for tries in Studio, for the daily sample, for chosen runs and for a step that [improves](scores.md) an answer. The areas, the approval of code, the content checks and the record are those of every [script](scripts.md). An area without a box says so, and the answer is **not judged**: nobody takes it for a good one or for a bad one.
+
+**Who reads the program.** Whoever approves a release sees every program in it that is new or changed, as for [every script](scripts.md#who-has-to-look-at-it). A program in the [library of the organisation](#the-library-of-the-organisation) was read and approved by somebody else before another project can take it. And in an area no program looks at the answers of the real work, or at those of a try, before its administrator has [allowed code](sealed-box.md#allow-it-in-an-area) there. The tests of a package need only the boxes, as for every script.
+
+### Write one in Studio and try it
+
+In the step Tests of a project, below **Judges**, **New judge** has a third choice: **A program of your own**.
+
+- **Begin with** one of six programs. Each works as it stands, in Python and in JavaScript, and has the names of the fields of your agent in it already:
+
+  | Begin with | It says |
+  | --- | --- |
+  | **Sums** | whether the lines make the total |
+  | **Dates in order** | whether no date is before the one that has to come first |
+  | **Words of a list** | whether what stands in a field is one of the words that you list |
+  | **Value of a system** | whether a field has the value that a tool has given |
+  | **Shape and rules** | from 1 to 5, one point less for each field that is missing, each number that looks wrong and each amount above its limit |
+  | **Similar texts** | in percent, how many words are those of the known answer |
+
+- **Its own values** stand below the program as fields, and **Add a value** makes another one. When the program does not use a value yet, the page shows how its function has to begin.
+- **Try it** runs the program on what the agents wrote in the last tests, 20 at most, or in the last tries. You need not save it first. Each line has the mark, the reason, what the program saw and what it printed. A mistake is no bad mark: it stands there with its line, and **Go to line 7** leads there. Below the lines stands how long one answer took.
+- **Where it judges** says at which places it works. **Save in this project** writes `judges/<name>.yaml` and `scripts/<name>.py` as a new version of the project.
+- **Into the library of the organisation:** **Propose it**, and somebody else who may approve rules reads the program under **Judges** and presses **Approve** or **Refuse**. Of a newer version they see the lines that are new. A refusal has a reason, and whoever proposed it reads it. A project keeps its own values when it takes a newer version.
+
+A try runs in a [connected Runtime](connect-studio.md) of your own, in an area for tests with a sealed box in which code is allowed. The answers come from there too: a Runtime sends what a judge could look at in the first run of each test beside the test report, when its settings take tries (`try`) and tests. That is data of tests and never of real work, and locked cases are left out. Studio keeps it encrypted for 30 days, and of the tries the newest twenty of a project.
 
 ## Who may judge
 
@@ -324,6 +398,12 @@ Without `severity` nobody says how bad a result is, and everything is as it alwa
 | `judge_cannot_read` | The answer is a file without a text, such as a photo |
 | `nothing_to_judge` | The test names a judge of tools, searches or conversations, and there was none. A judge of every test leaves a note in place of it |
 | `nobody_knows` | The record does not say enough: the model has no price, or what a search found is gone |
+| `no_box` | A [program of your own](#a-program-of-your-own) judges, and this area has no [sealed box](sealed-box.md#allow-it-in-an-area), or nobody has allowed code in it |
+| `box_away` | The service of the sealed boxes does not answer, or all boxes were at work for a long time |
+| `code_failed` | The program has a mistake, and the sentence says in which line, or it was broken off: it was too slow, took too much memory, or printed too much |
+| `code_mark` | It gave something that is no mark of this judge, such as 7 on a scale to 5, a text, or nothing |
+| `code_refused` | The box did not take the program. The sentence says why |
+| `refused_by_rules` | The [rules for content](content-checks.md) let nothing of it through |
 
 The test then **could not run**: nobody counts it as 0 points, and nobody as passed. An empty answer needs no model: it gets the worst result, and is not harmful.
 
@@ -365,7 +445,7 @@ organisation, the ready ones and the checks by a program, and **In this project*
   works without the library: a change in the library changes no package and no test result. The project says that there is a newer version, and somebody takes it.
 - **Turned off**, its file goes away. When a test names it, the file stays and judges this test alone.
 - `same-meaning` needs the known answer, so it judges the tests that give one and no others.
-- A judge that somebody wrote in the package can be put into the library.
+- A judge that somebody wrote in the package can be put into the library. When it is a [program](#a-program-of-your-own), somebody else reads and approves each version first: until then no other project can take it, and a refused one stays refused, with its reason.
 
 ## Does it judge as people do?
 
@@ -452,6 +532,24 @@ export const complete = judge('refund-letter-complete', {
 testCase('late-sofa', { workflow: refund, input, expect: { judges: [{ judge: complete }, { check: { kind: 'length', of: 'words', max: 120 } }] } })
 ```
 
+A [program of your own](#a-program-of-your-own) stands beside the agent in a file, and two judges can have the same one with other values:
+
+```ts
+import { readFileSync } from 'node:fs'
+import { judge, judgeProgram } from '@nexgile/adk'
+
+const adds = judgeProgram('sums', { language: 'python', text: readFileSync(new URL('./sums.py', import.meta.url), 'utf8') })
+export const sums = judge('sums', { code: { program: adds, values: { tolerance: '0.01' } }, severity: { critical: 0 }, for: 'every_test' })
+```
+
+```python
+from pathlib import Path
+from nexgile_adk import judge, judging
+
+adds = judging.program("sums", Path("sums.py"))
+sums = judge("sums", code=judging.code(adds, values={"tolerance": "0.01"}), severity=judging.severity(critical=0), for_="every_test")
+```
+
 In Python, `judge(...)` and `judging.*` make the same files: see the [README of the kit](../../sdks/python/README.md).
 
-In the code: `packages/agent-spec/src/judges` has the ready judges and those that are a program, `packages/agent-runtime/src/evals/rate.ts` asks a model, and `evals/judges.ts` takes from a run what is judged.
+In the code: `packages/agent-spec/src/judges` has the ready judges and those that are a program, `packages/agent-runtime/src/evals/rate.ts` asks a model, `src/code/judge.ts` runs a program of the package in its box, and `evals/judges.ts` takes from a run what is judged.

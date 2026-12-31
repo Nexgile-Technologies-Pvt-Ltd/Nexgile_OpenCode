@@ -2,10 +2,10 @@
  * Who wants to be called when a task changes (OPN-4). The address is at a host that an administrator has allowed for the starts of runs, the call is
  * signed like every other one of this Runtime, and it carries what its receiver gave to know it again.
  */
-import type { TaskCall } from '@nexgile/agent-runtime/programs'
+import { type TaskCall, WEBHOOKS } from '@nexgile/agent-runtime/programs'
 import { openSecret, sealSecret, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
-import { type AskedTaskRow, type CallBackRow, deleteCallBack, getAccessKey, getTaskForCall, holdAskedTask, isSaveable, listCallBacks, putCallBack } from '@nexgile/agent-runtime/store'
-import type { KeyCaller } from '../http/caller.ts'
+import { type AskedTaskRow, asViewer, type CallBackRow, classOfRun, deleteCallBack, getAccessKey, getTaskForCall, holdAskedTask, isSaveable, listCallBacks, putCallBack } from '@nexgile/agent-runtime/store'
+import { hiddenFrom, type KeyCaller } from '../http/caller.ts'
 import type { Runtime } from '../runtime.ts'
 import { canCallBack, openOffer, whyNot } from './offers.ts'
 import { type AlsoWrite, type Asking, taskRow } from './operations.ts'
@@ -133,22 +133,27 @@ export async function taskCallOf(runtime: Runtime, area: string, { taskRunId, ca
   const found = await store.inArea(area, async (tx) => {
     const row = await getTaskForCall(tx, taskRunId)
     const back = row && (await listCallBacks(tx, [taskRunId])).find(({ id, isOff }) => id === callBack && !isOff)
-    return back ? { row, back, key: await getAccessKey(tx, row.key) } : null
+    const at = back && (await classOfRun(tx, taskRunId))
+    // its class says that nothing of the case goes to an address outside
+    return back && at ? { row, back, key: await getAccessKey(tx, row.key), isKept: (await runtime.classes.whyNotIn(tx, at.caseId, WEBHOOKS)) !== null } : null
   }, 'a2a.call')
   if (!found?.key || found.key.revokedAt !== null || found.key.endsAt <= clock.now()) return null
   const { row, back, key } = found
   const person = row.personId === null ? null : await personOf(runtime, row.personId)
   if (row.personId !== null && person === null) return null
-  const caller: KeyCaller = { kind: 'access_key', id: key.id, name: key.name, area, role: key.role, worker: key.worker, agent: key.agent, memory: key.memory, guard: key.guard, madeBy: key.createdBy }
+  const caller: KeyCaller = { kind: 'access_key', id: key.id, name: key.name, area, role: key.role, worker: key.worker, agent: key.agent, memory: key.memory, guard: key.guard, program: key.program, madeBy: key.createdBy }
   const asker: Asker = { key: caller, person, until: null }
   const offer = await openOffer(runtime, area, row.address).catch((error: unknown) => {
     if (error instanceof AskedError && error.code === 'NOT_THERE') return null
     throw error
   })
   if (!offer || (await whyNot(runtime, offer, asker)) !== null) return null
-  const { task } = (await seenTasks(runtime, area, asker, [row], { artifacts: true }))[0]!
+  const [seen] = await asViewer({ hidden: hiddenFrom(runtime, person ?? caller) }, () => seenTasks(runtime, area, asker, [row], { artifacts: !found.isKept }))
+  if (!seen) return null
+  const { task } = seen
+  const { state, timestamp } = task.status
   const { question = '', token, scheme, credentials } = knownOf(runtime, area, back)
-  const whole = JSON.stringify({ task })
+  const whole = JSON.stringify(found.isKept ? { statusUpdate: { taskId: task.id, contextId: task.contextId, status: { state, timestamp } } } : { task })
   return {
     question,
     // a long result is asked for by whoever wants it

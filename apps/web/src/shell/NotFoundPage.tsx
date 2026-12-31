@@ -13,7 +13,7 @@ import { useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SecondaryButton } from '../pages/page-parts'
 import { wordsOfGone } from './kept-typing'
-import { WordsToCopy } from './KeptTyping'
+import { WordsToCopy } from './WordsToCopy'
 import { usePageHeadingFocus } from './page-heading'
 import { PageHomeContext } from './page-home'
 import { platform } from './platform'
@@ -61,7 +61,7 @@ export default function NotFoundPage({ wasOpen = false, left }: { wasOpen?: bool
         </section>
       )}
       {home && <ShellLink href={home.href} className="max-w-md text-label text-accent underline-offset-4 wrap-anywhere hover:underline" data-page-home="">{t('web.shell.notFound.back', { name: home.name })}</ShellLink>}
-      <a href="/" className="text-label text-accent underline-offset-4 hover:underline">{t('web.shell.notFound.home')}</a>
+      <a href="/" className="inline-flex items-center text-label text-accent underline-offset-4 hover:underline pointer-coarse:min-h-11">{t('web.shell.notFound.home')}</a>
       {!left && !wasOpen && name === null && !home && <OtherAccount path={path} />}
     </div>
   )

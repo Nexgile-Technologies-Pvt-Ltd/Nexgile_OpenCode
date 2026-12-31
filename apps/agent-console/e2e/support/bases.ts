@@ -10,6 +10,7 @@ export interface GivenText {
   title: string
   text: string
   changedOn?: string
+  madeOn?: string
   address?: string
   readers?: string[]
   fields?: Record<string, string[]>
@@ -23,6 +24,9 @@ export interface GivenBase {
   editors?: string[]
   searchers?: string[]
   agents?: string[]
+  /** All bases with one of them can be searched as one (KNW-8), and these questions help to choose it. */
+  labels?: string[]
+  examples?: string[]
   /** Packages whose workflows bring documents. */
   writers?: string[]
   needsApproval?: boolean

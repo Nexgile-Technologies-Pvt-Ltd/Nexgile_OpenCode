@@ -13,6 +13,8 @@ import type { ProjectThreadsChangedEvent } from '@nexgile/shared/threads/types'
 import type { LoadedSkill } from '@nexgile/shared/skills/types'
 import type { SkillScanProgressEvent } from '@nexgile/shared/skills/skill-scan'
 import type { ScreenState } from './screen'
+import type { WorkspaceMachineState } from './containers'
+import type { SideServicesState } from './side-services'
 import type { SpecSyncFilesResult, SpecTaskStoppedEvent } from '@nexgile/spec-model/types'
 import type { SpecAgentJobResult } from '@nexgile/spec-model/agent-jobs'
 import type { SpecAgentChatEvent } from '@nexgile/shared/specs/agent-chat-runner'
@@ -44,6 +46,8 @@ export interface InputSettings {
   autoCapitalisation: boolean
   spellCheck: boolean
   sendMessageKey: 'enter' | 'cmd-enter'
+  /** EVR-6: a line under the box when a first message leaves out something important */
+  promptHints: boolean
 }
 
 export interface BroadcastEventMap {
@@ -61,6 +65,7 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.labels.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.statuses.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.automations.CHANGED]: [workspaceId: string]
+  [RPC_CHANNELS.automations.LIMITS_CHANGED]: [workspaceId: string, taskId: string]
   [RPC_CHANNELS.hooks.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.trust.CHANGED]: []
   [RPC_CHANNELS.skills.CHANGED]: [workspaceId: string, skills: LoadedSkill[]]
@@ -91,6 +96,11 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.managedSettings.CHANGED]: [state: ManagedSettingsState]
   /** HND-03: a workspace's Nexgile Cloud status changed (null: the cloud account itself, so every workspace) */
   [RPC_CHANNELS.cloudSpecs.CHANGED]: [workspaceId: string | null]
+  /** CLI-5: a chat of this computer that goes to the cloud came further, stopped or is there */
+  [RPC_CHANNELS.chatToCloud.CHANGED]: [overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview]
+  /** CLI-8: what the list of all work has, or how many wait in it, is other than before */
+  [RPC_CHANNELS.allWork.CHANGED]: [change: import('@nexgile/shared/all-work/change').WorkChange]
+  [RPC_CHANNELS.chatToComputer.CHANGED]: [overview: import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview]
   /** CWK-1: what the chats know of Specs changed, for somebody or for all */
   [RPC_CHANNELS.coworkSpecs.CHANGED]: []
   /** HND-03: a work item changed (its key), or the workspace's list (null) */
@@ -98,6 +108,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.browserSettings.CHANGED]: [state: BrowserSettingsState]
   [RPC_CHANNELS.claudeCodeSync.CHANGED]: [workspaceId: string, status: ClaudeCodeSyncStatus]
   [RPC_CHANNELS.projects.CHANGED]: [workspaceId: string, projects: LoadedProject[]]
+  /** WIS-7: `memory`: the id of the project, or `account`. */
+  [RPC_CHANNELS.memory.TIDY_CHANGED]: [workspaceId: string, memory: string]
   // Threads in projects (THR-01)
   [RPC_CHANNELS.threads.SETTINGS_CHANGED]: [settings: ThreadsSettings]
   [RPC_CHANNELS.threads.CHANGED]: [event: ProjectThreadsChangedEvent]
@@ -155,6 +167,9 @@ export interface BroadcastEventMap {
   // The cloud workspace's screen (MCH-7): its state to everybody, its picture to one watching client
   [RPC_CHANNELS.screen.STATE_CHANGED]: [state: ScreenState]
   [RPC_CHANNELS.screen.FRAME]: [frame: BrowserPanelFrame]
+  // Docker and the system packages of the cloud workspace (MCH-5)
+  [RPC_CHANNELS.containers.STATE_CHANGED]: [state: WorkspaceMachineState]
+  [RPC_CHANNELS.sideServices.STATE_CHANGED]: [state: SideServicesState]
 
   // Integrated terminal output (global; renderers filter by terminal id: the session id for its shell)
   [RPC_CHANNELS.terminal.DATA]: [terminalId: string, data: string]

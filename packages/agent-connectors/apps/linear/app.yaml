@@ -182,7 +182,7 @@ actions:
   read-file:
     version: "1"
     title: { en: Read a file, de: Eine Datei lesen }
-    about: { en: "A picture or a file that stands in a text or a comment. It comes into the case, at most 50 MB.", de: "Ein Bild oder eine Datei aus einem Text oder Kommentar. Sie kommt in den Fall, höchstens 50 MB." }
+    about: { en: "A picture or a file that stands in a text or a comment. It comes into the case, at most 100 MB.", de: "Ein Bild oder eine Datei aus einem Text oder Kommentar. Sie kommt in den Fall, höchstens 100 MB." }
     words:
       en: [download a file, open a picture, screenshot of a bug, attachment]
       de: [Datei herunterladen, Bild öffnen, Screenshot eines Fehlers, Anhang]
@@ -319,6 +319,7 @@ actions:
     docs: https://linear.app/developers/graphql#creating-and-editing-issues
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: &write write
     choices: { labels: label, addLabels: label, removeLabels: label, project: project, team: team }
@@ -353,11 +354,12 @@ actions:
     title: { en: Move an issue to another state, de: Ein Issue in einen anderen Status setzen }
     about: { en: "Into every state of its team. When the state is not there, the answer says which ones are.", de: "In jeden Status seines Teams. Gibt es den Status nicht, nennt die Antwort die vorhandenen." }
     words:
-      en: [close an issue, finish an issue, start work, change the status, reopen an issue, cancel an issue, accept from triage]
-      de: [Issue schließen, Issue abschließen, Arbeit beginnen, Status ändern, Issue wieder öffnen, Issue abbrechen, aus der Triage annehmen]
+      en: [close an issue, finish an issue, start work, change the status, reopen an issue, cancel an issue, accept from triage, set an issue to done]
+      de: [Issue schließen, Issue abschließen, Arbeit beginnen, Status ändern, Issue wieder öffnen, Issue abbrechen, aus der Triage annehmen, Issue auf erledigt setzen]
     docs: https://linear.app/developers/graphql#creating-and-editing-issues
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *write
     choices: { to: state }
@@ -431,6 +433,7 @@ actions:
     docs: *api
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *write
     input: { type: object, properties: { comment: { type: string, title: Number of the comment, minLength: 1, maxLength: 100 } }, required: [comment] }
@@ -467,6 +470,7 @@ actions:
     docs: https://linear.app/developers/attachments
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *write
     input: { type: object, properties: { number: { type: string, title: Number of the link, minLength: 1, maxLength: 100 } }, required: [number] }
@@ -503,6 +507,7 @@ actions:
     docs: https://linear.app/docs/issue-relations
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: *write
     input: { type: object, properties: { issue: *issue, relation: { type: string, title: Number of the relation, minLength: 1, maxLength: 100 } }, required: [issue, relation] }

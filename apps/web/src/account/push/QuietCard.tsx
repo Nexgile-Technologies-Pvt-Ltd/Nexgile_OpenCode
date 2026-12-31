@@ -43,11 +43,16 @@ export function QuietCard({ settings, onSave, mine = browserTimeZone() }: { sett
       id={`${id}-title`}
       title={t('web.notifications.push.quiet.title')}
       note={t(settings.quiet ? 'web.notifications.push.quiet.on' : 'web.notifications.push.quiet.off')}
-      beside={<SettingsSwitch checked={settings.quiet} aria-labelledby={`${id}-title`} onChange={(event) => onSave({ quiet: event.target.checked })} data-push-quiet="switch" />}
+      beside={
+        // the label makes room for a thumb around it
+        <label className="-m-3 flex cursor-pointer p-3">
+          <SettingsSwitch checked={settings.quiet} aria-labelledby={`${id}-title`} onChange={(event) => onSave({ quiet: event.target.checked })} data-push-quiet="switch" />
+        </label>
+      }
     >
       {settings.quiet && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-3 text-label-sm" data-push-quiet-hours="">
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {field('from')}
             <span aria-hidden="true">{t('web.notifications.push.quiet.to')}</span>
             {field('to')}

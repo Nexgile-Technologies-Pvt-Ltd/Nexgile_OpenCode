@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 import { Ban, Bot, Cloud, Forward, Laptop, RotateCcw, Siren, Trash2 } from 'lucide-react'
 import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemListItem } from '@nexgile/platform-client'
+import { isEventAbout, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -52,11 +53,13 @@ import { AskProjectDialog } from '../requests/AskProject'
 import { RecordUrgentFixDialog } from '../urgent/RecordUrgentFix'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
+import { useMayAsk } from '../agent/may-ask'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
 import { STATE_TONES, withChange, type StateTone } from './item-fields'
 import type { ItemHeadingLevel } from './ItemFold'
 import { ItemMemoryContext, onTheirWay, useMemoryNow, type ItemMemory } from './item-memory'
 import { SetThere } from './ItemFields'
+import { findItemKeys } from './ItemKeyChoices'
 import { ItemState } from './ItemScreen'
 import type { ItemLookups } from './use-item-lookups'
 import { serverNow } from '../../server-clock'
@@ -96,6 +99,8 @@ export interface WorkItemContentProps {
   lookups: ItemLookups
   /** What the person began in it: it outlives this component where the item is drawn anew. */
   memory: ItemMemory
+  /** What was read of it beforehand: it is shown at once, and read again. */
+  first?: WorkItemDetail | null
   /** The item's row in the list beside it. */
   row?: WorkItemListItem | null
   /** The level of the item's title (WRK-2): 1 on its page, 3 in a sheet. */
@@ -119,15 +124,16 @@ export function withRow(item: WorkItemDetail, row: WorkItemListItem | null | und
 }
 
 /** An item and everything a person can do with it: reads, saves with the version, and the conflict's "apply again". */
-export function WorkItemContent({ org, project, itemKey, client, lookups, memory, row = null, heading, onRead, onProjectChanged, onDeleted, children }: WorkItemContentProps) {
+export function WorkItemContent({ org, project, itemKey, client, lookups, memory, first = null, row = null, heading, onRead, onProjectChanged, onDeleted, children }: WorkItemContentProps) {
   const { t, i18n } = useTranslation()
   const copyLink = useCopyLinkEntry()
   const { session } = useSession()
-  const [state, setState] = useState<ItemState>({ status: 'loading', item: null, error: null })
+  const [state, setState] = useState<ItemState>(first ? { status: 'ready', item: first, error: null } : { status: 'loading', item: null, error: null })
   const { turns } = memory
   const { isSaving: saving, problem, failed, told, sending } = useMemoryNow(memory)
   const [drawn, drawAnew] = useDrawnAnew('[data-item-field="title"], [data-item-field-open="title"], [data-item-add-field]')
   const params = { orgId: org.orgId, key: itemKey }
+  const findItems = useCallback((words: string) => findItemKeys(client, { orgId: org.orgId, projectId: project.id, projectKey: project.key }, words), [client, org.orgId, project.id, project.key])
   const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const { people, assignees, specs, statuses, phases } = lookups
@@ -191,7 +197,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     void commentList.refresh()
     void cloudRuns.reload()
   }
-  useProjectEvents(org.orgId, project.id, refreshAll)
+  const itemId = state.item?.id ?? null
+  useProjectEvents(org.orgId, project.id, refreshAll, undefined, undefined, useCallback((event: ProjectEvent) => itemId === null || isEventAbout(event, [itemId]), [itemId]))
   // CWK-6: that an item waits for its turn, or moved up, changes nothing that the project's events tell
   useAgentsAtWorkEvents(org.orgId, part ? null : project.id, useReadSoon(cloudRuns.reload))
   // Its row is newer: somebody changed it there, or the list heard of it first
@@ -291,7 +298,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     await send(fields, version, saved)
   }
   // AGT-6: Start agent chat while Ask the agent is on
-  const agentChatOn = useFlag('specs.agent_chat', org.orgId)
+  const mayAsk = useMayAsk(org, project.id)
+  const agentChatOn = useFlag('specs.agent_chat', org.orgId) && mayAsk
   const [urgentOn, requestsOn] = [useFlag('specs.urgent_fixes', org.orgId), useFlag('specs.project_requests', org.orgId)]
   // JSY-2: with one of the two switches off, what is changed here waits
   const [syncOn, sendingOn] = [useFlag('specs.tracker_sync', org.orgId), useFlag('specs.tracker_sending', org.orgId)]
@@ -371,6 +379,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       return changed
     }),
     onRemoveDependency: key => void run(() => client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } })),
+    findItems,
     onAddLink: (url, done) => void run(async () => {
       await client.call('specs.workItems.addLink', { params, body: { kind: 'pull_request', url } })
       done()
@@ -562,7 +571,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
         mayRun && buttonState.quiet && { id: 'run-again', label: t('specs.cloudRun.button.again'), icon: Cloud, data: { 'data-run-in-cloud': 'again' }, onSelect: startRun },
         buttonState?.disabled && { id: 'run', label: t('specs.cloudRun.button.run'), icon: Cloud, data: { 'data-run-in-cloud': 'run' }, notNow: t(buttonState.reasonKey ?? 'specs.cloudRun.button.closed'), onSelect: () => {} },
         agentChatOn && { id: 'chat', label: t('specs.workItems.page.startAgentChat'), icon: Bot, data: { 'data-item-start-chat': '' }, onSelect: (from) => startAgentChat({ from }) },
-        { id: 'connect', label: t('specs.connectAgent.workOnThis'), icon: Laptop, data: { 'data-item-connect-agent': '' }, href: connectAgentPath(org.slug) },
+        !project.guest && { id: 'connect', label: t('specs.connectAgent.workOnThis'), icon: Laptop, data: { 'data-item-connect-agent': '' }, href: connectAgentPath(org.slug) },
         copyLink(workItemPath(org.slug, project.key, item.key)),
       ],
     },

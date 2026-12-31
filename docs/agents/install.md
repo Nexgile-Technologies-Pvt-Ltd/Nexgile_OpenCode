@@ -215,6 +215,7 @@ network:
 - **Azure:** in place of the role, `annotations: { azure.workload.identity/client-id: … }` under `serviceAccount`, and `podLabels: { azure.workload.identity/use: "true" }`.
 - **The way in:** the annotations are those of `ingress-nginx`. The controller of F5 calls them `nginx.org/client-max-body-size: 50m` and `nginx.org/proxy-read-timeout: 100s`. For every other way in, [these are the sizes and times](runtime.md#behind-a-proxy) that it has to let through.
 - **The network** knows addresses and no names. The addresses of a cloud's services change, so the example opens port 443 to everything outside your own network. It is stricter with a proxy that knows names: [let the Runtime use it](models.md#proxy-and-certificates), and name the proxy as the only target beside the database.
+- **Programs over gRPC:** when the settings have the part [`grpc`](grpc.md), the chart opens its port and makes a Service `<release>-grpc` for it. `grpc.from` says who may call it.
 - All choices with their explanation: `helm show values ./nexgile-agents`.
 
 ### 8. Install

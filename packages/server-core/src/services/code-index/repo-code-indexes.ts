@@ -158,6 +158,16 @@ export interface HeldSearch {
   truncated: boolean
 }
 
+/** An index while no job of its repository runs: its kept copy, and the files as the copy has them. */
+export interface StillIndex {
+  copy: string
+  root: string
+  commit: string
+  /** The files that it would hold with room for all. */
+  total: number
+  codeRules?: Pick<CodeRules, 'codePage' | 'plainFiles'>
+}
+
 export type CodeIndexJobMode = 'build' | 'incremental' | 'full' | 'rebuild' | 'none'
 
 interface Job {
@@ -179,6 +189,8 @@ interface Repo {
   rules: string
   queued: Job | null
   running: Job | null
+  /** Somebody reads its files as they are (`still`), until this resolves: no job begins. */
+  held: Promise<void> | null
   idleWaiters: Array<() => void>
   lastError?: CodeIndexRepoStatus['lastError']
   /** The files of `commit` the index did not take; undefined until counted, null when they could not be. */
@@ -338,6 +350,14 @@ export class RepoCodeIndexes {
     return this.repos.get(repository)?.commit ?? ''
   }
 
+  /** Nobody ever pushed to it: its clone knows no branch at all. False as well where that cannot be said. */
+  async hasNoCommit(repository: string): Promise<boolean> {
+    const root = this.rootOf(repository)
+    if (!root || !existsSync(join(root.mountPath, '.git'))) return false
+    const run = await this.runGit(['-C', root.mountPath, 'for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes/origin', 'refs/heads'])
+    return run.code === 0 && run.stdout.trim() === ''
+  }
+
   /** One status per connected repository. */
   status(): CodeIndexRepoStatus[] {
     return this.opts.roots().map(root => this.statusOf(this.repo(root.repository), root))
@@ -374,7 +394,7 @@ export class RepoCodeIndexes {
   async forget(repository: string): Promise<void> {
     const repo = this.repos.get(repository)
     if (!repo || this.rootOf(repository)) return
-    await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    await this.waitStill(repo)
     await repo.index?.saved()
     repo.index?.dispose()
     this.repos.delete(repository)
@@ -392,7 +412,7 @@ export class RepoCodeIndexes {
   async close(repository: string): Promise<void> {
     const repo = this.repos.get(repository)
     if (!repo) return
-    await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    await this.waitStill(repo)
     // Written before this resolves, so that nothing writes the copy again once it is deleted (`dropCopy`)
     await repo.index?.saved()
     if (this.repos.get(repository) !== repo || repo.running || repo.queued) return
@@ -452,6 +472,36 @@ export class RepoCodeIndexes {
       ? { ...(await live.searchNow(query, limits)), files, truncated }
       : this.opts.cacheDir ? await searchKeptIndex(this.opts.cacheDir, path, query, limits) : null
     return found && { files: found.files, truncated: found.truncated, hits: found.hits.map(hit => ({ ...hit, text: redactSecretsInText(hit.text) })) }
+  }
+
+  /**
+   * WIS-1: `work` with the repository's index and files as they are now, once its jobs ended; none begins before it did. Null
+   * without a finished index that is kept. One at a time for each repository.
+   */
+  async still<T>(repository: string, work: (at: StillIndex) => Promise<T>): Promise<T | null> {
+    const repo = this.repo(repository)
+    await this.waitStill(repo)
+    let release!: () => void
+    repo.held = new Promise(done => { release = done })
+    try {
+      await repo.index?.saved()
+      const root = this.rootOf(repository)
+      const status = repo.index?.status()
+      const copy = root && this.opts.cacheDir ? join(this.opts.cacheDir, indexCacheFileName(root.path)) : null
+      if (!root || !copy || !status || status.state !== 'ready' || !repo.commit || repo.indexPath !== root.path || !existsSync(copy)) return null
+      const { codePage, plainFiles } = root.codeRules ?? {}
+      return await work({
+        copy,
+        root: root.path,
+        commit: repo.commit,
+        total: this.statusOf(repo, root).fileTotal ?? status.fileCount,
+        ...(codePage || plainFiles ? { codeRules: { ...(codePage ? { codePage } : {}), ...(plainFiles ? { plainFiles } : {}) } } : {}),
+      })
+    } finally {
+      repo.held = null
+      release()
+      this.pump()
+    }
   }
 
   /** RPO-5.2: the bytes of the copy kept of an index over `path`; null without one. */
@@ -553,7 +603,7 @@ export class RepoCodeIndexes {
   private repo(name: string): Repo {
     let repo = this.repos.get(name)
     if (!repo) {
-      repo = { name, index: null, indexPath: null, commit: '', rules: '', queued: null, running: null, idleWaiters: [], changesAt: 0, queuedAt: 0 }
+      repo = { name, index: null, indexPath: null, commit: '', rules: '', queued: null, running: null, held: null, idleWaiters: [], changesAt: 0, queuedAt: 0 }
       this.repos.set(name, repo)
     }
     return repo
@@ -620,7 +670,7 @@ export class RepoCodeIndexes {
   private pump(): void {
     while (this.active < this.concurrency) {
       const next = [...this.repos.values()]
-        .filter(r => r.queued && !r.running)
+        .filter(r => r.queued && !r.running && !r.held)
         .sort((a, b) => a.queuedAt - b.queuedAt)[0]
       if (!next) return
       const job = next.queued!
@@ -660,6 +710,14 @@ export class RepoCodeIndexes {
         }, maxMs)
       }
     })
+  }
+
+  /** Resolves when no job of the repository runs or waits, and nobody reads its files (`still`). */
+  private async waitStill(repo: Repo): Promise<void> {
+    while (repo.running || repo.queued || repo.held) {
+      if (repo.held) await repo.held
+      else await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    }
   }
 
   private async pauseIfAsked(): Promise<void> {
@@ -859,7 +917,13 @@ export class RepoCodeIndexes {
   private async ensureWorktree(root: CodeIndexRoot, commit: string): Promise<boolean> {
     const path = resolve(root.path)
     const clone = resolve(root.mountPath)
-    if (root.ownClone && path === clone) return false
+    if (root.ownClone && path === clone) {
+      if (await this.headOf(root)) return false
+      // A clone of a repository in which nothing was pushed yet stands on no commit: the first push is its first checkout
+      const first = await this.runGit(['-C', path, 'checkout', '--detach', '--force', '--quiet', commit])
+      if (first.code !== 0) throw new JobFailure('checkout_failed', gitDetail(first))
+      return true
+    }
     if (path === clone || isInside(path, clone) || isInside(clone, path)) throw new JobFailure('worktree_failed', 'overlaps_clone')
     if (this.isWorktreeOf(path, clone)) return false
     if (existsSync(path)) {

@@ -200,7 +200,7 @@ function LocalCompactWorkspaceSwitcher({
               className="size-6 rounded-sm shadow-elev-0"
               fallbackClassName="rounded-full text-[0.6875rem]"
             />
-            <span className="truncate min-w-0 flex-1 text-left">{selectedWorkspace?.name || 'Workspace'}</span>
+            <span className="truncate min-w-0 flex-1 text-left">{selectedWorkspace?.name || t('workspaceSwitcher.workspace')}</span>
             {selectedWorkspace?.cloud && <CloudWorkspaceBadge />}
             <ChevronDown data-slot="chevron" className="h-3 w-3 text-tertiary shrink-0" />
             {hasUnreadInOtherWorkspaces && <span className="size-1.5 rounded-full bg-accent-solid shrink-0" />}

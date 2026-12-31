@@ -116,13 +116,15 @@ export interface ReadyDetailProps {
   words: ReadyLanguage
   language: ReadyLanguage
   onLanguage(next: ReadyLanguage): void
+  /** The project out of which the person came. */
+  from: string | null
   /** The person took it: the list is read again. */
   onChanged(): void
   mayTake: boolean
   mayTry: boolean
 }
 
-export function ReadyDetail({ client, skill, words, language, onLanguage, onChanged, mayTake, mayTry }: ReadyDetailProps) {
+export function ReadyDetail({ client, skill, words, language, onLanguage, from, onChanged, mayTake, mayTry }: ReadyDetailProps) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const id = useId()
@@ -200,7 +202,7 @@ export function ReadyDetail({ client, skill, words, language, onLanguage, onChan
           )}
         </div>
       </div>
-      {isTaking && one && <Suspense><TakeDialog client={client} skill={skill} one={one} words={words} language={language} onTaken={() => { again(); onChanged() }} onClose={() => setTaking(false)} /></Suspense>}
+      {isTaking && one && <Suspense><TakeDialog client={client} skill={skill} one={one} words={words} language={language} from={from} onTaken={() => { again(); onChanged() }} onClose={() => setTaking(false)} /></Suspense>}
     </section>
   )
 }

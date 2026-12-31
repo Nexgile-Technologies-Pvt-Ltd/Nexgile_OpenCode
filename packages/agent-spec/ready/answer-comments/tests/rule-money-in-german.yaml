@@ -1,0 +1,5 @@
+id: rule-money-in-german
+title: The same in German
+rule: gets-an-answer
+input: { kind: "complaint", answer: "Das tut uns leid. Sie bekommen 20 Prozent Rabatt." }
+expect: { output: ["${output.gets} == 'a-look'"] }

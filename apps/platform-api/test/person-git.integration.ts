@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { registerPersonGitHooks, registerPersonGitJobs } from '../src/modules/git/person/jobs.ts'
 import { HostAway } from '../src/modules/git/person/hosts.ts'
 import { PersonGit, PERSON_COMMITS_FLAG } from '../src/modules/git/person/service.ts'
+import { HOME, OFFICE, onlyFromOffice } from './helpers/address-list.ts'
 import { githubWorld, type GitHubWorld } from './helpers/github-world.ts'
 import { addMember, BASE, type OrgRef, type Person } from './helpers/two-orgs.ts'
 
@@ -57,7 +58,7 @@ const audits = async (action: string, userId: string) =>
   (await g.w.t.admin`select details, actor_type, org_id from audit_events where action = ${action} and target_id = ${userId} order by occurred_at, id`) as Array<{ details: Record<string, unknown>; actor_type: string; org_id: string }>
 
 beforeAll(async () => {
-  g = await githubWorld({ jobs: (registry, w) => registerPersonGitJobs(registry, w.deps.personGit) })
+  g = await githubWorld({ jobs: (registry, w) => registerPersonGitJobs(registry, w.deps) })
   people = g.w.deps.personGit
   removeHooks = registerPersonGitHooks(people)
   expect((await g.install(g.members.admin, g.org.id)).location).toContain('installed=1')
@@ -105,6 +106,31 @@ describe('whose name stands on commits', () => {
       expect((await g.w.call(g.members.admin, 'PUT', `/api/v1/orgs/${g.org.id}/git/settings`, body)).status).toBe(400)
     }
     expect((await settings(g.members.admin)).commits.identity).toBe('bot')
+  })
+
+  test('from an address that the organisation did not list, its Git accounts are neither shown nor changed (CTL-4)', async () => {
+    await choose('person')
+    const { editor } = g.members
+    expect((await link(editor)).location).toContain('linked')
+    const { id } = (await rowOf(editor))!
+    const other = await g.newOrg('elsewhere-too')
+    const from = (ip: string, who: Person, method: string, path: string, body?: unknown) => g.w.call(who, method, path, body, { 'x-test-ip': ip })
+    const listed = async (ip: string) => ((await from(ip, editor, 'GET', '/api/v1/me/git-identities')).body.organisations as Array<{ id: string }> | undefined)?.map((org) => org.id) ?? []
+    expect(await listed(HOME)).toEqual([g.org.id])
+    await onlyFromOffice(g.w, g.org.id, 'on', [g.w])
+    try {
+      expect([await listed(HOME), await listed(OFFICE)]).toEqual([[], [g.org.id]])
+      const begin = { orgId: g.org.id, baseUrl: g.fake.webUrl }
+      expect([(await from(HOME, editor, 'POST', ACCOUNTS, begin)).body.error.code, (await from(OFFICE, editor, 'POST', ACCOUNTS, begin)).status]).toEqual(['address_refused', 200])
+      expect((await from(HOME, editor, 'DELETE', `${ACCOUNTS}/${g.org.id}/${id}`)).body.error.code).toBe('address_refused')
+      for (const [method, path, body] of [['POST', ACCOUNTS, begin], ['DELETE', `${ACCOUNTS}/${g.org.id}/${id}`, undefined]] as const) {
+        const { status, text } = await from(HOME, other.owner, method, path, body)
+        expect([status, text.includes('address')]).toEqual([404, false])
+      }
+      expect(await rowOf(editor)).toMatchObject({ id })
+    } finally {
+      await onlyFromOffice(g.w, g.org.id, null, [g.w])
+    }
   })
 
   test('with the switch off no answer has any of it, and nothing of it can be asked for', async () => {

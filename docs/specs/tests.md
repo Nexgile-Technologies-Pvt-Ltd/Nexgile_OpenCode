@@ -77,7 +77,7 @@ last run of a test set is a completed test run here, with a test case for each t
   others stay ticked. Admins and Owners also delete the ticked cases after a confirmation that says how many.
 - What others change, and the cases that the agent makes beside the list, show by themselves. The list stays as long as it
   was, and ticked cases stay ticked; the same goes for the lists of runs, of a run's executions and of bugs.
-- **+ Test case** opens the create dialog: title, status, default assignee, labels, description, preconditions and at
+- **New test case** opens the create dialog: title, status, default assignee, labels, description, preconditions and at
   least one step, checked as the API checks them before anything is sent (a double click creates one case). The new
   case's key is shown with a link to it.
 
@@ -107,7 +107,7 @@ last run of a test set is a completed test run here, with a test case for each t
 - Each run with its status, owner, environment, completion (tested of total, with a bar) and the count of each
   result. **Search** by words of the name, in any order, and filter by status, owner (**Me** or a member) and when it was made (the
   last 7, 30 or 90 days); the filters are in the address.
-- **+ Test run** (Editors and up) opens the create dialog: a name (1 to 200 characters), an environment (optional,
+- **New test run** (Editors and up) opens the create dialog: a name (1 to 200 characters), an environment (optional,
   such as "staging, build 2.4.1") and the cases. The picker lists the Active and Draft cases by number (a Draft case
   is shown, never ticked; Deprecated ones are not offered), with a search and a filter by label. **Select all** ticks
   every Active case that matches, up to 500, and says how many Draft cases it skipped. One tester for all, and a

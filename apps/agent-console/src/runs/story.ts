@@ -7,7 +7,7 @@
  * items are one line that can be opened.
  */
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
-import { madeBy } from './made.ts'
+import { goneDrafts, madeBy } from './made.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { goesBack, indexRun, type RunIndex, type StepState } from './run-index.ts'
 import { sentenceOf, startedRun, type Tone } from './sentence.ts'
@@ -76,7 +76,7 @@ const isLoop = (step: StepState): boolean => step.kind === 'each' || step.kind =
 /** Whether a step holds others in the story. A `choose` does not: what was chosen is told as if it stood there. */
 const isHolder = (step: StepState): boolean => isLoop(step) || step.kind === 'parallel'
 /** Steps whose good end says nothing, because another event has told already how it went. */
-const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each', 'repeat', 'parallel', 'write-file'])
+const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each', 'repeat', 'parallel', 'write-file', 'protect'])
 
 /** Whether an event belongs to the first depth. */
 function isTold(event: RunEvent, index: RunIndex): boolean {
@@ -89,6 +89,10 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
       return index.isOtherModel(event)
     // it stands beside the call, where somebody looks for it
     case 'model.thought':
+      return false
+    // how the lists for the model were written is for whoever looks at what it costs
+    case 'lists.sent':
+    case 'lists.read':
       return false
     // that an answer had to be written twice changes nothing for whoever reads the story
     case 'model.level':
@@ -106,9 +110,9 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
     // the word of one of several stands nowhere else
     case 'outside.answered':
       return event.v === 2
-    // the page about its computer has every act. Here stands what a person had a hand in, and what did not go well
+    // the page about its computer has every act. Here stands what a person had a hand in, what did not go well, and that pages lay outside of the network
     case 'computer.opened':
-      return event.times > 1
+      return event.times > 1 || event.place !== undefined
     case 'computer.acted':
       return event.end !== 'done' || event.asks !== null || event.act === 'sign_in'
     // the page about its workbench has every command. Here stands what came in from outside, what went out, and what was not allowed
@@ -201,6 +205,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
 
   const waitingSteps = new Set<string>()
   const receiptOf = receiptsOf(events, index, words)
+  const gone = goneDrafts(events)
   for (const view of events) {
     const { event } = view
     if (event.type === 'newer') {
@@ -215,7 +220,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
     const waits = isWaiting(event, index)
     if (waits && step) waitingSteps.add(step.key)
     const tone = waits === undefined ? sentence.tone : waits ? 'waiting' : 'plain'
-    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...(view.bytes !== undefined && { bytes: view.bytes }), ...receiptOf(event), ...madeBy(view) })
+    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...(view.bytes !== undefined && { bytes: view.bytes }), ...receiptOf(event), ...madeBy(view, gone) })
   }
 
   // what is going on now stands at the end of its place, unless it is told already what it waits for

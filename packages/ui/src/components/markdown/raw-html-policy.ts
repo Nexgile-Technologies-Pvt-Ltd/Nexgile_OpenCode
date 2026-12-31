@@ -36,6 +36,7 @@
 import rehypeSanitize, { defaultSchema, type Options as SanitizeSchema } from 'rehype-sanitize'
 import type { Plugin } from 'unified'
 import type { Element, Root } from 'hast'
+import { HIDDEN_SIGN_ELEMENT } from './remarkHiddenSigns'
 import { SPEC_TASK_TAG_ELEMENT } from './remarkSpecTaskMarkers'
 
 export interface RawHtmlPolicyOptions {
@@ -54,7 +55,7 @@ export const REMOVED_WITH_CONTENT = [
 export const REMOVED_KEEPING_TEXT = ['form', 'button', 'label', 'fieldset', 'legend', 'output', 'video', 'audio', 'canvas'] as const
 
 /** Inert formatting answers use, beyond GitHub's list. */
-const EXTRA_TAGS = ['markdown', SPEC_TASK_TAG_ELEMENT, 'u', 'mark', 'small', 'abbr', 'caption']
+const EXTRA_TAGS = ['markdown', SPEC_TASK_TAG_ELEMENT, HIDDEN_SIGN_ELEMENT, 'u', 'mark', 'small', 'abbr', 'caption']
 
 /** Global attributes of the default schema this policy does not allow (forms, DOM clobbering). */
 const DROPPED_GLOBALS = new Set(['id', 'name', 'action', 'method', 'encType', 'acceptCharset', 'accept', 'accessKey'])
@@ -97,6 +98,7 @@ export function rawHtmlSchema(options: RawHtmlPolicyOptions = {}): SanitizeSchem
       code: [['className', /^language-./, 'math-inline', 'math-display']],
       div: [...(base.div ?? []), 'dataSectionId', 'dataHeadingLevel', ['className', 'markdown-section']],
       [SPEC_TASK_TAG_ELEMENT]: ['dataSpecTaskTag'],
+      [HIDDEN_SIGN_ELEMENT]: ['dataHiddenKind', 'dataHiddenNumber'],
       markdown: [],
     },
     // URLs: Markdown.tsx's urlTransform and `a` component (file links, blocked schemes)

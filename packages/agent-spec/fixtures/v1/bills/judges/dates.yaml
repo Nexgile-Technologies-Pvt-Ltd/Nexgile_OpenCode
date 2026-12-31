@@ -1,0 +1,9 @@
+id: dates
+title: Dates are in order
+code:
+  language: javascript
+  script: dates
+  values: { order: [ordered, delivered] }
+  limits: { seconds: 5, memory_mb: 128 }
+sees: []
+for: every_test

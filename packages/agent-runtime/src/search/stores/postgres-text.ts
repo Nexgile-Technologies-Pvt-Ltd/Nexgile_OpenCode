@@ -18,6 +18,7 @@ export interface Dialect {
   readonly fewTogether?: true
   /** Refuses a version that cannot do what is asked here, with the one that can. */
   check?(line: SqlLine, signal: AbortSignal): Promise<void>
+  version?(line: SqlLine, signal: AbortSignal): Promise<unknown>
 }
 
 export const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`

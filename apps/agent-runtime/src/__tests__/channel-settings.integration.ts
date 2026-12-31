@@ -430,7 +430,7 @@ describe('in the settings file', () => {
   })
 
   test('without the part "settings", only the file sets up channels', async () => {
-    const own = await createInstallation((text) => settingsOf(text).replace('files, settings]', 'files]'))
+    const own = await createInstallation((text) => settingsOf(text).replace('files, settings]', 'files]'), undefined, { off: ['settings'] })
     try {
       const one = await own.start({ fetch: signIn, parts: ANOTHER })
       const admin = await addPerson(one, 'Ada', { finance: ['administrator'] })

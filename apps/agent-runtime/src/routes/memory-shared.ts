@@ -40,6 +40,11 @@ export const WeightNow = z.object({
 })
 export const weightNow = ({ weight, importance, fades }: Pick<ShownListed, 'weight' | 'importance' | 'fades'>): z.input<typeof WeightNow> | null => weight && { ...weight, set: { importance, fades } }
 
+/** By what an entry was found. */
+export const FoundBy = z.enum(['words', 'meaning', 'both'])
+/** Why only words were compared. `no_model`: the area has no model that compares meanings. `not_ready`: it is still reading the entries. `only_codes`: a number is looked for by its letters alone. */
+export const OnlyWords = z.enum(['no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'too_many', 'service_away'])
+
 export const READERS = { kind: 'roles', roles: ['operator', 'auditor'] } as const
 export const CHANGERS = { kind: 'roles', roles: ['operator'], people: true } as const
 export const OWN = { kind: 'own' } as const

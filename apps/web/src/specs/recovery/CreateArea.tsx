@@ -129,7 +129,7 @@ export function CreateAreaDialog({ client, params, area, userId, seq, readHref =
               <span className="flex min-w-0 flex-col wrap-anywhere">
                 <span className="font-medium">{d.title}</span>
                 <span className="text-foreground/70">
-                  {d.kind === 'system_design' ? t('specs.recovery.create.design') : d.parent ? t('specs.recovery.create.under', { parent: documents.find((p) => p.name === d.parent)?.title ?? d.parent }) : t('specs.recovery.create.feature')}
+                  {d.kind === 'system_design' ? t('specs.recovery.create.design') : d.kind === 'product' ? t('specs.recovery.create.product') : d.parent ? t('specs.recovery.create.under', { parent: documents.find((p) => p.name === d.parent)?.title ?? d.parent }) : t('specs.recovery.create.feature')}
                 </span>
                 {there && <span data-recovery-made="">{t('specs.recovery.create.there')}</span>}
                 {missing > 0 && <span className="text-destructive" data-recovery-short={missing}>{t('specs.recovery.create.short', { count: missing, sections: formatNumber(missing) })}</span>}

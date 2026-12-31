@@ -185,6 +185,13 @@
   }
 }
 
+/* Once all is decided and nothing comes after it, the button that closes the bar stands beside the words, and takes no row of its own */
+.review-dock[data-dock-done] .review-dock-row:has(> .review-dock-end > button[data-dock-close]:only-child) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  & > .review-dock-all { flex: 1; }
+}
+
 /* On a phone the way through this document is one line, and the way to the next one another */
 @container review-dock (max-width: 26rem) {
   .review-dock-row { gap: .375rem; }
@@ -200,6 +207,13 @@
     justify-content: flex-end;
     & > .review-dock-place { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
+}
+
+/* A phone with letters twice as large: both answers for all changes stand in one line, so that the text above keeps some of its own */
+@container review-dock (max-width: 14rem) {
+  .review-dock { padding: .25rem .375rem; }
+  .review-dock-row, .review-dock-all { gap: .25rem; }
+  .review-dock-button { padding-inline: .375rem; }
 }
 
 /* A low window, such as one of a laptop at 200 %: one line, so that the change and its card fit above it. The button that leads to the
@@ -283,7 +297,9 @@
 
 .change-card-acts {
   display: flex;
-  flex: none;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: .5rem;
   margin-inline-start: auto;
 }

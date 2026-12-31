@@ -28,10 +28,44 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // BLD-8: from where each branch was made, and what holds for it
   studio_branches: {
-    columns: ['org_id', 'project_id', 'made_from', 'made_from_name', 'made_from_version', 'main_version', 'own_version', 'ahead_before', 'is_protected', 'may_release', 'made_by', 'made_at'],
+    columns: ['org_id', 'project_id', 'made_from', 'made_from_name', 'made_from_version', 'main_version', 'own_version', 'ahead_before', 'counted_own', 'counted_main', 'ahead_then', 'behind_then', 'is_protected', 'may_release', 'made_by', 'made_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_branches')<Row>`
-      select org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, ahead_before, is_protected, may_release, made_by, made_at
+      select org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, ahead_before, counted_own, counted_main, ahead_then, behind_then, is_protected, may_release, made_by, made_at
       from studio_branches where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
+  },
+  // BLD-9: what was brought from one branch into another. `decisions` says for each place that both had changed whose words were taken, and has no words of the package
+  studio_promotions: {
+    columns: [
+      'id', 'org_id', 'project_id', 'source_id', 'source_name', 'source_version', 'target_id', 'target_name', 'target_before', 'target_version', 'way', 'state', 'message', 'decisions', 'deciders',
+      'changed_count', 'approved_before', 'request', 'asked_by', 'asked_at', 'ended_by', 'ended_at', 'undone_version', 'undone_by', 'undone_at',
+    ],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_promotions')<Row>`
+      select id, org_id, project_id, source_id, source_name, source_version, target_id, target_name, target_before, target_version, way, state, message, decisions, to_jsonb(deciders) as deciders,
+        changed_count, approved_before, request, asked_by, asked_at, ended_by, ended_at, undone_version, undone_by, undone_at
+      from studio_promotions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_promotion_answers: {
+    columns: ['org_id', 'promotion_id', 'project_id', 'user_id', 'said', 'note', 'at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_promotion_answers')<Row>`
+      select org_id, promotion_id, project_id, user_id, said, note, at from studio_promotion_answers where org_id = ${tx.orgId}
+        and (${id(after, 'promotion_id')}::uuid is null or (promotion_id, user_id) > (${id(after, 'promotion_id')}::uuid, ${id(after, 'user_id')}::uuid)) order by promotion_id, user_id limit ${limit}`,
+  },
+  // BLD-9: the ways of the organisation, which one a project goes, and which places of its files belong to the step
+  studio_ways: {
+    columns: ['id', 'org_id', 'name', 'is_default', 'steps', 'version', 'made_by', 'made_at', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_ways')<Row>`
+      select id, org_id, name, is_default, steps, version, made_by, made_at, changed_by, changed_at from studio_ways where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_project_ways: {
+    columns: ['org_id', 'project_id', 'way_id', 'set_by', 'set_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_project_ways')<Row>`
+      select org_id, project_id, way_id, set_by, set_at from studio_project_ways where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
+  },
+  studio_step_values: {
+    columns: ['id', 'org_id', 'project_id', 'file', 'path', 'added_by', 'added_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_step_values')<Row>`
+      select id, org_id, project_id, file, path, added_by, added_at from studio_step_values where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   // ORG-1: who may see and change it, with the groups that the organisation made
   studio_project_people: {
@@ -53,6 +87,80 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, group_id, user_id, added_by, added_at from org_group_members where org_id = ${tx.orgId}
         and (${id(after, 'group_id')}::uuid is null or (group_id, user_id) > (${id(after, 'group_id')}::uuid, ${id(after, 'user_id')}::uuid))
       order by group_id, user_id limit ${limit}`,
+  },
+  // CTL-3: the roles that the organisation put together itself, and who has them
+  org_roles: {
+    columns: ['org_id', 'id', 'name', 'description', 'made_from', 'rights', 'known', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_roles')<Row>`
+      select org_id, id, name::text as name, description, made_from, rights, known, version, created_by, created_at, updated_by, updated_at
+      from org_roles where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  org_role_grants: {
+    columns: ['org_id', 'id', 'role_id', 'user_id', 'group_id', 'directory_group_id', 'token_id', 'given_by', 'given_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_role_grants')<Row>`
+      select org_id, id, role_id, user_id, group_id, directory_group_id, token_id, given_by, given_at
+      from org_role_grants where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // CTL-6: the named sets of rules, and where each one holds
+  org_rule_sets: {
+    columns: ['org_id', 'id', 'name', 'description', 'ready', 'rules', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_rule_sets')<Row>`
+      select org_id, id, name::text as name, description, ready, rules, version, created_by, created_at, updated_by, updated_at
+      from org_rule_sets where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  org_rule_set_places: {
+    columns: ['org_id', 'id', 'set_id', 'repository_id', 'group_id', 'directory_group_id', 'workspace_id', 'task', 'automation_id', 'door', 'given_by', 'given_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_rule_set_places')<Row>`
+      select org_id, id, set_id, repository_id, group_id, directory_group_id, workspace_id, task, automation_id, door, given_by, given_at
+      from org_rule_set_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // MCH-13: the sign-ins to cloud accounts, for what each one is, and for which threads there was a token; the keys that sign are the platform's
+  identity_names: {
+    columns: ['org_id', 'name', 'taken_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_identity_names')<Row>`
+      select org_id, name, taken_at from identity_names where org_id = ${tx.orgId} and ${id(after, 'org_id')}::uuid is null limit ${limit}`,
+  },
+  cloud_sign_ins: {
+    columns: ['org_id', 'id', 'name', 'settings', 'audience', 'minutes', 'outside', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cloud_sign_ins')<Row>`
+      select org_id, id, name, settings, audience, minutes, outside, version, created_by, created_at, updated_by, updated_at
+      from cloud_sign_ins where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  cloud_sign_in_places: {
+    columns: ['org_id', 'id', 'sign_in_id', 'repository_id', 'rule_set_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cloud_sign_in_places')<Row>`
+      select org_id, id, sign_in_id, repository_id, rule_set_id
+      from cloud_sign_in_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  cloud_sign_in_uses: {
+    columns: ['org_id', 'sign_in_id', 'workspace_id', 'thread', 'subject', 'first_at', 'last_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cloud_sign_in_uses')<Row>`
+      select org_id, sign_in_id, workspace_id, thread, subject, first_at, last_at from cloud_sign_in_uses
+      where org_id = ${tx.orgId} and (${id(after, 'sign_in_id')}::uuid is null or (sign_in_id, workspace_id, thread) > (${id(after, 'sign_in_id')}::uuid, ${id(after, 'workspace_id')}::uuid, ${id(after, 'thread')}::text)) order by sign_in_id, workspace_id, thread limit ${limit}`,
+  },
+  // CTL-13: the rules for messages, and the record of what they found. The secret of a service and the words of an excerpt stay out
+  org_message_rules: {
+    columns: ['org_id', 'id', 'name', 'what', 'action', 'is_on', 'set_id', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_message_rules')<Row>`
+      select org_id, id, name::text as name, what, action, is_on, set_id, version, created_by, created_at, updated_by, updated_at
+      from org_message_rules where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  org_message_rules_for_all: {
+    columns: ['org_id', 'contact', 'exceptions', 'excerpts', 'version', 'updated_by', 'updated_at'],
+    page: async (tx, after) =>
+      after ? [] : tx.named('privacy.export_t_org_message_rules_for_all')<Row>`select org_id, contact, exceptions, excerpts, version, updated_by, updated_at from org_message_rules_for_all where org_id = ${tx.orgId}`,
+  },
+  message_rule_hits: {
+    columns: ['org_id', 'id', 'at', 'rule_id', 'rule_name', 'kind', 'count', 'outcome', 'place', 'user_id', 'workspace_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_message_rule_hits')<Row>`
+      select org_id, id, at, rule_id, rule_name, kind, count, outcome, place, user_id, workspace_id
+      from message_rule_hits where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  message_rule_days: {
+    columns: ['org_id', 'rule_id', 'day', 'hits', 'calls', 'failed', 'took_ms'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_message_rule_days')<Row>`
+      select org_id, rule_id, to_char(day, 'YYYY-MM-DD') as day, hits, calls, failed, took_ms from message_rule_days
+      where org_id = ${tx.orgId} and (${id(after, 'rule_id')}::uuid is null or (rule_id, day) > (${id(after, 'rule_id')}::uuid, ${id(after, 'day')}::date)) order by message_rule_days.rule_id, message_rule_days.day limit ${limit}`,
   },
   // ORG-3: the units of the organisation, and who has a place in one
   org_units: {
@@ -173,6 +281,24 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select id, org_id, project_id, kind, entry_id, decision, digest, digest_after, revision, person_id, decided_at, note, version
       from studio_map_decisions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
+  },
+  // TOL-3: what a model proposed for the texts of tools, and what became of it
+  studio_tool_text_rounds: {
+    columns: ['id', 'org_id', 'project_id', 'source_kind', 'source_ref', 'language', 'work', 'started_by', 'started_at', 'cost_usd', 'measure', 'measured_at'],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_tool_text_rounds')<Row>`
+      select id, org_id, project_id, source_kind, source_ref, language, work, started_by, started_at, trim_scale(cost_usd)::text as cost_usd, measure, measured_at
+      from studio_tool_text_rounds where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_tool_text_proposals: {
+    columns: ['org_id', 'round_id', 'kind', 'entry_id', 'before', 'state', 'proposal', 'model', 'answered_at', 'decided_by', 'decided_at'],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_tool_text_proposals')<Row>`
+      select org_id, round_id, kind, entry_id, before, state, proposal, model, answered_at, decided_by, decided_at from studio_tool_text_proposals where org_id = ${tx.orgId}
+        and (${id(after, 'round_id')}::uuid is null
+          or (round_id, kind, entry_id) > (${id(after, 'round_id')}::uuid, ${id(after, 'kind')}::text, ${id(after, 'entry_id')}::text collate "C"))
+      order by round_id, kind, entry_id limit ${limit}`,
   },
   // STU-12: without the code and the key of a Runtime
   studio_runtimes: {
@@ -340,17 +466,17 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // the change and the reason are encrypted: studio-improve-decisions.jsonl has them (studio/improve/privacy.ts)
   studio_improve_decisions: {
-    columns: ['id', 'org_id', 'project_id', 'improvement_id', 'area', 'group_id', 'decision', 'version', 'decided_by', 'decided_at'],
+    columns: ['id', 'org_id', 'project_id', 'improvement_id', 'area', 'group_id', 'decision', 'version', 'branch_id', 'arrived_version', 'arrived_at', 'decided_by', 'decided_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_improve_decisions')<Row>`
-      select id, org_id, project_id, improvement_id, area, group_id, decision, version, decided_by, decided_at
+      select id, org_id, project_id, improvement_id, area, group_id, decision, version, branch_id, arrived_version, arrived_at, decided_by, decided_at
       from studio_improve_decisions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
   // EVA-7: the sentences are encrypted: studio-findings.jsonl has them (studio/improve/privacy.ts)
   studio_agent_watches: {
-    columns: ['id', 'org_id', 'project_id', 'runtime_id', 'area', 'package', 'agent', 'is_on', 'every', 'after_low', 'time_zone', 'month_usd', 'propose_from', 'version', 'set_by', 'set_at', 'next_at', 'try_at', 'looked_at', 'problem'],
+    columns: ['id', 'org_id', 'project_id', 'runtime_id', 'area', 'package', 'agent', 'is_on', 'every', 'after_low', 'time_zone', 'month_usd', 'limit_id', 'propose_from', 'version', 'set_by', 'set_at', 'next_at', 'try_at', 'looked_at', 'problem'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_agent_watches')<Row>`
-      select id, org_id, project_id, runtime_id, area, package, agent, is_on, every, after_low, time_zone, trim_scale(month_usd)::text as month_usd, propose_from, version, set_by, set_at, next_at, try_at, looked_at, problem
+      select id, org_id, project_id, runtime_id, area, package, agent, is_on, every, after_low, time_zone, trim_scale(month_usd)::text as month_usd, limit_id, propose_from, version, set_by, set_at, next_at, try_at, looked_at, problem
       from studio_agent_watches where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -362,9 +488,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by watch_id, studio_watch_months.month limit ${limit}`,
   },
   studio_findings: {
-    columns: ['id', 'org_id', 'project_id', 'runtime_id', 'area', 'group_id', 'agent', 'kind', 'cause', 'severity', 'because', 'state', 'first_at', 'last_at', 'cases', 'worst', 'is_money', 'proposed_at', 'proposed_tries', 'joined_into', 'version', 'opened_at', 'changed_at'],
+    columns: ['id', 'org_id', 'project_id', 'runtime_id', 'area', 'group_id', 'agent', 'kind', 'cause', 'severity', 'because', 'state', 'first_at', 'last_at', 'cases', 'worst', 'is_money', 'proposed_at', 'proposed_tries', 'joined_into', 'given_to', 'until', 'version', 'opened_at', 'changed_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_findings')<Row>`
-      select id, org_id, project_id, runtime_id, area, group_id, agent, kind, cause, severity, because, state, first_at, last_at, cases, worst, is_money, proposed_at, proposed_tries, joined_into, version, opened_at, changed_at
+      select id, org_id, project_id, runtime_id, area, group_id, agent, kind, cause, severity, because, state, first_at, last_at, cases, worst, is_money, proposed_at, proposed_tries, joined_into, given_to, until::text as until, version, opened_at, changed_at
       from studio_findings where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -384,30 +510,71 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by project_id, runtime_id, area, agent, studio_finding_runs.day limit ${limit}`,
   },
   studio_finding_events: {
-    columns: ['id', 'org_id', 'finding_id', 'project_id', 'at', 'what', 'details', 'by_user', 'token_id'],
+    columns: ['id', 'org_id', 'finding_id', 'project_id', 'at', 'what', 'details', 'to_user', 'by_user', 'token_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_finding_events')<Row>`
-      select id, org_id, finding_id, project_id, at, what, details, by_user, token_id
+      select id, org_id, finding_id, project_id, at, what, details, to_user, by_user, token_id
       from studio_finding_events where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
+  // EVA-8. Without the address of a chat and the secret of an address: whoever has them can write there
+  studio_finding_chats: {
+    columns: ['id', 'org_id', 'kind', 'name', 'unit_id', 'host', 'tells', 'at_hour', 'time_zone', 'is_on', 'version', 'set_by', 'set_at', 'sent_on', 'told_until', 'worked_at', 'problem', 'problem_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_finding_chats')<Row>`
+      select id, org_id, kind, name, unit_id, host, to_jsonb(tells) as tells, at_hour, time_zone, is_on, version, set_by, set_at, sent_on::text as sent_on, told_until, worked_at, problem, problem_at
+      from studio_finding_chats where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_finding_choices: {
+    columns: ['org_id', 'user_id', 'every', 'at_hour', 'time_zone', 'of_all', 'version', 'sent_on', 'told_until', 'sent_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_finding_choices')<Row>`
+      select org_id, user_id, every, at_hour, time_zone, of_all, version, sent_on::text as sent_on, told_until, sent_at
+      from studio_finding_choices where org_id = ${tx.orgId} and (${id(after, 'user_id')}::uuid is null or user_id > ${id(after, 'user_id')}::uuid)
+      order by user_id limit ${limit}`,
+  },
+  studio_watch_limits: {
+    columns: ['id', 'org_id', 'month_usd', 'version', 'set_by', 'set_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_watch_limits')<Row>`
+      select id, org_id, trim_scale(month_usd)::text as month_usd, version, set_by, set_at
+      from studio_watch_limits where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_look_costs: {
+    columns: ['org_id', 'project_id', 'month', 'usd'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_look_costs')<Row>`
+      select org_id, project_id, month::text as month, trim_scale(usd)::text as usd
+      from studio_look_costs where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or (project_id, month) > (${id(after, 'project_id')}::uuid, ${id(after, 'month')}::date))
+      order by project_id, studio_look_costs.month limit ${limit}`,
+  },
+  notification_rules: {
+    columns: ['org_id', 'type', 'channel', 'set_by', 'set_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_notification_rules')<Row>`
+      select org_id, type, channel, set_by, set_at from notification_rules
+      where org_id = ${tx.orgId} and (${id(after, 'type')}::text is null or (type, channel) > (${id(after, 'type')}::text, ${id(after, 'channel')}::text))
+      order by type, channel limit ${limit}`,
+  },
   // EVL-4: without the secret that the ids of the cases are made with
   studio_test_sets: {
-    columns: ['id', 'org_id', 'project_id', 'title', 'tests_kind', 'tests_id', 'owner_id', 'reading', 'created_by', 'created_at', 'updated_at'],
+    columns: [
+      'id', 'org_id', 'project_id', 'title', 'tests_kind', 'tests_id', 'owner_id', 'reading', 'created_by', 'created_at', 'updated_at',
+      'sent_id', 'sent', 'is_whole', 'asked_for', 'asked_by', 'asked_at', 'answered', 'answered_by', 'answered_at', 'answered_cases', 'answered_version', 'all_with_release', 'first_id', 'made_in',
+    ],
     // how the columns of the file were read, by the names that the business gave them
     exact: ['reading'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_sets')<Row>`
-      select id, org_id, project_id, title, tests_kind, tests_id, owner_id, reading, created_by, created_at, updated_at
+      select id, org_id, project_id, title, tests_kind, tests_id, owner_id, reading, created_by, created_at, updated_at,
+        sent_id, sent, is_whole, asked_for, asked_by, asked_at, answered, answered_by, answered_at, answered_cases, answered_version, all_with_release, first_id, made_in
       from studio_test_sets where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
   // the locked cases too: who takes this export out is an Owner
   studio_test_cases: {
-    columns: ['org_id', 'project_id', 'set_id', 'case_id', 'state', 'because', 'locked', 'revision', 'input', 'start', 'day', 'said', 'right_answer', 'who_was_right', 'decided_by', 'decided_at', 'note', 'added_by', 'added_at'],
-    // a test compares with them
-    exact: ['input', 'start', 'said', 'right_answer'],
-    pageRows: 100,
+    columns: ['org_id', 'project_id', 'set_id', 'case_id', 'state', 'because', 'locked', 'revision', 'input', 'start', 'day', 'said', 'right_answer', 'who_was_right', 'decided_by', 'decided_at', 'note', 'added_by', 'added_at', 'run', 'waits', 'path', 'last_tests', 'made_in', 'decided_in'],
+    // a test compares with them, and `run` is the test of a real run
+    exact: ['input', 'start', 'said', 'right_answer', 'run'],
+    // a run can have some megabytes, and all cases of a project together have a limit (`STUDIO_TESTS_LIMITS.storedBytes`)
+    pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_cases')<Row>`
-      select org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, to_char(day, 'YYYY-MM-DD') as day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at
+      select org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, to_char(day, 'YYYY-MM-DD') as day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at, run, waits, path, last_tests, made_in, decided_in
       from studio_test_cases where org_id = ${tx.orgId}
         and (${id(after, 'set_id')}::uuid is null or (set_id, case_id) > (${id(after, 'set_id')}::uuid, ${id(after, 'case_id')}::text collate "C"))
       order by set_id, case_id limit ${limit}`,
@@ -434,10 +601,10 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // OBS-5: what waits in each area, and its budget
   studio_runtime_areas: {
-    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'proofs', 'facts', 'tells_use', 'told_at', 'known_since'],
+    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'proofs', 'facts', 'judges', 'programs', 'tells_use', 'told_at', 'known_since'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_areas')<Row>`
       select org_id, runtime_id, area, waiting, waiting_since, budget_per, to_char(budget_from, 'YYYY-MM-DD') as budget_from, to_char(budget_to, 'YYYY-MM-DD') as budget_to,
-        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, proofs, facts, tells_use, told_at, known_since
+        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, proofs, facts, judges, programs, tells_use, told_at, known_since
       from studio_runtime_areas where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null or (runtime_id, area) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text)) order by runtime_id, area limit ${limit}`,
   },
@@ -462,26 +629,26 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // GRD-1: what proved the rules of a standard on each day
   studio_proof_days: {
-    columns: ['org_id', 'runtime_id', 'area', 'day', 'counts', 'facts', 'is_whole', 'told_at'],
+    columns: ['org_id', 'runtime_id', 'area', 'day', 'counts', 'facts', 'requests', 'is_whole', 'told_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_proof_days')<Row>`
-      select org_id, runtime_id, area, to_char(day, 'YYYY-MM-DD') as day, counts, facts, is_whole, told_at
+      select org_id, runtime_id, area, to_char(day, 'YYYY-MM-DD') as day, counts, facts, requests, is_whole, told_at
       from studio_proof_days where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null or (runtime_id, area, day) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text, ${id(after, 'day')}::date)) order by runtime_id, area, day limit ${limit}`,
   },
   // LIB-1: the same for each agent
   studio_runtime_agent_numbers: {
-    columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'agent', 'runs', 'failed', 'cost_usd', 'told_at'],
+    columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'agent', 'runs', 'failed', 'cost_usd', 'judged', 'score_sum', 'told_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_agent_numbers')<Row>`
-      select org_id, runtime_id, to_char(day, 'YYYY-MM-DD') as day, area, package, agent, runs, failed, trim_scale(cost_usd)::text as cost_usd, told_at
+      select org_id, runtime_id, to_char(day, 'YYYY-MM-DD') as day, area, package, agent, runs, failed, trim_scale(cost_usd)::text as cost_usd, judged, trim_scale(score_sum)::text as score_sum, told_at
       from studio_runtime_agent_numbers where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null
           or (runtime_id, day, area, package, agent) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'day')}::date, ${id(after, 'area')}::text, ${id(after, 'package')}::text, ${id(after, 'agent')}::text))
       order by runtime_id, day, area, package, agent limit ${limit}`,
   },
   studio_runtime_agents: {
-    columns: ['org_id', 'runtime_id', 'area', 'package', 'agent', 'known_since', 'last_used_at', 'asked_at', 'answers', 'took_ms', 'since', 'problem', 'low_waiting', 'told_at'],
+    columns: ['org_id', 'runtime_id', 'area', 'package', 'agent', 'known_since', 'last_used_at', 'asked_at', 'answers', 'took_ms', 'since', 'problem', 'low_waiting', 'told_at', 'doors'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_agents')<Row>`
-      select org_id, runtime_id, area, package, agent, known_since, last_used_at, asked_at, answers, took_ms, since, problem, low_waiting, told_at
+      select org_id, runtime_id, area, package, agent, known_since, last_used_at, asked_at, answers, took_ms, since, problem, low_waiting, told_at, to_jsonb(doors) as doors
       from studio_runtime_agents where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null
           or (runtime_id, area, package, agent) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text, ${id(after, 'package')}::text, ${id(after, 'agent')}::text))
@@ -499,6 +666,26 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, project_id, agent, folder_id, owner_id, owner_role, to_jsonb(tags) as tags, revision, changed_by, changed_at from studio_registry_notes
       where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or (project_id, agent) > (${id(after, 'project_id')}::uuid, ${id(after, 'agent')}::text))
       order by project_id, agent limit ${limit}`,
+  },
+  // BLD-3: the notes that every agent has, what people noted, and what each note was before. `name_key` is made out of the name
+  studio_registry_fields: {
+    columns: ['id', 'org_id', 'name', 'kind', 'choices', 'several', 'is_required', 'changed_by_whom', 'revision', 'created_by', 'created_at', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_registry_fields')<Row>`
+      select id, org_id, name, kind, to_jsonb(choices) as choices, several, is_required, changed_by_whom, revision, created_by, created_at, changed_by, changed_at from studio_registry_fields
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_registry_values: {
+    columns: ['id', 'org_id', 'project_id', 'agent', 'outside_id', 'name', 'vals', 'person_id', 'revision', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_registry_values')<Row>`
+      select id, org_id, project_id, agent, outside_id, name, to_jsonb(vals) as vals, person_id, revision, changed_by, changed_at from studio_registry_values
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_registry_value_history: {
+    columns: ['org_id', 'value_id', 'revision', 'project_id', 'name', 'vals', 'person_id', 'by_file', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_registry_value_history')<Row>`
+      select org_id, value_id, revision, project_id, name, to_jsonb(vals) as vals, person_id, by_file, changed_by, changed_at from studio_registry_value_history
+      where org_id = ${tx.orgId} and (${id(after, 'value_id')}::uuid is null or (value_id, revision) > (${id(after, 'value_id')}::uuid, ${id(after, 'revision')}::int))
+      order by value_id, revision limit ${limit}`,
   },
   studio_registry_outside: {
     columns: ['id', 'org_id', 'name', 'platform', 'address', 'purpose', 'does', 'sees', 'contract_until', 'card_address', 'card', 'asked_at', 'answers', 'took_ms', 'since', 'problem', 'folder_id', 'owner_id', 'owner_role', 'tags', 'revision', 'created_by', 'created_at', 'changed_by', 'changed_at'],
@@ -541,12 +728,12 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   studio_releases: {
-    columns: ['id', 'org_id', 'project_id', 'project_version', 'package', 'version', 'digest', 'for_tests', 'state', 'before_id', 'report_id', 'asked_by', 'asked_token_id', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'statement', 'signed_with', 'published_by', 'published_at', 'file_digest', 'file_bytes', 'taken_back_by', 'taken_back_at', 'taken_back_words', 'was_private', 'offers', 'again_of', 'signed_again_at'],
+    columns: ['id', 'org_id', 'project_id', 'project_version', 'package', 'version', 'digest', 'for_tests', 'state', 'before_id', 'report_id', 'asked_by', 'asked_token_id', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'statement', 'signed_with', 'published_by', 'published_at', 'file_digest', 'file_bytes', 'taken_back_by', 'taken_back_at', 'taken_back_words', 'was_private', 'offers', 'again_of', 'signed_again_at', 'places'],
     // this is what was signed
     exact: ['statement'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_releases')<Row>`
       select id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, report_id, asked_by, asked_token_id, asked_at, asked_words, reviewed_by, reviewed_at, reviewed_words,
-        convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words, was_private, offers, again_of, signed_again_at
+        convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words, was_private, offers, again_of, signed_again_at, places
       from studio_releases where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -705,12 +892,12 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_judge_versions: {
-    columns: ['org_id', 'judge_id', 'version', 'title', 'about', 'file', 'counts_as', 'looks_at', 'least', 'most', 'good_from', 'note', 'written_by', 'written_at'],
+    columns: ['org_id', 'judge_id', 'version', 'title', 'about', 'file', 'counts_as', 'looks_at', 'least', 'most', 'good_from', 'note', 'written_by', 'written_at', 'code', 'language', 'state', 'decided_by', 'decided_at', 'reason'],
     // as every project gets it. A judge with a password or a key is refused, and every member reads all of them
-    exact: ['file'],
+    exact: ['file', 'code'],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_versions')<Row>`
-      select org_id, judge_id, version, title, about, file, counts_as, looks_at, least, most, good_from, note, written_by, written_at from studio_judge_versions
+      select org_id, judge_id, version, title, about, file, counts_as, looks_at, least, most, good_from, note, written_by, written_at, code, language, state, decided_by, decided_at, reason from studio_judge_versions
       where org_id = ${tx.orgId} and (${id(after, 'judge_id')}::uuid is null or (judge_id, version) > (${id(after, 'judge_id')}::uuid, ${number(after, 'version')}::int))
       order by judge_id, version limit ${limit}`,
   },
@@ -732,6 +919,28 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, id, revision, chars, beginning, beginning_number, added_by, added_at, changed_by, changed_at from studio_rule_examples
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // the reasons are encrypted: studio-control-states.jsonl has them (studio/content-rules/privacy.ts)
+  studio_control_states: {
+    columns: ['org_id', 'law', 'point', 'state', 'evidence', 'edition', 'revision', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_control_states')<Row>`
+      select org_id, law, point, state, evidence, edition, revision, changed_by, changed_at from studio_control_states
+      where org_id = ${tx.orgId} and (${id(after, 'law')}::text is null or (law, point) > (${id(after, 'law')}::text, ${id(after, 'point')}::text)) order by law, point limit ${limit}`,
+  },
+  // the files themselves are under objects/studio_rule_paper/
+  studio_paper_files: {
+    columns: ['org_id', 'id', 'law', 'points', 'revision', 'added_by', 'added_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_paper_files')<Row>`
+      select org_id, id, law, points, revision, added_by, added_at from studio_paper_files
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // BLD-2: what a model said in its words is the answer of the order, and stands in no table
+  studio_model_tries: {
+    columns: ['id', 'org_id', 'set_id', 'kind', 'project_id', 'project_version', 'agent', 'work', 'runtime', 'area', 'role', 'model', 'state', 'tests', 'passed', 'runs', 'cost_usd', 'ms', 'level', 'message', 'created_by', 'created_at', 'ended_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_model_tries')<Row>`
+      select id, org_id, set_id, kind, project_id, project_version, agent, work, runtime, area, role, model, state, tests, passed, runs, trim_scale(cost_usd)::text as cost_usd, ms, level, message, created_by, created_at, ended_at
+      from studio_model_tries where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
   // the texts of the answers and the reasons of the judge are encrypted: studio-judge-answers.jsonl has them (studio/judges/privacy.ts)
   studio_judge_answers: {
     columns: ['org_id', 'id', 'judge_id', 'ready', 'bytes', 'mark', 'marked_on', 'marked_by', 'marked_at', 'added_by', 'created_at'],
@@ -746,6 +955,20 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, id, judge_id, ready, version, (select p.id from studio_projects p where p.org_id = m.org_id and p.id = m.project_id) as project_id, runtime, area, times, answers, created_by, created_at, state, message, ended_at, model, trim_scale(cost_usd)::text as cost_usd, results, compared, agreed
       from studio_judge_measurements m where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // which runs a judge that is a program was tried on, and what it said, are encrypted and gone after 30 days, as the order for the Runtime is
+  studio_judge_tries: {
+    columns: ['org_id', 'id', 'project_id', 'created_by', 'created_at', 'state', 'message', 'ended_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_tries')<Row>`
+      select org_id, id, project_id, created_by, created_at, state, message, ended_at from studio_judge_tries
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // the same: what judges could look at in the last tests of a project is encrypted
+  studio_judged_runs: {
+    columns: ['org_id', 'project_id', 'order_id', 'version', 'runs', 'left_out', 'at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_judged_runs')<Row>`
+      select org_id, project_id, order_id, version, runs, left_out, at from studio_judged_runs
+      where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
+  },
   studio_judge_severities: {
     columns: ['org_id', 'ready', 'severity', 'changed_by', 'changed_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_severities')<Row>`
@@ -754,9 +977,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // what the step looks at and the reasons of the model are encrypted: studio-class-cases.jsonl has them (studio/classes/privacy.ts)
   studio_class_cases: {
-    columns: ['org_id', 'id', 'project_id', 'workflow', 'step', 'bytes', 'class', 'marked_by', 'marked_at', 'added_by', 'created_at'],
+    columns: ['org_id', 'id', 'project_id', 'workflow', 'step', 'bytes', 'class', 'marked_by', 'marked_at', 'added_by', 'created_at', 'first_id', 'made_in', 'marked_in'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_class_cases')<Row>`
-      select org_id, id, project_id, workflow, step, bytes, class, marked_by, marked_at, added_by, created_at from studio_class_cases
+      select org_id, id, project_id, workflow, step, bytes, class, marked_by, marked_at, added_by, created_at, first_id, made_in, marked_in from studio_class_cases
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_class_measurements: {

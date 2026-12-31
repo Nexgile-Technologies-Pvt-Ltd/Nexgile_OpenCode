@@ -13,7 +13,10 @@
  * (`RelayGitDialog.tsx`); its card says how that relay does (`RelayedConnection.tsx`), and is read again while the page is open.
  *
  * PRQ-1: while `cloud.auto_review` is on, each repository of a host whose pull requests can be reviewed has the switch of the automatic review
- * (`ReviewSwitch.tsx`), which owners and admins press and everybody else reads.
+ * (`ReviewSwitch.tsx`), which owners and admins press and everybody else reads. DOR-9: while `cloud.comment_commands` and `cloud.start_outside` are on, it has the
+ * switch of the commands in comments too, with a dialog for what a command may cost and who stands for unknown people (`CommandSwitch.tsx`, `CommandLimitsDialog.tsx`).
+ *
+ * WIS-1: while `cloud.platform_code_index` is on, a card shows of which commit the platform has an index of each repository (`code-index/CodeIndexPanel.tsx`).
  *
  * A colleague who was handed this step (`org.handedStep`, docs/cloud/setup.md) sees what is connected and connects a host;
  * the repositories, removing a connection and the rules below stay with the organisation's people.
@@ -41,9 +44,16 @@ import { navigateShell } from '../../shell/router'
 import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { CodeIndexPanel } from '../code-index/CodeIndexPanel'
 import { CommitNamesPanel } from '../CommitNamesPanel'
+import { LastCommitsPanel } from '../LastCommitsPanel'
+import { OwnApprovalsPanel } from '../OwnApprovalsPanel'
 import { PersonAccessPanel } from '../PersonAccessPanel'
+import { SignedCommitsPanel } from '../signing/SignedCommitsPanel'
 import { RepositoryTemplatesPanel } from '../RepositoryTemplatesPanel'
+import { commandsOf, useCommandRepositories, type CommandRepositories } from '../command-repositories'
+import { CommandLimitsDialog } from '../CommandLimitsDialog'
+import { CommandSwitch } from '../CommandSwitch'
 import { choiceOf, useReviewRepositories, type ReviewRepositories } from '../review-repositories'
 import { ReviewSwitch } from '../ReviewSwitch'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -56,7 +66,7 @@ import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { useWayBack } from '../components/WayBack'
 import { wayBackWords } from '../../shell/way-back'
-import { formatNumber } from '../../format'
+import { formatDollars, formatNumber } from '../../format'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
 import type { SettingsProblem } from '../settings-errors'
@@ -93,7 +103,9 @@ const HOSTS = {
 type DialogHost = keyof typeof HOSTS
 const DIALOG_HOSTS = Object.keys(HOSTS) as DialogHost[]
 /** The hosts whose pull requests are reviewed by themselves (PRQ-1): the platform's `REVIEW_PROVIDERS`. */
-const REVIEWED: ReadonlySet<GitInstallation['provider']> = new Set(['github'])
+const REVIEWED: ReadonlySet<GitInstallation['provider']> = new Set(['github', 'gitlab', 'azure_devops', 'bitbucket'])
+/** Bitbucket Cloud keeps the commits of a fork in the fork, so nothing of them can be read. */
+const hasForks = (inst: GitInstallation): boolean => inst.provider !== 'bitbucket' || inst.connection?.host !== 'bitbucket.org'
 /** The host whose dialog a connection was made in; null for GitHub, whose App is installed there. */
 const dialogHostOf = ({ provider, connection }: GitInstallation): DialogHost | null => (connection?.relay ? 'relay' : provider === 'github' ? null : provider)
 
@@ -109,11 +121,16 @@ interface Removed {
 export default function GitPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const { canManage } = gitControls(org.role)
+  const { canManage } = gitControls(org)
   const handed = org.handedStep !== undefined
   const usesAi = useFlag('cloud.ai', org.orgId)
+  const hasPullRequests = useSetFlag('cloud.pull_request_page', org.orgId)
   const reviewOn = useSetFlag('cloud.auto_review', org.orgId) && !handed
   const reviews = useReviewRepositories(org.orgId, reviewOn)
+  // a command starts a thread from outside: the platform reads none unless both switches are on (DOR-9)
+  const startsOutside = useSetFlag('cloud.start_outside', org.orgId)
+  const commandsOn = useSetFlag('cloud.comment_commands', org.orgId) && startsOutside && !handed && hasRoute('commentCommands.repositories.list')
+  const commands = useCommandRepositories(org.orgId, commandsOn)
   const wayBack = useWayBack(org.slug)
   const [returned] = useState(() => installReturnOf(window.location.search))
   const [installations, setInstallations] = useState<GitInstallation[] | null>(null)
@@ -125,6 +142,10 @@ export default function GitPage() {
   useFlag('cloud.git_relay', org.orgId)
   useFlag('cloud.person_commits', org.orgId)
   const names = flagsStore.isSetOn(org.orgId, 'cloud.person_commits')
+  const signs = useSetFlag('cloud.signed_commits', org.orgId)
+  const hasCodeIndex = useSetFlag('cloud.platform_code_index', org.orgId)
+  const [hasNames, setHasNames] = useState(false)
+  const [hasKeys, setHasKeys] = useState(false)
   const on: Record<DialogHost, boolean> = { gitlab: true, generic: true, azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId), relay: flagsStore.isSetOn(org.orgId, 'cloud.git_relay') }
   // a relay is chosen from the organisation's own, which stay with its people
   const offered = DIALOG_HOSTS.filter(host => on[host] && !(handed && host === 'relay'))
@@ -201,7 +222,7 @@ export default function GitPage() {
             <p className="text-foreground/70">{t(wayBack ? wayBackWords(wayBack).installed : 'cloud.github.installed.description')}</p>
           </div>
           {wayBack && <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(wayBack)}>{t(wayBackWords(wayBack).back)}</PrimaryButton>}
-          {!wayBack && !handed && canCreateWorkspace(org.role) && (
+          {!wayBack && !handed && canCreateWorkspace(org) && (
             <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(newWorkspacePath(org.slug))}>{t('cloud.github.createWorkspace')}</PrimaryButton>
           )}
         </div>
@@ -291,6 +312,7 @@ export default function GitPage() {
             canManage={canManage}
             relaysOn={on.relay}
             reviews={reviewOn && REVIEWED.has(inst.provider) ? reviews : null}
+            commands={commandsOn && REVIEWED.has(inst.provider) ? commands : null}
             onRemove={() => setRemoving(inst)}
             onRefreshed={refreshCards}
             onReplace={host ? () => setConnecting({ host, replacing: inst }) : undefined}
@@ -299,11 +321,23 @@ export default function GitPage() {
         )
       })}
 
+      {/* WIS-1: of which commit the platform has an index of each repository; read again when a connection came or went */}
+      {!handed && hasCodeIndex && installations && installations.length > 0 && hasRoute('codeIndex.list') && <CodeIndexPanel key={`index:${installations.length}`} />}
+
       {/* SCP-9: what new repositories start from; read again when a connection was removed */}
       {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
 
       {/* PRQ-6: whose name stands on what agents commit */}
-      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} />}
+      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} connections={installations?.length ?? 0} onNames={setHasNames} />}
+
+      {/* PRQ-7: the key that signs what agents commit */}
+      {!handed && signs && hasRoute('git.signing.get') && <SignedCommitsPanel canEdit={canManage} connections={installations?.length ?? 0} onKeys={setHasKeys} />}
+
+      {/* ... and the commits, with their names and signatures */}
+      {!handed && canManage && ((names && hasNames) || (signs && hasKeys)) && hasRoute('git.commits.list') && <LastCommitsPanel />}
+
+      {/* PRQ-5: approvals of one's own work */}
+      {!handed && hasPullRequests && hasRoute('git.settings.get') && <OwnApprovalsPanel canEdit={canManage} />}
 
       {/* BRN-4: whose access the agent reads with */}
       {!handed && usesAi && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
@@ -327,6 +361,8 @@ export default function GitPage() {
       {hooksOf && (
         <HostHooksDialog
           {...hooksOf}
+          hasReview={reviewOn}
+          hasCommands={commandsOn}
           onClose={() => setHooksOf(null)}
           onMade={() => setInstallations(items => items?.map(i => (i.id === hooksOf.installation.id && i.connection ? { ...i, connection: { ...i.connection, webhook: true } } : i)) ?? null)}
         />
@@ -340,6 +376,7 @@ export default function GitPage() {
             <>
               <p>{t('web.settings.git.removeDescription')}</p>
               {removing.provider === 'github' && <p className="text-foreground/70">{t('web.settings.git.removeKeepsApp')}</p>}
+              {names && removing.connection && !removing.connection.relay && removing.provider !== 'generic' && <p>{t('web.settings.git.removeUnlinks', { host: removing.connection.baseUrl.replace(/^https?:\/\//, '') })}</p>}
             </>
           }
           expected={removing.accountLogin}
@@ -387,7 +424,7 @@ function ConnectedHosts({ installations }: { installations: readonly GitInstalla
 }
 
 /** One installation: what it is, its repositories, and (owners and admins) Refresh list and Remove. */
-function InstallationSection({ inst, name, canManage, relaysOn, reviews, onRemove, onRefreshed, onReplace, onHooks }: {
+function InstallationSection({ inst, name, canManage, relaysOn, reviews, commands, onRemove, onRefreshed, onReplace, onHooks }: {
   inst: GitInstallation
   /** What its buttons call it: with its host, where another connection has the same name. */
   name: string
@@ -395,6 +432,8 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, onRemov
   relaysOn: boolean
   /** The automatic review of its repositories; null where there is none. */
   reviews: ReviewRepositories | null
+  /** Commands in the comments of its pull requests; null where there are none. */
+  commands: CommandRepositories | null
   onRemove(): void
   /** "Refresh list" may have changed what the card says: the right to push, or that the host refuses the sign-in. */
   onRefreshed(): void
@@ -427,6 +466,7 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, onRemov
   const [syncNotice, setSyncNotice] = useState(false)
   const [adding, setAdding] = useState(false)
   const [taking, setTaking] = useState<Repository | null>(null)
+  const [limiting, setLimiting] = useState<Repository | null>(null)
   const [changed, setChanged] = useState<{ key: string; count: number; name?: string; readOnly?: boolean } | null>(null)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
   const wait = useCountdown()
@@ -521,7 +561,14 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, onRemov
       ? [{
           key: 'review',
           header: t('web.settings.git.review.column'),
-          cell: (r: Repository) => <ReviewSwitch repository={r} choice={reviews.choices && choiceOf(reviews.choices, r.id)} canEdit={canManage} isBusy={reviews.busy.has(r.id)} onChange={next => void reviews.change(r.id, next)} />,
+          cell: (r: Repository) => <ReviewSwitch repository={r} hasForks={hasForks(inst)} choice={reviews.choices && choiceOf(reviews.choices, r.id)} canEdit={canManage} isBusy={reviews.busy.has(r.id)} onChange={next => void reviews.change(r.id, next)} />,
+        }]
+      : []),
+    ...(commands
+      ? [{
+          key: 'commands',
+          header: t('web.settings.git.commands.column'),
+          cell: (r: Repository) => <CommandSwitch repository={r} setting={commands.settings && commandsOf(commands.settings, r.id)} canEdit={canManage} isBusy={commands.busy.has(r.id)} onTurn={isOn => void commands.turn(r.id, isOn)} onOpen={() => setLimiting(r)} />,
         }]
       : []),
     { key: 'pushed', header: t('web.settings.git.columnPushed'), wideOnly: true, cell: r => (r.pushedAt ? formatDate(r.pushedAt, locale) ?? '' : '') },
@@ -605,16 +652,26 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, onRemov
           <ProblemNotice problem={problem} />
           {reviews && !inst.suspended && (
             <div className="flex flex-col items-start gap-2 text-label-sm text-secondary" data-review-help="">
-              <p>{t(canManage ? 'web.settings.git.review.help' : 'web.settings.git.review.helpReader')}</p>
+              <p>{t(canManage ? 'web.settings.git.review.help' : 'web.settings.git.review.helpReader', { host: t(hostNameKey(inst.provider)) })} <ShellLink href={settingsPath(org.slug, 'automatic-review')} className="font-medium text-accent underline underline-offset-2" data-review-page="">{t(canManage ? 'web.settings.git.review.page' : 'web.settings.git.review.pageReader')}</ShellLink></p>
               {reviews.problem && <ProblemNotice problem={reviews.problem} inline />}
               {reviews.problem && !reviews.choices && <SecondaryButton onClick={reviews.retry}>{t('cloud.common.retry')}</SecondaryButton>}
+            </div>
+          )}
+          {commands && !inst.suspended && (
+            <div className="flex flex-col items-start gap-2 text-label-sm text-secondary" data-commands-help="">
+              <p>
+                {t(canManage ? 'web.settings.git.commands.help' : 'web.settings.git.commands.helpReader', { host: t(hostNameKey(inst.provider)) })}
+                {canManage && commands.settings && <> {t('web.settings.git.commands.helpCost', { amount: formatDollars(commands.bounds.usualBudgetUsd, { locale, short: true }) })}</>}
+              </p>
+              {commands.problem && <ProblemNotice problem={commands.problem} inline />}
+              {commands.problem && !commands.settings && <SecondaryButton onClick={commands.retry}>{t('cloud.common.retry')}</SecondaryButton>}
             </div>
           )}
           {inst.connection && relay && <RelayedConnection connection={{ ...inst.connection, relay }} isOn={relaysOn} now={serverNow()} />}
           {inst.connection && host && host !== 'relay' && (
             <ConnectionCredential connection={inst.connection} kind={t(host === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={serverNow()} scoped={host === 'azure_devops' && pushesByScope(inst.connection)} />
           )}
-          {inst.connection && inst.provider !== 'github' && <ConnectionFunctions provider={inst.provider} connection={inst.connection} />}
+          {inst.connection && inst.provider !== 'github' && <ConnectionFunctions provider={inst.provider} connection={inst.connection} hasReview={reviews !== null} hasCommands={commands !== null} />}
           {inst.connection?.limitReached && <p className="text-label-sm text-foreground/70" data-connection-full="">{t('web.settings.git.full', { number: formatNumber(GIT_CONNECTION_REPOSITORIES_MAX) })}</p>}
           {changed && <p role="status" className="text-label-sm text-foreground/70" data-repositories-changed="">{t(changed.key, { count: changed.count, number: formatNumber(changed.count), name: changed.name })}{changed.readOnly && <> {t('web.settings.git.server.cannotPush')}</>}</p>}
           <SettingsTable
@@ -655,6 +712,21 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, onRemov
             setChanged({ key: count === 0 ? 'web.settings.git.server.addedNone' : 'web.settings.git.server.added', count, readOnly: warnings.includes('cannot_push') })
             void list.refresh()
           }}
+        />
+      )}
+      {limiting && commands?.settings && (
+        <CommandLimitsDialog
+          orgId={org.orgId}
+          repository={limiting}
+          host={t(hostNameKey(inst.provider))}
+          setting={commandsOf(commands.settings, limiting.id)}
+          bounds={commands.bounds}
+          readNow={() => commands.readNow(limiting.id)}
+          onSaved={(saved) => {
+            commands.put(limiting.id, saved)
+            setLimiting(null)
+          }}
+          onClose={() => setLimiting(null)}
         />
       )}
       {taking && (

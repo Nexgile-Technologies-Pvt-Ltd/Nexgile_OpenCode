@@ -7,9 +7,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { CODE_FINDING_LIMITS, type CodeFindingSeverity, type CodeFindingSourceKind, type CodeFindingState } from '@nexgile/platform-client'
+import { isQualityArea } from '@nexgile/shared/security-scan/quality-kinds'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
-import { type CleanFinding, cleanFinding } from './clean.ts'
+import { type CleanFinding, cleanFinding, withoutSecrets } from './clean.ts'
 import { joinDoubles, type Known, type Look, matchFindings } from './match.ts'
 import { isOpen, isQuiet, stateAfter } from './states.ts'
 import type { ScannedRepository } from './code.ts'
@@ -22,6 +23,8 @@ export interface FindingsEnv {
   isOn: (orgId: string) => boolean
   /** Told of new ones, in the transaction of the take-in (tell.ts). */
   tell: (tx: OrgTx, news: NewFindings) => Promise<void>
+  /** Somebody said where these stand, or accepted ones are over: other scanners hear of it (sources/said.ts), in the same transaction. */
+  said?: (tx: OrgTx, ids: readonly string[]) => Promise<void>
 }
 
 export interface NewFindings {
@@ -31,7 +34,7 @@ export interface NewFindings {
   by: string | null
   repository: { id: string; fullName: string }
   /** Seen for the first time, back after a repair, or not accepted any more. */
-  findings: Array<{ id: string; severity: CodeFindingSeverity }>
+  findings: Array<{ id: string; severity: CodeFindingSeverity; area: string }>
 }
 
 export const FINDINGS_FLAG = 'cloud.findings' as const
@@ -201,6 +204,7 @@ interface ChangeRow {
   cwe: number[]
   severity: CodeFindingSeverity | null
   dependency: Dependency | null
+  amount: unknown
   advisories: string[]
 }
 
@@ -210,6 +214,9 @@ export function assertNotTooMany(findings: number): void {
   if (findings > max) throw new ApiError('limit_reached', `At most ${max} findings can be taken in at once.`, { details: { limit: 'findings_per_take', max } })
 }
 
+/** The area of a take-in that is not about security (SCN-5); null for every other. */
+const aboutOneOf = (areas: readonly string[]): string | null => (areas.length === 1 && isQualityArea(areas[0]!) ? areas[0]! : null)
+
 export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingActor, take: TakeIn): Promise<TakenIn> {
   if (!env.isOn(tx.orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: FINDINGS_FLAG } })
   assertNotTooMany(take.findings.length)
@@ -218,7 +225,7 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
   const now = new Date(env.now())
   const seenAt = take.seenAt > now ? now : take.seenAt
   const seen = seenAt.toISOString()
-  const source = { kind: take.source.kind, name: take.source.name || take.source.kind, ref: take.source.ref ?? null }
+  const source = { kind: take.source.kind, name: withoutSecrets(take.source.name) || take.source.kind, ref: take.source.ref ? withoutSecrets(take.source.ref) : null }
   const told = sourceKey(source)
   const isMain = take.branch === repository.defaultBranch
   const folders = take.whole?.paths?.map((path) => path.replace(/^\/+|\/+$/g, ''))
@@ -229,7 +236,9 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
     ...row, description: null, proposal: null, print: row.printExact === null ? null : { exact: row.printExact, anchor: row.printAnchor, context: row.printContext },
   }))
   const rows = known as unknown as Array<KnownFinding & Pick<KnownRow, 'hasDescription' | 'hasProposal'>>
-  const look: Look = { ...source, branch: take.branch, covers: (path, area) => take.whole !== null && take.whole.areas.includes(area) && isIn(path, folders) }
+  const only = take.whole?.only ? new Set(take.whole.only) : null
+  const onlyAt = only && new Set(known.filter((k) => only.has(k.id)).flatMap((k) => k.places.map((p) => p.path)))
+  const look: Look = { ...source, branch: take.branch, covers: (path, area) => take.whole !== null && take.whole.areas.includes(area) && isIn(path, folders) && (onlyAt === null || onlyAt.has(path)), stands: new Set(take.stands) }
   const matches = matchFindings(
     known.map((k) => ({ ...k, seenBy: k.places.map((p) => ({ kind: p.kind, name: p.name, branch: p.branch, key: p.key, rule: p.rule, path: p.path, isGone: p.goneAt !== null })) })),
     joined.map(({ finding }) => finding),
@@ -245,6 +254,9 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
   const news: NewFindings['findings'] = []
   const isHere = (p: Place): boolean => p.kind === source.kind && p.name === source.name && p.branch === take.branch
   const where = { source: { kind: source.kind, name: source.name, ref: source.ref }, branch: take.branch, commit: take.commit ?? null }
+  /** The newest look at any of these. */
+  const lookedAt = (indexes: readonly number[]): Date =>
+    new Date(Math.max(...indexes.map((at) => Math.min(seenAt.getTime(), Date.parse(take.findings[at]!.lookedAt ?? '') || seenAt.getTime()))))
 
   joined.forEach(({ finding, indexes }, i) => {
     const index = matches[i] ?? null
@@ -257,7 +269,7 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
       inserts.push(insertRow(id, finding, told, seen))
       places.push(place(id))
       events.push(newEvent(id, now, 'opened', { ...where, path: finding.path, line: finding.startLine }, { to: 'new' }))
-      news.push({ id, severity: finding.severity })
+      news.push({ id, severity: finding.severity, area: finding.area })
       for (const at of indexes) taken[at] = { id, isNew: true, isBack: false, state: 'new', isQuiet: false }
       return
     }
@@ -265,7 +277,7 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
     const here = was.places.find(isHere)
     // a look at older code than the one after which it was gone says nothing new
     const over = here?.goneAt ? { goneAt: here.goneAt, goneWhy: here.goneWhy } : was.closedAt ? { goneAt: was.closedAt.toISOString(), goneWhy: 'taken_out' as const } : null
-    const isLate = over !== null && new Date(over.goneAt!) >= seenAt
+    const isLate = over !== null && new Date(over.goneAt!) >= lookedAt(indexes)
     const isOlder = here !== undefined && new Date(here.lastSeenAt) > seenAt
     if (!isOlder) places.push(place(was.id, isLate ? over : undefined))
     const isThere = !isLate || was.places.some((p) => p.goneAt === null && !isHere(p))
@@ -273,7 +285,7 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
     if (!was.places.some((p) => p.kind === source.kind && p.name === source.name)) events.push(newEvent(was.id, now, 'seen_by', { ...where, path: finding.path, line: finding.startLine }))
     const isBack = was.state === 'repaired' && isOpen(state)
     if (state !== was.state) events.push(newEvent(was.id, now, 'state', { ...where, because: was.state === 'accepted' ? 'accepted_over' : 'seen' }, { from: was.state, to: state }))
-    if (isBack) news.push({ id: was.id, severity: was.severity })
+    if (isBack) news.push({ id: was.id, severity: was.severity, area: was.area })
     const change = changeOf(was, finding, { state, now, isLate: isLate || isOlder, isMain, told, main: repository.defaultBranch })
     if (change.is_moved && was.path !== null && finding.path !== null && was.path !== finding.path) events.push(newEvent(was.id, now, 'moved', { ...where, fromPath: was.path, toPath: finding.path, line: finding.startLine }))
     changes.push(change)
@@ -284,7 +296,7 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
   if (take.whole) {
     const found = new Set(matches.filter((k) => k !== null))
     rows.forEach((was, index) => {
-      if (found.has(index)) return
+      if (found.has(index) || (only && !only.has(was.id))) return
       const here = was.places.find((p) => isHere(p) && p.goneAt === null)
       if (!here || !look.covers(here.path, was.area) || new Date(here.lastSeenAt) > seenAt) return
       goneIds.push(was.id)
@@ -309,9 +321,9 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
     takeId: Bun.randomUUIDv7(), found: joined.length, added: inserts.length, back: news.length - inserts.length, gone, quiet: new Set(taken.filter((t) => t.isQuiet).map((t) => t.id)).size, findings: taken,
   }
   await tx.named('security.take_insert')`
-    insert into security_takes (org_id, id, repository_id, source_kind, source_name, branch, commit_sha, is_whole, found, added, back, gone, seen_at, taken_at, taken_by)
+    insert into security_takes (org_id, id, repository_id, source_kind, source_name, branch, commit_sha, is_whole, found, added, back, gone, seen_at, taken_at, taken_by, area)
     values (${tx.orgId}, ${result.takeId}, ${repository.id}, ${source.kind}, ${source.name}, ${take.branch}, ${take.commit ?? null}, ${take.whole !== null}, ${result.found}, ${result.added}, ${result.back}, ${result.gone},
-      ${seenAt}, ${now}, ${actor.userId})`
+      ${seenAt}, ${now}, ${actor.userId}, ${aboutOneOf([...areas])})`
   await env.audit.record(
     {
       action: 'security.findings_taken', orgId: tx.orgId, target: { type: 'repository', id: repository.id }, outcome: 'success', ...byWhom(actor),
@@ -327,13 +339,13 @@ function insertRow(id: string, f: CleanFinding, told: string, seen: string): Rec
   return {
     id, area: f.area, kind: f.kind, cwe: f.cwe, severity: f.severity, confidence: f.confidence, title: f.title, description: f.description, steps: f.steps, proposal: f.proposal, told_by: told,
     path: f.path, start_line: f.startLine, end_line: f.endLine, code: f.code, print_exact: f.print?.exact ?? null, print_anchor: f.print?.anchor ?? [], print_context: f.print?.context ?? [],
-    dependency: f.dependency, advisories: f.advisories, group_key: f.groupKey, seen_at: seen,
+    dependency: f.dependency, amount: f.amount, advisories: f.advisories, group_key: f.groupKey, seen_at: seen,
   }
 }
 
 const sameAs = (was: KnownFinding): ChangeRow => ({
   id: was.id, state: was.state, closed_at: was.closedAt?.toISOString() ?? null, is_opened: false, is_moved: false, path: null, start_line: null, end_line: null, code: null, print_exact: null, print_anchor: [], print_context: [],
-  is_told: false, title: null, description: null, steps: [], proposal: null, confidence: null, told_by: null, cwe: [], severity: null, dependency: null, advisories: [],
+  is_told: false, title: null, description: null, steps: [], proposal: null, confidence: null, told_by: null, cwe: [], severity: null, dependency: null, amount: null, advisories: [],
 })
 
 /** What of a known finding is another one after a look: where it is now, and whose words say it best. */
@@ -354,7 +366,7 @@ function changeOf(
   }
   const [mine, theirs] = [READS_CODE.has(told.split(':')[0] as CodeFindingSourceKind), READS_CODE.has(was.toldBy.split(':')[0] as CodeFindingSourceKind)]
   const saysMore = mine && !theirs ? true : theirs && !mine ? false : told === was.toldBy || (!was.hasSteps && f.steps.length > 0) || (!was.hasDescription && f.description !== null)
-  if (saysMore) Object.assign(change, { is_told: true, title: f.title, description: f.description, steps: f.steps, proposal: f.proposal, confidence: f.confidence, told_by: told, dependency: f.dependency })
+  if (saysMore) Object.assign(change, { is_told: true, title: f.title, description: f.description, steps: f.steps, proposal: f.proposal, confidence: f.confidence, told_by: told, dependency: f.dependency, amount: f.amount })
   change.cwe = f.cwe
   change.advisories = f.advisories
   if (!was.isSeveritySet && f.severity !== was.severity && (saysMore || (mine === theirs && RANK[f.severity] < RANK[was.severity]))) change.severity = f.severity
@@ -364,11 +376,11 @@ function changeOf(
 async function writeInserts(tx: OrgTx, repositoryId: string, rows: ReadonlyArray<Record<string, unknown>>, now: Date): Promise<void> {
   await inParts(rows, (json) => tx.named('security.findings_insert')`
     insert into security_findings (org_id, id, repository_id, area, kind, cwe, severity, confidence, title, description, steps, proposal, told_by, path, start_line, end_line, code,
-      print_exact, print_anchor, print_context, dependency, advisories, group_key, state, state_at, first_seen_at, last_seen_at, opened_at, changed_at)
+      print_exact, print_anchor, print_context, dependency, amount, advisories, group_key, state, state_at, first_seen_at, last_seen_at, opened_at, changed_at)
     select ${tx.orgId}::uuid, r.id, ${repositoryId}::uuid, r.area, r.kind, r.cwe, r.severity, r.confidence, r.title, r.description, r.steps, r.proposal, r.told_by, r.path, r.start_line, r.end_line, r.code,
-      r.print_exact, r.print_anchor, r.print_context, r.dependency, r.advisories, r.group_key, 'new', ${now}::timestamptz, r.seen_at, r.seen_at, ${now}::timestamptz, ${now}::timestamptz
+      r.print_exact, r.print_anchor, r.print_context, r.dependency, nullif(r.amount, 'null'), r.advisories, r.group_key, 'new', ${now}::timestamptz, r.seen_at, r.seen_at, ${now}::timestamptz, ${now}::timestamptz
     from jsonb_to_recordset(${json}::text::jsonb) as r(id uuid, area text, kind text, cwe integer[], severity text, confidence text, title text, description text, steps jsonb, proposal text, told_by text,
-      path text, start_line integer, end_line integer, code jsonb, print_exact text, print_anchor integer[], print_context integer[], dependency jsonb, advisories text[], group_key text, seen_at timestamptz)`)
+      path text, start_line integer, end_line integer, code jsonb, print_exact text, print_anchor integer[], print_context integer[], dependency jsonb, amount jsonb, advisories text[], group_key text, seen_at timestamptz)`)
 }
 
 async function writePlaces(tx: OrgTx, source: Required<Source>, take: TakeIn, rows: readonly PlaceRow[], seen: string): Promise<void> {
@@ -398,6 +410,7 @@ async function writeChanges(tx: OrgTx, rows: readonly ChangeRow[], now: Date, se
       steps = case when r.is_told and r.steps <> '[]' then r.steps else f.steps end, proposal = case when r.is_told then coalesce(r.proposal, f.proposal) else f.proposal end,
       confidence = case when r.is_told then r.confidence else f.confidence end, told_by = case when r.is_told then r.told_by else f.told_by end,
       dependency = case when r.is_told then coalesce(nullif(r.dependency, 'null'), f.dependency) else f.dependency end,
+      amount = case when r.is_told then coalesce(nullif(r.amount, 'null'), f.amount) else f.amount end,
       cwe = (select coalesce(array_agg(n order by n), '{}') from (select distinct unnest(f.cwe || r.cwe) as n limit 10) n),
       advisories = (select coalesce(array_agg(a order by a), '{}') from (select distinct unnest(f.advisories || r.advisories) as a limit 20) a),
       severity = coalesce(r.severity, f.severity),
@@ -405,6 +418,6 @@ async function writeChanges(tx: OrgTx, rows: readonly ChangeRow[], now: Date, se
       changed_at = ${now}::timestamptz
     from jsonb_to_recordset(${json}::text::jsonb) as r(id uuid, state text, closed_at timestamptz, is_opened boolean, is_moved boolean, path text, start_line integer, end_line integer, code jsonb,
       print_exact text, print_anchor integer[], print_context integer[], is_told boolean, title text, description text, steps jsonb, proposal text, confidence text, told_by text, cwe integer[],
-      severity text, dependency jsonb, advisories text[])
+      severity text, dependency jsonb, amount jsonb, advisories text[])
     where f.org_id = ${tx.orgId} and f.id = r.id`)
 }

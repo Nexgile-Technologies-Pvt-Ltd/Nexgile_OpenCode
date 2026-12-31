@@ -29,7 +29,7 @@ export interface Sent {
   as: SearchAs
   tries: Tries
   /** The run whose search it is, with what it had then. Null: somebody asks themselves. */
-  run: Pick<OfRun, 'version' | 'by' | 'limit' | 'where' | 'isForDecision'> | null
+  run: Pick<OfRun, 'version' | 'by' | 'limit' | 'age' | 'where' | 'isForDecision'> | null
 }
 
 export const triesOf = ({ length: _, shared: __, draftUsd: ___, ...tries }: Partial<Settings>): Tries => tries
@@ -44,7 +44,7 @@ export function bodyOf({ question, as, tries, run }: Sent): NonNullable<CallInpu
     ...(as !== 'me' && { as }),
     ...(isSomething(tries) && { tries }),
     ...(run && {
-      isForDecision: run.isForDecision, ...(run.version !== null && { version: run.version }), ...(run.by !== null && { by: run.by }), ...(run.limit !== null && { limit: run.limit }), ...(run.where.length > 0 && { where: run.where }),
+      isForDecision: run.isForDecision, ...(run.version !== null && { version: run.version }), ...(run.by !== null && { by: run.by }), ...(run.limit !== null && { limit: run.limit }), ...(run.age !== null && { ageAsRead: run.age }), ...(run.where.length > 0 && { where: run.where }),
     }),
   }
 }
@@ -69,10 +69,6 @@ export function whyText({ t, language }: T, { by, words }: Pick<Found, 'by' | 'w
   const list = new Intl.ListFormat(language, { type: 'unit' }).format(words)
   return [by !== 'words' && t('bases.test.why.meaning'), by !== 'meaning' && (words.length === 0 ? t('bases.test.why.words') : t('bases.test.why.theseWords', { words: list }))].filter(Boolean).join(', ')
 }
-
-const score = (language: string): Intl.NumberFormat => new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-/** It never says more than it is: 0.996 is not the 1.00 that a perfect part would have. */
-export const scoreText = ({ language }: Pick<T, 'language'>, value: number): string => score(language).format(Math.floor(value * 100 + 1e-9) / 100)
 
 /** `96 %`. Of nothing there is no share. */
 export function shareText({ language }: Pick<T, 'language'>, count: number, of: number): string {
@@ -126,7 +122,7 @@ const WITHOUT: Readonly<Record<string, TextKey>> = {
   no_model: 'bases.how.noMeaning', not_ready: 'bases.test.without.notReady', away: 'bases.test.without.away', late: 'bases.test.without.late', kept: 'bases.test.without.kept', no_vector: 'bases.test.without.noVector', only_codes: 'bases.test.without.onlyCodes',
   too_slow: 'bases.test.without.tooSlow',
 }
-const NOT_SORTED: Readonly<Record<string, TextKey>> = { no_model: 'bases.how.noSorts', away: 'bases.test.notSorted.away', late: 'bases.test.notSorted.late', kept: 'bases.test.notSorted.kept' }
+export const NOT_SORTED: Readonly<Record<string, TextKey>> = { no_model: 'bases.how.noSorts', away: 'bases.test.notSorted.away', late: 'bases.test.notSorted.late', kept: 'bases.test.notSorted.kept' }
 const NOT_DRAFTED: Readonly<Record<string, TextKey>> = {
   no_model: 'bases.how.noDrafts', no_price: 'bases.how.noDrafts', no_money: 'bases.test.notDrafted.noMoney', away: 'bases.test.notDrafted.away', late: 'bases.test.notDrafted.away', kept: 'bases.test.notDrafted.kept', for_decision: 'bases.test.notDrafted.decision',
 }

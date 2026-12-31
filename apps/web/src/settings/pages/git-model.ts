@@ -6,7 +6,7 @@
  * - PLT-05's install callback lands on `/o/<slug>/settings/git` with `?installed=1`, or `?error=<code>` (and
  *   `&account=` for `already_attached`): the page says so once, then takes the query out of the address.
  */
-import { GIT_INSTALL_ERRORS, roleAllows, type GitConnection, type GitInstallation, type GitInstallError, type OrgRole } from '@nexgile/platform-client'
+import { GIT_INSTALL_ERRORS, memberAllows, type GitConnection, type GitInstallation, type GitInstallError, type MemberStanding } from '@nexgile/platform-client'
 import { reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
@@ -70,8 +70,8 @@ export interface GitControls {
   canManage: boolean
 }
 
-export function gitControls(role: OrgRole): GitControls {
-  return { canManage: roleAllows(role, 'git.installation.manage') }
+export function gitControls(who: MemberStanding): GitControls {
+  return { canManage: memberAllows(who, 'git.installation.manage') }
 }
 
 /** How much of Bitbucket a connection has. */
@@ -175,6 +175,9 @@ export function hookState(use: WebhookUse | undefined, hasWebhook: boolean, hour
   return use === 'needed' ? { state: 'webhook' } : use === 'hourly' ? { state: 'later', needs: hourly } : { state: 'later' }
 }
 
+/** PRQ-8: the jobs of a failed check and their logs, which need a right of their own at Azure DevOps and Bitbucket. */
+const CHECKS = 'web.settings.git.functions.checks'
+
 /** Each thing with the scopes of which its token needs one (the first is the one to ask for), and whether it needs the webhook or is only faster with it. */
 const GITLAB_FUNCTIONS: ReadonlyArray<{ key: string; scopes: readonly string[]; webhook?: WebhookUse }> = [
   { key: 'web.settings.git.functions.clone', scopes: ['read_repository'] },
@@ -182,6 +185,7 @@ const GITLAB_FUNCTIONS: ReadonlyArray<{ key: string; scopes: readonly string[]; 
   { key: 'web.settings.git.functions.code', scopes: ['read_api', 'api'] },
   { key: 'web.settings.git.functions.pushes', scopes: ['read_api', 'api'], webhook: 'faster' },
   { key: 'web.settings.git.functions.follow', scopes: ['read_api', 'api'], webhook: 'hourly' },
+  { key: CHECKS, scopes: ['read_api', 'api'] },
   { key: 'web.settings.git.functions.export', scopes: ['api'] },
   { key: 'web.settings.git.functions.drift', scopes: ['api'], webhook: 'needed' },
 ]
@@ -197,6 +201,31 @@ export function gitlabFunctions(connection: Pick<GitConnection, 'scopes' | 'webh
 }
 
 /**
+ * PRQ-3: the automatic review with this connection, where it is switched on: its comments and its check. Without a webhook Nexgile looks for new commits
+ * every five minutes. A token of Bitbucket that may read pull requests may comment too; at Azure DevOps this is a right of its own, which nobody tells us.
+ */
+export function reviewFunction(provider: string, connection: Pick<GitConnection, 'host' | 'scopes' | 'canPush' | 'webhook' | 'credentialState' | 'relay'>): ConnectionFunction {
+  const key = provider === 'gitlab' ? 'web.settings.git.review.functionMergeRequests' : 'web.settings.git.review.function'
+  const { relay, scopes } = connection
+  if (relay ? relay.problem : connection.credentialState !== 'valid') return { key, state: 'token' }
+  if (relay && !connection.canPush) return { key, state: 'scope' }
+  if (!relay && provider === 'gitlab' && !scopes.includes('api')) return { key, state: 'scope', scope: 'api' }
+  if (!relay && provider === 'bitbucket' && connection.host === 'bitbucket.org' && scopes.length > 0 && !scopes.includes('pullrequest')) return { key, state: 'scope', needs: 'web.settings.git.bitbucket.functions.needsRequests' }
+  const isTold = relay ? relay.webhooks === true : connection.webhook
+  if (provider === 'azure_devops') return { key, state: isTold ? 'works' : 'later', needs: isTold ? 'web.settings.git.review.worksAzure' : 'web.settings.git.review.worksAzureLater' }
+  return isTold ? { key, state: 'works' } : { key, state: 'later', needs: 'web.settings.git.review.worksLater' }
+}
+
+/** DOR-9: commands in comments with this connection. They need what the comments of the review need, and the webhook: nobody looks for a command by itself. */
+export function commandFunction(provider: string, connection: Parameters<typeof reviewFunction>[1]): ConnectionFunction {
+  const key = provider === 'gitlab' ? 'web.settings.git.commands.functionMergeRequests' : 'web.settings.git.commands.function'
+  const { state, scope, needs } = reviewFunction(provider, connection)
+  if (state === 'token' || state === 'scope') return { key, state, ...(scope ? { scope } : {}), ...(needs ? { needs } : {}) }
+  if (!(connection.relay ? connection.relay.webhooks === true : connection.webhook)) return { key, state: 'webhook' }
+  return provider === 'azure_devops' ? { key, state: 'works', needs: 'web.settings.git.review.worksAzure' } : { key, state: 'works' }
+}
+
+/**
  * Whether the right to push is the person's, and their personal token needs a scope besides, which Azure DevOps tells nobody:
  * the first push would say it.
  */
@@ -209,13 +238,21 @@ const AZURE_FUNCTIONS: ReadonlyArray<{ key: string; push?: true; webhook?: Webho
   { key: 'web.settings.git.functions.code' },
   { key: 'web.settings.git.functions.pushes', webhook: 'faster' },
   { key: 'web.settings.git.azure.functions.follow', webhook: 'hourly' },
+  { key: CHECKS },
   { key: 'web.settings.git.azure.functions.export', push: true },
   { key: 'web.settings.git.azure.functions.drift', push: true, webhook: 'needed' },
 ]
 
-export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webhook' | 'credentialState'> & Partial<Pick<GitConnection, 'signIn'>>): ConnectionFunction[] {
+/** `scopes` holds what the last check found out: it names Code always, and Build when builds can be read. A connection checked before that has none. */
+export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webhook' | 'credentialState'> & Partial<Pick<GitConnection, 'signIn' | 'scopes'>>): ConnectionFunction[] {
   return AZURE_FUNCTIONS.map(({ key, push, webhook }) => {
     if (connection.credentialState !== 'valid') return { key, state: 'token' }
+    if (key === CHECKS && !connection.scopes?.includes('build:read')) {
+      const isToken = connection.signIn === 'token'
+      return connection.scopes?.length
+        ? { key, state: 'scope', needs: isToken ? 'web.settings.git.azure.functions.needsBuildScope' : 'web.settings.git.azure.functions.needsBuild' }
+        : { key, state: 'works', needs: isToken ? 'web.settings.git.azure.functions.worksWithBuildScope' : 'web.settings.git.azure.functions.worksWithBuild' }
+    }
     if (push && !connection.canPush) return { key, state: webhook === 'needed' && !connection.webhook ? 'both' : 'scope' }
     const hook = hookState(webhook, connection.webhook, 'web.settings.git.azure.functions.worksHourly')
     if (hook.state === 'works' && push && pushesByScope(connection)) return { key, state: 'works', needs: 'web.settings.git.azure.functions.worksWithScope' }
@@ -230,12 +267,13 @@ export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webh
  * A token of a Data Center server has one permission for its repositories and their pull requests, and writes about them only
  * with the one to write.
  */
-const BITBUCKET_FUNCTIONS: ReadonlyArray<{ key: string; requests?: 'follow' | 'read' | 'write'; webhook?: WebhookUse }> = [
+const BITBUCKET_FUNCTIONS: ReadonlyArray<{ key: string; requests?: 'follow' | 'read' | 'write'; pipelines?: true; webhook?: WebhookUse }> = [
   { key: 'web.settings.git.functions.clone' },
   { key: 'web.settings.git.azure.functions.push', requests: 'write' },
   { key: 'web.settings.git.functions.code' },
   { key: 'web.settings.git.functions.pushes', webhook: 'faster' },
   { key: 'web.settings.git.azure.functions.follow', requests: 'follow', webhook: 'hourly' },
+  { key: CHECKS, pipelines: true },
   { key: 'web.settings.git.azure.functions.export', requests: 'write' },
   { key: 'web.settings.git.azure.functions.drift', requests: 'read', webhook: 'needed' },
 ]
@@ -244,8 +282,10 @@ export function bitbucketFunctions(connection: Pick<GitConnection, 'host' | 'can
   const server = connection.host !== 'bitbucket.org'
   const may = (scope: string) => connection.scopes.length === 0 || connection.scopes.includes(scope)
   const has = server ? { follow: true, read: connection.canPush, write: connection.canPush } : { follow: may('pullrequest'), read: may('pullrequest'), write: connection.canPush && may('pullrequest:write') }
-  return BITBUCKET_FUNCTIONS.map(({ key, requests, webhook }) => {
+  // the builds of a server run in another program, which a pull request links to
+  return BITBUCKET_FUNCTIONS.filter(({ pipelines }) => !pipelines || !server).map(({ key, requests, pipelines, webhook }) => {
     if (connection.credentialState !== 'valid') return { key, state: 'token' }
+    if (pipelines && !may('pipeline')) return { key, state: 'scope', needs: 'web.settings.git.bitbucket.functions.needsPipelines' }
     const hook = webhook === 'needed' && !connection.webhook
     if (requests && !has[requests]) {
       if (server) return hook ? { key, state: 'both', needs: 'web.settings.git.bitbucket.functions.needsServerWriteAndWebhook' } : { key, state: 'scope', needs: 'web.settings.git.bitbucket.functions.needsServerWrite' }

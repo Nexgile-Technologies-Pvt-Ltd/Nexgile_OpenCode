@@ -43,6 +43,19 @@ describe('quoteForms', () => {
     ])
   })
 
+  test('WLK-1: a link is looked for by its words, and one in the replacement stays a link', () => {
+    const quote = 'The caretaker gives the PIN in [Sign in](/.nexgile/features/sign-in.md).'
+    expect(quoteForms({ exact: quote }, 'The app makes the PIN in [Sign in](/.nexgile/features/sign-in.md).').map((f) => [f.quote.exact, f.text])).toEqual([
+      [quote, 'The app makes the PIN in [Sign in](/.nexgile/features/sign-in.md).'],
+      ['The caretaker gives the PIN in Sign in.', 'The app makes the PIN in [Sign in](/.nexgile/features/sign-in.md).'],
+    ])
+    const last = (exact: string) => quoteForms({ exact }).at(-1)!.quote.exact
+    expect(last('- **[Book](https://a.test/x_(1) "Go")** and [Cancel](<a b.md>), [here][1], a[0](1)')).toBe('Book and Cancel, [here][1], a0')
+    // beside the quote too, and a picture has no words in the text
+    expect(quoteForms({ exact: 'once', prefix: '[Sign in](x.md) ', suffix: '' }).at(-1)!.quote).toEqual({ exact: 'once', prefix: 'Sign in ', suffix: '' })
+    expect(quoteForms({ exact: '![Plan](plan.png)' }).map((f) => f.quote.exact)).toEqual(['![Plan](plan.png)'])
+  })
+
   test('plain text has one form; marks in the middle of a line stay', () => {
     expect(quoteForms({ exact: 'accept each link once' })).toEqual([{ quote: { exact: 'accept each link once' } }])
     expect(quoteForms({ exact: 'a - b # c' }).map((f) => f.quote.exact)).toEqual(['a - b # c'])

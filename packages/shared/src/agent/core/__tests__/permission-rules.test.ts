@@ -23,7 +23,8 @@ import {
   type CompiledPermissionRule,
 } from '../permission-rules.ts';
 import { addTrustedFolder } from '../../../config/trusted-folders.ts';
-import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
+import { NOBODY_IS_ASKED, runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
+import { setSessionLimits } from '../../session-limits.ts';
 
 // Issue #13 (CW-35, KR-42, KR-129): capability + match + effect rules, per tool and per connector.
 const SESSION = 'permission-rules-test';
@@ -191,6 +192,24 @@ describe('in the permission pipeline', () => {
     }
     // Even a read Explore would allow
     expect((await decide('Bash', { command: 'cat README.md' }, 'safe')).type).toBe('block');
+  });
+
+  it('a session that asks nobody is refused at once what others are asked for, in every mode, and keeps what it may do (AUT-6)', () => {
+    writeWorkspacePermissions({ rules: [{ capability: 'shell', match: 'npm publish*', effect: 'ask' }] });
+    const calls: Array<[string, Record<string, unknown>, PermissionMode]> = [
+      ['Bash', { command: 'npm install lodash' }, 'safe'], ['mcp__linear__alerting_manage_routing', {}, 'safe'], ['Bash', { command: 'npm install lodash' }, 'ask'], ['Bash', { command: 'npm publish' }, 'allow-all'],
+    ];
+    const run = ([name, input, mode]: (typeof calls)[number]) => runPreToolUseChecks(pipelineInput(name, input, mode));
+    expect(calls.map((call) => run(call).type)).toEqual(['prompt', 'prompt', 'prompt', 'prompt']);
+    setSessionLimits(SESSION, { asksNobody: true });
+    try {
+      expect(calls.map(run)).toEqual(Array(4).fill({ type: 'block', reason: NOBODY_IS_ASKED }));
+      expect(run(['Bash', { command: 'ls' }, 'safe']).type).not.toBe('block');
+      expect(run(['mcp__linear__get_alerts', {}, 'safe']).type).not.toBe('block');
+    } finally {
+      setSessionLimits(SESSION, undefined);
+    }
+    expect(run(calls[0]!).type).toBe('prompt');
   });
 
   it('an ask rule prompts in every mode without "Always Allow", and blocks in Plan only where nobody can answer', async () => {

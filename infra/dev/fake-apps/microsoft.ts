@@ -27,6 +27,8 @@ export { DEV_ENTRA, entraId } from './microsoft/entra.ts'
 export interface MicrosoftService extends AppService {
   readonly entra: Entra
   readonly files: FileHost
+  /** The drives and the sites: Teams puts the files of its channels there. */
+  drives(): FilesArea
 }
 
 const REFUSALS: readonly Refusal[] = [
@@ -82,6 +84,7 @@ export function createMicrosoft(around: Around): MicrosoftService {
     hosts: [LOGIN_HOST, GRAPH_HOST, MAIL_HOST, ...FILE_HOSTS],
     entra,
     files,
+    drives: () => drives,
     handle(call) {
       if (call.host === LOGIN_HOST) return entra.handle(call)
       if (sharepoint.takes(call)) return sharepoint.handle(call)
@@ -100,6 +103,7 @@ export function createMicrosoft(around: Around): MicrosoftService {
     },
     state: () => ({ entra: entra.state(), ...Object.assign({}, ...graph.areas.map(area => area.state())) }),
     signIns: () => entra.signIns(),
+    account: person => entra.account(person),
     guide: {
       follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS, ...CALENDAR_FOLLOWS, ...FILES_FOLLOWS, ...WORKBOOK_FOLLOWS, ...LISTS_FOLLOWS, ...PAGES_FOLLOWS, ...SEARCH_FOLLOWS, ...SHAREPOINT_FOLLOWS, ...TASKS_FOLLOWS, ...TALK_FOLLOWS, ...TEAMS_FOLLOWS, ...MEETINGS_FOLLOWS],
       read: '2026-12-28',

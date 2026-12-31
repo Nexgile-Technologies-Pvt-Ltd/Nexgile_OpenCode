@@ -22,6 +22,7 @@ import {
   type RecoveryTreeAction,
   type RecoveryTreeAsk,
   type RecoveryTreeChange,
+  type RecoveryTreeFeatureChange,
   type RecoveryTreePlaceQuery,
   type RecoveryTreePlaceView,
   type RecoveryTreeQuestion,
@@ -29,7 +30,7 @@ import {
   type RecoveryTreeSource,
 } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { ASSUMED_TREE_RATES, changeTree, chosenBranches, TREE_MODEL_FACTORS, treeCount, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
+import { changeTree, chosenBranches, treeCount, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
@@ -47,11 +48,16 @@ import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { newToCompare } from './compare-earlier.ts'
 import type { CutTree } from './cut.ts'
-import { ratesOfRun, treeRates } from './run-estimate.ts'
+import { leaveOutOfRun, readAgainInRun } from './left-out.ts'
+import { ordersFor, type OrdersReader } from './orders.ts'
+import { productPagesLeft } from './product-pages.ts'
+import { costsWithoutWords, ratesOfRun, treeRates } from './run-estimate.ts'
 import { areasToWorkOn, budgetIsEnough, hasBudget, said, type RecoveryViewer } from './service.ts'
+import type { SourceReader } from './sources.ts'
 import { readRun, writeRun, type RunRow } from './store.ts'
-import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, writeQuestions, type TreeBefore, type TreeChangeRow, type TreeQuestionRow } from './tree-store.ts'
+import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, writeFileUse, writeQuestions, type TreeBefore, type TreeChangeRow, type TreeQuestionRow } from './tree-store.ts'
 import { enqueueWork } from './work-store.ts'
 
 const L = RECOVERY_TREE_LIMITS
@@ -64,8 +70,9 @@ export const isOpen = (run: Pick<RunRow, 'state'>): boolean => OPEN.includes(run
 
 export const refused = (reason: RecoveryTreeRefusal | RecoveryRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
 
-export interface TreeViewer extends RecoveryViewer {
-  userId: string
+export interface TreeViewer extends RecoveryViewer, OrdersReader {
+  /** #2420: what a run that this person starts may read beside code. */
+  reads: Pick<SourceReader, 'knowledge' | 'tickets'>
 }
 
 // ---- answers ----
@@ -80,7 +87,7 @@ async function askJson(tx: OrgTx, runId: string): Promise<RecoveryTreeAsk | null
 }
 
 /** The first names of the people who may do something on the project. */
-async function whoMay(tx: OrgTx, projectId: string, action: SpecsAction): Promise<string[]> {
+export async function whoMay(tx: OrgTx, projectId: string, action: SpecsAction): Promise<string[]> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return []
   return [...(await projectPeople(tx, project)).values()]
@@ -137,11 +144,22 @@ async function withPageNames(tx: OrgTx, features: readonly RecoveryFeature[]): P
   })
 }
 
-export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: Date): Promise<RecoveryTree> {
+/**
+ * #2420: what is new since the runs before, of a run that has not begun and in whose tree every feature has a page: it is laid beside these pages, and nothing
+ * else is left to do. Zero where features are to be written: a run that does that compares what is new as well, and nobody has to be told before.
+ */
+async function newBesidePages(tx: OrgTx, run: RunRow, viewer: TreeViewer, features: ReadonlyArray<Pick<ProductFeature, 'state' | 'approvedAt' | 'documentId'>>): Promise<number> {
+  const open = features.filter((f) => f.state === 'in' && f.approvedAt === null)
+  if (open.length === 0 || open.some((f) => f.documentId === null) || run.startedAt !== null || !isOpen(run) || run.isNew || !run.withSources || !viewer.treeOn) return 0
+  return newToCompare(tx, { userId: viewer.userId, projectId: run.projectId, ...viewer.reads }, run.id)
+}
+
+export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: Date, atOnce: { helpers: number; checks: number }): Promise<RecoveryTree> {
   if (run.treeVersion === 0) throw refused('tree_missing', 'The run has no tree (yet).', { state: run.state })
   const all = await withConnections(tx, run.projectId, await readFeatures(tx, run.id))
   const { features, beside, closed } = await asTold(tx, viewer.userId, run.projectId, all, await readBeside(tx, run.id))
   const ask = await askJson(tx, run.id)
+  const orders = await ordersFor(tx, run, viewer)
   const mayChange = viewer.treeOn && viewer.mayPlan && OPEN.includes(run.state)
   const approved = new Set(features.filter((f) => f.approvedAt !== null).map((f) => f.id))
   const undo = mayChange ? await readUndoable(tx, run.id) : null
@@ -154,16 +172,21 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
     approve: mayChange && features.some((f) => f.state === 'in' && f.approvedAt === null),
     budget: viewer.treeOn && viewer.maySetBudget && OPEN.includes(run.state),
   }
+  const toCompare = await newBesidePages(tx, run, viewer, features)
   return {
     version: run.treeVersion,
     features: await withPageNames(tx, features),
     read: beside.read,
     leftOut: beside.leftOut,
     shared: beside.shared,
-    ...(run.isNew ? { isNew: true as const, questions: await questionsJson(tx, beside.questions ?? []), needs: beside.needs ?? [] } : {}),
+    ...(run.mapState !== null && !run.isNew ? { designPages: run.hasPages ? 0 : run.pagesToWrite } : {}),
+    ...(run.isNew ? { isNew: true as const, productPages: await productPagesLeft(tx, run), questions: await questionsJson(tx, beside.questions ?? []), needs: beside.needs ?? [] } : {}),
+    ...(orders.length > 0 ? { orders } : {}),
+    ...(toCompare > 0 ? { toCompare } : {}),
     closed,
     count: treeCount(features, beside),
-    ...(viewer.hasWords ? treeRates((await ratesOfRun(tx, run, at)).rates) : { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS }),
+    // without words the default model does all of it, whatever somebody chooses
+    ...treeRates((await ratesOfRun(tx, run, at, viewer.hasWords ? undefined : costsWithoutWords(run))).rates, atOnce),
     model: run.modelWord ?? 'recommended',
     mayBeWeaker: run.mayBeWeaker,
     budgetUsd: run.budgetUsd,
@@ -233,17 +256,37 @@ export async function changeRunTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   const context = await contextOf(tx, projectId, 'person')
   const seen = new Map(features.map((f) => [f.id, f.version]))
   let now = features
+  const at = new Date(ctx.now())
+  let read = 0
   for (const change of body.changes) {
+    if (change.do === 'use_document') {
+      read += (await useDocument(tx, actor.userId, run, change, at)) ? 1 : 0
+      continue
+    }
     const made = changeTree(now, asSeen((await enforced(tx, change)) as ProductTreeChange, seen, now), context)
     if (!made.ok) throw refusalOf(made.reason, made.id, made.version)
     now = made.features
   }
-  const at = new Date(ctx.now())
+  if (read > 0) await said(tx, ctx, actor, run, 'tree_documents', { files: read })
   const stored = await storeTree(tx, run, features, now, at)
   if (!stored) return run
   await insertChange(tx, run, { userId: actor.userId, ...stored }, at)
   await said(tx, ctx, actor, run, 'tree_changed', { features: stored.featureIds.length })
   return { ...run, treeVersion: stored.treeVersion }
+}
+
+/** WLK-2: a person says whether a file is about this product. The pages that are written from then on are written with it, or without. */
+async function useDocument(tx: OrgTx, userId: string, run: RunRow, change: Extract<RecoveryTreeChange, { do: 'use_document' }>, at: Date): Promise<boolean> {
+  const open = await readableKnowledgeFiles(tx, userId, [change.fileId], { inProject: run.projectId })
+  const { read } = await readBeside(tx, run.id)
+  // whoever may not open the file is not told that there is one
+  if (!open.has(change.fileId) || !read.some((r) => r.id === change.fileId && r.otherProduct)) throw refused('tree_document_gone', 'The agent did not take this file for one about another product, or it is gone.', { fileId: change.fileId })
+  if (!(await writeFileUse(tx, run.id, change.fileId, change.use, at))) return false
+  // two of one request: the second one begins with what the first one left
+  const now = (await readRun(tx, run.id, { projectId: run.projectId })) ?? run
+  if (change.use) await readAgainInRun(tx, now, change.fileId, at)
+  else await leaveOutOfRun(tx, now, [change.fileId], at)
+  return true
 }
 
 /** Stores what is another one in `after`, as one version of the tree more; null: nothing is. */
@@ -256,7 +299,7 @@ export async function storeTree(tx: OrgTx, run: RunRow, features: readonly Produ
 }
 
 /** The texts of a change as the organisation's rules for personal data let them be stored. */
-async function enforced(tx: OrgTx, change: RecoveryTreeChange): Promise<RecoveryTreeChange> {
+async function enforced(tx: OrgTx, change: RecoveryTreeFeatureChange): Promise<RecoveryTreeFeatureChange> {
   const name = (s: string) => enforceText(tx, s, L.nameChars)
   const sentence = (s: string) => enforceText(tx, s, L.sentenceChars)
   switch (change.do) {
@@ -343,9 +386,10 @@ export async function approveTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
     throw refused('tree_nothing', 'Every feature is left out, so there is nothing to write.')
   }
   if ((await readNewestAsk(tx, run.id))?.state === 'working') throw refused('tree_asked', 'The agent is changing the tree. Approve it once it is done.')
-  // WHL-7: a product whose pages were all there before its code: nobody writes one again, so the approval costs nothing and ends the run, which nobody had to start
+  // WHL-7: a product whose pages were all there before its code: nobody writes one again, so the approval costs nothing and ends the run, which nobody had to start.
+  // What is new since the pages were written is laid beside them, and that is work of the agent
   const isLast = features.every((f) => f.state !== 'in' || f.approvedAt !== null || open.includes(f)) && open.every((f) => f.documentId !== null)
-  if (isLast && run.startedAt === null && run.pagesToWrite === 0) {
+  if (isLast && run.startedAt === null && run.pagesToWrite === 0 && (await newBesidePages(tx, run, viewer, open)) === 0) {
     const at = new Date(ctx.now())
     await approveFeatures(tx, run.id, open.map((f) => f.id), at)
     await said(tx, ctx, actor, run, 'tree_approved', { areas: 0, features: open.length })

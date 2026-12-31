@@ -7,7 +7,7 @@ import { languageOf } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, PACKAGE_LIMITS, type PackageTest, type RecordedKind } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { type BuiltCase, type CaseData, type CaseShape, FILE } from './build.ts'
+import { type BuiltCase, type CaseData, type CaseShape, FILE, type NoteOfTest } from './build.ts'
 import { type DatesOfCase, datesIn, type Day, dayNumber, daysToMove, moveTogether, type Order, orderIn } from './dates.ts'
 import { type Finder, NotLookedAt } from './finder.ts'
 import { madeUp, mapTexts, partsOf } from './marks.ts'
@@ -70,6 +70,19 @@ export async function makeUp(pkg: AgentPackage, seen: SeenCase, built: BuiltCase
   const days = daysToMove({ ...dates, random }) ?? daysToMove({ ...withoutDocuments, random })
   const replacer = new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days, order, near, language })
   return madeOf(built, seen, replacer, await replacer.replace(built.data, [...people, ...knownOf(seen)], signal))
+}
+
+/** Two letters or more of a script that has no capitals: Arabic, Hebrew, Chinese, Japanese, Korean, Thai, those of India. The checks know a name by its capital letters, and find none in them. */
+const WITHOUT_CAPITALS = /\p{Lo}[\p{Lo}\p{M}]/u
+
+/** What a person reads about the test. In a script without capitals the names of people may still stand there, unless the package itself says these words. */
+export function notesOf({ notes }: BuiltCase, { data }: MadeUpCase, pkg: AgentPackage, texts: Pick<PackageTexts, 'has'> = new PackageTexts(pkg)): NoteOfTest[] {
+  let isOpen = false
+  mapTexts(data, (text, _fields, isKey) => {
+    isOpen ||= partsOf(text).some((part) => typeof part === 'string' && WITHOUT_CAPITALS.test(part) && !texts.has(isKey ? text : part))
+    return text
+  })
+  return isOpen ? [...notes, 'names_not_found'] : [...notes]
 }
 
 export interface CaseOfSet {
@@ -156,9 +169,9 @@ export async function withRight(pkg: AgentPackage, made: MadeUpCase, right: Righ
 
 export type WrittenTest = { ok: true; test: PackageTest; text: string } | { ok: false; problem: string }
 
-/** The file of the test. `right`: with marks, like the data. */
-export function testFile(id: string, title: string, { shape, data, state }: MadeUpCase, right: Right): WrittenTest {
-  const test = testOf(id, title, { shape, data: madeUp(data, state.pieces) as CaseData }, { ...right, text: madeUp(right.text, state.pieces) as string, actions: right.actions.map((one) => ({ ...one, ...(one.with && { with: madeUp(one.with, state.pieces) as JsonObject }) })) })
+/** The file of the test. `right`: with marks, like the data. `judgedAt`: the step at which its judge looks. */
+export function testFile(id: string, title: string, { shape, data, state }: MadeUpCase, right: Right, judgedAt?: string): WrittenTest {
+  const test = testOf(id, title, { shape, data: madeUp(data, state.pieces) as CaseData }, { ...right, text: madeUp(right.text, state.pieces) as string, actions: right.actions.map((one) => ({ ...one, ...(one.with && { with: madeUp(one.with, state.pieces) as JsonObject }) })) }, judgedAt)
   const written = writeFile('tests', id, test)
   return written.ok ? { ok: true, test, text: `# Made from a real case. Its personal data was replaced by made-up data before it left the Runtime.\n${written.text}` } : { ok: false, problem: written.problems[0]!.message }
 }
@@ -166,7 +179,7 @@ export function testFile(id: string, title: string, { shape, data, state }: Made
 /** The same case as it came out, for a try in this Runtime: nobody writes a file of it. */
 export const testOfCase = ({ shape, data, state }: MadeUpCase): PackageTest => testOf('case', 'A case', { shape, data: madeUp(data, state.pieces) as CaseData }, { isAsItWas: true, text: '', actions: [] })
 
-function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'shape' | 'data'>, right: Right): PackageTest {
+function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'shape' | 'data'>, right: Right, judgedAt?: string): PackageTest {
   const list = <T>(of: T[]): T[] | undefined => (of.length > 0 ? of : undefined)
   const files = (value: Json): Json => {
     if (Array.isArray(value)) return value.map(files)
@@ -216,7 +229,7 @@ function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'sh
       // whatever a test does not name may not change, so it says what this case has kept
       kept: list(shape.expect.kept.map((one, at) => ({ ...one, ...keptAs(data.expect.kept[at]!) }))),
       judge: isSaid ? undefined : [`A person has said what would have been right in this case: “${right.text}” Is that what came out of it?`.slice(0, PACKAGE_LIMITS.reason)],
-      judges: right.judge === undefined ? undefined : [{ judge: right.judge }],
+      judges: list([...(right.judge === undefined ? [] : [{ judge: right.judge, of: judgedAt }]), ...(shape.expect.judges ?? []).filter(({ judge }) => judge !== right.judge)]),
     },
   }
   return withoutNothing(value) as PackageTest

@@ -6,6 +6,7 @@
  * - Typed by hand, the list comes when nobody types any more, and opens nothing while somebody writes.
  * - Leave them with a flag; "means something else"; what an agent said, or nobody; what stays, and what this person may not open.
  * - Look: on the page, on another one, Back, a link, a reload, a second window.
+ * - A file of Knowledge that still says the old value, and the way to its sentence.
  * - Who may do what: Editor, Commenter, Viewer, another organisation.
  * - A slow answer, one that failed, two presses, two people.
  * - The keyboard alone, 390 and 320 pixels, 200 %, light and dark.
@@ -20,6 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { act, changesOf, invoicePages, lines, NEW, OLD, placeCalled, places, suggestLimit, ticked, untilFound, valueChip, valuePanel, valueTab, type InvoicePages } from './support/invoice-pages.ts'
+import { uploadFile } from './support/meeting.ts'
 import { showTab } from './support/side-panel.ts'
 import { clientOf, expect, guardOf, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, storedMarkdown } from './support/spec-editor.ts'
@@ -245,23 +247,28 @@ test('what an agent said, what stays, and what somebody may not open; at every w
       return { means: 'same', ...(p.foundOn === 'item' ? { name: LONG } : {}) }
     })
     const code = { ...c.places[0]!, id: '00000000-0000-7000-8000-00000000c0de', foundOn: 'code', means: 'same', name: 'octo-org/invoices', path: 'src/rules/limits.ts', line: 12, documentId: null, page: null, sentence: 'const APPROVAL_LIMIT = 5000', at: 23, written: '5000', way: null }
-    return { ...judged, hidden: 1, places: [...judged.places, code as ValueChangePlace] }
+    const file = { ...code, id: '00000000-0000-7000-8000-00000000f11e', foundOn: 'file', name: LONG, path: null, line: null, objectId: '00000000-0000-7000-8000-00000000f000', field: '00000000-0000-7000-8000-00000000f001', sentence: `Up to 5,000 euros one approval is enough. ${LONG}`, at: 6, written: '5,000', stays: 'file' }
+    // it never had the old value: it was above the limit and is below it now
+    const example = { ...judged.places.find((p) => p.name === 'Approve an invoice' && p.foundOn === 'page')!, id: '00000000-0000-7000-8000-00000000e8a0', ref: '1.7', sentence: 'A clerk corrects 4,000 euros to 6,000 euros: two people approve.', at: 32, written: '6,000 euros', nowText: '12,000 euros', isExample: true, why: '6,000 euros need one approval now' }
+    return { ...judged, hidden: 1, places: [...judged.places, example, file as ValueChangePlace, code as ValueChangePlace] }
   }
   await answered(page, said)
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page, s, s.url('requirements', `?value=${id}`))
-  await untilFound(page, 9)
+  await untilFound(page, 10)
 
   await test.step('ticked is what means the same, and nothing else; each says why', async () => {
-    await expect(ticked(page)).toHaveCount(6)
-    await expect(act(page, 'change')).toHaveText('Change all 6')
-    await expect(valuePanel(page)).toContainText('In 7 it means the same. Look at the ones that are not ticked.')
+    await expect(ticked(page)).toHaveCount(7)
+    await expect(act(page, 'change')).toHaveText('Change all 7')
+    await expect(valuePanel(page)).toContainText('The old value stands in 9 other places. In 7 it means the same. 1 example was chosen for the old value. Look at the ones that are not ticked.')
     await expect(placeCalled(page, 'Import')).toContainText('Another thing: rows in one file')
     await expect(placeCalled(page, 'Import').locator('input')).not.toBeChecked()
+    await expect(placeCalled(page, 'Approve an invoice, 1.7')).toContainText('A clerk corrects 4,000 euros to 6,000 euros: two people approve.Becomes 12,000 eurosThis example no longer fits: 6,000 euros need one approval now')
     await expect(placeCalled(page, 'Suppliers')).toContainText('Not clear: it could be the number of invoices')
     await expect(placeCalled(page, 'Limits, Signatures')).toContainText(en('specs.valueChange.stays.signed'))
     await expect(placeCalled(page, 'Limits, Signatures').locator('input')).toHaveCount(0)
     await expect(valuePanel(page)).toContainText('It is also in 1 place that you may not open.')
+    await expect(valuePanel(page).locator('[data-value-files]')).toContainText('1 file in Knowledge still says 5,000 euros. It stays as it is')
     await expect(valuePanel(page)).toContainText('The code still says 5000 in 1 file.')
     await valuePanel(page).locator('summary').click()
     await expect(valuePanel(page)).toContainText('src/rules/limits.ts:12')
@@ -287,7 +294,7 @@ test('what an agent said, what stays, and what somebody may not open; at every w
     await expect(box).toBeFocused()
     await expect(box).toHaveAccessibleDescription(/Up to 5,000 euros one approval is enough\./)
     await page.keyboard.press('Space')
-    await expect(ticked(page)).toHaveCount(5)
+    await expect(ticked(page)).toHaveCount(6)
     await page.keyboard.press('Tab')
     await expect(placeCalled(page, 'introduction').getByRole('link', { name: 'Look Approve an invoice, introduction' })).toBeFocused()
     await expect(placeCalled(page, 'Import').getByRole('checkbox')).toHaveAccessibleDescription(/rows in one file/)
@@ -300,7 +307,7 @@ test('what an agent said, what stays, and what somebody may not open; at every w
       await phone.setViewportSize({ width, height: 780 })
       await open(phone, s, s.url('requirements', `?value=${id}`))
       await showTab(phone, 'value')
-      await untilFound(phone, 9)
+      await untilFound(phone, 10)
       expect(await sideways(phone), String(width)).toEqual([])
       expect(await missedByThumb(phone, '[data-value-change]'), String(width)).toEqual([])
       await expectNoSeriousViolations(phone, { include: '[data-value-change]' })
@@ -309,6 +316,47 @@ test('what an agent said, what stays, and what somebody may not open; at every w
     await expect(phone.locator('.spec-editor-content p').filter({ hasText: 'Up to 5,000 euros' })).toBeInViewport(soon)
     await expect(valuePanel(phone)).toBeHidden()
     await context.close()
+  })
+})
+
+test('a file of Knowledge that still says the old one is named below the list, and opens at its sentence', async ({ browser, specsTeam }) => {
+  test.slow()
+  const team = await specsTeam(browser, TEAM)
+  await onFor(team)
+  const s = await invoicePages(team, { [EDDIE]: 'editor', [VICTOR]: 'viewer' })
+  const brief = await uploadFile(s, 'brief.md', Buffer.from(`# Brief\n\n${'We pay what suppliers send us. '.repeat(80)}\n\n## Who approves\n\nUp to 5,000 euros one approval is enough.\n`), 'text/markdown')
+  await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: (await suggestLimit(s)).id } })
+  await expect.poll(async () => (await changesOf(s))[0]?.places.filter((p) => p.foundOn === 'file').length, soon).toBe(1)
+  const page = team.people[EDDIE]!.page
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { id } = (await changesOf(s))[0]!
+  const files = (on: Page) => valuePanel(on).locator('[data-value-files]')
+  await open(page, s, s.url('requirements', `?value=${id}`))
+
+  await test.step('it is told, and is none of the places that wait for somebody', async () => {
+    await untilFound(page, 9)
+    await expect(valuePanel(page)).toContainText('The old value stands in 9 other places.')
+    await expect(files(page)).toContainText('1 file in Knowledge still says 5,000 euros. It stays as it is, because it says what was true when it was written.')
+    await expect(files(page).locator('li')).toContainText('Up to 5,000 euros one approval is enough.')
+    await expect(files(page).getByRole('checkbox')).toHaveCount(0)
+  })
+  await test.step('its name leads to the sentence in the file, and Back to the list', async () => {
+    const link = files(page).getByRole('link', { name: 'brief.md' })
+    await expect(link).toHaveAttribute('href', new RegExp(`/knowledge/${brief}\\?passage=\\d+$`))
+    await link.click()
+    await expect(page.locator('[data-knowledge-file-page]').getByText('Up to 5,000 euros one approval is enough.')).toBeInViewport(soon)
+    await page.goBack()
+    await expect(files(page)).toBeVisible(soon)
+  })
+  await test.step('after all of them changed it is still told, and says the same', async () => {
+    await clientOf(s.team).call('specs.valueChanges.change', { params: { ...s.params, changeId: id }, body: { placeIds: (await changesOf(s))[0]!.places.filter((p) => p.foundOn !== 'file').map((p) => p.id) } })
+    await expect(act(page, 'back')).toBeVisible(soon)
+    await expect(files(page)).toContainText('1 file in Knowledge still says 5,000 euros.')
+  })
+  await test.step('a Viewer reads the same', async () => {
+    const victor = team.people[VICTOR]!.page
+    await open(victor, s, s.url('requirements', `?value=${id}`))
+    await expect(files(victor)).toContainText('Up to 5,000 euros one approval is enough.', soon)
   })
 })
 
@@ -374,6 +422,7 @@ test('slow, failed, and decided by somebody else meanwhile', async ({ browser, s
 
 test('with the switch off a page is as it was, and nothing is asked', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, TEAM)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const s = await invoicePages(team, { [EDDIE]: 'editor' })
   await suggestLimit(s)
   const page = team.people[EDDIE]!.page

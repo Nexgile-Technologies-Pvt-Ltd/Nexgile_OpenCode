@@ -70,13 +70,14 @@
  * - LIV-4: the answer's helpers come the same way, `helper` `{ messageId, seq, helper }` with one as it is now. What one told the
  *   agent is read when its card is opened (`readHelper`), once; `stopHelper` ends one alone. Both are kept in `helperNotes`.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type AgentWrittenPage, type ApplyAgentChatProposalBody, type DepthCheck, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type AgentWrittenPage, type ApplyAgentChatProposalBody, type DepthCheck, type KnowledgeReadingNote, type ModelWord, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
-import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
+import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/signed-request'
 import { readSse, type SseEvent } from '../../../notifications/sse'
 import { codeOf, detailNumber, detailString, statusOf } from '../../../shell/errors'
 import { flagsStore } from '../../../shell/flags'
+import { shrunkPicture } from '../../taken/shrink'
 import { keepsWords } from '../../../shell/new-build'
 import { saveBlobAs } from '../../../settings/audit-export'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
@@ -209,6 +210,8 @@ export interface ChatState {
   loadingMore?: boolean
   /** AGT-7: the model a new chat starts with (null or absent: the organisation's default); an open chat has its own. */
   model?: AgentChatModelChoice | null
+  /** TIM-2: the word that a new chat starts with, when no model is named; null or absent: Recommended. */
+  modelWord?: ModelWord | null
   /** GRN-7: the **Plan first** switch of the open chat (or of the new chat); absent: off. */
   planFirst?: boolean
   /** LIV-2: what the open chat's answers did, by the answer's id, as far as this page read it. */
@@ -243,8 +246,12 @@ export interface ChatStoreOptions {
   filesOn?: () => boolean
   /** AGT-7: a model may be chosen (the kill switch's answer; absent: yes): a new chat starts with the one chosen. */
   modelsOn?: () => boolean
+  /** TIM-2: a chat may have a word (`specs.full_depth`; absent: no): a new chat starts with the one chosen. */
+  wordsOn?: () => boolean
   /** GRN-7: Plan first may be used (the kill switch's answer; absent: yes): a question is sent with `planOnly` only then. */
   planOn?: () => boolean
+  /** DPH-8: makes a picture small enough for a model to look at it; absent: files go as they are. */
+  shrink?: (file: PickedFile) => Promise<PickedFile>
   /** AGT-4.3: the upload's steps (tests). */
   hash?: (file: UploadFile) => Promise<string>
   put?: (url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => Promise<void>
@@ -275,10 +282,12 @@ export interface ChatStore {
   setTask(task: { task: AgentChatTask; request: string } | null): void
   /** AGT-7: the open chat's model, or the one a new chat starts with (null: the default); a refusal's sentence is the caller's. */
   chooseModel(choice: AgentChatModelChoice | null): Promise<HistoryOutcome>
+  /** TIM-2: the same for a word, in place of a named model. */
+  chooseWord(word: ModelWord): Promise<HistoryOutcome>
   /** AGT-9: `delivery` while an answer streams: wait for it (`queue`) or go into it (`steer`, text only). */
   send(opts?: SendOptions, delivery?: AgentChatDelivery): Promise<boolean>
   /** TRC-9: asks the open chat something of its own (to write again without a source): what is in the box stays there. Waits for an answer that streams. `about`: HLP-2, what it is for and which page. */
-  ask(text: string, about?: { task: AgentChatTask; context?: AgentChatMessageContext }): Promise<boolean>
+  ask(text: string, about?: { task?: AgentChatTask; context?: AgentChatMessageContext }): Promise<boolean>
   /** GRN-7: the **Plan first** switch of the open chat (or of the new chat). */
   setPlanFirst(on: boolean): void
   /** AGT-9: takes back a message that waits for the answer, or one that could not start; false when refused. */
@@ -346,6 +355,8 @@ export interface SendOptions {
    * chat is started on it (without a document's selected passage, which belongs to the question).
    */
   context?: AgentChatMessageContext | null
+  /** NXT-2: these models answer it together, in place of the one of the chat. The skill, Plan first and what a button asked for stay behind. */
+  several?: { models: AgentChatModelChoice[] }
 }
 
 /** A chat's context from a question's: a document's without the selected passage. */
@@ -391,8 +402,8 @@ export function steerable(state: Pick<ChatState, 'references' | 'files' | 'skill
 export function memoryKey(state: Pick<ChatState, 'chatId' | 'opening' | 'messages' | 'current'>): string | null {
   if (state.chatId === null || state.opening || state.messages.length === 0) return null
   const said = state.messages.filter((m) => m.status !== 'queued')
-  const model = state.current?.id === state.chatId ? state.current.model : null
-  return [state.chatId, said.length, streamingAnswer(said) !== null, said.at(-1)?.status, model?.connection, model?.model, said.findLast((m) => m.summary)?.editedAt].join(' ')
+  const { model, modelWord } = (state.current?.id === state.chatId ? state.current : null) ?? { model: null }
+  return [state.chatId, said.length, streamingAnswer(said) !== null, said.at(-1)?.status, model?.connection, model?.model, modelWord, said.findLast((m) => m.summary)?.editedAt].join(' ')
 }
 
 interface DeltaData {
@@ -405,6 +416,8 @@ interface DeltaData {
   /** TIM-1: of a request to write: how far it is, and what it proposed so far. */
   work?: AgentChatMessage['work']
   proposals?: AgentChatMessage['proposals']
+  /** NXT-2: how far several models are that answer together. */
+  several?: AgentChatMessage['several']
 }
 
 function parse(data: string): unknown {
@@ -488,6 +501,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     nextCursor: null,
     loadingMore: false,
     model: null,
+    modelWord: null,
     planFirst: false,
     steps: {},
     helperNotes: {},
@@ -725,6 +739,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // TIM-1: how far a request to write is, and what it made so far
         ...(data.work && Array.isArray(data.work.pages) ? { work: data.work } : {}),
         ...(Array.isArray(data.proposals) ? { proposals: data.proposals } : {}),
+        // NXT-2: how many answered, and how many judged
+        ...(data.several && typeof data.several.step === 'string' ? { several: data.several } : {}),
       })
       if (isChanged) void open(chatId)
       return
@@ -747,7 +763,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       endedAnswer(message)
       if (!streamingAnswer(state.messages)) {
         // GRN-2: an answer that ends with a card waits for the person
-        touchChat({ id: chatId, streaming: false, needsInput: message.role === 'agent' && message.status === 'done' && (message.questions?.length ?? 0) > 0, ...(message.finishedAt ? { updatedAt: message.finishedAt } : {}) })
+        touchChat({ id: chatId, streaming: false, needsInput: message.role === 'agent' && message.status === 'done' && ((message.questions?.length ?? 0) > 0 || message.taken !== undefined), ...(message.finishedAt ? { updatedAt: message.finishedAt } : {}) })
         // AGT-5: an answer that ended (not canceled) is read when a view shows it, and unread otherwise
         if (message.role === 'agent' && message.status !== 'canceled') {
           if (viewing()) void markRead(chatId)
@@ -1024,7 +1040,13 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         const startOn: AgentChatContext | null = opts.context !== undefined ? (opts.context ? chatContextOf(opts.context) : null) : o.documentId ? { kind: 'document', documentId: o.documentId } : null
         // AGT-7: the model chosen before the first question, while choosing one is on
         const model = state.model && o.modelsOn?.() !== false ? state.model : null
-        const made = await o.client.call('specs.agentChats.create', { params: scope, body: { ...(startOn ? { context: startOn } : {}), ...(model ? { model } : {}) } }, { idempotencyKey: newKey() })
+        const modelWord = !model && state.modelWord && o.wordsOn?.() ? state.modelWord : null
+        const create = (how: { model?: AgentChatModelChoice; modelWord?: ModelWord }) => o.client.call('specs.agentChats.create', { params: scope, body: { ...(startOn ? { context: startOn } : {}), ...how } }, { idempotencyKey: newKey() })
+        // TIM-2: the words were switched off a moment ago: the question goes all the same, as one without a choice
+        const made = await create({ ...(model ? { model } : {}), ...(modelWord ? { modelWord } : {}) }).catch((error: unknown) => {
+          if (!modelWord || codeOf(error) !== 'feature_disabled' || detailString(error, 'flag') !== 'specs.full_depth' || stopped) throw error
+          return create({})
+        })
         if (stopped) return null
         generation++
         // GRN-7: the switch set before the first question goes with the chat it starts; the next new chat starts off
@@ -1227,7 +1249,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   }
 
   /** AGT-5: Rename, Pin and Archive (and their undoing); AGT-7: the chat's model. */
-  const updateChat = async (chatId: string, change: UpdateAgentChatBody): Promise<HistoryOutcome> => {
+  const updateChat = async (chatId: string, change: UpdateAgentChatBody, says: (error: unknown) => AgentProblem = historyProblem): Promise<HistoryOutcome> => {
     if (stopped) return { ok: false, problem: null }
     try {
       const out = await o.client.call('specs.agentChats.update', { params: { orgId: o.orgId, chatId }, body: change })
@@ -1251,7 +1273,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         changedHere(chatId)
         set({ chats: (state.chats ?? []).filter((c) => c.id !== chatId) })
       }
-      return { ok: false, problem: problemOf(error, historyProblem) }
+      return { ok: false, problem: problemOf(error, says) }
     }
   }
 
@@ -1331,7 +1353,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       const text = state.draft
       // AGT-9: while an answer streams, a question waits for it or goes into it, at most 3 waiting
       const streaming = streamingAnswer(state.messages) !== null
-      if (state.busy || stopped || !text.trim() || (streaming && !delivery)) return false
+      const { several } = opts
+      if (state.busy || stopped || !text.trim() || (streaming && (!delivery || several))) return false
       if (streaming && waitingMessages(state.messages).length >= AGENT_CHAT_LIMITS.queuedPerChat) return false
       const steer = streaming && delivery === 'steer'
       // LIV-6: nothing goes into a summary that is being written
@@ -1342,11 +1365,11 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ busy: true, problem: null })
       let chatId = state.chatId
       const refs = state.references
-      const skill = state.skill
+      const skill = several ? null : state.skill
       // GRN-7: Plan first goes with a question (queued too) while the switch and its kill switch are on; never a steer
-      const planOnly = !steer && state.planFirst === true && o.planOn?.() !== false
+      const planOnly = !steer && !several && state.planFirst === true && o.planOn?.() !== false
       // a button's request that the person changed into another question is that question
-      const asked = !steer && task && text.trimStart().startsWith(task.request) ? task : null
+      const asked = !steer && !several && task && text.trimStart().startsWith(task.request) ? task : null
       try {
         chatId = await ensureChat(opts)
         if (stopped || !chatId) return false
@@ -1362,6 +1385,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
               ...(streaming && delivery ? { delivery } : {}),
               ...(planOnly ? { planOnly: true } : {}),
               ...(asked ? { task: asked.task } : {}),
+              ...(several ? { several } : {}),
             }
         const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
@@ -1373,7 +1397,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
           filesOf(chatId).filter((f) => !taken.has(f.key)),
         )
         // AGT-3.2: the skill goes with this question only; one chosen while it was sent stays for the next, as do words
-        set({ draft: writtenSince(text, state.draft), references: state.references.filter((r) => !refs.includes(r)), notices: [], ...(state.skill?.id === skill?.id ? { skill: null } : {}) })
+        set({ draft: writtenSince(text, state.draft), references: state.references.filter((r) => !refs.includes(r)), notices: [], ...(skill && state.skill?.id === skill.id ? { skill: null } : {}) })
         // the question as it was stored: personal data in it may have been hidden on the way
         added(chatId, sent, chatTitleOf(sent.question.text))
         return true
@@ -1590,8 +1614,11 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ references: state.references.filter((r) => r.key !== key) })
     },
 
-    async addFiles(files, opts = {}) {
-      if (stopped || files.length === 0) return
+    async addFiles(picked, opts = {}) {
+      if (stopped || picked.length === 0) return
+      // DPH-8: a photo that is too large for a model to look at is made smaller first
+      const files = o.shrink ? await Promise.all(picked.map(o.shrink)) : picked
+      if (stopped) return
       const notices: AgentProblem[] = []
       const accepted: PickedFile[] = []
       let count = countedFiles(state.files)
@@ -1691,10 +1718,20 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (stopped) return { ok: false, problem: null }
       const chatId = state.chatId
       if (chatId === null) {
-        set({ model: choice, problem: null })
+        set({ model: choice, modelWord: null, problem: null })
         return { ok: true, problem: null }
       }
       return updateChat(chatId, { model: choice })
+    },
+
+    async chooseWord(word) {
+      if (stopped) return { ok: false, problem: null }
+      const chatId = state.chatId
+      if (chatId === null) {
+        set({ model: null, modelWord: word, problem: null })
+        return { ok: true, problem: null }
+      }
+      return updateChat(chatId, { modelWord: word }, (error) => (codeOf(error) === 'feature_disabled' ? { key: 'specs.agent.chat.model.off' } : historyProblem(error)))
     },
 
     async download(chatId) {
@@ -1868,7 +1905,7 @@ export function isDraftedInChat(orgId: string, projectId: string, documentId: st
   const about = messages.findLast((one) => one.role === 'person')?.context
   if (!(about?.kind === 'document' && about.documentId === documentId) && !messages.some((one) => one.proposals.some((proposal) => proposal.applied?.created?.id === documentId))) return false
   const last = messages.at(-1)
-  return busy || streamingAnswer(messages) !== null || (last?.role === 'agent' && last.status === 'done' && last.questions !== undefined)
+  return busy || streamingAnswer(messages) !== null || (last?.role === 'agent' && last.status === 'done' && (last.questions !== undefined || last.taken !== undefined))
 }
 
 /** TIM-1: the page of the answer being written in one of the project's open chats that is this document; the same object until something of it changed. Makes no store. */
@@ -1904,8 +1941,10 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
       filesOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_attachments'),
       // AGT-7: a new chat starts with the model chosen while choosing one is on
       modelsOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_models'),
+      wordsOn: () => flagsStore.isSetOn(scope.orgId, 'specs.full_depth') && flagsStore.isOn(scope.orgId, 'specs.model_words'),
       // GRN-7: a question is Plan first only while the kill switch is on
       planOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_plan_first'),
+      shrink: (file) => (flagsStore.isSetOn(scope.orgId, 'specs.full_depth') && file instanceof File ? shrunkPicture(file, knowledgeContentTypeOf(file)) : Promise.resolve(file)),
     })
     stores.set(key, store)
     store.subscribe(tellStores)

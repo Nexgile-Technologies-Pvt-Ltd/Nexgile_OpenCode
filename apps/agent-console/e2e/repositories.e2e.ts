@@ -27,7 +27,7 @@ async function looksRight(page: Page): Promise<void> {
   await page.emulateMedia({ colorScheme: 'light' })
 }
 
-interface Repair { area: string; does?: 'usual' | 'files'; takes?: string }
+interface Repair { area: string; does?: 'usual' | 'files' | 'many'; takes?: string }
 /** Olga Operator starts the workflow with an issue, and the agent works until it asks for the pull request. */
 async function repair(bench: Bench, context: BrowserContext, { area, does = 'usual', takes = '1s' }: Repair) {
   const { isHere, repository, issue } = (await bench.tell('repairs', { area, does, takes })) as { isHere: boolean; repository: string; issue: string }
@@ -68,6 +68,9 @@ test('a person sees beside the work what would go out, says yes there, and the a
   await expect(question(page)).toContainText('1 commit, 2 files: 2 new and 1 removed lines.')
   await expect(question(page).locator('[data-tests]')).toHaveText('2 tests green in the last test of the agent.')
   await expect(question(page)).toContainText(`It goes to ${at.repository} on the branch agent/issue-214, never to main directly.`)
+  // the words that everybody will read there stand above the answer, too
+  await expect(question(page).getByText('The price of a lamp has the right tax', { exact: true })).toBeVisible()
+  await expect(question(page)).toContainText('Written by the agent "Repairer" in the run')
   expect(await at.there()).toEqual({ pulls: [], pushes: [] })
   await looksRight(page)
 
@@ -84,6 +87,42 @@ test('a person sees beside the work what would go out, says yes there, and the a
   expect(await at.there()).toEqual({ pulls: [{ number: '215', title: 'The price of a lamp has the right tax', state: 'open' }], pushes: ['agent/issue-214', 'agent/issue-214'] })
   expect((await at.events('approval.asked')).length).toBe(1)
   await looksRight(page)
+  await others.close()
+})
+
+test('a person commits by hand while the pull request waits: the question says that there is more, and a yes sends only what stands in it', async ({ bench, context, browser }) => {
+  test.slow()
+  const at = await repair(bench, context, { area: 'repairs-by-hand', takes: '4s' })
+  const others = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await at.as(others, 'Tom Team', ['operator', 'shop-team'])
+  await page.goto(at.bench)
+  await expect(question(page).getByRole('heading', { name: 'Open a pull request?' })).toBeVisible()
+  await expect(question(page).getByText('newer commits')).toHaveCount(0)
+  await work(page).getByRole('button', { name: 'Take over' }).click()
+  // the line that waits stands in the folder in which the next command begins, also when that is another one after the command
+  const shell = work(page).locator('[data-shell]')
+  const waiting = shell.locator('> p').last()
+  await expect(waiting).toHaveText(/^\/work\/[\w-]+ \$ $/)
+  const command = work(page).getByLabel('Your command')
+  await command.fill("cd src && echo 'By hand.' >> ../NOTES.md && git add -A .. && git commit -qm 'By hand' && echo there")
+  await work(page).getByRole('button', { name: 'Run it' }).click()
+  await expect(shell).toContainText('# by Tom Team')
+  await expect(waiting).toHaveText(/^\/work\/[\w-]+\/src \$ $/)
+  await work(page).getByRole('button', { name: 'Give it back' }).click()
+  const more = question(page).getByText('The folder has newer commits than this question', { exact: true })
+  await expect(more).toBeVisible()
+  await expect(question(page)).toContainText('Your yes sends only what stands here.')
+  await expect(question(page)).toContainText('1 commit, 2 files: 2 new and 1 removed lines.')
+  await looksRight(page)
+  await question(page).getByRole('button', { name: 'Open a pull request' }).click()
+  await expect(repositories(page).getByRole('link', { name: 'pull request 215' })).toBeVisible()
+  await expect(repositories(page).locator('[data-unsent]')).toHaveText('The folder has newer commits that are not in 215 yet.')
+  await expectAccessible(page)
+  // the agent sends them with what it has to repair, into the same pull request, and then nothing is left here
+  await expect(repositories(page)).toContainText('Try 1 of 3.', { timeout: 30_000 })
+  await expect(repositories(page)).toContainText('The checks of 215 are green.', { timeout: 30_000 })
+  await expect(repositories(page).locator('[data-unsent]')).toHaveCount(0)
+  expect(await at.there()).toMatchObject({ pulls: [{ number: '215', state: 'open' }], pushes: ['agent/issue-214', 'agent/issue-214'] })
   await others.close()
 })
 
@@ -171,6 +210,74 @@ test('twelve repositories of one run stand in one table, on a phone, too', async
   const page = await context.newPage()
   await page.goto(at.bench)
   await expect(repositories(page).locator('[data-repository]')).toHaveCount(12)
-  await expect(repositories(page).locator('[data-repository="acme/lamps-of-the-11-floor"]')).toContainText('nothing changed')
+  await expect(repositories(page).locator('[data-repository="acme/lamps-of-the-11-floor"]')).toContainText('no commit yet')
   await looksRight(page)
+})
+
+test('nobody says yes before the text and the lines stand there, neither beside the work nor on the page of the question', async ({ bench, context, browser }) => {
+  test.slow()
+  const at = await repair(bench, context, { area: 'repairs-slow' })
+  const others = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await at.as(others, 'Tom Team', ['operator', 'shop-team'])
+  const [asked] = await at.events('approval.asked')
+  const yes = page.getByRole('button', { name: 'Open a pull request' })
+  const no = page.getByRole('button', { name: /^No/ })
+  // the lines come late as on a slow line, then the Runtime makes a mistake, and then it is well again
+  let line: 'slow' | 'broken' | 'well' = 'slow'
+  let isLate = Promise.withResolvers<void>()
+  await page.route(/\/approvals\/[^/]+\/change$/, async (route) => {
+    if (line === 'slow') await isLate.promise
+    if (line === 'broken') return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'It broke' } }) })
+    return route.continue()
+  })
+  for (const address of [`${bench.address}/areas/repairs-slow/inbox/${asked.approvalId}`, at.bench]) {
+    line = 'slow'
+    isLate = Promise.withResolvers()
+    await page.goto(address)
+    await expect(page.locator('main')).toContainText('Written by the agent "Repairer" in the run')
+    await expect(page.locator('main')).toContainText('The changed lines come…')
+    expect([await yes.count(), await no.count()]).toEqual([0, 0])
+    // the mistake is said in their place, still nobody can say yes, and a press asks again
+    line = 'broken'
+    isLate.resolve()
+    await expect(page.getByRole('alert').filter({ hasText: 'Something went wrong in the Runtime.' })).toBeVisible()
+    expect([await yes.count(), await no.count()]).toEqual([0, 0])
+    await expectAccessible(page)
+    line = 'well'
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(no).toBeVisible()
+  }
+  // it comes under everything that is to be read, and a press in the same moment is still the second click of the page before
+  await expect(yes).toBeVisible()
+  await page.waitForTimeout(800)
+  await yes.click()
+  await expect(repositories(page).getByRole('link', { name: 'pull request 215' })).toBeVisible()
+  expect((await at.there()).pulls.length).toBe(1)
+  await others.close()
+})
+
+test('a change of 1,000 files opens as fast as a small one, on both pages, and the rest comes with a press', async ({ bench, context, browser }) => {
+  test.slow()
+  const at = await repair(bench, context, { area: 'repairs-many', does: 'many' })
+  const others = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const page = await at.as(others, 'Tom Team', ['operator', 'shop-team'])
+  const [asked] = await at.events('approval.asked')
+  for (const address of [`${bench.address}/areas/repairs-many/inbox/${asked.approvalId}`, at.bench]) {
+    const took: number[] = []
+    for (let time = 0; time < 20; time++) {
+      const from = performance.now()
+      await page.goto(address)
+      await expect(page.locator('[data-file]').first()).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Everything about lamps is right' }).or(page.getByRole('button', { name: 'Open a pull request' }))).toBeVisible()
+      took.push(performance.now() - from)
+    }
+    took.sort((a, b) => a - b)
+    console.log(`a change of 1,000 files on ${new URL(address).pathname.split('/').at(-1) === 'workbench' ? 'the page of the workbench' : 'the page of the question'}: p50 ${Math.round(took[9]!)} ms, p95 ${Math.round(took[18]!)} ms`)
+    expect(took[18]).toBeLessThan(1_000)
+    await expect(page.locator('main')).toContainText('1 commit, 1,000 files: 1,000 new and 0 removed lines.')
+    await expect(page.locator('[data-file]')).toHaveCount(50)
+    await page.getByRole('button', { name: /50 more/ }).click()
+    await expect(page.locator('[data-file]')).toHaveCount(100)
+  }
+  await others.close()
 })

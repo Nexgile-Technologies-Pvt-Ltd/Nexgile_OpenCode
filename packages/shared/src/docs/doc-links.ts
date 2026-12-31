@@ -24,6 +24,7 @@ export type DocFeature =
   | 'workspaces'
   | 'themes'
   | 'app-settings'
+  | 'bring-your-setup'
   | 'preferences'
   | 'automations'
   | 'sharing'
@@ -124,6 +125,12 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     title: 'App Settings',
     summary:
       'Configure global app settings like your default model, authentication method, and workspace list. Settings are stored in ~/.nexgile-opencode/config.json.',
+  },
+  'bring-your-setup': {
+    path: '/bring-your-setup',
+    title: 'Bring your setup',
+    summary:
+      'Take over the rules, commands, agents, skills, hooks, sources, permissions and keys of the keyboard that you have in other tools. You see what becomes what before anything is written.',
   },
   preferences: {
     path: '/app-settings#preferences',

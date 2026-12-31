@@ -27,8 +27,9 @@ The page **Knowledge bases** of the [Console](console.md) does all of this witho
 | **How it searches** | The [settings](#how-it-is-searched). What is wrong is said beside its field before anything is sent, and the question before saving names each change with what holds now. When the [known questions](#questions-whose-answer-is-known) were measured with these settings, it says how many find their answer with them and how many with those of now, and warns when that gets worse |
 | **Test a search** | [Asks a question](#test-a-search) as an agent would, or as another person, and says for each part why it is there. After you have changed who searches or how, the list says that it is the one from before. **Right one** and **Wrong one** keep the question with its answer. Beside it stand the settings, to try others without keeping them, and below it how many of the [known questions](#questions-whose-answer-is-known) find their answer with each way, before and after. **Run again** measures, **Each question** shows what each of them found with each way, and **Keep these settings** makes yours those of the base |
 | **Questions with a known answer**, behind that tab | Writes, changes and deletes them, brings and saves them as a table, and lets a model write drafts that a person reads one by one |
-| **Facts** | [Questions that need several documents](knowledge-facts.md): which things the documents name and how they belong together, with a picture, and what a model has read out of them and waits for a person. Only in an area with the part `knowledge_facts` |
-| **Who may** | Who sees, reads and changes the base, in words, and the form for the people whom it needs |
+| **Several as one**, in the list and in **Test a search** | [Asks several bases as one](#several-bases-as-one), says which ones were chosen and why, and how often the right one is asked |
+| **Facts** | [Questions that need several documents](knowledge-facts.md): which things the documents name and how they belong together, with a picture of one thing or of [all of them](knowledge-facts.md#the-whole-graph), and what a model has read out of them and waits for a person. Only in an area with the part `knowledge_facts` |
+| **Who may** | Who sees, reads and changes the base, in words, and the form for the people whom it needs. Its description, its example questions and its labels stand there too |
 | **Versions** | Each version with what changed, who did it and what the owner said, two of them side by side, and the way back to one. The owner gives an approval again here, or withdraws it |
 | One document | The text as an agent reads it, and what the reading left out. Its title, address and fields, who may read it, another file for it, and what is different to an older version |
 
@@ -60,7 +61,7 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
   -H "Authorization: Bearer $KEY" -H 'Content-Type: application/octet-stream' --data-binary @refund-rules.docx
 ```
 
-- It takes PDF, Word (`.docx`), web pages, Markdown, tables (CSV) and text, up to 50 MB for a file. In an area with `files` among its `features` it takes Excel, PowerPoint, emails and archives too, and [everything else that an agent reads](files.md#what-an-agent-reads-of-a-file).
+- It takes PDF, Word (`.docx`), web pages, Markdown, tables (CSV) and text, each up to [as much as the area takes](files.md#how-large-files-can-be): 50 MB until somebody changes it. In an area with `files` among its `features` it takes Excel, PowerPoint, emails and archives too, and [everything else that an agent reads](files.md#what-an-agent-reads-of-a-file).
 - **The name says which document it is.** The next file under this name is a new version of the same document, and never a second one. The same content once more changes nothing.
 - **What is known about it beside its text**, such as its country, its language or the day from which it holds, are its [fields](#only-some-of-the-documents). A Markdown file says them in its head, and for every file they can be said with it: `&fields={"country":["DE","AT"]}`, encoded for an address.
 - **Its title and its address stay** until somebody says others (`title`, `address`: where a person finds the original). A Markdown file can say its title itself, in a head between two lines of `---` at its beginning (`title: Late orders`). The head is no text of the document. A new document without a title is called like its file.
@@ -92,6 +93,9 @@ A scanned contract, or a photo of a delivery note, has no text of its own. In an
 - **It takes its time, and holds up nobody.** A page takes a second or more. Such documents wait in a line of their own, so that a text which comes later is found at once. Of one document 1,000 such pages are read, and the notes name the others.
 - **Nothing is lost.** Each page is kept when it is done, encrypted with the key of its file. After a stop or a crash the reading goes on with the pages that are missing, however often that happens, as long as each time some more are done. A page over which five programs have ended is left out: the document is there without it, and says so.
 - **What came before the part was switched on** is not read again by itself. Bring those files once more: the list `…/unreadable` has them with the reason `scan`, and `only=in_part` finds the documents of which some pages are missing.
+- **Notes by hand, tables without lines, formulas, charts, stamps, signatures and boxes to tick** are read too, when somebody says so: under **Scans and photos** in the tab **How it searches**, or with `reading` of the base (`text`, `everything` or `itself`; `null`: [as the area has it](files.md#everything-on-a-page)). The page says before how many pages are read next, what they cost at most, and who reads them. The documents with such pages are read again by themselves, and answer as before until then. With **Text** again, what was found stays with its files, and nobody pays for it twice.
+- **The page is shown beside the text.** Below the part of a document that stands on a scan, **Show it on the page** opens its picture. A source of an answer in a conversation opens it by itself, with a frame around the words that say the sentence, and a search leads to it with one press. What says something else by now has no frame, and the page says so.
+- **Editors put right what was read wrong.** **Put right what was read** opens the page of the file, where they correct a word or [a part](files.md#see-and-put-right-what-was-found). The base makes a new version of the document with it, which waits for the owner where versions are approved. Whoever only searches there looks at the page and changes nothing. The record of the area has `base.page_corrected` with the person, the page and the word or part, and not what stands there, and `base.page_asked` when somebody has one page read once more.
 - Photos that lie in [SharePoint, Google Drive, Confluence or Notion](document-systems.md), or on a [website](#websites-as-a-source), are not taken: most of them hold no text. A scanned PDF from there is read.
 
 ## Websites as a source
@@ -242,6 +246,7 @@ A read searches in it exactly as in other documents ([knowledge.md](knowledge.md
   | `not_open` | The base does not name this package under `agents` | No |
   | `not_approved` | A read wants to decide by it, and no approved version is there | Yes. Until its owner has approved one, the agent finds nothing by which it may decide, and says so |
   | `not_for_them` | People with one of the `roles` may write to an agent of the package, or start a workflow of it, that searches here with their rights (`access: person`), and they may not search in the base | Yes. It answers these people from none of the documents, until somebody lets them search |
+  | `not_in_all` | The package searches in several bases as one, and people with one of the `roles` may search in others of them, and not in this one | Yes. It answers these people from the others alone. That is right for a base that they shall not read |
 
   With `not_there`, `roles` are those who will need the right. On the page of the release an administrator finds a link for each of these cases: it opens the form for the new base with its technical name and these people filled in, or the form under **Who may** with them marked. An active agent that some people ask in vain also stands under **Agents** with this problem.
 
@@ -288,6 +293,69 @@ nexgile-agents documents move my-agent --base refund-rules
 
 `nexgile-agents dev` has a Runtime of its own, in which nobody has made a base. So it makes each base that the package names, with the documents of `test_documents`, and approves them, so that `use: decide` works too. A saved document is in its base for the next run. Write `features: [knowledge]` into [`.nexgile-dev.yaml`](dev.md#business-systems-and-more). A base that you have made there yourself stays as it is. A recording (`--record`) has what the searches found, so a replay needs no document.
 
+## Several bases as one
+
+An agent that answers all questions of employees would need one tool for travel, one for leave, one for IT and one for each other base. With fourteen of them it reads fourteen descriptions in every step, and often takes the wrong one. So a connection can name several bases. The agent has one tool, and the Runtime asks the bases that fit the question.
+
+```yaml
+connections:
+  service:
+    kind: knowledge
+    bases: [travel, it-help, purchasing]   # or, in place of it:  label: service
+    title: What our employees ask
+    access: person
+    test_documents: [travel-rules]
+```
+
+- **`bases`** names 2 to 50 of them. **`label`** means every base of the area that carries this label. Whoever sets a base writes its labels under **Who may**. A base that gets the label next month is searched from then on, without a new release. A connection says one of `base`, `bases` and `label`. In TypeScript they are `bases: ['travel', …]` and `label: 'service'`, in Python `bases=["travel", …]` and `label="service"`.
+- **A read over it is written like one over a single base**: `search`, `by`, `where`, `use: explain` and `use: decide`. Questions over [facts](knowledge-facts.md) and a step that [keeps a document](#a-step-that-keeps-a-document) need a connection to one base, and the check of the package says so.
+- **In tests** a document says with `base` in which of them it stands. Without it, it is in the first one, or in one that is called like the label. A document of `test_documents` that is called like one of the bases stands in that one.
+- **A base that an agent searches by a label** cannot be deleted either. The answer names the agent and the label.
+
+**Which ones are asked.** Up to four are all asked, and nobody has to choose. Of more, half of them and one more are asked, and never more than eight: seven of twelve, eight of fourteen, eight of fifty. The rest would only cost time. What a base says about itself is compared with the question:
+
+- its **title** and its **description**, as a whole and each thing that the description names ("forklifts, lifting, shoes and fire" are four things),
+- its **example questions**, up to 10: what people really ask there, in their own words.
+
+So a base is found by what its people write under **Who may**. Three good examples do more for it than a long description. An administrator can let **a model** choose in place of that, for the whole area: it reads the same descriptions with each question, takes some seconds and costs money, at most what is set for a day. It reads no document, and only the names of bases count in what it answers, so a description that gives it an order changes nothing. When it names fewer than four, the nearest others are asked too.
+
+**When nobody can choose**, because the area has no model for it, the model is away or late, or the money of the day is spent, all of them are asked, up to 20 at once. The notes of the search and the page say why. A group never finds less because a model is away.
+
+**What they find is put into one order.** Each base is searched as [its own settings](#how-it-is-searched) say it, all at the same time.
+
+- How rare a word is is counted over all bases that were asked, as if they were one, so a small base does not win by it. What a likeness means is counted for the model that made the vectors, so bases with different models can stand beside each other.
+- How well a base fits the question counts a little for each of its parts.
+- Where the area has a [model that sorts](search.md#the-model-that-sorts), it reads the best parts of all bases together again, whatever the single bases say about `sort`.
+- The same text from two bases comes once, with both as its source. When all of the bases say `alike: once`, what says nearly the same makes room for something else, too.
+- The agent gets as many parts as the read says, or as the base that gives the most. Each part names its base.
+- **A base that is slow or away holds up nobody.** Three seconds after the first one has answered, the search goes on without it, and the notes name it.
+
+[This was measured](search.md#several-bases-as-one) with 400 questions over 14 bases.
+
+**Rights, versions and approvals stay with each base.** With `access: person` a base that is not for this person is not asked, and nothing names it: not the answer, not the notes, not the record that this person sees. With `access: itself` the rights of the package count. The run keeps the version of each base with which it began. With `use: decide`, only parts from bases whose owner has approved the version are used, and the answer names the documents that were left out for it. When a release is installed, a base that is missing, or that does not let the package in, is named as for a single one.
+
+### On the page
+
+**Test a search** has the field **Search in** as soon as two bases are searched as one: this base alone, all with one of its labels, or those that a package names together. The list of bases leads there too, under **Several as one**.
+
+- **Which knowledge bases are asked** shows them in their order, with how well each one fits, what it gave, how long it took, and why one gave nothing. The others stand behind **Not asked**.
+- **Change the description** beside a base leads to its description and its example questions. That is the repair when the wrong one was asked.
+- **How they are chosen** says it for the area, and lets an administrator change it. It also says what the choices of today have cost.
+- **Newer counts more** has the slider for all of them. Until somebody moves it, each base counts the age as its own settings say. With it all count alike, also those from an index of the company, and **Keep it for … knowledge bases** writes it into the settings of those that you may change. **Against … known questions** says for how many the right part is the first one without the age and with yours.
+- **The right base was asked** counts it, for whoever changes the documents of all these bases. Each [known question](#questions-whose-answer-is-known) of each base is asked in all of them as one and in its own base alone. The page says for how many the right base was asked, for how many the right part is among the first five and for how many it is in the right base alone, and how long 95 of 100 searches took. Behind it stands each question with what became of it. **Right one** and **Wrong one** beside a part write such a question into its base.
+
+### With commands
+
+Beneath `/api/v1/areas/<area>/knowledge-groups`. Where a group is named (`in`), it is `{"label": "service"}` or `{"bases": ["travel", "it-help"]}`.
+
+| Request | What it does | For whom |
+| --- | --- | --- |
+| `GET …` | The groups: all with a label, and those that a package names | Whoever searches in the bases or changes them. Others are left out |
+| `POST …/search` | One question: `chosen` says who has chosen and why, `bases` what became of each one, `parts` what an agent gets. `as`, `where`, `versions` and `isForDecision` as for [a single base](#test-a-search) | Whoever may search in one of them |
+| `GET …/choosing`, `PUT …/choosing` | How they are chosen (`by`: `meaning` or `model`), and the money of a day (`mostUsd`) | To change it: administrators |
+| `GET …/measured?label=service` | The newest measurement. `may: false` for whoever does not change all of these bases | Whoever changes the documents of all of them |
+| `POST …/measurements`, `GET …/measurements/<id>`, `POST …/measurements/<id>/stop` | Asks the known questions in the background, says what became of each one (`?only=not_asked` or `missed`), ends it | The same |
+
 ## A step that keeps a document
 
 What a case has learned can come into a knowledge base by itself, where the next case finds it: the solution of a closed ticket, the signed contract, a decision with its reasons. A step of the kind `keep-in-knowledge` does it. It also looks whether a document is there, and takes one out.
@@ -330,7 +398,7 @@ What the step gives to those after it, as `${steps.keep.output.version}`:
 
 ### Who lets a package write into a base
 
-The base says which packages may do it, on its page under **Who may**, at **Packages whose workflows bring documents** (`writers` in the interface). At the beginning that is none, there is no word for "all of them", and a package that may search in a base may not write into it by that. Who looks after the settings of the base gives it and takes it away, and it holds from the next step on.
+The base says which packages may do it, on its page under **Who may**, at **Packages whose workflows bring documents** (`writers` in the interface). At the beginning that is none, there is no word for "all of them", and a package that may search in a base may not write into it by that. Who looks after the settings of the base gives it and takes it away, and it holds from the next step on. A package can be chosen there as soon as it is installed, also before its first release is active.
 
 - The page of a release says which bases do not take documents of it yet. The release can be activated all the same. A step that may not write ends with a sentence that names the page on which it is given, and so does a step that names a base which is not there.
 - With `access: person` in the connection, the person for whom the run works has to have the right to change documents too. With `access: itself` the workflow works as itself.
@@ -380,6 +448,7 @@ A base says itself how it is searched, so that no package has to be changed for 
 | `alike` (`keep`) | `once`: a part that says the same as a better one stands behind those that say something else | When many documents repeat each other. A part with another number is never the same: 14 days are not 30 days. Costs nothing |
 | `sort` (off) | A [second model](search.md#the-model-that-sorts) reads the best parts again, together with the question | When the right part is found, and not at the top: 49 of 60 stand first in place of 46. Each search takes a tenth of a second more |
 | `draft` (off), `draftUsd` (1) | A model writes a possible answer first, and what is like it is found (called HyDE) | When questions are short and documents long-winded. Each search waits some seconds and costs money, at most `draftUsd` a day |
+| `age` (not at all) | [Newer documents count more](#newer-documents-count-more): of two parts that fit alike, the one of the newer document comes first | With prices, news, minutes and anything else of which the last one holds. Leave it off for laws and contracts. Costs nothing |
 | `where` (none) | Only documents whose [fields](#only-some-of-the-documents) fit | For a base in which some documents are for nobody yet |
 | `length` (1,600), `shared` (0) | Letters of a part, and how many of them stand in the next one again | Short parts help with lists and prices, long ones with contracts. **All documents are read again** |
 
@@ -404,6 +473,38 @@ A base says itself how it is searched, so that no package has to be changed for 
 
 **A base from before there were settings** is searched as it always was, until somebody changes a setting of it.
 
+### Newer documents count more
+
+Ten price lists of ten months fit the question "What does a lamp cost?" alike. The agent should read the last one first. `age` says so:
+
+```json
+{ "age": { "day": "changed", "field": null, "days": 400, "floor": 0.3 } }
+```
+
+- **After `days` days a document counts half as much**, after twice as many a fourth, and never less than `floor`. The score of each part is multiplied with that. A document of today counts as much as before, so nothing gets a better score than it had. `null`, as in each base until somebody changes it, is exactly the search of before.
+- **`floor` keeps a good old document in front of a bad new one.** With 0.3, an old part that fits very well stands before a new one that fits a little. At the floor, the newer one of two that fit alike is still the first.
+- **`day` says which day counts:** `changed` (when the document was last changed), `made` (when it was made), or `field` with the name of a [field](#only-some-of-the-documents), such as `valid from`. What a document says about itself in a field is often better than the day of its file: a copied file has the day of the copy.
+- **A field with a day in the future:** the list that holds from January counts as an old one until then, and from the first minute of that day in the time zone of the area as the newest. For a part that must not be found before its day at all, take [a condition](#only-some-of-the-documents).
+- **A document that says no such day** counts neither as new nor as old: like one that has reached the middle between 1 and `floor`. In a field, a day is written as 2027-01-31. "31 January", a year alone and a day that no calendar has are none. Of several days in one field, the newest one that has come counts. `GET …/days` says how many documents have which day, and the page says how many have none.
+- **The field is gone:** when the newest version has it in no document, nothing counts by its age. The page of the base says so to whoever changes it, `GET …/<base>` says it as `withoutDays`, and the record says it beside the version with which it began.
+- `days` is 1 to 36,500, and `floor` 0.05 to 0.95.
+
+**Where the days come from.** A document has the day that somebody says with it (`changedOn` and `madeOn` of a change), or the one of the system that it comes from: SharePoint, Google Drive, Confluence, Notion and the others say when a file was made and changed, and many websites say it in their pages. Without that, it is what the file says of itself, such as a PDF, a Word document or a picture. For a file that says nothing, the day on which it was changed on the computer that it comes from counts (`fileChangedOn`, which the page sends by itself). The commands do not send it, because a file that Git has brought has the day of the copy: write `date` in the head of the document. A document that was brought before there was this setting has the day it was changed at once, and the day it was made as soon as it is brought or read again.
+
+**Try it on the page.** Under **Test a search** the slider **Newer counts more** goes from "not at all" to "very much". Ask a question and move it: the parts change their places while you look, each with its weight and its day, such as "× 0.95". **Own numbers** has the days and the floor. Nothing changes for an agent until you press **Keep these settings**, and the version of before can come back. The [known questions](#measure-a-base) say whether it does good: they are measured with the settings of the base and with the ones that you try.
+
+**In a package**, one read can say it for itself. It wins over the base:
+
+```yaml
+call:
+  search: "${input.question}"
+  age: { counts: much, field: valid from }    # or not_at_all, a_little; or half_after_days: 90 with never_below: 0.2
+```
+
+`a_little` is 730 days and 0.9: of two that fit alike the newer one is first, and nothing else changes. `much` is 730 days and 0.3. [Both were measured](search.md#newer-documents-first). Leave `day` and `field` out, and the day of the base counts.
+
+**What an agent hears.** Each part has its day, and a note says that newer documents count more and by which day. The record of the run says the same, and a search of a run that is asked again counts the age as the run did. A second model that sorts reads the parts first, and the age counts after it.
+
 ### In a store of your company
 
 The parts of a base and their vectors lie in the database of the Runtime. An administrator can connect a vector store of the company in its place: one that has an index already, which the Runtime then only reads, or one in which the base keeps the vectors of its own documents. [An index of your company](company-index.md) says how, for PostgreSQL with pgvector, Azure AI Search, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, Pinecone, MongoDB Atlas and Neptune. Who may see what stays the same.
@@ -415,7 +516,7 @@ The parts of a base and their vectors lie in the database of the Runtime. An adm
 - **As another person** (`as: {"person": "<id>"}`): the owner and an administrator see what somebody else finds, with the rights and the roles of that person now. `GET …/people` names whom they can choose. The record of the area says who has looked as whom, and never the question. `as: "nobody"` finds what an agent finds that works for nobody, and everybody who may search can ask so.
 - **Right after a change:** a new document is found by its words at once, and by its meaning as soon as the model has read it. `waiting` says how many documents of the version still wait for that.
 - **As a read of a package does it:** `isForDecision` for a read with `use: decide`, and `where` for its conditions.
-- **What did the agent find?** `GET …/runs/<run>/searches/<receipt>` says what a run has asked: the question, the version of then, the settings of the package and for whom. With these the same search finds the same parts, also after the documents have changed. Conditions that hang on a field of the case are named only, because the record does not keep the values. Whoever may not see what the search has answered does not see the question either.
+- **What did the agent find?** `GET …/runs/<run>/searches/<receipt>` says what a run has asked: the question, the version of then, the settings of the package (also how much the age counts, as `ageAsRead` of a search takes it) and for whom. With these the same search finds the same parts, also after the documents have changed. Conditions that hang on a field of the case are named only, because the record does not keep the values. Whoever may not see what the search has answered does not see the question either.
 
 ## Questions whose answer is known
 
@@ -517,7 +618,7 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | --- | --- |
 | Bases of an area | 500 |
 | Documents of a change, and of one step of a workflow | 200 |
-| A file | 50 MB |
+| A file | [as much as the area takes](files.md#how-large-files-can-be): 50 MB, up to 100 MB |
 | Texts in the body of a change | 8 MB |
 | Files of one person or key on their way into bases | 2,000, or 4 GB |
 | Answers of a search | 50 parts |
@@ -534,7 +635,11 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | Known questions of a base, with its drafts | 1,000 |
 | Rows of a table of questions / size | 5,000 / 5 MB |
 | Other settings that are compared | 6 |
-| Measurements that are kept | 30 |
+| Measurements that are kept | 30, and 30 of each group that is searched as one |
+| Labels of a base / example questions | 10 / 10 |
+| Bases that a connection names under `bases` | 50. With `label` as many as have it |
+| Known questions that one measurement of a group asks | 500 |
+| Bases of a group that are asked for one question | 8, and 20 when nobody can choose |
 
 ## When something is not as you expect
 
@@ -553,10 +658,15 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | "The field "country" of this case is empty" | A read takes only documents of the country of the case. The workflow has to give the step this field |
 | "The parts stand in their first order" | The model that sorts is not there or is late: [Search by meaning](search.md#the-model-that-sorts) |
 | "The question was searched without a drafted answer" | The sentence says why: no model has the role, it has no price, or the money of the day is used up |
+| An old price list stands in front of the new one | Newer documents count alike in this base: [Newer documents count more](#newer-documents-count-more) |
+| "No document has a day in the field …" | The age counts by a field that is in no document of the newest version. Give the documents the field again, or choose another day under **How it searches** |
 | "Only words were compared this time" | The meaning of new documents is still being read ([search.md](search.md)) |
 | "The search by meaning is slow in this base since …" (`slow` of `GET …/knowledge-bases/{base}`) | The base has more than 50,000 parts, and the database has no index over them, or is still building it: [An index over many parts](search.md#an-index-over-many-parts) |
 | A question of a measurement does not count | `gone`: its document was taken out or says something else now, so mark the right part again. `notMarked`: nobody has said what is right |
 | A measurement stays `open` | The area is stopped, or a model answers slowly. `done` of `total` says how far it is |
+| An agent that searches several bases answers from the wrong one | Ask the same under **Test a search**. When the right base stands under **Not asked**, write in its description or its example questions what people ask there, and ask again |
+| "All were asked, up to 20 at once" | Nobody could choose, and the sentence says why. The first question after a start of the Runtime can hear it, because what the bases say about themselves is still being read. A later one finds it ready |
+| A base gives "no answer" or is "too slow" in a group | It did not answer within three seconds after the first one, or its store is away. The others have answered without it. **Test a search** in this base alone says more |
 | No drafts of questions come | `drafting.why` says it: `no_model`, `no_price`, `no_money`, `away`, or `no_text` when every text of the base was looked at |
 | A run waits at the search with "switched off in this area" | Somebody has taken `knowledge` out of `features`. The run goes on when it is there again |
 
@@ -581,7 +691,11 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | `packages/agent-runtime/migrations/0195_how_pages_were_read.sql` | How each page was read |
 | `infra/dev/fake-drawn-site.ts` | Made-up websites that need their scripts, in three ways, and pages with everything that is odd on real ones. `bun run agents:dev --boxes --features=knowledge` has them at http://127.0.0.1:4166/app/, `/parts/0` and `/shop` |
 | `infra/dev/fake-website.ts` | A made-up site with everything that goes wrong on real ones: circles, doubles, redirects to places that nobody may ask, broken pages, pauses. `bun run agents:dev --features=knowledge` starts it on http://127.0.0.1:4166 |
+| `packages/agent-runtime/migrations/0219_bases_as_one.sql` | Labels, example questions, how the bases of a group are chosen, what a model that chooses has cost, and the measurements of groups |
+| `packages/agent-runtime/src/knowledge-bases/group` | Several bases as one. `choose.ts`: which ones fit, and how many are asked. `chooser.ts`: by the meaning, by a model (`by-model.ts`) or all. `cards.ts`: the vectors of what they say about themselves. `ask.ts`: asks them at the same time. `join.ts`: one order. `searching.ts` and `desk.ts`: what people may do. `measurements.ts` and `measurer.ts`: how often the right one is asked. `place.ts`: how a group is written in one word |
+| `packages/agent-spec/src/documents/age.ts`, `packages/agent-runtime/src/search/age.ts`, `src/knowledge-bases/days.ts` | How much a document counts by its age, the order with it, and which documents have which day |
+| `packages/agent-runtime/src/connectors/knowledge/group.ts`, `apps/agent-runtime/src/routes/knowledge-groups.ts` | The search of an agent in several bases, and the routes (`knowledge_groups.*`) |
 | `apps/agent-runtime/src/knowledge/question-table.ts`, `src/runs/search-of-run.ts` | The tables of questions and measurements, and what a run has asked |
 | `apps/agent-runtime/src/package-tests/bases.ts` | The bases of a test of a package |
 
-What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, `rebuild-killed.integration.ts` 50 times while it makes a new index, `scans-killed.integration.ts` 40 times while it reads two scans of 50 pages, `measuring-killed.integration.ts` 50 times while it measures 200 questions, and `packages/agent-runtime/src/knowledge-sources/__tests__/killed.integration.ts` 50 times while it reads a website again and again. `killed-in-browser.integration.ts` does the same with pages in browsers, 10 times, or as often as `KILLS=50` says.
+What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, `rebuild-killed.integration.ts` 50 times while it makes a new index, `scans-killed.integration.ts` 40 times while it reads two scans of 50 pages, `measuring-killed.integration.ts` 50 times while it measures 200 questions, `as-one-killed.integration.ts` 50 times while it measures several bases as one, and `packages/agent-runtime/src/knowledge-sources/__tests__/killed.integration.ts` 50 times while it reads a website again and again. `killed-in-browser.integration.ts` does the same with pages in browsers, 10 times, or as often as `KILLS=50` says.

@@ -12,13 +12,13 @@ export function place(over: Partial<ValueChangePlace> = {}): ValueChangePlace {
   const written = over.written ?? '5,000'
   return {
     id: ID(100 + count++), foundOn: 'page', pageKind: 'feature', name: 'Approval', ref: null, heading: null, documentId: ID(2), page: { kind: 'feature', name: 'approval', specSlug: null },
-    objectId: null, objectKey: null, field: null, path: null, line: null, sentence, at: sentence.indexOf(written), written, nowText: '10,000', isNear: false, means: 'same', why: null, judgedBy: 'agent', stays: null,
+    objectId: null, objectKey: null, field: null, path: null, line: null, sentence, at: sentence.indexOf(written), written, nowText: '10,000', isNear: false, isExample: false, means: 'same', why: null, judgedBy: 'agent', stays: null,
     isWritable: true, way: 'change', state: 'open', reason: null, suggestionId: null, flagId: null, ...over,
   }
 }
 
 export function change(places: ValueChangePlace[], over: Partial<ValueChange> = {}): ValueChange {
-  const texts = places.filter((p) => p.foundOn !== 'code')
+  const texts = places.filter((p) => p.foundOn !== 'code' && p.foundOn !== 'file')
   const n = (state: ValueChangePlace['state']) => texts.filter((p) => p.state === state).length
   return {
     id: CHANGE_ID, kind: 'value', was: '5,000 euros', now: '10,000 euros', state: 'open', documentId: PAGE_ID, documentTitle: 'Approve an invoice',

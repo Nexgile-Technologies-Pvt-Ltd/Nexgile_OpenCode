@@ -73,10 +73,12 @@ export interface BundleReport {
   specsLocales: BundleSizes
   /** The Studio area's strings, which load with the area's page and with no other (STU-1). */
   studioLocales: BundleSizes
-  /** The strings of Cowork's page Security, which load with that page and with no other (SCN-1). */
-  securityLocales: BundleSizes
+  /** The strings of the pages of Cowork that not everybody opens, which load with one of them and with no other page (SCN-1, WIS-3). */
+  coworkLocales: BundleSizes
   /** The strings of the settings and the account, which load with those pages and with no other. */
   settingsLocales: BundleSizes
+  /** EVR-5: the texts of each other language, all parts together, by its code in small letters. */
+  languages: Record<string, BundleSizes>
 }
 
 function sizesOf(bundle: Rolldown.OutputBundle, fileNames: Iterable<string>): BundleSizes {
@@ -96,9 +98,11 @@ function sizesOf(bundle: Rolldown.OutputBundle, fileNames: Iterable<string>): Bu
 
 const isLocaleChunk = (fileName: string) => /(?:^|\/)locale-[a-z-]+-[\w-]+\.js$/.test(fileName)
 
+/** EVR-5: a part of another language (build/languages.ts), which only its readers load. */
+const isOtherLanguage = (fileName: string) => /(?:^|\/)locale-lang-/.test(fileName)
 const isSpecsLocale = (fileName: string) => /(?:^|\/)locale-en-specs-/.test(fileName)
 const isStudioLocale = (fileName: string) => /(?:^|\/)locale-en-studio-/.test(fileName)
-const isSecurityLocale = (fileName: string) => /(?:^|\/)locale-en-security-/.test(fileName)
+const isCoworkLocale = (fileName: string) => /(?:^|\/)locale-en-cowork-/.test(fileName)
 const isSettingsLocale = (fileName: string) => /(?:^|\/)locale-en-settings-/.test(fileName)
 
 /** A chunk and everything it imports statically, as file names (locale chunks left out). */
@@ -140,16 +144,19 @@ export function bundleReport(bundle: Rolldown.OutputBundle, appModule = '/packag
     const item = bundle[name]
     return item?.type === 'chunk' ? item.imports.filter(isLocaleChunk) : []
   }))
-  const localeChunks = chunks.filter(chunk => isLocaleChunk(chunk.fileName)).map(chunk => chunk.fileName)
+  const everyLocale = chunks.filter(chunk => isLocaleChunk(chunk.fileName)).map(chunk => chunk.fileName)
+  const localeChunks = everyLocale.filter(name => !isOtherLanguage(name))
+  const languages = Map.groupBy(everyLocale.filter(isOtherLanguage), name => /locale-lang-([a-z-]+)-(?:shell|app|cowork|settings)-/.exec(name)?.[1] ?? name)
   return {
     shell: { js: sizesOf(bundle, shellChunks), css: sizesOf(bundle, shellCss) },
     app: { js: sizesOf(bundle, appChunks), css: sizesOf(bundle, cssOf(bundle, appChunks).filter(name => !shellCss.has(name))) },
     locales: sizesOf(bundle, localeChunks.filter(name => startLocales.has(name))),
-    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name) && !isStudioLocale(name) && !isSecurityLocale(name) && !isSettingsLocale(name))),
+    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name) && !isStudioLocale(name) && !isCoworkLocale(name) && !isSettingsLocale(name))),
     specsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSpecsLocale(name))),
     studioLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isStudioLocale(name))),
-    securityLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSecurityLocale(name))),
+    coworkLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isCoworkLocale(name))),
     settingsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSettingsLocale(name))),
+    languages: Object.fromEntries([...languages].map(([code, names]) => [code, sizesOf(bundle, names)])),
   }
 }
 

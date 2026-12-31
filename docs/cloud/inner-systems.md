@@ -101,12 +101,53 @@ leave the relay.
 An Owner or Admin opens **Settings**, **Network access**. Each system stands there under **Systems in your network**, closed. **Open** asks for whom.
 Commands in those workspaces reach it within seconds.
 
+A database can also be asked by chats, without any workspace that reaches it: whoever connects databases chooses it under **Settings**, **Databases**.
+It is open for that one connection then, and **Network access** shows its name.
+
+## In a workspace: for the people who write programs
+
+Once a system is open, a command calls it by the name in the relay's file, as on a computer in the company: `npm install --registry
+https://packages.contoso.com/npm/`, `curl https://api.contoso.com/v2/orders`, `psql postgresql://db.contoso.com/orders`. This holds for
+what the agent runs, for your own terminal, and for the servers that you start there. Nothing has to be started or restarted.
+
+- **No password is needed** where the relay signs in. For a PostgreSQL any user name and password will do; the program has the rights of
+  the relay's account.
+- **The certificate is known.** Programs in a workspace trust the relay's certificate for these names: those that use the list of the system,
+  and Node.js, Python, Java, .NET, Git and `curl`. A program that brings a list of its own needs the file that `SSL_CERT_FILE` names.
+- **Tried with** npm, yarn, pnpm, pip, uv, Maven, `dotnet restore` and the PostgreSQL client `pg` of Node.js, against made-up servers for
+  packages and a real PostgreSQL. Nobody has tried it with the server for packages of a company yet.
+
+What does not work:
+
+- **A database under its IP address.** Use its name. A web address may be an IP address.
+- **A database at a port below 1024.** A web server may use ports 80 and 443.
+- **A program of your own that listens on all addresses** (`0.0.0.0`) at the port of a database that is open for you. Let it listen on
+  `127.0.0.1`, or at another port.
+- **More than 100 connections** from one workspace at the same time, and more than 1,500 new ones in a minute.
+- **A sandbox whose network is Blocked** (Settings, App, Sandbox in the workspace) reaches no system either.
+- **A workspace on a machine of your own** (Settings, Machines) does not use the relay for this. It is in your
+  network already, and the settings of that machine say what it reaches there.
+
+## When something goes wrong
+
+A command gets a sentence that says what is wrong, within seconds: in the answer of a web address, or as the error of the database.
+
+| What it says | What to do |
+| --- | --- |
+| *name* is not open for this workspace | Ask the person it names to open it under **Settings**, **Network access**. A system whose address, name or port was changed in the relay's file is closed until somebody opens it again. |
+| No relay offers *name* at port *n* | The name is in the relay's file with another port. |
+| This host is not on the allow-list | No relay offers this name. The person who runs the servers adds it to the file, or it is no system of your network and an administrator allows the host. |
+| The relay in your network was not heard of since …, or did not answer within 10 seconds | The program of the relay does not run, or its server is cut off. Whoever looks after it starts it again. |
+| The connection broke off. Try again. | The relay or Nexgile was updated, or the line was cut. The second try works. |
+| The system does not answer, does not take what the relay signs in with, or shows a certificate that the relay does not trust | `nexgile-relay check` on the relay's server says the same with the reason, and so does the page in Nexgile. |
+| It is not open for `POST` here, or this path is not open | The line `"allow"` in the relay's file. |
+
 ## How to stop it
 
 Any one of these is enough:
 
 - **One system:** an Owner or Admin closes it in Nexgile, or you take it out of the file and start the relay again. Connections that are
-  open end within 20 seconds.
+  open end within 20 seconds. A database that chats ask is paused or deleted under **Settings**, **Databases**.
 - **Everything:** stop the relay.
 
 ## For your firewall and your logs
@@ -115,5 +156,5 @@ Any one of these is enough:
 - From the internet: nothing. From the relay to the internet: HTTPS on port 443 to the address of Nexgile, one connection more for each connection
   of a program. An HTTP proxy between has to let WebSockets through (`wss://`).
 - The relay's log has one line for each connection when it is over (`system.used`), one an hour while it lasts (`system.in_use`), and one for each
-  that was turned down (`system.refused`): the word of the system, the ids of the workspace and the person at Nexgile, how many requests and
-  bytes, and for how long.
+  that was turned down (`system.refused`): the word of the system, the ids of the workspace and the person at Nexgile (or the name of the database that a chat asked),
+  how many requests and bytes, and for how long.

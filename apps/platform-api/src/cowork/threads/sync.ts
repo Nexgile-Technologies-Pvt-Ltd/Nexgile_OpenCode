@@ -14,10 +14,13 @@
 import type { OrgTx } from '@nexgile/db'
 import type { CoworkThreadError, CoworkThreadState } from '@nexgile/platform-client'
 import type { OutsideThreadChangedData } from '@nexgile/platform-client/internal'
+import { isWorkItemWaitReason } from '@nexgile/shared/threads/work-items'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { redactSecretsInMarkdown } from '@nexgile/shared/utils/redaction-in-markdown'
 import type { z } from 'zod'
+import { shownReport } from '../../incidents/clean.ts'
 import { registerRunnerEventSink } from '../../modules/runners/event-sinks.ts'
-import { changeThread, configuredThreadsEnv, enqueueStop, loseAccess, mayWork, type CoworkThreadsEnv } from './service.ts'
+import { changeThread, configuredThreadsEnv, enqueueStop, enqueueTrusted, loseAccess, mayWork, type CoworkThreadsEnv } from './service.ts'
 import { hasEnded, isUuid, readThreadRow, waitingMessages, type ThreadPatch, type ThreadRow } from './store.ts'
 
 export type OutsideChange = z.infer<typeof OutsideThreadChangedData>
@@ -48,7 +51,8 @@ function errorOf(state: CoworkThreadState, change: OutsideChange): { code: Cowor
   return null
 }
 
-const text = (value: string | undefined): string | null => (value ? redactSecretsInText(value) : null)
+const text = (value: string | undefined): string | null => (value ? redactSecretsInMarkdown(value) : null)
+const words = (value: string | null): string | null => (value === null ? null : redactSecretsInText(value))
 
 export interface ApplyOptions {
   /** The runner's answer to a call of this moment, and not something that came by itself. */
@@ -74,11 +78,19 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
     lastEventAt: at,
     heardAt: new Date(env.now()),
     spentUsd: Math.max(0, Math.round(change.spentUsd * 10_000) / 10_000),
+    costKnown: change.withoutPrice !== true,
     // it grows with the approval of a person in the app, and never here
     ...(change.budgetUsd !== undefined && change.budgetUsd > row.budgetUsd ? { budgetUsd: Math.min(Math.round(change.budgetUsd * 100) / 100, 99_999_999) } : {}),
     ...(change.branch ? { branch: change.branch } : {}),
     ...(change.pr ? { pullRequest: change.pr } : {}),
+    // only onto the branch that it was sent to
+    ...(change.landed && row.ontoBase && change.landed.branch === row.baseBranch ? { landedCommit: change.landed.commit } : {}),
     ...(change.report ? { report: text(change.report) } : {}),
+    ...(change.plan ? { plan: change.plan.map((step) => ({ ...step, text: redactSecretsInMarkdown(step.text) })) } : {}),
+    // AUT-6: only of one that was started to look into an alarm
+    ...(change.incident && row.alarmRules?.looks ? { incident: shownReport(change.incident) } : {}),
+    // SCN-5: only of one that was asked for the numbers of its repair
+    ...(change.measured && row.measured ? { measured: change.measured.map((one) => ({ ...one, of: words(one.of), by: words(one.by), missing: words(one.missing) })) } : {}),
   }
   if (!row.isFollowed) {
     // nobody hears of it any more; one that was to be stopped and works all the same is told again
@@ -98,13 +110,14 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
   // one that waits for a place here goes on only when it has one, or when somebody goes on with it in the app
   if (isOnItsWay || (row.waitsFor === 'active_runs' && state !== 'working')) return { result: 'applied', row: await changeThread(env, tx, row, known) }
   const error = errorOf(state, change)
-  const pause = state === 'working' && (change.stopReason === 'ai_limit' || change.stopReason === 'ai_failed') ? change.stopReason : null
+  const pause = state === 'working' && isWorkItemWaitReason(change.stopReason) ? change.stopReason : null
   const after = await changeThread(env, tx, row, {
     ...known,
     state,
+    isSettled: change.state === 'resolved' || change.changedNothing === true,
     waitsFor: state === 'queued' ? 'threads' : null,
     pause,
-    question: state === 'needs_you' ? { needs: change.question?.needs ?? 'approval', text: text(change.question?.text) ?? 'It waits for a person in the app.', choices: (change.question?.choices ?? []).map(redactSecretsInText) } : null,
+    question: state === 'needs_you' ? { needs: change.question?.needs ?? 'approval', text: text(change.question?.text) ?? 'It waits for a person in the app.', choices: (change.question?.choices ?? []).map(redactSecretsInMarkdown) } : null,
     errorCode: error?.code ?? null,
     errorMessage: error?.message ?? null,
     // who pressed Stop in the app is said there
@@ -125,9 +138,12 @@ async function tellAgain(env: CoworkThreadsEnv, tx: OrgTx, row: ThreadRow, chang
   await enqueueStop(env, tx, row.id)
 }
 
-/** The sink of `outside_thread.changed` (main.ts, once per process). Without a configured environment events are only stored. */
+/** The sinks of `outside_thread.changed` and `repository.trusted` (main.ts, once per process). Without a configured environment events are only stored. */
 export function registerCoworkThreadsEventSink(): () => void {
-  return registerRunnerEventSink(['outside_thread.changed'], async (event, ctx) => {
+  const trusted = registerRunnerEventSink(['repository.trusted'], async (event, ctx) => {
+    if (configuredThreadsEnv()) await enqueueTrusted(ctx.tx, ctx.workspaceId, String(event.data.repository), event.id)
+  })
+  const changed = registerRunnerEventSink(['outside_thread.changed'], async (event, ctx) => {
     const env = configuredThreadsEnv()
     if (!env) return
     const change = event.data as unknown as OutsideChange
@@ -136,4 +152,8 @@ export function registerCoworkThreadsEventSink(): () => void {
     if (result === 'applied') return
     env.logger.info('An event of a thread from outside changed nothing', { event: 'cowork_threads.event_ignored', reason: result, event_id: event.id, org_id: ctx.orgId, workspace_id: ctx.workspaceId, thread_id: isUuid(change.outsideId) ? change.outsideId : null })
   })
+  return () => {
+    trusted()
+    changed()
+  }
 }

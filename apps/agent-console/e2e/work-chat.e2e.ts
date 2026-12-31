@@ -154,6 +154,7 @@ test('an address of the Console leads whoever works here to the same thing, and 
 })
 
 test('no agent: a sentence says whom to ask. Nothing of the kind in an area where the part is switched off', async ({ bench, browser }) => {
+  await bench.asWritten('desk-four', 'purchasing')
   const context = await browser.newContext({ locale: 'en-GB' })
   const { page } = await atWork(bench, context, { area: 'desk-four', roles: ['visitor'] })
   await expect(page.getByRole('heading', { level: 1, name: 'There is no agent for you yet' })).toBeVisible()
@@ -353,6 +354,25 @@ test('signed out while somebody writes, a line that is gone, and an answer witho
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect((await get('conversations')).conversations).toHaveLength(1)
   expect((await get(`conversations/${page.url().split('/').at(-1)}/messages`)).messages).toHaveLength(2)
+})
+
+test('while a check of the company does not answer, the page says that nothing was done, keeps the text, and the same press sends it later (END-5)', async ({ bench, context }) => {
+  const { page, get } = await atWork(bench, context, { area: 'desk-five' })
+  const before = (await get('conversations')).conversations.length
+  const [no, message] = [503, 'The company wants "Export control" to look at this first, and it does not answer now. Nothing was done. Try again in a moment.']
+  let isAway = true
+  await context.route(/\/conversations$/, (route) =>
+    route.request().method() === 'POST' && isAway ? route.fulfill({ status: no, json: { error: { code: 'unavailable', reason: 'check_away', message, requestId: 'r-1' } } }) : route.fallback())
+  await field(page).fill('Is the shop open on Sunday?')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByRole('alert').filter({ hasText: /./ })).toContainText('A check that your company wants did not answer, so nothing was done. Try it again in a moment.')
+  await expect(main(page)).not.toContainText('not known whether this arrived')
+  await expect(field(page)).toHaveValue('Is the shop open on Sunday?')
+  isAway = false
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(messages(page).getByText(ENDS)).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('alert').filter({ hasText: /./ })).toHaveCount(0)
+  expect((await get('conversations')).conversations).toHaveLength(before + 1)
 })
 
 test('a source in an index of the company leads to its page there, and has no version of ours (KBS-7)', async ({ bench, context }) => {

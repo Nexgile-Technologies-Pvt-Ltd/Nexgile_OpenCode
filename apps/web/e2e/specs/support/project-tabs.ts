@@ -42,6 +42,8 @@ export async function projectTabs(page: Page): Promise<ProjectTabLink[]> {
   const all = await placesIn(page, 'nav[data-project-menu] a[data-place]', 'data-place')
   if (isPhone) await page.locator('[data-project-menu-close]').click()
   const places = all.filter(({ id }) => !NO_TABS.has(id))
+  // All tools also leads out of the project, to a page of the organisation: that is no place of the project
+  const home = all.find(({ id }) => id === 'home')?.path ?? ''
   const elsewhere = [
     { path: all.find(({ id }) => id === 'specs')?.path, ready: '[data-requirements-nav]', links: '[data-requirements-nav-link]', name: 'data-requirements-nav-link' },
     { path: all.find(({ id }) => id === 'tools')?.path, ready: '[data-tool]', links: '[data-tool] a', name: 'data-tool' },
@@ -53,7 +55,7 @@ export async function projectTabs(page: Page): Promise<ProjectTabLink[]> {
       await other.goto(path)
       // somebody with a part of the project may have no features and no product documents, and then there are no links between the three
       await expect(other.locator(`${ready}, [data-spec-list-section]`).first()).toBeVisible({ timeout: 30_000 })
-      places.push(...(await placesIn(other, links, name)).filter(({ id }) => !places.some((p) => p.id === id)))
+      places.push(...(await placesIn(other, links, name)).filter(({ id, path: at }) => at.startsWith(home) && !places.some((p) => p.id === id)))
     }
   } finally {
     await other.close()

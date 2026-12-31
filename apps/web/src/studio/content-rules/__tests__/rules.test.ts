@@ -1,10 +1,11 @@
 /** What a change on the page makes of the rules (SAF-1). In the browser: apps/web/e2e/studio/content-rules.e2e.ts. */
 import { describe, expect, test } from 'bun:test'
-import { CONTENT_HARMS, CONTENT_PLACES, HARM_AT_FIRST, HARM_CHOICES, HARM_LEVELS, HARM_RULES, type HarmChoice, type HarmLevels, isSameHarm, looksForAnyHarm, PERSONAL_SHAPES, withHarm } from '@nexgile/agent-spec/content'
-import { changesOfRules, KNOWN_MEMORY_SERVICES, type OrganizationRules, OrganizationRulesSchema } from '@nexgile/agent-spec/content-rules'
+import { CONTENT_HARMS, CONTENT_PLACES, HARM_AT_FIRST, HARM_CHOICES, HARM_LEVELS, HARM_RULES, type HarmChoice, type HarmLevels, isSameHarm, looksForAnyHarm, withHarm } from '@nexgile/agent-spec/content'
+import type { ClassRule } from '@nexgile/agent-spec/classes'
+import { changesOfRules, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, type OrganizationRules, OrganizationRulesSchema } from '@nexgile/agent-spec/content-rules'
 import {
-  type Change, checkAtFirst, checkOf, CLOUDS, differenceOf, harmOf, harmToChange, KIND_CHOICES, type KindChoice, kindChoiceOf, kindLines, linesOf, ownChecks, type Rules, rulesOf, rulesOfKind, withCheck, withContent, withEntry, withHarmSetting,
-  memoryChoiceOf, memoryServicesOf, sourcesOf, withKinds, withMemory, withMemoryService, withModels, withSources, withWords,
+  type Change, checkAtFirst, checkOf, CLOUDS, differenceOf, harmOf, harmToChange, KIND_CHOICES, KINDS, type KindChoice, kindChoiceOf, kindLines, linesOf, ownChecks, type Rules, rulesOf, rulesOfKind, withCheck, withContent, withEntry, withHarmSetting,
+  classesLeft, classRulesOf, listedChoiceOf, listedOf, sourcesOf, withClassRule, withKinds, withListed, withOneListed, withModels, withSources, withUnmarked, withWords,
 } from '../rules'
 
 const all = (...changes: Change[]): Rules => changes.reduce<Rules>((rules, change) => change(rules), {})
@@ -52,7 +53,7 @@ describe('kinds of data', () => {
   })
   test('the table has each kind once: those with the same rules in one line, the strictest rule first, and what nobody speaks of at the end', () => {
     const lines = kindLines(all(withKinds(new Map([['email', KIND_CHOICES.models], ['phone', KIND_CHOICES.models], ['iban', { ...KIND_CHOICES.note, to_model: 'hide', to_system: 'refuse' }]]))))
-    expect(lines.flatMap(({ kinds }) => kinds).toSorted()).toEqual([...PERSONAL_SHAPES].toSorted())
+    expect(lines.flatMap(({ kinds }) => kinds).toSorted()).toEqual([...KINDS].toSorted())
     expect(lines.find(({ kinds }) => kinds.includes('email'))!.kinds.toSorted()).toEqual(['email', 'phone'])
     expect(lines.find(({ kinds }) => kinds.includes('iban'))!.rules).toEqual([{ rule: 'refuse', at: ['to_system'] }, { rule: 'hide', at: ['to_model'] }, { rule: 'note', at: ['input', 'from_outside'] }])
     expect(lines.at(-1)!.rules).toEqual([])
@@ -110,10 +111,11 @@ describe('checks outside', () => {
     for (const id of [...CLOUDS, 'http', 'opa', 'valid-sql']) {
       const rules = all(withCheck(id, checkAtFirst(id)))
       isRight(rules)
-      expect(Object.keys(rules.checks![id]!), id).toEqual([...(id === 'opa' ? [] : ['places']), 'away', ...((CLOUDS as readonly string[]).includes(id) ? ['found'] : [])])
+      expect(Object.keys(rules.checks![id]!), id).toEqual([...(id === 'opa' ? [] : ['places']), 'away', // the rule of each kind of data says what follows a find of a service that finds only those
+        ...(CLOUDS.includes(id) && id !== 'azure-ai-language' ? ['found'] : [])])
       if (id !== 'opa') expect(checkOf(rules, id), id).toEqual(checkAtFirst(id))
       // a model reads the same text many times, so nobody asks a service of a cloud there unless somebody chose it
-      expect(checkAtFirst(id).places, id).toEqual((CLOUDS as readonly string[]).includes(id) ? ['input', 'from_outside', 'to_system'] : ['to_system'])
+      expect(checkAtFirst(id).places, id).toEqual(CLOUDS.includes(id) ? ['input', 'from_outside', 'to_system'] : ['to_system'])
     }
   })
   test('one is changed in its place, and gone when it is switched off', () => {
@@ -171,32 +173,90 @@ describe('lists', () => {
     isRight(rules)
     expect(withModels({ names: { added: [], gone: ['claude-*'] }, labels: none })(rules)).toEqual({ models: { labels: ['eu'] } })
     expect(withModels({ names: { added: [], gone: ['claude-*'] }, labels: { added: [], gone: ['eu'] } })(rules)).toEqual({})
+    // makers and places (BLD-1): in the order of the page, and only what this person ticked goes in or out
+    const ticked = withModels({ names: none, labels: none, notFrom: { added: ['azure', 'groq'], gone: [] }, notIn: { added: ['china'], gone: [] } })
+    expect(ticked({ models: { notFrom: ['xai'] } })).toEqual({ models: { notFrom: ['groq', 'xai', 'azure'], notIn: ['china'] } })
+    expect(withModels({ names: none, labels: none, notFrom: { added: [], gone: ['azure', 'groq'] }, notIn: { added: [], gone: ['china'] } })(ticked({}))).toEqual({})
+    // a change of the names alone leaves them
+    expect(withModels({ names: none, labels: none })({ models: { notIn: ['unknown'] } })).toEqual({ models: { notIn: ['unknown'] } })
   })
 })
 
-describe('where agents remember', () => {
-  const KNOWN = Object.keys(KNOWN_MEMORY_SERVICES)
-  test('left to the areas, nowhere outside, or at some services: the choice begins with all, and each is taken away by itself', () => {
-    expect([memoryChoiceOf({}), memoryChoiceOf(all(withMemory('nowhere'))), memoryChoiceOf(all(withMemory('some')))]).toEqual(['areas', 'nowhere', 'some'])
-    const some = all(withMemory('some'), withMemoryService('mem0', false))
+describe.each([['memory', KNOWN_MEMORY_SERVICES, 'mem0'], ['clouds', KNOWN_CLOUD_CHECKS, 'azure-ai-language']] as const)('which services areas may use: %s', (part, known, one) => {
+  const KNOWN = Object.keys(known)
+  test('left to the areas, none, or some services: the choice begins with all, and each is taken away by itself', () => {
+    expect([listedChoiceOf(part, {}), listedChoiceOf(part, all(withListed(part, 'nowhere'))), listedChoiceOf(part, all(withListed(part, 'some')))]).toEqual(['areas', 'nowhere', 'some'])
+    const some = all(withListed(part, 'some'), withOneListed(part, one, false))
     isRight(some)
-    expect(some).toEqual({ memory: { services: KNOWN.filter((id) => id !== 'mem0') } })
-    expect(withMemoryService('mem0', true)(some)).toEqual({ memory: { services: KNOWN } })
+    expect(some).toEqual({ [part]: { services: KNOWN.filter((id) => id !== one) } })
+    expect(listedOf(part, withOneListed(part, one, true)(some)).every(({ isAllowed }) => isAllowed)).toBe(true)
     // chosen once more, nothing is ticked again
-    expect(withMemory('some')(some)).toEqual(some)
-    expect(withMemory('areas')(some)).toEqual({})
+    expect(withListed(part, 'some')(some)).toEqual(some)
+    expect(withListed(part, 'areas')(some)).toEqual({})
   })
   test('without the last one it is nowhere, and never everywhere', () => {
-    const none = all(withMemory('some'), ...KNOWN.map((id) => withMemoryService(id, false)))
-    expect(none).toEqual({ memory: { services: [] } })
-    expect(memoryChoiceOf(none)).toBe('nowhere')
+    const none = all(withListed(part, 'some'), ...KNOWN.map((id) => withOneListed(part, id, false)))
+    expect(none).toEqual({ [part]: { services: [] } })
+    expect(listedChoiceOf(part, none)).toBe('nowhere')
   })
   test('one that this page does not know stays, and can be taken away', () => {
-    const rules: Rules = { memory: { services: ['house', 'mem0'] } }
-    expect(memoryServicesOf(rules).filter(({ isAllowed }) => isAllowed).map(({ id }) => id)).toEqual(['mem0', 'house'])
-    expect(withMemoryService('house', false)(rules)).toEqual({ memory: { services: ['mem0'] } })
+    const rules: Rules = { [part]: { services: ['house', one] } }
+    expect(listedOf(part, rules).filter(({ isAllowed }) => isAllowed).map(({ id }) => id)).toEqual([one, 'house'])
+    expect(withOneListed(part, 'house', false)(rules)).toEqual({ [part]: { services: [one] } })
     // somebody else has left it to the areas meanwhile
-    expect(withMemoryService('mem0', false)({})).toEqual({ memory: { services: KNOWN.filter((id) => id !== 'mem0') } })
+    expect(withOneListed(part, one, false)({})).toEqual({ [part]: { services: KNOWN.filter((id) => id !== one) } })
+  })
+})
+
+describe('classes of information (GRD-3)', () => {
+  const OFFICER: ClassRule = { from: 'protected', models: { connections: ['own-au'] }, systems: [], roles: ['case-officer'] }
+  test('one rule for each class, from the lowest on, and without the last one nothing is said', () => {
+    const rules = all(withClassRule(null, OFFICER), withClassRule(null, { from: 'official-sensitive', models: { labels: ['australia'] } }), withUnmarked('official'))
+    expect(rules).toEqual({ content: { classes: { scheme: 'pspf', unmarked: 'official', rules: [{ from: 'official-sensitive', models: { labels: ['australia'] } }, OFFICER] } } })
+    isRight(rules)
+    expect(classesLeft(rules)).toEqual(['unofficial', 'official', 'secret', 'top-secret'])
+    expect(different({}, rules).map(({ part }) => part)).toEqual(['class_unmarked', 'class_label', 'class_connection', 'class_nowhere', 'class_role'])
+    expect(all(() => rules, withClassRule(OFFICER, null), withUnmarked(null))).toEqual({ content: { classes: { scheme: 'pspf', rules: [{ from: 'official-sensitive', models: { labels: ['australia'] } }] } } })
+    // also what an unmarked case counts as: without a rule it means nothing
+    expect(all(() => rules, withClassRule(OFFICER, null), withClassRule({ from: 'official-sensitive', models: { labels: ['australia'] } }, null))).toEqual({})
+    expect(withUnmarked('official')({})).toEqual({})
+  })
+  test('each part can be said and taken back, and to go nowhere is something else than to say nothing', () => {
+    const start = all(withClassRule(null, OFFICER))
+    const everywhere: ClassRule = { from: 'protected', roles: ['case-officer'] }
+    expect(classRulesOf(withClassRule(OFFICER, everywhere)(start))?.rules).toEqual([everywhere])
+    expect(classRulesOf(withClassRule(everywhere, { ...everywhere, systems: [] })(all(withClassRule(null, everywhere))))?.rules).toEqual([{ ...everywhere, systems: [] }])
+    expect(classRulesOf(withClassRule(OFFICER, { ...OFFICER, systems: ['registry'] })(start))?.rules).toEqual([{ ...OFFICER, systems: ['registry'] }])
+    expect(classRulesOf(withClassRule({ ...OFFICER, systems: ['registry'] }, OFFICER)(all(withClassRule(null, { ...OFFICER, systems: ['registry'] }))))?.rules).toEqual([OFFICER])
+  })
+  test('under another class it is the same rule, and never a second one of a class', () => {
+    const start = all(withClassRule(null, OFFICER), withClassRule(null, { from: 'secret', roles: ['reader'] }))
+    const moved = withClassRule(OFFICER, { ...OFFICER, from: 'official-sensitive' })(start)
+    expect(classRulesOf(moved)?.rules.map(({ from }) => from)).toEqual(['official-sensitive', 'secret'])
+    // somebody else has written one for this class meanwhile
+    expect(classRulesOf(withClassRule(null, { from: 'secret', systems: [] })(start))?.rules).toEqual([OFFICER, { from: 'secret', systems: [] }])
+    isRight(moved)
+  })
+  test('what somebody else has written meanwhile stays, and what they took away does not come back by itself', () => {
+    const theirs = all(withClassRule(null, { from: 'protected', models: { connections: ['own-au', 'own-nz'], labels: ['australia'] }, roles: ['case-officer', 'lawyer'] }))
+    // the person saw OFFICER, and added a role
+    expect(classRulesOf(withClassRule(OFFICER, { ...OFFICER, roles: ['case-officer', 'approver'] })(theirs))?.rules).toEqual([{ from: 'protected', models: { connections: ['own-au', 'own-nz'], labels: ['australia'] }, roles: ['case-officer', 'lawyer', 'approver'] }])
+    // the rule is gone: the change writes it anew
+    expect(classRulesOf(withClassRule(OFFICER, { ...OFFICER, roles: ['approver'] })({}))?.rules).toEqual([{ ...OFFICER, roles: ['approver'] }])
+    expect(withClassRule(OFFICER, null)({})).toEqual({})
+  })
+})
+
+describe('where code and browsers run', () => {
+  test('the choices are those of the memory services, and neither touches the other', () => {
+    const memory: Rules = { memory: { services: ['mem0'] } }
+    const some = withListed('outside', 'some')(memory)
+    isRight(some)
+    expect(some).toEqual({ ...memory, outside: { places: ['browserbase', 'e2b'] } })
+    expect(withOneListed('outside', 'e2b', false)(some)).toEqual({ ...memory, outside: { places: ['browserbase'] } })
+    expect(withListed('outside', 'nowhere')(some)).toEqual({ ...memory, outside: { places: [] } })
+    expect(withListed('outside', 'areas')(some)).toEqual(memory)
+    expect([listedChoiceOf('outside', memory), listedChoiceOf('memory', { outside: { places: [] } })]).toEqual(['areas', 'areas'])
   })
 })
 

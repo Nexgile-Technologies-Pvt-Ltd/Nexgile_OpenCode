@@ -12,6 +12,7 @@ import { standsOnNoSession } from '@/contexts/navigation-history'
 import { routes } from '@/lib/navigate'
 import { useActionLabel } from '@/actions'
 import { HotkeyKeycaps } from '@/components/ui/hotkey-keycaps'
+import { useRightsAllow } from '@/host'
 
 /** Grace period before starting a session, so route restoration (which may select one) goes first */
 const NEW_SESSION_START_DELAY_MS = 300
@@ -24,14 +25,16 @@ export function StartNewSession() {
   const { navigate, isReady } = useNavigation()
   const store = useStore()
   const route = useAtomValue(focusedPanelRouteAtom)
+  const { t } = useTranslation()
+  const mayStart = useRightsAllow('sessions:create')
   React.useEffect(() => {
-    if (!isReady) return
+    if (!isReady || !mayStart) return
     const timer = setTimeout(() => {
       if (standsOnNoSession(store.get(focusedPanelRouteAtom))) void navigate(routes.action.newSession())
     }, NEW_SESSION_START_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [isReady, navigate, store, route])
-  return null
+  }, [isReady, mayStart, navigate, store, route])
+  return mayStart ? null : <DetailEmptyState message={t('cloud.workspace.noStartRight')} />
 }
 
 /** One quiet line, centred in the pane. */

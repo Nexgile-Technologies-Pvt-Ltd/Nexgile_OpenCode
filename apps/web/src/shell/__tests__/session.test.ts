@@ -306,6 +306,35 @@ describe('signed out', () => {
     expect(h.meCalls()).toBe(1)
   })
 
+  test('EVR-5: a change that every tab shows is read in each tab of the same person; one in the background reads it when it is looked at', async () => {
+    const here = harness()
+    here.answer(me())
+    await here.store.ensureLoaded()
+    here.answer(me())
+    await here.store.refreshEverywhere()
+    expect(here.posted).toEqual([{ type: 'changed', person: me().user.id }])
+    expect(here.meCalls()).toBe(2)
+    // another tab, that shows, reads it at once and says nothing itself
+    here.answer(me())
+    here.deliver(here.posted[0])
+    expect(here.meCalls()).toBe(3)
+    expect(here.posted).toHaveLength(1)
+    // one in the background waits until somebody looks
+    here.hide(true)
+    here.deliver(here.posted[0])
+    expect(here.meCalls()).toBe(3)
+    here.hide(false)
+    here.answer(me())
+    here.store.onVisible()
+    expect(here.meCalls()).toBe(4)
+    // another person's change is nothing of this tab, and a tab without a person has nothing to read
+    here.deliver({ type: 'changed', person: 'somebody-else' })
+    expect(here.meCalls()).toBe(4)
+    const out = harness()
+    out.deliver(here.posted[0])
+    expect(out.meCalls()).toBe(0)
+  })
+
   test('the message from another tab signs this one out without posting it again', async () => {
     const h = harness()
     h.answer(me())

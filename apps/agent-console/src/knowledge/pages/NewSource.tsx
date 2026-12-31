@@ -15,7 +15,7 @@ import { addressIn, givenOf, LIMITS, linesOf, newSource, type Source, type Writt
 import { oneOf, systemCalled, SYSTEMS } from '../systems.ts'
 import { useAct } from './act.tsx'
 import type { OfBase } from './BasePage.tsx'
-import { PlaceField, PlaceMore, RightsField } from './PlaceFields.tsx'
+import { AtOnceField, PlaceField, PlaceMore, RightsField } from './PlaceFields.tsx'
 import { Tried, TryFields, useTry, WayFields, withPlace } from './HowPagesAreRead.tsx'
 import type { SourcesAnswer } from './SourceCard.tsx'
 import { MainFields, MoreFields, StartField } from './SourceFields.tsx'
@@ -46,7 +46,7 @@ export function NewSource(of: NewSourceProps) {
         </>
       ) : (
         <>
-          <WhatItIs area={area} connections={connections} chosen={chosen} onChoose={setChosen} />
+          <WhatItIs area={area} base={base} connections={connections} chosen={chosen} onChoose={setChosen} />
           {/* what somebody has written stays while they look at the other one */}
           <div hidden={connection !== null}>
             <NewWebsite {...of} isShown={connection === null} />
@@ -61,7 +61,7 @@ export function NewSource(of: NewSourceProps) {
 /** Those of one system stand together, in the order of the names on every page. */
 const placeOf = (system: string): number => Object.keys(SYSTEMS).indexOf(system)
 
-function WhatItIs({ area, connections, chosen, onChoose }: Pick<OfBase, 'area'> & { connections: readonly SystemConnection[] | null; chosen: string | null; onChoose(connection: string | null): void }) {
+function WhatItIs({ area, base, connections, chosen, onChoose }: Pick<OfBase, 'area' | 'base'> & { connections: readonly SystemConnection[] | null; chosen: string | null; onChoose(connection: string | null): void }) {
   const { t, language } = useTexts()
   const id = useId()
   // Confluence stands for both of them
@@ -71,7 +71,7 @@ function WhatItIs({ area, connections, chosen, onChoose }: Pick<OfBase, 'area'> 
     <p className="text-label text-secondary">
       {t(connections.length === 0 ? 'bases.sources.connectFirst' : 'bases.sources.connectAnother', { systems })}{' '}
       {area.features?.includes('connections') ? (
-        <Link to={addPath(area.id, { kind: 'document_system' })} className="underline underline-offset-2">
+        <Link to={addPath(area.id, { kind: 'document_system', back: `knowledge-bases/${base.id}/sources/new` })} className="underline underline-offset-2">
           {t('bases.sources.connect')}
         </Link>
       ) : (
@@ -225,10 +225,10 @@ function NewPlace({ area, base, sources: known, connection }: NewSourceProps & {
       if (written.place === null) voice.say(t('bases.sources.place.none'))
       return focusOn(() => firstField(form, field ?? 'place'))
     }
-    const { place, rights, repeats } = written
+    const { place, rights, repeats, atOnce } = written
     const title = written.title.trim()
     note()
-    void act.run(() => client('knowledge_bases.add_source', { params: { area: area.id, base: base.id }, body: { system: { connection: connection.connection, place: place.id, rights }, repeats, ...(title !== '' && { title }) } }, { timeoutMs: 45_000 }), {
+    void act.run(() => client('knowledge_bases.add_source', { params: { area: area.id, base: base.id }, body: { system: { connection: connection.connection, place: place.id, rights }, repeats, atOnce, ...(title !== '' && { title }) } }, { timeoutMs: 45_000 }), {
       isDone: ({ sources }) => sources.some((one) => isNew(one) && one.system?.place === place.id),
       said: t('bases.sources.added.there', { system: systemCalled(system).title }),
       onDone: () => address.go(basePath(area.id, base.id, 'sources')),
@@ -253,6 +253,7 @@ function NewPlace({ area, base, sources: known, connection }: NewSourceProps & {
       <PlaceField {...fields} isNew />
       <RightsField {...fields} />
       <PlaceMore {...fields} isNew />
+      <AtOnceField {...fields} />
       {base.needsApproval && <p className="text-label">{t('bases.sources.new.waits.there')}</p>}
       <Go area={area} base={base} isBusy={act.isBusy}>
         {t('bases.sources.new.go')}

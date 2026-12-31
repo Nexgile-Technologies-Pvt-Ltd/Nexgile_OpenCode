@@ -11,8 +11,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { RecoveryArea, RecoveryDocument } from '@nexgile/platform-client'
 import { designPageScope } from '@nexgile/spec-model/design-pages'
+import { treeOfDraft } from '@nexgile/spec-model/product-tree'
 import type { Project } from '../../connections/__tests__/world.ts'
 import { SHOP_SECRETS, SMALL_SHOP } from '../../design-map/__tests__/small-shop.ts'
+import { countPagesToWrite } from '../page-rows.ts'
+import { readRun } from '../store.ts'
+import { TREE_LIMITS } from '../tree-service.ts'
+import { writeTree } from '../tree-store.ts'
 import { workRun } from '../work.ts'
 import { block, hintsOf, propose, suggest, textOf, works, writePage } from './page-agent.ts'
 import { fence, NOTHING_MORE, runWorld, type Called, type RunWorld, type Turn } from './run-world.ts'
@@ -32,8 +37,17 @@ const DUO = {
   ...Object.fromEntries(Object.entries(service('stock', 'Counts the stock.')).map(([k, v]) => [`services/stock/${k}`, v])),
 }
 
+/** A part of five files, one of 900, and a README that says something else than the code. Neither has a test or a document. */
+const UNEVEN = {
+  'README.md': '# Warehouse\n\nThe archive was taken out last year. Counting runs as a part of the archive.\n',
+  'compose.yaml': 'services:\n  counting: { build: services/counting, environment: { ARCHIVE_URL: "http://archive:4001" } }\n  archive: { build: services/archive }\n',
+  ...Object.fromEntries(Object.entries({ ...service('counting', 'Counts what lies on the shelves.'), 'count.ts': 'export const count = 1\n', 'shelf.ts': 'export const shelf = 1\n', 'README.md': 'Prints invoices.\n' }).map(([k, v]) => [`services/counting/${k}`, v])),
+  ...Object.fromEntries(Object.entries(service('archive', 'Keeps old lists.')).map(([k, v]) => [`services/archive/${k}`, v])),
+  ...Object.fromEntries(Array.from({ length: 898 }, (_, i) => [`services/archive/src/lists/list-${i}.ts`, `export const list${i} = ${i}\n`])),
+}
+
 let w: RunWorld
-let { x, P, agent, at, started, work, workEnv, runOf, mapRow, jobsOf, mapOf, pending, overviews } = {} as RunWorld
+let { x, P, agent, at, planned, started, work, workEnv, runOf, mapRow, jobsOf, mapOf, pending, overviews } = {} as RunWorld
 
 beforeAll(async () => {
   w = await runWorld('dgn2r', {
@@ -41,11 +55,15 @@ beforeAll(async () => {
     duo: DUO,
     tiny: DUO,
     small: DUO,
+    quiet: DUO,
+    open: DUO,
+    same: DUO,
+    uneven: UNEVEN,
     old: { 'compose.yaml': 'services:\n  reports: { build: . }\n', ...service('reports', 'Prints reports for the warehouse.') },
     new: { 'compose.yaml': 'services:\n  reports: { build: . }\n', ...service('reports', 'Sends reports to the bank.') },
     library: { 'package.json': json({ name: '@summit/money', main: 'index.ts' }), 'index.ts': 'export const round = (n: number) => n\n' },
   })
-  ;({ x, P, agent, at, started, work, workEnv, runOf, mapRow, jobsOf, mapOf, pending, overviews } = w)
+  ;({ x, P, agent, at, planned, started, work, workEnv, runOf, mapRow, jobsOf, mapOf, pending, overviews } = w)
 }, 120_000)
 
 afterAll(async () => {
@@ -75,7 +93,9 @@ async function usual(t: Turn): Promise<string> {
 
 // ---- what is there ----
 
-const pageAreas = async (p: Project, id: string): Promise<RecoveryArea[]> => (await x.ok(P.viewer, 'GET', `${at(p)}/${id}/areas?limit=200`)).items.filter((a: RecoveryArea) => a.page)
+/** The pages of the system. What writes the designs of features (DGN-3) is tested in feature-designs.integration.ts. */
+const pageAreas = async (p: Project, id: string): Promise<RecoveryArea[]> => (await x.ok(P.viewer, 'GET', `${at(p)}/${id}/areas?limit=200`)).items.filter((a: RecoveryArea) => a.page && a.page.kind !== 'features')
+const ofSystem = (documents: readonly RecoveryDocument[]) => documents.filter((d) => d.kind === 'system_design' && !d.name.endsWith('-design'))
 const proposals = async (p: Project, id: string): Promise<RecoveryDocument[]> => {
   const areas: RecoveryArea[] = (await x.ok(P.viewer, 'GET', `${at(p)}/${id}/areas?limit=200`)).items
   return (await Promise.all(areas.map(async (a) => ((await x.ok(P.viewer, 'GET', `${at(p)}/${id}/areas/${a.id}/documents`)) as { items: RecoveryDocument[] }).items))).flat()
@@ -113,7 +133,8 @@ describe('a long run writes the design of the system (DGN-2)', () => {
     expect(kinds.lastIndexOf('merge')).toBeLessThan(kinds.indexOf('page'))
     const areas = await pageAreas(p, id)
     expect(areas.map((a) => [a.page!.kind, a.name, a.state])).toEqual([...RUNNING.toSorted((a, b) => areas.findIndex((r) => r.name === a) - areas.findIndex((r) => r.name === b)).map((n) => ['part', n, 'done']), ['piece', 'Money', 'done'], ['overview', 'System overview', 'done']])
-    expect((await runOf(p, id)).pages).toMatchObject({ done: 9, failed: 0 })
+    // and one answer for the designs of the features
+    expect((await runOf(p, id)).pages).toMatchObject({ done: 10, failed: 0 })
 
     // a proposal for each, with the name, the title and the scope that the run gave it; the overview exists, so it gets suggestions
     const texts = await proposed(p)
@@ -125,6 +146,15 @@ describe('a long run writes the design of the system (DGN-2)', () => {
     expect(overview!.markdown).toContain('_What the system is for')
     expect((await pending(overview!.id)).length).toBe(hintsOf(written.at(-1)!).length)
     expect(areas.at(-1)!.page).toMatchObject({ documentId: overview!.id, suggested: hintsOf(written.at(-1)!).length })
+    // WLK-2: whoever takes the pages over is told of what waits there, until somebody decided it
+    const waiting = (await pending(overview!.id)).map((s) => s.id as string)
+    const there = async () => (await x.ok(P.viewer, 'GET', `${at(p)}/${id}/pages`)).there
+    expect(await there()).toEqual([{ documentId: overview!.id, documentType: 'system_design', name: overview!.name, title: 'System overview', waiting: waiting.length, suggestionId: expect.any(String) }])
+    expect(waiting).toContain((await there())[0].suggestionId)
+    for (const suggestion of waiting.slice(1)) await x.ok(P.editor, 'POST', `/suggestions/${suggestion}/reject`)
+    expect(await there()).toMatchObject([{ waiting: 1, suggestionId: waiting[0] }])
+    await x.ok(P.editor, 'POST', `/suggestions/${waiting[0]}/accept`)
+    expect(await there()).toBeUndefined()
 
     // its tools, and what it is told
     const ordering = written.find((t) => t.page!.title === 'Ordering')!
@@ -161,7 +191,7 @@ describe('a long run writes the design of the system (DGN-2)', () => {
     const id = await started(p)
     await work(p, id)
     expect(agent.problems).toEqual([])
-    expect(seen['tools']).toEqual(['ask_questions', 'list_skills', 'list_tracker_items', 'open_repository', 'propose_document', 'read_knowledge_file', 'read_knowledge_outline', 'read_skill', 'read_tracker_item', 'report_security_finding', 'search_code_all', 'search_knowledge', 'suggest_spec_change', 'view_knowledge_image'])
+    expect(seen['tools']).toEqual(['ask_questions', 'list_skills', 'list_tracker_items', 'open_repository', 'propose_document', 'read_knowledge_file', 'read_knowledge_outline', 'read_run_page', 'read_skill', 'read_tracker_item', 'report_security_finding', 'search_code_all', 'search_knowledge', 'suggest_spec_change', 'view_knowledge_image'])
     const said = (key: string) => seen[key] as Called
     expect(said('feature')).toMatchObject({ isError: true, text: expect.stringContaining('"Orders", and nothing else') })
     expect(said('spec').isError).toBe(true)
@@ -212,7 +242,7 @@ describe('a long run writes the design of the system (DGN-2)', () => {
     expect(prompt).toContain('### The page exists')
     expect(prompt).toContain('Suggest only where the code says something else than the page')
     expect((await pageAreas(p, id)).map((a) => [a.name, a.state, a.page!.suggested]).slice(0, 2)).toEqual([['Orders', 'done', 1], ['Stock', 'done', 0]])
-    expect((await proposals(p, id)).filter((d) => d.kind === 'system_design')).toEqual([])
+    expect(ofSystem(await proposals(p, id))).toEqual([])
 
     // refused by a person: the next run is told, and what waits is told too
     const [wrong] = await pending(orders.id)
@@ -223,6 +253,91 @@ describe('a long run writes the design of the system (DGN-2)', () => {
     const again = pageTurns().find((t) => t.page!.title === 'Orders')!
     expect(block(again, 'untrusted_refused_suggestions')).toContain('Point 2 of what Orders alone keeps')
     expect(block(again, 'untrusted_waiting_suggestions')).toBeNull()
+  })
+
+  test('a second run writes the page of a part only when its code is another one; a person has it read again all the same (WLK-3)', async () => {
+    const p = await x.project()
+    await x.connect(p, 'same')
+    const inOrg = <T>(fn: Parameters<typeof x.w.t.db.withOrg<T>>[1]) => x.w.t.db.withOrg(x.A, fn, { name: 'test' })
+    // the features themselves are not what this is about: their branch gives up, and the run goes on
+    agent.answers = (t) => (t.kind === 'map' ? NOTHING_MORE : 'Nothing.')
+    let features = 0
+    /** A run whose readers found one more feature (reading.integration.ts); how many pages of the design it says before anybody starts it. */
+    const approved = async (body: { withCovered?: boolean } = {}): Promise<{ id: string; toCome: number }> => {
+      const id = await planned(p, 'tree')
+      if (body.withCovered) await x.w.t.admin`update recovery_runs set with_covered = true where id = ${id}`
+      const { repositories } = await runOf(p, id)
+      const now = new Date(x.w.clock.now)
+      const place = { repositoryId: repositories[0]!.id!, repository: 'octo-org/same', path: 'services/orders/index.ts', files: 1 }
+      const tree = treeOfDraft([{ code: `N${'ABCDEFGH'[features]}`, name: `New thing ${++features}`, sentence: 'A customer does it.', places: [place], files: 1, documentId: null }], { newId: () => Bun.randomUUIDv7(), limits: TREE_LIMITS })
+      await inOrg(async (tx) => {
+        await writeTree(tx, { id, projectId: p.id }, { features: tree, read: [], leftOut: [], shared: [] }, now)
+        await countPagesToWrite(tx, (await readRun(tx, id))!, now)
+      })
+      await x.w.t.admin`update recovery_readings set state = 'done', answer = '{}', started_at = ${now}, ended_at = ${now} where run_id = ${id}`
+      await x.w.t.admin`update recovery_runs set state = 'planned', planned_at = ${now}, read_at = ${now}, budget_usd = 100 where id = ${id}`
+      const toCome = (await runOf(p, id)).pages?.waiting ?? 0
+      // whoever approves the tree is told the same number, with what it will cost
+      expect((await x.ok(P.editor, 'GET', `${at(p)}/${id}/tree`)).designPages).toBe(toCome)
+      agent.turns = []
+      await x.ok(P.editor, 'POST', `${at(p)}/${id}/tree/approval`, { version: 1 })
+      return { id, toCome }
+    }
+    const seen = async (id: string) => Object.fromEntries((await pageAreas(p, id)).map((a) => [a.name, a.lastError ?? a.state]))
+    const asked = () => pageTurns().map((t) => t.page!.title).toSorted()
+
+    const first = await approved()
+    await work(p, first.id)
+    expect([first.toCome, await seen(first.id)]).toEqual([3, { Orders: 'done', Stock: 'done', 'System overview': 'done' }])
+
+    // nobody created the pages: there is nothing yet that says what the code says
+    const again = await approved()
+    await work(p, again.id)
+    expect([again.toCome, asked()]).toEqual([3, ['Orders', 'Stock', 'System overview']])
+    await create(p, 'orders-part')
+    const stock = await create(p, 'stock-part')
+    const [overview] = await overviews(p)
+
+    // the code is as it was; the overview of the map still holds lines in italics, which only suggestions fill
+    const same = await approved()
+    await work(p, same.id)
+    expect(agent.problems).toEqual([])
+    expect([same.toCome, await seen(same.id), asked()]).toEqual([1, { Orders: 'unchanged', Stock: 'unchanged', 'System overview': 'done' }, ['System overview']])
+    // the overview is told of both: they have a page, and what it says
+    const prompt = pageTurns()[0]!.req.prompt
+    expect(prompt).not.toContain('untrusted_without_page')
+    expect(prompt).toContain('stock-part.md')
+    await x.write(overview!.id, `${overview!.markdown.replace(/^_.*_$/gm, 'Two services, orders and stock.').replace(/^\*.*\*$/gm, 'Two services, orders and stock.')}`)
+    // its text alone counts here: what the run wrote into the shared document would bring the lines in italics back
+    for (const table of ['spec_document_updates', 'spec_document_snapshots']) await x.w.t.admin.unsafe(`delete from ${table} where document_id = '${overview!.id}'`)
+    const report = await x.ok(P.viewer, 'GET', `${at(p)}/${same.id}/report`)
+    expect(report.leftOut.filter((l: { why: string }) => l.why === 'covered' || l.why === 'person').map((l: { why: string; text: string }) => [l.why, l.text])).toEqual([['covered', 'Orders'], ['covered', 'Stock']])
+
+    // of the run before this one two pages were left as they were: that counts as read, also after a comment
+    await x.push('same', { 'services/stock/index.ts': `// Another word for it.\n${DUO['services/stock/index.ts' as keyof typeof DUO]}` })
+    const still = await approved()
+    await work(p, still.id)
+    expect([still.toCome, await seen(still.id), asked()]).toEqual([0, { Orders: 'unchanged', Stock: 'unchanged', 'System overview': 'unchanged' }, []])
+    expect((await runOf(p, still.id)).state).toBe('done')
+
+    // one part changes: it and the overview are written, and a person has the other one read again
+    await x.push('same', { 'services/orders/index.ts': 'export const run = () => 1\n' })
+    const orders = await approved()
+    expect(orders.toCome).toBe(2)
+    await work(p, orders.id, { until: async () => (await mapRow(orders.id)).pages !== undefined })
+    expect((await seen(orders.id)).Stock).toBe('unchanged')
+    const row = (await pageAreas(p, orders.id)).find((a) => a.name === 'Stock')!
+    expect(row).toMatchObject({ state: 'left_out', reason: null, tries: 0, costUsd: 0, page: { documentId: stock.id } })
+    await x.ok(P.editor, 'PATCH', `${at(p)}/${orders.id}/areas/${row.id}`, { version: row.version, leftOut: false })
+    await work(p, orders.id)
+    expect([await seen(orders.id), asked()]).toEqual([{ Orders: 'done', Stock: 'done', 'System overview': 'done' }, ['Orders', 'Stock', 'System overview']])
+
+    // a file that is gone is a change too, and a run that reads everything again leaves nothing out
+    await x.push('same', { 'services/stock/package.json': json({ name: 'stock', scripts: { start: 'node main.ts' }, dependencies: { fastify: '5' } }), 'services/stock/index.ts': null, 'services/stock/main.ts': 'export const run = () => 2\n' })
+    expect((await approved()).toCome).toBe(2)
+    await x.w.t.admin`update recovery_runs set state = 'stopped', ended_at = now() where project_id = ${p.id} and ended_at is null`
+    expect((await approved({ withCovered: true })).toCome).toBe(3)
+    await x.w.t.admin`update recovery_runs set state = 'stopped', ended_at = now() where project_id = ${p.id} and ended_at is null`
   })
 
   test('two parts with one name in two repositories: one page, which is told to say whether they are one, and may open both', async () => {
@@ -300,12 +415,67 @@ describe('a long run writes the design of the system (DGN-2)', () => {
     expect(await pending(stock.id)).toEqual([])
   })
 
+  test('nobody says that code is gone when it is there and only runs no more, or when one place of the page cannot be looked at', async () => {
+    const p = await x.project()
+    await x.connect(p, 'quiet')
+    await work(p, await started(p))
+    const stock = await create(p, 'stock-part')
+    // no file starts it any more, and its code is still in its folder
+    await x.push('quiet', { 'compose.yaml': 'services:\n  orders: { build: services/orders }\n', 'services/stock/package.json': null })
+    const id = await started(p)
+    await work(p, id)
+    expect((await pageAreas(p, id)).map((a) => a.name)).not.toContain('Stock')
+    expect([(await runOf(p, id)).map!.gone ?? [], await pending(stock.id)]).toEqual([[], []])
+
+    // it names a file of a repository that the project is not connected to: a person has to look
+    const q = await x.project()
+    await x.connect(q, 'open')
+    await work(q, await started(q))
+    const page = await create(q, 'stock-part')
+    const { markdown } = (await designs(q)).find((d) => d.id === page.id)!
+    await x.write(page.id, `${markdown}\nIts lists are printed by #[[file:octo-org/printing//lists.ts]].\n`)
+    await x.push('open', { 'compose.yaml': 'services:\n  orders: { build: services/orders }\n', 'services/stock/package.json': null, 'services/stock/index.ts': null })
+    const next = await started(q)
+    await work(q, next)
+    expect((await pageAreas(q, next)).map((a) => a.name)).not.toContain('Stock')
+    expect([(await runOf(q, next)).map!.gone ?? [], await pending(page.id)]).toEqual([[], []])
+  })
+
+  test('a part of five files and one of 900, without tests, without documents and with a README that is wrong: a page for each, and the instructions stay short', async () => {
+    const p = await x.project()
+    await x.connect(p, 'uneven')
+    // the areas of the 900 files have places with nearly the same names
+    let n = 0
+    agent.answers = async (t) => {
+      if (t.kind !== 'area') return usual(t)
+      works(await t.callWithRules('propose_document', { type: 'feature', title: `Feature ${++n}`, summary: 'From the code', markdown: '## Overview\n\nWhat it does.\n' }))
+      return 'The feature is proposed.'
+    }
+    const id = await started(p)
+    await work(p, id)
+    expect(agent.problems).toEqual([])
+    expect(await runOf(p, id)).toMatchObject({ state: 'done' })
+    expect((await pageAreas(p, id)).map((a) => [a.name, a.state])).toEqual(expect.arrayContaining([['Archive', 'done'], ['Counting', 'done'], ['System overview', 'done']]))
+    // what the features are is known before the first page begins: it names them and does not say them again
+    const kinds = agent.turns.map((t) => t.kind)
+    expect(kinds.filter((k) => k === 'area').length).toBeGreaterThan(5)
+    expect(kinds.indexOf('page')).toBeGreaterThan(kinds.lastIndexOf('area'))
+    const [counting, archive] = ['Counting', 'Archive'].map((title) => pageTurns().find((t) => t.page!.title === title)!.req.prompt)
+    // each is told where its code begins, and not every file
+    expect(counting).toContain('- octo-org/uneven//services/counting')
+    expect(archive).toContain('- octo-org/uneven//services/archive')
+    expect(archive).not.toContain('list-17.ts')
+    expect(Math.abs(archive!.length - counting!.length)).toBeLessThan(2_000)
+    // the README is a text of somebody: the code decides
+    expect(counting).toContain('A test, a README and a remark can be wrong or old: the code that runs decides')
+  })
+
   test('a library has no system and gets no page', async () => {
     const p = await x.project()
     await x.connect(p, 'library')
     const id = await started(p)
     await work(p, id)
-    expect([(await runOf(p, id)).state, await pageAreas(p, id), pageTurns(), (await runOf(p, id)).pages]).toEqual(['done', [], [], undefined])
+    expect([(await runOf(p, id)).state, await pageAreas(p, id), pageTurns(), (await runOf(p, id)).pages]).toEqual(['done', [], [], { waiting: 0, running: 0, done: 1, failed: 0, left_out: 0 }])
   })
 })
 
@@ -322,7 +492,7 @@ describe('when something goes wrong', () => {
     const last = pageTurns().at(-1)!
     expect(block(last, 'untrusted_without_page')).toBe('- Stock')
     expect(block(last, 'untrusted_design_pages')).not.toContain('[Stock]')
-    expect((await runOf(p, id)).pages).toMatchObject({ done: 2, failed: 1 })
+    expect((await runOf(p, id)).pages).toMatchObject({ done: 3, failed: 1 })
   })
 
   test('a page in two halves: what is missing is said, and the run has it written before the page is done', async () => {
@@ -358,7 +528,24 @@ describe('when something goes wrong', () => {
     // several answers in a row without a page: the run waits for a person, as it does for areas
     expect(await runOf(p, id)).toMatchObject({ state: 'paused', pause: 'failures' })
     expect(await designs(p)).toHaveLength(1)
-    expect((await proposals(p, id)).filter((d) => d.kind === 'system_design')).toEqual([])
+    expect(ofSystem(await proposals(p, id))).toEqual([])
+  })
+
+  test('while the last features are still being written no page begins', async () => {
+    const p = await x.project()
+    await x.connect(p, 'duo')
+    let isWriting = true
+    agent.answers = async (t) => (t.kind === 'area' && isWriting ? null : usual(t))
+    const id = await started(p)
+    await work(p, id, { until: async () => agent.turns.some((t) => t.kind === 'area') })
+    for (let i = 0; i < 3; i++) await workRun(workEnv(), x.A, id)
+    expect((await jobsOf(id)).filter((j) => j.state === 'running').map((j) => j.kind)).toEqual(['area'])
+    expect((await pageAreas(p, id)).map((a) => a.state)).toEqual(['waiting', 'waiting', 'waiting'])
+    isWriting = false
+    await x.w.t.admin`update recovery_jobs set lease_until = ${new Date(x.w.clock.now - 1)} where state = 'running'`
+    await workRun(workEnv(), x.A, id)
+    await work(p, id)
+    expect((await pageAreas(p, id)).map((a) => a.state)).toEqual(['done', 'done', 'done'])
   })
 
   test('the service dies while two pages are written: they are written again, once each, and nothing is there twice', async () => {
@@ -380,7 +567,7 @@ describe('when something goes wrong', () => {
     expect(agent.problems).toEqual([])
     expect((await pageAreas(p, id)).map((a) => a.state)).toEqual(['done', 'done', 'done'])
     const items = await proposals(p, id)
-    expect(items.filter((d) => d.kind === 'system_design').map((d) => d.title).sort()).toEqual(['Orders', 'Stock'])
+    expect(ofSystem(items).map((d) => d.title).sort()).toEqual(['Orders', 'Stock'])
     expect(await overviews(p)).toHaveLength(1)
   })
 

@@ -1,6 +1,6 @@
 /**
  * SRC-2 (#893): connections of an organisation to its document systems (Google Drive and Notion with SRC-12, #915), to its Jira (JSY-1,
- * #1086), Azure DevOps Boards (JSY-4, #1093), GitHub Issues or GitLab Issues, to Figma (DSI-5, #1099), to a relay in its own network (SRC-10, #913) and
+ * #1086), Azure DevOps Boards (JSY-4, #1093), GitHub Issues, GitLab Issues or Linear (DOR-8, #2313), to Figma (DSI-5, #1099), to a relay in its own network (SRC-10, #913) and
  * to Slack or Microsoft Teams (SRC-13, #916), to where people have their meetings (KNW-6, #1945), or to any other system that has an MCP
  * server, for Owners and Admins (`knowledge.connect`):
  *
@@ -59,7 +59,6 @@ import { ENTRA_LIMITS, EntraClientId as ClientId, EntraPem as Pem, EntraSecret a
 import {
   KNOWLEDGE_CONTENT_TYPES,
   KNOWLEDGE_EXTERNAL_ID_MAX_CHARS,
-  KNOWLEDGE_NAME_MAX_CHARS,
   KNOWLEDGE_READERS_MAX_PEOPLE,
   KNOWLEDGE_ORIGINALS,
   KNOWLEDGE_READERS_RULES,
@@ -73,11 +72,12 @@ import {
 import { MEETING_CONNECTION_KINDS } from './knowledge-file-meeting.ts'
 import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
 import { RELAY_CODE, RELAY_SOURCE_KINDS, RelayGitHost, RelaySourceRef, RelayTracker } from './relay.ts'
+import { KNOWLEDGE_CONNECTION_STATES, KNOWLEDGE_NAME_MAX_CHARS, SYSTEM_SIGN_IN_STATES, TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
 
-export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'relay', 'jira_cloud', 'jira_datacenter', 'azure_devops', 'github_issues', 'gitlab_issues', 'figma', 'slack', 'teams', 'mcp', 'teams_meetings', 'zoom_meetings', 'google_meet'] as const
+export { TRACKER_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_STATES, SYSTEM_SIGN_IN_STATES } from './limits-and-names.ts'
+
+export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'relay', 'jira_cloud', 'jira_datacenter', 'azure_devops', 'github_issues', 'gitlab_issues', 'linear', 'figma', 'slack', 'teams', 'mcp', 'teams_meetings', 'zoom_meetings', 'google_meet'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
-/** The kinds whose tickets are read (`schemas/specs-trackers.ts`). `figma` holds designs (`schemas/specs-figma.ts`), the others documents. */
-export const TRACKER_CONNECTION_KINDS = ['jira_cloud', 'jira_datacenter', 'azure_devops', 'github_issues', 'gitlab_issues'] as const satisfies readonly KnowledgeConnectionKind[]
 export type TrackerConnectionKind = (typeof TRACKER_CONNECTION_KINDS)[number]
 export const isTrackerKind = (kind: KnowledgeConnectionKind): kind is TrackerConnectionKind => (TRACKER_CONNECTION_KINDS as readonly string[]).includes(kind)
 /** SRC-13: the chats that people save a thread from (`schemas/knowledge-threads.ts`). Nothing in them is chosen here: a thread comes when somebody sends it. */
@@ -85,18 +85,13 @@ export const CHAT_CONNECTION_KINDS = ['slack', 'teams'] as const satisfies reado
 export type ChatConnectionKind = (typeof CHAT_CONNECTION_KINDS)[number]
 export const isChatKind = (kind: string): kind is ChatConnectionKind => (CHAT_CONNECTION_KINDS as readonly string[]).includes(kind)
 
-/**
- * `ok`: the last check signed in and could read; `failing`: it could not (`lastErrorCode` says why); `expired`: the
- * credential's end date has passed; `paused`: a person paused it, and nothing is called.
- */
-export const KNOWLEDGE_CONNECTION_STATES = ['ok', 'failing', 'expired', 'paused'] as const
 export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[number]
 
 /**
  * What our code asks a customer's administrator for, and nothing else: the one list that the check compares with, the
  * form explains and the guides (`docs/specs/connect-sharepoint.md`, `connect-google-drive.md`, `connect-confluence.md`,
  * `connect-notion.md`, `connect-jira.md`, `connect-azure-boards.md`, `connect-github-issues.md`,
- * `connect-gitlab-issues.md`, `connect-figma.md`, `connect-slack.md`, `connect-teams.md`, `connect-teams-meetings.md`,
+ * `connect-gitlab-issues.md`, `connect-linear.md`, `connect-figma.md`, `connect-slack.md`, `connect-teams.md`, `connect-teams-meetings.md`,
  * `connect-zoom.md`, `connect-google-meet.md`) name. A call that needs another right adds it here, and the tests then ask for its
  * sentence in the form and its row in the guide.
  *
@@ -106,6 +101,7 @@ export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[numb
  * is asked for nothing: the customer's own file on it says what it reads, and with which account. Nor is an MCP server, whose rights
  * have no common names: what it offers are tools, and each says by itself whether it only reads.
  * GitHub: permissions of a fine-grained token, with the access that each needs, as GitHub's page names them. GitLab: a scope of an access token.
+ * Linear: a scope of the app that the customer made there; of a person's own key nobody is told what it may do.
  * Slack: scopes of the app's bot token. Microsoft Teams: rights that each team gives the app when somebody adds it there.
  * The meetings of Teams, Zoom and Google Meet: what each person is asked for when they sign in; the app sees nothing of anybody else.
  */
@@ -121,6 +117,7 @@ export const KNOWLEDGE_CONNECTION_RIGHTS = {
   azure_devops: ['vso.project', 'vso.work'],
   github_issues: ['Metadata: Read-only', 'Issues: Read-only'],
   gitlab_issues: ['read_api'],
+  linear: ['read'],
   figma: ['file_content:read', 'file_metadata:read'],
   slack: ['commands', 'channels:history', 'groups:history', 'users:read', 'users:read.email'],
   teams: ['ChannelMessage.Read.Group', 'ChannelMember.Read.Group', 'ChannelSettings.Read.Group'],
@@ -130,8 +127,8 @@ export const KNOWLEDGE_CONNECTION_RIGHTS = {
   google_meet: ['https://www.googleapis.com/auth/meetings.space.readonly', 'https://www.googleapis.com/auth/calendar.events.owned.readonly'],
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeConnectionRight = (typeof KNOWLEDGE_CONNECTION_RIGHTS)[KnowledgeConnectionKind][number]
-/** What the app or the account gets on each chosen place: a role on a site or a shared drive, a page's connection in Notion, a permission of a space, of a Jira project or of a file in Figma, a group of a project in Azure DevOps, the repositories that a token of GitHub was given, a role in a project of GitLab, or the app in a channel of Slack or in a team. */
-export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', google_drive: 'Viewer', confluence_cloud: 'View', confluence_datacenter: 'View', notion: 'Connections', relay: null, jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', azure_devops: 'Readers', github_issues: 'Repository access', gitlab_issues: 'Reporter', figma: 'can view', slack: 'Agents & apps', teams: 'Apps', mcp: null, teams_meetings: null, zoom_meetings: null, google_meet: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
+/** What the app or the account gets on each chosen place: a role on a site or a shared drive, a page's connection in Notion, a permission of a space, of a Jira project or of a file in Figma, a group of a project in Azure DevOps, the repositories that a token of GitHub was given, a role in a project of GitLab, the teams that an app of Linear may see, or the app in a channel of Slack or in a team. */
+export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', google_drive: 'Viewer', confluence_cloud: 'View', confluence_datacenter: 'View', notion: 'Connections', relay: null, jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', azure_devops: 'Readers', github_issues: 'Repository access', gitlab_issues: 'Reporter', linear: 'Team access', figma: 'can view', slack: 'Agents & apps', teams: 'Apps', mcp: null, teams_meetings: null, zoom_meetings: null, google_meet: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
 export type KnowledgeConnectionPlaceRight = NonNullable<(typeof KNOWLEDGE_CONNECTION_PLACE_RIGHTS)[KnowledgeConnectionKind]>
 
 /**
@@ -152,6 +149,7 @@ export const KNOWLEDGE_READER_RIGHTS = {
   azure_devops: [],
   github_issues: [],
   gitlab_issues: [],
+  linear: [],
   figma: [],
   slack: ['channels:read', 'groups:read'],
   // who saves a thread is looked up among the people of its channel, so nothing works without that right
@@ -164,7 +162,7 @@ export const KNOWLEDGE_READER_RIGHTS = {
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeReaderRight = (typeof KNOWLEDGE_READER_RIGHTS)[KnowledgeConnectionKind][number]
 /** In place of `KNOWLEDGE_CONNECTION_PLACE_RIGHTS`: a weaker role is not told who else may open a file. Null: the same is enough. */
-export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: 'Contributor', confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, relay: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, github_issues: null, gitlab_issues: null, figma: null, slack: null, teams: null, mcp: null, teams_meetings: null, zoom_meetings: null, google_meet: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
+export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: 'Contributor', confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, relay: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, github_issues: null, gitlab_issues: null, linear: null, figma: null, slack: null, teams: null, mcp: null, teams_meetings: null, zoom_meetings: null, google_meet: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
 export type KnowledgeReaderPlaceRight = NonNullable<(typeof KNOWLEDGE_READER_PLACE_RIGHTS)[KnowledgeConnectionKind]>
 
 /**
@@ -185,6 +183,7 @@ export const KNOWLEDGE_COMPANY_RIGHTS = {
   azure_devops: [],
   github_issues: [],
   gitlab_issues: [],
+  linear: [],
   figma: [],
   // `users:read` tells it
   slack: [],
@@ -213,6 +212,8 @@ export const KNOWLEDGE_CONNECTION_LIMITS = {
   toolNameChars: 128,
   toolTitleChars: 200,
   toolTextChars: 500,
+  /** The id of an app in Linear; the one of Microsoft Entra ID is shorter. */
+  clientIdChars: 100,
   ...ENTRA_LIMITS,
 } as const
 
@@ -234,8 +235,12 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'other_workspace',
   /** Google: the program interface of Drive is not turned on in the service account's own project. */
   'api_disabled',
+  /** Linear: the app may not sign in by itself, which its settings there turn on (Client credentials tokens). */
+  'client_credentials_off',
   /** Google: an administrator's rule keeps the account, or programs, out. */
   'policy_blocked',
+  /** Meetings: the person's account there has no calendar, or no recordings in the cloud. */
+  'account_lacks',
   // about the chosen places
   'places_closed',
   'place_invalid',
@@ -274,7 +279,7 @@ export type KnowledgeConnectionProblem = (typeof KNOWLEDGE_CONNECTION_PROBLEMS)[
 const noControls = (s: string) => !/\p{Cc}/u.test(s)
 const ConnectionName = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.nameChars).refine(noControls, { message: 'must not contain control characters' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const Address = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars)
-/** A site's address (SharePoint), the key or address of a space (Confluence) or a project (Jira), the name or address of a project (Azure DevOps), of a repository (GitHub), or the path or address of a project (GitLab), as a person gives it. */
+/** A site's address (SharePoint), the key or address of a space (Confluence) or a project (Jira), the name or address of a project (Azure DevOps), of a repository (GitHub), the path or address of a project (GitLab), or the key or address of a team (Linear), as a person gives it. */
 const PlaceInput = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).refine(noControls, { message: 'must not contain control characters' })
 const PlaceInputs = z.array(PlaceInput).max(KNOWLEDGE_CONNECTION_LIMITS.places)
 
@@ -282,6 +287,10 @@ const PlaceInputs = z.array(PlaceInput).max(KNOWLEDGE_CONNECTION_LIMITS.places)
 export const SharePointCredential = z.union([z.strictObject({ secret: Secret }), z.strictObject({ certificate: Pem, privateKey: Pem })])
 /** How Azure DevOps is signed in to: an app of Microsoft Entra ID, or a person's own token. */
 export const AzureBoardsCredential = z.union([...SharePointCredential.options, z.strictObject({ token: Secret })])
+/** The id that Linear gives an app. */
+export const LinearClientId = z.string().trim().regex(/^[A-Za-z0-9_-]{8,100}$/, 'the client ID of an app in Linear')
+/** How Linear is signed in to: an app of the customer's own workspace, which acts as itself, or a person's own key. */
+export const LinearCredential = z.union([z.strictObject({ secret: Secret }), z.strictObject({ token: Secret })])
 /** The service account's API token, for Confluence or Jira; with its email address, the token is sent as that account's password. */
 export const ConfluenceCloudCredential = z.strictObject({ token: Secret, email: z.email().max(254).optional() })
 /**
@@ -371,6 +380,16 @@ export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('github_issues'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
   /** `https://gitlab.com`, or the base address of the customer's own GitLab; a path is kept. */
   z.strictObject({ kind: z.literal('gitlab_issues'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  /**
+   * DOR-8: an app that the customer made in their Linear, by its id and its secret, or a person's own key. Either names its workspace,
+   * so no address is given. `places`: the keys of the only teams that may be read; none: each one that the app or the person sees.
+   */
+  z
+    .strictObject({ kind: z.literal('linear'), name: ConnectionName, clientId: LinearClientId.optional(), credential: LinearCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess })
+    .superRefine(({ clientId, credential }, ctx) => {
+      const app = 'secret' in credential
+      if ((clientId !== undefined) !== app) ctx.addIssue({ code: 'custom', path: ['clientId'], message: app ? 'is needed with the secret of an app' : 'is only for an app' })
+    }),
   /** The relay's own file names what it reads, so there is nothing to give but a name. */
   z.strictObject({ kind: z.literal('relay'), name: ConnectionName }),
   /** Figma has one address, and each project chooses its files (`specs.figma.addFile`). */
@@ -402,18 +421,18 @@ export const KnowledgeConnectionUpdateBody = z
   .refine((b) => b.name !== undefined || b.places !== undefined || b.tools !== undefined, { message: 'must change something' })
 export type KnowledgeConnectionUpdateBody = z.infer<typeof KnowledgeConnectionUpdateBody>
 
-/** The new credential, of the connection's kind (another kind's shape answers 400); it takes the place of the whole old one. In Azure DevOps an app stays an app and a token a token. */
+/** The new credential, of the connection's kind (another kind's shape answers 400); it takes the place of the whole old one. In Azure DevOps and in Linear an app stays an app and a token a token. */
 export const KnowledgeConnectionCredentialBody = z.strictObject({
   credential: z.union([SharePointCredential, GoogleDriveCredential, SlackCredential, ConfluenceCloudCredentialWithKey, ...McpCredential.options]),
-  /** SharePoint and Azure DevOps, when the new credential is of another app. That of Teams stays: its bot has the same id. */
-  clientId: ClientId.optional(),
+  /** SharePoint, Azure DevOps and Linear, when the new credential is of another app. That of Teams stays: its bot has the same id. */
+  clientId: LinearClientId.optional(),
   credentialExpiresAt: ExpiresAt,
   acceptExcessRights: AcceptExcess,
 })
 export type KnowledgeConnectionCredentialBody = z.infer<typeof KnowledgeConnectionCredentialBody>
 
 export const KnowledgeConnectionPlace = z.strictObject({
-  /** The address of the site, the shared drive or the page, the key of the space or the Jira project, the name of the project in Azure DevOps or of the repository in GitHub, the path of the project in GitLab, or the relay's own word for a source. */
+  /** The address of the site, the shared drive or the page, the key of the space or the Jira project, the name of the project in Azure DevOps or of the repository in GitHub, the path of the project in GitLab, the key of the team in Linear, or the relay's own word for a source. */
   ref: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars),
   /** Its name there; null until it was read once. */
   name: z.string().max(255).nullable(),
@@ -494,8 +513,6 @@ export type KnowledgePairingCode = z.infer<typeof KnowledgePairingCode>
  */
 export const CONNECTION_TOOL_KINDS = ['reads', 'writes', 'unsaid'] as const
 export type ConnectionToolKind = (typeof CONNECTION_TOOL_KINDS)[number]
-/** A person's own sign-in at an MCP server, or where their meetings are: `ended`: they were signed in, and the system lets them in no more. */
-export const SYSTEM_SIGN_IN_STATES = ['needed', 'done', 'ended'] as const
 export type SystemSignInState = (typeof SYSTEM_SIGN_IN_STATES)[number]
 export const KnowledgeConnectionTool = z.strictObject({
   name: ToolName,
@@ -514,8 +531,8 @@ export const KnowledgeConnection = z.strictObject({
   state: z.enum(KNOWLEDGE_CONNECTION_STATES),
   /** SharePoint and Teams, also of its meetings, and Azure DevOps with an app. */
   tenant: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.tenantChars).nullable(),
-  clientId: z.string().max(36).nullable(),
-  /** Confluence, Jira, Azure DevOps, GitHub and GitLab: the base address. Slack: the address of the workspace. MCP: that of the server. */
+  clientId: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.clientIdChars).nullable(),
+  /** Confluence, Jira, Azure DevOps, GitHub and GitLab: the base address. Slack and Linear: the address of the workspace. MCP: that of the server. */
   address: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).nullable(),
   /** Google Drive: the address of the service account, which each shared drive has as a member. */
   account: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.accountChars).nullable(),

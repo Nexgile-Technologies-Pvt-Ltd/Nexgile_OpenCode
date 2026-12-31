@@ -71,9 +71,9 @@ function ForOthers({ area, base, view, refresh }: WhereProps) {
   const { t } = texts
   const { graph, theirs } = view
   return (
-    <Card pill={graph && <Pill tone={graph.differences > 0 ? 'info' : graph.state === 'ready' ? 'good' : 'none'}>{t(graph.differences > 0 ? 'bases.graph.state.changed' : graph.state === 'ready' ? 'bases.graph.state.ready' : 'bases.graph.state.moves')}</Pill>}>
+    <Card pill={graph && <Pill tone={graph.differences > 0 ? 'info' : graph.state === 'ready' ? 'good' : 'none'}>{t(graph.differences > 0 ? 'bases.graph.state.changed' : graph.state === 'ready' ? 'bases.graph.state.ready' : graph.state === 'classed' ? 'bases.graph.state.classed' : 'bases.graph.state.moves')}</Pill>}>
       <dl className="divide-y divide-subtle">
-        {graph && <Line name={t('bases.graph.ours')}>{t(graph.state === 'goes' ? 'bases.graph.goes' : 'bases.graph.lies', { title: graph.title })}</Line>}
+        {graph && <Line name={t('bases.graph.ours')}>{t(graph.state === 'goes' ? 'bases.graph.goes' : graph.state === 'classed' ? 'bases.graph.classed' : 'bases.graph.lies', { title: graph.title })}</Line>}
         {theirs && <Line name={t('bases.graph.theirs')}>{theirs.kinds.map(({ title }) => visible(title)).join(', ')}</Line>}
         {graph && graph.differences > 0 && (
           <Line name={t('bases.graph.changed')}>
@@ -167,7 +167,7 @@ function ForAdministrator({ area, base, me, view, refresh }: WhereProps) {
               </LinkButton>
             )}
           </Line>
-          {state && state.state !== 'goes' && <Line name={t('bases.graph.changed')}>{state.differences === 0 ? <p>{t('bases.graph.changed.none')}</p> : <NewestDifference area={area.id} base={base.id} view={view} count={state.differences} onDecided={async () => again()} />}</Line>}
+          {state && state.state !== 'goes' && state.state !== 'classed' && <Line name={t('bases.graph.changed')}>{state.differences === 0 ? <p>{t('bases.graph.changed.none')}</p> : <NewestDifference area={area.id} base={base.id} view={view} count={state.differences} onDecided={async () => again()} />}</Line>}
         </dl>
       )}
       {lies && !isClosed && state?.state !== 'goes' && (
@@ -177,6 +177,7 @@ function ForAdministrator({ area, base, me, view, refresh }: WhereProps) {
         </div>
       )}
       {state?.state === 'goes' && <p>{t('bases.graph.goes.more')}</p>}
+      {state?.state === 'classed' && <p>{t('bases.graph.classed.more')}</p>}
     </Card>
   )
 }

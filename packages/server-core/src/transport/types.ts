@@ -17,13 +17,16 @@ export interface Principal {
   workspaceId: string
   /** The person's workspace role (decision D11), or `platform` for a platform caller. */
   role: 'owner' | 'editor' | 'viewer' | 'platform'
+  /** CTL-3: what they may do in the workspace by their roles in the organisation; absent: everything that `role` allows. */
+  rights?: readonly string[]
   /** Display name (shown to other members), or the service name for a platform caller. */
   name: string
   kind: 'person' | 'platform'
   /** The token's `jti`. */
   tokenId: string
   /** The person or automation a platform caller acts for (the token's `act` claim). */
-  actingFor?: { sub: string }
+  /** `chat`: the person has this one chat of the workspace and nothing else (SHW-4). */
+  actingFor?: { sub: string; chat?: string }
 }
 
 export interface RequestContext {

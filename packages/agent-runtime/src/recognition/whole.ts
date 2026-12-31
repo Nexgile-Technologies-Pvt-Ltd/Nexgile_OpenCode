@@ -6,7 +6,9 @@ import { pagesOf, WHY_UNREADABLE, type Cutting, type Part, type ReadFile, type U
 import { pagesOfPicture } from '@nexgile/text-recognition/picture'
 import { nameOfPage, type Paper, paperOf } from '../documents/whole/papers.ts'
 import type { WholeFile } from '../documents/whole/read-whole.ts'
-import type { OwnerOfBaseFile, OwnerOfFile, ReadPages } from './read-pages.ts'
+import { allOf, type GivenBytes } from '../own-process/index.ts'
+import type { Owner } from './owner.ts'
+import type { ReadPages } from './read-pages.ts'
 import { type PageOfFile, textOfPages } from './text.ts'
 
 /** What a program has recognised in a file. */
@@ -35,8 +37,8 @@ export interface RecognisedFile {
 }
 
 /** The one paper of a photo, or of a TIFF with all its pages. None: it is damaged. */
-export function papersOfPicture(bytes: Uint8Array): Paper[] {
-  const count = pagesOfPicture(bytes)
+export async function papersOfPicture(bytes: GivenBytes): Promise<Paper[]> {
+  const count = pagesOfPicture(await allOf(bytes))
   return count === 0 ? [] : [{ name: '', inside: null, first: 1, form: 'picture', count, scans: upTo(count) }]
 }
 /** The PDF itself, or the papers in an archive or on an email. None: there is no page that is a picture. */
@@ -52,7 +54,7 @@ export const picturesOn = (papers: readonly Paper[]): number[] => papers.flatMap
  * of a page is cut into parts, when not as for an agent that reads the file.
  */
 export async function recognise(
-  reader: Pick<ReadPages, 'read'>, owner: OwnerOfFile | OwnerOfBaseFile, { id, bytes, papers }: { id: string; bytes: Uint8Array; papers: readonly Paper[] }, written: Written | null,
+  reader: Pick<ReadPages, 'read'>, owner: Owner, { id, bytes, papers }: { id: string; bytes: GivenBytes; papers: readonly Paper[] }, written: Written | null,
   { most, cutting }: { most: number; cutting?: Cutting }, signal?: AbortSignal,
 ): Promise<RecognisedFile> {
   const wanted = picturesOn(papers)

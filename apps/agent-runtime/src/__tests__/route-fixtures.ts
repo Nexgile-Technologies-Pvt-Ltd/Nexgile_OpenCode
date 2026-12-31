@@ -9,18 +9,19 @@ import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
-import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putMemorySingles, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow, type ProgramMay } from '@nexgile/agent-runtime/store'
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
+import { PERSON_REQUESTS, askedForm, lookedRequest, newRequest } from './person-request-things.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { inviteOutside, openedBy } from './asked-outside.ts'
 import { caseOut, refundThatWas, setOut } from './cases-out.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
-import { fileOfRun, handedIn, handIn, photoOfRun, runWith, writeIn } from './handed-in.ts'
+import { fileOfRun, handedIn, handIn, noteOfRun, photoOfRun, runWith, writeIn } from './handed-in.ts'
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
-import { emptyBase, FACT_KINDS, knownBase, newBase, newFactBase, newSource, NO_SITE, OWNER, PATH as BASES, sameBase, sameFactBase, sameSource } from './knowledge-base.ts'
+import { emptyBase, FACT_KINDS, knownBase, newBase, newFactBase, newSource, NO_SITE, OWNER, PATH as BASES, printedBase, sameBase, sameFactBase, sameSource } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
 import { recordedRun, scopeOf } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
@@ -47,6 +48,10 @@ export interface RouteFixture {
   costsKey?: true
   /** So may the key of a program that asks for checks, and can do nothing else. */
   guardKey?: true
+  /** So may the key that was made for one example, when it has one of these rights. Its own is for the workflow `returns` of the package `orders`, and it has begun no run. */
+  programKey?: readonly ProgramMay[]
+  /** What it gets, when that is not `status`. */
+  programStatus?: number
   status: number
   /** What the route acts on is the matter of these roles alone. Others who may call the route are told that it does not exist. */
   onlyFor?: readonly Role[]
@@ -58,6 +63,7 @@ export interface RouteFixture {
   request(program: Program, roles: readonly string[], caller?: TestCaller): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
 }
 
+const TOOLS_LIST = { body: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { accept: 'application/json, text/event-stream' } }
 const GUARD = '/api/v1/areas/finance/guard'
 /** A policy for programs with a model of their own. */
 async function shopPolicy({ runtime: { settingsDesk, areaSettings } }: Program): Promise<void> {
@@ -104,6 +110,7 @@ async function fileOfPage(program: Program) {
 }
 
 /** Nobody looks for its address, because a region says it. */
+const NOBODYS_MODELS = { kind: 'openai-compatible', address: 'https://models.nobody.example/v1', key: 'stored' }
 const BEDROCK = { kind: 'amazon-bedrock', region: 'eu-central-1', access: { key: 'stored' } }
 async function savedModels(program: Program): Promise<{ name: string; seen: number | null }> {
   const name = `made-${crypto.randomUUID().slice(0, 8)}`
@@ -111,6 +118,14 @@ async function savedModels(program: Program): Promise<{ name: string; seen: numb
   const answer = await program.runtime.modelConnections.save('finance', { name, value: BEDROCK, keys: null, replaces: null, reason: 'Our own', by: (await addPerson(program, 'Adam', { finance: ['administrator'] })).id })
   if (answer.kind !== 'saved') throw new Error(JSON.stringify(answer))
   return { name, seen: answer.saved.number }
+}
+
+/** One that is only looked at is made once: an area can save 100. */
+const shownModels = new WeakMap<Program, ReturnType<typeof savedModels>>()
+function shownModel(program: Program): ReturnType<typeof savedModels> {
+  const made = shownModels.get(program) ?? savedModels(program)
+  shownModels.set(program, made)
+  return made
 }
 
 /** A letter that a step has written, and its next version. The routes only read them, and each file is made by a process of its own: they are made once, not for each of the 45 kinds of callers. */
@@ -123,6 +138,7 @@ function twoVersions(program: Program): Promise<{ first: string; second: string 
   versions.set(program, made)
   return made
 }
+const pageOfRun = async (program: Program): Promise<string> => (await writeIn(program, (await runWith(program, await handedIn(program))).run, '# Shoe', { as: 'html', name: 'Shoe' })).id
 const at = (path: string) => async () => ({ path })
 const WHY = 'The ERP books it.'
 const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (program: Program) => {
@@ -269,6 +285,12 @@ async function savedConnection({ runtime }: Program): Promise<string> {
   if (answer.kind !== 'saved' && !(answer.kind === 'refused' && answer.code === 'unknown')) throw new Error(JSON.stringify(answer))
   return name
 }
+/** The same one for each route that changes nothing of it: an area has room for 300. */
+const sameOnes = new WeakMap<Program, Promise<string>>()
+const sameConnection = (program: Program): Promise<string> => {
+  if (!sameOnes.has(program)) sameOnes.set(program, savedConnection(program))
+  return sameOnes.get(program)!
+}
 
 const SECRETS = '/api/v1/areas/finance/secrets'
 const MIA = { kind: 'person', id: 'mia' } as const
@@ -290,6 +312,15 @@ async function connectionWithKey({ runtime }: Program): Promise<string> {
 const ofSecret = (path = '', body?: object, more: Parameters<typeof namedSecret>[1] = {}) => async (program: Program) => {
   const { name, next } = await namedSecret(program, more)
   return { path: `${SECRETS}/${name}${path}`, ...(body && { body: 'id' in body ? { ...body, id: next } : body }) }
+}
+
+/** A key for steps that encrypt, with one of before beside it (`old`). */
+async function namedKey({ runtime: { secretDesk, settings } }: Program): Promise<{ name: string; old: string }> {
+  const name = `key-${crypto.randomUUID().slice(0, 8)}`
+  const made = await secretDesk.make('finance', { name, setting: { title: 'A key for a test', place: 'stored', purposes: ['lock'] }, value: null, newKey: { kind: 'secret' }, reason: 'For a test' }, MIA)
+  if (made.kind !== 'made' && settings.areas.find(({ id }) => id === 'finance')!.features.includes('connections')) throw new Error(JSON.stringify(made))
+  const kept = made.kind === 'made' ? await secretDesk.addOldKey('finance', name, crypto.getRandomValues(Buffer.alloc(32)).toString('base64'), MIA) : null
+  return { name, old: kept?.kind === 'kept' ? kept.id : '0'.repeat(16) }
 }
 
 /** A filter of runs that somebody else keeps and shares with the area. */
@@ -315,6 +346,16 @@ async function changedSetting({ runtime: { settingsDesk, areaSettings } }: Progr
   const made = await settingsDesk.change('finance', { name, value: 1 + ((replaces ?? 0) % 300), replaces, reason: 'For a test', by: 'mia' })
   if (made.kind !== 'changed') throw new Error(JSON.stringify(made))
   return { name, replaces: made.number }
+}
+/** A schedule that calls an address at which nobody answers, once a year. */
+const callOf = async (program: Program) => ({ title: 'Ask the stock', at: ['0 3 1 1 *'], timeZone: 'Europe/Berlin', call: { connection: await sameConnection(program), method: 'GET', path: '/stock' } })
+const newCall = (): string => `call__${crypto.randomUUID().slice(0, 8)}`
+/** One that somebody has kept. */
+async function keptCall(program: Program): Promise<{ name: string; replaces: number | null }> {
+  const name = newCall()
+  const made = await program.runtime.settingsDesk.change('finance', { name: `schedules.${name}`, value: await callOf(program), replaces: null, reason: 'For a test', by: 'mia' })
+  if (made.kind !== 'changed' && !(made.kind === 'refused' && made.code === 'unknown')) throw new Error(JSON.stringify(made))
+  return { name, replaces: made.kind === 'changed' ? made.number : null }
 }
 /** A budget of the area that nobody has used, as its page shows it. Without the part nobody sees one. */
 async function newBudget({ runtime: { settingsDesk, budgets } }: Program): Promise<{ id: string; limit: string; until: string }> {
@@ -354,7 +395,8 @@ async function settingThatWaits({ runtime: { settingsDesk, areaSettings, store }
 }
 
 /** The parts that the settings file of these tests leaves to the page: one that is turned, and one that waits for a second administrator. No route belongs to them. */
-const [TURNED, WAITS] = ['hosted', 'answer_sources'] as const
+export const PARTS_TO_TURN = ['hosted', 'answer_sources'] as const
+const [TURNED, WAITS] = PARTS_TO_TURN
 export const PARTS_IN_FILE = AREA_FEATURES.filter((name) => name !== TURNED && name !== WAITS)
 async function partToTurn({ runtime: { areaSettings } }: Program) {
   const row = areaSettings.stored('finance').get(`parts.${TURNED}`)?.row
@@ -491,6 +533,11 @@ const ownProposal = async (program: Program, _: unknown, caller?: TestCaller) =>
 const caseOf = async (program: Program): Promise<string> => (await scopeOf(program, await recordedRun(program))).caseId
 
 /** The number of a hold on a case. */
+/** What somebody does with a request of a person in which the program has looked everywhere. */
+const ofLooked = (what: string, body: object) => async (program: Program) => {
+  const { path, version } = await lookedRequest(program)
+  return { path: path + what, body: { version, ...body } }
+}
 async function heldCase(program: Program): Promise<string> {
   const id = await caseOf(program)
   await program.runtime.files.ofArea.hold('finance', id, 'A case at court.', { kind: 'person', id: 'test' })
@@ -501,6 +548,13 @@ async function heldMemory(program: Program): Promise<string> {
   const id = await rememberedIn(program)
   await program.runtime.memory.hold('finance', id, 'A case at court.', { kind: 'person', id: 'test' })
   return id
+}
+
+/** An entry about somebody who has left, as the nightly look has found it. */
+async function foundIn(program: Program): Promise<string> {
+  const id = await rememberedIn(program)
+  await program.runtime.store.inArea('finance', (tx) => putMemorySingles(tx, 1, { what: 'left', memories: [id] }, program.runtime.clock.now()))
+  return (await program.runtime.memoryRepairs.list('finance', { what: 'left', after: null, limit: 50 })).find(({ entries }) => entries[0]!.id === id)!.id
 }
 
 /** What a workflow keeps for one customer, or a long list, as `/api/v1/areas/finance/kept/<id>`. An area without this part takes no such package: there the address stands for none. */
@@ -514,10 +568,15 @@ async function keptIn(program: Program, name: 'letters-of-customer' | 'seen' = '
   return `/api/v1/areas/finance/kept/${(await program.runtime.kept.list('finance', { text: key ?? name, package: null, workflow: null, after: null, limit: 1 })).values[0]!.id}`
 }
 
+/** Each from a network of its own, where the settings say that a proxy tells it: in a minute, one has 300 requests. */
+const byVisitor = (path: string, body?: unknown) => async () => ({ path, body, headers: { 'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 256)}` } })
+const PUBLIC_TERMS = { name: 'help', byLink: true, byWindow: false, byA2a: false, sites: [], perVisitor: 30, perNetwork: 200, forAll: null, dayUsd: '10.00', keepDays: 30, reason: WHY }
+
 export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'health.live': { who: 'anyone', status: 200, request: at('/health/live') },
   'health.ready': { who: 'anyone', status: 200, request: at('/health/ready') },
   'api.describe': { who: 'anyone', status: 200, request: at('/api/v1/openapi.json') },
+  'grpc.file': { who: 'anyone', status: 200, request: at('/api/v1/runtime.proto') },
   'me.get': { who: 'signed_in', status: 200, request: at('/api/v1/me') },
   'sign_in.begin': { who: 'anyone', status: 302, request: at('/sign-in') },
   // a page that says so: this browser has not begun a sign-in
@@ -682,10 +741,30 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'alerts.take': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator', 'operator'], saysNo: 'to_readers', request: async (program) => ({ path: `${await toldAlert(program)}/taker` }) },
   'alerts.give_back': { who: 'any_role', keys: false, status: 204, onlyFor: ['administrator', 'operator'], saysNo: 'to_readers', request: async (program) => ({ path: `${await toldAlert(program, true)}/taker` }) },
   'budgets.give': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, limit, until } = await newBudget(program); return { path: `/api/v1/areas/finance/budgets/${id}/more`, body: { amount: '5', reason: 'The end of the month', limit, until } } } },
+  'person_requests.list': { who: ['operator', 'auditor'], status: 200, request: at(PERSON_REQUESTS) },
+  'person_requests.days': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/person-request-days?what=delete&laws=ccpa,gdpr&came=2026-12-01') },
+  'person_requests.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await newRequest(program) }) },
+  'person_requests.finds': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `${await newRequest(program)}/finds?place=cases` }) },
+  'person_requests.add': { who: ['operator'], keys: false, status: 201, request: async () => ({ path: PERSON_REQUESTS, body: askedForm() }) },
+  'person_requests.prove': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newRequest(program)}/proof`, body: { version: 1, how: 'paper' } }) },
+  'person_requests.longer': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newRequest(program)}/longer`, body: { version: 1 } }) },
+  'person_requests.answer': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `${await newRequest(program)}/answer`, body: { version: 1, answer: 'refused', why: 'other', words: null } }) },
+  'person_requests.look': { who: ['operator'], keys: false, status: 204, request: ofLooked('/look', { texts: null }) },
+  'person_requests.decide': { who: ['operator'], keys: false, status: 200, request: ofLooked('/decisions', { place: 'cases', ids: null, as: 'stays' }) },
+  'person_requests.place': { who: ['operator'], keys: false, status: 204, request: ofLooked('/places', { place: 'studio', state: 'nothing' }) },
+  'person_requests.copy': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `${(await lookedRequest(program)).path}/copy` }) },
   'evidence.get': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence') },
   'evidence.exceptions': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/exceptions') },
   'evidence.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/changes?group=roles') },
   'evidence.files': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/files') },
+  'changes.overview': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/overview?days=30') },
+  'changes.not_done': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/not-done') },
+  'changes.looks': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/looks?days=30') },
+  // there is nothing with this name: changes-overview.integration.ts has those that are there
+  'changes.see': { who: ['administrator', 'auditor'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/changes/looks/seen', body: { id: 'night:person:nobody:1', note: 'It was the update' } }) },
+  'changes.unsee': { who: ['administrator', 'auditor'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/changes/looks/unseen', body: { id: 'night:person:nobody:1' } }) },
+  'changes.seal': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/seal') },
+  'changes.check_seal': { who: ['administrator', 'auditor'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/changes/seal', body: {} }) },
   'organization_rules.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/organization-rules') },
   // the rules hold in every area, and nobody here administers both: organization-rules.integration.ts
   'organization_rules.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },
@@ -702,7 +781,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },
   'checks.test': { who: ['administrator'], status: 404, request: at('/api/v1/areas/finance/checks/nobody-has-it/test') },
+  'checks.compare': { who: ['administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/checks/nobody-has-it/compare', body: { language: 'en' } }) },
   'connections.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/connections') },
+  'connection_choices.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/connection-choices') },
   'connections.forms': { who: ['administrator'], status: 200, request: at('/api/v1/areas/finance/connection-forms') },
   'connections.get': { who: ['operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await savedConnection(program)}` }) },
   'connections.save': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/made-${crypto.randomUUID().slice(0, 8)}`, body: LEDGER }) },
@@ -723,7 +804,18 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.check.answer': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/connections/none/check/answer', body: { id: crypto.randomUUID(), question: 1, does: true } }) },
   'connections.check.clean_up': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/connections/none/check/clean-up', body: { id: crypto.randomUUID() } }) },
   'connections.check.files': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/connections/none/check/${crypto.randomUUID()}/files` }) },
+  'proofs.list': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/checks-of-everything') },
+  'proofs.look': { who: ['administrator'], keys: false, status: 404, request: at('/api/v1/areas/finance/checks-of-everything/database/none') },
+  'proofs.begin': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/checks-of-everything/database/none', body: { id: crypto.randomUUID() } }) },
+  'proofs.stop': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/checks-of-everything/database/none/stop', body: { id: crypto.randomUUID() } }) },
+  'proofs.clean_up': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/checks-of-everything/database/none/clean-up', body: { id: crypto.randomUUID() } }) },
+  'proofs.file': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/checks-of-everything/database/none/${crypto.randomUUID()}/file` }) },
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },
+  // of a connection that leads to no database: `connection-tables.integration.ts` has one that does
+  'connections.questions': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions` }) },
+  'connections.questions.table': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions/table?place=trade.orders` }) },
+  'connections.questions.look': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions/look`, body: {} }) },
+  'connections.questions.draft': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions/drafts`, body: { tables: [{ schema: 'trade', name: 'orders' }] } }) },
   'connections.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/changes` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
   'connections.set_secret_end': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret/end`, body: { endsAt: null } }) },
@@ -785,6 +877,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     who: 'any_role',
     onlyFor: ['operator', 'builder'],
     saysNo: true,
+    programKey: ['start'],
     status: 201,
     request: async (program) => {
       await ordersIn(program)
@@ -795,18 +888,53 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     who: 'any_role',
     onlyFor: ['operator', 'builder'],
     saysNo: true,
+    programKey: ['files'],
     status: 201,
     request: async (program) => {
       await ordersIn(program)
       return { path: '/api/v1/areas/finance/workflows/returns/runs/with-files', body: formOf({ package: 'orders', input: JSON.stringify({ order: crypto.randomUUID() }) }) }
     },
   },
+  'ready_code.get': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => { await ordersIn(program); return { path: '/api/v1/areas/finance/ready-code?kind=workflow&package=orders&name=returns' } } },
+  'ready_tool.workflow': { who: 'any_role', onlyFor: EVERY_ROLE, programKey: ['tool'], status: 200, request: async (program) => { await ordersIn(program); return { path: '/api/v1/areas/finance/workflows/orders/returns/mcp', ...TOOLS_LIST } } },
+  // the key of this test is for a workflow
+  'ready_tool.agent': { who: 'any_role', keys: false, onlyFor: ['operator'], saysNo: true, programKey: ['tool'], programStatus: 403, status: 200, request: async (program) => { await talksFor(program); return { path: '/api/v1/areas/finance/agents/helpdesk/refunds/mcp', ...TOOLS_LIST } } },
   // An address of an area that nobody here has a key for. Who may send to one that is there: events.integration.ts
   'events.take': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/events/nowhere.orders.returns.shop', body: { order: 'A-1' } }) },
   // the same for the address of a connection: app-starts.integration.ts
   'events.take_of_connection': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/connection-events/nowhere.to-dos', body: { event_name: 'item:completed' } }) },
   // an agent of another platform calls with the word of its task: other-agents.integration.ts
+  // nobody has asked for notices there: source-news.integration.ts has real ones
+  'notices.sharepoint': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/notices/sharepoint?area=finance', body: { value: [] } }) },
+  'notices.drive': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/notices/drive?area=finance', body: {} }) },
   'other_agents.called': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/agent-calls/finance.00000000-0000-4000-8000-000000000000', body: {} }) },
+  // no release here has an agent for people without an account. What an administrator does with one: public-agents.integration.ts, and what a visitor can do: visitors.integration.ts
+  'public_agents.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/public-agents') },
+  'public_agents.open': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/public-agents', body: { package: 'nobody', agent: 'has-it', ...PUBLIC_TERMS } }) },
+  'public_agents.change': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/public-agents/nobody', body: { ...PUBLIC_TERMS, version: 1 } }) },
+  'public_agents.close': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/public-agents/nobody/close', body: { reason: WHY } }) },
+  'public_agents.unanswered': { who: ['administrator', 'operator', 'auditor'], status: 404, request: at('/api/v1/areas/finance/public-agents/nobody/unanswered') },
+  'visitors.page': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody') },
+  'visitors.window': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/window.js') },
+  'visitors.look': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody') },
+  'visitors.say': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/messages', { text: 'Hello', key: 'made-up-key' }) },
+  'visitors.messages': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody') },
+  'visitors.follow': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/events') },
+  'visitors.stop': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/stop') },
+  'visitors.again': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/again') },
+  'visitors.prove': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/proofs/nobody', { typed: '123456' }) },
+  'visitors.code_again': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/proofs/nobody/again') },
+  'visitors.hand_over': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/person', { contact: 'nora@visitor.test', message: 'Hello', key: 'made-up-key' }) },
+  'visitors.forget': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/visitor') },
+  // what a program of somebody else can do with one over A2A: asked-without-key.integration.ts
+  'a2a_visitors.card': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/.well-known/agent-card.json') },
+  'a2a_visitors.keys': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/keys') },
+  'a2a_visitors.call': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a') },
+  'a2a_visitors.send': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/message:send') },
+  'a2a_visitors.stream': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/message:stream') },
+  'a2a_visitors.tasks': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/tasks') },
+  'a2a_visitors.task': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/tasks/none') },
+  'a2a_visitors.change_task': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/tasks/none:cancel') },
   'asked.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/asked') },
   'asked.callers': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/asked/callers') },
   'asked.switch': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/asked/switch', body: { on: true, seen: 99, reason: WHY } }) },
@@ -875,6 +1003,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'schedules.look': { who: ['administrator'], status: 200, request: async () => ({ path: `${SCHEDULES}/look`, body: { name: 'nights_returns_nightly', value: { at: ['0 7 * * *'] } } }) },
   'schedules.get': { who: EVERY_ROLE, status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}` }) },
   'schedules.history': { who: EVERY_ROLE, status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/starts` }) },
+  'schedules.keep_call': { who: ['administrator'], status: 200, request: async (program) => ({ path: `${SCHEDULES}/calls/${newCall()}`, body: { value: await callOf(program), replaces: null, reason: 'The stock is asked once a year' } }) },
+  'schedules.remove_call': { who: ['administrator'], status: 200, request: async (program) => { const { name, replaces } = await keptCall(program); return { path: `${SCHEDULES}/calls/${name}/remove`, body: { replaces, reason: 'Nobody needs it' } } } },
+  'schedules.try_call': { who: ['administrator'], status: 201, request: async (program) => ({ path: `${SCHEDULES}/calls/${newCall()}/try`, body: { value: await callOf(program) } }) },
   'schedules.pause': { who: ['operator', 'administrator'], status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/pause` }) },
   'schedules.go_on': { who: ['operator', 'administrator'], status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/go-on`, body: {} }) },
   'schedules.start': { who: ['operator', 'administrator'], status: 201, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/start` }) },
@@ -927,6 +1058,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 200,
     request: async (program) => ({ path: '/api/v1/areas/finance/runs/retry-steps', body: { runs: [await failedTestRun(program)], reason: 'The bank answers again' } }),
   },
+  'rule_finds.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/rule-finds?days=7&severity=high,critical&order=most') },
+  'rule_measures.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/rule-measures') },
+  // this area has no rules in words: whoever may measure hears that
+  'rule_measures.go': { who: ['builder', 'administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/rule-measures', body: { rule: 'promises-return' } }) },
   'troubles.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/troubles?withNoted=true') },
   'troubles.note': {
     who: ['operator'],
@@ -984,10 +1119,16 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // somebody else shares it: only an administrator may change it then
   'run_views.change': { who: 'any_role', keys: false, onlyFor: ['administrator'], saysNo: 'to_all', status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/run-views/${await sharedView(program)}`, body: { version: 1, name: crypto.randomUUID(), isShared: true, filter: {} } }) },
   'run_views.delete': { who: 'any_role', keys: false, onlyFor: ['administrator'], saysNo: 'to_all', status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/run-views/${await sharedView(program)}?version=1` }) },
-  'runs.get': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
+  'runs.get': { who: 'any_role', onlyFor: EVERY_ROLE, programKey: ['start'], programStatus: 404, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
   'runs.agents': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/agents` }) },
+  'runs.class': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/class` }) },
+  // this area has no rules for classes: whoever may give one hears that. With rules: run-class.integration.ts
+  'runs.raise_class': { who: ['operator'], keys: false, status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/class`, body: { class: 'protected' } }) },
+  'runs.ask_lower_class': { who: ['operator'], keys: false, status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/class-changes`, body: { from: 'protected', to: null, reason: 'It is published' } }) },
+  'class_changes.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/class-changes') },
+  'class_changes.decide': { who: ['operator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/class-changes/${crypto.randomUUID()}/decision`, body: { decision: 'approved' } }) },
   'runs.times': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/times` }) },
-  'runs.events': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
+  'runs.events': { who: 'any_role', onlyFor: EVERY_ROLE, programKey: ['start'], programStatus: 404, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
   'runs.picture': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/picture` }) },
   'runs.step_input': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/step-input?step=invoice` }) },
   'runs.check': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/check` }) },
@@ -1019,6 +1160,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     return { path: `${SECRETS}/${name}/end-old` }
   } },
   'secrets.use': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${SECRETS}/${(await namedSecret(program)).name}/use`, body: { place: await connectionWithKey(program), reason: WHY } }) },
+  'secrets.key': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `${SECRETS}/${(await namedKey(program)).name}/key` }) },
+  'secrets.make_key': { who: ['administrator'], status: 200, request: async (program) => ({ path: `${SECRETS}/${(await namedKey(program)).name}/key`, body: { kind: 'secret' } }) },
+  'secrets.add_old_key': { who: ['administrator'], status: 201, request: async (program) => ({ path: `${SECRETS}/${(await namedKey(program)).name}/old-keys`, body: { value: crypto.getRandomValues(Buffer.alloc(32)).toString('base64') } }) },
+  'secrets.delete_old_key': { who: ['administrator'], status: 200, request: async (program) => { const { name, old } = await namedKey(program); return { path: `${SECRETS}/${name}/old-keys/${old}` } } },
   'settings.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings') },
   'settings.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings/changes') },
   'settings.get_change': { who: ['administrator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/changes/${(await changedSetting(program)).replaces}` }) },
@@ -1042,9 +1187,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'models.test': { who: ['operator', 'administrator'], status: 400, request: async () => ({ path: '/api/v1/areas/finance/models/test', body: { connection: 'nobody', model: 'large' } }) },
   // no release of this package is active
   'models.run_tests': { who: ['operator', 'administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/models/release-tests', body: { package: 'nobody', place: 'nowhere' } }) },
-  'models.connection': { who: ['administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/models/connections/${(await savedModels(program)).name}` }) },
+  'models.connection': { who: ['administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/models/connections/${(await shownModel(program)).name}` }) },
   'models.save_connection': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/models/connections/made-${crypto.randomUUID().slice(0, 8)}`, body: { value: BEDROCK, keys: { key: 'made-up' }, replaces: null, reason: WHY } }) },
   'models.give_key': { who: ['administrator'], keys: false, status: 204, request: async (program) => { const { name, seen } = await savedModels(program); return { path: `/api/v1/areas/finance/models/connections/${name}/key`, body: { keys: { key: 'made-up' }, seen } } } },
+  // nobody answers at this address, and the answer says so
+  'models.look_at_maker': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/models/look', body: { name: 'made-up', value: NOBODYS_MODELS, keys: { key: 'made-up' } } }) },
+  'models.look_again': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/models/connections/${(await shownModel(program)).name}/look` }) },
+  // an address that answers at once and has no model: one that does not answer is asked three times, with seconds between
+  'models.try_model': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/models/try-unsaved', body: { name: 'made-up', value: { ...NOBODYS_MODELS, address: `${program.url}/v1` }, keys: { key: 'made-up' }, chosen: { model: 'large' } } }) },
   'memory.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory') },
   'memory.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}` }) },
   'memory.correct': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1`, body: { version: 1, text: 'By mail.', reason: 'She called.' } }) },
@@ -1055,6 +1205,23 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.end_hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await heldMemory(program)}/hold/end`, body: { reason: 'The case is over.' } }) },
   'memory.kinds': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-kinds') },
   'memory.set_entry': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1/kind`, body: { version: 1, seen: { kind: null, importance: null, fades: null }, kind: 'preference', importance: 'high' } }) },
+  'memory.activity': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-activity?period=day') },
+  'memory.calls': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-calls') },
+  'memory.agents': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-try') },
+  // no agent of this package has a memory
+  'memory.try': { who: ['operator', 'auditor'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/memory-try', body: { package: 'refund', agent: 'letter-reader', about: 'C-1', words: 'letters' } }) },
+  'memory.health': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-health') },
+  'memory.findings': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-findings?what=same') },
+  'memory.repair': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory-findings/${await foundIn(program)}`, body: { does: 'delete' } }) },
+  'memory.delete_found': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-findings/delete', body: { what: 'old', reason: 'Nobody needs it.' } }) },
+  'memory.look': { who: ['operator'], keys: false, status: 204, request: at('/api/v1/areas/finance/memory-health/look') },
+  'memory.old_kinds': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-old-kinds') },
+  'memory.give_old_kinds': { who: ['operator'], keys: false, status: 200, request: async (program) => {
+    await rememberedIn(program)
+    // whoever asked before has begun it
+    await program.runtime.memoryKinds.stop('finance', { kind: 'person', id: 'nobody' })
+    return { path: '/api/v1/areas/finance/memory-old-kinds', body: { does: 'begin', mostUsd: 0 } }
+  } },
   'memory.find': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-found?search=mail') },
   'memory_entries.put': { who: 'memory', does: 'write', status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-entries', body: { entries: [{ owner: { customer: 'cus-1001' }, kind: 'agreement', text: '30 days to pay', key: crypto.randomUUID(), source: 'CRM' }] } }) },
   'memory_entries.list': { who: 'memory', does: 'read', status: 200, request: at('/api/v1/areas/finance/memory-entries?ownerKind=customer&owner=cus-1001') },
@@ -1068,12 +1235,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.unused': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-unused') },
   'memory.delete_unused': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-unused/delete', body: { before: '2020-01-01T00:00:00Z', reason: 'Nobody needs it.' } }) },
   'libraries.get': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/libraries') },
+  'grpc.look': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/grpc') },
   'run_look.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/run-look') },
   'run_look.choose': { who: 'any_role', keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/run-look', body: { cards: ['runs', 'saved'] } }) },
   'my_tours.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/my-tours') },
   'my_tours.keep': { who: 'any_role', keys: false, status: 204, request: async () => ({ path: '/api/v1/areas/finance/my-tours/chat', body: { step: 'files', address: 'work/finance/chat' } }) },
   'memory.service': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/memory-service') },
   'memory.connect_service': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/memory-service/mem0', body: { address: 'https://127.0.0.1:1', key: { value: 'made-up' }, textsLeaveTheNetwork: true, replaces: 999_999, reason: WHY } }) },
+  'memory.service_tools': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/memory-service/mcp/tools', body: { address: 'https://127.0.0.1:1/mcp', key: { value: 'made-up' } } }) },
+  'memory.try_service': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/memory-service/vertex/try', body: {} }) },
   'memory.service_talks': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/memory-service/vertex/talks', body: { isOn: true, replaces: null, reason: WHY } }) },
   'memory.give_service_key': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/memory-service-key', body: { value: ' ' } }) },
   'memory.service_differences': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service-differences') },
@@ -1099,6 +1269,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.put_document': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/documents?name=letter&file=letter.txt&wait=0`, body: BYTES }) },
   'knowledge_bases.document': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document?name=limits&version=1` }) },
   'knowledge_bases.document_file': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document/file?name=limits&version=1` }) },
+  'knowledge_bases.scans': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/scans` }) },
+  'knowledge_bases.document_place': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await printedBase(program)).path}/document/place?name=letter&part=1` }) },
   'knowledge_bases.set_readers': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document/readers?name=limits`, body: { readers: ['role:administrator', 'role:approver'] } }) },
   'knowledge_bases.erase': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/document?name=limits` }) },
   'knowledge_bases.begin_file': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/files?name=letter.txt`, body: BYTES }) },
@@ -1112,6 +1284,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.versions': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `${(await sameBase(program)).path}/versions` }) },
   'knowledge_bases.compare': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await changedBase(program)}/compare?from=1&to=2` }) },
   'knowledge_bases.settings': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `${(await sameBase(program)).path}/settings` }) },
+  'knowledge_bases.days': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/days` }) },
   'knowledge_bases.set_settings': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/settings`, body: { limit: 8, sort: true } }) },
   'knowledge_bases.read_again': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/settings/rebuild` }) },
   'knowledge_bases.stop_rebuild': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/settings/rebuild` }) },
@@ -1125,6 +1298,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_groups.search': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${GROUPS_OF_BASES}/search`, body: { in: { bases: [(await sameBase(program)).id] }, question: 'refund for a night', by: 'both', limit: 3 } }) },
   'knowledge_groups.choosing': { who: 'any_role', status: 200, request: async () => ({ path: `${GROUPS_OF_BASES}/choosing` }) },
   'knowledge_groups.set_choosing': { who: ['administrator'], status: 200, request: async () => ({ path: `${GROUPS_OF_BASES}/choosing`, body: { by: 'meaning', mostUsd: 1 } }) },
+  'knowledge_groups.days': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${GROUPS_OF_BASES}/days?bases=${(await sameBase(program)).id}` }) },
   'knowledge_groups.measured': { who: 'any_role', status: 200, request: async (program) => ({ path: `${GROUPS_OF_BASES}/measured?bases=${(await knownBase(program)).id}` }) },
   'knowledge_groups.measure': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${GROUPS_OF_BASES}/measurements`, body: { in: { bases: [(await knownBase(program)).id] } } }) },
   'knowledge_groups.measurement': { who: 'any_role', status: 200, onlyFor: ['administrator'], request: async (program) => ({ path: `${await measuredGroup(program)}?only=missed` }) },
@@ -1170,6 +1344,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // nobody has asked whether these two are the same
   'knowledge_facts.decide_pair': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => { const { path, part, unit } = await sameFactBase(program); return { path: `${path}/facts/pairs/decisions`, body: { one: part, two: unit, was: 'open', is: 'same' } } } },
   'knowledge_facts.ask': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/questions`, body: { question: 'Which units is P-20 built into?' } }) },
+  'knowledge_facts.whole': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, part } = await sameFactBase(program); return { path: `${path}/facts/whole?open=part&thing=${part}&confirmed=all` } } },
+  'knowledge_facts.whole_things': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/whole/things?place=part&sort=name&limit=5` }) },
+  'knowledge_facts.whole_facts': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/whole/facts?kind=part&from=part&to=unit&since=2020-01-01&limit=5` }) },
+  'knowledge_facts.whole_looks': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/whole/looks` }) },
+  'knowledge_facts.whole_way': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, part, unit } = await sameFactBase(program); return { path: `${path}/facts/whole/way?start=${part}&end=${unit}` } } },
+  'knowledge_facts.whole_file': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/whole/file?format=graphml` }) },
   'knowledge_facts.graph': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph` }) },
   // nobody answers there: a test says so, and nothing is kept of it (fact-graphs.integration.ts has one that answers)
   'knowledge_facts.test_graph': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/test`, body: { settings: NOBODYS_GRAPH, secret: { password: 'made-up' }, replaces: null } }) },
@@ -1193,6 +1373,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // nobody has taken out a page there
   'knowledge_bases.take_page_again': { who: 'any_role', status: 404, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/take-again', { address: NO_SITE }) },
   'knowledge_bases.source_readings': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/readings?limit=5') },
+  'knowledge_bases.source_news': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/news?limit=5') },
+  // it reads a website, and none sends notices: source-news.integration.ts has a document system
+  'knowledge_bases.ask_for_notices': { who: 'any_role', status: 400, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/notices', {}) },
   'knowledge_bases.people': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/people?search=mia` }) },
   // no run of these tests searches in a base: knowledge-questions.integration.ts has those
   'knowledge_bases.search_of_run': { who: 'any_role', status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/searches/r-1` }) },
@@ -1222,6 +1405,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'inbox.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/inbox?for=role&kind=approval&limit=10') },
   'inbox.count': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/inbox/count') },
   'approvals.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}` }) },
+  // this one asks for a refund, so it has no lines of a repository: what they look like with some is in repairs.integration.ts
+  'approvals.change': { who: 'any_role', keys: false, status: 404, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/change` }) },
+  'approvals.change_picture': { who: 'any_role', keys: false, status: 404, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/change/picture?name=${'a'.repeat(40)}` }) },
   'approvals.now': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/now` }) },
   'approvals.decide': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/decide`, body: { answer: 'yes' } }) },
   'approvals.ask_back': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/ask-back`, body: { question: 'Was it paid before?' } }) },
@@ -1275,23 +1461,39 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'holds.list': { who: ['operator', 'auditor'], status: 200, request: async (program) => { await heldCase(program); return { path: '/api/v1/areas/finance/holds' } } },
   'holds.put': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: '/api/v1/areas/finance/holds', body: { case: await caseOf(program), reason: 'A case at court.' } }) },
   'holds.end': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/holds/${await heldCase(program)}/end`, body: { reason: 'The case is over.' } }) },
-  'files.begin': { who: 'any_role', status: 201, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files?name=letter.txt', body: BYTES }) },
-  'files.go_on': { who: 'any_role', status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },
-  'files.drop': { who: 'any_role', status: 204, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}` }) },
-  'files.get': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}` }) },
-  'files.content': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}/content` }) },
+  'files.begin': { who: 'any_role', programKey: ['files'], status: 201, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files?name=letter.txt', body: BYTES }) },
+  // this area takes links from no place; from one that it knows: linked-files.integration.ts
+  'files.link': { who: 'any_role', programKey: ['files'], status: 400, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files/links', body: { place: 'plans', path: 'Hall 2/measurements.csv' } }) },
+  'files.go_on': { who: 'any_role', programKey: ['files'], status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },
+  'files.drop': { who: 'any_role', programKey: ['files'], status: 204, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}` }) },
+  'files.get': { who: 'any_role', programKey: ['files', 'start'], programStatus: 404, status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}` }) },
+  'files.content': { who: 'any_role', programKey: ['files', 'start'], programStatus: 404, status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}/content` }) },
   // that a program runs again, and for whom, is tested in calculate.integration.ts: here is no box
   'runs.program_again': { who: 'any_role', keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/programs/1/again` }) },
-  'runs.files': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${(await photoOfRun(program)).run}/files` }) },
+  'runs.files': { who: 'any_role', programKey: ['start'], programStatus: 404, status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${(await photoOfRun(program)).run}/files` }) },
   'files.pages': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages` }) },
+  'outside_places.get': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/outside-places') },
+  // nobody has connected one
+  'outside_places.try': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/outside-places/e2b/try', body: {} }) },
+  'page_reading.get': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/page-reading') },
+  // nobody can read more than the words in this area
+  'page_reading.try': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/page-reading/try', body: { by: 'here' } }) },
+  'page_reading.begin_test': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/page-reading/tests', body: { pages: 20 } }) },
+  'page_reading.stop_test': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/page-reading/tests/nobody-knows-it/stop', body: {} }) },
   'files.page': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages/1` }) },
   'files.page_picture': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages/1/picture` }) },
   // an auditor looks at the page, and hears that they do not work on the case
   'files.table': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await runWith(program, await handIn(program, 'amounts.csv', new TextEncoder().encode('a;1\n')))).file}/table` }) },
   'files.versions': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await twoVersions(program)).second}/versions` }) },
   'files.lines': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await twoVersions(program)).second}/lines` }) },
+  'files.text': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await pageOfRun(program)}/text` }) },
+  'files.shown': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await pageOfRun(program)}/shown` }) },
   'files.compare': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => { const { first, second } = await twoVersions(program); return { path: `/api/v1/areas/finance/files/${second}/compare?with=${first}` } } },
   'files.correct_word': { who: 'any_role', keys: false, status: 200, onlyFor: ['operator'], saysNo: 'to_auditor', request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages/1/words/2`, body: { was: 'l2', now: '12' } }) },
+  'files.correct_piece': { who: 'any_role', keys: false, status: 200, onlyFor: ['operator'], saysNo: 'to_auditor', request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await noteOfRun(program)).file}/pages/1/pieces/1`, body: { was: { kind: 'handwriting', text: 'two missing' }, now: { kind: 'handwriting', text: 'ten missing' } } }) },
+  'files.set_reading': { who: 'any_role', keys: false, status: 200, onlyFor: ['operator'], saysNo: 'to_auditor', request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/reading`, body: { level: 'text', was: null } }) },
+  // nobody is set up here who could read more than the words
+  'files.read_page': { who: 'any_role', keys: false, status: 409, onlyFor: ['operator'], saysNo: 'to_auditor', request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages/1/read`, body: {} }) },
   'worker.next': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/next', body: { worker: 'w-1', connection: WORKER_CONNECTION, functions: [OFFERED], waitSeconds: 0 } }) },
   // a worker whose ticket nobody knows hears so in the answer: it goes on with its work
   'worker.alive': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/alive', body: {} }) },

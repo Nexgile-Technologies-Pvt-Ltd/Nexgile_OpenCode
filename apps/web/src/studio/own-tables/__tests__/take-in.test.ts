@@ -4,11 +4,12 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { rightOf } from '@nexgile/agent-spec/edit'
+import { askableOf, checkQuestion } from '@nexgile/agent-spec/asked'
 import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { excelFile, formatted, type ExcelParts } from '@nexgile/file-readers/testing/excel-file'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { answerTableFile, THE_FILE, type HowMeant, type SeenTable } from '../table-file'
-import { askersOf, howAsBefore, rolesIn, rowFiles, tableBefore, tablesFromFiles, takeIn, type ColumnUse, type SheetToTake, type TakeIn } from '../take-in'
+import { askersOf, filesOfTables, howAsBefore, rolesIn, rowFiles, tableBefore, tablesFromFiles, takeIn, type ColumnUse, type SheetToTake, type TakeIn } from '../take-in'
 
 setupI18n()
 const { t } = i18n
@@ -37,7 +38,7 @@ function add(files: PackageFiles, name: string, content: string | ExcelParts, { 
   const look = (with_: Record<number, HowMeant>) => {
     const answer = answerTableFile(bytes, { do: 'look', name, zone: ZONE, how: with_ })
     if (answer.do !== 'look') throw new Error(JSON.stringify(answer))
-    return answer.sheets.filter(({ at }) => only?.includes(at) ?? true).map(({ at, sheet, ...found }) => { if (!found.ok) throw new Error(JSON.stringify(found.problem)); return { at, sheet, table: found.table } })
+    return answer.sheets.filter(({ at }) => only?.includes(at) ?? true).map(({ at, sheet, within, ...found }) => { if (!found.ok) throw new Error(JSON.stringify(found.problem)); return { at, sheet, ...(within && { within }), table: found.table } })
   }
   const all: Record<number, HowMeant> = { ...how }
   const first = look(all).map((one) => ({ ...one, before: asNew ? null : tableBefore(model, name, one.sheet) }))
@@ -202,6 +203,59 @@ describe('the same file again', () => {
   test('says which column is gone', async () => {
     const { fieldsIn } = await import('../take-in')
     expect(fieldsIn(modelOf(TARGETS).objects.target!, [{ letter: 'A', name: 'country', heading: 'Country' }]).missing).toEqual(['Quarter', 'Target amount', 'New customers', 'Agreed on', 'Is final'])
+  })
+})
+
+describe('a file of JSON with orders and their lines', () => {
+  const ORDERS = [
+    { no: 'R-1', customer: { name: 'Muster GmbH', city: 'Köln' }, total: 120.5, lines: [{ sku: 'S-1', pieces: 2 }, { sku: 'S-2', pieces: 1 }] }, { no: 'R-2', customer: { name: 'Beispiel AG' }, total: 80, lines: [{ sku: 'S-1', pieces: 5 }] },
+  ]
+  const { files, model, objects } = add(REFUND, 'returns.json', JSON.stringify(ORDERS), { agents: [AGENT] })
+  /** What a question over the tables of a project says, as the Runtime checks it, once somebody has approved the drafts. */
+  const ask = (of: typeof model, query: string) => checkQuestion(query, askableOf(of, Object.keys(of.objects), () => true), { today: () => DAY, limit: 100 })
+
+  test('becomes two objects that belong together, and the package is right', () => {
+    expect(objects).toEqual(['returns', 'returns-lines'])
+    expect(objects.map((id) => [model.objects[id]!.title, model.objects[id]!.description, model.objects[id]!.key, model.objects[id]!.source, Object.keys(model.objects[id]!.fields)])).toEqual([
+      ['returns', 'The rows of the file "returns.json".', ['no'], { kind: 'document', ref: 'returns.json' }, ['no', 'customer_name', 'customer_city', 'total']],
+      ['returns, lines', 'The items of the list "lines" in the file "returns.json".', ['no', 'sku'], { kind: 'document', ref: 'returns.json', place: 'list "lines"' }, ['no', 'sku', 'pieces']],
+    ])
+    expect(Object.values(model.links).filter(({ from }) => from.object === 'returns-lines')).toMatchObject([{ id: 'returns-lines-returns', title: 'belongs to', from: { object: 'returns-lines', fields: ['no'] }, to: { object: 'returns', fields: ['no'] }, many: 'from', state: 'draft' }])
+    expect(filesOfTables(model)).toEqual([{ name: 'returns.json', sheets: 0, lists: 2, rows: 5, objects: ['returns', 'returns-lines'] }])
+    expect(newFindings(REFUND, files)).toEqual([])
+  })
+
+  test('a question may go over both, and counts no order twice', () => {
+    expect(ask(model, 'select r.customer_name, sum(l.pieces) as pieces from returns_lines l join returns r on l.no = r.no group by r.customer_name').ok).toBe(true)
+    // each order would count once for each of its lines
+    expect(ask(model, 'select sum(r.total) as total from returns_lines l join returns r on l.no = r.no').ok).toBe(false)
+  })
+
+  test('without a number of its own, the made one links them', () => {
+    const made = add(REFUND, 'events.jsonl', '{"who":"A","tags":["x","y"]}\n{"who":"A","tags":["x"]}\n', { agents: [AGENT] })
+    expect(made.model.objects['events-tags']!.fields.row).toEqual({ type: 'integer', title: 'row', agents_may: ['show', 'group', 'join'] })
+    expect(ask(made.model, 'select e.who, count(*) from events_tags t join events e on t.row = e.row group by e.who').ok).toBe(true)
+    expect(newFindings(REFUND, made.files)).toEqual([])
+  })
+
+  test('the same file again takes the place of both, and their link stays the one it was', () => {
+    const again = add(files, 'returns.json', JSON.stringify([...ORDERS, { no: 'R-3', state: 'open', total: 5, lines: [{ sku: 'S-9', pieces: 1, note: 'by hand' }] }]), { agents: [AGENT] })
+    expect([again.objects, Object.keys(again.model.links)]).toEqual([['returns', 'returns-lines'], Object.keys(model.links)])
+    expect(Object.keys(again.model.objects.returns!.fields)).toEqual(['no', 'customer_name', 'customer_city', 'total', 'state'])
+    expect(new TextDecoder().decode(again.files.get('tables/returns-lines.csv'))).toBe('no,sku,pieces,note\nR-1,S-1,2,\nR-1,S-2,1,\nR-2,S-1,5,\nR-3,S-9,1,by hand\n')
+    expect(newFindings(REFUND, again.files)).toEqual([])
+  })
+
+  test('the lines come later than their orders, or alone', () => {
+    const first = add(REFUND, 'returns.json', JSON.stringify(ORDERS), { agents: [AGENT], only: [1] })
+    expect([first.objects, Object.keys(first.model.links).length - Object.keys(modelOf(REFUND).links).length]).toEqual([['returns'], 0])
+    const both = add(first.files, 'returns.json', JSON.stringify(ORDERS), { agents: [AGENT] })
+    expect(both.objects).toEqual(['returns', 'returns-lines'])
+    expect(both.model.links['returns-lines-returns']).toMatchObject({ from: { object: 'returns-lines', fields: ['no'] }, to: { object: 'returns', fields: ['no'] } })
+    expect(newFindings(REFUND, both.files)).toEqual([])
+    const alone = add(REFUND, 'returns.json', JSON.stringify(ORDERS), { agents: [AGENT], only: [2] })
+    expect([alone.objects, Object.keys(alone.model.links)]).toEqual([['returns'], Object.keys(modelOf(REFUND).links)])
+    expect(newFindings(REFUND, alone.files)).toEqual([])
   })
 })
 

@@ -1,0 +1,124 @@
+/**
+ * What a visitor sees when it does not go on (#2177, docs/agents/public-agents.md): the Runtime or the model is away, the agent is closed or at its limit.
+ * It never stands still without a word, and it says how else the company is reached.
+ */
+import { expectAccessible } from './support/axe.ts'
+import { answer, expect, fromNewNetwork, inWindow, opener, test, write } from './support/visitors.ts'
+
+const OTHER_WAY = 'Write to help@shop.test, or call 030 1234567 from Monday to Friday.'
+
+test('the Runtime is away: the window says so with the other way, and Try again goes on', async ({ page, bench }) => {
+  await page.goto(`${bench.shop}/lamps`)
+  await expect(opener(page)).toBeVisible()
+  await bench.tell('stop')
+  try {
+    await opener(page).click()
+    const box = page.getByRole('dialog', { name: 'Help for the shop' })
+    await expect(box.getByRole('alert')).toBeVisible({ timeout: 20_000 })
+    await expect(box.getByText(OTHER_WAY)).toBeVisible()
+    await expect(box.getByRole('link', { name: 'Open it as a page' })).toHaveAttribute('href', `${bench.address}/talk/finance/help`)
+  } finally {
+    await bench.tell('start')
+  }
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await write(inWindow(page), 'There you are')
+  await expect(answer(inWindow(page))).toHaveText('You said: There you are')
+})
+
+test('the Runtime goes away in the middle: what was typed is still there, and goes once', async ({ page, bench }) => {
+  await page.goto(`${bench.address}/talk/finance/help`)
+  await write(page, 'the first one')
+  await expect(answer(page)).toHaveText('You said: the first one')
+  await bench.tell('stop')
+  try {
+    await write(page, 'while nobody is there')
+    await expect(page.getByRole('alert')).toContainText('There is no connection at the moment. What you have written is still there.')
+    await expect(page.getByRole('alert')).toContainText(OTHER_WAY)
+    await expect(page.getByLabel('Your message')).toHaveValue('while nobody is there')
+  } finally {
+    await bench.tell('start')
+  }
+  await page.getByRole('alert').getByRole('button', { name: 'Try again' }).click()
+  await expect(answer(page)).toHaveText('You said: while nobody is there')
+  await expect(page.locator('.said')).toHaveText(['You: the first one', 'You: while nobody is there'])
+  await expect(page.getByLabel('Your message')).toHaveValue('')
+})
+
+test('the model is away: the turn says so, and the same goes once more', async ({ page, bench }) => {
+  await page.goto(`${bench.address}/talk/finance/help`)
+  await bench.tell('model', { isDown: true })
+  try {
+    await write(page, 'Is somebody there?')
+    await expect(page.locator('.turns').getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 45_000 })
+  } finally {
+    await bench.tell('model', { isDown: false })
+  }
+  await page.locator('.turns').getByRole('button', { name: 'Try again' }).click()
+  await expect(answer(page)).toHaveText('You said: Is somebody there?')
+  await expect(page.getByText('This answer did not come.')).toHaveCount(0)
+  await expect(page.locator('.said')).toHaveCount(1)
+})
+
+test('at the limit of the day: no new talk, with the sentence of the company', async ({ page, bench }) => {
+  await bench.open({ dayUsd: '1.00' })
+  await page.goto(`${bench.shop}/lamps`)
+  await bench.tell('used', { usd: '1.00' })
+  try {
+    await opener(page).click()
+    const talk = inWindow(page)
+    await expect(talk.getByRole('alert')).toContainText('We have answered many questions today. Tomorrow we are here again.')
+    await expect(talk.getByRole('alert')).toContainText(OTHER_WAY)
+    await expect(talk.getByLabel('Your message')).toBeHidden()
+    // a person of the company is still there
+    await expect(talk.getByRole('button', { name: 'Talk with a person' })).toBeVisible()
+    await expectAccessible(page.frames().at(-1) as never)
+  } finally {
+    await bench.tell('used', { usd: '0' })
+  }
+})
+
+test('closed by an administrator: whoever comes now finds no button, and an open window says so', async ({ page, browser, bench }) => {
+  await page.goto(`${bench.shop}/lamps`)
+  await opener(page).click()
+  const talk = inWindow(page)
+  await write(talk, 'Hello')
+  await expect(answer(talk)).toHaveText('You said: Hello')
+  await bench.tell('close')
+  const fresh = await browser.newPage()
+  try {
+    await write(talk, 'Still there?')
+    await expect(talk.getByRole('alert')).toContainText('This agent is not here any more.')
+    // whoever walks through the page with a screen reader does not read that it still writes
+    await expect(talk.getByRole('status')).not.toContainText('The program writes.')
+    await expect(talk.getByRole('alert')).toContainText(OTHER_WAY)
+    // a browser that has the script keeps it for a minute, and its window says the same
+    await fresh.goto(`${bench.shop}/lamps`)
+    await fresh.waitForLoadState('load')
+    expect((await fresh.request.get(`${bench.address}/talk/finance/help/window.js`)).status()).toBe(404)
+    await expect(opener(fresh)).toHaveCount(0)
+  } finally {
+    await fresh.close()
+    await bench.open()
+  }
+})
+
+test('one visitor at the limit of the day, and many who write too fast from one place', async ({ page, context, bench }) => {
+  await bench.open({ perVisitor: 2 })
+  await page.goto(`${bench.address}/talk/finance/help`)
+  for (const text of ['one', 'two']) {
+    await write(page, text)
+    await expect(answer(page)).toHaveText(`You said: ${text}`)
+  }
+  await write(page, 'three')
+  await expect(page.getByRole('alert')).toContainText('That is all for today. Come back tomorrow.')
+  await expect(page.getByLabel('Your message')).toHaveValue('three')
+  // somebody else is not held up by it
+  await fromNewNetwork(context)
+  const other = await context.browser()!.newContext()
+  await fromNewNetwork(other)
+  const page2 = await other.newPage()
+  await page2.goto(`${bench.address}/talk/finance/help`)
+  await write(page2, 'hello')
+  await expect(answer(page2)).toHaveText('You said: hello')
+  await other.close()
+})

@@ -48,6 +48,8 @@ export interface TextData extends DataBase {
   types?: string[]
   /** For a file: the largest one, in bytes. */
   max_bytes?: number
+  /** For a file: how much is read on its pages that are pictures. Without it, as the area says. */
+  reading?: ReadingLevel
   /** For SQL: whose words it has. */
   database?: SqlDatabase
   /** Only for a field right in the input of an action: the Runtime writes this of the person for whom the run works into it, and nobody else can. */
@@ -89,14 +91,22 @@ const base = {
 const length = z.int().min(0).max(PACKAGE_LIMITS.fileBytes)
 const whole = z.int()
 
-/** The same two fields say in the form of a question which files a person may give. */
+/** How much is read on a page that is a picture: its words, everything on it, or everything where the words are not sure or something else stands there too. */
+export const READING_LEVELS = ['text', 'everything', 'itself'] as const
+export type ReadingLevel = (typeof READING_LEVELS)[number]
+
+/** The same fields say in the form of a question which files a person may give, and how they are read. */
 export const FILE_FIELDS = {
-  max_bytes: z.int().min(1).max(PACKAGE_LIMITS.answerFileBytes).describe('The largest file, in bytes.').optional(),
+  max_bytes: z.int().min(1).max(PACKAGE_LIMITS.fieldFileBytes).describe('The largest file, in bytes, up to 104857600 (100 MB). An area takes 50 MB until its administrator changes that.').optional(),
   types: z
     .array(z.string().regex(/^[a-z0-9.+-]{1,60}\/[a-z0-9.+*-]{1,80}$/, { error: 'Write a kind of file as its media type, such as "application/pdf" or "image/*".' }))
     .min(1)
     .max(PACKAGE_LIMITS.conditions)
     .describe('The kinds of files that are possible.')
+    .optional(),
+  reading: z
+    .enum(READING_LEVELS)
+    .describe('How much is read on pages that are pictures: "text" is their words, "everything" also handwriting, tables, formulas, charts, stamps and signatures, and "itself" that only where the words are not sure. Without it, the area says so.')
     .optional(),
 }
 
@@ -177,7 +187,7 @@ function textDataProblems(value: TextData, ctx: Report): void {
     if (value[field] !== undefined && value.format !== 'decimal') ctx.addIssue({ code: 'custom', message: `"${field}" belongs to an amount. Add "format: decimal", or take "${field}" out.`, path: [field] })
   }
   for (const field of ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as'] as const) only(field)
-  for (const field of ['types', 'max_bytes'] as const) {
+  for (const field of ['types', 'max_bytes', 'reading'] as const) {
     if (value[field] !== undefined && value.format !== 'file') ctx.addIssue({ code: 'custom', message: `"${field}" belongs to a file. Add "format: file", or take "${field}" out.`, path: [field] })
   }
   if (value.format === 'sql' && value.database === undefined) ctx.addIssue({ code: 'custom', message: `Say which kind of database has to read this SQL: "database" is one of ${SQL_DATABASES.join(', ')}.`, path: ['database'] })

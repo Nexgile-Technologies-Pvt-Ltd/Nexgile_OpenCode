@@ -55,12 +55,40 @@ describe('RPO-9: the REST API of GitLab through a relay', () => {
   })
 
   test('what is called here', () => {
-    for (const rest of ['', '/repository/branches?per_page=100', '/repository/branches/feature%2Fx', '/repository/files/docs%2Fa.md?ref=main', '/repository/merge_base?refs[]=a&refs[]=b', '/repository/commits/abcdef12/statuses', '/merge_requests/7/notes', '/merge_requests/7/approvals', '/issues/3'])
+    for (const rest of ['', '/repository/branches?per_page=100', '/repository/branches/feature%2Fx', '/repository/files/docs%2Fa.md?ref=main', '/repository/merge_base?refs[]=a&refs[]=b', '/repository/commits/abcdef12/statuses', '/merge_requests/7/notes', '/merge_requests/7/approvals', '/issues/3', '/pipelines/9921/jobs?per_page=100&page=1', '/pipelines/9921/trigger_jobs?per_page=100', '/pipelines/9921/bridges?per_page=100', '/pipelines/9921/test_report', '/jobs/41/trace', '/templates/merge_requests?per_page=100', '/templates/merge_requests/Bug%20fix'])
       expect([rest, read('gitlab', 'GET', `/api/v4/projects/42${rest}`)?.path]).toEqual([rest, `/api/v4/projects/42${rest}`])
     for (const [method, rest] of [['POST', '/merge_requests'], ['PUT', '/merge_requests/7'], ['PUT', '/merge_requests/7/merge'], ['POST', '/merge_requests/7/notes'], ['PUT', '/merge_requests/7/notes/9'], ['POST', `/statuses/${'a'.repeat(40)}`], ['POST', '/repository/commits'], ['POST', '/repository/branches']] as const)
       expect([rest, read('gitlab', method, `/api/v4/projects/42${rest}`)]).toEqual([rest, expect.objectContaining({ writes: true })])
     expect(read('gitlab', 'HEAD', '/api/v4/projects/42/repository/files/a%2Fb.md?ref=main')).toMatchObject({ writes: false })
     expect(read('gitlab', 'GET', '/api/v4/user')).toEqual({ own: 'gitlab_user', path: '/api/v4/user' })
+  })
+
+  test('the automatic review: comments beside the lines, their conversations, the sign at a comment, and whether one account may push', () => {
+    const id = 'b'.repeat(40)
+    for (const [method, rest] of [['POST', '/merge_requests/7/discussions'], ['PUT', `/merge_requests/7/discussions/${id}`], ['POST', `/merge_requests/7/discussions/${id}/notes`], ['POST', '/merge_requests/7/notes/9/award_emoji']] as const)
+      expect([rest, read('gitlab', method, `/api/v4/projects/42${rest}`)]).toEqual([rest, expect.objectContaining({ writes: true, path: `/api/v4/projects/42${rest}` })])
+    for (const rest of ['/members/all/31', '/merge_requests?state=opened&per_page=100', '/merge_requests/7/versions', '/merge_requests/7/versions/3', '/merge_requests/7/discussions?per_page=100&page=2']) expect([rest, read('gitlab', 'GET', `/api/v4/projects/42${rest}`)]).toEqual([rest, expect.objectContaining({ writes: false })])
+    // an approval says that it is one: only a rule of the organisation gives it (PRQ-9), and a workspace is refused by this sign
+    for (const what of ['approve', 'unapprove']) expect(readGitRequest('gitlab', 'POST', `/api/v4/projects/42/merge_requests/7/${what}`)).toMatchObject({ writes: true, approves: true })
+    expect(readGitRequest('gitlab', 'POST', '/api/v4/projects/42/merge_requests/7/notes')).not.toHaveProperty('approves')
+    // never the rules of approvals, the end of a merge request's own state, or the list of the people
+    for (const [method, rest] of [
+      ['POST', '/merge_requests/7/approvals'],
+      ['POST', '/merge_requests/7/approval_rules'],
+      ['POST', '/merge_requests/7/award_emoji'],
+      ['POST', '/merge_requests/7/discussions?resolved=true'],
+      ['PUT', '/merge_requests/7/discussions'],
+      ['PUT', `/merge_requests/7/discussions/${id}/notes`],
+      ['PUT', `/merge_requests/7/discussions/${id}/notes/9`],
+      ['DELETE', '/merge_requests/7/notes/9'],
+      ['POST', '/merge_requests/7/notes/9/award_emoji/1'],
+      ['GET', '/members/all'],
+      ['GET', '/members/all?query=ada'],
+      ['GET', '/members/31'],
+      ['POST', '/members/all/31'],
+      ['PUT', '/members/all/31'],
+    ] as const)
+      expect([method, rest, read('gitlab', method, `/api/v4/projects/42${rest}`)]).toEqual([method, rest, null])
   })
 
   test('what a token can do and nobody here may: passwords, webhooks, people, tokens, other projects, files, being somebody else', () => {
@@ -72,6 +100,13 @@ describe('RPO-9: the REST API of GitLab through a relay', () => {
       ['POST', '/projects/42/access_tokens'],
       ['GET', '/projects/42/export/download'],
       ['GET', '/projects/42/jobs/artifacts/main/raw/a'],
+      ['GET', '/projects/42/jobs/41/artifacts'],
+      ['GET', '/projects/42/templates/issues/Bug'],
+      ['GET', '/projects/42/templates/merge_requests/a/b'],
+      ['POST', '/projects/42/templates/merge_requests'],
+      ['GET', '/projects/42/pipelines/9921/variables'],
+      ['POST', '/projects/42/jobs/41/retry'],
+      ['POST', '/projects/42/pipelines/9921/cancel'],
       ['PUT', '/projects/42'],
       ['HEAD', '/projects/42/repository/tree'],
       ['HEAD', '/projects/42'],
@@ -106,6 +141,13 @@ describe('RPO-9: the REST API of a Bitbucket server through a relay', () => {
       expect([rest, read('bitbucket', method, at + rest)]).toEqual([rest, expect.objectContaining({ writes: true })])
     expect(read('bitbucket', 'GET', '/rest/api/latest/repos?permission=REPO_WRITE&limit=1000')).toBeNull()
     expect(read('bitbucket', 'GET', `/rest/build-status/latest/commits/${'b'.repeat(40)}?limit=100`)).toMatchObject({ own: 'bitbucket_builds' })
+  })
+
+  test('the sign at a comment, which has an API of its own', () => {
+    const likes = '/rest/comment-likes/latest/projects/PLANT/repos/control/pull-requests/7/comments/3/reactions'
+    expect(read('bitbucket', 'PUT', `${likes}/eyes`)).toEqual({ repository: 'PLANT/control', id: null, git: null, writes: true, path: `${likes}/eyes` })
+    for (const [method, path] of [['PUT', `${likes}/thumbsup`], ['GET', likes], ['DELETE', `${likes}/eyes`], ['PUT', '/rest/comment-likes/latest/projects/PLANT/repos/control/pull-requests/7'], ['GET', '/rest/comment-likes/latest/projects/PLANT/repos/control'], ['PUT', '/rest/comment-likes/latest/emoticons/eyes'], ['PUT', `${at}/pull-requests/7/comments/3/reactions/eyes`], ['PUT', '/rest/comment-likes/latest/projects/PLANT/repos/%2e%2e/pull-requests/7/comments/3/reactions/eyes']] as const)
+      expect([method, path, read('bitbucket', method, path)]).toEqual([method, path, null])
   })
 
   test('and nothing else', () => {

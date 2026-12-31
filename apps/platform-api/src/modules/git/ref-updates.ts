@@ -49,6 +49,28 @@ export interface HostEvent {
   refs?: RefUpdate[]
   /** What it says of a pull request, in the host's own words. */
   pullRequest?: { number: number; state: string }
+  /** PRQ-3: a comment on the pull request that asks something of us. */
+  comment?: AskingComment
+  /** AUT-3: the commit whose checks finished. */
+  commit?: string
+}
+
+export interface AskingComment {
+  /** The comment's number; at Azure DevOps its number in the thread. */
+  id: number
+  /** Azure DevOps: the thread. */
+  thread?: number
+  /** Its first line, a command to us. */
+  asks: string
+  /** The event tells of a change of the comment (GitLab and Azure DevOps have one event for both). */
+  edited?: true
+}
+
+/** The first line of a comment when it is a command to us (`/nexgile …`). Nothing else that people write in comments is kept. */
+export function askedOf(text: unknown): string | null {
+  if (typeof text !== 'string') return null
+  const first = text.trimStart().split(/\r?\n/, 1)[0]!.trim()
+  return /^\/nexgile(?!\S)/i.test(first) ? first.slice(0, 200) : null
 }
 
 /** The updates of branches and tags, the default branch's first; at most `REFS_MAX` of them once that one is known. */
