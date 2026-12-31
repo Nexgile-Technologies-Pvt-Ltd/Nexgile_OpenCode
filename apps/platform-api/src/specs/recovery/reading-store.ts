@@ -98,7 +98,8 @@ export async function readReadingHeads(tx: OrgTx, runId: string): Promise<Readin
 export async function filesOfTheTree(tx: OrgTx, runId: string): Promise<Set<string>> {
   const rows = await tx.named('specs.recovery.tree_files')<{ id: string }>`
     select p ->> 'id' as id from recovery_readings r cross join lateral jsonb_array_elements(r.part -> 'pieces') p
-    where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.kind = 'documents' and p ->> 'kind' = 'knowledge' group by 1 having bool_and(r.state = 'done')`
+    where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.kind = 'documents' and p ->> 'kind' = 'knowledge' group by 1
+    having bool_and(r.state = 'done') and bool_or((p ->> 'isLast')::boolean)`
   return new Set(rows.map((r) => r.id))
 }
 

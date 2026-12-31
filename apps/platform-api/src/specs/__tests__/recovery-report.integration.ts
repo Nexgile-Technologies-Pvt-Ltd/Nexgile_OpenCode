@@ -469,7 +469,8 @@ describe('the flags of its pages (SOU-2)', () => {
   })
 
   test('each is a line with both sides, once for all pages; what the promises and the tree say of it is not said again', async () => {
-    const ids = await aRun({ pages: PAGES, promises: [HANDBOOK, GIFTS], differences: [{ kind: 'differs', short: 'The handbook says 14 days, the code 30', text: 'The handbook gives 14 days to send something back, the code 30.' }, { kind: 'unclear', short: 'Who gets a voucher', text: 'Nobody can tell which customers get a voucher.' }] })
+    // the tree names its files behind each: their numbers are none of the difference
+    const ids = await aRun({ pages: PAGES, promises: [HANDBOOK, GIFTS], differences: [{ kind: 'differs', short: 'The handbook says 14 days, the code 30', text: 'The handbook gives 14 days to send something back, the code 30. (02-at-a-glance.md; services/orders/src/refund-amount.ts)' }, { kind: 'unclear', short: 'Who gets a voucher', text: 'Nobody can tell which customers get a voucher.' }] })
     const report = await get(ids)
     expect(report.lines.map((l) => [l.id.split(':')[0], l.kind, l.title]).toSorted()).toEqual([
       ['flag', 'contradicts', 'Who pays it back?'],

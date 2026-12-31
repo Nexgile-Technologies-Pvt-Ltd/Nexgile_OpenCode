@@ -1483,8 +1483,15 @@ describe('a product without code', () => {
       ['knowledge', 'Minutes.md', 1, 1, null],
     ])
     // the page of the run says the same of them, before any page is written from them
-    const { files } = ok(await app.call(P.editor, 'GET', `${s.runs}/${first.id}/sources`), RecoverySources)
-    expect(files.map((f) => [f.name, f.state, f.why]).toSorted()).toEqual([['Brief.md', 'read', null], ['Minutes.md', 'read', null]])
+    const readOf = async () => ok(await app.call(P.editor, 'GET', `${s.runs}/${first.id}/sources`), RecoverySources).files.map((f) => [f.name, f.state, f.why]).toSorted()
+    expect(await readOf()).toEqual([['Brief.md', 'read', null], ['Minutes.md', 'read', null]])
+    // one whose end was beyond what a run reads for its tree is not called read, nor is one that came when the tree was there
+    const { part } = (await w.t.admin<{ part: { pieces: { title: string; isLast?: true }[] } }[]>`select part from recovery_readings where run_id = ${first.id} and kind = 'documents'`)[0]!
+    const setPart = (now: typeof part) => w.t.admin`update recovery_readings set part = ${JSON.stringify(now)}::text::jsonb where run_id = ${first.id} and kind = 'documents'`
+    await setPart({ ...part, pieces: part.pieces.map(({ isLast, ...p }) => (p.title === 'Minutes.md' || !isLast ? p : { ...p, isLast })) })
+    await addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name: 'Later.md', createdBy: P.owner.userId, chunks: [{ path: [], text: 'It came when the tree was there.' }] })
+    expect(await readOf()).toEqual([['Brief.md', 'read', null], ['Later.md', 'not_read', 'waiting'], ['Minutes.md', 'not_read', 'waiting']])
+    await setPart(part)
     expect(t).toMatchObject({ isNew: true, count: { files: 0, inFeatures: 0, shared: 0, leftOut: 0 }, needs: ['Who approves when a manager is away?'] })
     expect(t.questions).toEqual([{ id: 'q1', text: 'Shall invoices on paper be scanned?', why: 'It adds a feature.', options: [{ label: 'No, email only', pro: 'Less to build', con: 'Paper is typed by hand' }, { label: 'Yes', pro: 'Everything is in one place', con: 'Somebody scans' }], recommended: 0, answer: null }])
     expect(t.allowed).toEqual(['change', 'ask', 'answer', 'approve', 'budget'])

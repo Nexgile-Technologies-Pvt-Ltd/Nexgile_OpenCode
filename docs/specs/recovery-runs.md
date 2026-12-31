@@ -679,7 +679,8 @@ compared in an answer of its own, so [Create asks](restricted-sources.md) only f
 
 **What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
 not, with the reason (a newer one is in its place, withdrawn, its time is over, its text could not be read, the person the run works for may
-not open it, a label keeps it from the model, or no answer opened it). What you may not open is a number and never a name. When a file is removed
+not open it, a label keeps it from the model, or no answer opened it). A file that the agents of the tree got to its last word is read,
+also when no page needed it once more. What you may not open is a number and never a name. When a file is removed
 ([removed-files.md](removed-files.md)), what the run took from it goes too.
 
 ### Its rules are checked
