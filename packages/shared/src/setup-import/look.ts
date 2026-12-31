@@ -28,7 +28,8 @@ import { ruleOfApproval, ruleOfMode, ruleOfText, ruleOfToolName, rulesOfAddresse
 import { convertSource, serversIn } from './convert-sources.ts';
 import { Files, fingerprint } from './files.ts';
 import { isMemoryOfRepository, isRepositoryFolder, type RepositoryThere, type SentNotes } from './home-files.ts';
-import { readFrontMatter, textField } from './front-matter.ts';
+import { readFrontMatter } from './front-matter.ts';
+import { textField } from './fields.ts';
 import { readSetupRecord, type SetupRecord } from './record.ts';
 import {
   MEMORY_OF_FOLDERS, MEMORY_SOURCES, OTHER_PLACES, PROJECT_SETTINGS, PROJECT_SOURCES, READ_IN_PLACE, READ_IN_PLACE_AT_HOME, TOOL_DATA, TOOL_FOLDERS, USER_SETTINGS, USER_SOURCES, type SettingsSource, type SourceTable,
