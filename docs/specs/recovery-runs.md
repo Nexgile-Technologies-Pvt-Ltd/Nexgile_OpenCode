@@ -560,7 +560,7 @@ With `specs.full_depth` (DGN-2) the run also writes how the system is built. Aft
 - **one page for each part that runs** (a service, an application, a job; [scope](design-documents.md#scopes-and-templates) service): what it is responsible for and what not, what it offers and to
   whom, the data that only it writes, what happens here while something that it uses is away, its settings by name, how it is started, tested and deployed, what looks wrong and is there on
   purpose ("do not clean this up, because …"), its decisions, and what is not known;
-- **one page for each shared piece** (scope module): what it promises, who uses it, what breaks when it changes;
+- **one page for each shared piece** (scope module), a library that two parts use, or [a folder that they import by its path](design-documents.md#in-full-depth): what it promises, who uses it, what breaks when it changes;
 - **the overview**, last: what the system is for, its parts in one table, how the two or three most important requests go through it, what it stands on, the rules that hold everywhere.
 
 **Which pages** follows from the map (`recovery/pages.ts`). A part has one page in a run, whatever repositories show it: when two repositories have a part with one name, the page is told to

@@ -4,7 +4,7 @@
  * their newest commit only.
  *
  * With `deep` (`specs.full_depth`) the repositories are one system: an arrow may lead from one into another, a part is called what people call it,
- * and an arrow says what goes over it, for which some files of the code are read too. Files that do not read as what they are come with it.
+ * an arrow says what goes over it, and code that parts share is a piece (shared.ts), for which some files of the code are read too. Files that do not read as what they are come with it.
  * Logs: `specs.design_map.repository_failed` with ids and codes; never a path, a name or a text.
  */
 import type { CodeCoverageError } from '@nexgile/platform-client'
@@ -19,6 +19,7 @@ import { brokenFiles } from './containers.ts'
 import { asOneSystem, FILE_BYTES, filesToRead, joined, partsOfRepository, type FoundPart } from './find.ts'
 import { asPeopleCallThem } from './names.ts'
 import { withoutIdleStandIns } from './reached.ts'
+import { withSharedFolders } from './shared.ts'
 
 export interface PartsRead {
   parts: FoundPart[]
@@ -131,9 +132,11 @@ export async function readParts(env: PartsEnv, orgId: string, repositories: read
     // one after another: the texts of 200 repositories are not in memory together
     for (const { repo, tree } of read) {
       try {
-        const paths = filesThatSpeak(repo.fullName, pathsOf(tree), parts, left)
+        const all = pathsOf(tree)
+        const paths = filesThatSpeak(repo.fullName, all, parts, left)
         left -= paths.length
-        parts = withWords(repo.fullName, parts, await textsOf(env, orgId, repo, tree, paths, CARRY_BYTES))
+        const texts = await textsOf(env, orgId, repo, tree, paths, CARRY_BYTES)
+        parts = withSharedFolders(repo.fullName, all, withWords(repo.fullName, parts, texts), texts)
       } catch (err) {
         // the arrows are there without their words
         o.failed?.(repo, err)
