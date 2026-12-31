@@ -104,8 +104,8 @@ describe('the rules a skill holds', () => {
     // 6, 3 and 8 since a criterion's number is the written one (#1736). Design 4 since the pages of the whole system (DGN-2). Requirements 7 since
     // requirements are written in full depth (DPH-4), 8 since what an agent concludes is named so and no rule stands twice,
     // 9 since the agent says of each requirement what answers each case, 10 since a case that no source speaks of is a question and no reason,
-    // 11 since the limits, rights and errors of an action are criteria of its requirement.
-    expect(WRITING_RULES.map((s) => s.version)).toEqual([11, 4, 8]);
+    // 11 since the limits, rights and errors of an action are criteria of its requirement, 12 since "as usual" is no word of a criterion.
+    expect(WRITING_RULES.map((s) => s.version)).toEqual([12, 4, 8]);
   });
 
   it('asks of a task list, in the guide of the writer and in the rules of the project, for the task that starts what the others build', () => {

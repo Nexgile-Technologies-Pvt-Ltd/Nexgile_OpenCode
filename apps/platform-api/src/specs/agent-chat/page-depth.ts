@@ -16,6 +16,8 @@ import { unansweredCases, type AskedCase, type SaidCases } from './said-cases.ts
 export const FEW_CRITERIA = 8
 /** Cases of one short requirement that may be left out with a reason before the agent is asked to look at them again. */
 export const FEW_REASONS = 3
+/** So many short requirements of one page are mostly the limits, rights or errors of one action, cut into pieces. */
+const MANY_SHORT = 3
 /** Requirements and rules that one answer names. */
 const NAMED = 12
 /** The part of the longest text of a call that a page may have to be handed in again whole, with what is missing. */
@@ -71,6 +73,7 @@ export function shallowNote({ few, open, excused, unsaid, lines }: ShallowText, 
   const isThin = few.length > 0 || open.length > 0 || excused.length > 0 || unsaid.length > 0
   if (cases.length === 0 || (!isThin && lines.length === 0)) return ''
   const isAsked = few.length > 0 || unsaid.length > 0
+  const mayBeOne = where === 'pieces' && few.length + excused.length >= MANY_SHORT
   return [
     ' This page is not in full depth yet.',
     ...(few.length > 0 ? [`${named(few.map((r) => `${quoted(r.title)} has ${counted(r.criteria)}`))}; ${FEW_CRITERIA} to 15 are usual.`] : []),
@@ -87,11 +90,12 @@ export function shallowNote({ few, open, excused, unsaid, lines }: ShallowText, 
         ]
       : []),
     ...(lines.length > 0 ? [`${lines.length === 1 ? 'This rule stands' : 'These rules stand'} as a line of its own: ${named(lines.map(quoted))}. Write each as a criterion of the requirement that it limits.`] : []),
+    ...(mayBeOne ? ['Are some of them limits, rights or errors of the same action? Then they are one requirement: hand in the whole page once more with goesOn: false, with one for them. If not:'] : []),
     where === 'page'
       ? 'Suggest what is missing after the last criterion of its requirement, or suggest the requirement again and name this suggestion in insteadOf.'
       : where === 'whole' || !isThin
         ? 'Then hand in the page once more with goesOn: false and all of its text, without those lines.'
-        : 'Then hand in each requirement that changes once more, whole, with goesOn: true and the same type and title: it takes the place of the one that is there.',
+        : `${mayBeOne ? 'hand' : 'Then hand'} in each requirement that changes once more, whole, with goesOn: true and the same type and title: it takes the place of the one that is there.`,
     ...(few.length > 0 ? ['When the person asked for a short page, leave it as it is and name the cases that you left out.'] : []),
   ].join(' ')
 }

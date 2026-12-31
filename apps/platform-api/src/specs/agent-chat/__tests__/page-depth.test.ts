@@ -63,11 +63,22 @@ describe('what the agent is told', () => {
     expect(whole).not.toContain('undefined')
   })
 
+  test('three short ones of a page may be one requirement, whether the agent said something of their cases or not', () => {
+    const short = (title: string) => ({ title, criteria: 2 })
+    const [few, excused] = [[short('One approval'), short('Two approvals')], [{ ...short('Three approvals'), cases: ['No right'] }]]
+    const note = shallowNote({ ...NOTHING, few, excused }, CASES, 'pieces')
+    expect(note).toContain('limits, rights or errors of the same action? Then they are one requirement: hand in the whole page once more with goesOn: false')
+    expect(note).toContain('If not: hand in each requirement that changes once more, whole, with goesOn: true')
+    // two are not many, and a page that exists is not cut anew
+    expect(shallowNote({ ...NOTHING, few }, CASES, 'pieces')).not.toContain('the same action')
+    expect(shallowNote({ ...NOTHING, few, excused }, CASES, 'page')).not.toContain('the same action')
+  })
+
   test('many requirements and long titles stay a short note', () => {
     const few = Array.from({ length: 60 }, (_, i) => ({ title: `${i} ${'very long title '.repeat(20)}`, criteria: 3 }))
     const note = shallowNote({ ...NOTHING, few, lines: [] }, CASES, 'pieces')
     expect(note).toContain('and 48 more')
-    expect(note.length).toBeLessThan(2_800)
+    expect(note.length).toBeLessThan(3_000)
   })
 
   test('a page with one shallow rule of one line and nothing else is handed in whole', () => {

@@ -3,7 +3,7 @@ name: requirements-writing-rules
 description: "How this project writes requirements: the sections of requirements.md, user stories, and acceptance criteria in EARS form. Read it before writing or changing a requirements document or the Expected Behaviour of a bug report."
 category: requirements
 rules: [requirements.write]
-version: 11
+version: 12
 ---
 
 # Requirements writing rules
@@ -97,9 +97,9 @@ This part holds where a project writes its requirements in full depth. It wins o
 - **List the requirements first, then go case by case.** Each requirement is one thing that somebody does; its limits, rights and errors are its criteria, not requirements of their own. Take each through the project's list of cases before you write it. Eight to fifteen criteria are usual; three mean forgotten cases. A case that can happen applies, also when no source speaks of it: then it is a question. Name one that cannot happen as not needed, with the reason. Where the tool has `cases`, say there what answers each case.
 - **What no source answers is an open question** at its requirement, with two or three possible answers and what each one means: a flag where you can give one, else a comment. It never becomes a sentence that sounds like a fact. When you need a value to go on, write the criterion with it, and say in the question that it is assumed.
 - **Each criterion names its source** where the tool or the answer asks for it: a sentence of a file, lines of code, the minute of a meeting, or "said by" and the person. What you conclude yourself is named as concluded, with why.
-- **A number has its unit, a time its limit.** Never "properly", "fast", "easily" or "user-friendly".
+- **A number has its unit, a time its limit.** Never "properly", "fast", "as usual" or "user-friendly".
 - **The page of a feature has the same form** under `## Requirements`: a title with its number, the user story, the criteria. A page whose rules are one line each keeps them so when you change one; only a person asks for the new form. A rule stands once; `## Rules` has only what no requirement can hold, or stays as it is.
-- **Asked to keep it short,** write short sentences, and say which cases you left out.
+- **Asked to keep it short,** write short sentences, and name the cases you left out.
 - **A long page is written in parts** of a few whole requirements.
 
 ## Before you finish
