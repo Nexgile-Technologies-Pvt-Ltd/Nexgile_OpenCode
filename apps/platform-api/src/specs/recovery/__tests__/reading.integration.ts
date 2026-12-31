@@ -856,9 +856,10 @@ describe('a second run says only what is new (WLK-3)', () => {
     return id
   }
   /** A first run that wrote two pages of its five features, and did not get to the payments. */
-  async function wroteOnce() {
+  async function wroteOnce(before?: (s: Scene) => Promise<unknown>) {
     await fill(OWN, SHOP[SERVICE])
     const s = await scene(OWN)
+    await before?.(s)
     const first = await readAll(s)
     const pages = { CAT: await pageOf(s, 'Catalogue', { 'src/catalogue/search.ts': 3, 'src/catalogue/reviews.ts': 2 }), ORD: await pageOf(s, 'Orders', { 'src/orders/place.ts': 4, 'src/orders/returns.ts': 1, 'src/orders/returns-label.ts': 1, 'src/payments/charge.ts': 1, 'src/catalogue/reviews.ts': 1 }) }
     await w.t.admin`update recovery_features set page_name = lower(code), document_id = case code when 'ORD-PAY' then null else (${pages}::jsonb ->> left(code, 3))::uuid end where run_id = ${first}`
@@ -950,6 +951,41 @@ describe('a second run says only what is new (WLK-3)', () => {
     // a page that somebody deleted is named nowhere
     await w.t.admin`update spec_documents set deleted_at = case id when ${pages.ORD} then now() end where id in (${pages.CAT}, ${pages.ORD})`
     expect(seen(await treeOf(await readAll(s)))).toEqual({ CAT: 'Catalogue', 'CAT-REV': 'Catalogue', ORD: 'in', 'ORD-RET': 'in', 'ORD-PAY': 'in' })
+  })
+
+  test('a chapter of a document that the last run read, and made no page of, is known: left out without a page to name, until the document changes', async () => {
+    const text = (hours: string) => [{ path: [], text: `When is the shop open? ${hours}` }]
+    let questions = ''
+    const reads = (features: object[], leftOut: object[] = []) => `\`\`\`product-part\n${JSON.stringify({ features, shared: [], leftOut })}\n\`\`\``
+    script = (r) => {
+      const asked = askedOf(r.prompt)
+      return asked.step === 'documents' ? reads([], [{ why: 'no_code', text: 'Questions of customers', from: asked.items.map((i) => i.key) }]) : undefined
+    }
+    const { s, first } = await wroteOnce(async (s) => (questions = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name: 'Questions.md', createdBy: P.owner.userId, chunks: text('Always.') })))
+    // the next reader calls it a feature, and so does the agent of the tree
+    script = (r) => {
+      const asked = askedOf(r.prompt)
+      if (asked.step === 'documents') return reads(asked.items.map((i) => ({ name: 'Opening hours', does: 'Customers see when the shop is open.', under: null, from: [i.key], says: ['The shop is always open.'] })))
+      if (asked.step !== 'tree') return undefined
+      const hours = { code: 'HRS', name: 'Opening hours', does: 'Customers see when the shop is open.', under: null, from: asked.findings.filter((f) => f.name === 'Opening hours').map((f) => f.id) }
+      return makesTree(asked).replace(/"features":\[/, `"features":[${JSON.stringify(hours)},`)
+    }
+    // the last run did not get to the payments, so it did not get to everything that it found
+    const stays = await readAll(s)
+    expect(byCode(await treeOf(stays)).get('HRS')).toMatchObject({ state: 'in', sources: [{ title: 'Questions.md' }, { title: 'README.md' }] })
+    ok(await act(s, stays, 'stop'), RecoveryRun)
+    await w.t.admin`update recovery_features set document_id = (select document_id from recovery_features where run_id = ${first} and code = 'ORD') where run_id = ${first} and code = 'ORD-PAY'`
+    const id = await readAll(s)
+    expect(byCode(await treeOf(id)).get('HRS')).toMatchObject({ state: 'left_out', reason: null, changed: [], changedBy: null })
+    await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+    const report = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/report`), RecoveryReport)
+    expect(report.leftOut.filter((l) => l.why === 'known')).toMatchObject([{ text: null, files: 0 }])
+    await w.t.admin`update recovery_runs set state = 'stopped' where id = ${id}`
+    // a new version of it
+    const object = Bun.randomUUIDv7()
+    await w.t.admin`insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, state, ready_at) values (${object}, ${A}, 'knowledge', 'objects', ${`${A}/${object}`}, ${`knowledge_file:${questions}`}, 'Questions.md', 'text/markdown', 9, 'ready', now())`
+    await w.t.admin`insert into knowledge_versions (org_id, file_id, version, object_id, sha256, size_bytes, content_type, uploaded_at) values (${A}, ${questions}, 2, ${object}, ${'0'.repeat(64)}, 9, 'text/markdown', (select max(created_at) + interval '1 hour' from recovery_runs where org_id = ${A}))`
+    expect(byCode(await treeOf(await readAll(s))).get('HRS')).toMatchObject({ state: 'in' })
   })
 
   test('a document that came after the last run keeps the feature that it speaks of', async () => {

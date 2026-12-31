@@ -207,7 +207,7 @@ was there already when the pages were written. What a reader took for a feature 
 is not written again, so nobody would see what came. It still cuts the product a little otherwise each time, so a paragraph of a page can come back under a name of its own. So the server compares as well: a feature without a page is **left out as written already** when
 each of its files says what it said at the last run, and pages tell of each of them. A comment, an import or a line that is broken elsewhere is no change. It stands in *Left out, and why* with the names of these pages, and in the report under *Described
 already*. *Take back in* writes a page of it after all. A chapter of a document that the last run read is known as well: the pages that rest on it are named, or the line says that no
-page was made of it. In doubt a feature stays in the tree:
+page was made of it (in the report of the run: *Known since the last run, without a page*). In doubt a feature stays in the tree:
 
 - one of its files is new or changed, or it reads a new one. When it has no file of its own, every file that it reads counts;
 - no page rests on one of its files, and it was no shared part; or the file belongs to a feature whose page was never written, or was deleted;

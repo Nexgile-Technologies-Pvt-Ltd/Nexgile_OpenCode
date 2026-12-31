@@ -34582,6 +34582,7 @@
   "specs.recovery.report.leftOut.why.dependency": "Code of others that the product uses",
   "specs.recovery.report.leftOut.why.generated": "Generated files",
   "specs.recovery.report.leftOut.why.ignored": "Files that the project leaves out",
+  "specs.recovery.report.leftOut.why.known": "Known since the last run, without a page",
   "specs.recovery.report.leftOut.why.lock_file": "Lists of versions",
   "specs.recovery.report.leftOut.why.no_code": "Files without code",
   "specs.recovery.report.leftOut.why.not_sorted": "Not sorted into any feature",
