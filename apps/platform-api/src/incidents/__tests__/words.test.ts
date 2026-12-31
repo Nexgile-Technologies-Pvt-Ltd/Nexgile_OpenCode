@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { INCIDENT_WHYS, type IncidentReport as Shown } from '@nexgile/platform-client'
 import { INCIDENT_REPORT_LIMITS, readIncidentReport, type IncidentReport } from '@nexgile/shared/threads/incident-report'
 import { readCommandProblem } from '../access.ts'
-import { openLink, openPlaces, shownReport, toldWords, withOpenLinks } from '../clean.ts'
+import { openLink, openPlaces, pageOfRepository, shownReport, toldWords, withOpenLinks } from '../clean.ts'
 import { draftOf, plain } from '../draft.ts'
 import type { EventRow, IncidentDbRow } from '../store.ts'
 import { payloadOf, post, webhookAddress, webhookKind } from '../webhook.ts'
@@ -81,6 +81,11 @@ describe('links', () => {
     ['https://github.com/acme/app-of-somebody/pull/1', false], ['https://github.com/evil/app/pull/1', false], ['https://github.com/acme/app/../../evil/x', false], ['https://github.com.evil.test/acme/app', false],
     ['https://grafana.shop.example@evil.test/', false], ['https://me:secret@grafana.shop.example/', false], ['javascript:alert(1)', false], ['http://', false], ['', false], [null, false],
   ])('%p: %p', (url, isOpen) => expect(openLink(around.open, url)).toBe(isOpen ? url : null))
+  test.each([
+    ['https://git.inside.example:4112/Acme/app/pull/7', 'https://github.com/acme/app/pull/7'],
+    ['https://git.inside.example/gitlab/acme/app/-/merge_requests/7?x=1', 'https://github.com/acme/app/-/merge_requests/7'],
+    ['https://github.com/acme/app-two/pull/7', null], ['https://github.com/evil/pull/7', null], ['javascript:alert(1)//acme/app/pull/7', null], ['', null],
+  ])('a pull request %p is opened at %p', (url, page) => expect(pageOfRepository({ fullName: 'acme/app', htmlUrl: 'https://github.com/acme/app' }, url)).toBe(page))
   test('a report keeps its words and loses the links that lead elsewhere', () => {
     const { causes } = withOpenLinks({ ...report, causes: [{ ...report.causes[0]!, change: { name: '#1', url: 'https://github.com/evil/x/pull/1' } }] }, around.open)
     expect(causes[0]!.change).toEqual({ name: '#1' })

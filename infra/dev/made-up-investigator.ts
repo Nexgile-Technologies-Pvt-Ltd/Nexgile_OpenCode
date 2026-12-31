@@ -3,7 +3,7 @@
  * of the made-up Grafana, and then it says with `report_incident` what a careful person would find (`report` of the story). It cannot think: how well a real model does is measured by
  * `scripts/incident-eval`. A thread that prepares the repair takes the pull request back and adds a test.
  */
-import { allMessagesText, type FakeResponder, type FakeTurn, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../apps/electron/e2e/support/fake-llm-server.ts'
+import { allMessagesText, autoModeVerdict, type FakeResponder, type FakeTurn, isAutoModeReview, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 import { STORIES, type Story, type StoryReport } from './fake-incidents/stories.ts'
 
 const MINUTE = 60_000
@@ -29,7 +29,16 @@ const call = (body: unknown, tool: RegExp, input: Record<string, unknown>): Fake
   const name = offeredToolName(body, tool)
   return name ? { toolCalls: [{ name, arguments: input }] } : undefined
 }
-const storyIn = (text: string): Story | undefined => STORIES.find(({ alarm }) => text.includes(alarm.title))
+/** Specs calls an alarm by its summary when there is one. */
+const storyIn = (text: string): Story | undefined => STORIES.find(({ alarm }) => text.includes(alarm.title) || text.includes(alarm.summary))
+
+/** The files that the product asks an agent to read before anything else: the skill of the thread, and the guide of each source that is on. */
+function mustRead(text: string): string[] {
+  const skills = [...text.matchAll(/^- (\/\S+\/SKILL\.md) \(skill: /gm)].map(([, path]) => path!)
+  const on = new Set(/^Active: (.+)$/m.exec(text)?.[1]?.split(', ') ?? [])
+  const guides = [...text.matchAll(/^- (\S+): .*\n {2}Guide: (\S+)$/gm)].filter(([, name]) => on.has(name!)).map(([, , path]) => path!)
+  return [...new Set([...skills, ...guides])]
+}
 
 function look(body: unknown): FakeTurn | undefined {
   const text = allMessagesText(body)
@@ -46,12 +55,19 @@ function look(body: unknown): FakeTurn | undefined {
     ['the numbers', call(body, /query_prometheus$/, { datasourceUid: 'prometheus-shop', expr: story.numbers[0]!.name, startTime: at(-60), endTime: 'now', stepSeconds: 300 })],
   ] as const
   const steps = asked.filter(([, turn]) => turn)
-  const answers = toolResultTexts(body)
+  // the product takes no other step before the skill and the guide of each source were read
+  const first = mustRead(text).map((path) => call(body, /^read$/i, { path })).filter((turn) => turn !== undefined)
+  const all = toolResultTexts(body)
+  if (all.length < first.length) return first[all.length]
+  const answers = all.slice(first.length)
   if (answers.length < steps.length) return steps[answers.length]![1]
   if (answers.length === steps.length) {
-    const missing = asked.filter(([, turn]) => !turn || /connection refused|status code 403|timed? ?out/i.test(answers[steps.findIndex((step) => step[1] === turn)] ?? '')).map(([name]) => name)
+    const missing = asked.filter(([, turn]) => !turn || /connection refused|403 forbidden|status code 403|timed? ?out|deadline exceeded/i.test(answers[steps.findIndex((step) => step[1] === turn)] ?? '')).map(([name]) => name)
     const pull = (number: number) => new RegExp(`https?://\\S+/pull/${number}(?!\\d)`).exec(text)?.[0]
-    return call(body, /report_incident$/, reportOf(story, beganAt, missing, pull))
+    const said = reportOf(story, beganAt, missing, pull)
+    // without the logs and the numbers the history alone proves nothing: a careful person does not guess
+    const isBlind = missing.includes('the logs') && missing.includes('the numbers')
+    return call(body, /report_incident$/, isBlind ? { ...said, cause_found: false, summary: 'Neither the logs nor the numbers could be read. What was merged before may have to do with it, and nothing proves it.', repair: undefined } : said)
   }
   const last = answers.at(-1) ?? ''
   if (last.startsWith('Taken')) return call(body, /report_to_project$/, { outcome: 'finished', summary: story.report.summary, did: 'Looked at the history, the logs and the numbers.' })
@@ -83,9 +99,18 @@ function repair(body: unknown): FakeTurn | undefined {
   return { content: 'Done.' }
 }
 
+/** Whoever looks at each command of a thread before it runs asks the same model: the commands of `repair` on their own branch are fine. */
+const reviewed = (body: unknown): FakeTurn | undefined => {
+  if (!isAutoModeReview(body)) return undefined
+  const text = allMessagesText(body)
+  if (!/pushes its own branch `nexgile\/thread-[0-9a-z]+\/repair-/.test(text)) return undefined
+  const action = text.slice(text.lastIndexOf('<action_under_review>'))
+  return { content: autoModeVerdict(/"command": "(git revert --no-edit -m 1|git push -u origin nexgile\/thread-|gh pr create --base main --head nexgile\/thread-)/.test(action) ? 'allow' : 'block') }
+}
+
 /** Undefined: the question is none of a thread that looks into an alarm or repairs its cause. */
 export const playMadeUpInvestigator: FakeResponder = (body) => {
   if (offeredToolName(body, /report_incident$/)) return look(body)
   if (offeredToolName(body, /report_to_project$/) && allMessagesText(body).includes('Something broke in the running system. An agent looked into it')) return repair(body)
-  return undefined
+  return reviewed(body)
 }

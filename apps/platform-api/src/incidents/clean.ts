@@ -67,6 +67,16 @@ export function openLink(places: OpenPlaces, url: string | null | undefined): st
   const { href } = new URL(url)
   return places.under.some((one) => href.toLowerCase().startsWith(one) && /^(?:[/?#]|$)/.test(href.slice(one.length))) ? url : null
 }
+/**
+ * A page of a repository at the address by which people open it. A workspace may reach the Git host under another name than they do, as inside a company's network: the
+ * path below the repository counts. Null: no page of this repository.
+ */
+export function pageOfRepository({ fullName, htmlUrl }: { fullName: string; htmlUrl: string }, url: string): string | null {
+  if (!host(url)) return null
+  const { pathname } = new URL(url)
+  const start = pathname.toLowerCase().indexOf(`/${fullName.toLowerCase()}/`)
+  return start < 0 ? null : `${htmlUrl.replace(/\/+$/, '')}${pathname.slice(start + fullName.length + 1)}`
+}
 export const withOpenLinks = (report: IncidentReport, places: OpenPlaces): IncidentReport => mapped(report, (text) => text, (url) => openLink(places, url))
 
 const LINKS = /\b(?:https?:\/\/|www\.)[^\s<>()[\]"']+/gi

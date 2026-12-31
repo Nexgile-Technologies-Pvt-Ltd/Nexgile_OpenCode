@@ -257,6 +257,32 @@ describe('the made-up investigator', () => {
     expect(play(storyOf('code')!, { logs: 'away' }).report.notLooked.map(({ what }: any) => what)).toContain('the logs')
     expect(play(storyOf('code')!, undefined, NAMES.filter((name) => !name.includes('grafana'))).report.notLooked.map(({ what }: any) => what)).toEqual(expect.arrayContaining(['the logs', 'the numbers']))
   })
+  test('with neither logs nor numbers it does not guess', () => {
+    const { report } = play(storyOf('code')!, { logs: 'away', numbers: 'refused' })
+    expect([report.found, report.repair]).toEqual([false, undefined])
+  })
+  test('reads the skill and the guide of its source first, and nothing of a source that is off', () => {
+    const story = storyOf('setting')!
+    const content = `<sources>\nActive: grafana-setting\nInactive: grafana-code (inactive)\n\n- grafana-setting: grafana\n  Guide: /s/grafana-setting/guide.md\n- grafana-code: grafana\n  Guide: /s/grafana-code/guide.md\n</sources>\n- /app/skills/incident-investigation/SKILL.md (skill: incident-investigation)\n${story.alarm.summary}`
+    const messages: object[] = [{ role: 'user', content }]
+    const tools = ['read', 'bash', 'mcp__session__report_incident'].map((name) => ({ function: { name } }))
+    const paths = [0, 1].map((n) => {
+      const [{ name, arguments: input }] = playMadeUpInvestigator({ tools, messages })!.toolCalls as [FakeToolCall]
+      messages.push({ role: 'assistant', tool_calls: [{ id: `${n}`, function: { name, arguments: JSON.stringify(input) } }] }, { role: 'tool', tool_call_id: `${n}`, content: 'Rules.' })
+      return [name, (input as { path: string }).path]
+    })
+    expect(paths).toEqual([['read', '/app/skills/incident-investigation/SKILL.md'], ['read', '/s/grafana-setting/guide.md']])
+    expect(playMadeUpInvestigator({ tools, messages })!.toolCalls![0]!.name).toBe('bash')
+  })
+  test('lets the commands of a repair pass that push its own branch, and no other', () => {
+    const review = (command: string, branch = 'nexgile/thread-7889b64c/repair-checkout') => playMadeUpInvestigator({ messages: [
+      { role: 'system', content: 'You review one action an AI coding agent wants to take, and say whether it may run.' },
+      { role: 'user', content: `a thread pushes its own branch \`${branch}\` and opens a pull request\n<action_under_review>\n${JSON.stringify({ tool: 'Bash', command }, null, 2)}\n</action_under_review>` },
+    ] })?.content
+    expect(review('git push -u origin nexgile/thread-7889b64c/repair-checkout')).toContain('"allow"')
+    expect(review('git push --force origin main')).toContain('"block"')
+    expect(review('git push -u origin nexgile/thread-7889b64c/repair-checkout', 'nexgile/thread-1/add-a-button')).toBeUndefined()
+  })
   test('answers nobody else, and has nothing new to say to news', () => {
     expect(playMadeUpInvestigator({ tools: [{ function: { name: 'bash' } }], messages: [{ role: 'user', content: storyOf('code')!.alarm.title }] })).toBeUndefined()
     expect(playMadeUpInvestigator({ ...talkOf(storyOf('code')!), messages: [{ role: 'user', content: 'Another alarm' }] })).toBeUndefined()
