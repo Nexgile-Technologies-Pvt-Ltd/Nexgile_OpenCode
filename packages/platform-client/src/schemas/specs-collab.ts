@@ -77,6 +77,8 @@ export const SpecsProjectEvent = z.strictObject({
   objectType: z.string().max(63),
   objectId: z.string().max(200),
   documentId: Id.optional(),
+  /** The feature that it belongs to: a page of this one follows it sooner than the pages of all others, when many are open. */
+  specId: Id.optional(),
   at: Timestamp,
   /**
    * How many open pages of the project hear it, when they are more than `SPECS_EVENT_CROWD`: a page then waits a moment, each one

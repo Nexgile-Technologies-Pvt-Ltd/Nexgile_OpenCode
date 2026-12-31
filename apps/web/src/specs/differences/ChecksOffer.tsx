@@ -15,7 +15,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { isOnlySums, type SpecsClient, useProjectEvents } from '../hooks/useSpecsProject'
 import { differencesPath, projectSettingsPath } from '../paths'
 import { seesLess } from '../permissions'
 import { offerProblem } from '../automations/offers-model'
@@ -50,7 +50,7 @@ export function useChecks(client: SpecsClient, orgId: string, projectId: string 
     )
   }, [client, orgId, projectId, of])
   useEffect(reload, [reload])
-  useProjectEvents(orgId, projectId, reload)
+  useProjectEvents(orgId, projectId, reload, undefined, false, isOnlySums)
   // somebody else may have answered: what an automation is switched to is no event of the project
   usePeriodicRefresh(() => now.checks?.offer && reload(), REFRESH_MS)
   const put = useCallback(

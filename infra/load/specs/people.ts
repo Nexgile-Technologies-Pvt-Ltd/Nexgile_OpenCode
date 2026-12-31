@@ -4,7 +4,7 @@
  * that afterwards nothing of it may be missing or there twice.
  */
 import { ROUTES, type AnyRouteDef } from '@nexgile/platform-client'
-import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { isEventAbout, subscribeProjectEvents, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import type * as Y from 'yjs'
 import { connectClient, ownText, until, type Client, type CollabStack, type StackPerson } from '../../../apps/platform-api/scripts/collab-harness.ts'
 import { LARGE_PRODUCT_SEARCHES } from '../../../apps/platform-api/test/helpers/large-product-pages.ts'
@@ -13,7 +13,7 @@ import { lookSoon } from '../../../apps/web/src/specs/hooks/looks-in-a-row.ts'
 import { pickWeighted } from '../driver/pace.ts'
 import { eventSourceOf } from './event-source.ts'
 import type { Book, Side } from './measure.ts'
-import { filled, weightOf, type Places, type RecordedPage, type RecordedRequest } from './pages.ts'
+import { aboutOf, filled, isSum, weightOf, type Places, type RecordedPage, type RecordedRequest } from './pages.ts'
 import type { Product } from './product.ts'
 
 /** So many routes at once when somebody looks around. */
@@ -216,37 +216,48 @@ export class Walker {
   /** What an open page does all the time: it hears of each change in the project, and asks again for what it shows. Answers how to end it. */
   private listen(): () => void {
     const { product: { orgId, projectId }, person, origin, address, ip } = this.input
-    let isLooking = false
-    const looks = lookSoon(() => {
-      // one that comes while the last one goes on looks after it
-      if (isLooking) return looks.soon()
-      isLooking = true
-      void this.lookAgain().finally(() => {
-        isLooking = false
+    // one connection for all that the page shows, as in the browser: `subscribeProjectEvents` shares it
+    const EventSource = eventSourceOf({ ...authHeaders(person, origin), 'x-forwarded-for': ip })
+    const isAbout = (event: ProjectEvent) => {
+      const about = this.shown && aboutOf(this.shown.page, this.shown.places)
+      return !about || isEventAbout(event, about)
+    }
+    const ends = [false, true].map((forSums) => {
+      let isLooking = false
+      const looks = lookSoon(() => {
+        // one that comes while the last one goes on looks after it
+        if (isLooking) return looks.soon()
+        isLooking = true
+        void this.lookAgain(forSums).finally(() => {
+          isLooking = false
+        })
       })
-    })
-    let wasDropped = false
-    const stream = subscribeProjectEvents(orgId, projectId, looks.soon, {
-      ...ALWAYS_SEEN, baseUrl: address, EventSource: eventSourceOf({ ...authHeaders(person, origin), 'x-forwarded-for': ip }), random: this.input.random,
-      onStatus: (status) => {
-        if (status === 'reconnecting') wasDropped = true
-        else if (status === 'open' && wasDropped) {
-          wasDropped = false
-          looks.soon()
-        }
-      },
+      let wasDropped = false
+      const stream = subscribeProjectEvents(orgId, projectId, looks.soon, {
+        ...ALWAYS_SEEN, baseUrl: address, EventSource, random: this.input.random, isAbout: forSums ? () => false : isAbout,
+        onStatus: (status) => {
+          if (status === 'reconnecting') wasDropped = true
+          else if (status === 'open' && wasDropped) {
+            wasDropped = false
+            looks.soon()
+          }
+        },
+      })
+      return () => {
+        looks.stop()
+        stream.close()
+      }
     })
     return () => {
-      looks.stop()
-      stream.close()
+      for (const end of ends) end()
       this.hold(null)
     }
   }
 
-  private async lookAgain(): Promise<void> {
+  private async lookAgain(forSums: boolean): Promise<void> {
     if (!this.shown) return
     const { page, places } = this.shown
-    await Promise.all(page.again.map((one) => this.askFor(one, places)))
+    await Promise.all(page.again.filter(({ route }) => isSum(page, route) === forSums).map((one) => this.askFor(one, places)))
   }
 
   /** The editor of a page keeps its document open, also for somebody who only reads. */
