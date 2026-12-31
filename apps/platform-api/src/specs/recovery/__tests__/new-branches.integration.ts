@@ -98,6 +98,28 @@ describe('the pages of a product without code (WHL-7)', () => {
     expect(areas.slice(7).map((a) => [a.page?.kind, a.state, a.documents])).toEqual(Array(6).fill(['features', 'done', 3]))
   })
 
+  test('an agent that plans its pages with the marks of their headings, and has no rule to write, is not asked for them again', async () => {
+    const answered: string[] = []
+    b.agent.script = async (t) => {
+      for (const p of t.left) {
+        const outline = [`# ${p.title}`, '## Overview', '## Rules', '## Out of scope']
+        const made = await t.propose({ title: p.title, type: p.kind, ...(p.name ? { name: p.name } : {}), ...(p.kind === 'feature' ? { outline, markdown: '## Overview\n\nWhat it does.\n\n## Rules\n\n_No rule holds for several of them._\n\n## Out of scope\n\n- Paper.\n' } : {}) })
+        expect(made.isError).toBeFalsy()
+        if (p.kind === 'feature') answered.push(said(made))
+      }
+      t.end()
+    }
+    const ids = await started(families(2, 1))
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    expect(answered).toHaveLength(4)
+    for (const text of answered) expect(text).not.toContain('Rules')
+    // one answer each for the product, the two branches and their designs, and none of them failed
+    expect((await b.jobs(ids)).filter((j) => j.kind === 'area').map((j) => j.state)).toEqual(Array(5).fill('done'))
+    expect((await b.areas(ids)).filter((a) => a.branch).map((a) => [a.state, a.lastError])).toEqual(Array(3).fill(['done', null]))
+    expect((await b.documents(ids)).filter((d) => d.kind === 'feature').map((d) => d.markdown.match(/^## .*/gm))).toEqual(Array(4).fill(['## Overview', '## Requirements', '## Not part of this']))
+  })
+
   test('what it is worth: the money and the time of each branch, the pages of the product with them', async () => {
     const ids = await started(families(2, 2))
     await b.go(ids)

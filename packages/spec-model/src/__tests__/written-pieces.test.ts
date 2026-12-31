@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { builtInFeatureTemplate, featurePageHeadings, fitToFeatureTemplate } from '../feature-template.ts';
-import { headingOver, joinPieces, sameTitle, titleKeyOf, writtenTitles } from '../written-pieces.ts';
+import { headingOver, isPartOfPage, joinPieces, sameTitle, sectionsWithNothing, titleKeyOf, writtenTitles } from '../written-pieces.ts';
 
 const requirement = (n: number, title: string, words = 'the system shall pay the invoice') => `### Requirement ${n}: ${title}\n\nAs a clerk, I want ${title.toLowerCase()}, so that I am quick.\n\n#### Acceptance criteria\n\n${n}.1 WHEN an invoice arrives, ${words}.`;
 
@@ -89,6 +89,9 @@ describe('a page that is written in pieces', () => {
 describe('titles', () => {
   test('a title is the same with and without its number, marks and case', () => {
     expect(['Requirement 3: Pay in **parts**', 'REQ-CHK-003: pay in parts', '3. Pay in parts', '3.2 Pay in parts', 'Anforderung 3: Pay in parts', 'pay in parts.'].map(titleKeyOf)).toEqual(Array(6).fill('pay in parts'));
+    // as an agent plans them, with the marks of the page
+    expect(['### REQ-CHK-003: Pay in parts', '## 3. Pay in parts', '# Pay in parts'].map(titleKeyOf)).toEqual(Array(3).fill('pay in parts'));
+    expect(titleKeyOf('#1 in the list')).toBe('1 in the list');
     expect(sameTitle('2026 plan', 'plan')).toBe(true);
     expect(sameTitle('請求書の照合', '請求書の照合')).toBe(true);
     expect(sameTitle('請求書の照合', '支払い')).toBe(false);
@@ -98,6 +101,21 @@ describe('titles', () => {
     const page = '# Steering\n\n## Goals\n\nBe quick.\n\n### For clerks\n\nLess typing.\n\n## Risks\n';
     expect(writtenTitles(page, 'steering')).toEqual({ unit: 'parts', titles: ['Goals'], parts: [] });
     expect(writtenTitles(page, 'steering', ['For clerks', 'Risks']).titles).toEqual(['Goals', 'For clerks']);
+  });
+
+  test("a section of a feature's page that was planned in other words is there under the heading that the page has", () => {
+    const page = '# Pay\n\n## Overview\n\nPay it.\n\n## Requirements\n\n### REQ-PAY-001: Pay an invoice\n\nAs a clerk, I want to pay.\n\n## Not part of this\n\n- Reminders\n';
+    for (const outline of [['Introduction', 'Pay an invoice', 'Out of scope'], ['## Introduction', '### REQ-PAY-001: Pay an invoice', '## Out of scope']])
+      expect(writtenTitles(page, 'feature', outline)).toEqual({ unit: 'requirements', titles: ['Pay an invoice'], parts: [outline[0]!, outline[2]!] });
+    // the page has both: each is itself
+    expect(writtenTitles(`${page}\n## Out of scope\n\n- Paper\n`, 'feature', ['Pay an invoice', 'Out of scope']).parts).toEqual(['Out of scope']);
+    expect(writtenTitles(page, 'steering', ['Out of scope']).parts).toEqual([]);
+  });
+
+  test('what was planned as a part of a page is one with its marks too, and which parts were handed in with nothing', () => {
+    expect(['## Rules', 'Rules', '## Regeln', '## Open questions', '### REQ-PAY-001: Rules of paying', 'Pay an invoice'].map(isPartOfPage)).toEqual([true, true, true, true, false, false]);
+    expect(sectionsWithNothing('# Pay\n\n## Words\n\n## Requirements\n\n## Rules\n\n_None._\n\n## Not part of this\n\n_Nothing._\n\n## Open questions\n\n_None._\n')).toEqual(['Words', 'Rules', 'Open questions']);
+    expect(sectionsWithNothing('## Rules\n\nNone.\n')).toEqual([]);
   });
 
   test('the heading that words stand under, whatever marks they are quoted without; none where they stand twice, nowhere or above the first heading', () => {
