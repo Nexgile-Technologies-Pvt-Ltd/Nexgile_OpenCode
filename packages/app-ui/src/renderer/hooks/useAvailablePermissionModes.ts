@@ -13,16 +13,16 @@ import { useManagedSettings } from './useManagedSettings'
  * `current` is accepted for call-site compatibility; every permitted mode is listed anyway.
  */
 export function useAvailablePermissionModes(_current?: PermissionMode): PermissionMode[] {
-  const { allowBypassPermissions } = useManagedSettings().settings
+  const { allowBypassPermissions, highestPermissionMode } = useManagedSettings().settings
   const mayApprove = useRightsAllow('sessions:command', [undefined, { type: 'setPermissionMode', mode: 'allow-all' }])
   return useMemo(
-    () => availablePermissionModes().filter(mode => isPermissionModeAllowed({ allowBypassPermissions }, mode) && (mayApprove || permissionModeNeeds(mode).length === 0)),
-    [allowBypassPermissions, mayApprove],
+    () => availablePermissionModes().filter(mode => isPermissionModeAllowed({ allowBypassPermissions, highestPermissionMode }, mode) && (mayApprove || permissionModeNeeds(mode).length === 0)),
+    [allowBypassPermissions, highestPermissionMode, mayApprove],
   )
 }
 
-/** The mode something saved with `mode` runs at: Auto for Bypass permissions where the organization forbids it. */
+/** The mode something saved with `mode` runs at: Auto for Bypass permissions where the organization forbids it, and its highest one for one above that. */
 export function usePermittedPermissionMode(): (mode: PermissionMode) => PermissionMode {
-  const { allowBypassPermissions } = useManagedSettings().settings
-  return useMemo(() => (mode: PermissionMode) => permittedPermissionMode({ allowBypassPermissions }, mode), [allowBypassPermissions])
+  const { allowBypassPermissions, highestPermissionMode } = useManagedSettings().settings
+  return useMemo(() => (mode: PermissionMode) => permittedPermissionMode({ allowBypassPermissions, highestPermissionMode }, mode), [allowBypassPermissions, highestPermissionMode])
 }

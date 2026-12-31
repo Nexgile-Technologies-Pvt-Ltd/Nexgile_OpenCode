@@ -61,6 +61,7 @@ import { unusedCodeHandlers } from './specs/unused-code/routes.ts'
 import { figmaHandlers } from './specs/frames/routes.ts'
 import { ownMachineHandlers } from './modules/own-machines/handlers.ts'
 import { ownRoleHandlers } from './modules/own-roles/handlers.ts'
+import { ruleSetHandlers } from './modules/rule-sets/handlers.ts'
 import { relayHandlers } from './relay/routes.ts'
 import { networkHandlers } from './relay/systems/routes.ts'
 import { publishingHandlers } from './specs/publishing/routes.ts'
@@ -215,6 +216,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...relayHandlers(deps),
     ...ownMachineHandlers(deps),
     ...ownRoleHandlers(deps),
+    ...ruleSetHandlers(deps),
     ...networkHandlers(deps),
     ...knowledgeRemovalHandlers(deps),
     ...knowledgeMailHandlers(deps),

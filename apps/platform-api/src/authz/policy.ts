@@ -35,6 +35,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'member.role.update': ADMINS,
   // CTL-3
   'role.manage': ADMINS,
+  // CTL-6
+  'rules.manage': ADMINS,
   'guest.manage': ADMINS,
   'git.installation.manage': ADMINS,
   'knowledge.connect': ADMINS,

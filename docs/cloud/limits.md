@@ -449,6 +449,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `roles.list` (GET /api/v1/orgs/:orgId/roles) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `roles.take` (DELETE /api/v1/orgs/:orgId/roles/:roleId/holders/:grantId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `roles.update` (PATCH /api/v1/orgs/:orgId/roles/:roleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
+| `ruleSets.candidates` (GET /api/v1/orgs/:orgId/rule-sets/:setId/candidates) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
+| `ruleSets.create` (POST /api/v1/orgs/:orgId/rule-sets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
+| `ruleSets.delete` (DELETE /api/v1/orgs/:orgId/rule-sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
+| `ruleSets.give` (POST /api/v1/orgs/:orgId/rule-sets/:setId/places) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
+| `ruleSets.here` (GET /api/v1/orgs/:orgId/rules-here) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
+| `ruleSets.list` (GET /api/v1/orgs/:orgId/rule-sets) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
+| `ruleSets.places` (GET /api/v1/orgs/:orgId/rule-sets/:setId/places) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
+| `ruleSets.take` (DELETE /api/v1/orgs/:orgId/rule-sets/:setId/places/:placeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
+| `ruleSets.update` (PATCH /api/v1/orgs/:orgId/rule-sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
 | `runner.aiSettings` (GET /internal/v1/runner/ai-settings) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `runner.chatMoves.begin` (POST /internal/v1/runner/chat-moves/:moveId/begin) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `runner.chatMoves.content` (GET /internal/v1/runner/chat-moves/:moveId/content) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
@@ -478,6 +487,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.refresh` (POST /internal/v1/runner/refresh) | runner instance | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.register` (POST /internal/v1/runner/register) | runner instance | 5 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.repositoryWiki` (POST /internal/v1/runner/repository-wiki) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-3 |
+| `runner.rules` (GET /internal/v1/runner/rules) | runner instance | 900 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-6 |
+| `runner.rulesHeld` (POST /internal/v1/runner/rules/held) | runner instance | 900 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-6 |
 | `runner.runFilms.begin` (POST /internal/v1/runner/run-films) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
 | `runner.runFilms.complete` (POST /internal/v1/runner/run-films/:filmId/complete) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
 | `runner.runFilms.part` (PUT /internal/v1/runner/run-films/:filmId/parts/:partNumber) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
@@ -2801,6 +2812,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.register` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.repositoryWiki` | request | 1 MiB | — | 413 `payload_too_large` | WIS-3 |
+| A request body of `runner.rulesHeld` | request | 1 MiB | — | 413 `payload_too_large` | CTL-6 |
 | A request body of `runner.runFilms.begin` | request | 1 MiB | — | 413 `payload_too_large` | CWK-5 |
 | A request body of `runner.runFilms.complete` | request | 1 MiB | — | 413 `payload_too_large` | CWK-5 |
 | A request body of `runner.runFilms.part` | request | 5 MiB | — | 413 `payload_too_large` | CWK-5 |
@@ -2989,6 +3001,8 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Members and open invitations (`members.max`) | organisation | 50 (`PLATFORM_DEFAULT_MAX_MEMBERS`) | at once | 402 `quota_exceeded` (`details.limit`: `members`) | PLT-04, PLT-11 |
 | Own roles ([roles.md](roles.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `own_roles`) | CTL-3 |
 | People, groups and tokens that get a role together | request | 100 | — | 400 `validation_failed` | CTL-3 |
+| Sets of rules ([rule-sets.md](rule-sets.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `rule_sets`) | CTL-6 |
+| Places that get a set of rules together | request | 100 | — | 400 `validation_failed` | CTL-6 |
 | Steps of the setup handed over to a colleague | organisation | 30 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | Workspaces (`workspaces.max`) | organisation | 20 (`PLATFORM_DEFAULT_MAX_WORKSPACES`) | at once | 402 `quota_exceeded` (`details.limitKey`: `workspaces.max`) | PLT-07, PLT-11 |
 | Workspaces running (`runners.running.max`) | organisation | 3 (`PLATFORM_DEFAULT_MAX_RUNNING`) | at once | 402 `quota_exceeded` (`details.limitKey`: `runners.running.max`); a scheduled wake is tried again 5 min later; with `specs.full_depth` on it waits in [the line](workspaces-and-runners.md#the-line) instead | PLT-07, PLT-11 |

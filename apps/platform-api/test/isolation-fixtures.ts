@@ -4134,6 +4134,17 @@ async function anOwnRole(ctx: TwoOrgContext) {
   return { roleId, grantId, ids: [roleId, grantId, name, 'what a secret role of A is for'] }
 }
 
+/** A set of rules of A with a name and rules that nobody else may read, given to a repository of A. */
+async function aRuleSet(ctx: TwoOrgContext) {
+  const { admin } = ctx.world.t
+  const { repoId: repositoryId } = await aInstallation(ctx)
+  const [setId, placeId, name] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `A secret set ${++n}`]
+  await admin`delete from org_rule_sets where org_id = ${A(ctx)}`
+  await admin`insert into org_rule_sets (org_id, id, name, description, rules) values (${A(ctx)}, ${setId}, ${name}, 'what a secret set of A is for', '{"threadsAtOnce": 3}')`
+  await admin`insert into org_rule_set_places (org_id, id, set_id, repository_id) values (${A(ctx)}, ${placeId}, ${setId}, ${repositoryId})`
+  return { setId, placeId, repositoryId, ids: [setId, placeId, name, 'what a secret set of A is for'] }
+}
+
 /** A's billing customer (PLT-16): its reference must not reach B's members. */
 async function aBillingCustomer(ctx: TwoOrgContext): Promise<string> {
   const ref = `fake_cus_iso_${A(ctx).slice(-12)}`
@@ -6423,6 +6434,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.runFilms.picture': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
   'runner.runFilms.part': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
   'runner.runFilms.complete': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
+  'runner.rules': { exempt: "a runner's session token names its workspace and organisation; takes no id, and answers with the sets of that organisation alone (src/modules/rule-sets/__tests__/rule-sets.integration.ts)" },
+  'runner.rulesHeld': { exempt: "a runner's session token names its workspace and organisation; takes no id, and writes one row for that workspace (src/modules/rule-sets/__tests__/rule-sets.integration.ts)" },
   'runner.personSources': { exempt: "a runner's session token names its workspace and organisation; takes no id of either, and what it tells is kept for that workspace alone (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.personSourceStates': { exempt: "a runner's session token names its workspace and organisation; a person who does not work in that workspace is nobody, and a source that it does not have is left out (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
@@ -7855,6 +7868,54 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => {
       const budgetId = await aBudget(ctx)
       return { input: { params: { orgId: A(ctx), budgetId }, query: { expectedVersion: '1' } }, ids: [budgetId] }
+    },
+  },
+  // CTL-6: sets of rules. An intruder neither reads, makes, changes nor deletes one of another organisation, and gives nothing there one
+  'ruleSets.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aRuleSet(ctx)).ids }) },
+  'ruleSets.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'intruder', rules: {} } }, ids: [] }) },
+  'ruleSets.update': {
+    setup: async (ctx) => {
+      const { setId, ids } = await aRuleSet(ctx)
+      return { input: { params: { orgId: A(ctx), setId }, body: { expectedVersion: 1, name: 'intruder' } }, ids, mixed: { params: { orgId: B(ctx), setId }, body: { expectedVersion: 1, name: 'intruder' } } }
+    },
+  },
+  'ruleSets.delete': {
+    setup: async (ctx) => {
+      const { setId, ids } = await aRuleSet(ctx)
+      const query = { expectedVersion: '1', evenInUse: 'true' }
+      return { input: { params: { orgId: A(ctx), setId }, query }, ids, mixed: { params: { orgId: B(ctx), setId }, query } }
+    },
+  },
+  'ruleSets.places': {
+    setup: async (ctx) => {
+      const { setId, repositoryId, ids } = await aRuleSet(ctx)
+      return { input: { params: { orgId: A(ctx), setId }, query: {} }, ids: [...ids, repositoryId], mixed: { params: { orgId: B(ctx), setId } } }
+    },
+  },
+  'ruleSets.give': {
+    setup: async (ctx) => {
+      const { setId, repositoryId, ids } = await aRuleSet(ctx)
+      const body = { to: [{ kind: 'repository', id: repositoryId }, { kind: 'door', id: 'api' }] }
+      return { input: { params: { orgId: A(ctx), setId }, body }, ids, mixed: { params: { orgId: B(ctx), setId }, body } }
+    },
+  },
+  'ruleSets.take': {
+    setup: async (ctx) => {
+      const { setId, placeId, ids } = await aRuleSet(ctx)
+      return { input: { params: { orgId: A(ctx), setId, placeId } }, ids, mixed: { params: { orgId: B(ctx), setId, placeId } } }
+    },
+  },
+  'ruleSets.candidates': {
+    setup: async (ctx) => {
+      const { setId, repositoryId, ids } = await aRuleSet(ctx)
+      return { input: { params: { orgId: A(ctx), setId }, query: { kind: 'repository' } }, ids: [...ids, repositoryId], mixed: { params: { orgId: B(ctx), setId }, query: { kind: 'repository' } } }
+    },
+  },
+  // each member asks for themselves; a repository of A under B's organisation is none
+  'ruleSets.here': {
+    setup: async (ctx) => {
+      const { repositoryId, ids } = await aRuleSet(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { repositoryId } }, ids: [...ids, repositoryId], mixed: { params: { orgId: B(ctx) }, query: { repositoryId } } }
     },
   },
   // CTL-3: own roles. An intruder neither reads, makes, changes nor deletes one of another organisation, and gives nobody there anything

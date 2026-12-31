@@ -25,6 +25,7 @@ These are the built-in roles. Roles that an organisation puts together itself, f
 | `guest.manage` (see every guest, end their access, set the rules for them; SGN-2, [../specs/guests.md](../specs/guests.md)) | ✓ | ✓ | | |
 | `git.installation.manage`, `secret.org.manage`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
 | `role.manage` (make, change, give and take the organisation's own roles; CTL-3, [roles.md](roles.md)) | ✓ | ✓ | | |
+| `rules.manage` (make, change and delete sets of rules, and say where each one holds; CTL-6, [rule-sets.md](rule-sets.md)) | ✓ | ✓ | | |
 | `audit.read` (read and export the audit log, [audit-log.md](audit-log.md)) | ✓ | ✓ | auditor | auditor |
 | `knowledge.connect` (connect the organisation's document systems, and check, pause and remove a connection; SRC-2) | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |

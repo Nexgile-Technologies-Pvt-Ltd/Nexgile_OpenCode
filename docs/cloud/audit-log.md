@@ -1346,6 +1346,11 @@ audit rows until retention or OPS-07 removes them.
 | `role.deleted` | `role` | `role`, `people`, `groups`, `programs`, `instead` |  | Somebody deleted a role of the organisation: how many people, groups and service tokens (`programs`) had it themselves, and the role that they got instead (null: none). |
 | `role.given` | `role` | `role`, `kind`, `to` |  | Somebody gave a role of the organisation to a person, a group, a group of the directory or a service token (`to`). |
 | `role.taken` | `role` | `role`, `kind`, `from` |  | Somebody took a role of the organisation away from a person, a group, a group of the directory or a service token (`from`). |
+| `rule_set.created` | `rule_set` | `set`, `kinds` |  | Somebody made a [set of rules](rule-sets.md): its name, and which kinds of rules it has (`kinds`). |
+| `rule_set.changed` | `rule_set` | `set`, `set_before`, `kinds` |  | Somebody changed a set of rules: its name, what it is for, or its rules (`kinds`: those that are other ones now). It holds within a minute. |
+| `rule_set.deleted` | `rule_set` | `set`, `places` |  | Somebody deleted a set of rules, which held in this many places (`places`). |
+| `rule_set.given` | `rule_set` | `set`, `kind`, `to` |  | Somebody gave a set of rules to a repository, a group, a group of the directory, a workspace, a scheduled task (`to`: its workspace and its id), an automation or a door for threads from outside. |
+| `rule_set.taken` | `rule_set` | `set`, `kind`, `from` |  | Somebody took a set of rules away from one of these places (`from`). |
 | `data.connection_created` | `data_connection` | `connection`, `system`, `way`, `relay` |  | A person connected a [database that a chat can ask](data-connections.md): which kind, how it signs in, and whether a relay calls it. Never its address, its account or its secret. |
 | `data.connection_updated` | `data_connection` | `connection`, `fields` |  | A person changed such a connection: which of its parts, for example where it is (`place`), its secret, what may be seen, what is hidden, the limits, or who may ask. |
 | `data.connection_deleted` | `data_connection` | `connection`, `system` |  | A person deleted such a connection, with its secret. The record of its questions stays until its days are over. |

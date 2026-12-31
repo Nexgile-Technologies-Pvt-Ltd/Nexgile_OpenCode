@@ -780,6 +780,15 @@
   "org_roles": {
     "optional": true
   },
+  "org_rule_set_places": {
+    "optional": true
+  },
+  "org_rule_sets": {
+    "optional": true
+  },
+  "workspace_rules_held": {
+    "optional": true
+  },
   "org_guest_reads": {
     "optional": true
   },

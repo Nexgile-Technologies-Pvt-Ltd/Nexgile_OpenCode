@@ -343,6 +343,8 @@ describe('bun run db:migrate', () => {
       'org_plans',
       'org_role_grants',
       'org_roles',
+      'org_rule_set_places',
+      'org_rule_sets',
       'org_slugs',
       'org_studio_parts',
       'org_unit_people',
@@ -871,6 +873,7 @@ describe('bun run db:migrate', () => {
       'workspace_keys',
       'workspace_line',
       'workspace_repositories',
+      'workspace_rules_held',
       'workspaces',
     ])
     const rows = await e.admin`select id, name, sha256, duration_ms from schema_migrations order by id`

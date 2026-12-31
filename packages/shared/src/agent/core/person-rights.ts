@@ -55,7 +55,7 @@ export function personToolRefusal(sessionId: string, call: { command?: unknown; 
 }
 
 /** A tool of a Git server's source that merges a change, such as `merge_pull_request`. */
-const MERGE_TOOL = /(?:^|[_.-])(?:merge|accept|complete)[_.-]?(?:pull[_.-]?request|merge[_.-]?request|pr|mr)(?:$|[_.-])|enable[_.-]?auto[_.-]?merge/i;
+export const MERGE_TOOL = /(?:^|[_.-])(?:merge|accept|complete)[_.-]?(?:pull[_.-]?request|merge[_.-]?request|pr|mr)(?:$|[_.-])|enable[_.-]?auto[_.-]?merge/i;
 /** What is in every command below; the line is taken apart only then. */
 const MAY_MERGE = /\b(?:merge|accept|push|completed?|merges|autoMerge|auto-complete)/i;
 const API_MERGE = /(?:^|\/)pulls\/\d+\/merge(?:$|[/?])|(?:^|\/)repos\/[^/\s]+\/[^/\s]+\/merges(?:$|[/?])|(?:^|\/)merge_requests\/\d+\/merge(?:$|[/?])|\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeRequestAccept)\b/;

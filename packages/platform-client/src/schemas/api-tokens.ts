@@ -16,7 +16,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { memberAllows, type MemberStanding, type OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'security:read', 'security:write', 'directory:sync', 'machines:read', 'machines:write', 'wiki:read', 'data:read', 'roles:write', 'pull_requests:read', 'threads:read', 'threads:write'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'security:read', 'security:write', 'directory:sync', 'machines:read', 'machines:write', 'wiki:read', 'data:read', 'roles:write', 'rules:write', 'pull_requests:read', 'threads:read', 'threads:write'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
@@ -72,6 +72,8 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'pull_requests:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.pullRequestsRead', minRole: 'viewer' },
   // CTL-3: the organisation's own roles. Not part of `members:write`: whoever gives a role decides what others may do
   { scope: 'roles:write', area: 'members', descriptionKey: 'web.apiTokens.scopes.rolesWrite', minRole: 'admin', opens: ['role.manage'] },
+  // CTL-6: the named sets of rules, and where each one holds
+  { scope: 'rules:write', area: 'organization', descriptionKey: 'web.apiTokens.scopes.rulesWrite', minRole: 'admin', opens: ['rules.manage'] },
   // DOR-2: the threads of the workspaces that the token's person may open (cowork-threads-api.ts). A service token has them only in the workspaces that an
   // administrator named for it. Not part of `workspaces:write`: whoever starts a thread spends money and writes code
   { scope: 'threads:read', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.threadsRead', minRole: 'viewer' },

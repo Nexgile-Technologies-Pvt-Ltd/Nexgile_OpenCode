@@ -111,6 +111,7 @@ import {
   THREAD_MACHINES_ROUTE,
 } from './thread-line.ts'
 import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
+import { RULES_ROUTE, RunnerRules, RunnerRulesHeld } from './rules.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
 import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataRequest } from './data.ts'
@@ -525,6 +526,26 @@ export const RUNNER_ROUTES = {
     response: RunnerSystems,
     auth: 'runner',
     scope: 'none',
+  }),
+  // CTL-6: the sets of rules that hold in the workspace, signed (internal/rules.ts), and that the runner took them over.
+  'runner.rules': defineRoute({
+    id: 'runner.rules',
+    method: 'GET',
+    path: `/internal/v1/runner/${RULES_ROUTE}`,
+    response: RunnerRules,
+    auth: 'runner',
+    scope: 'none',
+  }),
+  'runner.rulesHeld': defineRoute({
+    id: 'runner.rulesHeld',
+    method: 'POST',
+    path: `/internal/v1/runner/${RULES_ROUTE}/held`,
+    body: RunnerRulesHeld,
+    response: z.undefined(),
+    status: 204,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   // CTL-7: the sources that each person signs in to themselves (internal/person-sources.ts, with the calls to them, which are no part of this table).
   'runner.personSources': defineRoute({

@@ -22,6 +22,8 @@ export const ROLE_ACTION_NAMES = [
   'member.role.update',
   // CTL-3: the organisation's own roles (owners and admins): make and change them, and say who has which.
   'role.manage',
+  // CTL-6: the named sets of rules (owners and admins): make and change them, and say where each one holds.
+  'rules.manage',
   // SGN-2: every guest of the organisation, and its rules for them (owners and admins); inviting one is `specs.members.manage` of the project.
   'guest.manage',
   'repo.list',

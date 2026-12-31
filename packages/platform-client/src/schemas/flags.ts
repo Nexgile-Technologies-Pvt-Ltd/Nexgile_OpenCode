@@ -58,6 +58,8 @@ export const FLAG_KEYS = [
   'cloud.person_budgets',
   // CTL-3: roles that an organisation puts together itself
   'cloud.own_roles',
+  // CTL-6: named sets of rules for repositories, groups, workspaces, automations and doors
+  'cloud.rule_sets',
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
   'cloud.previews',

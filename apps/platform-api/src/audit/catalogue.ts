@@ -153,6 +153,8 @@ import {
   NETWORK_LIMITS,
   OWN_ROLE_LIMITS,
   ROLE_HOLDER_KINDS,
+  RULE_PLACES,
+  RULE_SET_LIMITS,
   OPEN_FOR,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
@@ -682,6 +684,8 @@ const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_M
 const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
 const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
+const RuleSetName = z.string().min(1).max(RULE_SET_LIMITS.name)
+const RuleKinds = z.array(z.string().max(60)).max(50)
 const RoleRights = z.array(z.string().max(100)).max(500)
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
@@ -7652,6 +7656,37 @@ export const AUDIT_ACTIONS = {
     sample: { role: 'Reviewer', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
   },
   // WIS-4: the databases that a chat can ask (docs/cloud/data-connections.md). The name that people gave the connection, ids and numbers; never an address, an account, a statement or a value.
+  // CTL-6: the named sets of rules (docs/cloud/rule-sets.md): the name that the set had then, and kinds of rules, never what a rule says
+  'rule_set.created': {
+    targetType: 'rule_set',
+    details: z.strictObject({ set: RuleSetName, kinds: RuleKinds }),
+    description: 'Somebody made a [set of rules](rule-sets.md): its name, and which kinds of rules it has (`kinds`).',
+    sample: { set: 'Strict', kinds: ['mode', 'network'] },
+  },
+  'rule_set.changed': {
+    targetType: 'rule_set',
+    details: z.strictObject({ set: RuleSetName, set_before: RuleSetName.optional(), kinds: RuleKinds }),
+    description: 'Somebody changed a set of rules: its name, what it is for, or its rules (`kinds`: those that are other ones now). It holds within a minute.',
+    sample: { set: 'Strict', kinds: ['threadsAtOnce'] },
+  },
+  'rule_set.deleted': {
+    targetType: 'rule_set',
+    details: z.strictObject({ set: RuleSetName, places: z.number().int().min(0) }),
+    description: 'Somebody deleted a set of rules, which held in this many places (`places`).',
+    sample: { set: 'Trying things out', places: 2 },
+  },
+  'rule_set.given': {
+    targetType: 'rule_set',
+    details: z.strictObject({ set: RuleSetName, kind: z.enum(RULE_PLACES), to: z.string().max(200) }),
+    description: 'Somebody gave a set of rules to a repository, a group, a group of the directory, a workspace, a scheduled task (`to`: its workspace and its id), an automation or a door for threads from outside.',
+    sample: { set: 'Strict', kind: 'repository', to: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'rule_set.taken': {
+    targetType: 'rule_set',
+    details: z.strictObject({ set: RuleSetName, kind: z.enum(RULE_PLACES), from: z.string().max(200) }),
+    description: 'Somebody took a set of rules away from one of these places (`from`).',
+    sample: { set: 'Strict', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
+  },
   'data.connection_created': {
     targetType: 'data_connection',
     details: z.strictObject({ connection: DataName, system: z.enum(DATA_SYSTEMS), way: z.enum(DATA_WAYS), relay: z.boolean() }),

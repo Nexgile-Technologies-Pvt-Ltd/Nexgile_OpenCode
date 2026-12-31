@@ -67,6 +67,19 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, id, role_id, user_id, group_id, directory_group_id, token_id, given_by, given_at
       from org_role_grants where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // CTL-6: the named sets of rules, and where each one holds
+  org_rule_sets: {
+    columns: ['org_id', 'id', 'name', 'description', 'ready', 'rules', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_rule_sets')<Row>`
+      select org_id, id, name::text as name, description, ready, rules, version, created_by, created_at, updated_by, updated_at
+      from org_rule_sets where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  org_rule_set_places: {
+    columns: ['org_id', 'id', 'set_id', 'repository_id', 'group_id', 'directory_group_id', 'workspace_id', 'task', 'automation_id', 'door', 'given_by', 'given_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_rule_set_places')<Row>`
+      select org_id, id, set_id, repository_id, group_id, directory_group_id, workspace_id, task, automation_id, door, given_by, given_at
+      from org_rule_set_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   // ORG-3: the units of the organisation, and who has a place in one
   org_units: {
     columns: ['id', 'org_id', 'parent_id', 'path', 'name', 'created_by', 'created_at', 'updated_at'],

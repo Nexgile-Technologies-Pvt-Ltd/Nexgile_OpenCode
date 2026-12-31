@@ -34,6 +34,8 @@ const ADMINS = [
   'member.role.update',
   // CTL-3: the organisation's own roles: make them, and say who has which
   'role.manage',
+  // CTL-6: the named sets of rules: make them, and say where each one holds
+  'rules.manage',
   // SGN-2: see every guest, end their access, and set the rules for them
   'guest.manage',
   'git.installation.manage',

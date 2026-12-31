@@ -476,7 +476,7 @@ export function setSessionAdditionalDirectories(this: SessionManager, sessionId:
 export async function updateSessionModel(this: SessionManager, sessionId: string, workspaceId: string, model: string | null, connection?: string, { remember = true }: { remember?: boolean } = {}): Promise<void> {
   sessionLog.info(`[updateSessionModel] sessionId=${sessionId}, model=${model}, connection=${connection}`)
   // Managed settings (issue #79): a model the organization's allow-list excludes cannot be picked.
-  const managedSettings = getManagedSettings()
+  const managedSettings = getManagedSettings(sessionId)
   if (model && !isAutoModel(model) && !isModelAllowed(managedSettings, model)) {
     throw new Error(modelNotAllowedMessage(managedSettings, model)!)
   }

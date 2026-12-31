@@ -196,6 +196,8 @@ describe('the routes', () => {
       'runner.threadMachineCall': 'POST /internal/v1/runner/thread-machines/call',
       'runner.threadHome': 'POST /internal/v1/runner/thread-home',
       'runner.systems': 'GET /internal/v1/runner/systems',
+      'runner.rules': 'GET /internal/v1/runner/rules',
+      'runner.rulesHeld': 'POST /internal/v1/runner/rules/held',
       'runner.personSources': 'POST /internal/v1/runner/person-sources',
       'runner.personSourceStates': 'POST /internal/v1/runner/person-sources/states',
       'runner.repositoryWiki': 'POST /internal/v1/runner/repository-wiki',

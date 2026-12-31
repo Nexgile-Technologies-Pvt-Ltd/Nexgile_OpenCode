@@ -127,6 +127,7 @@ const DAY_MS = 86_400_000
 const MANAGED_KEY_LABELS: Record<ManagedSettingKey, string> = {
   defaultPermissionMode: 'settings.enterprise.managed.key.defaultPermissionMode',
   allowBypassPermissions: 'settings.enterprise.managed.key.allowBypassPermissions',
+  highestPermissionMode: 'settings.enterprise.managed.key.highestPermissionMode',
   allowedModels: 'settings.enterprise.managed.key.allowedModels',
   allowedMcpServers: 'settings.enterprise.managed.key.allowedMcpServers',
   teamSteering: 'settings.enterprise.managed.key.teamSteering',
@@ -160,6 +161,8 @@ function ManagedSettingsSection() {
     switch (key) {
       case 'defaultPermissionMode':
         return t(permissionLevelLabelKey(settings.defaultPermissionMode && permittedPermissionMode(settings, settings.defaultPermissionMode)))
+      case 'highestPermissionMode':
+        return t(permissionLevelLabelKey(settings.highestPermissionMode))
       case 'allowBypassPermissions':
         return settings.allowBypassPermissions === false ? t('settings.enterprise.managed.bypassForbidden') : t('settings.enterprise.managed.bypassAllowed')
       case 'allowedModels':

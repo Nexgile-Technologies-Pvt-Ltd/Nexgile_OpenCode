@@ -61,6 +61,8 @@ describe('the registry', () => {
       ['cloud.person_budgets', false, '2027-06-27'],
       // CTL-3: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.own_roles', false, '2027-06-28'],
+      // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.rule_sets', false, '2027-06-28'],
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
       // CLI-5: a chat goes on in the cloud, off until the plan "Cowork without gaps" (#2293) is done
@@ -1126,6 +1128,8 @@ describe('the registry', () => {
       'reviews.rules.get',
       // CTL-3: the organisation's own roles
       'roles.candidates', 'roles.create', 'roles.delete', 'roles.give', 'roles.holders', 'roles.list', 'roles.take', 'roles.update',
+      // CTL-6: the named sets of rules
+      'ruleSets.candidates', 'ruleSets.create', 'ruleSets.delete', 'ruleSets.give', 'ruleSets.here', 'ruleSets.list', 'ruleSets.places', 'ruleSets.take', 'ruleSets.update',
       // SCN-1 and SCN-3: the page Security, other scanners and repair in groups
       'security.batches.list', 'security.batches.offer', 'security.batches.start', 'security.batches.stop',
       'security.file.get',

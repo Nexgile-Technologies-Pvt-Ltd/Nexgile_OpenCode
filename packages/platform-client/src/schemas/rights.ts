@@ -81,6 +81,7 @@ export const RIGHTS = {
   'audit.read': { group: 'security', actions: ['audit.read'] },
   'findings.work': { group: 'security', actions: ['security.write'] },
   'findings.manage': { group: 'security', actions: ['security.manage'], takes: ['findings.work'] },
+  'rules.manage': { group: 'security', actions: ['rules.manage'] },
   // money
   'usage.read': { group: 'money', actions: ['usage.read'] },
   'budgets.manage': { group: 'money', actions: ['budget.manage'], takes: ['usage.read'] },
