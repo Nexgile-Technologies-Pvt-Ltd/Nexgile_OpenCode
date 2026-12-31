@@ -8,7 +8,7 @@
 import { BadInput, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, sent } from '../asking.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show, ShownVersion } from '../shown.ts'
 import { afterAnOrder, listed, ORDERED, timeOf } from './common.ts'
@@ -145,7 +145,7 @@ const readVersion: AppFunction = async (parts) => {
   const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link: link!, asFile: MOST })
   return {
     file: item.id, name: item.name, version, size: file!.bytes.length, isNow, changedAt: its.lastModifiedDateTime === undefined ? null : timeOf(its.lastModifiedDateTime), changedBy: nameOfWho(its.lastModifiedBy),
-    content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes: file!.bytes }),
+    content: parts.keep({ name: inAnswer(item.name, 'the name of the file'), type: item.file?.mimeType ?? null, bytes: file!.bytes }),
   }
 }
 
@@ -216,7 +216,7 @@ const moveFile: AppFunction = async (parts) => {
 /** With another ending nobody could open the file. */
 function keepsEnding(item: DriveItem, name: string): void {
   const ending = (one: string): string => (kindOf(item) === 'file' ? (/\.[^.]+$/.exec(one)?.[0] ?? '').toLowerCase() : '')
-  if (ending(name) !== ending(item.name)) throw new BadInput(`"${item.name}" ends with "${ending(item.name)}", and "${name}" does not. With another ending nobody could open it.`)
+  if (ending(name) !== ending(inAnswer(item.name, 'the name of the file'))) throw new BadInput(`"${item.name}" ends with "${ending(item.name)}", and "${name}" does not. With another ending nobody could open it.`)
 }
 
 /** Taking it back is the same with the name of before. */

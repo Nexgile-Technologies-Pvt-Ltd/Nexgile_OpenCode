@@ -11,7 +11,7 @@ import { isText, NOTHING_BEGUN, squeezed, stillComing, versionOf } from '../comm
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { inNames, INPUTS, issueFor, type Metas, namedFields, type Screens } from './fields.ts'
 import { withThisMark } from './found.ts'
-import { type Asks, getWith, type Issue, linkTo, type Many, MARK, projectIn, refusal, send, type Way, within } from './shared.ts'
+import { type Asks, getWith, type Issue, keyOf, linkTo, type Many, MARK, projectIn, refusal, send, type Way, within } from './shared.ts'
 
 const MOST = 50
 interface Wanted { title: string; digest: string; fields: JsonObject | null; metas: Metas; reason: string | null; /** Only a right is missing. */ isRight?: false }
@@ -71,7 +71,7 @@ const makeIssues = (way: Way): AppFunction => async (parts) => {
     Object.assign(noted, { attempts: [...attempts], made })
     for (const attempt of attempts) {
       const found = await withThisMark(way, { ...parts, run: { ...run, attempt } }, { projects: [project], titles: new Set(wanted.map(({ title }) => squeezed(title))), count: wanted.length })
-      for (const one of found) { const place = placeIn(one); if (place !== null) keys.set(place, { issue: one.key, isNew: true }) }
+      for (const one of found) { const place = placeIn(one); if (place !== null) keys.set(place, { issue: keyOf(one), isNew: true }) }
     }
     if (keys.size > 0) note(`The first answer of Jira was lost. ${keys.size} of the issues were there already, and only the others were made now.`)
   }
@@ -87,7 +87,7 @@ const makeIssues = (way: Way): AppFunction => async (parts) => {
     for (const { failedElementNumber, elementErrors } of errors) wanted[sent[failedElementNumber]!.place]!.reason = refusal(inNames(sent[failedElementNumber]!.metas, elementErrors))
     const rest = sent.filter((_, index) => !errors.some(({ failedElementNumber }) => failedElementNumber === index))
     if (rest.length !== issues.length) throw new TypeError('another number of issues')
-    for (const [index, { key }] of issues.entries()) keys.set(rest[index]!.place, { issue: key, isNew: true })
+    for (const [index, { key }] of issues.entries()) keys.set(rest[index]!.place, { issue: keyOf({ key }), isNew: true })
   }
   if (keys.size === 0) {
     const why = wanted.every(({ isRight }) => isRight === false) ? NotAllowed : BadInput

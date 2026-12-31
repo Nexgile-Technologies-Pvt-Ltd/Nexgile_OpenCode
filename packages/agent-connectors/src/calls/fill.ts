@@ -42,6 +42,14 @@ export class NotReady extends Error {}
 /** What a read waits for is not over yet over there, such as the run of a workflow. The case waits without a worker, and asks the same again later: for days, where that is how long it takes. */
 export class StillAtWork extends NotReady {}
 
+/**
+ * The answer comes without something that it always has, and nothing right can be done or said without it. `what`, as people know it: "the number of the
+ * page". Where only one field of what the function gives needs it, that field stays empty instead (`filled` in `../run/common.ts`).
+ */
+export class NotInAnswer extends TypeError {
+  constructor(what: string) { super(`The answer comes without ${what}.`) }
+}
+
 const MISSING = Symbol('missing')
 const ONE = /^\$\{([^{}]*)\}$/
 const EACH = /\$\{([^{}]*)\}/g

@@ -10,7 +10,7 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
 import { type Asks, got, sent, textsIn } from '../asking.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText, textOrNull } from '../common.ts'
 import { wholeOf } from '../files.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
@@ -111,7 +111,7 @@ function shownColumn(column: Column): JsonObject {
   const kind = text ? (text.allowMultipleLines === true ? 'long_text' : 'text') : number ? (number.decimalPlaces === 'none' ? 'whole_number' : 'number') : currency ? 'amount' : column.boolean ? 'yes_no'
     : dateTime ? (dateTime.format === 'dateOnly' ? 'day' : 'time') : choice ? (choice.displayAs === 'checkBoxes' ? 'choices' : 'choice') : personOrGroup ? 'person' : lookup ? 'lookup' : calculated ? 'calculated' : 'other'
   return {
-    column: id, name: displayName ?? name, field: fieldsOf(column)[0]?.name ?? fieldNameOf(name), kind, about: isText(description) ? description : null, isNeeded: required === true, isUnique: column.enforceUniqueValues === true,
+    column: id, name: displayName ?? name, field: fieldsOf(column)[0]?.name ?? (isText(name) ? fieldNameOf(name) : null), kind, about: isText(description) ? description : null, isNeeded: required === true, isUnique: column.enforceUniqueValues === true,
     choices: choice?.choices ?? [], currency: currency === undefined ? null : (Object.entries(LOCALES).find(isLocale(currency.locale ?? ''))?.[0] ?? null), isFixed: column.readOnly === true || calculated !== undefined || column.isSealed === true,
   }
 }
@@ -229,7 +229,7 @@ const deleteColumn: AppFunction = async (parts) => {
 // ── The list itself ───────────────────────────────────────────────────────────────────
 
 const shownList = async (parts: Asks, site: string, siteName: string, { id, displayName = '', description, webUrl }: List): Promise<JsonObject> =>
-  ({ list: `${site}/${id}`, name: displayName, about: isText(description) ? description : null, site: siteName, link: webUrl ?? null, columns: (await columnsOf(parts, { site, list: id })).filter(isTheirs).map(shownColumn) })
+  ({ list: `${site}/${inAnswer(id, 'the number of the list')}`, name: displayName, about: isText(description) ? description : null, site: siteName, link: webUrl ?? null, columns: (await columnsOf(parts, { site, list: id })).filter(isTheirs).map(shownColumn) })
 const listCalled = async (parts: Asks, site: string, name: string): Promise<List | undefined> =>
   (await all<List>(parts, '/sites/{site}/lists', { site }, { $select: NAMED })).find(({ displayName }) => (displayName ?? '').toLowerCase() === name.toLowerCase())
 
@@ -352,7 +352,7 @@ const foldersInList: AppFunction = async (parts) => {
   const { value: below } = found.value as unknown as { value: Below[] }
   if (!Array.isArray(below)) throw new TypeError('These are no folders.')
   // "Attachments" and others of SharePoint itself are no entries
-  return { folders: below.filter((one) => typeof one.ListItemAllFields?.Id === 'number').slice(0, limit + 1).map(({ Name: name, ItemCount: count, TimeLastModified: at, ListItemAllFields: own }) => ({ folder: [...steps, name].join('/'), name, item: String(own!.Id), entries: count ?? 0, changedAt: at === undefined ? null : timeOf(at) })) }
+  return { folders: below.filter((one) => typeof one.ListItemAllFields?.Id === 'number').slice(0, limit + 1).map(({ Name: name, ItemCount: count, TimeLastModified: at, ListItemAllFields: own }) => ({ folder: [...steps, name].join('/'), name, item: textOrNull(own!.Id), entries: count ?? 0, changedAt: at === undefined ? null : timeOf(at) })) }
 }
 
 // ── Files at an entry ─────────────────────────────────────────────────────────────────

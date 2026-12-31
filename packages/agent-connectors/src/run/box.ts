@@ -9,7 +9,7 @@ import { BadInput, ChangedThere } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, FunctionParts } from './index.ts'
 import { type Asks, got, instant, isAddress, refusalIn, sent, timeIn } from './asking.ts'
-import { CLOCKS_MS, isText, squeezed } from './common.ts'
+import { CLOCKS_MS, filled, inAnswer, isText, squeezed } from './common.ts'
 import { wholeOf } from './files.ts'
 
 type Kind = 'file' | 'folder'
@@ -76,7 +76,7 @@ function shown({ type, id, name = '', size, parent, path_collection: way, modifi
   const above = (way?.entries ?? []).filter((one) => one.id !== ALL_FILES).map((one) => one.name)
   return {
     file: id, name, kind: SHOWN[type] ?? 'link', size: type === 'file' && size !== undefined ? size : null, path: way === undefined ? null : [...above, name].join('/'), folder: parent?.id ?? null, changedAt: isText(at ?? undefined) ? instant(at!) : null, changedBy: nameOfWho(by),
-    link: `https://app.box.com/${type === 'web_link' ? 'web_link' : type}/${id}`,
+    link: filled`https://app.box.com/${type}/${id}`,
   }
 }
 
@@ -424,7 +424,7 @@ const unshareFile: AppFunction = async (parts) => {
       return done
     }
     if (!found) throw new BadInput('This person has no right of their own here. They may see it through a folder above, a group or a link.')
-    permission = found.id
+    permission = inAnswer(found.id, 'the number of this right')
     await writeDown({ permission })
   }
   await sent(parts, 'DELETE', '/collaborations/{permission}', { values: { permission }, how: { mayRepeat: true, takes: [404] } })

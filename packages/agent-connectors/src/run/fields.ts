@@ -4,6 +4,7 @@
  */
 import { BadInput, NotAllowed } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
+import { isText } from './common.ts'
 
 export const FIELD_TYPES = ['text', 'integer', 'decimal', 'boolean', 'date', 'date-time', 'choice', 'choices', 'record', 'other'] as const
 /** `record`: the number of another record. `other`: nothing that a package can hold, such as a place on a map. */
@@ -57,6 +58,17 @@ export interface RecordKind extends KindName {
 /** Neither found nor allowed: both look the same from outside, and a system says the same for both. */
 export const noKind = (system: string, kind: string): BadInput => new BadInput(`${system} has no kind of record "${kind}", or the account of the connection may not see it.`)
 
+/**
+ * A kind of record as it can be used, also when the system has left out something of it: nobody can ask for a field without a name, or choose what has no
+ * value. What has no title is called by its name.
+ */
+export const wholeKind = (kind: string, there: RecordKind | null): RecordKind | null => there && {
+  ...there, title: there.title ?? kind,
+  fields: there.fields.filter(({ name }) => isText(name)).map(({ choices, ...one }) => ({
+    ...one, title: one.title ?? one.name, ...(choices && { choices: choices.filter(({ value }) => typeof value === 'string').map((choice) => ({ ...choice, title: choice.title ?? choice.value })) }),
+  })),
+}
+
 const named = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ')
 
 /** The one that somebody may have meant: the same letters, or the title in place of the name. */
@@ -79,7 +91,8 @@ const DECIMAL = /^-?\d{1,18}(?:\.\d{1,6})?$/
  * The values of the company's fields as the system takes them, by the names over there. `isNew`: also whether a field is missing that a new record needs. `BadInput` names
  * the field and what is wrong with it, and never the value.
  */
-export function writtenFields(kind: RecordKind, values: JsonObject, { isNew, given = [] }: { isNew: boolean; /** Fields that the action fills by itself. */ given?: readonly string[] }): JsonObject {
+export function writtenFields(read: RecordKind, values: JsonObject, { isNew, given = [] }: { isNew: boolean; /** Fields that the action fills by itself. */ given?: readonly string[] }): JsonObject {
+  const kind = wholeKind(read.kind, read)!
   const there = new Map(kind.fields.map((one) => [one.name, one]))
   const written = Object.entries(values).map(([name, value]): [string, Json] => {
     const field = there.get(name)

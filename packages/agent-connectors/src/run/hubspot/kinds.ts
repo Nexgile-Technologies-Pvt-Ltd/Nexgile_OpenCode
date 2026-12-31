@@ -8,6 +8,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
+import { isText } from '../common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind } from '../fields.ts'
 import type { AppFunction, FieldReader, PrepareParts } from '../index.ts'
 import { type Asks, HUBSPOT_MARK, type Kind } from './shared.ts'
@@ -136,7 +137,7 @@ export function kindOfProperty({ type, fieldType, options = [] }: Property): Fie
 function fieldOf(property: Property): RecordField {
   const { name, label, type, description, options = [], calculated, modificationMetadata } = property
   const kind = kindOfProperty(property)
-  const safe = fieldNameOf(name)
+  const safe = isText(name) ? fieldNameOf(name) : ''
   return {
     name: safe, ...(safe !== name && { key: name }), title: label, type: kind,
     ...((kind === 'choice' || kind === 'choices') && { choices: options.filter(({ hidden }) => hidden !== true).map(({ value, label: title }) => ({ value, title })) }),

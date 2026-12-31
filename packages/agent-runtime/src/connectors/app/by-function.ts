@@ -6,7 +6,7 @@
  * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
  *   what it has written down.
  */
-import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, KeptClosed, NotAllowed, NotDone, NotReady, NotYet, type PrepareParts, StillAtWork, TookLonger } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, type PrepareParts, StillAtWork, TookLonger } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, STILL_AT_WORK, TOO_MANY_CALLS, type ToolCall, type Turn } from '../../contracts/index.ts'
@@ -138,9 +138,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
     if (error instanceof NotReady) throw notSent(codeOf(error))(error.message)
     const failure = error instanceof BadInput ? notSent('bad_input')(error.message)
       : error instanceof ChangedThere || error instanceof NotAllowed ? refusedBefore(error)
-      // it did not find in an answer what has to be there
-      : error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The system gave an answer that "${action.code}" of the catalogue does not expect for ${what}.`)
-      : error
+      : (otherAnswer(error, `The system gave an answer that "${action.code}" of the catalogue does not expect for ${what}.`) ?? error)
     if (!(failure instanceof CallFailure) || kind === 'read') throw failure
     // a part of the work is done, so a no to the next part is no no to the whole
     if (isChanged) throw failure.kind === 'not_known' || failure.kind === 'unusable' ? failure : new CallFailure('not_known', failure.code, `A part of this was done, and then it went wrong. ${failure.message}`)
@@ -166,6 +164,10 @@ async function writtenDown(write: () => Promise<unknown>, signal: AbortSignal): 
     await paused(WRITE_AGAIN_MS, signal).catch(() => { throw away })
   }
 }
+
+/** A function did not find in an answer what has to be there: a field, or a time in it. Null: something else went wrong. `says`: when it cannot name it. */
+export const otherAnswer = (error: unknown, says: string): CallFailure | null =>
+  error instanceof TypeError || error instanceof RangeError ? new CallFailure('unusable', 'bad_answer', error instanceof NotInAnswer ? `${says} ${error.message}` : says) : null
 
 /** The function has read before the change that it cannot be: the record is not the one that the decision rests on, or the account may not. */
 export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure =>

@@ -9,7 +9,7 @@ import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, AppFile, FunctionParts } from '../index.ts'
 import { wholeOf } from '../files.ts'
 import { addressesIn, type Asks, each, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText, withId } from '../common.ts'
 import { listed } from './common.ts'
 import { textFrom } from '../texts/mime.ts'
 import { textOfPage, withoutNames } from '../texts/page.ts'
@@ -65,7 +65,7 @@ async function namesFor(parts: Asks, mails: readonly Mail[]): Promise<Map<string
 
 /** Null: it was deleted since. */
 async function mailWith({ ask }: Asks, id: string, format: 'metadata' | 'full'): Promise<Mail | null> {
-  const { status, value } = await ask({ method: 'GET', path: '/users/me/messages/{id}', query: { format, ...(format === 'metadata' && { metadataHeaders: HEAD }) } }, { id }, { takes: [404] })
+  const { status, value } = await ask({ method: 'GET', path: '/users/me/messages/{id}', query: { format, ...(format === 'metadata' && { metadataHeaders: HEAD }) } }, { id: inAnswer(id, 'the number of a mail') }, { takes: [404] })
   return status === 404 ? null : (value as unknown as Mail)
 }
 const there = <One>(all: ReadonlyArray<One | null>): One[] => all.filter((one): one is One => one !== null)
@@ -106,7 +106,7 @@ const findMails: AppFunction = async (parts) => {
 async function bytesOf({ ask }: Asks, mail: string, { body }: Part, most: number): Promise<Uint8Array> {
   if (body?.data !== undefined) return fromBase64(body.data)
   if (body?.attachmentId === undefined) return new Uint8Array()
-  const { data } = jsonIn(await ask({ method: 'GET', path: '/users/me/messages/{mail}/attachments/{id}' }, { mail, id: body.attachmentId }, { asFile: Math.ceil(most * 1.4) + 10_000 }))
+  const { data } = jsonIn(await ask({ method: 'GET', path: '/users/me/messages/{mail}/attachments/{id}' }, { mail: inAnswer(mail, 'the number of the mail'), id: body.attachmentId }, { asFile: Math.ceil(most * 1.4) + 10_000 }))
   return fromBase64(data as string)
 }
 
@@ -189,7 +189,7 @@ async function makeDraft(parts: FunctionParts, mark: string, answered: unknown, 
   const { value } = await parts.ask({ method: 'POST', at: 'mail-upload', path: '/users/me/drafts', query: { uploadType: 'multipart' } }, {}, {
     bytes: { data: describedMail(JSON.stringify({ message: answer === null ? {} : { threadId: answer.thread } }), mail, `upload_${line}`), type: `multipart/related; boundary="upload_${line}"` }, ...(isOnWay && { prepares: true }),
   })
-  return value as unknown as { id: string; message: Mail }
+  return withId(value as unknown as { id: string; message: Mail }, 'the number of the draft')
 }
 
 const RECENT = 25

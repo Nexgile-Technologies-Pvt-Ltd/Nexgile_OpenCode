@@ -5,7 +5,7 @@
 import { BadInput, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, instant, isAddress, sent, timeIn } from '../asking.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { listed, quoted, timeOf } from './common.ts'
 
@@ -87,7 +87,7 @@ async function contentOf(parts: FunctionParts, values: JsonObject): Promise<{ te
 const readNotes: AppFunction = async (parts) => {
   const { input } = parts
   const { id: meeting, subject } = await meetingAt(parts, String(input.meeting).trim())
-  const { status, value } = await parts.ask({ method: 'GET', path: '/me/onlineMeetings/{meeting}/transcripts' }, { meeting }, { takes: [403] })
+  const { status, value } = await parts.ask({ method: 'GET', path: '/me/onlineMeetings/{meeting}/transcripts' }, { meeting: inAnswer(meeting, 'the number of the meeting') }, { takes: [403] })
   if (status === 403) throw new NotAllowed('The account may not read what was written down in this meeting: the right for it is missing, or the administrator of the tenant has turned it off for programs.')
   const all = (value as unknown as { value: Notes[] }).value.toSorted((a, b) => Date.parse(b.createdDateTime ?? '') - Date.parse(a.createdDateTime ?? ''))
   const facts = { meeting, title: subject ?? null, others: all.map(({ id, createdDateTime }) => ({ note: id, startedAt: timeOf(createdDateTime) })) }
@@ -97,7 +97,7 @@ const readNotes: AppFunction = async (parts) => {
     parts.note('Teams has written down nothing in this meeting: nobody has turned it on, or it is not ready yet.')
     return { ...facts, note: null, startedAt: null, endedAt: null, hasNames: false, text: null }
   }
-  const { text, hasNames } = await contentOf(parts, { meeting, note: one.id })
+  const { text, hasNames } = await contentOf(parts, { meeting, note: inAnswer(one.id, 'the number of the notes') })
   if (!hasNames) parts.note('The administrator of the tenant does not let a program see who has said what, so the names are missing.')
   return { ...facts, others: facts.others.filter(({ note }) => note !== one.id), note: one.id, startedAt: timeOf(one.createdDateTime), endedAt: isText(one.endDateTime) ? timeOf(one.endDateTime) : null, hasNames, text }
 }

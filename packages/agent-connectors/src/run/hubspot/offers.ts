@@ -13,7 +13,7 @@
  */
 import { BadInput, ChangedThere, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isSameText, isText, NOTHING_BEGUN, stillComing, versionOf } from '../common.ts'
+import { inAnswer, isSameText, isText, NOTHING_BEGUN, stillComing, textOrNull, versionOf } from '../common.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import { amountFrom, compared, quantityFrom, quantityOf } from '../money.ts'
 import type { Show, ShownPart } from '../shown.ts'
@@ -95,7 +95,7 @@ export const taxRates = once(async ({ ask }): Promise<Rate[]> => {
   if (!Array.isArray(rates)) throw new TypeError('an answer without the tax rates')
   return rates as unknown as Rate[]
 })
-const listTaxRates: AppFunction = async (parts) => ({ rates: (await taxRates(parts)).map(({ id, name, label, percentageRate, active }) => ({ taxRate: String(id), name, label, percent: quantityFrom(percentageRate) ?? '0', isUsed: active })) })
+const listTaxRates: AppFunction = async (parts) => ({ rates: (await taxRates(parts)).map(({ id, name, label, percentageRate, active }) => ({ taxRate: textOrNull(id), name, label, percent: quantityFrom(percentageRate) ?? '0', isUsed: active })) })
 
 /** What HubSpot counts for a line by itself. It is empty while a line is new. */
 const COUNTED = ['amount', 'hs_tax_amount', 'hs_post_tax_amount']
@@ -109,7 +109,7 @@ async function counted(parts: Pick<PrepareParts, 'ask' | 'note'>, rows: readonly
   const lines = rows.map((row): Shown => {
     const { properties: at } = row
     const rate = textOr(at.hs_tax_rate_group_id)
-    if (rate !== null && !rates.has(rate)) throw new BadInput(`The line "${at.name ?? row.id}" has a tax rate that HubSpot does not know any more. Give it another one.`)
+    if (rate !== null && !rates.has(rate)) throw new BadInput(`The line "${at.name ?? row.id ?? ''}" has a tax rate that HubSpot does not know any more. Give it another one.`)
     const line: Line = { quantity: quantityFrom(at.quantity) ?? '1', price: quantityFrom(at.price) ?? '0', discountPercent: quantityFrom(at.hs_discount_percentage), discountEach: quantityFrom(at.discount), taxPercent: rate === null ? null : rates.get(rate)! }
     const its = textOr(at[LINE_CURRENCY]) ?? currency
     const sum = sumOf(line, its)
@@ -284,7 +284,7 @@ const makeQuote: AppFunction = async (parts) => {
     await writeDown({ attempt: begun.attempt, begunAt: now().toISOString() })
     const associations = [link(deal.id, QUOTE.belongsTo.deal!), ...contacts.map((id) => link(id, QUOTE.belongsTo.contact!)), ...signers.map((id) => link(id, SIGNER)), ...(company === undefined ? [] : [link(company, QUOTE.belongsTo.company!)]), ...(isText(input.template) ? [link(numberOf(input.template, 'template'), TEMPLATE)] : [])]
     // without a line nobody can share it, so it counts as nothing until they are in it
-    quote = String(((await ask({ method: 'POST', path: `${CRM}/quotes`, body: { properties: '${input.properties}', associations: '${input.associations}' } }, { properties: { ...values, [HUBSPOT_MARK]: begun.attempt }, associations }, { prepares: true })).value as JsonObject).id)
+    quote = String(inAnswer(((await ask({ method: 'POST', path: `${CRM}/quotes`, body: { properties: '${input.properties}', associations: '${input.associations}' } }, { properties: { ...values, [HUBSPOT_MARK]: begun.attempt }, associations }, { prepares: true })).value as JsonObject).id, 'the number of the quote'))
   }
   await addLines(parts, { quote, attempt: begun.attempt, isAnew: known !== null }, lines)
   await writeDown({ done: quote })

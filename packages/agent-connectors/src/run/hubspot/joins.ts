@@ -6,7 +6,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, PrepareParts } from '../index.ts'
 import { namedBy, nameFrom, objectOf } from './kinds.ts'
 import { sharedQuotes } from './offers.ts'
@@ -16,14 +16,14 @@ type Category = 'HUBSPOT_DEFINED' | 'USER_DEFINED' | 'INTEGRATOR_DEFINED'
 interface Join { category: string; typeId: number; label: string | null }
 /** "37" is one of HubSpot, "own-37" one of the company, and "app-37" one of a program: the same number can stand in each of the three. */
 const BEFORE: ReadonlyArray<readonly [Category, string]> = [['HUBSPOT_DEFINED', ''], ['USER_DEFINED', 'own-'], ['INTEGRATOR_DEFINED', 'app-']]
-const kindOf = ({ category, typeId }: Pick<Join, 'category' | 'typeId'>): string => `${BEFORE.find(([name]) => name === category)?.[1] ?? 'app-'}${typeId}`
+const kindOf = ({ category, typeId }: Pick<Join, 'category' | 'typeId'>): string => `${BEFORE.find(([name]) => name === category)?.[1] ?? 'app-'}${inAnswer(typeId, 'the kind of a join')}`
 function kindIn(value: Json | undefined): { associationCategory: Category; associationTypeId: number } {
   const [, before = '', id] = /^(own-|app-)?(\d{1,9})$/.exec(String(value)) ?? []
   if (id === undefined) throw new BadInput('"kind" has to be one of "list-kinds-of-join", such as 1 or own-37.')
   return { associationCategory: BEFORE.find(([, its]) => its === before)![0], associationTypeId: Number(id) }
 }
 /** The ones with a name of their own. HubSpot has one without a name for all that belongs together. */
-const shown = (all: readonly Join[]): Json => all.filter(({ label }) => label !== null).map((one) => ({ kind: kindOf(one), name: one.label! }))
+const shown = (all: readonly Join[]): Json => all.filter(({ label }) => isText(label)).map((one) => ({ kind: kindOf(one), name: one.label! }))
 
 interface Pair { object: string; record: string; toObject: string; toRecord: string }
 const pairIn = ({ input }: Pick<PrepareParts, 'input'>): Pair & JsonObject => ({ object: objectOf(input.object), record: numberOf(input.record, 'record'), toObject: objectOf(input.toObject, 'toObject'), toRecord: numberOf(input.toRecord, 'toRecord') })
@@ -100,7 +100,7 @@ const listJoined: AppFunction = async (parts) => {
   for (let after: string | undefined; ;) {
     const { value } = await ask({ method: 'GET', path: `${CRM}/{object}/{record}/associations/{toObject}`, query: { limit: 500, after: '${input.after}' } }, { object, record, toObject, ...(after !== undefined && { after }) })
     const { results, paging } = value as unknown as { results: Array<{ toObjectId: string | number; associationTypes: Join[] }>; paging?: { next?: { after?: string } } }
-    found.push(...results.map(({ toObjectId, associationTypes: types }) => ({ id: String(toObjectId), types })))
+    found.push(...results.map(({ toObjectId, associationTypes: types }) => ({ id: String(inAnswer(toObjectId, 'the number of a record')), types })))
     after = paging?.next?.after
     hasMore = after !== undefined
     if (!hasMore || found.length > limit) break

@@ -11,7 +11,7 @@
  */
 import { BadInput, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isSameText, isText, NOTHING_BEGUN, stillComing, versionOf } from '../common.ts'
+import { inAnswer, isSameText, isText, NOTHING_BEGUN, stillComing, versionOf } from '../common.ts'
 import { type RecordKind, writtenFields } from '../fields.ts'
 import type { AppFunction, AskedAnswer, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
@@ -151,7 +151,7 @@ async function closedLines(parts: Asks, ids: readonly string[]): Promise<Set<str
   const quoteOf = new Map<string, string>()
   for (const some of inParts(ids)) {
     const { value } = await parts.ask({ method: 'POST', path: `${LINKS}/line_items/quotes/batch/read`, body: { inputs: '${input.inputs}' } }, { inputs: some.map((id) => ({ id })) }, QUESTION)
-    for (const { from, to } of (value as unknown as { results: Array<{ from: { id: string }; to: Array<{ toObjectId: string | number }> }> }).results) if (to[0]) quoteOf.set(from.id, String(to[0].toObjectId))
+    for (const { from, to } of (value as unknown as { results: Array<{ from: { id: string }; to: Array<{ toObjectId: string | number }> }> }).results) if (to[0]) quoteOf.set(inAnswer(from.id, 'the number of a record'), String(inAnswer(to[0].toObjectId, 'the number of a quote')))
   }
   const shared = await sharedQuotes(parts, [...new Set(quoteOf.values())])
   return new Set([...quoteOf].filter(([, quote]) => shared.has(quote)).map(([line]) => line))
