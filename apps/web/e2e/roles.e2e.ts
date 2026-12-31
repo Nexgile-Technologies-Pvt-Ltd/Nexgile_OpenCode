@@ -19,7 +19,7 @@ import { seedPeople } from './support/budgets.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { chooseForMember } from './support/member-row.ts'
 import { localStack } from './support/notifications.ts'
-import { signedInRequestContext } from './support/people.ts'
+import { signedInRequestContext, signInEnds } from './support/people.ts'
 import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { giveRole, makeGroup, makeRole, rolesOn } from './support/roles.ts'
@@ -382,7 +382,8 @@ test('two people at one role: the second is told who changed it and loses nothin
   await expect(link(page, 'Release captain')).toHaveCount(0)
 })
 
-test('an answer that fails says so and can be asked again; a line that is cut while saving loses nothing', async ({ page, org, consoleGuard }) => {
+test('an answer that fails says so and can be asked again; a line that is cut while saving, and a sign-in that ends, lose nothing', async ({ page, org, signInAs, consoleGuard }) => {
+  consoleGuard.allow(/status of 401/)
   consoleGuard.allow(/status of 503/)
   consoleGuard.allow(/ERR_FAILED|NetworkError|access control checks|Load failed/i)
   await rolesOn(org)
@@ -408,6 +409,22 @@ test('an answer that fails says so and can be asked again; a line that is cut wh
   await save(page).click()
   await expect(page.locator('[data-role-saved]')).toHaveText(r('card.savedForNobody'))
   expect((await listed(page, org)).own[0]!.rights).toEqual(['cowork.comment'])
+
+  // the sign-in ends while it is changed: nothing is saved, and signed in again the words can be put back
+  const words = 'Merges what was approved, and looks after the day of the release.'
+  await card(page).locator('[data-role-description]').fill(words)
+  const { pathname, search } = new URL(page.url())
+  await signInEnds(page, save(page))
+  await signInAs(page, org.owner.email, `${pathname}${search}`)
+  const kept = page.locator('[data-kept-typing]')
+  await expect(kept.locator('[data-kept-words]')).toHaveText([words])
+  await expect(card(page).locator('[data-role-description]')).toHaveValue('')
+  await kept.getByRole('button', { name: en('web.keptTyping.putBack'), exact: true }).click()
+  await expect(card(page).locator('[data-role-description]')).toHaveValue(words)
+  await expect(kept).toHaveCount(0)
+  await save(page).click()
+  await expect(page.locator('[data-role-saved]')).toHaveText(r('card.savedForNobody'))
+  expect((await listed(page, org)).own[0]!.description).toBe(words)
 })
 
 test('names of every kind, 200 roles and 1,000 people with one of them', async ({ page, org }) => {
