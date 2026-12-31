@@ -3,7 +3,7 @@
  * typed value. What is no deed of a user (reading the page, waiting, taking a picture) is left out, and so is the address of the application:
  * only the page of it stays.
  */
-import type { ComputerUseDeed, ComputerUseFilm } from '../computer-use/types.ts'
+import type { ComputerUseFilm, FilmDeed } from '../computer-use/types.ts'
 import { TRY_OUT_LIMITS, type TryDeed, type TryFilm } from './try-out.ts'
 
 const DEEDS: Readonly<Record<string, TryDeed>> = {
@@ -48,7 +48,8 @@ export function filmSteps(steps: ReadonlyArray<{ second: number; command: string
   return told.slice(0, TRY_OUT_LIMITS.steps)
 }
 
-const ON_THE_SCREEN: Readonly<Record<ComputerUseDeed, TryDeed>> = {
+const ON_THE_SCREEN: Readonly<Record<FilmDeed, TryDeed>> = {
+  hold: 'click', back: 'back', home: 'press', recents: 'press', turn: 'press', offline: 'press', online: 'press', dark: 'press', light: 'press', language: 'choose', place: 'choose',
   open: 'open', click: 'click', double_click: 'click', right_click: 'click', point: 'point', drag: 'drag', scroll: 'scroll', type: 'fill', press: 'press',
 }
 

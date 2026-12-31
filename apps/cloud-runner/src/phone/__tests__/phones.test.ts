@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { PHONE_LIMITS, PHONE_MESSAGES, type PhonesState } from '@nexgile/shared/protocol'
 import { LayerError } from '../../layers/layer.ts'
@@ -76,10 +76,13 @@ describe('a start', () => {
     expect(states.some(({ phones: [one] }) => one?.status === 'starting')).toBe(true)
     expect(readlinkSync(join(w.folder, 'data/tools/system-images/android-15'))).toBe(join(w.folder, 'layers/android-15'))
 
-    // Another system needs only its own picture
+    // Another system needs only its own picture. The sandbox of the phone that runs has the folder of the tools: it is still the same one
+    const tools = () => [join(w.folder, 'data/tools'), join(w.folder, 'data/tools/system-images')].map(folder => statSync(folder).ino)
+    const before = tools()
     await w.phones.start('android-11', mia)
     await until(() => isUp('phone-2'))
     expect(w.did.slice(4)).toEqual(['fetch android-11', 'start phone-2 android-11'])
+    expect(tools()).toEqual(before)
     expect(readdirSync(join(w.folder, 'data/tools/system-images')).sort()).toEqual(['android-11', 'android-15'])
     expect(w.phones.state().phones.map(({ id, system }) => [id, system])).toEqual([['phone-1', 'android-15'], ['phone-2', 'android-11']])
     expect(w.phones.start('android-15', mia)).rejects.toThrow(PHONE_MESSAGES.tooMany)

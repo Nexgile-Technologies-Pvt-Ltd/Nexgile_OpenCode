@@ -76,6 +76,7 @@ export const NO_COLUMN: Readonly<Record<string, string>> = {
   'Published creations': 'A copy of a page for visitors. No workspace and no agent is behind it; who may publish is the kind "sharing" of a set of rules, at the page.',
   'Containers in a workspace': 'Reached from inside of a workspace only, by whoever came through the page or the terminal.',
   'Databases beside a workspace': 'Reached from inside of a workspace only, by whoever came through the page or the terminal.',
+  'Phones of a workspace': 'Reached from inside of a workspace only, by whoever came through the page or the terminal.',
   'Machines of threads': 'The runner asks for them, for a thread that a door has let in.',
   'The ports of a runner': 'The gateway alone reaches them, with a token for one person and one line. It asks the rules before it gives one.',
   'The inner listener': 'Runners reach it, people do not.',

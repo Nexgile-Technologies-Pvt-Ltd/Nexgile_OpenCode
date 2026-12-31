@@ -65,6 +65,12 @@ test('a command speaks with the phone through the bridge, and reaches no port th
   expect(openIn(files.ports)).toEqual([5037, 5554, 5555])
 })
 
+test('a phone reaches what the workspace listens on, and none of the ports that the commands have of the phones takes the place of the phones themselves', async () => {
+  ports.setOwn([3000, ADB_PORT, 5554, 5555, 5556, 5557, 8554, 8555, 8000])
+  expect(openIn(files.ownPorts)).toEqual([3000, 8000])
+  expect(through(files.ownPortsSocket, 5555)).rejects.toThrow('ERR')
+})
+
 test('a port that a test forwards is open before the command that asked for it goes on', async () => {
   const free = net.createServer()
   await new Promise<void>(resolve => free.listen(0, '127.0.0.1', resolve))

@@ -222,7 +222,7 @@ export type ComputerUsePlace = 'computer' | 'workspace';
 
 /** One thing the agent did on the screen, in words that hold nothing of what was typed. */
 export interface ComputerUseStep {
-  did: ComputerUseDeed;
+  did: FilmDeed;
   /** What it was done to, as the agent names it ("New sale"), the keys that were pressed, or the program that opened. */
   what?: string;
   app?: string;
@@ -233,6 +233,10 @@ export interface ComputerUseStep {
 /** `open`: a program opened a window. Looking (a screenshot) is none. */
 export const COMPUTER_USE_DEEDS = ['open', 'click', 'double_click', 'right_click', 'point', 'drag', 'scroll', 'type', 'press'] as const;
 export type ComputerUseDeed = typeof COMPUTER_USE_DEEDS[number];
+/** What a phone has and a computer has not (MCH-8); `language` and `place` name which one. */
+export const PHONE_DEEDS = ['hold', 'back', 'home', 'recents', 'turn', 'offline', 'online', 'dark', 'light', 'language', 'place'] as const;
+export type FilmDeed = ComputerUseDeed | typeof PHONE_DEEDS[number];
+const FILM_DEEDS: ReadonlySet<unknown> = new Set([...COMPUTER_USE_DEEDS, ...PHONE_DEEDS]);
 
 /** Stretches of time (ms) that a film is about, such as the lines that were tried, and the name of its files. */
 export interface ComputerUseFilmAbout {
@@ -358,7 +362,9 @@ export interface ScreenFilmBlock {
   /** Absolute paths. */
   video?: string;
   seconds?: number;
-  steps: Array<{ did: ComputerUseDeed; what?: string; app?: string; second?: number; picture?: string }>;
+  /** It was made on a phone. */
+  isPhone?: boolean;
+  steps: Array<{ did: FilmDeed; what?: string; app?: string; second?: number; picture?: string }>;
 }
 
 const FILM_BLOCK = /```screen-film\s*\n([\s\S]*?)\n```/;
@@ -382,7 +388,7 @@ export function extractScreenFilm(resultText: string | undefined): ScreenFilmBlo
     const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
     const number = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined);
     const steps = read.steps.flatMap((step) => {
-      if (!step || !(COMPUTER_USE_DEEDS as readonly unknown[]).includes(step.did)) return [];
+      if (!step || !FILM_DEEDS.has(step.did)) return [];
       const [what, app, second, picture] = [text(step.what), text(step.app), number(step.second), text(step.picture)];
       return [{ did: step.did, ...(what ? { what } : {}), ...(app ? { app } : {}), ...(second !== undefined ? { second } : {}), ...(picture ? { picture } : {}) }];
     });

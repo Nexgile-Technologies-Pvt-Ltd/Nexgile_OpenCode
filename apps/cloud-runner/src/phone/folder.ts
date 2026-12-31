@@ -6,7 +6,7 @@
  * - `phonesDataFolder` on the workspace's volume, hidden from every command: the Android tools (`layers`), and each phone with what is installed on it.
  * - `~/.android/sdk` for the commands: the licence, `adb`, and what a build adds.
  */
-import { chmodSync, cpSync, existsSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
 import { ANDROID_TOOLS_FOLDER, DOCKER_PORTS_FOLDER, DOCKER_PORTS_SOCKET } from '@nexgile/shared/sandbox/settings'
 
@@ -62,12 +62,25 @@ export function withdrawTools(homeDir: string): void {
   rmSync(join(homeDir, ANDROID_TOOLS_FOLDER, 'licenses', 'android-sdk-license'), { force: true })
 }
 
-/** One folder as the emulator wants the Android tools, with links to where they are. */
+function targetOf(link: string): string | null {
+  try {
+    return readlinkSync(link)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * One folder as the emulator wants the Android tools, with links to where they are. The folder itself stays: the sandbox of the phones that run has this one,
+ * and would not see another in its place.
+ */
 export function linkTools(folder: string, tools: { emulator: string; platformTools: string; images: Readonly<Record<string, string>> }): void {
-  rmSync(folder, { recursive: true, force: true })
   const links = { emulator: tools.emulator, 'platform-tools': tools.platformTools, ...tools.images }
   for (const [name, target] of Object.entries(links)) {
-    mkdirSync(dirname(join(folder, name)), { recursive: true })
-    symlinkSync(target, join(folder, name))
+    const link = join(folder, name)
+    if (targetOf(link) === target) continue
+    mkdirSync(dirname(link), { recursive: true })
+    symlinkSync(target, `${link}.new`)
+    renameSync(`${link}.new`, link)
   }
 }

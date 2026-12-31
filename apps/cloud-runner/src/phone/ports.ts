@@ -14,8 +14,10 @@ import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import type { Duplex } from 'node:stream'
+import { PHONE_LIMITS } from '@nexgile/shared/protocol'
 import { ADB_PORT } from './adb.ts'
 import type { PhoneFiles } from './folder.ts'
+import { phonePorts } from './program.ts'
 
 const LINE_BYTES = 32
 const LINE_MS = 1_000
@@ -24,6 +26,8 @@ const SEEN_MS = 60
 /** What a request to forward a port says to the server of the bridge. */
 const FORWARDS = /(?:host(?:-serial:[^;\s]+?|-usb|-local)?|reverse):(?:killforward|forward)/
 const REQUEST_CHARS = 2_048
+/** What the bridge's server and the phones themselves listen on. Nothing of the workspace takes one of them in the sandbox of the phones. */
+const OF_PHONES: ReadonlySet<number> = new Set([ADB_PORT, ...Array.from({ length: PHONE_LIMITS.phones }, (_, index) => Object.values(phonePorts(index))).flat()])
 
 /** The host's own port in each line of `host:list-forward`: `emulator-5554 tcp:7001 tcp:7001`. */
 export const forwardedPorts = (list: string): number[] => list.split('\n').flatMap((line) => {
@@ -118,8 +122,9 @@ export class PhonePorts {
     this.phones = write(this.o.files.ports, ports)
   }
 
+  /** Among the workspace's ports are those of the phones, which its commands have: they go no way back. */
   setOwn(ports: readonly number[]): void {
-    this.own = write(this.o.files.ownPorts, ports)
+    this.own = write(this.o.files.ownPorts, ports.filter(port => !OF_PHONES.has(port) && !this.phones.has(port)))
   }
 
   /** A command's connection to the bridge's server. An answer to a request that opens a port waits until the commands have that port. */

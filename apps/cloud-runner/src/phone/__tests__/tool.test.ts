@@ -185,6 +185,18 @@ describe('who has the phone', () => {
     expect(isDone).toBe(false)
     w.phones.takeover('phone-1', 'give-back', mia)
     expect((await step).text).toBe('A person had the phone since your last step, so what it shows may be another now.\nThe start screen is in front.')
+
+    // A place, or whatever has the cursor, may be another thing now; a part of the screen is looked for first
+    const refused = 'Nothing was done: run snapshot or screenshot first'
+    expect((await say('click-at 10 10')).text).toContain(refused)
+    expect((await say('type Hello')).text).toContain(refused)
+    expect((await say('snapshot; click-at 10 10')).text).toContain('Touched 10, 10.')
+    await say('open com.example.notes')
+    const ref = await refOf('sign in', 'chat-a')
+    w.phones.takeover('phone-1', 'take-over', mia)
+    w.phones.takeover('phone-1', 'give-back', mia)
+    expect((await say(`click ${ref}`)).text).toMatch(/^A person had the phone since your last step.*\nTouched @e\d+ \[button\] "Sign in"/)
+    expect((await say('key Enter')).text).toContain(refused)
   })
 
   test('a turn that was stopped does no more', async () => {

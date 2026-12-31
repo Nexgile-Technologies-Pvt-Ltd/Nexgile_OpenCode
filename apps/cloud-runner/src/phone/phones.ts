@@ -313,6 +313,8 @@ export class WorkspacePhones implements IPhonesHost {
 
   private programEnded(id: string, how: string, said: string): void {
     const slot = this.slots.get(id)
+    // Its last words are for whoever runs the machine: nothing of what somebody typed is among them
+    logEvent('phone.program_ended', { phone: id, how, said: said.trim().slice(-600) }, 'warn')
     if (slot) this.over(slot, wordsOfEmulator(said) ?? `The emulator ended by itself (${how}).`)
   }
 

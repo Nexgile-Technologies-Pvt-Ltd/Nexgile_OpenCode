@@ -5,7 +5,7 @@
 import { setTimeout as pause } from 'node:timers/promises'
 import { PASSWORD_FILL_MARKER, PASSWORD_TEXT_MARKER, splitBatchCommands, tokenizeCommand } from '@nexgile/shared/agent/browser-command-line'
 import { setPhoneToolOffered, type PhoneToolAnswer, type PhoneToolCall, type PhoneToolChat, type PhoneToolHost } from '@nexgile/shared/agent/phone-tool'
-import type { ComputerUseDeed } from '@nexgile/shared/computer-use/types'
+import type { FilmDeed } from '@nexgile/shared/computer-use/types'
 import type { SessionManager } from '@nexgile/server-core/sessions'
 import { isPhoneSystem, phoneAction, PHONE_SYSTEMS, type PhoneSystem } from '@nexgile/shared/protocol'
 import type { LogLevel, PhoneDevice } from './device.ts'
@@ -78,10 +78,14 @@ export function offerPhoneTool(phones: WorkspacePhones, sessions: Pick<SessionMa
 }
 
 /** What a step was, for a film. None of them says what was typed. */
-const DEEDS: Readonly<Record<string, ComputerUseDeed>> = {
-  click: 'click', 'click-at': 'click', hold: 'click', fill: 'type', type: 'type', key: 'press', scroll: 'scroll', drag: 'drag', back: 'press', home: 'press', recents: 'press', open: 'open',
-  turn: 'press', 'network-state': 'press', 'emulate-media': 'press', language: 'press', place: 'press',
+const DEEDS: Readonly<Record<string, FilmDeed | ((words: readonly string[]) => FilmDeed)>> = {
+  click: 'click', 'click-at': 'click', hold: 'hold', fill: 'type', type: 'type', key: 'press', scroll: 'scroll', drag: 'drag', back: 'back', home: 'home', recents: 'recents', open: 'open',
+  turn: 'turn', 'network-state': ([state]) => (state === 'offline' ? 'offline' : 'online'), 'emulate-media': words => (words.includes('dark') ? 'dark' : 'light'), language: 'language', place: 'place',
 }
+
+/** Steps that go to a place or to whatever has the cursor. One that names a part of the screen looks for that part first. */
+const BLIND = new Set(['click-at', 'drag', 'type', 'key'])
+const CHANGED_HANDS = 'A person had the phone since your last step, so what it shows may be another now.'
 
 interface Turn {
   phone: Phone
@@ -110,6 +114,8 @@ const needPackage = (word: string | undefined, example: string): string => {
 export class PhoneTool implements PhoneToolHost {
   /** What each chat's agent saw last: its refs mean the parts of that screen. */
   private readonly seen = new Map<string, { phone: Phone; screen: PhoneScreen }>()
+  /** Chats whose phone a person had since their agent looked last. */
+  private readonly changed = new Set<string>()
 
   constructor(private readonly phones: WorkspacePhones, private readonly scale = 1) {}
 
@@ -177,9 +183,11 @@ export class PhoneTool implements PhoneToolHost {
     const device = phone.running
     if (!device) throw new Error('The phone ended.')
     const turn: Turn = { phone, device, chat, sessionId }
-    const note = handedBack ? 'A person had the phone since your last step, so what it shows may be another now.\n' : ''
+    if (handedBack) this.changed.add(sessionId)
+    if (BLIND.has(name) && this.changed.has(sessionId)) throw new Error(`${CHANGED_HANDS} Nothing was done: run snapshot or screenshot first, then go on from what it shows.`)
+    const note = handedBack ? `${CHANGED_HANDS}\n` : ''
     const deed = DEEDS[name]
-    if (deed) phone.surface.films?.acted(sessionId, { did: deed, ...(phone.app ? { app: phone.app } : {}), ...this.nameFor(turn, name, rest), at: Date.now() })
+    if (deed) phone.surface.films?.acted(sessionId, { did: typeof deed === 'function' ? deed(rest) : deed, ...(phone.app ? { app: phone.app } : {}), ...this.nameFor(turn, name, rest), at: Date.now() })
     try {
       const said = await run(turn, rest)
       if (deed || name === 'install') phone.acted()
@@ -200,9 +208,7 @@ export class PhoneTool implements PhoneToolHost {
       const element = this.seen.get(turn.sessionId)?.screen.elements.find(({ ref }) => ref === rest[0])
       return element?.name ? { what: element.name } : {}
     }
-    if (name === 'type') return {}
-    if (name === 'key') return rest[0] ? { what: rest[0] } : {}
-    return ['scroll', 'drag', 'click-at'].includes(name) ? {} : { what: [name, ...rest].join(' ') }
+    return (name === 'key' || name === 'language' || name === 'place') && rest.length > 0 ? { what: rest.join(', ') } : {}
   }
 
   // -- Start -------------------------------------------------------------------------------
@@ -228,6 +234,7 @@ export class PhoneTool implements PhoneToolHost {
   private async look(turn: Turn): Promise<PhoneScreen> {
     const screen = await turn.device.screen()
     this.seen.set(turn.sessionId, { phone: turn.phone, screen })
+    this.changed.delete(turn.sessionId)
     return screen
   }
 
@@ -249,6 +256,7 @@ export class PhoneTool implements PhoneToolHost {
     const screen = isAnnotated ? await this.look(turn) : null
     const pixels = await turn.device.picture()
     const jpeg = await screenshotOf(pixels, screen?.elements ?? [])
+    this.changed.delete(turn.sessionId)
     return {
       text: `Screenshot of the phone, ${pixels.width} x ${pixels.height} pixels: x and y of click-at are places in it.${screen ? `\n${screen.elements.filter(({ takesTouch }) => takesTouch).map(lineOf).join('\n')}` : ''}`,
       picture: { data: jpeg.toString('base64'), mimeType: 'image/jpeg' },

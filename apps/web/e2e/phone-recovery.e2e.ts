@@ -34,9 +34,9 @@ function docker(...args: string[]): string {
   return stdout.trim()
 }
 const containerOf = (workspaceId: string) => docker('ps', '-q', '--filter', `label=nexgile.workspace=${workspaceId}`, '--filter', 'name=^nexgile-runner-')
-/** To the program of the phone, inside the container. */
-const signal = (container: string, name: string) =>
-  docker('exec', container, 'sh', '-c', `for d in /proc/[0-9]*; do tr '\\0' ' ' < $d/cmdline 2> /dev/null | grep -q '^[^ ]*node [^ ]*/emulator\\.mjs ' && kill -${name} \${d#/proc/}; done; true`)
+/** To the program of a phone, inside the container; without its name to those of all. */
+const signal = (container: string, name: string, phone = '') =>
+  docker('exec', container, 'sh', '-c', `for d in /proc/[0-9]*; do tr '\\0' ' ' < $d/cmdline 2> /dev/null | grep -q '^[^ ]*node [^ ]*/emulator\\.mjs .*-avd ${phone}' && kill -${name} \${d#/proc/}; done; true`)
 
 /** Starts Android 15 as a person does, and the app on it when it is installed already. */
 async function startPhone(page: Page): Promise<void> {
@@ -137,11 +137,19 @@ test('a connection that is away for a minute, an emulator that breaks, a runner 
   await shot(page, 'phone-awake')
 })
 
-test('the licence that is taken back and the switch that goes off end a phone that runs, within a minute', async ({ page, org, fakeGithub, fakeModel }) => {
+test('of two phones one breaks and the other goes on; the licence that is taken back and the switch that goes off end what runs, within a minute', async ({ page, org, fakeGithub, fakeModel }) => {
   test.setTimeout(420_000)
-  await phoneWorkspace(page, org, { fakeGithub, model: fakeModel })
+  const { target } = await phoneWorkspace(page, org, { fakeGithub, model: fakeModel })
   await openPhones(page)
   await startPhone(page)
+  await button(page, 'cloud.phone.more').click()
+  await page.getByRole('menuitem', { name: en('cloud.phone.startSecond', { system: 'Android 11' }) }).click()
+  await expect(panel(page).getByRole('heading', { name: en('cloud.phone.title', { system: 'Android 11' }) })).toBeVisible()
+  await isLive(page)
+  signal(containerOf(target.workspaceId), 'KILL', 'phone-2-')
+  await expect(message(page)).toContainText(en('cloud.phone.otherBroke'), { timeout: 30_000 })
+  await expect(panel(page).getByRole('heading', { name: en('cloud.phone.title', { system: 'Android 15' }) })).toBeVisible()
+  await isLive(page)
   await setLicence(org, false)
   await expect(message(page)).toContainText(en('cloud.phone.licence'), { timeout: 90_000 })
   await setLicence(org, true)

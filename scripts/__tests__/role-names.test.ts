@@ -85,6 +85,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'packages/browser-host/src/takeover.ts': { count: 2, why: PLACE },
   'packages/app-ui/src/renderer/components/browser/live-status.ts': { count: 2, why: PLACE },
   'packages/app-ui/src/renderer/components/screen/ScreenPanel.tsx': { count: 1, why: PLACE },
+  'packages/app-ui/src/renderer/components/screen/PhonePanel.tsx': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/projects/threads/ProjectChatMessage.tsx': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/apisetup/cloud-setup.ts': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/app-shell/input/NoConnectionNotice.tsx': { count: 1, why: PLACE },

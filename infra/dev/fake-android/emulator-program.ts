@@ -1,7 +1,7 @@
 /**
  * The program `emulator` of the made-up Android tools (MCH-8): takes the words that the real one takes, and keeps the phone beside its description.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
 import { serveEmulator } from './emulator.ts'
@@ -18,7 +18,12 @@ const keptFile = join(folder, 'made-up.json')
 /** From its start until it can be used, as with a real one. */
 const BOOT_MS = Number(process.env.MADE_UP_BOOT_MS ?? 3_000)
 
-const phone = new MadeUpPhone({ api, keep: kept => writeFileSync(keptFile, kept), fetch: ask })
+/** Whole or not at all, as the storage of a real one: it is killed at any moment. */
+const keep = (kept: string): void => {
+  writeFileSync(`${keptFile}.new`, kept)
+  renameSync(`${keptFile}.new`, keptFile)
+}
+const phone = new MadeUpPhone({ api, keep, fetch: ask })
 if (existsSync(keptFile)) phone.restore(readFileSync(keptFile, 'utf8'))
 let isBooted = false
 setTimeout(() => { isBooted = true }, BOOT_MS)

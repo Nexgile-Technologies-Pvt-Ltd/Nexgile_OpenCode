@@ -7,7 +7,7 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, Smartphone } from 'lucide-react'
 import { ANDROID_LICENCE, type OrgPhones } from '@nexgile/platform-client'
-import { formatDate, formatDay } from '../format'
+import { formatDate, formatDay, formatList } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { ANDROID_PRESET, changedList, missingHosts } from './pages/network-model'
 import { reasonOf } from '../shell/errors'
@@ -93,7 +93,7 @@ export function OrgPhonesView({ stored: { accepted }, canEdit, busy, saved, prob
       {accepted && closed.length > 0 && (
         <Notice tone="info">
           <div className="flex flex-col items-start gap-3" data-org-phones-closed="">
-            <p>{t('web.settings.workspaces.phones.closed', { hosts: new Intl.ListFormat(locale, { type: 'conjunction' }).format(closed) })}</p>
+            <p>{t('web.settings.workspaces.phones.closed', { hosts: formatList(closed, { locale }) })}</p>
             {canEdit
               ? <SecondaryButton disabled={busy} onClick={onAllow} data-org-phones-allow="">{t(busy ? 'web.settings.ai.saving' : 'web.settings.workspaces.phones.allow')}</SecondaryButton>
               : <p>{t('web.settings.network.readOnly')}</p>}

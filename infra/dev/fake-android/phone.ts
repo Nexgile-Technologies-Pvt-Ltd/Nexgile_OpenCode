@@ -349,6 +349,7 @@ export class MadeUpPhone {
         this.changed()
         return ok('Status: ok\nComplete\n')
       }
+      case 'pm list': return ok([...this.apps.keys()].filter(name => name.includes(args[2] ?? '')).map(name => `package:${name}\n`).join(''))
       case 'am force-stop': {
         const one = named(args[1])
         if (one) one.isRunning = false

@@ -275,12 +275,9 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
       const bash = offeredToolName(body, /^bash$/i)!
       const on = (command: string) => ({ toolCalls: [{ name: phone, arguments: { command } }] })
       const run = (command: string) => ({ toolCalls: [{ name: bash, arguments: { command } }] })
-      const all = toolResults(body, phone)
-      said.splice(0, said.length, ...all)
+      const did = toolResults(body, phone)
+      said.splice(0, said.length, ...did)
       const ran = toolResults(body, bash).length
-      const isRefused = (result: string | undefined) => result?.includes('Nothing was done') === true
-      if (isRefused(all.at(-1))) return on('snapshot')
-      const did = all.filter((result, i) => !isRefused(result) && !isRefused(all[i - 1]))
       const last = did.at(-1) ?? ''
       const ref = (text: string) => new RegExp(`(@e\\d+)[^\\n]*${text}`).exec(last)?.[1] ?? `@missing-${text}`
       if (ran === 0) return run('sh build.sh')
@@ -317,14 +314,14 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
     await expect(panel(page).locator('[data-phone-line]')).toContainText(APP)
     await shot(page, 'phone-agent-drives')
 
-    // The person takes it in the middle: the agent's next step waits, and is not done from what it saw before
+    // The person takes it in the middle: the agent's next step waits, looks for its button again and says that somebody had the phone
     await button(page, 'cloud.screen.takeOver').click()
     await expect(panel(page).getByText(en('cloud.phone.agentWaits'))).toBeVisible()
     taken.open()
     await holds(() => said.length, 3, 2_000, 'steps while the person drives')
     await button(page, 'cloud.screen.giveBack').click()
-    await until(10)
-    expect(said.filter(one => one.includes('Nothing was done'))).toHaveLength(1)
+    await until(9)
+    expect(said.filter(one => one.startsWith('A person had the phone since your last step'))).toHaveLength(1)
     expect(said.at(-2)).toContain('Sign in')
     expect(said.join('\n')).not.toContain('missing')
     expect(said.join('\n')).not.toContain('notes-2026')
@@ -332,7 +329,7 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
     const card = page.getByTestId('screen-film')
     await expect(card).toBeVisible({ timeout: 60_000 })
     await card.scrollIntoViewIfNeeded()
-    await expect(panel(page).locator('[data-phone-line]')).toContainText(/\d+ of \d+ steps/)
+    await expect(panel(page).locator('[data-phone-line]')).toContainText(/\d+ of \d+ steps? on it did/)
     await shot(page, 'phone-film-card')
     await expectNoSeriousViolations(page)
     await page.getByTestId('screen-film-play').click()

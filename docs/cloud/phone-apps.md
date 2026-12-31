@@ -2,8 +2,8 @@
 
 Code: the runner's part `apps/cloud-runner/src/phone/`, the channels in `packages/server-core/src/handlers/rpc/phone.ts`,
 what both sides share in `packages/protocol/src/phone.ts`, the licence in `apps/platform-api/src/phones/`, the panel
-`packages/app-ui/src/components/screen/PhonePanel.tsx`. Behind the switch `cloud.phone_emulator` (MCH-8, #2333), which is
-off until the owner opens it.
+`packages/app-ui/src/renderer/components/screen/PhonePanel.tsx`. Behind the switch `cloud.phone_emulator` (MCH-8, #2333),
+which is off until the owner opens it.
 
 An Android app that is built in a workspace is started there on a phone that the workspace runs itself: Google's emulator.
 People see and touch it in the panel **Phone** beside the Browser and the Screen panel, agents use it with their tool
@@ -81,8 +81,8 @@ seconds.
 - **Two at once** in one workspace, with 3.2 GB of free memory for each start.
 - **720 × 1280.** The buttons beside the picture: back, home, the open apps, turn, dark theme, network off, language, and a
   place on the map.
-- **What is kept.** The apps, their data and the language are there again at the next start. **Empty it** makes a new phone.
-  It lies in `/data/phones`, up to 8 GB for each, not in the workspace's files and not in its snapshots.
+- **What is kept.** The apps, their data and the language are there again at the next start. An agent's `reset` makes a new phone.
+  They lie in the hidden folder `.phones` of the workspace's volume, up to 8 GB for each, not in the workspace's files.
 - **The end.** Ten minutes after its last use it ends, and at once when the workspace sleeps. Use is somebody who looks at it,
   a touch, an agent's step and a film. A phone that stopped answering for a minute is ended, and the panel says so.
 
@@ -90,7 +90,8 @@ seconds.
 
 The rules are the [screen's](screen.md#who-drives-it): everybody in the workspace sees the picture, an editor takes it over
 with **Take over** and gives it back, one person or one agent at a time, a person goes first, viewers only watch. After a
-person had it, the agent looks again before it touches. Each phone is taken over for itself.
+person had it, the agent looks for the part again that it wants to touch, and touches no place that it saw before. Each phone is
+taken over for itself.
 
 ## What an agent does with it
 
@@ -99,8 +100,8 @@ person had it, the agent looks again before it touches. Each phone is taken over
 `screenshot`, `console` (the phone's log), and besides `back`, `home`, `turn`, `language de-DE`, `place 52.52 13.40`,
 `network-state offline`. Its `help` lists them all.
 
-- **Where it is allowed.** In the modes that may run commands. In **Explore** an agent only looks: `snapshot`, `find`,
-  `screenshot`, `console`, `wait` and the start. An app comes only from a file that the agent may read.
+- **Where it is allowed.** As a command is: it runs the project's own app. **Plan** refuses it, **Manual** asks the person first,
+  and in **Auto** the reviewer decides. An app comes only from a file that the agent may read.
 - **Each chat has a phone of its own** while there is one free, so two threads do not touch the same app. A third waits or is told so.
 - **The film.** `start-film` and `stop-film` keep what the phone shows as a WebM film with a picture for each step, as on the
   [screen](screen.md). It stands under the answer.
@@ -117,7 +118,7 @@ person had it, the agent looks again before it touches. Each phone is taken over
 - `./gradlew connectedDebugAndroidTest` runs the project's instrumentation tests on the phone that runs. Maestro and Appium find it
   by `adb`, when the repository brings them.
 - **A server in the workspace.** An app finds a dev server that listens in the workspace at `10.0.2.2:<port>`, as with an
-  emulator on a computer, and at `localhost:<port>`, because the runner keeps `adb reverse` for the open ports.
+  emulator on a computer, and at `localhost:<port>` after `adb reverse tcp:<port> tcp:<port>`.
 - Everything else the phone reaches goes through the workspace's [network rules](network-access.md), as everything in the workspace does.
 
 ## iPhones
@@ -130,7 +131,8 @@ with the same panel and the same tool.
 
 - The phone's program runs in a sandbox of its own: it alone gets `/dev/kvm`, it has the Android tools read-only, writes only the phones'
   folder, and does not see the workspace's files or secrets. A command of a thread or a terminal does not see `/dev/kvm`.
-- Its control channel (gRPC) needs a token that only the runner has. A command reaches the phone by `adb` alone, as a developer does.
+- Its control channel (gRPC) is on the sandbox's own network, and the runner alone reaches it: the ports that commands get do not have it.
+  A command reaches the phone by `adb`, as a developer does.
 - An app on the phone is a program that the workspace wrote, and reaches what the workspace reaches, no more.
 - **For whoever runs the machine:** with `/dev/kvm` a workspace's container reaches one more part of the machine's kernel. That is
   why it is off until its administrator turns it on, and why smaller workspaces never get it.

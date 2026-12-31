@@ -55,7 +55,7 @@ function Message({ title, children }: { title: string; children?: React.ReactNod
 /** While no phone runs: what one is for, why there is none, or that it comes. */
 function NoPhone({ state, refused, mayStart, onStart }: { state: PhonesState; refused: string; mayStart: boolean; onStart: (system: PhoneSystem) => void }) {
   const { t } = useTranslation()
-  if (state.status === 'not-here') return <Message title={t('cloud.phone.notHere')}><p className="max-w-prose">{state.reason}</p></Message>
+  if (state.status === 'not-here') return <Message title={t('cloud.phone.notHere')}><p className="max-w-prose">{state.reason}</p><p className="max-w-prose">{t('cloud.phone.notHereHint')}</p></Message>
   if (state.status === 'too-small') return <Message title={t('cloud.phone.tooSmall')}><p className="max-w-prose">{t('cloud.phone.tooSmallHint')}</p></Message>
   if (state.status === 'licence') return <Message title={t('cloud.phone.licence')}><p className="max-w-prose">{t('cloud.phone.licenceHint')}</p></Message>
   return (
@@ -231,8 +231,7 @@ export function PhonePanel({ dockId, sessionId, state, leading, onClose }: {
       const { phones } = await api.start(system)
       setChosen(phones.find(({ id }) => !before.has(id))?.id)
     } catch (error) {
-      if (before.size > 0) tell(error)
-      else setRefused(error instanceof Error ? error.message : String(error))
+      setRefused(error instanceof Error ? error.message : String(error))
     }
   }
   const end = async () => {
@@ -242,6 +241,9 @@ export function PhonePanel({ dockId, sessionId, state, leading, onClose }: {
   }
 
   const name = phone ? t('cloud.phone.title', { system: systemName(phone) }) : t('cloud.phone.name')
+  /** Beside a phone that runs: why there is no second one. */
+  const otherOne = refused ? `${t('cloud.phone.otherRefused')} ${refused}`
+    : state.ended?.how === 'failed' || state.ended?.how === 'hung' ? `${t('cloud.phone.otherBroke')} ${state.ended.reason ?? ''}`.trim() : ''
   const isWide = phone ? phone.size.width > phone.size.height : false
   return (
     <DockFrame data-phone-panel="" role="region" aria-label={t('cloud.phone.name')} expanded={expanded} resizeLabel={t('cloud.phone.resizePanel')}>
@@ -312,6 +314,7 @@ export function PhonePanel({ dockId, sessionId, state, leading, onClose }: {
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-2.5 text-[0.8125rem] text-secondary">
               <h3 className="text-[0.875rem] font-medium text-foreground">{name}</h3>
+              {otherOne && <p role="status" data-phone-message="" className="wrap-anywhere">{otherOne}</p>}
               {mayUse && <PhoneButtons phone={phone} busy={busy} act={(action) => { void act(action) }} />}
               {!mayUse && (!phone.hasNetwork || phone.isDark) && <p>{[...(phone.hasNetwork ? [] : [t('cloud.phone.noNetwork')]), ...(phone.isDark ? [t('cloud.phone.dark')] : [])].join(' · ')}</p>}
               <p data-phone-line="" className="wrap-anywhere">
