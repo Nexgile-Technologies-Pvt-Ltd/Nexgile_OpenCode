@@ -1,7 +1,7 @@
 /** What waits in the tab for the person whose sign-in ended (`kept-typing.ts`). The fields of a page are in e2e/specs/specs-sign-in-ends.e2e.ts. */
 import { describe, expect, test } from 'bun:test'
 import { COMMENT_DRAFT_PREFIX, KEPT_TYPING_PREFIX } from '../../security/clear-browser-data'
-import { hasKeptTyping, keepTyping, readKeptTyping, returnComments, taken, writeKeptTyping } from '../kept-typing'
+import { hasKeptTyping, keepTyping, PAGES, readKeptTyping, returnComments, taken, writeKeptTyping } from '../kept-typing'
 
 function storage(entries: Record<string, string> = {}, refuses = false) {
   const map = new Map(Object.entries(entries))
@@ -51,6 +51,16 @@ describe('the words', () => {
     expect(readKeptTyping('olivia', null)).toBeNull()
     expect(hasKeptTyping(null)).toBe(false)
   })
+})
+
+test('words are kept where people write to each other and on the scheduled tasks of a workspace, not where keys are entered', () => {
+  const workspace = '/o/acme/agents/w/01a2c9c5-baa7-712f-8961-07a68564ae23'
+  for (const page of ['/o/acme/specs/SHOP', '/o/acme/home', '/shared/abc', '/o/acme/agents/security?area=all', `${workspace}?route=automations%2Fscheduled%2Fautomation%2Fa1b2c3&ws=cloud`, `${workspace}?ws=cloud&route=automations/scheduled`, `${workspace}?route=automations`]) {
+    expect([page, PAGES.test(page)]).toEqual([page, true])
+  }
+  for (const page of ['/o/acme/settings/members', '/account', workspace, `${workspace}?route=settings%2Fsources`, `${workspace}?route=automationsx`, `${workspace}?from=x#route=automations`, `/o/acme/settings?next=/o/acme/agents/w/a?route=automations`]) {
+    expect([page, PAGES.test(page)]).toEqual([page, false])
+  }
 })
 
 describe('the comments that were begun, which know no person', () => {

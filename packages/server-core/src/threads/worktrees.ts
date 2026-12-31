@@ -13,7 +13,8 @@
  *   (written as `.gitignore` is) lists them.
  * - `worktree add` runs with the repository's hooks off, and the worktree is locked with the
  *   thread's name, so no `git worktree prune` removes it. A folder or branch that already exists
- *   is never reused.
+ *   is never reused. While one is made, a note beside it says so, until the thread's record knows it
+ *   (`isKnown`): what an end of the app in between left goes away when the thread starts again.
  * - Every commit the thread makes ends with `Nexgile-Thread: <project8>/<thread8>`: its commands
  *   run with `core.hooksPath` set (through `GIT_CONFIG_COUNT`, which no file holds) to a folder
  *   of the thread's whose hooks run the repository's own hook first, then add the trailer.
@@ -30,7 +31,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { CO_AUTHOR_TRAILER, getCoAuthorPreference } from '@nexgile/shared/config'
@@ -268,6 +269,12 @@ export function chatHooks(hooksBase = join(CONFIG_DIR, 'thread-hooks')): string 
   return dir
 }
 
+/** What stands beside a worktree that is being made: its new branch, and the commit that this began at. */
+interface MakingNote {
+  branch: string
+  commit: string
+}
+
 export class ThreadWorktrees {
   readonly base: string
   readonly hooksBase: string
@@ -360,6 +367,7 @@ export class ThreadWorktrees {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
+    await this.clearCutOff(repoRoot, worktree)
     if (existsSync(worktree)) throw new Error(`${worktree} already exists`)
     // THR-11: a chat moved to a thread starts from exactly the branch the person is on (`base`).
     const base = request.base ?? (request.baseBranch ? await this.namedBase(repoRoot, request.baseBranch, request.baseOfRun) : await resolveBase(repoRoot))
@@ -373,6 +381,20 @@ export class ThreadWorktrees {
     mkdirSync(this.base, { recursive: true })
     // One thread it waited for: its branch is the start point. Several: the base, each merged in.
     const startPoint = after.length === 1 ? `refs/heads/${after[0]}` : base
+    if (!request.changesFollow) {
+      const commit = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${startPoint}^{commit}`])
+      writeFileSync(this.noteOf(worktree), JSON.stringify({ branch, commit: commit.stdout.trim() } satisfies MakingNote))
+    }
+    try {
+      return await this.make({ repoRoot, worktree, branch, base, after, startPoint }, request)
+    } catch (error) {
+      // What it began it took away again. A folder that stays keeps its note, for the next start of the thread.
+      if (!existsSync(worktree)) this.isKnown(worktree)
+      throw error
+    }
+  }
+
+  private async make({ repoRoot, worktree, branch, base, after, startPoint }: { repoRoot: string; worktree: string; branch: string; base: string; after: string[]; startPoint: string }, request: { projectId: string; threadId: string; folder: string; changesFollow?: boolean }): Promise<ThreadWorkplace> {
     // --no-track: the thread's branch never pushes to its base by accident.
     const added = await git(repoRoot, [...this.noHooks(), 'worktree', 'add', '--no-track', '-b', branch, worktree, startPoint], { timeoutMs: ADD_TIMEOUT_MS })
     if (!added.ok) throw new Error(gitReason(added.stderr) || 'git worktree add failed')
@@ -406,6 +428,39 @@ export class ThreadWorktrees {
       mkdirSync(workDir, { recursive: true })
     }
     return { kind: 'worktree', repoRoot, worktree, workDir, branch, base, ...(after.length ? { startedFrom: after } : {}) }
+  }
+
+  private noteOf(worktree: string): string {
+    return join(this.base, `.making-${basename(worktree)}.json`)
+  }
+
+  /** The thread's record has this worktree now: from here on nothing takes it away but the thread's own end. */
+  isKnown(worktree: string): void {
+    rmSync(this.noteOf(worktree), { force: true })
+  }
+
+  /**
+   * A start of this thread that ended with the app between `git worktree add` and the thread's record: nobody has worked in that
+   * folder, half of its files may be missing, and no record says that it is there. It goes, with its branch when that still stands
+   * where it was made. Without a note nothing goes.
+   */
+  private async clearCutOff(repoRoot: string, worktree: string): Promise<void> {
+    let note: MakingNote
+    try {
+      note = JSON.parse(readFileSync(this.noteOf(worktree), 'utf-8')) as MakingNote
+    } catch {
+      return
+    }
+    if (existsSync(worktree)) this.log(`${worktree} was not finished when the app stopped: it is made again`)
+    const remove = () => git(repoRoot, ['worktree', 'remove', '--force', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
+    // Git refuses a folder that it had only begun; without the folder it takes its own entry away
+    if (!(await remove()).ok) {
+      rmSync(worktree, { recursive: true, force: true })
+      await remove()
+    }
+    const tip = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${note.branch}`])
+    if (tip.ok && note.commit && tip.stdout.trim() === note.commit) await git(repoRoot, ['branch', '-D', note.branch])
+    this.isKnown(worktree)
   }
 
   /** Whether `folder` of the repository holds a file git has or could take (ignored ones do not count). */

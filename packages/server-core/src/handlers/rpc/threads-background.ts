@@ -69,8 +69,7 @@ export function threadsProjects(): BackgroundProject[] {
 
 /**
  * What `threads:openProject` does, for every project and without a window: watch its PRs and GitHub event triggers,
- * schedule its Queued threads (a thread marked running that no session runs is marked `app_closed` first), and let
- * its coordinator go on. One project that fails does not keep the others from it; each failure is in `failed`.
+ * mark each thread that a stop cut off as `app_closed`, begin with its Queued threads, and let its coordinator go on. One project that fails does not keep the others from it; each failure is in `failed`.
  */
 export async function startProjectsInBackground(): Promise<{ projects: BackgroundProject[]; failed: Array<{ projectId: string; error: string }> }> {
   const service = getThreadsService()
@@ -79,7 +78,9 @@ export async function startProjectsInBackground(): Promise<{ projects: Backgroun
   for (const p of projects) {
     try {
       service.watchProject(p.workspaceId, p.projectId)
-      await service.runner.schedule(p.workspaceId, p.projectId)
+      await service.runner.markCutOff(p.workspaceId, p.projectId)
+      // In the background: a long line of Queued threads must not keep the workspace shut for everybody until the last of them ran
+      void service.runner.schedule(p.workspaceId, p.projectId)
       service.tellOutsideThreads(p.workspaceId, p.projectId)
       service.coordinator.resume(p.workspaceId, p.projectId)
     } catch (error) {

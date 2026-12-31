@@ -14,6 +14,7 @@ import { BUDGET_ENDED } from '../../../modules/usage/runner-spending.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { cleanUpTaskMessages, CLEANUP_JOB, SWEEP_JOB, sweepTaskStarts } from '../jobs.ts'
 import { HOLD_MS, START_JOB, waitMs, whyNot } from '../start.ts'
+import type { TaskStart } from '@nexgile/shared/threads/task-starts'
 import { FakeWorkspaces, HOUR, MINUTE, startsWorld, task, type StartsWorld } from './world.ts'
 
 setDefaultTimeout(60_000)
@@ -148,6 +149,28 @@ describe('a workspace that cannot take them', () => {
     expect(await s.jobs()).toBe(0)
     await s.tell(ws, [task(id)])
     expect(await s.jobs()).toBe(1)
+    expect(s.spaces.numbers(ws)).toEqual([1])
+  })
+  test('a runner that comes up while a call to it fails is asked again a second later, and once only', async () => {
+    const { ws, id, url } = await fresh()
+    await s.send(url, {})
+    const early = async (isUp: boolean) => {
+      later(5)
+      if (isUp) await s.tell(ws, [task(id)])
+      later(5)
+      refuse('disconnected', 'starting')
+    }
+    await withSpaces({ before: () => early(true) }, () => s.jobs())
+    const next = async () => (await s.queue(ws))!.next_at!.getTime() - s.w.clock.now
+    expect(await s.queue(ws)).toMatchObject({ reason: 'unreachable', tries: 1, held_by: null })
+    expect(await next()).toBe(1_000)
+    expect(await s.jobs()).toBe(0)
+    later(1_000)
+    // it said nothing new: the usual wait
+    await withSpaces({ before: () => early(false) }, () => s.jobs())
+    expect(await next()).toBe(waitMs(1))
+    later(waitMs(1))
+    await s.jobs()
     expect(s.spaces.numbers(ws)).toEqual([1])
   })
   test('the switches: off for the organisation or for agent work, they wait and go on afterwards', async () => {
@@ -334,6 +357,57 @@ describe('nothing is lost and nothing comes twice', () => {
     expect(sent.a + sent.b).toBeGreaterThan(10)
     for (const t of ['a', 'b'] as const) expect(s.spaces.numbers(ws, t)).toEqual(Array.from({ length: sent[t] }, (_, i) => i + 1))
     expect((await s.w.t.admin`select 1 from cowork_task_messages where workspace_id = ${ws} and state = 'waiting'`).length).toBe(0)
+  })
+  test('messages, their repeats, the answers of the workspace and what it tells of its runs, all at the same moment: none is refused, none waits for ever', async () => {
+    const { ws, urls } = await fresh(['a', 'b'], { runs: 'continue' })
+    const thread = (taskId: string) => `one-${taskId}-${ws}`
+    const wrong: unknown[] = []
+    let toTell: TaskStart[] = []
+    /** What a runner tells while its answers are still on the way, the newest first. */
+    const tell = async () => {
+      const starts = toTell.reverse()
+      toTell = []
+      for (const state of starts.length > 0 ? ['working', 'finished'] : []) {
+        const answer = await s.events(ws, starts.map((start) => ({ startId: start.id, taskId: start.taskId, threadId: thread(start.taskId), projectId: 'p1', state })))
+        if (answer.status !== 200 || (answer.body.rejected as unknown[]).length > 0) wrong.push(answer.text)
+      }
+    }
+    await withSpaces(
+      {
+        answer: (start) => ({ id: start.id, state: 'started', projectId: 'p1', threadId: thread(start.taskId) }),
+        after: async (_, starts) => {
+          toTell.push(...starts)
+          await Bun.sleep(5)
+        },
+      },
+      async () => {
+        let works = true
+        const work = Promise.all([
+          (async () => {
+            while (works) if ((await s.jobs()) === 0) await Bun.sleep(1)
+          })(),
+          (async () => {
+            for (; works; await Bun.sleep(40)) await tell()
+          })(),
+        ])
+        for (let i = 1; i <= 60; i++) {
+          // each with some that came before, in another order
+          const round = (['a', 'b'] as const).flatMap((t) => [i, i - 7, i - 2, i - 11].filter((n) => n > 0).map((n) => s.send(urls[t]!, { n }, { 'idempotency-key': `${n}` })))
+          wrong.push(...(await Promise.all(round)).filter((r) => r.status !== 202).map((r) => r.text))
+        }
+        works = false
+        await work
+        await s.jobs()
+        await tell()
+      },
+    )
+    expect(wrong).toEqual([])
+    for (const t of ['a', 'b']) {
+      expect(s.spaces.numbers(ws, t)).toEqual(Array.from({ length: 60 }, (_, i) => i + 1))
+      const messages = await s.messages(ws, t)
+      expect([...new Set(messages.map((m) => m.state))]).toEqual(['finished'])
+      expect(messages.filter((m) => m.content !== null).length).toBeLessThanOrEqual(12)
+    }
   })
   test('a server that died holds its workspace a minute at most, and the sweep finds what nobody looks after', async () => {
     const { ws, url } = await fresh()

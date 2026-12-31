@@ -82,6 +82,8 @@ export interface StartsWorld {
   tell(workspaceId: string, tasks: RunnerTask[], orgId?: string): Promise<Answer>
   /** A runner event of the workspace. */
   event(workspaceId: string, data: Record<string, unknown>, orgId?: string): Promise<Answer>
+  /** Several of them in one call, as a runner tells them. */
+  events(workspaceId: string, all: ReadonlyArray<Record<string, unknown>>, orgId?: string): Promise<Answer>
   call(who: Person | null, method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<Answer>
   path(workspaceId: string, taskId: string, rest?: string, orgId?: string): string
   /** The address of a task, made by its owner. */
@@ -152,7 +154,11 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
       return id
     },
     tell: (workspaceId, tasks, orgId = A) => runnerPost(orgId, workspaceId, 'tasks', { tasks }),
-    event: (workspaceId, data, orgId = A) => runnerPost(orgId, workspaceId, 'events', { events: [{ id: Bun.randomUUIDv7(), type: 'task_start.changed', at: new Date(w.clock.now).toISOString(), data: { spentUsd: 0, at: new Date(w.clock.now).toISOString(), ...data } }] }),
+    event: (workspaceId, data, orgId = A) => world.events(workspaceId, [data], orgId),
+    events: (workspaceId, all, orgId = A) => {
+      const at = new Date(w.clock.now).toISOString()
+      return runnerPost(orgId, workspaceId, 'events', { events: all.map((data) => ({ id: Bun.randomUUIDv7(), type: 'task_start.changed', at, data: { spentUsd: 0, at, ...data } })) })
+    },
     call: (who, method, path, body, headers) => app.call(who, method, path, body, headers),
     path: (workspaceId, taskId, rest = '', orgId = A) => `/api/v1/orgs/${orgId}/workspaces/${workspaceId}/tasks/${taskId}${rest}`,
     async address(workspaceId, taskId, who = P.owner) {
