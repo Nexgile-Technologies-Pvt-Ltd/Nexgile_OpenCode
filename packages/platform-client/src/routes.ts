@@ -245,6 +245,7 @@ import { SSO_ROUTES } from './schemas/sso.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
 import { TICKET_START_ROUTES } from './schemas/ticket-starts.ts'
 import { CHAT_PROGRAM_ROUTES } from './schemas/chat-programs.ts'
+import { COMMENT_COMMAND_ROUTES } from './schemas/comment-commands.ts'
 import { COWORK_THREAD_ROUTES } from './schemas/cowork-threads-api.ts'
 import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
 import { THREAD_MACHINE_ROUTES } from './schemas/thread-machines.ts'
@@ -297,6 +298,7 @@ export const ROUTES = {
   ...TASK_START_ROUTES,
   ...TICKET_START_ROUTES,
   ...CHAT_PROGRAM_ROUTES,
+  ...COMMENT_COMMAND_ROUTES,
   ...COWORK_THREAD_ROUTES,
   ...ENVIRONMENT_ROUTES,
   ...ENVIRONMENT_PROPOSAL_ROUTES,

@@ -127,6 +127,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `codeSearches.settings` (PUT /api/v1/orgs/:orgId/code-searches/repositories/:repositoryId/:search) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.start` (POST /api/v1/orgs/:orgId/code-searches) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.stop` (POST /api/v1/orgs/:orgId/code-searches/:searchId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
+| `commentCommands.repositories.list` (GET /api/v1/orgs/:orgId/comment-commands/repositories) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-9 |
+| `commentCommands.repositories.update` (PUT /api/v1/orgs/:orgId/comment-commands/repositories/:repositoryId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-9 |
 | `data.addNote` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/notes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
 | `data.addSchedule` (POST /api/v1/orgs/:orgId/data-pages/:pageId/schedules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.ask` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |

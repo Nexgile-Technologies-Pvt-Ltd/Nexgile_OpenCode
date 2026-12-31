@@ -160,6 +160,8 @@ export interface FakeBitbucketServer extends SourceFake {
   /** Who signs in with OAuth 2.0: a user, and what they may in each project. */
   readonly oauth: FakePeopleOAuth
   signsIn(user: FakeServerUser, projects: Record<string, 'read' | 'write'>): void
+  /** DOR-9: what somebody may in one repository, `<PROJECT>/<repository>`. */
+  mayIn(user: FakeServerUser, fullName: string, permission: 'read' | 'write' | 'admin'): void
   repository(fullName: string, options?: { mainBranch?: string; public?: boolean; archived?: boolean }): FakeServerRepository
   /** The names of a project's repositories. */
   names(project: string): string[]
@@ -216,6 +218,8 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     return users.get(name)!
   }
   const ada = () => userOf('ada', 'Ada Example')
+  /** By the repository's id and the name of the account. */
+  const permissions = new Map<FakeServerRepository['id'], Map<string, 'read' | 'write' | 'admin'>>()
 
   // ── who asks ─────────────────────────────────────────────────────────────
 
@@ -306,6 +310,15 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     if (!token) return error(401, 'Authentication failed. Please check your credentials and try again.', 'auth.IncorrectPasswordAuthenticationException')
     if (parts[0] === 'users' && !parts[1]) {
       const wanted = (query.get('filter') ?? '').toLowerCase()
+      // DOR-9: "Only users with this permission": the only one that anybody asks for
+      if (query.has('permission.1')) {
+        const [name, key, slug] = ['permission.1', 'permission.1.projectKey', 'permission.1.repositorySlug'].map((k) => query.get(k) ?? '')
+        if (name !== 'REPO_WRITE') return error(400, `'${name}' is not a valid permission.`, 'java.lang.IllegalArgumentException')
+        const asked = repositories.find((r) => r.project.toUpperCase() === key!.toUpperCase() && r.slug === slug!.toLowerCase())
+        if (!asked || !sees(token, asked)) return none(`Repository ${key}/${slug} does not exist.`, 'repository.NoSuchRepositoryException')
+        const may = permissions.get(asked.id)
+        return listOf(request, [...users.values()].filter((u) => u.type === 'NORMAL' && ['write', 'admin'].includes(may?.get(u.name) ?? '') && [u.name, u.displayName, u.emailAddress].some((t) => t.toLowerCase().includes(wanted))).map(userJson))
+      }
       return listOf(request, [...users.values()].filter((u) => u.type === 'NORMAL' && [u.name, u.displayName, u.emailAddress].some((t) => t.toLowerCase().includes(wanted))).map(userJson))
     }
     const listed = (items: FakeServerRepository[]) => listOf(request, items.filter((r) => (query.get('permission') === 'REPO_WRITE' ? writes(token, r) : sees(token, r))).sort((a, b) => (a.fullName < b.fullName ? -1 : 1)).map(repositoryJson))
@@ -769,6 +782,11 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     user: (name, displayName) => userOf(name, displayName),
     oauth,
     signsIn: (user, projects) => void signedIn.set(user.name, { user, projects }),
+    mayIn(user, fullName, permission) {
+      const { id } = repositories.find((r) => r.fullName.toLowerCase() === fullName.toLowerCase())!
+      if (!permissions.has(id)) permissions.set(id, new Map())
+      permissions.get(id)!.set(user.name, permission)
+    },
     repository: makeRepository,
     names: (project) => repositories.filter((r) => r.project === project).map(({ slug }) => slug),
     removeRepository(fullName) {

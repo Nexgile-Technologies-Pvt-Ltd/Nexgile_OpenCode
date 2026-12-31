@@ -749,6 +749,12 @@ export const threadRecordSchema = z.object({
    */
   opensPullRequest: z.literal(true).optional().catch(undefined),
   /**
+   * DOR-9: its commits go onto the branch of a pull request that is open already, the one it started from, instead of into a request of
+   * their own (`landingOfThread`). `from`: the commit that branch stood at then, which its changes are compared with. `commit`: the
+   * newest of its commits that the branch has at the host.
+   */
+  landsOn: z.object({ branch: nonEmpty, from: nonEmpty.optional(), commit: nonEmpty.optional() }).optional().catch(undefined),
+  /**
    * HND-02: the only sources its session may use (`enabledSourceSlugs` of its session, an automation's restrictions);
    * absent: the session's own default.
    */

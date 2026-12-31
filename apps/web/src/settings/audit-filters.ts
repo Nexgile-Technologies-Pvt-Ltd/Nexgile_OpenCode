@@ -93,6 +93,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'agent_limits',
   'code_index',
   'code_search',
+  'comment_command',
   'machine',
   'machine_pool',
   'environment',

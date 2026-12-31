@@ -98,7 +98,7 @@ It needs an administrator of the repository.
    **Merged** and **Declined**.
 4. If you use Nexgile's workspaces, choose **Approved**, **Changes Request created** and **Comment created** as well: a workspace
    that waits for a review then goes on at once. **Comment created** is also what answers `/nexgile fix` at once, if Nexgile reviews
-   your pull requests.
+   your pull requests. Commands in comments (`/nexgile` and a task) do not work without it.
 5. Select **Save**, and do the same in each repository that you use in Nexgile.
 
 Atlassian describes the form in [Manage webhooks](https://support.atlassian.com/bitbucket-cloud/docs/manage-webhooks/).
@@ -215,6 +215,7 @@ agent does not see it; Git gets it from Nexgile when it asks.
 | Why a step of a pipeline failed | Pipelines: **Read** |
 | Drift checks on pull requests | Pull requests: **Read**, and the webhook |
 | The automatic review of pull requests | Repositories: **Read** and Pull requests: **Read** |
+| Commands in comments (`/nexgile` and a task) that change code | Repositories: **Write**, Pull requests: **Write**, and the webhook with **Comment created** |
 
 ## What the check does
 

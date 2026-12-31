@@ -244,6 +244,8 @@ export const OutsideThreadChangedData = z.strictObject({
   /** DOR-7: it finished and its folder holds no change, so no pull request will follow. */
   changedNothing: z.literal(true).optional(),
   branch: z.string().min(1).max(300).optional(),
+  /** DOR-9: the branch of an open pull request onto which it puts its commits, and the newest of them that the code host has there. */
+  landed: z.strictObject({ branch: z.string().min(1).max(300), commit: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/) }).optional(),
   /** DOR-7: the steps of its plan, only of a thread that was started with `tellPlan`. */
   plan: z.array(CoworkThreadPlanStep).max(COWORK_THREAD_LIMITS.planSteps).optional(),
   /** AUT-6: what it found out about an alarm, only of a thread that was started with `tellIncident`. */

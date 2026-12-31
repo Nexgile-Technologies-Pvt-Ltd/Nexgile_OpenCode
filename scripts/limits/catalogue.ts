@@ -678,6 +678,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
   ['reviews.*', 'PRQ-1'],
+  ['commentCommands.*', 'DOR-9'],
   ['reviews.overview', 'PRQ-2'],
   ['reviews.numbers.*', 'PRQ-2'],
   ['reviews.missed.*', 'PRQ-2'],

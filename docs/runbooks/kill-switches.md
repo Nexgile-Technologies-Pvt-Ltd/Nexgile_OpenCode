@@ -158,6 +158,18 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **Command and back on**: `kill cloud.start_outside` (or `set cloud.start_outside --deny-org <slug>` for one organisation), then
   `set cloud.start_outside --enabled true --allow-org <slug>`.
 
+### cloud.comment_commands
+
+- **For one organisation**: `set cloud.comment_commands --enabled true --allow-org <slug>`. It needs `cloud.start_outside` too, and is off as well
+  where `cloud.ai` is.
+- **When to take it away**: comments on pull requests start work that nobody wants, or our answers fill the pull requests. For one repository it is
+  enough that an owner or admin of the organisation switches the commands off ([Commands in pull requests](../cloud/pull-request-commands.md)).
+- **Command**: `bun run admin flags set cloud.comment_commands --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.comment_commands …` for all.
+- **What people see**: a comment that begins with `/nexgile` gets no mark and no answer. **Settings**, **Git** does not show the commands.
+- **What keeps working**: `/nexgile fix` under a finding of the automatic review and `/nexgile drift` on GitHub, as before. Threads that work go on, and
+  our answers follow them; to end those, stop the threads.
+- **Back on**: `bun run admin flags set cloud.comment_commands --enabled true --allow-org <slug> …`. Comments that were written in between start nothing.
+
 ### cloud.task_starts
 
 - **For one organisation**: `set cloud.task_starts --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.

@@ -2596,6 +2596,10 @@ The base tables:
   `org_message_rules_for_all`: whom somebody asks, what everybody may read, and whether excerpts are kept. `message_rule_hits`: that a rule found something, for whom,
   where and what came of it, for 90 days; an excerpt, encrypted, for 30. `message_rule_days`: the numbers of the page, so that it counts no record. To
   `workspace_rules_held` it adds `messages`: whether the machine of a workspace holds these rules.
+- `0739_comment_commands.sql` (DOR-9, [commands in the comments of pull requests](pull-request-commands.md)) adds to `cowork_threads` whether the commits go onto the
+  branch of an open pull request (`onto_base`), and the newest one that is there (`landed_commit`); `comment_command_repositories`, what is set for the commands of a
+  repository; and `comment_commands`, one row for each comment that was a command, by its number on the code host, with the thread that it started and our answer. Both on the
+  tenant convention with `guest_limit`; they go with their repository. Expand only: new tables, a column with a usual value and one that may be empty.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -284,6 +284,19 @@ export const FLAGS = [
     enforcedIn: 'cowork/threads/service.ts and dispatcher.ts (every start and every message, whatever the door), and the runner, through the heartbeat (packages/server-core/src/threads/outside.ts)',
   },
   {
+    key: 'cloud.comment_commands',
+    description:
+      'Commands in the comments of pull requests (DOR-9): `/nexgile <task>` gives an agent work on the branch, and `review`, `drift`, `stop` and `help`, on every code host, for people who may push to the repository there. Off: no comment starts or stops anything but `/nexgile fix` of the automatic review and `/nexgile drift` of the drift checks, as before; Settings, Git does not show the commands; what is set for a repository stays, and threads that work go on.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['commentCommands.repositories.list', 'commentCommands.repositories.update'] },
+    enforcedIn: '`commandsOn` of cowork/commands (webhooks.ts: no comment is taken; job.ts: one that waits does nothing). `cloud.start_outside` stops it too',
+  },
+  {
     key: 'cloud.task_starts',
     description:
       'What starts a scheduled task of a Cowork workspace from outside (#2299): its address, that any tool can send a message to, what came in for it, and starting it again. Off: the page of a task, its schedule and its runs are as before; an address answers 403 and nothing starts; addresses and messages stay.',

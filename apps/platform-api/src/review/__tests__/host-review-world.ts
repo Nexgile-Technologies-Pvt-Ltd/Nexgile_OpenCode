@@ -92,6 +92,16 @@ export interface ReviewHostDriver {
   hook(): Promise<void>
   tell(n: number, what: Told, before?: string): Promise<void>
   tellComment(n: number, comment: number, answer: number): Promise<void>
+  /** A person writes a comment below the pull request, beside a line of the change or under another comment, and the host tells of it (DOR-9). Its number. */
+  write(n: number, body: string, o?: { who?: Writer; at?: { path: string; line: number }; under?: number }): Promise<number>
+  /** What stands in the conversation of a comment after it, or on GitHub below the pull request, where it has none. */
+  after(n: number, comment: number): Array<{ id: number; body: string }>
+  /** The signs that somebody put on a comment. */
+  signs(n: number, comment: number): number
+  /** Whether a person may push to the repository. */
+  mayPush(who: Writer, may: boolean): Promise<void>
+  /** A rule that takes nothing onto the branch but from a pull request. */
+  protect(branch: string): Promise<void>
   /** The next calls whose address has `path` get this answer. */
   fail(path: RegExp, status: number, o?: { times?: number; retryAfter?: number; method?: string }): void
   repair(): void
@@ -138,6 +148,8 @@ export class HostReviewWorld extends ReviewWorld {
   readonly drivers: ReviewHostDriver[] = []
   protected override readonly hooks = [WEBHOOK_JOB, GITLAB_WEBHOOK_JOB, AZURE_WEBHOOK_JOB, BITBUCKET_WEBHOOK_JOB]
   private made = 0
+  /** Who may push at Azure DevOps, which says it to nobody but themselves. */
+  readonly pushers = new Map<string, boolean>()
   /** Who may do what in GitLab's projects. */
   private readonly members = new Map<number, Record<number, 'developer'>>()
 
@@ -258,6 +270,11 @@ export class HostReviewWorld extends ReviewWorld {
     const us = `project_${id}_bot_${'0'.repeat(8)}`
     let send: ((event: string, body: Record<string, unknown>) => Promise<void>) | null = null
     let read = gitlab.requests.length
+    const tellNote = async (n: number, id: number) => {
+      const talk = mr(n).discussions.find((d) => d.notes.some((x) => x.id === id))!
+      const note = talk.notes.find((x) => x.id === id)!
+      await send?.('Note Hook', { object_kind: 'note', event_type: 'note', project, object_attributes: { id: note.id, note: note.body, noteable_type: 'MergeRequest', discussion_id: talk.id, action: 'create' }, merge_request: { iid: n, state: mr(n).state } })
+    }
     const project = { id, path_with_namespace: `acme/${path}`, visibility_level: o.visibility === 'public' ? 20 : 0 }
     return this.connected({
       name: 'GitLab', product: 'gitlab', fullName: `acme/${path}`, installationId, repositoryId: created.body.repositories[0].id, git,
@@ -285,6 +302,23 @@ export class HostReviewWorld extends ReviewWorld {
         return s ? { state: s.status === 'pending' || s.status === 'running' ? 'running' : s.status === 'success' ? 'good' : 'bad', text: s.description ?? '' } : null
       },
       answer: (n, c, body, who = OTTO) => gitlab.answerNote(id, n, c, { body, author: who.name, authorId: Number(who.id) }),
+      write: async (n, body, { who = OTTO, at, under } = {}) => {
+        const by = { body, author: who.name, authorId: Number(who.id) }
+        const made = under === undefined ? gitlab.addNote(id, n, { ...by, ...(at ? { position: { ...at, side: 'new' as const, startLine: null, commit: git.head(mr(n).sourceBranch)! } } : {}) }) : gitlab.answerNote(id, n, under, by)
+        await tellNote(n, made)
+        return made
+      },
+      after: (n, c) => {
+        const { notes } = mr(n).discussions.find((d) => d.notes.some((x) => x.id === c))!
+        return notes.slice(notes.findIndex((x) => x.id === c) + 1).map((x) => ({ id: x.id, body: x.body }))
+      },
+      signs: (n, c) => mr(n).discussions.flatMap((d) => d.notes).find((x) => x.id === c)!.emojis?.length ?? 0,
+      mayPush: async (who, may) => {
+        const roles: Record<number, 'developer' | 'reporter'> = { ...this.members.get(Number(who.id)), [id]: may ? 'developer' : 'reporter' }
+        this.members.set(Number(who.id), roles as Record<number, 'developer'>)
+        gitlab.people.add({ id: Number(who.id), login: who.name, name: who.name, email: `${who.name}@octo.test`, roles })
+      },
+      protect: async (branch) => gitlab.protectBranch(id, branch),
       accountOf: (who = OTTO) => who.id,
       close: (n, c, closed) => gitlab.resolveNote(id, n, c, closed ? { id: Number(OTTO.id), username: OTTO.name } : null),
       remove: (n, c) => void (mr(n).discussions = mr(n).discussions.filter((d) => d.notes[0]!.id !== c)),
@@ -307,11 +341,7 @@ export class HostReviewWorld extends ReviewWorld {
           changes: isDraftNews ? { draft: { previous: what === 'ready', current: what === 'draft' } } : {},
         })
       },
-      tellComment: async (n, c, answer) => {
-        const talk = mr(n).discussions.find((d) => d.notes[0]!.id === c)!
-        const note = talk.notes.find((x) => x.id === answer)!
-        await send?.('Note Hook', { object_kind: 'note', event_type: 'note', project, object_attributes: { id: note.id, note: note.body, noteable_type: 'MergeRequest', discussion_id: talk.id, action: 'create' }, merge_request: { iid: n, state: mr(n).state } })
-      },
+      tellComment: (n, _c, answer) => tellNote(n, answer),
       fail: (at, status, f = {}) => gitlab.failNext(f.times ?? 1, status, { path: at, ...(f.retryAfter ? { retryAfter: String(f.retryAfter) } : {}) }),
       repair: () => gitlab.clearFailures(),
       weaken: (may) => void Object.assign(held, { scopes: may === 'read' ? ['read_api', 'read_repository'] : ['api', 'read_repository', 'write_repository'], role: may === 'comment' ? 'reporter' : undefined }),
@@ -379,6 +409,26 @@ export class HostReviewWorld extends ReviewWorld {
         thread.comments.push({ id, author: who.id, content: body, type: 'text', parent: comment, by: { displayName: who.name, uniqueName: `${who.name}@example.test` } })
         return azureCommentId(thread.id, id)
       },
+      write: async (n, body, { who = OTTO, at: place, under } = {}) => {
+        const by = { author: who.id, content: body, type: 'text' as const, by: { displayName: who.name, uniqueName: `${who.name}@example.test` } }
+        const old = under === undefined ? null : at(n, under)
+        const thread = old?.thread ?? {
+          id: Math.max(0, ...pr(n).threads.map((t) => t.id)) + 1, status: 'active', comments: [], deleted: false,
+          ...(place ? { file: { ...place, side: 'new' as const, startLine: null, commit: repository.git.head(pr(n).source)! }, context: { iteration: pr(n).iterations.length, change: 1 } } : {}),
+        }
+        const made = { id: Math.max(0, ...thread.comments.map((x) => x.id)) + 1, ...by, ...(old ? { parent: old.comment } : {}) }
+        thread.comments.push(made)
+        if (!old) pr(n).threads.push(thread)
+        await told(azureCommentEvent(repository, pr(n), thread.id, made))
+        return azureCommentId(thread.id, made.id)
+      },
+      after: (n, c) => {
+        const { thread, comment } = at(n, c)
+        return thread.comments.filter((x) => x.id > comment && !x.deleted).map((x) => ({ id: azureCommentId(thread.id, x.id), body: x.content }))
+      },
+      signs: (n, c) => at(n, c).thread.likes?.filter((id) => id === at(n, c).comment).length ?? 0,
+      mayPush: async (who, may) => void this.pushers.set(who.id, may),
+      protect: async (branch) => void repository.policies.push({ branch, type: 'Minimum number of reviewers', status: 'queued', blocking: true }),
       accountOf: (who = OTTO) => who.id,
       close: (n, c, closed) => void (at(n, c).thread.status = closed ? 'fixed' : 'active'),
       remove: (n, c) => {
@@ -459,6 +509,21 @@ export class HostReviewWorld extends ReviewWorld {
         return s ? { state: s.state === 'INPROGRESS' ? 'running' : s.state === 'SUCCESSFUL' ? 'good' : 'bad', text: s.description } : null
       },
       answer: (n, c, body, who = OTTO) => repository.comment(n, body, personOf(who), { parent: c }).id,
+      write: async (n, body, { who = OTTO, at: place, under } = {}) => {
+        const { id } = repository.comment(n, body, personOf(who), { ...(place ? { inline: { path: place.path, to: place.line } } : {}), ...(under === undefined ? {} : { parent: under }) })
+        await told('pullrequest:comment_created', { ...repository.event({ pullRequest: n }), comment: { id, ...(under === undefined ? {} : { parent: { id: under } }), content: { raw: body } } })
+        return id
+      },
+      after: (n, c) => {
+        const top = (id: number): number => at(n, id).parent ? top(at(n, id).parent!) : id
+        return pr(n).comments.filter((x) => x.id > c && !x.deleted && top(x.id) === top(c)).map((x) => ({ id: x.id, body: x.body }))
+      },
+      signs: () => 0,
+      mayPush: async (who, may) => {
+        this.pushers.set(who.id, may)
+        bb.fake.mayIn(personOf(who), r.fullName, may ? 'write' : 'read')
+      },
+      protect: async (branch) => void (repository.branchingModel = { development: branch, production: 'main', releasePrefix: 'release/' }),
       accountOf: (who = OTTO) => personOf(who).uuid,
       close: (n, c, closed) => void Object.assign(at(n, c), { resolved: closed, resolvedBy: closed ? personOf(OTTO) : undefined }),
       remove: (n, c) => void (at(n, c).deleted = true),
@@ -523,6 +588,26 @@ export class HostReviewWorld extends ReviewWorld {
         return s ? { state: s.state === 'INPROGRESS' ? 'running' : s.state === 'SUCCESSFUL' ? 'good' : 'bad', text: s.description } : null
       },
       answer: (n, c, body, who = OTTO) => repository.comment(n, body, bb.dataCenter.user(who.name), { answers: at(n, c) }).id,
+      write: async (n, body, { who = OTTO, at: place, under } = {}) => {
+        const all = (list: ReturnType<typeof pr>['comments']): typeof list => list.flatMap((a) => [a, ...all(a.answers)])
+        const { id } = repository.comment(n, body, bb.dataCenter.user(who.name), {
+          ...(place ? { anchor: { path: place.path, line: place.line, lineType: 'ADDED' as const, fileType: 'TO' as const } } : {}),
+          ...(under === undefined ? {} : { answers: all(pr(n).comments).find((c) => c.id === under)! }),
+        })
+        const key = 'pr:comment:added'
+        await told(key, { ...repository.event({ pullRequest: n, key }), comment: { id, version: 0, text: body }, ...(under === undefined ? {} : { commentParentId: under }) })
+        return id
+      },
+      after: (n, c) => {
+        const all = (list: ReturnType<typeof pr>['comments']): typeof list => list.flatMap((a) => [a, ...all(a.answers)])
+        return all(pr(n).comments.filter((top) => all([top]).some((x) => x.id === c))).filter((x) => x.id > c).map((x) => ({ id: x.id, body: x.text }))
+      },
+      signs: (n, c) => {
+        const all = (list: ReturnType<typeof pr>['comments']): typeof list => list.flatMap((a) => [a, ...all(a.answers)])
+        return all(pr(n).comments).find((x) => x.id === c)!.reactions?.length ?? 0
+      },
+      mayPush: async (who, may) => void bb.dataCenter.mayIn(bb.dataCenter.user(who.name), r.fullName, may ? 'write' : 'read'),
+      protect: async (branch) => void (repository.branchingModel = { development: branch, production: null, releasePrefix: 'release/' }),
       accountOf: (who = OTTO) => String(bb.dataCenter.user(who.name).id),
       close: (n, c, closed) => {
         const comment = at(n, c)
@@ -565,6 +650,10 @@ export class HostReviewWorld extends ReviewWorld {
     const { gh } = this
     const repo = o.visibility === 'public' ? PUBLIC_REPO : REPO
     const post = async (path: string, body: Record<string, unknown> = {}) => void (await this.dev(`${repo}/${path}`, body))
+    const dev = async (path: string, body: Record<string, unknown>) => {
+      const res = await fetch(`${gh.apiUrl}/_dev/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      if (!res.ok) throw new Error(`_dev/${path} answered ${res.status}`)
+    }
     const texts = (given: Record<string, FileContent>) => given as Record<string, string | null>
     await this.onMain(files, repo)
     const git = new FakeGitRepository(gh.state.gitDir(repo))
@@ -593,7 +682,22 @@ export class HostReviewWorld extends ReviewWorld {
         return c ? { state: c.status !== 'completed' ? 'running' : ['success', 'neutral', 'skipped'].includes(c.conclusion!) ? 'good' : 'bad', text: c.output?.title ?? '' } : null
       },
       answer: () => { throw new Error('review-fix.integration.ts has it') },
-      accountOf: (who = OTTO) => who.id,
+      write: async (n, body, { who = OTTO, at, under } = {}) => {
+        const said = { body, login: who.name }
+        if (under !== undefined) await post(`${n}/answer`, { ...said, comment: under })
+        else if (at) await post(`${n}/beside`, { ...said, ...at })
+        else await post(`${n}/comment`, said)
+        return (under === undefined && !at ? this.pull(n, repo).comments : this.comments(n, repo)).at(-1)!.id
+      },
+      after: (n, c) => {
+        const beside = this.comments(n, repo).find((x) => x.id === c)
+        const list = beside ? this.comments(n, repo).filter((x) => x.answers === (beside.answers ?? beside.id)) : this.pull(n, repo).comments
+        return list.filter((x) => x.id > c).map((x) => ({ id: x.id, body: x.body }))
+      },
+      signs: (n, c) => [...this.comments(n, repo), ...this.pull(n, repo).comments, ...this.pull(n, repo).reviews].find((x) => x.id === c)!.reactions?.length ?? 0,
+      mayPush: async (who, may) => dev(`repos/${repo}/collaborators`, { login: who.name, role: may ? 'write' : 'read' }),
+      protect: async (branch) => dev(`repos/${repo}/protected-branches`, { branches: [branch] }),
+      accountOf: (who = OTTO) => String(gh.state.fixtures.users.find((u) => u.login === who.name)?.id ?? who.id),
       close: (n, c, closed) => void Object.assign(this.comments(n, repo).find((x) => x.id === c)!, { resolved: closed, resolvedBy: closed ? OTTO.name : undefined }),
       remove: (n, c) => {
         const list = this.comments(n, repo)

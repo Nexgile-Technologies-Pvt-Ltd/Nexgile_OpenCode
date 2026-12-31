@@ -149,6 +149,7 @@ import { registerTestDataJobs } from './testing/test-data/routes.ts'
 import { registerDrawingJobs, registerDrawingResolver } from './specs/drawings/routes.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { registerDifferences, registerDifferencesExportPart, startDifferencePushes, startDifferenceWork } from './drift/differences/index.ts'
+import { commandsEnv, registerCommandJobs, subscribeCommandDeliveries, watchCommandThreads } from './cowork/commands/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { handOnReviews, registerReviewJobs, reviewEnv, subscribeApprovalDeliveries, subscribeReviewDeliveries, watchFixes } from './review/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
@@ -662,6 +663,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PRQ-1: what stands on the code host under a finding follows the thread that repairs it
   const stopWatchingFixes = watchFixes()
   deps.lifecycle.onShutdown('review.fixes', async () => stopWatchingFixes())
+  // DOR-9: our answer below a comment follows the thread that its command started
+  const stopWatchingCommands = watchCommandThreads()
+  deps.lifecycle.onShutdown('comment_commands.threads', async () => stopWatchingCommands())
   // DOR-7: the comments in a ticket, and its work item, follow the thread that works on it
   const stopWatchingTickets = watchTicketRuns({ now: deps.now, logger, workItems: workItemsEnv(deps).work })
   deps.lifecycle.onShutdown('ticket_agents.runs', async () => stopWatchingTickets())
@@ -941,6 +945,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       const review = reviewEnv(deps)
       const stopReviewDeliveries = subscribeReviewDeliveries(deps.git.bus, () => review)
       deps.lifecycle.onShutdown('review.deliveries', async () => stopReviewDeliveries())
+      // DOR-9: a command in a comment on a pull request
+      const commands = commandsEnv(deps)
+      const stopCommands = subscribeCommandDeliveries(deps.git.bus, () => commands)
+      deps.lifecycle.onShutdown('comment_commands.deliveries', async () => stopCommands())
       // PRQ-9: and what may change what a rule that approves says of one
       const stopApprovalDeliveries = subscribeApprovalDeliveries(deps.git.bus, () => review)
       deps.lifecycle.onShutdown('review.approval_deliveries', async () => stopApprovalDeliveries())
@@ -1155,6 +1163,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // PRQ-1: review.pull_request, review.run, review.show, review.fix_command, review.fix_show and the daily review.retention; reviews that this instance works on go on in another one
     const review = reviewEnv(deps)
     registerReviewJobs(registry, () => review)
+    // DOR-9: cowork.comment_command and cowork.comment_command_show
+    const commands = commandsEnv(deps)
+    registerCommandJobs(registry, () => commands)
     deps.lifecycle.onShutdown('review.runs', () => handOnReviews())
     // SCN-2: code_search.run, code_search.due every half a minute and the daily code_search.retention; searches that this instance works on go on in another one
     const search = searchEnv(deps)

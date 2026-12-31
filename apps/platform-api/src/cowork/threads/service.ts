@@ -176,6 +176,11 @@ export interface StartThreadInput {
   /** Its id, or `owner/name`. */
   repository?: string
   baseBranch?: string
+  /**
+   * DOR-9: `baseBranch` is the branch of an open pull request, and its commits go onto it, never by force. Only for a door that asked the code host
+   * whether anything protects that branch: no route offers it.
+   */
+  ontoBase?: boolean
   budgetUsd?: number
   permissionMode?: CoworkThreadPermissionMode
   openPullRequest?: boolean
@@ -520,6 +525,8 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
   if (!COWORK_THREAD_PERMISSION_MODES.includes(permissionMode)) throw invalid('permissionMode', `must be one of ${COWORK_THREAD_PERMISSION_MODES.join(', ')}`)
   const baseBranch = input.baseBranch?.trim() || null
   if (baseBranch && !BranchName.safeParse(baseBranch).success) throw invalid('baseBranch', 'is not a branch name')
+  const ontoBase = input.ontoBase === true && permissionMode !== 'safe' && input.openPullRequest !== false
+  if (ontoBase && !baseBranch) throw invalid('baseBranch', 'must name the branch that the commits go onto')
   const sources = sourceSlugs(input.sources)
   const level = input.level ?? 1
   if (level > L.levels) throw tooDeep()
@@ -555,7 +562,7 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
           fromName: fromNameOf(caller), fromUrl: checkedUrl(caller.fromUrl), title, task, context, workspaceChoice: chosen.choice, permissionMode,
           // one that only reads changes nothing that a pull request could hold
           openPullRequest: permissionMode === 'safe' ? false : (input.openPullRequest ?? true),
-          baseBranch, sources, budgetUsd, level, startedIn: input.startedIn ?? null, alarmRules: input.alarmRules ?? null, waitsFor,
+          baseBranch, ontoBase, sources, budgetUsd, level, startedIn: input.startedIn ?? null, alarmRules: input.alarmRules ?? null, waitsFor,
         },
         at,
       )

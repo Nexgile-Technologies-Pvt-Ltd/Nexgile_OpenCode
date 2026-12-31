@@ -1259,6 +1259,12 @@
   "review_kinds": {
     "optional": true
   },
+  "comment_command_repositories": {
+    "optional": true
+  },
+  "comment_commands": {
+    "optional": true
+  },
   "review_repositories": {
     "optional": true
   },

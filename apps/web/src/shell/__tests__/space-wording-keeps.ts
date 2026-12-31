@@ -519,6 +519,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.git.ownApprovals.onReadOnly': 'team',
   'web.settings.git.personAccess.offReadOnly': 'team',
   'web.settings.git.personAccess.onReadOnly': 'team',
+  'web.settings.git.commands.helpReader': 'team',
   'web.settings.git.review.helpReader': 'team',
   'web.settings.git.signIns.problem.tenantMissing': 'thirdParty',
   'web.settings.git.signIns.tenantHint': 'thirdParty',

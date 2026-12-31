@@ -63,8 +63,9 @@ export interface Pull {
 /** DBR-3.2: an issue; its number is one of the repository's pull requests' too. */
 export interface Issue { repo: string; number: number; id: number; title: string; body: string; author: string; labels?: string[]; createdAt: string }
 
-export interface PullComment { id: number; author: string; body: string; createdAt: string }
-export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED'; body: string; submittedAt: string; commitId?: string; dismissal?: { by: string; message: string } }
+export interface Reaction { id: number; content: string; login: string }
+export interface PullComment { id: number; author: string; body: string; createdAt: string; reactions?: Reaction[] }
+export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED'; body: string; submittedAt: string; commitId?: string; dismissal?: { by: string; message: string }; reactions?: Reaction[] }
 export interface ReviewComment {
   id: number
   author: string
@@ -85,7 +86,7 @@ export interface ReviewComment {
   reviewId?: number
   /** The first comment of the conversation that this one answers in. */
   answers?: number
-  reactions?: Array<{ id: number; content: string; login: string }>
+  reactions?: Reaction[]
 }
 
 export interface CheckRun {

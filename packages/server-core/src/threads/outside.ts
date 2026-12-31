@@ -17,6 +17,7 @@ import { collectShellCommands } from '@nexgile/shared/agent/core/shell-commands'
 import { readThreadsIndex } from '@nexgile/shared/threads'
 import { threadCommandNeverCovered } from '@nexgile/shared/threads/approvals'
 import {
+  landsOnBase,
   outsideThreadChange,
   outsideThreadTask,
   outsideThreadTitle,
@@ -240,6 +241,7 @@ export class OutsideThreads {
         // One that looks into an alarm needs the commands that read, and the newest code: a checkout of its own, in the mode `safe`
         ...(readOnly && !request.tellIncident ? { mode: 'chat' as const } : {}),
         ...(request.baseBranch ? { baseBranch: request.baseBranch } : {}),
+        ...(landsOnBase(request) ? { landsOn: { branch: request.baseBranch!.replace(/^origin\//, '') } } : {}),
         ...(readOnly || request.openPullRequest === false ? { noPullRequest: true } : request.openPullRequest ? { opensPullRequest: true } : {}),
         ...(request.sources ? { sources: [...new Set(request.sources)] } : {}),
       }).threadId

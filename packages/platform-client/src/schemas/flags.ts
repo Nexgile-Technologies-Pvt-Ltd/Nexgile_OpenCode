@@ -305,6 +305,7 @@ export const FLAG_KEYS = [
   'cloud.desktop_workspaces',
   // DOR-1: threads of Cowork that are started from outside the app
   'cloud.start_outside',
+  'cloud.comment_commands',
   // MCH-7: a workspace's screen for programs that are no web page
   'cloud.desktop_screen',
   // STU-1: the Studio area and every route of it, off until the owner opens it

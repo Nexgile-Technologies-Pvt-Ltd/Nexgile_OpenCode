@@ -20,6 +20,7 @@ import { gitIdentityHandlers } from './modules/git/identity-handlers.ts'
 import { gitCommitHandlers } from './modules/git/person/commits.ts'
 import { gitSignInHandlers } from './modules/git/person/sign-in-handlers.ts'
 import { reviewHandlers } from './review/handlers.ts'
+import { commentCommandHandlers } from './cowork/commands/handlers.ts'
 import { gitConnectionHandlers } from './modules/git/connection-handlers.ts'
 import { companyHandlers } from './modules/company/handlers.ts'
 import { homeHandlers } from './modules/home/handlers.ts'
@@ -207,6 +208,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...gitSignInHandlers(deps),
     ...gitConnectionHandlers(deps),
     ...reviewHandlers(deps),
+    ...commentCommandHandlers(deps),
     ...workspaceHandlers(deps),
     ...threadMachineHandlers(deps),
     ...threadLineHandlers(deps),

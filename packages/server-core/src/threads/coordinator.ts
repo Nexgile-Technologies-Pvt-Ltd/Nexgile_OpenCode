@@ -1639,7 +1639,7 @@ export class ProjectCoordinator {
     project: LoadedProject,
     fields: {
       title: string; task: string; outside: NonNullable<ThreadRecord['outside']>; budgetUsd: number; mode?: 'chat'
-      baseBranch?: string; noPullRequest?: boolean; opensPullRequest?: boolean; sources?: readonly string[]
+      baseBranch?: string; noPullRequest?: boolean; opensPullRequest?: boolean; landsOn?: ThreadRecord['landsOn']; sources?: readonly string[]
     },
   ): StartThreadToolResult {
     return this.createThread(workspaceId, project, { ...fields, isolation: 'worktree' })
@@ -1676,6 +1676,8 @@ export class ProjectCoordinator {
       baseBranch?: string
       noPullRequest?: boolean
       opensPullRequest?: boolean
+      /** DOR-9: the branch of an open pull request that its commits go onto. */
+      landsOn?: ThreadRecord['landsOn']
       sources?: readonly string[]
       runSteps?: ThreadRecord['runSteps']
       /** CWK-7: the models of its agents. */
@@ -1746,6 +1748,7 @@ export class ProjectCoordinator {
       ...(fields.baseBranch ? { baseBranch: fields.baseBranch } : {}),
       ...(fields.noPullRequest ? { noPullRequest: true as const } : {}),
       ...(fields.opensPullRequest ? { opensPullRequest: true as const } : {}),
+      ...(fields.landsOn ? { landsOn: fields.landsOn } : {}),
       ...(fields.sources ? { sources: [...fields.sources] } : {}),
       ...(fields.runSteps ? { runSteps: fields.runSteps } : {}),
       ...(fields.runModels ? { runModels: fields.runModels } : {}),

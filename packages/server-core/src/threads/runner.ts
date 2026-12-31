@@ -262,9 +262,9 @@ export interface ThreadChecks {
  */
 export type ThreadWorkBase = (thread: ThreadRecord) => { folder: string; base: string } | undefined
 
-/** A thread's worktree and the branch it started from, while the worktree is there. */
+/** A thread's worktree and the branch it started from, while the worktree is there. DOR-9: where that branch stood, when its commits go onto it. */
 export const threadWorkBase: ThreadWorkBase = thread =>
-  thread.worktree && thread.base && !thread.worktreeRemovedAt ? { folder: thread.workDir ?? thread.worktree, base: thread.base } : undefined
+  thread.worktree && thread.base && !thread.worktreeRemovedAt ? { folder: thread.workDir ?? thread.worktree, base: thread.landsOn?.from ?? thread.base } : undefined
 
 export interface ThreadRunnerHost {
   sessions: ThreadRunnerSessions
@@ -2578,6 +2578,7 @@ export class ThreadRunner {
         return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }
       }
       if (made && made.kind === 'worktree') {
+        const landsOn = thread.landsOn && await this.worktrees.landing(made, thread.landsOn.branch)
         updateThreads(root, config.slug, threads => {
           const th = threads.find(t => t.id === thread.id)
           if (!th) return
@@ -2586,6 +2587,7 @@ export class ThreadRunner {
           th.branch = made.branch
           th.base = made.base
           th.startedFrom = made.startedFrom
+          th.landsOn = landsOn
           th.setup = undefined
         })
         this.worktrees.isKnown(made.worktree)
@@ -2828,7 +2830,7 @@ export class ThreadRunner {
       ...(own
         // THR-17: an attempt leaves its work uncommitted and opens no pull request: no landing for it.
         // HND-02: a work item thread's PR title starts with the item's key; a cloud run without a PR has no landing.
-        ? { worktree: { branch: own.branch, base: own.base, trailer: threadTrailer(config.id, thread.id), ...(place.kind === 'folder' ? { first: true } : {}) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...landingOfThread(config, thread), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests !== 'agent' ? { requests } : {}) } }) }
+        ? { worktree: { branch: own.branch, base: own.base, trailer: threadTrailer(config.id, thread.id), ...(place.kind === 'folder' ? { first: true } : {}) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...landingOfThread(config, started), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests !== 'agent' ? { requests } : {}) } }) }
         : { plainFolder: place.kind === 'folder' && place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
       waitedFor,
@@ -2946,7 +2948,7 @@ export class ThreadRunner {
       ...(person ? { person } : {}),
       ...(saidInApp?.length ? { personSaid: saidInApp.map(said => said.text) } : {}),
       ...(current.branch && current.base && !thread.attempt && !thread.noPullRequest
-        ? { landing: landingForReviewer({ ...landingOfThread(config, thread), branch: current.branch, base: current.base }) }
+        ? { landing: landingForReviewer({ ...landingOfThread(config, current), branch: current.branch, base: current.base }) }
         : {}),
     }
   }
@@ -3694,8 +3696,14 @@ export class ThreadRunner {
         this.host.log?.info(`[threads] ${config.slug}: opened ${requestName(created.url, created.number)} for thread ${threadId}`)
         return this.adoptPr(workspaceId, project, threadId, created)
       }
-      if (pushed === (thread.pushed ?? false)) return thread
-      const saved = this.patch(project, threadId, th => { th.pushed = pushed || undefined })
+      // DOR-9: its commits go onto the branch of a pull request that is open already
+      const landed = thread.landsOn && await this.worktrees.landedCommit(cwd, thread.landsOn, threadTrailer(config.id, threadId))
+      if (pushed === (thread.pushed ?? false) && landed === thread.landsOn?.commit) return thread
+      const saved = this.patch(project, threadId, th => {
+        th.pushed = pushed || undefined
+        if (th.landsOn && landed) th.landsOn = { ...th.landsOn, commit: landed }
+      })
+      if (landed && landed !== thread.landsOn?.commit) this.host.log?.info(`[threads] ${config.slug}: commit ${landed.slice(0, 8)} of thread ${threadId} is on ${thread.landsOn!.branch}`)
       this.host.changed(workspaceId, config.id)
       return saved
     } catch (error) {
@@ -4232,7 +4240,7 @@ export class ThreadRunner {
       const worktree = thread.worktree!
       top = await this.review.topOf(worktree)
       if (!top) throw new RewindRefusal('no_files', 'Its worktree is not there: rewind its conversation only.')
-      undo = await this.review.rewindWorktree({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), published: !!thread.pushed || !!thread.pr })
+      undo = await this.review.rewindWorktree({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), ...(thread.landsOn ? { landsOn: thread.landsOn.branch } : {}), published: !!thread.pushed || !!thread.pr })
     }
     try {
       // The message goes back into the box of whoever rewound, if it is a person's: what the app, the
@@ -4327,7 +4335,7 @@ export class ThreadRunner {
     const top = await this.review.topOf(thread.worktree!)
     if (!top) return undefined
     try {
-      const changes = await this.review.rewindChanges({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), published: !!thread.pushed || !!thread.pr })
+      const changes = await this.review.rewindChanges({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), ...(thread.landsOn ? { landsOn: thread.landsOn.branch } : {}), published: !!thread.pushed || !!thread.pr })
       return changes.map(change => ({ ...change, full: join(top, change.path) }))
     } catch (error) {
       if (error instanceof RewindRefusal) return undefined

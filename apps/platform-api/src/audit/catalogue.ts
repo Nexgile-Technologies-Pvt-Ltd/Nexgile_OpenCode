@@ -1440,6 +1440,19 @@ export const AUDIT_ACTIONS = {
     description: 'A person asked for a new review of a pull request in Nexgile (PRQ-1).',
     sample: { pr_number: 214 },
   },
+  'comment_command.taken': {
+    targetType: 'repository',
+    details: z.strictObject({ provider: Code, pr_number: Count, command: z.enum(['task', 'review', 'drift', 'stop']), acts_for: Uuid.optional(), thread_id: Uuid.optional() }),
+    description:
+      'A comment on a pull request gave Nexgile a command (DOR-9): work for a thread, a review, a comparison with the documents, or to stop. The actor is the person whose account on the code host is linked, else the comment by its number there (webhook); `acts_for` is the person whose rights and budget the work has. Never the words of the comment, nor the name of the account.',
+    sample: { provider: 'github', pr_number: 214, command: 'task', acts_for: '01a2273d-97a2-7000-9e62-918f72541c90', thread_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
+  },
+  'comment_command.repository_changed': {
+    targetType: 'repository',
+    details: z.strictObject({ is_on: z.boolean(), was_on: z.boolean(), changed: z.array(Code), budget_usd: z.number().min(0).nullable(), acts_for: Uuid.nullable() }),
+    description: 'An owner or admin changed what a comment on a pull request of a repository may start: whether commands are on, what one may cost in US dollars, and for whom a command works whose writer has no linked account (DOR-9).',
+    sample: { is_on: true, was_on: true, changed: ['budget_usd'], budget_usd: 5, acts_for: null },
+  },
   'review.finding_changed': {
     targetType: 'pull_request_review_finding',
     details: z.strictObject({ repository_id: Uuid, pr_number: Count, status: z.enum(['open', 'closed']) }),

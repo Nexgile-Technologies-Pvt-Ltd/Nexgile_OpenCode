@@ -28,7 +28,7 @@ import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrg
 
 export type ThreadsPeople = Record<'owner' | 'admin' | 'dana' | 'ravi' | 'viewer' | 'outsider', Person>
 /** What a test says of a thread at the runner. */
-export type ThreadSays = Partial<Pick<ThreadRecord, 'running' | 'stopped' | 'needsYou' | 'asks' | 'lastReport' | 'pr' | 'branch' | 'budget' | 'resolvedAt' | 'retry' | 'folderRequest' | 'personSaid'>> & { incident?: IncidentReport; plan?: OutsidePlanStep[] }
+export type ThreadSays = Partial<Pick<ThreadRecord, 'running' | 'landsOn' | 'stopped' | 'needsYou' | 'asks' | 'lastReport' | 'pr' | 'branch' | 'budget' | 'resolvedAt' | 'retry' | 'folderRequest' | 'personSaid'>> & { incident?: IncidentReport; plan?: OutsidePlanStep[] }
 
 /** A thread at the made-up runner. */
 export interface RunnerThread extends ThreadSays {

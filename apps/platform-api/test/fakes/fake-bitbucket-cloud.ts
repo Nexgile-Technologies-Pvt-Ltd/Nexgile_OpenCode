@@ -215,6 +215,8 @@ export interface FakeBitbucketCloud extends SourceFake {
   signsIn(person: { name: string; nickname: string; emails: FakeBitbucketPerson['emails']; workspaces: Record<string, 'read' | 'write'> }): FakeBitbucketPerson
   workspace(slug: string): FakeBitbucketWorkspace
   person(name: string): FakeAccount
+  /** DOR-9: what somebody may in one repository, `<workspace>/<repository>`. */
+  mayIn(who: FakeAccount, fullName: string, permission: 'read' | 'write' | 'admin'): void
   token(value: string, token: FakeBitbucketToken): FakeAccount
   revoke(value: string): void
   /** Whether answers say which scopes a token has (true). */
@@ -337,6 +339,8 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   let tells = true
   let near: number | null = null
 
+  /** By the repository's id and the account's uuid. */
+  const permissions = new Map<string, Map<string, { who: FakeAccount; permission: string }>>()
   const account = (type: FakeAccount['type'], name: string): FakeAccount => ({ type, uuid: `{${guidOf(`${type}:${name}`)}}`, displayName: name, nickname: name.split(' ')[0]!.toLowerCase() })
   const accountJson = (a: FakeAccount) => ({
     type: a.type, uuid: a.uuid, display_name: a.displayName,
@@ -538,6 +542,19 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     const query = url.searchParams
     if (parts[0] === 'user' && parts.length === 1) return lacks(token, 'account') ?? { status: 200, body: accountJson(token.account) }
     if (parts[0] === 'user' && parts[1] === 'emails' && parts.length === 2) return lacks(token, 'email') ?? listOf(request, (token.person?.emails ?? []).map((e) => ({ type: 'email', ...e })))
+    // DOR-9: "Only users with admin permission for the repository may access this resource"
+    if (parts[0] === 'workspaces' && parts[2] === 'permissions' && parts[3] === 'repositories' && parts.length === 5 && method === 'GET') {
+      const r = workspaces.get(parts[1]!.toLowerCase())?.repositories.find((x) => x.slug === parts[4]!.toLowerCase())
+      if (!r || !sees(token, r)) return noRepository(`${parts[1]}/${parts[4]}`)
+      if (!granted(token).includes('repository:admin')) return error(403, 'Your credentials lack one or more required privileges.')
+      const q = query.get('q')
+      const fits = q === null ? () => true : conditionOf(q)
+      if (!fits) return error(400, 'Unable to parse query')
+      const all = [...(permissions.get(r.id) ?? new Map<string, { who: FakeAccount; permission: string }>()).values()]
+      return listOf(request, all.filter(({ who, permission }) => fits((field) => (field === 'user.uuid' ? who.uuid : field === 'permission' ? permission : undefined))).map(({ who, permission }) => ({
+        type: 'repository_permission', permission, user: accountJson(who), repository: { type: 'repository', full_name: r.fullName },
+      })))
+    }
     if (parts[0] !== 'repositories' || !parts[1]) return error(404, 'Resource not found')
     const workspace = workspaces.get(parts[1].toLowerCase())
     if (!parts[2]) {
@@ -611,6 +628,11 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     }
     if (area === 'src' && method === 'POST' && !id) return upload(request, r, token)
     if (area === 'refs' && id === 'branches' && method === 'GET' && !sub) return listOf(request, Object.entries(r.git.branches()).map(([name, sha]) => ({ type: 'branch', name, target: commitJson(r, sha) })))
+    if (area === 'refs' && id === 'branches' && method === 'GET') {
+      const name = [sub, ...parts.slice(6)].join('/')
+      const sha = r.git.head(name)
+      return sha ? { status: 200, body: { type: 'branch', name, target: commitJson(r, sha) } } : error(404, `Branch "${name}" does not exist`)
+    }
     if (area === 'refs' && id === 'branches' && method === 'DELETE') {
       const name = parts.slice(5).join('/')
       const head = r.git.head(name)
@@ -1035,6 +1057,12 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     failure: (status) => error(status, status === 429 ? 'Rate limit for this resource has been exceeded' : status === 401 ? 'Token is invalid, expired, or not supported for this endpoint.' : status >= 500 ? 'Something went wrong' : 'Refused'),
     workspace: workspaceHandle,
     person: (name) => account('user', name),
+    mayIn(who, fullName, permission) {
+      const [workspace, slug] = fullName.toLowerCase().split('/')
+      const r = workspaces.get(workspace!)!.repositories.find((x) => x.slug === slug)!
+      if (!permissions.has(r.id)) permissions.set(r.id, new Map())
+      permissions.get(r.id)!.set(who.uuid, { who, permission })
+    },
     oauth,
     lfs,
     signsIn({ name, nickname, emails, workspaces: where }) {

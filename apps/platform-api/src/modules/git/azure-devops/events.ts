@@ -63,6 +63,12 @@ function pullRequestOf(resource: Obj): AzurePullRequestEvent | null {
   }
 }
 
+/** Azure DevOps says in the same event that a comment is new or changed; only its times tell which. */
+function isEdited(comment: Obj): boolean {
+  const [written, changed] = [comment.publishedDate, comment.lastContentUpdatedDate].map((v) => (typeof v === 'string' ? Date.parse(v) : NaN))
+  return changed! - written! > 1_000
+}
+
 /** The fields the platform reads of an event's body; null for another event, or one without them (the web page's "Test" has a made-up repository). */
 export function azureEventOf(eventType: string, body: Obj): AzureEvent | null {
   const resource = objectOf(body.resource)
@@ -80,7 +86,7 @@ export function azureEventOf(eventType: string, body: Obj): AzureEvent | null {
     const thread = Number(/\/threads\/(\d{1,12})(?:[/?]|$)/.exec(textOf(objectOf(objectOf(comment?._links)?.threads)?.href) ?? '')?.[1])
     const asks = askedOf(comment?.content)
     return pullRequest && asks && thread > 0 && typeof comment?.id === 'number' && Number.isSafeInteger(comment.id) && comment.id > 0
-      ? { repositoryId, defaultBranch, pullRequest, comment: { id: comment.id, thread, asks } }
+      ? { repositoryId, defaultBranch, pullRequest, comment: { id: comment.id, thread, asks, ...(isEdited(comment) ? { edited: true as const } : {}) } }
       : null
   }
   if (!(AZURE_PULL_REQUEST_EVENTS as readonly string[]).includes(eventType)) return null

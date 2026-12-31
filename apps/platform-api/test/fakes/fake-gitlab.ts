@@ -315,6 +315,8 @@ export interface FakeGitLab {
   setApprovalsRequired(projectId: number, iid: number, count: number): void
   /** RUN-19: a note on a merge request (a diff note with `position`); its id. */
   addNote(projectId: number, iid: number, note: Omit<FakeGitLabNote, 'id' | 'createdAt'> & { createdAt?: string }): number
+  /** Nobody but a maintainer pushes to the branches of this name from now on. */
+  protectBranch(projectId: number, rule: string): void
   /** PRQ-3: an answer to a note, in its thread; its id. */
   answerNote(projectId: number, iid: number, noteId: number, note: Omit<FakeGitLabNote, 'id' | 'createdAt'>): number
   /** PRQ-3: a person resolves or opens the thread of a note. */
@@ -787,7 +789,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     default: name === p.defaultBranch,
     developers_can_push: false,
     developers_can_merge: false,
-    can_push: true,
+    can_push: !isProtected(p, name),
     web_url: `${baseUrl}/${fullPathOf(p)}/-/tree/${encodeURIComponent(name)}`,
     commit: seeded.has(p.id) ? commitJson(p, sha) : { id: sha, short_id: sha.slice(0, 8) },
   })
@@ -1888,6 +1890,10 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     },
     setApprovalsRequired(projectId, iid, count) {
       mrOrThrow(projectId, iid).approvalsRequired = count
+    },
+    protectBranch(projectId, rule) {
+      const p = projects.get(projectId)!
+      p.protectedBranches = [...branchRulesOf(p), rule]
     },
     addNote(projectId, iid, note) {
       const mr = mrOrThrow(projectId, iid)

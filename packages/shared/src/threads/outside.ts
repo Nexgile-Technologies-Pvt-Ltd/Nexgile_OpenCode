@@ -104,6 +104,11 @@ export interface StartOutsideThreadRequest extends OutsideOrigin {
   budgetUsd: number
   permissionMode?: OutsidePermissionMode
   openPullRequest?: boolean
+  /**
+   * DOR-9: `baseBranch` is the branch of a pull request that is open already, and the thread's commits go onto it. Where the host refuses
+   * them, a pull request into it is opened, as for any other thread.
+   */
+  ontoBase?: boolean
   /** The only sources its session may use; absent: the session's default. */
   sources?: readonly string[]
   /** The door shows the steps of its plan: the thread keeps a to-do list, and its changes hold it. */
@@ -166,6 +171,7 @@ const startRequest = z.object({
   budgetUsd: z.number(),
   permissionMode: z.enum(OUTSIDE_PERMISSION_MODES).optional(),
   openPullRequest: z.boolean().optional(),
+  ontoBase: z.boolean().optional(),
   sources: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
   tellPlan: z.boolean().optional(),
   tellIncident: z.boolean().optional(),
@@ -265,8 +271,12 @@ export function outsideThreadTitle(title: string | undefined, task: string): str
   return `${(space > THREADS_TITLE_MAX / 2 ? head.slice(0, space) : head).trimEnd()}…`
 }
 
+/** Whether the thread's commits go onto the branch it starts from. One that changes nothing or opens nothing pushes nothing there either. */
+export const landsOnBase = (input: Pick<StartOutsideThreadRequest, 'baseBranch' | 'ontoBase' | 'openPullRequest' | 'permissionMode'>): boolean =>
+  input.ontoBase === true && !!input.baseBranch && input.openPullRequest !== false && input.permissionMode !== 'safe'
+
 /** `files`: where what came along lies now. */
-export function outsideThreadTask(input: Pick<StartOutsideThreadRequest, 'door' | 'person' | 'from' | 'service' | 'task' | 'context' | 'repository' | 'baseBranch' | 'openPullRequest' | 'permissionMode' | 'tellPlan' | 'tellIncident' | 'readCommands'>, files: readonly string[] = []): string {
+export function outsideThreadTask(input: Pick<StartOutsideThreadRequest, 'door' | 'person' | 'from' | 'service' | 'task' | 'context' | 'repository' | 'baseBranch' | 'openPullRequest' | 'ontoBase' | 'permissionMode' | 'tellPlan' | 'tellIncident' | 'readCommands'>, files: readonly string[] = []): string {
   const person = who(input)
   const base = input.baseBranch ? oneLine(input.baseBranch) : ''
   const readOnly = input.permissionMode === 'safe'
@@ -287,7 +297,7 @@ export function outsideThreadTask(input: Pick<StartOutsideThreadRequest, 'door' 
   lines.push(
     '',
     '## Rules for this thread',
-    ...(readOnly ? readOnlyRules(person) : input.openPullRequest === false ? [NO_PULL_REQUEST_RULE] : ['- Never merge your pull request on your own: a person reviews it and merges it at the Git host.', '- Push to your own branch only.']),
+    ...(readOnly ? readOnlyRules(person) : input.openPullRequest === false ? [NO_PULL_REQUEST_RULE] : ['- Never merge your pull request on your own: a person reviews it and merges it at the Git host.', landsOnBase(input) ? '- Push to your own branch, and beyond it only as the rules under Pull requests say.' : '- Push to your own branch only.']),
     `- When you need a decision from ${person}, ask it with your report's question (report_to_project with outcome blocked and a question, with the answers you expect as suggestions) and wait for the answer; do not guess. ${person} may read it where the thread was started, without the app.`,
     `- Your report is read there too: say in its summary what you did and what is left, so that it can be understood without the code.`,
     ...(input.tellPlan ? [PLAN_RULE] : []),
@@ -345,6 +355,8 @@ export interface OutsideThreadChange {
   /** Why it stopped, or why it does nothing for a while (`ai_limit`, `ai_failed`, `ai_budget`). */
   stopReason?: string
   pr?: Pick<ThreadPr, 'url' | 'number' | 'state' | 'checks'>
+  /** DOR-9: the newest of its commits that the branch of the open pull request has, for a thread that puts them there. */
+  landed?: { branch: string; commit: string }
   /** It finished and its folder holds no change: no pull request will follow. */
   changedNothing?: true
   branch?: string
@@ -388,7 +400,7 @@ const NEEDS_WORDS: Readonly<Record<Exclude<OutsideNeeds, 'question' | 'blocked' 
   other_thread: 'A thread that it waits for failed or was stopped.',
 }
 
-type Thread = Pick<ThreadRecord, 'id' | 'mode' | 'outside' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest' | 'asks' | 'personSaid' | 'turnStart' | 'retry'> & Partial<Pick<ThreadRecord, 'heldBack'>>
+type Thread = Pick<ThreadRecord, 'id' | 'mode' | 'outside' | 'pr' | 'branch' | 'landsOn' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest' | 'asks' | 'personSaid' | 'turnStart' | 'retry'> & Partial<Pick<ThreadRecord, 'heldBack'>>
 
 /** What a thread in the state Needs you or Blocked waits for, in the order in which `threadState` looks. */
 function questionOf(thread: Thread, state: ThreadState): OutsideThreadChange['question'] {
@@ -435,7 +447,8 @@ export function outsideThreadChange(project: { id: string; slug: string }, threa
     ...(report ? { report: outsideText(report, OUTSIDE_REPORT_MAX) } : {}),
     ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : waits ? { stopReason: WORK_ITEM_WAIT_REASONS[waits.kind] } : {}),
     ...(thread.pr ? { pr: { url: thread.pr.url, number: thread.pr.number, state: thread.pr.state, checks: thread.pr.checks } } : {}),
-    ...(state === 'finished' && !thread.pr && thread.lastReport?.report.appChecks?.some((check) => check.kind === 'no_change') ? { changedNothing: true as const } : {}),
+    ...(thread.landsOn?.commit ? { landed: { branch: thread.landsOn.branch, commit: thread.landsOn.commit } } : {}),
+    ...(state === 'finished' && !thread.pr && !thread.landsOn?.commit && thread.lastReport?.report.appChecks?.some((check) => check.kind === 'no_change') ? { changedNothing: true as const } : {}),
     ...(thread.branch && thread.mode !== 'chat' ? { branch: thread.branch } : {}),
     ...(thread.outside.tellsPlan && thread.outside.plan?.length ? { plan: thread.outside.plan } : {}),
     ...(thread.outside.tellsIncident && thread.outside.incident ? { incident: thread.outside.incident } : {}),
@@ -448,7 +461,7 @@ export function outsideThreadChange(project: { id: string; slug: string }, threa
 
 /** Two changes with the same key say the same, but for the cost. */
 export function outsideThreadChangeKey(change: OutsideThreadChange): string {
-  return JSON.stringify([change.state, change.question?.needs, change.question?.text, change.question?.choices, change.report, change.stopReason, change.pr?.url, change.pr?.state, change.pr?.checks, change.branch, change.budgetUsd, change.changedNothing, change.withoutPrice, ...(change.plan ? [change.plan.map((step) => [step.state, step.text])] : []), ...(change.incident ? [change.incident] : [])])
+  return JSON.stringify([change.state, change.question?.needs, change.question?.text, change.question?.choices, change.report, change.stopReason, change.pr?.url, change.pr?.state, change.pr?.checks, change.landed?.commit, change.branch, change.budgetUsd, change.changedNothing, change.withoutPrice, ...(change.plan ? [change.plan.map((step) => [step.state, step.text])] : []), ...(change.incident ? [change.incident] : [])])
 }
 
 /** The change as an event of at most `max` bytes of JSON: the steps of the plan are cut first, then the report, then the question. */
