@@ -34487,6 +34487,7 @@
   "specs.recovery.failed.pageCostLimit": "The answer reached the cost limit of a page.",
   "specs.recovery.failed.pageNotWhole": "Some sections of the page are not written yet.",
   "specs.recovery.failed.pageUnchanged": "Its code did not change since the last run, so its page says already what it does. Take it back in to have it read again.",
+  "specs.recovery.failed.pageUnchangedThen": "Its code did not change since the last run, so its page says already what it does. A new run reads it again with “Read files again that a document describes already”.",
   "specs.recovery.failed.repositoryRemoved": "Its repository is no longer connected.",
   "specs.recovery.failed.runningLimit": "No machine was free for the agent. This is no failed try.",
   "specs.recovery.failed.timeout": "The answer took too long.",

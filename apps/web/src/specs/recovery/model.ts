@@ -199,7 +199,9 @@ const BRANCH_ERROR_KEYS: Readonly<Record<string, string>> = {
   canceled: 'specs.recovery.branch.failed.canceled',
   branch_budget: 'specs.recovery.branch.failed.limit',
 }
-export function areaErrorKey(code: string, of: 'area' | 'branch' | 'page' = 'area'): string {
+/** `mayTakeBack`: false where nobody can take it back in from here, as in a run that ended: then the words name the way that is left. */
+export function areaErrorKey(code: string, of: 'area' | 'branch' | 'page' = 'area', mayTakeBack = true): string {
+  if (code === 'unchanged' && of === 'page' && !mayTakeBack) return 'specs.recovery.failed.pageUnchangedThen'
   const own = of === 'page' ? PAGE_ERROR_KEYS : of === 'branch' ? BRANCH_ERROR_KEYS : AREA_ERROR_KEYS
   if (Object.hasOwn(own, code)) return own[code]!
   return Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other'

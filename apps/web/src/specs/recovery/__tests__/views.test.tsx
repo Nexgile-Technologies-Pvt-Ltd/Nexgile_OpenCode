@@ -223,6 +223,10 @@ describe('the areas', () => {
     expect(html).toContain('data-recovery-area-error="unchanged"')
     expect(html).not.toMatch(/text-destructive"[^>]*data-recovery-area-error/)
     expect(textOf(html)).not.toMatch(/Tried|Why it is left out/)
+    // nobody can take it back into a run that ended: the words name the way that is left
+    const ended = textOf(list(run({ state: 'done', allowed: [] }), [done(1), area(2, { name: 'Orders', files: 0, state: 'left_out', lastError: 'unchanged', page })]))
+    expect(ended).toContain('A new run reads it again with “Read files again that a document describes already”.')
+    expect(ended).not.toContain('Take it back in')
   })
 
   test('only the person whose chat it is creates its documents, once nothing works on it any more', () => {
