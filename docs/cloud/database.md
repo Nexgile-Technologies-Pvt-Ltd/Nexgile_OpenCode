@@ -2656,6 +2656,9 @@ The base tables:
 - `0756_code_search_numbers.sql` (SCN-5, [searches for slow places, unused code, missing tests and barriers](quality-searches.md)) adds the numbers of these searches: `security_findings.amount`,
   how much of it there is; `security_takes.area`, which search a take-in was of, where null means about security; `security_repairs.measured` and `cowork_threads.measured`, what was counted before
   and after a repair; and `security_repair_findings.n`, which number a finding has in the thread's task. Expand only: columns that may be null or have a constant default.
+- `0757_studio_cases_of_branches.sql` (BLD-9, [one branch into another](../agents/bring-into.md)) says of each test set, test case and marked case of a step where it began: `made_in` on `studio_test_sets`, `studio_test_cases`
+  and `studio_class_cases` is the branch in which somebody added it, `decided_in` and `marked_in` the one in which somebody decided about it or marked it (null: this one), and `first_id` the number of the first one of its
+  copies. With the time beside it, Studio knows whether another branch has seen it. Expand only: a null in every row of before.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

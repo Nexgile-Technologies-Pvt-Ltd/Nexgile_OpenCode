@@ -188,7 +188,10 @@ describe('a protected branch', () => {
     expect(refused(await p.ask(form, main), 409, 'conflict')).toMatchObject({ reason: 'waits_already', promotion: asked.id })
     expect((await p.get(main, asked.id)).may).toEqual({ answer: false, yes: false, renew: true, withdraw: true, undo: false, merge: false })
     expect((await p.get(main, asked.id, adam)).may).toMatchObject({ answer: true, yes: true })
-    refused(await p.step(main, asked.id, 'answer', mia, { said: 'yes', target: 1 }), 403, 'forbidden')
+    // a writer without the right says neither yes nor no
+    for (const said of [{ said: 'yes', target: 1 }, { said: 'no', note: 'Not this one' }]) refused(await p.step(main, asked.id, 'answer', mia, said), 403, 'forbidden')
+    expect((await p.get(main, asked.id)).promotion.answers).toEqual([])
+    expect(await recorded('studio.promotion.asked', main)).toEqual([[eddie.userId, { promotionId: asked.id, from: form, version: 2, into: main, decided: 0 }]])
     const no = StudioPromotion.parse((await p.step(main, asked.id, 'answer', adam, { said: 'no', note: 'The title is not right yet' })).body)
     expect(no).toMatchObject({ state: 'asked', answers: [{ by: { id: adam.userId }, said: 'no', note: 'The title is not right yet' }] })
 

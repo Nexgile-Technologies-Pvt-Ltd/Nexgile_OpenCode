@@ -11,6 +11,7 @@ import { bringApprovals, bringTheRest, type ApprovedWords } from './along.ts'
 import { Branches, countAgain } from './branches.ts'
 import type { Has, Point } from './history.ts'
 import { tellWhoeverAsked } from './notices.ts'
+import { NOT_SURE, seenBy } from './seen.ts'
 import { endPromotion, findPromotion, putRequest, type PromotionRequest, type PromotionRow } from './store.ts'
 
 export type RecordActor = Pick<BranchActor, 'audit' | 'meta'>
@@ -34,13 +35,13 @@ export interface Arrived {
 export async function settle(env: BranchEnv, tx: OrgTx, by: RecordActor & { userId: string | null }, mainId: string, { id, source, target, before, version, paths, approvedBefore }: Arrived): Promise<void> {
   const now = new Date(env.now())
   const { edges } = await Branches.of(tx, mainId)
-  const since = new Date(Math.max(0, ...edges.filter(({ from, to }) => (from === source.branch && to === target) || (from === target && to === source.branch)).map(({ at }) => at.getTime())))
+  const seen = { target: seenBy(edges, target, NOT_SURE), source: seenBy(edges, source.branch) }
   await keepVersions(tx, source.branch, [source.version], 'branch')
   await keepVersions(tx, target, [before, version], 'branch')
   await endPromotion(tx, id, { state: 'done', before, version, changedCount: paths.length, approvedBefore }, { userId: by.userId, at: now })
   await tellWhoeverAsked(env, tx, by.userId, (await findPromotion(tx, mainId, id))!, 'came_in')
   const approvals = await bringApprovals(tx, source.branch, { id: target, version }, paths, now)
-  const { cases } = await bringTheRest(env, tx, source.branch, target, since, now)
+  const { cases } = await bringTheRest(env, tx, source.branch, target, seen, now)
   await countAgain(tx, mainId, target)
   let has: Has | null = null
   await changesArrived(env, tx, by, target, version, async (branch) => (has ??= (await Branches.of(tx, mainId)).history.has({ branch: target, version })).get(branch) ?? 0)
