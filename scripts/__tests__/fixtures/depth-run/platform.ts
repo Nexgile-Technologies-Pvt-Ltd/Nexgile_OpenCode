@@ -405,17 +405,21 @@ export class MadeUpPlatform {
     }
   }
 
-  /** SOU-3: what the meeting changed, with the other places of it. `meaning`: what each look at it says. */
-  valueChanges: Array<{ id: string; was: string; now: string | null; state: string; notBefore: number; meaning: string[]; asked: string[]; places: Array<{ id: string; name: string; state: string; means: string; way: string | null; reason: string | null; refuses?: string }> }> = []
+  /** SOU-3: what the meeting changed, with the other places of it. `meaning`: what each look at it says; `inTheWay`: how often another suggestion beside a place keeps it open. */
+  valueChanges: Array<{ id: string; was: string; now: string | null; state: string; notBefore: number; meaning: string[]; asked: string[]; places: Array<{ id: string; name: string; state: string; means: string; way: string | null; reason: string | null; refuses?: string; inTheWay?: number }> }> = []
   /** How often an agent still reads which sentences tell an old rule. */
   reading = 0
   private wrote(c: MadeUpPlatform['valueChanges'][number]): string {
     for (const p of c.places) {
-      if (!c.asked.includes(p.id)) continue
+      if (!c.asked.includes(p.id) || p.state !== 'open') continue
+      if (p.inTheWay) {
+        p.inTheWay--
+        continue
+      }
       Object.assign(p, p.refuses ? { reason: p.refuses } : { state: p.way === 'suggest' ? 'suggested' : 'changed' })
       if (p.state === 'suggested') this.pages[0]!.waiting.push({ id: this.id('suggestion'), text: `${c.now} (${p.name})` })
     }
-    c.state = 'changed'
+    c.state = c.places.some((p) => p.inTheWay !== undefined && p.state === 'open') ? 'open' : 'changed'
     return 'changing'
   }
 

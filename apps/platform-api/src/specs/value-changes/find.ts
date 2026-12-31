@@ -11,7 +11,7 @@ import { testCaseKey, VALUE_CHANGE_LIMITS, workItemKey, type TestDataPlan, type 
 import { namePattern, valuePattern } from '@nexgile/spec-model/value-search'
 import { placesOfName, placesOfRule } from '@nexgile/spec-model/name-places'
 import { likeness, piecesWith, placeSays, placesOfValue, refsOf, stemsIn, textPieces, valueLanguageOf, type Place, type TextPiece, type ValueFit } from '@nexgile/spec-model/value-places'
-import { goneWords, nearRule, tellingWords } from '@nexgile/spec-model/decided-rules'
+import { goneWords, nearRule, tellingWords, type NearRule } from '@nexgile/spec-model/decided-rules'
 import { splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { turnedFacts } from '@nexgile/spec-model/what-changed'
 import type { ValueLanguage } from '@nexgile/spec-model/written-values'
@@ -238,9 +238,8 @@ export async function findPlaces(tx: OrgTx, projectId: string, facts: Facts, ori
   return { places: places.slice(0, L.places), more: Math.max(0, places.length - L.places) }
 }
 
-/** The sentences that speak of the same things as a rule that was decided, those that have most of it first: an agent reads which of them still tell the old one. */
-export async function findNearPlaces(tx: OrgTx, projectId: string, facts: RuleFacts, origin: { documentId: string }, max: number): Promise<FoundPlace[]> {
-  const near = nearRule(facts)
+/** The sentences that speak of the same things as the rule that `near` knows, those that have most of it first: an agent reads which of them still tell the old one. */
+export async function findNearPlaces(tx: OrgTx, projectId: string, facts: RuleFacts, near: NearRule, origin: { documentId: string }, max: number): Promise<FoundPlace[]> {
   const find: Finder = (pieces) => near.find(pieces).map((p) => ({ ...p, nowText: null, isGrammar: false, fit: 'like' }))
   const out = await placesInTexts(tx, projectId, { facts, may: mayHave(tx, facts, true), find, only: undefined, isNear: true }, origin)
   return out

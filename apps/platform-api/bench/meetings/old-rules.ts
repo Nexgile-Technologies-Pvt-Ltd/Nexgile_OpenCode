@@ -59,8 +59,8 @@ const asked = said.flatMap((d) => {
 console.log(`${asked.length} of ${said.length} decisions are rules that other sentences may contradict`)
 for (let at = 0; at < asked.length; at += L.rules) {
   const rules = asked.slice(at, at + L.rules).map((r, i) => ({ key: `C${i + 1}`, was: r.was, now: r.now, on: r.on }))
-  const near = rules.map((rule) => {
-    const words = nearRule({ text: rule.was, now: rule.now ?? undefined })
+  const known = rules.map((rule) => nearRule({ text: rule.was, now: rule.now ?? undefined }, { also: rules.flatMap((r) => (r === rule ? [] : (r.now ?? []))) }))
+  const near = known.map((words) => {
     const found = pages.flatMap((page) =>
       words.find(textPieces(page.markdown)).map((p) => ({ name: `${page.kind} "${page.name}", under "${p.piece.headings.at(-1) ?? ''}"`, text: p.written, row: p.sentence.length > p.written.length ? p.sentence : null, isName: false })),
     )
@@ -70,12 +70,15 @@ for (let at = 0; at < asked.length; at += L.rules) {
       .sort((a, b) => b.weight - a.weight)
       .map(({ p }) => p)
   })
-  const places = inTurn(near, (p) => JSON.stringify([p.name, p.text]), L.places).map((p, i): RulePlaceText => ({ key: `P${i + 1}`, ...p }))
+  const every = inTurn(near, (p) => JSON.stringify([p.name, p.text]), 2 * L.places * L.rules).map((p) => ({ ...p, oldWords: known.flatMap((words) => words.oldWords(p.text)) }))
+  const old = every.filter((p) => p.oldWords.length > 0).slice(0, L.oldPlaces)
+  const places = [...old, ...every.filter((p) => !old.includes(p))].slice(0, L.places).map((p, i): RulePlaceText => ({ key: `P${i + 1}`, ...p }))
   const question = { rules, also: all.filter((text) => !rules.some((r) => r.now === text)), places, language: 'English' }
   const a = await askModel(options, buildRuleMeaningPrompt(question))
   usd += a.costUsd
-  const named = parseRuleMeaningReply(a.text, question)
-  console.log(`\n${rules.length} rules, near them ${near.map((n) => n.length).join(', ')} sentences, ${places.length} asked, ${named ? `${named.size} named` : 'NO ANSWER'}, ${a.outputTokens} tokens`)
+  const answer = parseRuleMeaningReply(a.text, question)
+  const named = answer?.told
+  console.log(`\n${rules.length} rules, near them ${near.map((n) => n.length).join(', ')} sentences, ${places.length} asked (${old.length} with an old word), ${answer ? `${answer.told.size} named, ${answer.silent.size} without an answer` : 'NO ANSWER'}, ${a.outputTokens} tokens`)
   for (const rule of rules) {
     console.log(`\n## ${rule.was}\n-> ${rule.now ?? '(gone)'}`)
     for (const p of places) {

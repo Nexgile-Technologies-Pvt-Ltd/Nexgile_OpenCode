@@ -48,15 +48,25 @@ async function decide(s: Scene, page: Page, exact: string, text: string, point: 
 }
 const changeRule = (e: Set, was = WAS, now = NOW) => decide(e.s, e.ledger, was, now, { kind: 'change', was, text: now })
 
-/** The agent names these sentences: with new words, with none (''), or for a person (null). */
-function answers(says: Record<string, string | null>): void {
-  x.agent.script = ({ prompt }) => {
-    if (!prompt.includes('old-rule')) return undefined
-    const places = asksOf(prompt).flatMap((p) => (p.sentence in says ? [{ place: p.key, why: 'still the file of each night', now: says[p.sentence]! }] : []))
-    return `\`\`\`old-rule\n${JSON.stringify({ places })}\n\`\`\``
-  }
+interface Named {
+  place: string | undefined
+  change?: string
+  why: string
+  now: string | null
 }
-const SAYS = { [GOAL]: 'Finance finds each invoice in the ledger as soon as it was approved.', [JOURNEY]: 'Karin finds the invoice in the ledger at once and compares it.', [WAS]: NOW }
+/** What an agent answers that names these places and says of each other one with an old word that it fits, but for the sentences in `silentAbout`. */
+const oldRule = (prompt: string, places: Named[], silentAbout: readonly string[] = []): string => {
+  const rest = markedOf(prompt).filter((p) => !places.some((n) => n.place === p.key) && !silentAbout.includes(p.sentence))
+  return `\`\`\`old-rule\n${JSON.stringify({ looked: 'P1', places, fits: Object.fromEntries(rest.map((p) => [p.key, 'about something else'])) })}\n\`\`\``
+}
+/** The places that need an answer: they have a word that only an old rule has. */
+const markedOf = (prompt: string) => asksOf(prompt).filter((p) => new RegExp(`place="${p.key}" on="[^"]*" old-words="`).test(prompt))
+/** The agent names these sentences: with new words, with none (''), or for a person (null). */
+function answers(says: Record<string, string | null>, silentAbout: readonly string[] = []): void {
+  x.agent.script = ({ prompt }) =>
+    prompt.includes('old-rule') ? oldRule(prompt, asksOf(prompt).flatMap((p) => (p.sentence in says ? [{ place: p.key, why: 'still the file of each night', now: says[p.sentence]! }] : [])), silentAbout) : undefined
+}
+const SAYS: Record<string, string> = { [GOAL]: 'Finance finds each invoice in the ledger as soon as it was approved.', [JOURNEY]: 'Karin finds the invoice in the ledger at once and compares it.', [WAS]: NOW }
 const ruleOf = async (s: Scene): Promise<ValueChange> => {
   const all = await x.list(s)
   expect(all.map((c) => c.kind)).toEqual(['rule'])
@@ -112,7 +122,7 @@ describe('a rule that a meeting decided anew', () => {
       'The ledger has one file with the invoices.': 'The ledger has the invoice.',
       'Write the nightly ledger file': 'Write each invoice to the ledger',
     }
-    x.agent.script = ({ prompt }) => `\`\`\`old-rule\n${JSON.stringify({ places: asksOf(prompt).flatMap((p) => { const text = p.sentence; return text in SAYS_ALL ? [{ place: p.key, why: 'the file of the night', now: SAYS_ALL[text]! }] : [] }) })}\n\`\`\``
+    answers(SAYS_ALL)
     await changeRule(e)
     await x.settle()
     const c = await ruleOf(e.s)
@@ -143,6 +153,38 @@ describe('a rule that a meeting decided anew', () => {
     await x.settle()
     expect([await x.list(e.s), x.agent.requests.length]).toEqual([[], 1])
     expect(await x.eventsOf(e.s)).toEqual(['found', 'over'])
+  })
+
+  test('a sentence with a word of the old rule needs an answer: one that the agent leaves out waits, and is asked about again alone', async () => {
+    const e = await set()
+    let asked = 0
+    x.agent.script = ({ prompt }) => {
+      const named = asksOf(prompt).flatMap((p) => (p.sentence in SAYS ? [{ place: p.key, why: 'the night', now: SAYS[p.sentence]! }] : []))
+      return ++asked === 1 ? oldRule(prompt, [], [JOURNEY]) : oldRule(prompt, named)
+    }
+    await changeRule(e)
+    await x.settle()
+    const [first, second] = x.agent.requests.map((r) => r.prompt)
+    expect(first).toContain('old-words="nightly, file">')
+    expect(markedOf(first!).map((p) => p.sentence)).toEqual(expect.arrayContaining([GOAL, JOURNEY]))
+    expect(asksOf(second!).map((p) => p.sentence)).toEqual([JOURNEY])
+    expect(markedOf(second!)).toHaveLength(1)
+    expect(x.agent.requests).toHaveLength(2)
+    const c = await ruleOf(e.s)
+    expect([c.meaning, c.isWhole, told(c).filter((p) => p[3] === 'same')]).toEqual(['said', true, [['Journeys', JOURNEY, SAYS[JOURNEY]!, 'same', 'suggest']]])
+  })
+
+  test('the agent never says a word about it: then a person reads the sentence, and nothing waits', async () => {
+    const e = await set()
+    answers({ [WAS]: NOW }, [JOURNEY])
+    await changeRule(e)
+    await x.settle()
+    // it was asked about beside the others, and twice alone
+    expect(x.agent.requests.map((r) => asksOf(r.prompt).some((p) => p.sentence === JOURNEY))).toEqual([true, true, true])
+    const c = await ruleOf(e.s)
+    // without new words nothing can be pressed: a person writes there
+    expect([c.state, c.meaning, told(c).toSorted()]).toEqual(['open', 'said', [['Goals', WAS, NOW, 'same', 'suggest'], ['Journeys', JOURNEY, null, 'unsure', null]]])
+    expect(x.failed).toEqual([])
   })
 
   test('while the agent reads there is no list yet but for the same sentence; without an answer that one is left, and nothing else', async () => {
@@ -231,7 +273,7 @@ describe('several rules of one meeting', () => {
     x.agent.script = ({ prompt }) => {
       const key = (text: string) => asksOf(prompt).find((p) => p.sentence === text)?.key
       const keyOf = (rule: string) => new RegExp(`change="(C\\d)"[^>]*>\\nBefore: ${rule.slice(0, 20)}`).exec(prompt)![1]
-      return `\`\`\`old-rule\n${JSON.stringify({ looked: 'P1', places: [{ place: key(GOAL), change: keyOf(WAS), why: 'nightly', now: SAYS[GOAL] }, { place: key(valid), change: keyOf(KEPT), why: 'stays', now: 'Whoever approved first is asked again.' }, { place: key(WAS), change: keyOf(WAS), why: 'nightly', now: NOW }] })}\n\`\`\``
+      return oldRule(prompt, [{ place: key(GOAL), change: keyOf(WAS), why: 'nightly', now: SAYS[GOAL]! }, { place: key(valid), change: keyOf(KEPT), why: 'stays', now: 'Whoever approved first is asked again.' }, { place: key(WAS), change: keyOf(WAS), why: 'nightly', now: NOW }])
     }
     await two(e)
     await x.settle()
