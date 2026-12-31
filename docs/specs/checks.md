@@ -301,8 +301,9 @@ have a page looked at with **Fill the gaps** under "Is it complete?" in the Agen
 **What.** Two readers go over the page, beside each other:
 
 1. The first goes through each requirement with the [cases of the project](templates.md) and says of each case where it is answered, that it is not
-   needed and why, or that nothing answers it. It never sees what the writing agent thought. Each "answered" and each unexpected "not needed" is then asked about
-   once more, by itself: a sentence that is about something else does not answer a case.
+   needed and why, or that nothing answers it. It never sees what the writing agent thought. Where the words of the requirement bring
+   a case up, its "answered" or "not needed" is then asked about once more: a sentence that is about something else does not answer a case. What does not hold is
+   a gap for the writing agent. When that one finds the case answered or not needed too, two of three say so and it is settled.
 2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
    says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
    It also gets the requirements of up to six **other pages of the product** that touch this one: those that name it or that it names, and in a long run those at the
