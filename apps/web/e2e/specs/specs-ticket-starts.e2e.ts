@@ -6,6 +6,7 @@
  *   agent writes. The label is the project's automation. Two tabs: the second one is told, and nothing is overwritten.
  * - Who may not: a Viewer reads the projects that they see and changes nothing, also not through the API; another organisation finds nothing.
  * - What fails: a tracker that refuses, a server that answers 500, an answer that takes 5 seconds, the switch off.
+ * - A team of Linear (DOR-8, #2313) stands beside the project of Jira, with the same switches.
  * - A thousand projects in light and dark, from 1440 to 360 pixels: at once there, found by a search, nothing sideways, axe.
  */
 import { randomUUID } from 'node:crypto'
@@ -15,6 +16,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
+import { copiedIssues, ownLinear } from './support/own-issues.ts'
 import { connected, copied, inStep, order, ownJira, type Jira } from './support/own-jira.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -165,6 +167,51 @@ test('an Owner reads what is missing, switches both ways on, chooses who and whe
     await expect(card(page).locator('[data-ticket-problem]')).toContainText(t('refused', { name: jira.name }))
     await expect(toggle(line, 'label')).not.toBeChecked()
   })
+})
+
+test('a team of Linear beside a project of Jira: what is missing, and the same switches', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await withSwitch(await specsTeam(browser, []))
+  const { jira, projectId } = await shopOf(team, true)
+  const issues = await ownLinear()
+  await issues.add({ title: 'One' })
+  const params = { orgId: team.orgId, trackerId: await copiedIssues(team, projectId, issues, 1) }
+  const client = clientOf(team)
+  const line = row(page, issues.project.name)
+
+  await client.call('specs.trackerSync.update', { params, body: { on: true } })
+  await openShown(page, team, url(team), line)
+  await expect(line).toContainText('Linear')
+  await expect(line.locator('[data-ticket-state="no_webhook"]')).toContainText(t('missing.noWebhook'))
+  await expect(toggle(line, 'assigned')).toBeDisabled()
+
+  const { sync } = await client.call('specs.trackerSync.makeWebhook', { params, body: { by: 'person' } })
+  await client.call('specs.trackerSync.makeWebhook', { params, body: { by: 'person', secret: await issues.hook({ url: sync.webhook!.url!, secret: '' }) } })
+  await openShown(page, team, url(team), line)
+  await expect(line.locator('[data-ticket-state="no_writer"]')).toContainText(t('missing.noWriter'))
+
+  await client.call('specs.trackerSending.start', { params, body: { credential: { token: issues.tokens.writer } } })
+  await openShown(page, team, url(team), line)
+  for (const of of [row(page, jira.name), line]) {
+    for (const what of ['assigned', 'mentioned'] as const) {
+      await toggle(of, what).click()
+      await expect(toggle(of, what)).toBeChecked()
+    }
+    await expect(of.locator('[data-ticket-state]')).toHaveCount(0)
+    await expect(of.locator('[data-ticket-who]')).toHaveText(new RegExp(`${t('who.editors')}$`))
+  }
+  await line.locator('[data-ticket-change]').click()
+  await expect(dialog(page).locator('[data-ticket-role]')).toHaveCount(3)
+  await expectNoSeriousViolations(page)
+  await page.keyboard.press('Escape')
+  await expect(line.locator('[data-ticket-change]')).toBeFocused()
+  for (const [colorScheme, width] of [['light', 1440], ['dark', 390]] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.setViewportSize({ width, height: 900 })
+    expect(await sideways(page)).toEqual([])
+    await expectNoSeriousViolations(page)
+    await shot(page, `linear-${colorScheme}-${width}`)
+  }
 })
 
 test('who may not: a Viewer reads and changes nothing, an Admin may, and another organisation finds nothing', async ({ page, browser, specsTeam }) => {
