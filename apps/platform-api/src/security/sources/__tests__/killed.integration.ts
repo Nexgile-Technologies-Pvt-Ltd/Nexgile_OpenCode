@@ -124,15 +124,18 @@ test('two copies read the same scanner at the same moment: one does, and the oth
   expect((await list()).length).toBe(150)
 })
 
-/** A copy that stands still before one of its transactions, until something else happened. */
-function stuck(name: string, meanwhile: () => Promise<void>): SourcesEnv {
+/** A copy that stands still before one of its transactions, until something else happened. `onPage`: after it kept its nth page. */
+function stuck(name: string, meanwhile: () => Promise<void>, onPage?: (n: number) => void): SourcesEnv {
   let was = false
+  let pages = 0
   const withOrg = (async (...args: Parameters<typeof s.env.db.withOrg>) => {
     if (!was && args[2]?.name === name) {
       was = true
       await meanwhile()
     }
-    return s.env.db.withOrg(...args)
+    const answer = await s.env.db.withOrg(...args)
+    if (args[2]?.name === 'security.source_page') onPage?.(++pages)
+    return answer
   }) as typeof s.env.db.withOrg
   const slow = { ...s.env.db, withOrg }
   return { ...s.env, db: slow, findings: { ...s.env.findings, db: slow } as SourcesEnv['findings'] }
@@ -157,4 +160,42 @@ test.each(['security.source_page', 'security.source_take'])('a copy that stood s
   expect([all.length, all.find(({ path }) => path === 'src/a0.ts')?.state, all.find(({ path }) => path === 'src/new.ts')?.state]).toEqual([231, 'repaired', 'new'])
   expect((await db()`select count(*)::int as n from security_source_pages where org_id = ${s.f.org}`)[0]).toEqual({ n: 0 })
   expect((await db()`select e.state, count(*)::int as n from security_source_entries e where e.org_id = ${s.f.org} group by 1 order by 1`).map((row) => ({ ...(row as object) }))).toEqual([{ state: 'fixed', n: 1 }, { state: 'open', n: 230 }])
+})
+
+test('an entry that moves to the next page while it is read comes in once, and a secret in its text is kept nowhere, not even between two pages', async () => {
+  const secret = `ghp_${'a1B2c3D4e5'.repeat(4).slice(0, 36)}`
+  const p = s.sonar.project('shop', { url: repository })
+  for (let n = 0; n < 501; n++) s.sonar.issue(p.key, { file: `src/a${n}.ts`, line: 3, message: `The token ${secret} stands in the code` })
+  const id = (await s.ask(P().admin, 'POST', '/sources', { kind: 'sonarqube', address: 'https://sonar.fabrikam.test', key: KEYS.sonar })).body.id as string
+  let kept = ''
+  await readScanner(stuck('security.source_read_pages', async () => {
+    kept = JSON.stringify(await db()`select entries from security_source_pages where org_id = ${s.f.org}`)
+  }, (n) => {
+    // the first page is there: somebody finds another one, which stands before all others
+    if (n !== 1) return
+    s.sonar.issue(p.key, { file: 'src/new.ts', line: 3 })
+    p.issues.unshift(p.issues.pop()!)
+  }), s.f.org, id, new Date(s.f.w.clock.now))
+  const all = await list()
+  expect([all.length, new Set(all.map(({ path }) => path)).size]).toEqual([501, 501])
+  expect(kept.length).toBeGreaterThan(10_000)
+  expect(kept).not.toContain(secret)
+  expect(JSON.stringify(all)).not.toContain(secret)
+})
+
+test('what a person said while its scanner was read stands, although the answer that comes in is from before', async () => {
+  const p = s.sonar.project('shop', { url: repository })
+  s.sonar.issue(p.key, { file: 'src/a.ts', line: 3 })
+  const id = await s.sonarSource({ writesBack: true })
+  s.f.after(3_700_000)
+  p.analysed = s.f.w.clock.now
+  await readScanner(stuck('security.source_take', async () => {
+    s.f.after(1_000)
+    const [one] = await list()
+    expect((await s.ask(P().editor, 'POST', '/findings/state', { findings: [{ id: one!.id, version: one!.version }], state: 'not_a_problem', reason: 'It is a test.' })).status).toBe(200)
+    await writeThere(s.env, s.f.org, id)
+    expect(p.issues[0]!.resolution).toBe('FALSE-POSITIVE')
+  }), s.f.org, id, new Date(s.f.w.clock.now))
+  expect((await list()).map(({ state }) => state)).toEqual(['not_a_problem'])
+  expect((await db()`select state from security_source_entries where org_id = ${s.f.org}`).map((row) => ({ ...(row as object) }))).toEqual([{ state: 'not_a_problem' }])
 })
