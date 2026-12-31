@@ -121,7 +121,7 @@ export function createN8n({ now, at, send }: Around): AppService {
   })
   const siteFrom = (key: SiteKey, host: string, isOld: boolean): Site => ({
     key, host, isOld, flows: flowsOf(key), runs: [], next: key === 'fabrikam' ? 1_200 : 80, passphrase: n8nPassphrase(key), queue: 0, needsReview: false, takesToTurnOn: { ms: 0, problem: null },
-    keys: new Map([[n8nKey(key), N8N_SCOPES], [n8nKey(key, 'read'), N8N_SCOPES.filter((one) => /:(list|read)$/.test(one))], [n8nKey(key, 'list'), ['workflow:list']]]),
+    keys: new Map<string, readonly string[]>([[n8nKey(key), N8N_SCOPES], [n8nKey(key, 'read'), N8N_SCOPES.filter((one) => /:(list|read)$/.test(one))], [n8nKey(key, 'list'), ['workflow:list']]]),
   })
   function begin(site: Site, flow: Flow, { mode, body = {}, item = { json: {} }, made = now().getTime(), problem = null, retryOf = null }: { mode: Run['mode']; body?: Record<string, unknown>; item?: Record<string, unknown>; made?: number; problem?: string | null; retryOf?: number | null }): Run {
     const run: Run = { id: site.next++, flow, mode, made, waitsFor: site.queue, takes: flow.takes ?? 0, item, got: body, wentOn: null, stopped: null, problem, retryOf, isLost: false }

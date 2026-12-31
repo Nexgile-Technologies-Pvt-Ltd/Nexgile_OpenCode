@@ -3171,6 +3171,12 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: No answer for 60 seconds."
 ,
   
+"action.failed: “Invoice” waits until the work over there is over.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    Details: Run 7 of Ada Example is not over yet."
+,
+  
 "step.finished: “Read the letter” failed. (made_up)
     (bad)
     Details: Ada Example asked twice."
@@ -6499,6 +6505,12 @@ exports[`every event has a sentence in every language de 1`] = `
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: No answer for 60 seconds."
+,
+  
+"action.failed: „Invoice“ wartet, bis die Arbeit dort vorbei ist.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Run 7 of Ada Example is not over yet."
 ,
   
 "step.finished: „Read the letter“ ist fehlgeschlagen. (made_up)

@@ -16468,6 +16468,7 @@
   "runs.story.readDone": "{{tool}} wurde gelesen.",
   "runs.story.readFailed": "{{tool}} konnte nicht gelesen werden. {{problem}}",
   "runs.story.readRefused": "Das Lesen von {{tool}} wurde abgelehnt. {{problem}}",
+  "runs.story.readStillAtWork": "{{tool}} wartet, bis die Arbeit dort vorbei ist.",
   "runs.story.readUnknown": "Niemand weiß, ob {{tool}} gelesen wurde. {{problem}}",
   "runs.story.readingChosen": "{{who}} hat gewählt, wie viel auf den Seiten einer Datei gelesen wird: {{level}}.",
   "runs.story.repeated": "{{who}} hat diesen Lauf ab {{step}} wiederholt. Die Arbeit macht jetzt der neue Lauf.",

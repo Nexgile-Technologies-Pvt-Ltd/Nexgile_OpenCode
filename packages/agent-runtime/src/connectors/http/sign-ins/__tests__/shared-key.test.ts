@@ -11,7 +11,7 @@ const NOW = new Date('2026-12-31T10:00:00.900Z')
 const WORDS = 'words-that-both-sides-know'
 const HOOKS = 'https://hooks.example.test/webhook'
 const ORDER = '{"order":"A-1"}'
-const request = (url: string, body: HttpRequest['body']): HttpRequest => ({ method: 'POST', url, headers: { 'content-type': 'application/json' }, body }) as HttpRequest
+const request = (url: string, body: HttpRequest['body']): HttpRequest => ({ method: 'POST', url, headers: { 'content-type': 'application/json' }, body }) as unknown as HttpRequest
 const partsOf = (token: string) => token.split('.').slice(0, 2).map((part) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) as Record<string, unknown>)
 const failureOf = async (work: () => unknown): Promise<string> => {
   try {
@@ -38,7 +38,7 @@ describe('the token', () => {
     expect(head).toEqual({ alg: 'HS256', typ: 'JWT' })
     expect(body).toEqual({ iss: 'nexgile', aud: '/webhook/orders/check', jti: expect.stringMatching(/^[0-9a-f-]{36}$/), iat: now - 30, exp: now + 300, body_sha256: createHash('sha256').update(ORDER).digest('hex') })
     expect(partsOf(tokenOver(request(`${HOOKS}/orders/check`, ORDER), sharedKey(WORDS, 'It'), NOW))[1]!.jti).not.toBe(body!.jti)
-    expect(partsOf(tokenOver(request(`${HOOKS}/a`, undefined), sharedKey(WORDS, 'It'), NOW))[1]!.body_sha256).toBe(createHash('sha256').digest('hex'))
+    expect(partsOf(tokenOver(request(`${HOOKS}/a`, null), sharedKey(WORDS, 'It'), NOW))[1]!.body_sha256).toBe(createHash('sha256').digest('hex'))
     expect(partsOf(tokenOver(request(`${HOOKS}/a`, new TextEncoder().encode('Grüße')), sharedKey(WORDS, 'It'), NOW))[1]!.body_sha256).toBe(createHash('sha256').update('Grüße').digest('hex'))
   })
   test('is made of no words that somebody could guess', async () => {
@@ -54,7 +54,7 @@ describe('a connection with a key and with words for signing', () => {
   const signed = async (secret: string, url: string) => {
     const hidden: string[] = []
     const access = (await new SignIns(fetch, () => NOW).of({ settings, secret } as never, { connection: 'it', forPerson: null } as never, 'It', (value) => hidden.push(value))())!
-    return { headers: new Headers(access.signed(request(url, ORDER), NOW, (value) => hidden.push(value)).headers as Record<string, string>), hidden, secrets: access.secrets }
+    return { headers: new Headers(access.signed(request(url, ORDER), NOW, (value) => hidden.push(value)).headers as unknown as Record<string, string>), hidden, secrets: access.secrets }
   }
   const BOTH = JSON.stringify({ key: 'the-key', signing_key: WORDS })
   test('shows the key at its addresses and a token below the others, never both, and no neighbour of them is taken for one', async () => {
