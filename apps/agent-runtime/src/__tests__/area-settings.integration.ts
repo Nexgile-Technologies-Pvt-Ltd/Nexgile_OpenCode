@@ -105,7 +105,8 @@ describe('one administrator', () => {
     for (const { name, value, may, change } of Object.values(await list(program, ada))) {
       if (value === null || may === 'locked') continue
       const { status, body } = await call(program, ada, 'PUT', `${FINANCE}/${name}`, { value, replaces: change?.number ?? null, reason: 'x' })
-      if (status !== 409) expect([name, body]).toEqual([name, expect.objectContaining({ state: 'changed' })])
+      // who may make calls is for two administrators, whatever the change is
+      if (status !== 409) expect([name, body]).toEqual([name, expect.objectContaining({ state: name === 'callMakers' ? 'waits' : 'changed' })])
     }
     const { content } = await list(program, ada)
     const stricter = { ...content.value, places: { ...content.value.places, to_model: { ...content.value.places.to_model, secret: 'refuse' } } }

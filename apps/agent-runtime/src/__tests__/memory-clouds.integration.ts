@@ -287,7 +287,9 @@ describe('what the settings file says', () => {
 
   test('one that is forbidden afterwards gets nothing more, agents read here, and it still deletes when it is left', async () => {
     await keep(['Has a dog.'])
-    await until(async () => shown('vertex'), (texts) => texts.length === 1)
+    // also written down here: a program that is stopped between the two leaves it to the next one after some minutes
+    await until(at, ({ service }) => service.counts.there === 1)
+    expect(shown('vertex')).toHaveLength(1)
     await program.stop()
     program = await start('    memory: { services: [] }\n')
     expect((await at()).service).toMatchObject({ id: 'vertex', state: 'used', isBroken: true })
