@@ -184,6 +184,12 @@ knowledge_facts.things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/thi
 knowledge_facts.around GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things/{thing}
 knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pairs
 knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
+knowledge_facts.whole GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole
+knowledge_facts.whole_things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/things
+knowledge_facts.whole_facts GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/facts
+knowledge_facts.whole_looks GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/looks
+knowledge_facts.whole_way GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/way
+knowledge_facts.whole_file GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/file
 knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page

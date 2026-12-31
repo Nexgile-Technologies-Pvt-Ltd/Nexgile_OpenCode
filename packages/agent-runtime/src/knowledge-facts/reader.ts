@@ -254,7 +254,7 @@ export class FactKeeper {
       const nameOf = ({ kind, name }: Pick<DraftedThing, 'kind' | 'name'>) => ({ kind, name, key: keyOf(name), loose: looseOf(name) })
       const things = found.flatMap(({ fact }) => [fact.from, fact.to])
       const idOf = await putThings(tx, one.base, things.flatMap((thing) => [nameOf(thing), ...thing.also.map((name) => nameOf({ kind: thing.kind, name }))]), now)
-      const facts = found.map(({ fact, at: { number, place } }) => ({ from: idOf(nameOf(fact.from)), to: idOf(nameOf(fact.to)), link: fact.link, words: fact.words, part: number, place }))
+      const facts = found.map(({ fact, at: { number, place } }) => ({ from: idOf(nameOf(fact.from)), to: idOf(nameOf(fact.to)), link: fact.link, words: fact.words, part: number, place, sure: fact.sure }))
       const count = await addFacts(tx, one.base, document.id, facts, { reading: one.number, rule }, now)
       await proposePairs(tx, one.base, things.flatMap((thing) => thing.also.map((name) => [idOf(nameOf(thing)), idOf(nameOf({ kind: thing.kind, name }))] as const)))
       const isOurs = await notePartRead(tx, one, this.holder, {
