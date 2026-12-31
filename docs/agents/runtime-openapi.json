@@ -277013,11 +277013,15 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "handedOver": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "face",
-                    "talk"
+                    "talk",
+                    "handedOver"
                   ],
                   "additionalProperties": false
                 }

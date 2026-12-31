@@ -221,12 +221,16 @@ export class PublicVisits {
 
   // --- The talk -----------------------------------------------------------------------------------------------------------------------------
 
-  /** The talk with which a visitor goes on when they come back. Null: they have none. */
-  async last(visit: Visit): Promise<{ conversation: string | null } | null> {
+  /** The talk with which a visitor goes on when they come back. Null: they have none. `handedOver`: today they gave a message to a person, so that nobody sends it again. */
+  async last(visit: Visit): Promise<{ conversation: string | null; handedOver: boolean } | null> {
     const come = await this.comes(visit)
     if (!come) return null
-    const [newest] = come.visitor ? await this.deps.store.inArea(visit.areaId, (tx) => listPublicTalks(tx, come.visitor!.id, 1), 'public.last') : []
-    return { conversation: newest?.isOpen ? newest.conversation : null }
+    const { visitor, who, opened: { row, day } } = come
+    if (!visitor) return { conversation: null, handedOver: false }
+    return await this.deps.store.inArea(visit.areaId, async (tx) => {
+      const [newest] = await listPublicTalks(tx, visitor.id, 1)
+      return { conversation: newest?.isOpen ? newest.conversation : null, handedOver: (await readPublicCount(tx, { publicId: row.id, day, what: 'handed_over', who: `visitor ${who}` })) > 0 }
+    }, 'public.last')
   }
 
   /**

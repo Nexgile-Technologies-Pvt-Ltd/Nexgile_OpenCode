@@ -58,7 +58,7 @@ describe('the way of a visitor', () => {
     const { status, body, headers } = await nora.ask('GET')
     expect(status).toBe(200)
     expect(body).toEqual({
-      talk: null,
+      talk: null, handedOver: false,
       face: {
         state: 'open', name: 'Help for the shop', greeting: expect.stringContaining('Hello'), data: expect.stringContaining('30 days'), questions: expect.any(Array), closed: expect.any(String), otherWay: expect.stringContaining('help@shop.test'),
         language: 'en', languages: ['en', 'de'], look: { color: '#0f3a66', sign: '?' }, privacy: 'https://shop.example/privacy', canHandOver: true, takesTalk: true, keepDays: 30, mostLetters: 2_000,
@@ -330,8 +330,12 @@ test('a person of the company gets the case, with what was said before', async (
   const { talk } = await nora.talk('My lamp is broken')
   const key = crypto.randomUUID()
   const give = () => nora.ask('POST', '/person', { contact: 'nora@visitor.test', message: 'I want my money back', key, talk })
+  expect((await nora.ask('GET')).body).toMatchObject({ talk, handedOver: false })
   expect((await give()).body).toEqual({ kind: 'handed_over' })
   expect((await give()).body).toEqual({ kind: 'handed_over' })
+  // whoever opens the page again reads that it is there, and does not send it once more. Nobody else hears of it
+  expect((await nora.ask('GET')).body).toMatchObject({ talk, handedOver: true })
+  expect((await come().ask('GET')).body).toMatchObject({ talk: null, handedOver: false })
   const sven = await addPerson(program, 'Sven', { finance: ['service'] })
   const inbox = await soon('the question is there', async () => {
     const { entries } = (await area('GET', '/inbox?kind=question', undefined, sven)).body

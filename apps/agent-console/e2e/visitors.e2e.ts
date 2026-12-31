@@ -39,6 +39,11 @@ test('a visitor of the shop asks, proves who they are with a code, reaches a per
   await talk.getByLabel('What is it about?').fill('The lamp is broken.')
   await talk.getByRole('button', { name: 'Send' }).click()
   await expect(talk.getByText('Your message is with the company. A person answers you: nora@visitor.test')).toBeVisible()
+  // a page that is opened again still says so, and nobody sends it a second time
+  await page.reload()
+  await opener(page).click()
+  await expect(talk.getByText('Your message from today is with the company. A person answers you.')).toBeVisible()
+  await expect(answer(talk)).toHaveText('Your order L-1001 arrives on 4 January 2027.')
 
   await talk.getByRole('button', { name: 'More' }).click()
   await talk.getByRole('button', { name: 'Delete what I have written' }).click()

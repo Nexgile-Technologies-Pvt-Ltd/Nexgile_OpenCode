@@ -690,6 +690,7 @@ async function goOn(): Promise<void> {
     }
     await read()
     settle()
+    if (now.handedOver && !notice.hasChildNodes()) say(make('p', { dir: 'auto' }, words('person.there')))
     talkPart.scrollTop = talkPart.scrollHeight
   } catch (error) {
     sayWhy(error, () => void goOn())

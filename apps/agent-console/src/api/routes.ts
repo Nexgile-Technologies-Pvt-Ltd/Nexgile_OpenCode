@@ -34920,6 +34920,7 @@ export interface OtherRoutes {
         mostLetters: number
       }
       talk: string | null
+      handedOver: boolean
     }
   }
   /** Sends a message. Without "talk" a new one begins. The same "key" once more is the same message, so nothing is said twice. */

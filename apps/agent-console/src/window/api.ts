@@ -72,7 +72,7 @@ export class VisitorApi {
     throw new Refusal(reason, error?.say ?? null, Number(answer.headers.get('retry-after')) || null)
   }
 
-  async look(): Promise<{ face: Face; talk: string | null }> {
+  async look(): Promise<{ face: Face; talk: string | null; handedOver: boolean }> {
     return (await this.ask('GET', '')).json()
   }
 
