@@ -1065,7 +1065,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     publications: ['org_id', 'id', 'title', 'type', 'audience', 'version', 'created_at', 'published_at', 'expires_at', 'ended_at'],
     publication_rows: ['org_id', 'publication_id', 'collection', 'id', 'data', 'updated_at'],
     // computers.json (CLI-7's part, modules/computers/privacy.ts): the computers of which the person let their chats use folders
-    computers: ['org_id', 'id', 'name', 'system', 'may_write', 'may_run', 'created_at', 'shared_at', 'until', 'used_at', 'ended_at'],
+    computers: ['org_id', 'id', 'name', 'system', 'may_write', 'may_run', 'created_at', 'shared_at', 'until', 'used_at', 'ended_at', 'end_reason'],
     // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses and checks that the person made for tasks, what they started again, and what they answered
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],

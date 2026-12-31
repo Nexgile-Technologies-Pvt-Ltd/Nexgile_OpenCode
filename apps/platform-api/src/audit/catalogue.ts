@@ -1834,9 +1834,9 @@ export const AUDIT_ACTIONS = {
   },
   'computer.shared': {
     targetType: 'computer',
-    details: z.strictObject({ name: z.string(), system: z.enum(COMPUTER_SYSTEMS), writes: z.boolean(), commands: z.boolean(), until: z.iso.datetime() }),
+    details: z.strictObject({ system: z.enum(COMPUTER_SYSTEMS), writes: z.boolean(), commands: z.boolean(), until: z.iso.datetime() }),
     description: 'A person let their own chats in the cloud use folders of their computer, until a time (CLI-7). writes: a chat may change files there. commands: a chat may ask for a command, and the person is asked at the computer each time. Which folders they are is known to the computer alone.',
-    sample: { name: 'Olivia\'s laptop', system: 'windows', writes: true, commands: false, until: '2027-01-08T17:00:00.000Z' },
+    sample: { system: 'windows', writes: true, commands: false, until: '2027-01-08T17:00:00.000Z' },
   },
   'computer.stopped': {
     targetType: 'computer',
@@ -1846,7 +1846,7 @@ export const AUDIT_ACTIONS = {
   },
   'computer.used': {
     targetType: 'computer',
-    details: z.strictObject({ workspace_id: Uuid, session_id: z.string(), what: z.enum(['read', 'write', 'run']), came: z.enum(['done', 'no', 'not_known']) }),
+    details: z.strictObject({ workspace_id: Uuid, session_id: z.string().max(200), what: z.enum(['read', 'write', 'run']), came: z.enum(['done', 'no', 'not_known']) }),
     description: 'A chat in the cloud used its person\'s own computer (CLI-7): one entry for each file it wanted to change (write) and each command it asked for (run), and one a day for each chat that looked at files there (read). came: whether it was done, the computer said no, or the line was lost before it said. No name of a file or a command is in it.',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', session_id: '270107-quick-otter', what: 'write', came: 'done' },
   },

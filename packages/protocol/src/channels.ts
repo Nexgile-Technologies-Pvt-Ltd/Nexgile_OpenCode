@@ -1790,6 +1790,26 @@ export const RPC_CHANNELS = {
     CHANGED: 'chatToCloud:changed',
   },
   /**
+   * Folders of this computer that the person's own chats in the cloud may use (CLI-7: shared `local-folders`). All local only: the folders, the
+   * questions and Stop belong to this computer, in whichever window it asks.
+   */
+  localFolders: {
+    /** () → LocalFoldersState */
+    GET_STATE: 'localFolders:getState',
+    /** () → FolderPlaces: the organisations it can be allowed for, and how far each one goes */
+    GET_PLACES: 'localFolders:getPlaces',
+    /** (path) → { real } | { why }: whether a folder can be picked */
+    LOOK: 'localFolders:look',
+    /** (ShareFoldersRequest) → ShareFoldersResult */
+    SHARE: 'localFolders:share',
+    /** () → void: at once */
+    STOP: 'localFolders:stop',
+    /** (question's id, 'yes' | 'no') → void */
+    ANSWER: 'localFolders:answer',
+    /** Push: the state */
+    CHANGED: 'localFolders:changed',
+  },
+  /**
    * One list of all chats and threads of a person (CLI-8: shared `all-work/types.ts`). ANSWER is on the runner of a workspace, for platform-api's
    * all-work service. The others are local only, also in a window of a cloud workspace: they join what this computer has with what the
    * workspaces of its cloud account have.

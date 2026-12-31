@@ -124,6 +124,8 @@ export function useComputers() {
     secret: string | null = null
     signedIn = true
     isManagedOff = false
+    /** The store for secrets of this computer says no. */
+    isStoreBroken = false
     denied: string | null = null
     local: LocalFolders
     commands = { ran: [] as string[], run: async (command: string, signal: AbortSignal): Promise<{ exitCode: number; output: string }> => { signal.throwIfAborted(); return { exitCode: 0, output: `ran ${command}` } } }
@@ -139,7 +141,7 @@ export function useComputers() {
       return new LocalFoldersOfTheApp({
         dir: join(this.dir, '.app'), home: this.dir, clientName: 'desktop-test', places: () => [join(this.dir, '.ssh')], isManagedOff: () => this.isManagedOff,
         account: { address: () => (this.signedIn ? network.url : null), token: () => this.token(), organisations: async () => [{ id: org.A, slug: 'a', name: 'Acme' }] },
-        secret: { get: async () => this.secret, set: async (secret: string) => { this.secret = secret }, delete: async () => { this.secret = null } },
+        secret: { get: async () => this.secret, set: async (secret: string) => { if (this.isStoreBroken) throw new Error('the store is locked'); this.secret = secret }, delete: async () => { this.secret = null } },
         ruleOf: (call: unknown) => (this.denied !== null && JSON.stringify(call).includes(this.denied) ? { effect: 'deny', words: 'A rule of the app forbids it.' } : null),
         changed: (state: LocalFoldersState) => {
           this.states.push(state)

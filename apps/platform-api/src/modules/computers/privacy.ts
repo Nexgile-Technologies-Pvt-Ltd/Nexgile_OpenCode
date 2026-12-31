@@ -13,7 +13,7 @@ export async function computersPart(ctx: ExportPartContext): Promise<void> {
   const computers: object[] = []
   for (const { id } of orgs) {
     computers.push(...(await ctx.db.withOrg(id, (tx) => tx.named('computers.export')<object>`
-      select org_id, id, name, system, may_write, may_run, created_at, shared_at, until, used_at, ended_at from computers where org_id = ${tx.orgId} and user_id = ${ctx.userId} order by created_at, id`,
+      select org_id, id, name, system, may_write, may_run, created_at, shared_at, until, used_at, ended_at, end_reason from computers where org_id = ${tx.orgId} and user_id = ${ctx.userId} order by created_at, id`,
     { name: 'computers.export', userId: ctx.userId })))
   }
   ctx.archive.addRedactedJson('computers.json', { computers })

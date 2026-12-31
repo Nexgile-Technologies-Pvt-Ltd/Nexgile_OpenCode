@@ -7,11 +7,12 @@
  * dark appearance.
  */
 
-import { Menu, Tray, app, nativeImage } from 'electron'
+import { Menu, Tray, app, nativeImage, type NativeImage } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { i18n } from '@nexgile/shared/i18n'
 import { mainLog } from './logger'
+import { withDot } from './tray-dot'
 import { buildTrayMenuTemplate, formatNextRunTime, type TrayMenuActions, type TrayStatus } from './tray-menu'
 
 export interface AppTrayDeps extends TrayMenuActions {
@@ -25,6 +26,9 @@ let tray: Tray | null = null
 let trayDeps: AppTrayDeps | null = null
 let trayMenu: Menu | null = null
 let refreshTimer: NodeJS.Timeout | null = null
+/** The icon as it is, and with the dot that says that the cloud may use folders of this computer (CLI-7). */
+let icons: { plain: NativeImage; dotted: NativeImage | null } | null = null
+let isDotted = false
 
 function trayIconPath(): string | null {
   const file = process.platform === 'darwin'
@@ -49,6 +53,8 @@ export function createAppTray(deps: AppTrayDeps): Tray | null {
   try {
     const image = nativeImage.createFromPath(iconPath)
     if (process.platform === 'darwin') image.setTemplateImage(true)
+    icons = { plain: image, dotted: null }
+    isDotted = false
     tray = new Tray(image)
   } catch (err) {
     mainLog.warn('[tray] Could not create tray icon:', err instanceof Error ? err.message : err)
@@ -69,6 +75,7 @@ export function createAppTray(deps: AppTrayDeps): Tray | null {
   // Handle for the end-to-end tests, which cannot click an OS tray icon.
   ;(globalThis as { __nexgileTray?: unknown }).__nexgileTray = {
     getMenu: () => trayMenu,
+    hasDot: () => isDotted,
     refresh: refreshAppTray,
   }
 
@@ -94,8 +101,20 @@ export function refreshAppTray(): void {
     (key, options) => i18n.t(key, options) as string,
     epochMs => formatNextRunTime(epochMs, i18n.language || 'en'),
   )
+  showDot(!!status.localFolders)
   trayMenu = Menu.buildFromTemplate(template)
   tray.setContextMenu(trayMenu)
+}
+
+function showDot(shows: boolean): void {
+  if (!tray || !icons || shows === isDotted) return
+  isDotted = shows
+  try {
+    tray.setImage(shows ? icons.dotted ??= withDot(icons.plain, nativeImage.createEmpty(), process.platform === 'darwin') : icons.plain)
+    tray.setToolTip(shows ? `${app.getName()}: ${i18n.t('chat.localFolders.title')}` : app.getName())
+  } catch (err) {
+    mainLog.warn('[tray] The dot could not be drawn:', err instanceof Error ? err.message : err)
+  }
 }
 
 export function destroyAppTray(): void {
@@ -107,4 +126,5 @@ export function destroyAppTray(): void {
   tray = null
   trayMenu = null
   trayDeps = null
+  icons = null
 }

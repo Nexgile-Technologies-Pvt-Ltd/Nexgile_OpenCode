@@ -21,9 +21,9 @@ const OWN_AUDIT = 'the computers module writes its own audit rows (computer.*) i
 const member = { action: 'workspace.list', orgFrom: 'params.orgId' } as const
 const admin = { action: 'org.update', orgFrom: 'params.orgId' } as const
 
-function sharerOf(ctx: RequestContext): Sharer {
+/** Whoever asks. The rule of the organisation is saved by its service tokens too, as every setting is. */
+function askerOf(ctx: RequestContext): Sharer {
   const { principal } = ctx
-  if (principal.kind === 'api_token' && principal.tokenKind === 'service') throw new ApiError('forbidden', 'A computer belongs to a person, so a service token has none.', { details: { reason: 'person_needed' } })
   if (principal.kind !== 'user' && principal.kind !== 'oauth' && principal.kind !== 'api_token') throw new ApiError('unauthenticated')
   return {
     userId: principal.userId,
@@ -31,6 +31,12 @@ function sharerOf(ctx: RequestContext): Sharer {
     program: principal.kind === 'oauth' ? { grantId: principal.grantId } : principal.kind === 'api_token' ? { tokenId: principal.tokenId } : null,
     requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null,
   }
+}
+
+/** A person: a computer belongs to one. */
+function sharerOf(ctx: RequestContext): Sharer {
+  if (ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'service') throw new ApiError('forbidden', 'A computer belongs to a person, so a service token has none.', { details: { reason: 'person_needed' } })
+  return askerOf(ctx)
 }
 
 export function computerHandlers({ computers }: Pick<AppDeps, 'computers'>): { [K in keyof Routes]: HandlerDef<Routes[K]> } & { [K in OfRunner]: HandlerDef<(typeof RUNNER_ROUTES)[K]> } {
@@ -58,7 +64,7 @@ export function computerHandlers({ computers }: Pick<AppDeps, 'computers'>): { [
       },
     },
     'computers.rules': { authz: admin, rateLimit: READS, audit: null, handle: (ctx) => service.rules(orgScope(ctx).tx) },
-    'computers.saveRules': { authz: admin, rateLimit: WRITES, audit: { none: OWN_AUDIT }, handle: (ctx, { body }) => service.saveRules(orgScope(ctx).tx, sharerOf(ctx), body) },
+    'computers.saveRules': { authz: admin, rateLimit: WRITES, audit: { none: OWN_AUDIT }, handle: (ctx, { body }) => service.saveRules(orgScope(ctx).tx, askerOf(ctx), body) },
 
     'runner.computers': {
       authz: runnerRoute, rateLimit: { key: 'runner', limit: 1_200, windowSeconds: 3600 },

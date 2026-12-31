@@ -99,7 +99,7 @@ export class ComputerService {
       }
       await auditSink.record({
         orgId, actor: by.actor, action: 'computer.shared', target: { type: 'computer', id: row.id }, outcome: 'success',
-        details: { name: row.name, system: row.system, writes: row.mayWrite, commands: row.mayRun, until: row.until.toISOString() }, requestId: by.requestId, ip: by.ip, userAgent: by.userAgent,
+        details: { system: row.system, writes: row.mayWrite, commands: row.mayRun, until: row.until.toISOString() }, requestId: by.requestId, ip: by.ip, userAgent: by.userAgent,
       }, tx)
       return { computer: json(row, reach, at.getTime()), secret }
     }, { name: 'computers.share' })

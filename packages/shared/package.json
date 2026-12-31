@@ -298,6 +298,7 @@
     "./sources/managed-mcp": "./src/sources/managed-mcp.ts",
     "./sources/own-sign-ins": "./src/sources/own-sign-ins.ts",
     "./local-folders": "./src/local-folders/index.ts",
+    "./local-folders/words": "./src/local-folders/words.ts",
     "./setup-import": "./src/setup-import/index.ts",
     "./setup-import/home-files": "./src/setup-import/home-files.ts",
     "./setup-import/sources": "./src/setup-import/sources.ts",

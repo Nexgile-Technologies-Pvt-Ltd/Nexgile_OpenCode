@@ -1194,7 +1194,8 @@
  * 2,132 KB and 527 KB. The sign-in to a cloud account (MCH-13: seven routes, the names of four clouds, and what stands
  * in a token, 10 KB) makes it 2,142 KB and 530 KB. The numbers that show whether it helps (CTL-11: six routes, the numbers of the page and of its
  * tables, 5 KB) make it 2,150 KB and 532 KB. A check before a run begins (AUT-4: its settings, what it said of a message, five routes, and the words
- * of its limits, 7 KB) makes it 2,154 KB and 533 KB.
+ * of its limits, 7 KB) makes it 2,154 KB and 533 KB. Folders of people's own computers (CLI-7: seven routes, and what a computer can be asked, 5 KB)
+ * make it 2,160 KB and 535 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1210,7 +1211,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2154 * 1024, gzipBytes: 533 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2160 * 1024, gzipBytes: 535 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -1365,6 +1366,8 @@ describe('browser build', () => {
       '.': './src/index.ts',
       // the files for a build server, which one page of Studio shows (OPN-1)
       './build-server': './src/build-server.generated.ts',
+      // CLI-7: the line between the platform and a person's own computer, which platform-api and the desktop app read
+      './computer-line': './src/computer-line.ts',
       './connect-snippets': './src/connect-snippets.ts',
       // DOR-3: the tools for threads of Cowork, which only the server reads
       './cowork-mcp-tools': './src/cowork-mcp-tools.ts',

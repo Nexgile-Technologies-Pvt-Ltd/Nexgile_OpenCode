@@ -254,7 +254,7 @@ describe('the rules, the switch, the time and Stop', () => {
     const at = await home()
     await rules('off')
     expect(await at.share()).toEqual({ ok: false, why: 'rules' })
-    expect(await at.local.places()).toEqual({ state: 'ready', computer: expect.any(String), organisations: [{ id: org.A, name: 'Acme', reach: 'off', mayChangeRules: true }] })
+    expect(await at.local.places()).toEqual({ state: 'ready', computer: expect.any(String), organisations: [{ id: org.A, name: 'Acme', reach: 'off', rulesUrl: expect.stringContaining('/settings/own-computers') }] })
     await rules('read')
     expect(await at.share()).toEqual({ ok: false, why: 'rules' })
     await rules('commands')
@@ -392,6 +392,14 @@ describe('the rules, the switch, the time and Stop', () => {
     expect(await at.share()).toEqual({ ok: false, why: 'managed' })
     expect(await at.local.places()).toEqual({ state: 'managed' })
     at.isManagedOff = false
+    // what this computer cannot remember is not shared, and the platform hears that it is not
+    const shared = async () => (await copies[0]!.app.call(at.person, 'GET', `/api/v1/orgs/${org.A}/computers`)).body.computers.filter(({ endedAt }: { endedAt?: string }) => !endedAt).map(({ id: one }: { id: string }) => one).filter((one: string) => one !== id)
+    const before = await shared()
+    at.isStoreBroken = true
+    expect(await at.share()).toEqual({ ok: false, why: 'failed' })
+    expect(at.state.share).toBeNull()
+    at.isStoreBroken = false
+    await until(async () => String(await shared()) === String(before))
     for (const [path, why] of [[at.dir, 'home'], ['/', 'whole_disk'], [join(at.dir, 'none'), 'not_there'], [join(at.folder, 'budget.csv'), 'not_a_folder'], ['x', 'not_absolute']] as const) {
       expect(await at.share({ folders: [{ path, write: false }] })).toEqual({ ok: false, why, path })
     }

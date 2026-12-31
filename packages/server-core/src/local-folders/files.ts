@@ -176,15 +176,15 @@ export class LocalFiles {
         }
         names.push(one)
       }
-    names.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || (a.name < b.name ? -1 : 1))
-    const shown = names.slice(0, LIST_MOST)
-    const entries = await Promise.all(shown.map(async (one) => {
-      const kind = one.isDirectory() ? 'folder' as const : one.isFile() ? 'file' as const : one.isSymbolicLink() ? 'link' as const : 'other' as const
-      const stats = kind === 'file' || kind === 'folder' ? await lstat(join(held.path, one.name)).catch(() => null) : null
-      return { name: one.name, kind, ...(stats && kind === 'file' ? { bytes: stats.size } : {}), ...(stats ? { changedAt: new Date(Math.round(stats.mtimeMs)).toISOString() } : {}) }
-    }))
-    await held.isStill()
-    return { did: 'list', path: found.path, entries, isMore: isMore || names.length > shown.length }
+      names.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || (a.name < b.name ? -1 : 1))
+      const shown = names.slice(0, LIST_MOST)
+      const entries = await Promise.all(shown.map(async (one) => {
+        const kind = one.isDirectory() ? 'folder' as const : one.isFile() ? 'file' as const : one.isSymbolicLink() ? 'link' as const : 'other' as const
+        const stats = kind === 'file' || kind === 'folder' ? await lstat(join(held.path, one.name)).catch(() => null) : null
+        return { name: one.name, kind, ...(stats && kind === 'file' ? { bytes: stats.size } : {}), ...(stats ? { changedAt: new Date(Math.round(stats.mtimeMs)).toISOString() } : {}) }
+      }))
+      await held.isStill()
+      return { did: 'list', path: found.path, entries, isMore: isMore || names.length > shown.length }
     } catch (error) {
       signal.throwIfAborted()
       throw reasonOf(error)

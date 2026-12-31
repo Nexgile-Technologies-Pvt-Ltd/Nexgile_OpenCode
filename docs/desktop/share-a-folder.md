@@ -46,7 +46,8 @@ mail, a program or another thread began it, the chat has no computer. It says wh
 - A file with a second name elsewhere (a hard link) is not changed.
 - The rules of the app on this computer hold as well. What **Permissions** forbids here is forbidden for the cloud, whatever the chat allows.
 - A command runs in the sandbox of the app: it sees the picked folders and the programs, not the rest of your home folder, and it gets no
-  key of your environment. Where the system has no sandbox, commands are not possible.
+  key of your environment. Where the system has no sandbox, the question says that the command can reach all that you can, and it is not run
+  when the settings of the app allow commands in the sandbox only.
 
 One file can be 25 MB for reading and 10 MB for writing. A folder on a network drive works while the drive is there.
 

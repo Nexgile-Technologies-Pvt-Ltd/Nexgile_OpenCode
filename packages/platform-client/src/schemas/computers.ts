@@ -56,7 +56,6 @@ export const ComputerName = z
   .trim()
   .min(1)
   .max(COMPUTER_LIMITS.nameChars)
-  // eslint-disable-next-line no-control-regex
   .regex(/^[^\u0000-\u001f\u007f]*$/, { message: 'must be one line' })
   .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 

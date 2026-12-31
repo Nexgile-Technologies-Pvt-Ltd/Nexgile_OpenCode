@@ -18,7 +18,7 @@ import {
   COMPUTER_LINE, COMPUTER_LINE_CLOSED, COMPUTER_LINE_PATH, COMPUTER_LINE_VERSION, type ComputerCaller, type ComputerDo, type ComputerNoSaid, type ComputerSaid, type FromComputer, readLine, ToComputer,
 } from '@nexgile/platform-client/computer-line'
 import type {
-  FolderPlaces, FolderQuestion, FolderReach, FolderShareEnd, LocalFoldersState, ShareFoldersNo, ShareFoldersRequest, ShareFoldersResult,
+  FolderOffer, FolderPlaces, FolderQuestion, FolderShareEnd, LocalFoldersState, ShareFoldersNo, ShareFoldersRequest, ShareFoldersResult,
 } from '@nexgile/shared/local-folders'
 import { z } from 'zod'
 import { CloudNotSignedInError, isCloudUnreachable } from '../cloud/cloud-account'
@@ -197,17 +197,17 @@ export class LocalFolders {
       const organisations = await this.o.account.organisations(address)
       if (!organisations) return { state: 'signed_out' }
       const client = this.client(address)
-      const reaches = await Promise.all(organisations.map(async ({ id, name }): Promise<{ id: string; name: string; reach: FolderReach; mayChangeRules: boolean }> => {
+      const offers = await Promise.all(organisations.map(async ({ id, slug, name }): Promise<FolderOffer[]> => {
         try {
           const { reach, mayChangeRules } = await client.call('computers.list', { params: { orgId: id } })
-          return { id, name, reach, mayChangeRules }
+          return [{ id, name, reach, rulesUrl: mayChangeRules ? `${address.replace(/\/+$/, '')}/o/${encodeURIComponent(slug)}/settings/own-computers` : null }]
         } catch (error) {
-          // the operator did not switch it on there, or this organisation has nothing for a program
-          if (error instanceof PlatformApiError && error.status < 500 && error.status !== 401 && error.status !== 429) return { id, name, reach: 'off', mayChangeRules: false }
+          // the operator did not switch it on there, or this organisation has nothing for a program: as if there were no such thing
+          if (error instanceof PlatformApiError && error.status < 500 && error.status !== 401 && error.status !== 429) return []
           throw error
         }
       }))
-      return { state: 'ready', computer: this.computerName(), organisations: reaches }
+      return { state: 'ready', computer: this.computerName(), organisations: offers.flat() }
     } catch (error) {
       return { state: error instanceof CloudNotSignedInError ? 'signed_out' : 'unreachable' }
     }
@@ -267,8 +267,17 @@ export class LocalFolders {
       const isElsewhere = before && before.id !== made.id
       const at = this.now()
       const share: Share = { id: made.id, address, organisation: request.organisation, folders, mayRun: request.mayRun, asksBeforeWrite: request.asksBeforeWrite, sharedAt: at, until: at + request.hours * 3_600_000 }
-      await this.o.secret.set(made.secret)
-      await this.keep({ ...this.kept, share, ended: null, untold: isElsewhere ? [...this.kept.untold, untoldOf(before)] : this.kept.untold })
+      try {
+        await this.o.secret.set(made.secret)
+        await this.keep({ ...this.kept, share, ended: null, untold: isElsewhere ? [...this.kept.untold, untoldOf(before)] : this.kept.untold })
+      } catch (error) {
+        // What this computer cannot remember it could not stop after a restart either: nothing is shared
+        this.o.log.warn(`[local-folders] The share could not be kept: ${error instanceof Error ? error.message : String(error)}`)
+        await this.forget(null, share).catch(() => {})
+        void this.tell()
+        this.changed()
+        return { ok: false, why: 'failed' }
+      }
       void this.tell()
       await this.begin(share, made.secret)
       return { ok: true }

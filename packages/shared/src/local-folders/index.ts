@@ -83,9 +83,18 @@ export interface LocalFoldersState {
 
 export const NO_LOCAL_FOLDERS: LocalFoldersState = { isOffered: false, share: null, ended: null, questions: [], calls: [] }
 
-/** Where a folder can be given to, for the form. */
+export interface FolderOffer {
+  id: string
+  name: string
+  /** What the organisation allows at most. */
+  reach: FolderReach
+  /** Where this person can change it; null: only an administrator can. */
+  rulesUrl: string | null
+}
+
+/** Where a folder can be given to, for the form. An organisation without the feature is not in it. */
 export type FolderPlaces =
-  | { state: 'ready'; computer: string; organisations: Array<{ id: string; name: string; reach: FolderReach; mayChangeRules: boolean }> }
+  | { state: 'ready'; computer: string; organisations: FolderOffer[] }
   | { state: 'signed_out' }
   | { state: 'managed' }
   | { state: 'unreachable' }
