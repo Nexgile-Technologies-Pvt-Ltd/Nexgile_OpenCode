@@ -40,7 +40,7 @@ import { isInDocumentMenu } from './support/document-actions.ts'
 import { watchMotion } from './support/less-motion.ts'
 import { liesOver } from './support/lies-over.ts'
 import { openStill } from './support/measure.ts'
-import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, isInDepth, specsPaths, test } from './support/specs-fixtures.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { lostOnPaper } from './support/on-paper.ts'
 import { missedByThumb } from './support/thumb.ts'
@@ -410,5 +410,10 @@ test('two teams with a part each: every page of a part is there for them, nothin
   expect(await isInDocumentMenu(page, '[data-document-action]')).toBe(true)
   await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/s/${main}/plan`)
   await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
-  for (const seen of [ofBasket.seen, ofPayments.seen]) expect([...seen].filter((path) => /^\/(tools|settings|automations|skills|security|results|changes|releases|feedback|design)/.test(path))).toEqual([])
+  // in full depth they have the map of the system, and on it the designs of their own features
+  const inDepth = await isInDepth(team)
+  const theirs = (part: string[]) => new Set(inDepth ? ['/design', ...part.map((name) => `/design/${name}`)] : [])
+  for (const [seen, part] of [[ofBasket.seen, basket], [ofPayments.seen, payment]] as const) {
+    expect([...seen].filter((path) => /^\/(tools|settings|automations|skills|security|results|changes|releases|feedback|design)/.test(path) && !theirs(part).has(path.replace(/\?.*$/, '')))).toEqual([])
+  }
 })
