@@ -9,6 +9,10 @@ import type { FileAttachment } from '@nexgile/shared/utils/files'
 import { groupMessagesByTurn, type AssistantTurn, type Turn } from '@nexgile/ui/chat/turn-utils'
 import type { CredentialResponse, McpElicitationRequest, PermissionResponseOptions, SendMessageOptions, Session, SessionCommand, SessionEvent, UserQuestionAnswer, UserQuestionRequest } from '@nexgile/shared/protocol'
 import { EngineGoneError, type EngineConnection } from '../engine/connection'
+import { useAppWords } from '../words'
+
+// Before the app's functions put anything of a chat into words: without them each step would be an empty line
+useAppWords()
 
 /** What waits for the person, the oldest first. */
 export type Ask =

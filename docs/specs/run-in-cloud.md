@@ -271,6 +271,8 @@ be switched on and a workspace of the size `medium` or larger; without them the 
 - **What does not hold goes back to the builder**, at most twice in a round. It repairs the cause, runs the tests again, and all of it is tried
   once more.
 - **Without pages** the agent sends requests, or runs the command as somebody would who installed it, and says so.
+- **Several runs in one small workspace**: a try needs the memory of the application, a browser and one more agent. When the memory is short, it waits
+  until another try is through, 15 minutes at most. The step **Tries it out** shows as running meanwhile.
 - **The pull request** says in its first lines how it was tried out, what does not hold, or why nobody could try it, and leads to the
   [video](#the-video-of-it). A later round takes their place. The rest of the description stays as it is, with the boxes that you ticked.
 - **Test cases**: when a [test case](tests.md) checks one of the lines, the result is also a run of that test case, with the branch as its

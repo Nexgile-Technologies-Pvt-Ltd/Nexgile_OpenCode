@@ -14,7 +14,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
-import { type Decision, DECISIONS, type Find, type LookedPlace } from '../words.ts'
+import { type Decision, DECISIONS, type Find, type LookedPlace, madeIn } from '../words.ts'
 import { CopyLink, LookAgain, NotDone, type PartProps, Refused, Step } from './RequestPage.tsx'
 
 const sum = ({ found }: LookedPlace): number => Object.values(found).reduce((all, count) => all + count, 0)
@@ -57,7 +57,11 @@ function OnePlace({ area, request, at, refresh, place: one, mayDecide }: PartPro
   const isDecided = what === 'delete' || what === 'correct'
   const parts = (['found', 'delete', 'gone', 'right', 'stays', 'not_them'] as const).filter((is) => found[is] > 0 && (is !== 'found' || isDecided))
   const isMany = mayDecide && found.found > 1 && state === 'looked'
-  const all = (as: Decision) => () => client('person_requests.decide', { params: { area: area.id, request: number }, body: { version, place, ids: null, as } })
+  // over once the request is known as it is now, see `send` below
+  const all = (as: Decision) => async () => {
+    await client('person_requests.decide', { params: { area: area.id, request: number }, body: { version, place, ids: null, as } })
+    await refresh()
+  }
   return (
     <section aria-label={name} className="rounded-md border px-3 py-3" data-place={place} data-place-state={state}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -96,11 +100,14 @@ function Finds({ area, request, refresh, place: { place }, mayDecide }: Omit<Par
   const list = useRef<HTMLUListElement>(null)
   // the counts of the request belong to it
   const both = async (): Promise<void> => {
-    refresh()
-    await known.refresh()
+    await Promise.all([refresh(), known.refresh()])
   }
   const act = useActWith({ ...known, refresh: both }, { unsure: 'requests.unsure', refused: (error) => <Refused error={error} /> })
-  const send = (id: string, as: Decision | 'found') => () => client('person_requests.decide', { params: { area: area.id, request: request.number }, body: { version: request.version, place, ids: [id], as } })
+  // it is over once the request is known as it is now: the next decision names that state, and would be refused otherwise as if somebody else had been faster
+  const send = (id: string, as: Decision | 'found') => async () => {
+    await client('person_requests.decide', { params: { area: area.id, request: request.number }, body: { version: request.version, place, ids: [id], as } })
+    await refresh()
+  }
   const focusOn = (id: string): void => [...(list.current?.querySelectorAll<HTMLElement>('[data-find]') ?? [])].find((row) => row.dataset.find === id)?.querySelector<HTMLElement>('[tabindex]')?.focus()
   const { data } = known
   return (
@@ -170,7 +177,7 @@ function Meta({ find: { what, why, tries, state } }: { find: Find }) {
   const { t, language } = useTexts()
   if (what === null) return null
   const words = [
-    what.package !== null && visible(what.of === null ? what.package : `${what.package} · ${what.of}`), what.package === null && what.of !== null && visible(what.of), what.at !== null && momentIn(language, Date.parse(what.at)),
+    ...madeIn(what).map(visible), what.at !== null && momentIn(language, Date.parse(what.at)),
     what.kind === 'memory' && t(what.isAbout ? 'requests.find.about' : 'requests.find.names'), what.isOpen && state !== 'gone' && t('requests.find.open'),
   ].filter((one) => one !== false)
   return (

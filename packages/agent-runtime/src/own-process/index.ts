@@ -20,6 +20,8 @@ export interface OwnProcessOptions {
   child: string
   /** So many are at work at the same time. The others wait. */
   atOnce: number
+  /** Of those that work on so many bytes or more, fewer: many large files together would fill the container, and hold up whoever reads a small one. */
+  largeOnes?: { from: number; atOnce: number }
   mostMs: number
   /** In bytes. Only Linux tells how much a process has. */
   mostMemory: number
@@ -249,8 +251,9 @@ function placesFor(atOnce: number): { enter(signal: AbortSignal | undefined): Pr
   }
 }
 
-export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInContainer }: OwnProcessOptions): OwnProcess {
-  const [places, placesOfAway] = [placesFor(atOnce), placesFor(Math.min(atOnce, AWAY_AT_ONCE))]
+export function ownProcess({ child, atOnce, largeOnes, mostMs, mostMemory, room = roomInContainer }: OwnProcessOptions): OwnProcess {
+  const [places, placesOfAway, placesOfLarge] = [placesFor(atOnce), placesFor(Math.min(atOnce, AWAY_AT_ONCE)), placesFor(largeOnes?.atOnce ?? atOnce)]
+  const isLarge = (bytes: GivenBytes): boolean => largeOnes !== undefined && (isAskedFor(bytes) ? bytes.size : bytes.length) >= largeOnes.from
 
   async function start(bytes: GivenBytes, { args = [], signal, startsOthers = false, env = {} }: RunOptions): Promise<OwnProcessAnswer | 'told_to_stop'> {
     signal?.throwIfAborted()
@@ -322,15 +325,20 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
   return {
     async run(bytes, options = {}) {
       options.signal?.throwIfAborted()
-      const { enter, leave } = isFromAway(bytes) ? placesOfAway : places
-      await enter(options.signal)
+      // a large one waits for the others of its kind first, and takes nobody's place meanwhile
+      const lines = isFromAway(bytes) ? [placesOfAway] : isLarge(bytes) ? [placesOfLarge, places] : [places]
+      const entered: typeof lines = []
       try {
+        for (const line of lines) {
+          await line.enter(options.signal)
+          entered.push(line)
+        }
         const answer = await answerOf(bytes, options)
         if (answer.ok || answer.why !== 'no_room') return answer
         // others may have filled the container
         return await alone(() => answerOf(bytes, options))
       } finally {
-        leave()
+        for (const line of entered) line.leave()
       }
     },
   }

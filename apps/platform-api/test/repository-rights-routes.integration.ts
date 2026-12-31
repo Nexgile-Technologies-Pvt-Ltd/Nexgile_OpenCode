@@ -60,10 +60,12 @@ const letInEverywhere = async () => {
 }
 
 /** The world of this test has no runners and no Git host, so some routes fail for everybody. */
-const isBrokenAnyway = async (ask: (who: Person) => Promise<{ status: number }>, who: Person) => {
+const brokenAnyway = new Set<string>()
+const isBrokenAnyway = async (id: string, ask: (who: Person) => Promise<{ status: number }>, who: Person) => {
   await choose('list')
   const { status } = await ask(who)
   await choose('person')
+  if (status >= 500) brokenAnyway.add(id)
   return status >= 500
 }
 
@@ -116,7 +118,7 @@ test('no route of Cowork names a repository that the person may not read, nor ta
     for (const [who, person] of [['an Owner', ctx.members.A.owner], ['an editor', mia]] as const) {
       const said = await ask(person)
       if (process.env.RIGHTS_DEBUG && route.method !== 'GET' && door !== null && namesRepositories(route) && who === 'an Owner') console.info(`  ANSWERS ${id} ${said.status} ${said.text.slice(0, 160)}`)
-      if (said.status >= 500 && !(await isBrokenAnyway(ask, person))) problems.push(`${id} breaks for ${who}: ${said.status} ${said.text.slice(0, 300)}`)
+      if (said.status >= 500 && !(await isBrokenAnyway(id, ask, person))) problems.push(`${id} breaks for ${who}: ${said.status} ${said.text.slice(0, 300)}`)
       if (door === null && who === 'an Owner') {
         if (said.names.length > 0) whole.add(id)
         continue
@@ -131,6 +133,7 @@ test('no route of Cowork names a repository that the person may not read, nor ta
   if (process.env.RIGHTS_DEBUG) for (const [id, r] of Object.entries(ROUTES) as Array<[string, AnyRouteDef]>) if (r.scope === 'org' && !/^(specs|studio)/.test(id) && namesRepositories(r)) { const a = (handlers[id]?.authz as { action: Action })?.action; console.info(`ACT ${id} ${r.method} ${typeof a === 'string' ? `${a} ${doorOf(r, a)}` : 'fn'}`) }
   await choose('list')
   console.info(`repository walk: ${count.routes} routes, ${count.calls} calls, ${Math.round((performance.now() - started) / 1000)} s; ${named.size} name one while the list holds, ${taken.size} take one, ${whole.size} name them to whoever runs the organisation: ${[...whole].join(' ')}`)
+  console.info(`broken for everybody here: ${[...brokenAnyway].join(' ')}`)
   console.info(`named: ${[...named].join(' ')}\ntaken: ${[...taken].join(' ')}\nnever named: ${only ? '' : (Object.values(ROUTES) as AnyRouteDef[]).filter((r) => r.scope === 'org' && !/^(specs|studio)\./.test(r.id) && r.method === 'GET' && namesRepositories(r) && !named.has(r.id)).map((r) => r.id).join(' ')}`)
   expect(problems).toEqual([])
 }, 900_000)

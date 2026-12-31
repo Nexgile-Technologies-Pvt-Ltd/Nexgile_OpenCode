@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
+import { endedCertificate } from '../../../testing/ended-certificate.ts'
 import { answer, callOf, closedPort, connected, openWire, type SeenRequest, type WireServer } from './world.ts'
 
 let wire: WireServer | null = null
@@ -146,7 +147,7 @@ describe('a corner', () => {
     const folder = mkdtempSync(join(tmpdir(), 'old-certificate-'))
     const at = (name: string) => join(folder, name)
     await $`openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=127.0.0.1 -keyout ${at('key.pem')} -out ${at('asked.pem')}`.quiet()
-    await $`openssl x509 -req -days -1 -in ${at('asked.pem')} -signkey ${at('key.pem')} -out ${at('old.pem')}`.quiet()
+    endedCertificate({ asked: at('asked.pem'), key: at('key.pem'), out: at('old.pem') })
     let asked = 0
     using server = Bun.serve({ port: 0, hostname: '127.0.0.1', tls: { cert: Bun.file(at('old.pem')), key: Bun.file(at('key.pem')) }, fetch: () => (asked++, new Response('no')) })
     const outcome = await called('', '/x', {}, { url: `https://127.0.0.1:${server.port}` })

@@ -576,7 +576,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   // "This week" and "Planned" stand beside the goal where there is room, as a panel of the project would
   const goalBeside = goalOpen && !panelOpen && !projectBrowserOpen && !narrow && !!measuredGoal.view?.file
   const goalProps = {
-    workspaceId, projectSlug: slug, projectId: project.config.id, state: measuredGoal, chat: state?.chat ?? [], threads: threadsById,
+    workspaceId, projectSlug: slug, projectId: project.config.id, state: measuredGoal, chat: state?.chat ?? [], projectName: name, channels: state?.channels ?? [], threads: threadsById,
     onOpenThread: openThread, onOpenChat: openChat,
   }
   const goalSide = measuredGoal.view?.file ? <GoalSide {...goalProps} view={{ ...measuredGoal.view, file: measuredGoal.view.file }} isTitled={!goalBeside} /> : null

@@ -151,7 +151,7 @@ export async function askTheOthers(deps: { db: Db; notifier: Notifier; now(): nu
       who.orgId,
       (tx) => notifier.notify(tx, {
         type: 'git.account_needed', orgId: tx.orgId, recipients: others.slice(from, from + ASKED_AT_ONCE).map((o) => o.userId),
-        payload: { why: 'asked', host: servers[0]!, ...(servers.length > 1 ? { several: true as const } : {}), ...(use.rights ? { rights: true as const } : {}) }, dedupeKey: `git.account_needed:${day}${at === null ? '' : `:${at}`}`,
+        payload: { why: 'asked', host: servers[0]!, ...(servers.length > 1 ? { several: true as const } : {}), ...(use.rights ? { rights: true as const } : {}) }, dedupeKey: `git.account_needed:${tx.orgId}:${day}${at === null ? '' : `:${at}`}`,
       }),
       { userId: who.userId, name: 'git.person.ask' },
     )

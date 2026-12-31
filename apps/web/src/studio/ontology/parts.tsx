@@ -1,7 +1,7 @@
 /** Small pieces that the pages of the review share (ONT-6). */
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Calculator, CircleHelp, Eye, Gavel, Link2, MessageCircleQuestionMark, Split, TriangleAlert, UsersRound, Zap, type LucideIcon } from 'lucide-react'
+import { Box, Calculator, CircleHelp, Eye, Gavel, Link2, MessageCircleQuestionMark, Split, TriangleAlert, UserRoundCheck, UsersRound, Zap, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { partOfId } from '@nexgile/agent-spec/tables'
 import type { StudioMapItem, StudioMapKind } from '@nexgile/platform-client'
@@ -18,7 +18,7 @@ export const FIELD = 'min-w-0 rounded-lg border border-border bg-background px-2
 export const LINK = 'font-medium text-accent hover:text-foreground'
 
 /** The kind, the risk when there is one to look at, and the state when the list holds more than one. */
-export function Marks({ item, withState = true }: { item: StudioMapItem; withState?: boolean }) {
+export function Marks({ item, withState = true, isWithOthers = false }: { item: StudioMapItem; withState?: boolean; /** Whoever looks has approved it, and somebody else has to do so too. */ isWithOthers?: boolean }) {
   const { t } = useTranslation()
   const Icon = KIND_ICON[item.kind]
   return (
@@ -28,6 +28,7 @@ export function Marks({ item, withState = true }: { item: StudioMapItem; withSta
       {item.alone === 'guess' && <span className="inline-flex items-center gap-1"><CircleHelp aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.alone.guess')}</span>}
       {item.alone === 'access' && <span className="inline-flex items-center gap-1" data-alone="access"><UsersRound aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.alone.access')}</span>}
       {withState && <span className="rounded-full border border-border bg-sunken px-2 py-0.5 font-medium" data-map-state={item.state}>{t(`studio.map.state.${item.state}`)}</span>}
+      {isWithOthers && <span className="inline-flex items-center gap-1" data-with-others=""><UserRoundCheck aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.withOthers')}</span>}
     </span>
   )
 }

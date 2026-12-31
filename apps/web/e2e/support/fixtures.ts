@@ -122,6 +122,8 @@ export interface FakeGithubHelpers {
    * (RPO-14), the commit is on that branch, which must be there.
    */
   pushCommit(repo: string, files: Record<string, string | Uint8Array | null>, message: string, options?: { replace?: boolean; submodules?: Record<string, string>; branch?: string }): Promise<string>
+  /** Runs `work` in a fresh clone of `repo`, which may push. What `work` puts into `env` is set for each git after it, such as the day of a commit. */
+  inClone<T>(repo: string, work: (git: (...args: string[]) => string, dir: string, env: Record<string, string>) => T): Promise<T>
   /** RPO-10: makes a branch or a tag (`refs/heads/release/5`, `refs/tags/v5`) name a commit of `owner/repo`, or deletes it (null). */
   pointRef(repo: string, ref: string, commit: string | null): Promise<void>
   /**
@@ -275,7 +277,7 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
   const blobText = async (repo: string, sha: string) =>
     Buffer.from((await get<{ content: string; encoding: string }>(repo, `/git/blobs/${sha}`)).content.replaceAll('\n', ''), 'base64').toString('utf8')
   /** Runs `work` in a fresh clone of `repo`, which may push. */
-  const inClone = async <T>(repo: string, work: (git: (...args: string[]) => string, dir: string) => T): Promise<T> => {
+  const inClone = async <T>(repo: string, work: (git: (...args: string[]) => string, dir: string, env: Record<string, string>) => T): Promise<T> => {
     const token = await tokenFor(repo)
     const dir = mkdtempSync(join(tmpdir(), 'e2e-push-'))
     const remote = new URL(`${stack.fakeGithub}/${repo}.git`)
@@ -284,21 +286,23 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     // A machine with Git LFS would turn files that `.gitattributes` names into its pointers and send their content
     const NO_LFS = ['clean', 'smudge', 'process'].flatMap(name => ['-c', `filter.lfs.${name}=`]).concat('-c', 'filter.lfs.required=false', '-c', 'core.hooksPath=/dev/null')
     // git tidies up in the background after a commit of many files, and would still write while the folder is deleted
+    const env: Record<string, string> = {}
     const git = (...args: string[]): string => {
-      const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...NO_LFS, ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
+      const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...NO_LFS, ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000, env: { ...process.env, ...env } })
       // The token is in the remote's address: never in an error
       if (run.status !== 0) throw new Error(`git ${args[0]} in a clone of ${repo} failed: ${`${run.stderr ?? ''}${run.error?.message ?? ''}`.replaceAll(token, '<token>').slice(0, 500)}`)
       return run.stdout.trim()
     }
     try {
       git('clone', '--quiet', remote.toString(), '.')
-      return work(git, dir)
+      return work(git, dir, env)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
   }
   const helpers: FakeGithubHelpers = {
     url: stack.fakeGithub,
+    inClone,
     async sendWebhook(event, payload, options = {}) {
       const r = await fetch(`${stack.fakeGithub}/_dev/webhooks/${encodeURIComponent(event)}`, {
         method: 'POST',

@@ -1,0 +1,255 @@
+# The tests of the Runtime, of its Console and of Studio once more, with every new part on that a company can turn on (RDY-2,
+# docs/agents/new-parts.md#tests-with-every-part-on). The other workflows (cloud-ci.yml, agents-e2e.yml, web-e2e.yml) run the same tests as they are written:
+# a part is off, but for those that a test turns on. `NEXGILE_TEST_PARTS: all` turns that round.
+#
+# - runtime: a tenth of the integration tests of apps/agent-runtime in each job, among them the ready packages with their own tests.
+# - console: a twelfth of the browser tests of the Console in each job, in Chromium. What a browser does otherwise, agents-e2e.yml sees.
+# - studio: a sixth of Studio's browser tests in each job, in Chromium, on the local stack.
+#
+# It runs each night and by hand, not for each push: together the jobs need about 13 hours of machines. At most five run at a time, so that the
+# checks which a merge waits for find one.
+name: Every part on
+
+on:
+  schedule:
+    - cron: "37 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run goes to its end, and the next one waits
+concurrency:
+  group: every-part-on-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NEXGILE_TEST_PARTS: all
+
+jobs:
+  runtime:
+    name: Every part on, Runtime (${{ matrix.shard }}/10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    services:
+      postgres:
+        # The image infra/compose.yaml pins
+        image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_USER: nexgile
+          POSTGRES_PASSWORD: nexgile-dev
+          POSTGRES_DB: nexgile
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexgile -d nexgile"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # The Playwright test runner runs on Node
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # An agent on a computer of its own works in Chromium. certutil gives it the made-up authority
+      - name: Install the browser
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install --yes --no-install-recommends libnss3-tools
+
+      - name: Build the Console
+        run: bun run --cwd apps/agent-console build
+
+      - name: Integration tests of the Runtime
+        env:
+          TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
+        run: bun run test:platform apps/agent-runtime/ --shard=${{ matrix.shard }}/10
+
+  console:
+    name: Every part on, Console (${{ matrix.shard }}/12)
+    runs-on: ubuntu-latest
+    # About 20 minutes, as in agents-e2e.yml
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    services:
+      postgres:
+        # The image infra/compose.yaml pins
+        image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_USER: nexgile
+          POSTGRES_PASSWORD: nexgile-dev
+          POSTGRES_DB: nexgile
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexgile -d nexgile"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # The Playwright test runner runs on Node
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # An agent on a computer of its own works in Chromium. certutil gives it the made-up authority
+      - name: Install the browser
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install --yes --no-install-recommends libnss3-tools
+
+      - name: Build the Console
+        run: bun run --cwd apps/agent-console build
+
+      - name: The Console on the real Runtime
+        env:
+          TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
+        run: bun run --cwd apps/agent-console test:e2e --project=chromium --shard=${{ matrix.shard }}/12
+
+      # Everything in it is made up: the database, the people and their sessions live as long as the job
+      - name: Upload the report and traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: every-part-on-console-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
+            apps/agent-console/e2e/playwright-report/
+            apps/agent-console/e2e/test-results/
+          if-no-files-found: warn
+          retention-days: 7
+
+  studio:
+    name: Every part on, Studio (${{ matrix.shard }}/6)
+    # Docker runs here
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # The Playwright test runner runs on Node
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      # The spreadsheet and Word tools run with uv, as in web-e2e.yml
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the Pi agent server
+        run: bun run server:build:subprocess
+
+      # A trial of Studio starts a real Runtime and opens its pages, the Console (apps/web/e2e/studio/hosted.e2e.ts)
+      - name: Build the Console
+        run: bun run --cwd apps/agent-console build
+
+      - name: Start the local stack
+        run: bun run cloud:dev --detach
+
+      - name: Studio in a browser
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+        run: bun run test:e2e:web -- apps/web/e2e/studio/ --project=chromium --shard=${{ matrix.shard }}/6 --grep-invert "@nightly|@quarantine|@security|@perf|@phase4|@company"
+
+      - name: Stop the local stack
+        if: always()
+        run: bun run cloud:down || true
+
+      # Every value this job holds that must not reach an artifact, as in web-e2e.yml
+      - name: Scan the logs, traces and reports for secrets
+        id: secret-scan
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
+          --env GITHUB_TOKEN
+          --env-file infra/.env.local --public-from infra/.env.example
+          apps/web/e2e/playwright-report apps/web/e2e/test-results
+          infra/.data/logs
+
+      - name: Upload the report, traces and stack logs
+        if: failure() && steps.secret-scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: every-part-on-studio-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
+            apps/web/e2e/playwright-report/
+            apps/web/e2e/test-results/
+            infra/.data/logs/
+          if-no-files-found: warn
+          retention-days: 7

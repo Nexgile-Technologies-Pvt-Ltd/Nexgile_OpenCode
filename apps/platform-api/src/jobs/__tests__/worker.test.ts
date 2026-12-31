@@ -49,6 +49,7 @@ describe('worker', () => {
       enqueue: async () => 'job',
       putOff: async () => true,
       enqueueDue: async () => {},
+      now: async () => new Date(),
       claim: async (_worker, kinds, limit) => {
         const jobs: ClaimedJob[] = []
         if (kinds.includes('quick.job')) while (jobs.length < limit && next < waiting) jobs.push({ id: `job-${next++}`, orgId: null, kind: 'quick.job', payload: {}, attempt: 1, maxAttempts: 8 })
@@ -102,12 +103,13 @@ describe('worker', () => {
     expect(await asked(4)).toEqual(['quick.job 2', 'late.job 1', 'first.job 2'])
   })
 
-  test('a job that found no room on the disk waits for it, and its attempt does not count', async () => {
+  test('a job that found no room on the disk waits for it, and its attempt does not count, nor does the one of a job that says so', async () => {
     const at = new Date(Date.now() + 5_000)
     for (const [error, wanted] of [
       [new DbUnavailableError('disk_full', 'The disk of the database is full'), { retryAt: expect.any(Date), isNotCounted: true }],
       [new DbUnavailableError('statement_timeout', 'Too slow'), undefined],
       [new RetryJobAt(at, 'Later'), { retryAt: at }],
+      [new RetryJobAt(at, 'Others are at it', true), { retryAt: at, isNotCounted: true }],
       [new Error('Something else'), undefined],
     ] as const) {
       const registry = new JobRegistry()
@@ -118,7 +120,7 @@ describe('worker', () => {
       const options = await heard.promise
       await w.stop()
       expect(options).toEqual(wanted as never)
-      if (options?.isNotCounted) expect(Math.abs(options.retryAt!.getTime() - Date.now() - DISK_FULL_AGAIN_MS)).toBeLessThan(5_000)
+      if (error instanceof DbUnavailableError && options?.isNotCounted) expect(Math.abs(options.retryAt!.getTime() - Date.now() - DISK_FULL_AGAIN_MS)).toBeLessThan(5_000)
     }
   })
 

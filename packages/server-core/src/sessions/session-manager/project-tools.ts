@@ -14,6 +14,7 @@ import type { LoadedSource } from '@nexgile/shared/sources'
 import { isSkillAvailableInMode, isSkillRunnable, loadAllSkills, skillNotInModeReason, skillOverrideResolver, type SkillOverrideState } from '@nexgile/shared/skills'
 import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { skillAllowedByRules, skillRuledOutReason, sourceAllowedByRules } from '@nexgile/shared/agent/rule-checks'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { isMcpServersEnabled } from '@nexgile/shared/mcp-config/servers-enabled'
 
 /** THR-21: a working thread's session → the project's tools when it started (null: none narrowed). */
@@ -113,7 +114,10 @@ function skillModesFor(managed: SessionRef, slug: string): string[] | null {
  */
 export function skillRefusalForSession(managed: SessionRef): (slug: string) => string | undefined {
   return (slug) => {
-    if (!skillAllowedByRules(managed.id, slug)) return skillRuledOutReason(managed.id, slug)
+    if (!skillAllowedByRules(managed.id, slug)) {
+      noteRefusedWork({ by: 'rules', what: 'skills', sessionId: managed.id })
+      return skillRuledOutReason(managed.id, slug)
+    }
     const modes = skillModesFor(managed, slug)
     return modes ? skillNotInModeReason(slug, normalizeSessionModeSlug(managed.modeSlug), modes) : undefined
   }

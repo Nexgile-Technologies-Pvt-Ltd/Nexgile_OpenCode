@@ -198,11 +198,20 @@ export function PageBar({ title, back, walk, isHeading = back === undefined, hea
   const more = people.length - faces.length
   // Everything that has a width: what stands in the bar changed, so it is measured again before the page is painted
   const drawn = JSON.stringify([title, back !== undefined, walk !== undefined, word?.words.question, state?.label, !!state?.icon, fact, chip?.label, marks.map(m => [m.id, m.label, m.short, !!m.icon]), faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon, !!b.primary])])
-  useBeforePaint(measure, [measure, drawn])
+  const sizes = useRef<ResizeObserver | null>(null)
+  useBeforePaint(() => {
+    measure()
+    // What stands beside the bar can take its room in the same step, after this: a side sheet that is drawn anew gives the room free and takes it
+    // again, so the bar is as wide as it was and nobody is told. Watched anew, it is measured once more when all of it stands, before it is painted
+    if (!bar.current || !sizes.current) return
+    sizes.current.unobserve(bar.current)
+    sizes.current.observe(bar.current)
+  }, [measure, drawn])
   useEffect(() => {
     if (!bar.current || typeof ResizeObserver === 'undefined') return
     // At once: drawn a moment later, the parts would lie over each other until then
     const observer = new ResizeObserver(() => flushSync(measure))
+    sizes.current = observer
     observer.observe(bar.current)
     // "10 of 12" is wider than "9 of 12"
     const steps = bar.current.querySelector('[data-bar-walk] > *')
@@ -212,6 +221,7 @@ export function PageBar({ title, back, walk, isHeading = back === undefined, hea
     void document.fonts?.ready.then(() => !isGone && measure())
     return () => {
       isGone = true
+      sizes.current = null
       observer.disconnect()
     }
   }, [measure, walk !== undefined])

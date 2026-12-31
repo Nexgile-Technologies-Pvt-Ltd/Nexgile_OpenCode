@@ -32,6 +32,7 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'workstreamGoals', runner: 'installed', note: 'Runner-only: goals of workstreams that are a number (AUT-7, `workstream-goals.ts`): whether they are on (`cloud.workstream_goal`), whether whoever set one may still start work here, and what people do with one, as the runner event `workstream_goal.changed`. The desktop installs none.' },
   { hook: 'outsideThreadChanged', runner: 'installed', note: 'Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none.' },
   { hook: 'outsideThreadsOff', runner: 'installed', note: 'Runner-only: whether the platform switched work from outside the app off (`cloud.start_outside`, DOR-1). The desktop installs none.' },
+  { hook: 'workstreamTold', runner: 'installed', note: 'Runner-only: news of a workstream that lives in a channel of a chat program, as the runner event `workstream.news` (AUT-8, `workstream-news.ts`). The desktop installs none.' },
   { hook: 'platformAddress', runner: 'installed', note: 'Runner-only: the public address of the platform. A thread from outside the app that calls the platform\'s own MCP server says which one it is (DOR-3). The desktop installs none.' },
   { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'installed', note: 'The agent\'s browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session\'s workspace.' },
   { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome and the desktop\'s artifact web host are not offered.' },
@@ -69,6 +70,7 @@ export interface RunnerHostHooks {
   memoryTidy?: NonNullable<Hooks['memoryTidy']>
   outsideThreadChanged?: NonNullable<Hooks['outsideThreadChanged']>
   outsideThreadsOff?: NonNullable<Hooks['outsideThreadsOff']>
+  workstreamTold?: NonNullable<Hooks['workstreamTold']>
   /** DOR-3: the platform's public address. */
   platformAddress?: NonNullable<Hooks['platformAddress']>
 }
@@ -99,6 +101,7 @@ export function installRunnerHosts(_sessionManager: unknown, platform: PlatformS
     ...(runner?.taskFullChanged ? { taskFullChanged: runner.taskFullChanged } : {}),
     ...(runner?.outsideThreadChanged ? { outsideThreadChanged: runner.outsideThreadChanged } : {}),
     ...(runner?.outsideThreadsOff ? { outsideThreadsOff: runner.outsideThreadsOff } : {}),
+    ...(runner?.workstreamTold ? { workstreamTold: runner.workstreamTold } : {}),
     ...(runner?.platformAddress ? { platformAddress: runner.platformAddress } : {}),
   })
 }

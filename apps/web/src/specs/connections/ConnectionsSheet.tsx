@@ -73,16 +73,22 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
 
   // ── how much room there is ──────────────────────────────────────────────────
   const [width, setWidth] = useState<number | null>(null)
+  /** With the room of the sheet's own scroll bar. It comes with the list and goes with the map, so what is shown first cannot depend on it: the map became a list by itself. */
+  const [whole, setWhole] = useState<number | null>(null)
   const watched = useRef<ResizeObserver | null>(null)
   const body = useCallback((element: HTMLElement | null) => {
     watched.current?.disconnect()
     if (!element) return
-    const measure = () => setWidth(roomIn(element))
+    const scrolls = element.closest<HTMLElement>('[data-sheet-body]')
+    const measure = () => {
+      setWidth(roomIn(element))
+      setWhole(roomIn({ clientWidth: Math.max(element.clientWidth, scrolls?.offsetWidth ?? 0) }))
+    }
     measure()
     watched.current = new ResizeObserver(measure)
     watched.current.observe(element)
   }, [])
-  const view: ConnectionsView = place.view ?? (width !== null && width < MAP_FROM_PX ? 'list' : 'map')
+  const view: ConnectionsView = place.view ?? (whole !== null && whole < MAP_FROM_PX ? 'list' : 'map')
 
   // ── the requirement of the text ─────────────────────────────────────────────
   const text = documentOfRef(place.of)

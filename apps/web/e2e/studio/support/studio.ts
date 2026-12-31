@@ -13,6 +13,14 @@ export interface StudioOrg {
   slug: string
 }
 
+/**
+ * A page of the account asks for the switches of every organisation of the person, and the organisations of the tests beside this one are deleted meanwhile: only for those a 404 is
+ * right. Call it before such a page is opened.
+ */
+export function othersAreDeleted(guard: { allow(pattern: RegExp): void }, org: StudioOrg): void {
+  guard.allow(new RegExp(`/api/v1/orgs/(?!${org.id})[0-9a-f-]+/flags$`))
+}
+
 /** Studio's addresses, as in apps/web/src/studio/paths.ts. */
 export const studioPaths = { home: (slug: string) => `/o/${slug}/studio` }
 
@@ -23,7 +31,7 @@ async function reads(request: APIRequestContext, org: StudioOrg, on: boolean): P
 
 /** With `NEXGILE_TEST_PARTS=all` a test has every group of new parts on, but for those that it turns off itself (`setGaps(…, false)`): RDY-2 (#2128), docs/agents/new-parts.md. */
 export const ALL_ON = process.env.NEXGILE_TEST_PARTS === 'all'
-const GROUPS = Object.keys(STUDIO_GROUPS) as NewPartsGroup[]
+export const GROUPS = Object.keys(STUDIO_GROUPS) as NewPartsGroup[]
 
 /**
  * `without`: the test is about how something is without these groups, so they are off in the mode too. `tours`: as in `setGaps`, for the mode that turns on `lib` here. `every`: the test

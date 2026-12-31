@@ -15,9 +15,9 @@ import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { Reason } from '../pages/LowRuns.tsx'
+import { Reason, Words } from '../pages/LowRuns.tsx'
 import { ToPlace } from '../pages/ToPlace.tsx'
-import { hiddenText, HIGHEST, isLowResult, problemText, resultText, scoreIn, worstFirst } from '../words.ts'
+import { HIGHEST, isLowResult, problemText, resultText, scoreIn, worstFirst } from '../words.ts'
 import type { Round } from './words.ts'
 
 type JudgedInRound = Answer<'quality_rounds.runs'>['runs'][number]
@@ -63,7 +63,6 @@ export function RoundRuns({ area, round, moment, zone, asked, pathOf, mayMakeTes
   const isNarrow = judge !== null || reason !== null
   const title = judge !== null ? round.judges.find((one) => one.id === judge)?.title : undefined
   useHeard(() => (data ? t('rounds.heard.runs', { count: runs.length }) : null), { when: `${isAll} ${judge} ${reason} ${after}` })
-  const hidden = runs.find(({ words }) => words === 'hidden')
   const kept = { ...(isAll && { runs: 'all' }), ...(judge !== null && { judge }), ...(reason !== null && { reason }) }
   return (
     <section aria-labelledby={id} data-round-runs className="min-w-0">
@@ -81,7 +80,7 @@ export function RoundRuns({ area, round, moment, zone, asked, pathOf, mayMakeTes
           <p className="rounded-lg border bg-paper px-4 py-6 text-label text-secondary">{t(after !== null ? 'rounds.list.none.further' : round.state === 'working' && round.judged === 0 ? 'rounds.marks.notYet' : 'rounds.list.none')}</p>
         ) : (
           <>
-            {hidden && <p className="mb-2 text-label text-secondary">{hiddenText(texts, hidden.words)}</p>}
+            <Words runs={runs} />
             <Table
               label={t('rounds.list.low')} look="few"
               columns={[{ id: 'run', name: t('quality.one.run'), className: 'w-1/4' }, { id: 'mark', name: t('rounds.list.mark'), className: 'w-20' }, { id: 'judges', name: t('quality.runs.why') }, ...(hasTests ? [{ id: 'test', name: t('caseTests.column'), className: 'w-32' }] : [])]}
@@ -132,7 +131,7 @@ function OneRun({ area, run, zone, isAll, hasAgents, test }: { area: string; run
             {lines.map((judge) => (
               <li key={judge.id}>
                 {visible(judge.title)}: <span className="font-medium">{resultText(texts, judge)}</span>{judge.severity !== null && <> <SeverityMark severity={judge.severity} /></>}
-                {(run.words !== 'hidden' || judge.pointsAt) && <span className="block text-secondary">{run.words !== 'hidden' && <Reason judge={judge} words={run.words} />} <ToPlace area={area} run={run.run} at={judge.pointsAt} /></span>}
+                {(run.words !== 'hidden' || judge.pointsAt) && <span className="block text-secondary">{run.words !== 'hidden' && <Reason judge={judge} run={run} />} <ToPlace area={area} run={run.run} at={judge.pointsAt} /></span>}
               </li>
             ))}
           </ul>

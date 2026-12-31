@@ -727,7 +727,8 @@ test('who may see it and who may change it, asked of the page and of the routes'
   await bench.asWritten('loom')
   const { page, api } = await open(bench, context, 'loom')
   // the area has the part "models" and not the part "settings"
-  await expect(main(page)).toContainText('whoever looks after the server switches the part “settings” on for this area')
+  await expect(main(page)).toContainText('an administrator turns the part “Changing settings” on, on the page “New parts”.')
+  await expect(main(page).getByRole('link', { name: 'New parts', exact: true })).toBeVisible()
   await expect(page.getByText('To change them here')).toHaveCount(1)
   await expect(handle(page, 1)).toHaveCount(0)
   await expect(role(page)).toContainText(/Temperature\s*0\.2/)

@@ -30,7 +30,7 @@ import { textOf } from '../../project/name'
 import { LABEL, useStep, WordsField } from '../../release/parts'
 import { useUnsentText } from '../../unsent'
 import { useWhileOn } from '../../while-on'
-import { OneNewer, ownWords, pairsOf, useSides } from '../from/OneNewer'
+import { noteFor, OneNewer, ownWords, pairsOf, useSides } from '../from/OneNewer'
 import { Refused } from '../parts'
 import { inProjectProblem, skillProblem } from '../skill-words'
 
@@ -69,7 +69,7 @@ function Newer({ client, at, next, onAgain }: { client: StudioClient; at: ReadyC
         <p className="text-label-sm text-secondary wrap-anywhere">{t('studio.skills.ready.next.place', { newest, version })}</p>
         <ul role="list" className="flex min-w-0 flex-col gap-1 text-label" data-newer-changes={changes.length}>{changes.map((one) => <li key={one.version} className="wrap-anywhere"><span className="font-medium tabular-nums">{one.version}</span> {one.what}</li>)}</ul>
         <p className="text-label" data-newer-own-words="">{ownWords(t, own, against.length)}</p>
-        <FileChooser files={pairsOf(files)} file={query.get('file')} pathOf={({ file }) => studioNewerReadyPath(slug, readyId, at, { file: file ?? null })}>
+        <FileChooser files={pairsOf(files)} file={query.get('file')} pathOf={({ file }) => studioNewerReadyPath(slug, readyId, at, { file: file ?? null })} noteOf={noteFor(t, files, sides)}>
           {({ path }) => <OneNewer key={path} file={files.find((one) => one.path === path)!} side={sides.get(path)} disabled={isBusy} onSide={(side) => setSide(path, side)} />}
         </FileChooser>
       </section>

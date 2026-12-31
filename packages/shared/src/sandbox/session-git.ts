@@ -19,8 +19,11 @@ export const SESSION_GIT_FILES = { credentials: 'credentials.sock', gitHub: 'git
 
 /** For commands of no session, once sessions have folders of their own. */
 export const OTHER_COMMANDS = 'other commands';
+const SHELL_OF = 'shell of ';
 /** For the shell of a session, where a person types: what they do is theirs, not that of whoever the session works for. */
-export const shellOf = (sessionId: string): string => `shell of ${sessionId}`;
+export const shellOf = (sessionId: string): string => `${SHELL_OF}${sessionId}`;
+/** The session of such a shell; undefined: it is none. */
+export const sessionOfShell = (id: string): string | undefined => (id.startsWith(SHELL_OF) ? id.slice(SHELL_OF.length) : undefined);
 
 /** A name of one length without a character of the id: the path of a Unix socket has at most about 100. */
 export const sessionGitName = (id: string): string => createHash('sha256').update(id).digest('hex').slice(0, 20);

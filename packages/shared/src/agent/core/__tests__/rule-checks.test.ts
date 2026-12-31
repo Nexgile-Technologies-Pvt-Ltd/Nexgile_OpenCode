@@ -10,6 +10,7 @@ import { permissionsConfigCache } from '../../permissions-config.ts'
 import { setProductMcpServer } from '../../../managed-settings/own-servers.ts'
 import { setRulesOfSessions } from '../../../rule-sets/in-force.ts'
 import type { HeldRules } from '../../../rule-sets/join.ts'
+import { onRefusedWork, type RefusedWork } from '../../../rule-sets/refused-work.ts'
 import { type PreToolUseCheckResult, type PreToolUseInput, runPreToolUseChecks } from '../pre-tool-use.ts'
 import { skillAllowedByRules, sourceAllowedByRules } from '../rule-checks.ts'
 
@@ -204,6 +205,37 @@ describe('sources and skills', () => {
     expect(['review', 'house-style', 'deploy'].map((slug) => skillAllowedByRules(CHAT, slug))).toEqual([true, true, false])
     expect(skillAllowedByRules(OTHER, 'deploy')).toBe(true)
   })
+})
+
+it('administrators hear of what a rule refused, with the host and never with the command, and of nothing else (LST-3)', () => {
+  const told: RefusedWork[] = []
+  onRefusedWork((one) => { told.push(one) })
+  const all = () => {
+    check('WebFetch', { url: 'https://docs.example.test:8443/secret/path?key=1' })
+    check('WebFetch', { url: 'no address at all' })
+    check('WebSearch', { query: 'the words that somebody looks for' })
+    check('mcp__tickets__list_tickets', {})
+    bash('gh pr merge 12 --subject "the words of somebody"')
+    skillAllowedByRules(CHAT, 'deploy')
+  }
+  try {
+    all()
+    // what asks a person first, or lowers the mode, refuses nothing
+    rules = { approvals: ['commands', 'web', 'sources'], mode: 'ask' }
+    all()
+    expect(told).toEqual([])
+    rules = { network: ['npm.test'], sources: [], skills: [], mergeWhenReady: false }
+    all()
+    expect(told).toEqual([
+      { by: 'rules', what: 'network', sessionId: CHAT, host: 'docs.example.test' }, { by: 'rules', what: 'network', sessionId: CHAT }, { by: 'rules', what: 'network', sessionId: CHAT },
+      { by: 'rules', what: 'sources', sessionId: CHAT }, { by: 'rules', what: 'mergeWhenReady', sessionId: CHAT },
+    ])
+    // whoever listens does not work: it is refused all the same
+    onRefusedWork(() => { throw new Error('the disk is full') })
+    expect(check('WebSearch', { query: 'x' }).type).toBe('block')
+  } finally {
+    onRefusedWork(null)
+  }
 })
 
 describe('the highest mode', () => {

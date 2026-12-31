@@ -4,7 +4,8 @@ import type { ModelFailure } from '../../contracts/index.ts'
 import { draftCostOf } from '../../store/index.ts'
 import { type Reply, ScriptedModel } from '../../testing/index.ts'
 import { askBase } from '../ask.ts'
-import { type DraftWanted, Drafts, type DraftsParts } from '../drafts.ts'
+import { OF_NO_CASE, whoseTexts } from '../../classes/index.ts'
+import { type DraftWanted, Drafts, type DraftsParts, NoDraft } from '../drafts.ts'
 import { type SearchQuestion, USUAL_SETTINGS } from '../../search/index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, EDDIE, RULES } from './world.ts'
 
@@ -43,6 +44,15 @@ describe('A draft', () => {
     await w.bases.make(AREA, ADA, { id: `${base}-b`, ...RULES })
     await ask(drafts, { base: `${base}-b` })
     expect(model.requests).toHaveLength(3)
+  })
+
+  test('says what it costs at the most as for a text of no case: rules for classes of information take no model away from a question about money', async () => {
+    const model = new ScriptedModel([])
+    const asked: unknown[] = []
+    const highestCost: ScriptedModel['highestCost'] = async (...of) => (asked.push(whoseTexts()), model.highestCost(...of))
+    const drafts = make(Object.assign(Object.create(model) as ScriptedModel, { highestCost }))
+    expect(await drafts.mostFor({ areaId: AREA }, { instructions: 'Sort these notes.', text: 'x'.repeat(4_000), maxOutputTokens: 400 })).not.toBeInstanceOf(NoDraft)
+    expect(asked).toEqual([OF_NO_CASE])
   })
 
   test('is asked again for the run of another release, because what may go to the model depends on the rules of its package', async () => {

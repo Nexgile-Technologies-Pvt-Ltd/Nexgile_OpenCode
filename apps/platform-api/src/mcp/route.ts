@@ -42,6 +42,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { bearerToken } from '../http/middleware/authenticate.ts'
+import { onPurpose } from '../http/waited.ts'
 import { comesFrom, whereFrom } from '../modules/address-lists/came-from.ts'
 import { cut } from '../modules/identity/store.ts'
 import { COWORK_CLIENT_ID } from '../modules/oauth/cowork-client.ts'
@@ -273,10 +274,10 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
             ...(insideThread === null ? {} : { insideThread }),
             // of several calls in one request each could wait: they keep the place that they share
             standAside: async (wait) => {
-              if (messages.length > 1) return wait()
+              if (messages.length > 1) return onPurpose(ctx, wait)
               release()
               try {
-                return await wait()
+                return await onPurpose(ctx, wait)
               } finally {
                 // whoever went away needs none any more
                 if (!ctx.signal.aborted) release = await admit(ctx, limitKey, principal)

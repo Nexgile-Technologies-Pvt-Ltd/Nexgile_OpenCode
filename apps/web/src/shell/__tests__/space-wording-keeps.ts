@@ -67,6 +67,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'workspace.cloud.workspacesIn': 'desktop',
 
   // The list of single people on the page Benefit: a personal space has one person and no such list
+  'web.benefit.people.notHere': 'team',
+  'web.benefit.people.showText': 'team',
+  'web.benefit.people.shown': 'team',
+  'web.benefit.people.told': 'team',
+  'web.benefit.problem.peopleNotShown': 'team',
   'web.notifications.email.benefit.people_shown.subject': 'team',
   'web.notifications.email.benefit.people_shown.subjectNoName': 'team',
   // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to
@@ -144,6 +149,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // Cloud workspaces
   'cloud.agents.empty.descriptionNoCreate': 'team',
   'cloud.agents.ownerLeft': 'team',
+  // Only to people who may not change the settings: the owner of a personal space may
+  'cloud.cowork.code.nothingAsk': 'team',
   'cloud.errors.domainTaken': 'team',
   'cloud.errors.singleOrg': 'organisations',
   'cloud.errors.ssoRequired': 'team',

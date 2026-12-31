@@ -119,5 +119,15 @@ describe('a gap in one variant', () => {
     const all = of.map((variant, nth): Variant => ({ ...variant, cells: { ...row('small', { amount: { at_most: euro(10_000 + nth) } }), ...row('medium', { amount: { more: euro(10_002 + nth), at_most: '2000.00' } }) } }))
     const many = foundIn(RuleSchema.parse({ ...rule, table: { ...rule.table, variants: { ...rule.table!.variants, of: all } } }))
     expect(many.length).toBe(20)
+    expect(many.at(-1)!.message).toEndWith(' This table has 180 more problems of this sort, in the variants "Customer 20", "Customer 21", "Customer 22", "Customer 23", "Customer 24" and 175 more.')
+    expect(many.slice(0, -1).every(({ message }) => !message.includes('more problems'))).toBe(true)
+  })
+
+  test('a gap in the last variant stands before what is only written twice in the forty before it', () => {
+    const twice = (nth: number): Partial<Variant> => ({ rows: [{ id: `again-${nth}`, when: { amount: { at_least: euro(100 + nth), at_most: euro(200 + nth) }, reason: 'broken' }, then: { result: 'pay' } }] })
+    const of = Array.from({ length: 41 }, (_, nth): Variant => ({ id: `customer-${nth}`, title: `Customer ${nth}`, values: [`C${nth}`], state: 'approved', ...(nth === 40 ? { without: ['large'] } : twice(nth)) }))
+    const found = foundIn(RuleSchema.parse(ruleWith({ ...allInOne().table, variants: { by: 'customer.region', of } })))
+    expect([found.length, found[0]!.code, found[0]!.message.split(':')[0]]).toEqual([20, 'TABLE_CASE_WITHOUT_ROW', 'In the variant "Customer 40"'])
+    expect(found.at(-1)!.message).toContain('This table has 21 more problems of this sort, in the variants ')
   })
 })

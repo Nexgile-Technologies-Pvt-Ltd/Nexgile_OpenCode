@@ -9,6 +9,7 @@ import { ProviderCard } from './ProviderCard.tsx'
 import { RoleCard } from './RoleCard.tsx'
 import { areOpen } from '../used-by.ts'
 import { whereOf } from '../words.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { EVERY_MS, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -79,7 +80,7 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('models.what')}</p>
       {data && data.roles.every(({ setting }) => setting === null) && maySee({ needs: 'settings.set' }, area.roles) && (
         <div className="mb-6 max-w-4xl">
-          <Notice>{t('models.closed.off')}</Notice>
+          <Notice><SettingsOff area={area} says="models.closed.off" /></Notice>
         </div>
       )}
       {data && catalogue.data && endingIn(catalogue.data).length > 0 && <OpenPage page={ENDING} area={area.id} catalogue={catalogue.data} />}

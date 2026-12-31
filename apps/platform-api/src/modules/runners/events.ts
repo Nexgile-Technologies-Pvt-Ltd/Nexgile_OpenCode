@@ -21,7 +21,7 @@
  * is counted as `unknown`, so a runner cannot add label values.
  */
 import type { Db } from '@nexgile/db'
-import { isRunnerEventType, RunnerEvent, runnerEventRejection, type RunnerEventRejectReason, type RunnerEventsResponse } from '@nexgile/platform-client/internal'
+import { isRunnerEventType, RunnerEvent, runnerEventRejection, type RunnerEventRejectReason, type RunnerEventsResponse, type WorkstreamNewsData } from '@nexgile/platform-client/internal'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -72,6 +72,12 @@ function withoutWords({ type, data }: Pick<RunnerEvent, 'type' | 'data'>): unkno
     // AUT-4: `cowork_task_messages` has the texts of the pull request, as long as the message keeps its content
     const { title: _title, fields: _fields, ...kept } = data as { title?: string; fields?: unknown }
     return kept
+  }
+  if (type === 'workstream.news') {
+    // AUT-8: `cowork_chat_homes` and `cowork_chat_messages` have what a channel shows of it
+    const { projectId, news } = data as WorkstreamNewsData
+    const of = news.kind === 'thread' ? { threadId: news.thread.threadId, state: news.thread.state } : news.kind === 'card' ? { id: news.card.id } : news.kind === 'now' ? {} : { id: news.id }
+    return { projectId, news: { kind: news.kind, ...of } }
   }
   if (type !== 'outside_thread.changed') return data
   // DOR-1: `cowork_threads` has the report and the question, until the thread ended and its text is taken away

@@ -5,7 +5,7 @@
  */
 import { TOLD_REQUESTS_OF_A_DAY } from '@nexgile/agent-spec/content-rules'
 import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkJudge, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress, type StudioLinkPrograms } from '@nexgile/agent-spec/studio-link'
-import { pause } from '../clock/index.ts'
+import { AtOnce, pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { MailDesigns, NotUsed } from '../mail-designs/index.ts'
@@ -145,6 +145,7 @@ const isForNobody = (err: unknown): boolean => err instanceof StudioRefused && e
 
 export class StudioLink {
   private readonly over = new AbortController()
+  private readonly givesCases = new AtOnce(1)
   private readonly closing = new AbortController()
   private readonly working = new Map<string, { stopped: AbortController; said: HeardTalk; done: Promise<void>; isWaiting: boolean }>()
   /** How many orders that wait Studio takes beside those that work. 0 until it has said so: an older one counts them all. */
@@ -862,8 +863,17 @@ export class StudioLink {
 
   // ── tests out of real cases ────────────────────────────────────────────────
 
-  /** Gives Studio what two people have agreed to, one after the other. */
+  /** Gives Studio what two people have agreed to, one after the other: whoever asks while it is at it has their turn afterwards, so no part goes twice. */
   async giveCases(): Promise<void> {
+    const end = await this.givesCases.turn()
+    try {
+      await this.giveAllCases()
+    } finally {
+      end()
+    }
+  }
+
+  private async giveAllCases(): Promise<void> {
     const { sendCases, sendCaseSets, say } = this.options
     const link = (sendCases ?? sendCaseSets) && (await this.open())
     if (!link || link.row.refused !== null) return

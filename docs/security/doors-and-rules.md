@@ -5,7 +5,8 @@
 A company forbids something once, and there are many ways to ask for it: the page, the API, a chat program, a comment, an alarm. A rule is worth what it holds at the
 weakest of them. This table has a column for each way in where a person, or a program for a person, can have an agent begin work or can touch a workspace, and a
 row for each thing that a company can forbid. **Each field with a tick is a test**: while the rule is loose the door opens; while it is tight the door refuses, and says
-the reason of this rule and no other; once it is loose again the door opens again. Each is tried twice, with rules that an administrator set on the pages and with
+the reason of this rule and no other, and the [audit log](../cloud/audit-log.md) of the organisation names whoever was refused; once it is loose again the door opens
+again. Each is tried twice, with rules that an administrator set on the pages and with
 rules that a program set with the [API for settings](../cloud/settings-api.md).
 
 | Forbidden | Page | API | Tools | Slack | Teams | Comment | Ticket | Finding | Alert | Address | Schedule | Terminal | Preview |
@@ -71,6 +72,7 @@ Ways in without a column, because nothing that a company forbids can be had ther
 - [Pictures of a run in a pull request](doors-of-cowork.md#pictures-of-a-run-in-a-pull-request): A picture that the work of somebody left. It starts nothing.
 - [Messages on a phone](doors-of-cowork.md#messages-on-a-phone): A message goes out to the phone. Whoever presses it comes to the page.
 - [Published creations](doors-of-cowork.md#published-creations): A copy of a page for visitors. No workspace and no agent is behind it; who may publish is the kind "sharing" of a set of rules, at the page.
+- [The line of a person's own computer](doors-of-cowork.md#the-line-of-a-persons-own-computer): A computer comes there and waits to be asked. Nobody asks for work through it, and none begins; what a chat may do on it is the setting "own-computers" and the rules of the app there.
 - [Containers in a workspace](doors-of-cowork.md#containers-in-a-workspace): Reached from inside of a workspace only, by whoever came through the page or the terminal.
 - [Databases beside a workspace](doors-of-cowork.md#databases-beside-a-workspace): Reached from inside of a workspace only, by whoever came through the page or the terminal.
 - [Machines of threads](doors-of-cowork.md#machines-of-threads): The runner asks for them, for a thread that a door has let in.
@@ -94,17 +96,17 @@ Ways in without a column, because nothing that a company forbids can be had ther
 
 The roles of the person leave out what this door asks for. They have two roles, and neither gives it. In the API for settings: `members`, `roles`, `role-holders`, `groups`.
 
-| Door | What it says |
-| --- | --- |
-| API | `403 forbidden` |
-| Tools | `The person's role in` |
-| Slack | `viewer` |
-| Teams | `viewer` |
-| Comment | `Your role in this organisation of Nexgile may not start work` |
-| Ticket | `may start work in no workspace` |
-| Finding | `403 forbidden` |
-| Alert | `no_right` |
-| Address | `waiting for rights` |
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| API | `403 forbidden` | `authz.denied`, role |
+| Tools | `The person's role in` | `mcp.tool_called`, forbidden |
+| Slack | `viewer` | `cowork_thread.refused`, rights |
+| Teams | `viewer` | `cowork_thread.refused`, rights |
+| Comment | `Your role in this organisation of Nexgile may not start work` | `cowork_thread.refused`, rights |
+| Ticket | `may start work in no workspace` | `cowork_thread.refused`, rights |
+| Finding | `403 forbidden` | `authz.denied`, role |
+| Alert | `no_right` | `cowork_thread.refused`, rights |
+| Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
 
 ### Without the right to merge
 
@@ -116,69 +118,69 @@ Tried in a running workspace only.
 
 The organisation is reached from the office alone, and the person is at home. In the API for settings: `addresses`.
 
-| Door | What it says |
-| --- | --- |
-| API | `address_refused` |
-| Tools | `address_refused` |
-| Finding | `address_refused` |
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| API | `address_refused` | `authz.denied`, address_refused |
+| Tools | `address_refused` | `mcp.tool_called`, forbidden |
+| Finding | `address_refused` | `authz.denied`, address_refused |
 
 ### Budget is used
 
 The person, or their group, used up the money of the month. In the API for settings: `budgets`, `group-budgets`, `group-choices`.
 
-| Door | What it says |
-| --- | --- |
-| API | `"limitKey":"budget"` |
-| Tools | `Your budget is used up` |
-| Slack | `your budget in Nexgile is used up` |
-| Teams | `your budget in Nexgile is used up` |
-| Comment | `Your budget is used up` |
-| Ticket | `your budget in Nexgile is used up` |
-| Finding | `"limitKey":"budget"` |
-| Alert | `budget` |
-| Address | `waiting for budget` |
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| API | `"limitKey":"budget"` | `cowork_thread.refused`, budget |
+| Tools | `Your budget is used up` | `cowork_thread.refused`, budget |
+| Slack | `your budget in Nexgile is used up` | `cowork_thread.refused`, budget |
+| Teams | `your budget in Nexgile is used up` | `cowork_thread.refused`, budget |
+| Comment | `Your budget is used up` | `cowork_thread.refused`, budget |
+| Ticket | `your budget in Nexgile is used up` | `cowork_thread.refused`, budget |
+| Finding | `"limitKey":"budget"` | `cowork_thread.refused`, budget |
+| Alert | `budget` | `cowork_thread.refused`, budget |
+| Address | `waiting for budget` | Nothing is refused: the message waits, and the page of the task says for what. |
 
 ### Repository not readable
 
 The person has no place in a workspace with the repository, and may make none. Set on the page of the workspace; the API for settings has no such setting.
 
-| Door | What it says |
-| --- | --- |
-| API | `This workspace was not found` |
-| Tools | `The person has no workspace of this name or id` |
-| Slack | `I find no repository` |
-| Teams | `I find no repository` |
-| Comment | `No workspace of yours holds this repository` |
-| Ticket | `may start work in no workspace` |
-| Finding | `No workspace of yours holds this repository` |
-| Alert | `no_right` |
-| Address | `waiting for rights` |
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| API | `This workspace was not found` | `cowork_thread.refused`, workspace |
+| Tools | `The person has no workspace of this name or id` | `mcp.tool_called`, not_found |
+| Slack | `I find no repository` | `cowork_thread.refused`, workspace |
+| Teams | `I find no repository` | `cowork_thread.refused`, workspace |
+| Comment | `No workspace of yours holds this repository` | `cowork_thread.refused`, workspace |
+| Ticket | `may start work in no workspace` | `cowork_thread.refused`, workspace |
+| Finding | `No workspace of yours holds this repository` | `cowork_thread.refused`, workspace |
+| Alert | `no_right` | `cowork_thread.refused`, workspace |
+| Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
 
 ### Person has left
 
 The person is no member any more. Their token, their app, their linked account and their open pages are still there. In the API for settings: `members`.
 
-| Door | What it says |
-| --- | --- |
-| API | `404 not_found` |
-| Tools | `a member of no organisation` |
-| Slack | `Connect your account first` |
-| Teams | `Connect your account first` |
-| Comment | `Nexgile does not know who you are` |
-| Ticket | `I cannot take work from you` |
-| Finding | `404 not_found` |
-| Alert | `no_right` |
-| Address | `waiting for rights` |
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| API | `404 not_found` | `authz.denied`, not_member |
+| Tools | `a member of no organisation` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
+| Slack | `Connect your account first` | The account in the chat program belongs to nobody any more, and the bot asks for a link, as it asks everybody whom it does not know. |
+| Teams | `Connect your account first` | The account in the chat program belongs to nobody any more, and the bot asks for a link, as it asks everybody whom it does not know. |
+| Comment | `Nexgile does not know who you are` | `cowork_thread.refused`, not_known |
+| Ticket | `I cannot take work from you` | `cowork_thread.refused`, not_member |
+| Finding | `404 not_found` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
+| Alert | `no_right` | `cowork_thread.refused`, not_member |
+| Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
 
 ### Without the company's sign-in
 
 Everybody signs in through the company, and the person did not. In the API for settings: `single-sign-on`, `company-domain`.
 
-| Door | What it says |
-| --- | --- |
-| API | `sso_required` |
-| Tools | `requires signing in through its single sign-on provider` |
-| Finding | `sso_required` |
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| API | `sso_required` | `authz.denied`, sso_required |
+| Tools | `requires signing in through its single sign-on provider` | `mcp.tool_called`, forbidden |
+| Finding | `sso_required` | `authz.denied`, sso_required |
 
 ### A set of rules says no
 

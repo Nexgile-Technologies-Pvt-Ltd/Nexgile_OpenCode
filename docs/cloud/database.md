@@ -2681,7 +2681,14 @@ The base tables:
   asks now. It goes with its task. `cowork_task_messages` gets what the check said of a message, what it cost, who decided in its place, and the hash of the mark by which an event of GitHub
   is known that came in twice. `0764_cowork_task_checks_index.sql` indexes the messages that wait for a check or a person, and the marks, without a lock. Expand only: a new table, and
   columns that may be empty.
-- `0765_repository_rights.sql` (CTL-5, [who sees which repository](repository-rights.md)) adds, on the tenant convention with `guest_limit`, four tables. `repository_rights`: whether a Git
+- `0765_computers.sql` (CLI-7, [folders of own computers](../desktop/share-a-folder.md)) adds two tables on the tenant convention with `guest_limit`: `computers`, one row for each computer whose
+  person lets their chats use folders on it, found by the SHA-256 of the secret of its line, never with the names of the folders; and `computer_rules`, how far that may go in an organisation. Expand
+  only: new tables.
+- `0766_cowork_chat_homes.sql` (AUT-8, [workstreams in chat](workstreams-in-chat.md)) adds `cowork_chat_homes` on the tenant convention, with `guest_limit`: which workstream of a workspace lives in
+  which channel of a chat program, who looks after it there, when its summary comes, how it stood when its workspace spoke last, and what the next summary is compared with. A row goes with its
+  channel, its program or its workspace. `cowork_chat_conversations.home_id` and `runner_thread` say which workstream a conversation belongs to, and which of its threads.
+  `0767_cowork_chat_homes_index.sql` indexes them without a lock: one conversation for each thread. Expand only: a new table, and two columns that may be empty.
+- `0768_repository_rights.sql` (CTL-5, [who sees which repository](repository-rights.md)) adds, on the tenant convention with `guest_limit`, four tables. `repository_rights`: whether a Git
   server said that a person may read a repository. `repository_rights_looks`: when it was asked for that person, and why it gave no answer. `workspace_access_held`: the places of people in
   workspaces that hold a repository which they may not read; such a row is taken out of `workspace_access` and goes back there. `workspace_repository_allowances`: whom an owner let in by
   name. All of them go with the membership, the repository and the workspace. `org_git_settings` gets `repositories_by`. Expand only: new tables, and a column with its default.
@@ -2952,6 +2959,10 @@ server has none, and fail in CI if they would be.
 - Delivery is at least once. A handler must be safe to run twice.
 - Recurring kinds: `schedule({ kind, everySeconds })`. Each poll enqueues every due kind with the dedupe key
   `schedule:<kind>:<floor(epoch seconds / everySeconds)>`, so all instances together enqueue it once per period.
+- The database's clock decides when a job is due (LST-4). A job without `runAt` is due by `now()`. A `runAt` or `retryAt` is worked out
+  by the clock of a program; when that one differs from the database's by more than 5 seconds, the difference is taken out of
+  it. The periods of the recurring kinds are the database's too: a worker asks for its time once a minute and counts itself in between. So a
+  machine whose clock is wrong for a while leaves no job behind that waits for a time to come.
 - Kinds are registered in `apps/platform-api/src/jobs/registry.ts` with
   `registerJobKind(kind, { handler: (payload, ctx) => Promise<void>, samplePayload, schedule?, maxAttempts? })`.
   Payloads hold ids, never secrets. `registry.test.ts` passes each sample payload through `redactSensitiveValues` and
@@ -3133,6 +3144,7 @@ app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the ser
   ```bash
   TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run test:platform
   bun run test:platform migrate        # only files whose path contains "migrate"
+  bun run test:platform --without=agent-runtime    # all but those of the agent Runtime
   bun run test:platform --shard=1/4    # the first of four parts that take about as long, to divide them over four machines
   bun run test:platform --jobs=2       # two files at a time; a test that measures a time can fail then. A file opens about
                                        # 25 connections and the running local stack 27, of the 100 that PostgreSQL allows.

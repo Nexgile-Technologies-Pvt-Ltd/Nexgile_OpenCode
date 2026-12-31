@@ -487,7 +487,7 @@ export class Starts {
     const tries = seriesOf(this.triesOf(asked, row), start.workflow.safe_again)
     if (!tries) return
     const plannedAt = asked.schedule?.plannedAt ?? at
-    await addSeries(tx, { id: runId, triggerId: row.id, plannedAt, setting: asJson(tries), notAfter: lastMoment(tries.notAfter, plannedAt, row.kind === 'schedule' ? scheduleOf(row).timeZone : start.workflow.time_zone), at })
+    await addSeries(tx, { id: runId, triggerId: row.id, plannedAt, setting: asJson(tries, start.workflow.title), notAfter: lastMoment(tries.notAfter, plannedAt, row.kind === 'schedule' ? scheduleOf(row).timeZone : start.workflow.time_zone), at })
   }
 
   /** What was said about tries: by the request, by the area for a schedule, or by the package. Whoever tries a workflow by hand sees a failure at once. */

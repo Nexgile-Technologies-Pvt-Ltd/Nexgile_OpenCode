@@ -166,6 +166,7 @@ export const FIELD_WORDS: Readonly<Record<SettingsKind, Readonly<Record<string, 
   'file-limit': { mb: 'The largest file in MB, for everybody in the organisation. Empty: the most that the platform takes' },
   previews: { owners: 'How far the owner of a workspace may share an app that runs there', editors: 'How far its editors may share it', days: 'After how many days a shared address ends at the latest' },
   'published-pages': { reach: 'How far people may publish a page that was made in a workspace', days: 'After how many days a published page ends at the latest', asksModel: 'Whether a published page may ask a model with the budget of whoever published it' },
+  'own-computers': { reach: 'What the chats of a person may do in the folders of their own computer that they picked, at most: `off` (nothing), `read`, `write` (also change files) or `commands` (also run commands)' },
   'shared-chats': { most: 'What a chat can be shared for at most: `nobody` (not at all), `read` or `write`' },
   addresses: {
     mode: '`off`, `watch`, which only writes down who would have been refused, or `on`',

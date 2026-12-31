@@ -161,7 +161,7 @@ Owners and Admins can add up to 20 chats and addresses that hear of it too, each
 
 ### Report
 
-**Report for a head** says for each month of the last three to 24 how many mistakes were found, how many of them critical, how many were repaired, how many came back, how long it took, and what the looks cost, for all or for one unit or project. **Save as a file** gives the same as a table.
+**Report for a head** says for each month of the last three to 24 how many mistakes were found, how many of them critical, how many were repaired, how many came back, how long it took, and what the looks cost, for all or for one unit or project. **Save as a file** gives the same as a table. A mistake that came back and is repaired again counts as repaired once more, so there can be more repaired than found.
 
 **Runs saved** is a guess out of counted runs and says so: the share of runs that went wrong before the repair, of all runs since then, without those that went wrong all the same. The amount beside it is what so many runs cost.
 

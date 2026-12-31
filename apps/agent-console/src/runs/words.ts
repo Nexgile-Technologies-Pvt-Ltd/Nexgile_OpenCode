@@ -1,5 +1,6 @@
 /** Names and values as they stand in a sentence. */
 import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-runtime/contracts'
+import { checkIn } from '@nexgile/agent-spec/content'
 import { channelName } from '../channels/kinds.ts'
 import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
 import type { Times } from './times.ts'
@@ -176,9 +177,15 @@ export class Words {
     return [problem.message === '' ? null : this.fact('runs.fact.details', problem.message), this.fact('runs.fact.details', problem.details ?? null)].filter((fact) => fact !== null)
   }
 
+  /** Our own check of the rules in words has a name in each language. */
+  checkName = (name: string): string => checkIn(this.texts.language, name, null).name
+
   /** What servers of the company said, in their words. One without a reason has said nothing that a person can read. */
   companyFact(checks: ReadonlyArray<{ check: string; reason: string | null }>): Fact | null {
-    const values = checks.flatMap(({ check, reason }) => (reason === null ? [] : [{ name: check, value: reason }]))
+    const values = checks.flatMap(({ check, reason }) => {
+      const said = checkIn(this.texts.language, check, reason)
+      return said.reason === null ? [] : [{ name: said.name, value: said.reason }]
+    })
     return values.length === 0 ? null : { label: this.t('runs.fact.companyChecks'), values }
   }
 

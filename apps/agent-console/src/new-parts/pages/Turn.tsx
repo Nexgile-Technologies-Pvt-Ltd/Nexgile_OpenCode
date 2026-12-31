@@ -40,6 +40,8 @@ export function TurnOn({ area, me, part, all, at, refresh, goesTo }: TurnProps) 
   const locked = lockedUnder(part, all)
   const lockedWords = t('newParts.needs.locked', { parts: titlesOf(texts, locked.map(({ name }) => name)) })
   const more = part.needs.filter((need) => !need.must && !need.isThere)
+  // such as the part without which nobody adds a connection on the page of the connections
+  const besides = (words?.beside ?? []).filter((name) => all.get(name)?.state === 'off' && !part.lacks.some((one) => one === name))
   return (
     <>
       <ReasonDialog
@@ -75,6 +77,7 @@ export function TurnOn({ area, me, part, all, at, refresh, goesTo }: TurnProps) 
             {needWords(texts, part.name, need)}
           </p>
         ))}
+        {besides.length > 0 && <p className="text-label">{t('newParts.turnOn.beside', { count: besides.length, parts: titlesOf(texts, besides) })}</p>}
         {words && words.tried.with === 'made_up' && (
           <p className="text-label">
             <span className="font-medium">{t('newParts.tried')}: </span>

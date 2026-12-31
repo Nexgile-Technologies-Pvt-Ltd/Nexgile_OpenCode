@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { addressOf, ApiError, type Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
 import { SHARED_CHOICE, SHARED_SECRET } from '../../secrets/shared.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -244,7 +245,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
 
   return (
     <div ref={box} className="space-y-4">
-      {isLocked && <Notice>{t(held.from === 'file' ? 'connect.closed.file' : maySee({ needs: 'channels.save' }, area.roles) ? 'channels.closed.off' : 'connect.closed')}</Notice>}
+      {isLocked && <Notice>{held.from !== 'file' && maySee({ needs: 'channels.save' }, area.roles) ? <SettingsOff area={area} says="channels.closed.off" /> : t(held.from === 'file' ? 'connect.closed.file' : 'connect.closed')}</Notice>}
       {(isNew || (form.isSavedFirst && !held.isReady)) && (
         <ol className="list-decimal space-y-1 ps-5 text-label">
           {form.steps.map((step) => (

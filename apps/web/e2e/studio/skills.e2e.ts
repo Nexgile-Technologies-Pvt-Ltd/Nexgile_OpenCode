@@ -459,6 +459,31 @@ test('from a repository, as it is at one commit; GitHub that does not answer lea
   await expect(window.locator('[data-skill-refused]')).toHaveText(en('studio.skills.refused.noRef'))
 })
 
+test('for one of two projects with one title: both say when they were changed last and by whom, before and after the choice', async ({ page, org }) => {
+  const { skill } = await makeSkill(page.request, org)
+  const [first, second, other] = [await makeProject(page.request, org, 'Leave', await leave()), await makeProject(page.request, org, 'leave ', await leave()), await makeProject(page.request, org, 'Leave abroad', await leave())]
+  await openSkill(page, org, skill.id)
+  await page.locator('[data-skill-share]').click()
+  await page.locator('[data-share-audience="projects"]').check()
+  const rowOf = ({ id }: { id: string }) => page.locator(`[data-share-in="${id}"]`)
+  for (const project of [first, second]) await expect(rowOf(project).locator('[data-last-change]')).toContainText(project.updatedBy!.name!)
+  await expect(rowOf(other)).toBeVisible()
+  await expect(rowOf(other).locator('[data-last-change]')).toHaveCount(0)
+  await rowOf(second).click()
+  const chips = page.locator('[data-share-chosen]')
+  await expect(chips.locator('li').filter({ has: page.locator(`[data-share-out="${second.id}"]`) }).locator('[data-last-change]')).toContainText(second.updatedBy!.name!)
+  // the one that is left still says it, because the chosen one is called the same
+  await expect(rowOf(first).locator('[data-last-change]')).toBeVisible()
+  await rowOf(other).click()
+  await expect(page.locator('[data-share-chosen="2"] [data-last-change]')).toHaveCount(1)
+  await expectAccessible(page)
+  await shot(page, 'one-title')
+  await page.locator('[data-share-save]').click()
+  await expect(page.locator('[data-skill-said]')).toHaveText(en('studio.skills.share.done'))
+  const { shares } = await platformClient(page.request).call('studio.skills.get', { params: { orgId: org.id, textId: skill.id }, query: {} })
+  expect(shares.map(({ id }) => id).sort()).toEqual([second.id, other.id].sort())
+})
+
 test('for some projects only, somebody who answers for it, and deleted while projects keep it', async ({ page, org, addMember, browser }) => {
   test.slow()
   const second = await admin(org, addMember)

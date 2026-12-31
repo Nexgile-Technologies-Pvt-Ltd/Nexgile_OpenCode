@@ -27,6 +27,8 @@ export const QUEUE_DEPTH_INTERVAL_MS = 30_000
 export const MAX_POLL_BACKOFF_MS = 30_000
 /** How soon the worker looks again after a job has finished: its place is free, and more may be waiting. */
 export const SOON_MS = 50
+/** How often a worker asks for the time of the database; in between it counts itself. */
+export const CLOCK_ASKED_MS = 60_000
 
 /** So long at least, and at most twice as long, a job that has ended counts for the turn of its organisation (jobs.ts of @nexgile/db). */
 export const RAN_MS = 10_000
@@ -59,7 +61,7 @@ export const DISK_FULL_AGAIN_MS = 60_000
 
 /** How a job goes on that has thrown. A full disk is not its fault, so the attempt does not count: mails and documents of that hour come when somebody has made room. */
 function retryOf(err: unknown): { retryAt: Date; isNotCounted?: boolean } | undefined {
-  if (err instanceof RetryJobAt) return { retryAt: err.retryAt }
+  if (err instanceof RetryJobAt) return { retryAt: err.retryAt, ...(err.isNotCounted ? { isNotCounted: true } : {}) }
   return isDbUnavailable(err) && err.reason === 'disk_full' ? { retryAt: new Date(Date.now() + DISK_FULL_AGAIN_MS), isNotCounted: true } : undefined
 }
 
@@ -104,6 +106,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   const { logger, lifecycle, db } = options
   const registry = options.registry ?? defaultJobRegistry
   const now = options.now ?? (() => new Date())
+  /** The database's time and when it was asked for, by the clock that only counts how long this program runs: that one never jumps. */
+  const asked = { time: 0, at: -Infinity }
   const { pollMs, concurrency, lockSeconds } = options.jobs
   const workerId = options.workerId ?? `${hostname().slice(0, 60)}:${process.pid}:${randomBytes(3).toString('hex')}`
   const metrics = createJobMetrics(options.metrics ?? new MetricsRegistry())
@@ -137,10 +141,17 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     pollTimer = setTimeout(() => void poll(), delayMs)
   }
 
+  /** A recurring job is due once in a period of the database's clock: with a clock of its own that jumped ahead, a worker would take the periods to come (LST-4). */
+  async function timeOfAll(): Promise<number> {
+    if (options.now) return options.now().getTime()
+    if (performance.now() - asked.at >= CLOCK_ASKED_MS) Object.assign(asked, { time: (await queue.now()).getTime(), at: performance.now() })
+    return asked.time + performance.now() - asked.at
+  }
+
   async function enqueueDue(): Promise<void> {
-    const at = now()
+    const at = await timeOfAll()
     for (const s of queue.schedules) {
-      const key = scheduleKey(s.kind, s.everySeconds, at.getTime())
+      const key = scheduleKey(s.kind, s.everySeconds, at)
       if (lastScheduled.get(s.kind) === key) continue
       const def = registry.get(s.kind)
       await queue.enqueue({ kind: s.kind, payload: s.payload ?? {}, dedupeKey: key, maxAttempts: def?.maxAttempts })

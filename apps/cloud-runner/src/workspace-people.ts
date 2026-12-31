@@ -40,6 +40,8 @@ export interface WorkspacePeople {
   known(): boolean
   /** Everybody who may work here, where it is not known which of them asked. */
   everybody(): readonly string[]
+  /** Whoever the workspace belongs to; undefined while nobody knows. */
+  owner(): string | undefined
 }
 
 /** `hasPlatform`: false in `dev` mode, where no heartbeat ever answers and one person works. */
@@ -71,5 +73,6 @@ export function createWorkspacePeople({ hasPlatform, now = Date.now, staleMs = S
       return undefined
     },
     everybody: () => [...(known?.keys() ?? [])],
+    owner: () => [...(known?.values() ?? [])].find((person) => person.isOwner)?.id,
   }
 }

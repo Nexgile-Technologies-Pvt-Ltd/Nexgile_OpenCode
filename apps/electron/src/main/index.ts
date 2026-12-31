@@ -8,7 +8,7 @@ import { legacyConfigMigrationResult, legacyUserDataMigrationResult } from './le
 import { loadShellEnv } from './shell-env'
 loadShellEnv()
 
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, session, shell } from 'electron'
 import { applyAppChromiumFeatures } from './chromium-features'
 import { randomUUID } from 'crypto'
 import { homedir, userInfo } from 'os'
@@ -153,6 +153,7 @@ import { setPowerShellValidatorRoot } from '@nexgile/shared/agent'
 import { handleDeepLink, isSharedArtifactPath, openSharedArtifactFile } from './deep-link'
 import { initBackgroundMode, onBackgroundSettingsChanged, setBackgroundSettings, shouldKeepRunningInBackground, wasLaunchedAtLogin } from './background'
 import { createAppTray, destroyAppTray, refreshAppTray } from './tray'
+import { FoldersForTheCloud } from './local-folders'
 import { getSchedulesPaused } from '@nexgile/shared/config/storage'
 import { initCrafty, type CraftyController } from './crafty'
 import { BrowserPaneManager } from './browser-pane-manager'
@@ -165,7 +166,7 @@ import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logg
 import { setPerfEnabled, enableDebug, mirrorDebugTo } from '@nexgile/shared/utils'
 import { registerPiModelImageInputResolver, registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels, piModelAcceptsImages } from '@nexgile/shared/config'
-import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showNotification, showProjectNotification, showTaskNotification, updateBadgeCount } from './notifications'
+import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showFolderQuestion, showNotification, showProjectNotification, showTaskNotification, updateBadgeCount } from './notifications'
 import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, setUpdateErrorReporter, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
 import { startOutputLogBroadcast } from './diagnostics'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
@@ -420,6 +421,16 @@ async function newSessionFromTray(): Promise<void> {
   await handleDeepLink(newChatLink, windowManager, moduleSink ?? undefined, moduleClientResolver ?? undefined)
 }
 
+/** CLI-7: folders of this computer that the person's chats in the cloud may use, in the bar of the system, as a message, and when the lid closes. */
+const foldersForTheCloud = new FoldersForTheCloud({
+  refreshTray: refreshAppTray,
+  isInFront: () => BrowserWindow.getFocusedWindow() !== null,
+  show: () => { void showOrCreateMainWindow().catch(err => mainLog.error('[local-folders] open window failed:', err)) },
+  notify: showFolderQuestion,
+  translate: (key, values) => i18n.t(key, values) as string,
+  log: mainLog,
+})
+
 /** Tray (Windows, Linux) or menu-bar (macOS) icon with the background-running menu. */
 function setupAppTray(): void {
   createAppTray({
@@ -430,6 +441,7 @@ function setupAppTray(): void {
         scheduledCount: schedule.scheduledCount,
         nextRunAt: schedule.nextRunAt,
         schedulesPaused: getSchedulesPaused(),
+        localFolders: foldersForTheCloud.inTheBar(),
       }
     },
     openWindow: () => {
@@ -441,6 +453,7 @@ function setupAppTray(): void {
     setSchedulesPaused: (paused) => {
       setBackgroundSettings({ schedulesPaused: paused })
     },
+    stopLocalFolders: () => foldersForTheCloud.stop(),
     quit: () => app.quit(),
   })
   onBackgroundSettingsChanged(() => refreshAppTray())
@@ -863,6 +876,7 @@ app.whenReady().then(async () => {
             oauthFlowStore: ofs,
             coworkSpecs: 'account',
             chatsToCloud: 'account',
+            localFolders: foldersForTheCloud,
           }
         },
         registerAllRpcHandlers,
@@ -1041,6 +1055,7 @@ app.whenReady().then(async () => {
       keepWindowStateSaved(() => (isQuitting || isUpdating() ? null : currentWindowState(manager)))
       // Tray / menu-bar icon (open window, new session, status, pause schedules, quit)
       setupAppTray()
+      foldersForTheCloud.watchPower(powerMonitor)
     }
 
     // Nexgile Assist (internally Crafty, upstream v0.16): the system-wide helper, macOS only.
@@ -1285,6 +1300,9 @@ async function performQuitCleanup(): Promise<void> {
   } catch (error) {
     mainLog.error('Failed to stop the Office add-ins bridge:', error)
   }
+
+  // The cloud's way to folders of this computer: what is under way ends, what is shared goes on at the next start (CLI-7)
+  await Promise.race([foldersForTheCloud.close(), new Promise(resolve => setTimeout(resolve, 2500))])
 
   // Release Nexgile Assist's global shortcut, window and native host
   craftyController?.dispose()

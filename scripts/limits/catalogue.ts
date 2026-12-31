@@ -275,6 +275,7 @@ import {
   SHARED_CHAT_LIMITS,
   CHAT_MOVE_LIMITS,
   PUBLICATION_DAYS,
+  COMPUTER_LIMITS,
   PUBLICATION_LIMITS,
   PUBLICATION_MAX_DAYS,
   PREVIEW_PEOPLE_MAX,
@@ -578,12 +579,15 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.allWork', 'CLI-8'],
   ['runner.chatMoves.*', 'CLI-5'],
   ['publications.*', 'SHW-3'],
+  ['computers.*', 'CLI-7'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
   ['previews.list', 'SHW-1'],
   ['previews.open', 'SHW-1'],
   ['previews.*', 'SHW-2'],
   ['runner.previews.*', 'SHW-2'],
+  ['runner.computers', 'CLI-7'],
+  ['runner.computerCall', 'CLI-7'],
   ['webEditor.*', 'SHW-6'],
   ['runner.webEditor.*', 'SHW-6'],
   ['workspaces.rpc', 'PLT-08'],
@@ -1574,6 +1578,24 @@ function publicationsArea(): LimitArea {
       row('One row, and rows in one request', 'request', `${bytes(PUBLICATION_LIMITS.rowBytes)} and ${num(PUBLICATION_LIMITS.writes)}`, '422 `limit_reached`, 400 `validation_failed`'),
       row('Requests that write, from everybody', 'page', num(WRITES_OF_A_PAGE.limit), '429 `rate_limited` (`details.reason`: `busy_page`)', duration(WRITES_OF_A_PAGE.windowSeconds)),
       row('Questions to a model', 'page', num(PUBLICATION_LIMITS.asksPerDay), '429 `rate_limited` (`details.reason`: `asks_of_a_day`)', duration(86_400)),
+    ],
+  }
+}
+
+/** CLI-7: folders of people's own computers. */
+function computersArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'CLI-7' })
+  return {
+    title: 'Folders of own computers',
+    intro: 'A folder of a computer that its person lets their own chats in the cloud use ([share-a-folder.md](../desktop/share-a-folder.md)). Computers are counted together over all copies of platform-api, calls by the computer itself.',
+    limits: [
+      row('Computers that share', 'person and organisation', num(COMPUTER_LIMITS.perPerson), '422 `limit_reached` (`details.reason`: `computers`)'),
+      row('Folders', 'computer', num(COMPUTER_LIMITS.folders), 'the desktop app says it'),
+      row('How long a computer shares', 'share', duration(COMPUTER_LIMITS.hours * 3600), 'it ends (`time`); the person allows it again'),
+      row('A file that a chat reads', 'file', bytes(COMPUTER_LIMITS.readBytes), 'the agent is told'),
+      row('A file that a chat writes', 'file', bytes(COMPUTER_LIMITS.writeBytes), 'the agent is told'),
+      row('How long a question waits at the computer', 'question', duration(COMPUTER_LIMITS.askSeconds), 'it counts as a No'),
+      row('How long a command runs', 'command', duration(COMPUTER_LIMITS.runSeconds), 'it is ended, and the chat is told what it said until then'),
     ],
   }
 }
@@ -3531,6 +3553,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     previewsArea(),
     webEditorArea(),
     publicationsArea(),
+    computersArea(),
     chatMovesArea(),
     allWorkArea(),
     sharedChatsArea(),

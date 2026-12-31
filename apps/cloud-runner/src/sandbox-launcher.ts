@@ -30,6 +30,7 @@ import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, t
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { HeldRules } from '@nexgile/shared/rule-sets'
 import { rulesOfSession, underRules } from '@nexgile/shared/rule-sets/in-force'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { CREDENTIAL_SOCKET_ENV, OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, sessionIdentityEnv, sessionIdentityPlace, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
 import { editorFolder } from './web-editor/folder.ts'
@@ -260,6 +261,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
       sandbox = opts.createSandbox?.({ purpose: req.purpose, ...(req.sessionId ? { sessionId: req.sessionId } : {}), interactive }) ?? new SessionSandbox({
         sessionId: id,
         rulesOf: opts.runnersOwn ? false : () => rulesFor(req),
+        onRuledOut: host => noteRefusedWork({ by: 'rules', what: 'network', sessionId: req.sessionId, host, isTyped: isShell(req) }),
         ...(opts.loadSettings ? { loadSettings: opts.loadSettings } : {}),
         // a session kept apart (the Specs agent's) sees its own folder of the workspace's only: the others are other people's chats
         ...(isSessionKeptApart(req.sessionId) ? {} : { workspaceRootPath: opts.paths.workspaceRoot }),

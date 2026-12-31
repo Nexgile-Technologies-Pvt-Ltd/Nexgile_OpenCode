@@ -1568,6 +1568,8 @@ export const RPC_CHANNELS = {
     READ_OUTSIDE_THREAD: 'threads:readOutsideThread',
     /** DOR-4: the answer to what it asks to approve, from a chat program (platform-api's cowork-chat service). */
     ANSWER_OUTSIDE_ASK: 'threads:answerOutsideAsk',
+    /** AUT-8: a workstream that lives in a channel of a chat program: words, answers and presses from there (platform-api's cowork-doors service). */
+    OUTSIDE_WORKSTREAM: 'threads:outsideWorkstream',
   },
   pages: {
     GET: 'pages:get',
@@ -1788,6 +1790,26 @@ export const RPC_CHANNELS = {
     STOP: 'chatToCloud:stop',
     /** Push: the overview */
     CHANGED: 'chatToCloud:changed',
+  },
+  /**
+   * Folders of this computer that the person's own chats in the cloud may use (CLI-7: shared `local-folders`). All local only: the folders, the
+   * questions and Stop belong to this computer, in whichever window it asks.
+   */
+  localFolders: {
+    /** () → LocalFoldersState */
+    GET_STATE: 'localFolders:getState',
+    /** () → FolderPlaces: the organisations it can be allowed for, and how far each one goes */
+    GET_PLACES: 'localFolders:getPlaces',
+    /** (path) → { real } | { why }: whether a folder can be picked */
+    LOOK: 'localFolders:look',
+    /** (ShareFoldersRequest) → ShareFoldersResult */
+    SHARE: 'localFolders:share',
+    /** () → void: at once */
+    STOP: 'localFolders:stop',
+    /** (question's id, 'yes' | 'no') → void */
+    ANSWER: 'localFolders:answer',
+    /** Push: the state */
+    CHANGED: 'localFolders:changed',
   },
   /**
    * One list of all chats and threads of a person (CLI-8: shared `all-work/types.ts`). ANSWER is on the runner of a workspace, for platform-api's

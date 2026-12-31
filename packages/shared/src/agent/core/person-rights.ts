@@ -16,6 +16,8 @@
  * Like `threadMergeRefusal` it reads the command to stop what a person did not know, not as a sandbox: what the workspace's access may do at the Git
  * server is decided there.
  */
+import type { RefusedByRight } from '@nexgile/platform-client';
+import { noteRefusedWork } from '../../rule-sets/refused-work.ts';
 import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts';
 
 export type PersonAct = 'merge' | 'sources' | 'sign_ins' | 'threads' | 'commands';
@@ -55,10 +57,17 @@ export function personToolRefusal(sessionId: string, call: { command?: unknown; 
   const never = host.approvals?.();
   if (never && (call.source !== undefined ? toolApproves(call.tool ?? '', call.input ?? {}) : typeof call.command === 'string' && MAY_APPROVE.test(call.command) && approvesChange(call.command))) return never;
   if (call.source !== undefined) {
-    return personRefusal(sessionId, 'sources') ?? (MERGE_TOOL.test(call.tool ?? '') ? personRefusal(sessionId, 'merge') : undefined);
+    return refusedTo(sessionId, 'sources') ?? (MERGE_TOOL.test(call.tool ?? '') ? refusedTo(sessionId, 'merge') : undefined);
   }
   if (typeof call.command !== 'string' || !MAY_MERGE.test(call.command)) return undefined;
-  return mergesChange(call.command, host.mainBranches?.() ?? []) ? personRefusal(sessionId, 'merge') : undefined;
+  return mergesChange(call.command, host.mainBranches?.() ?? []) ? refusedTo(sessionId, 'merge') : undefined;
+}
+
+/** The same for something that is tried now: the administrators read of it. */
+function refusedTo(sessionId: string, act: RefusedByRight): string | undefined {
+  const refusal = personRefusal(sessionId, act);
+  if (refusal) noteRefusedWork({ by: 'right', what: act, sessionId });
+  return refusal;
 }
 
 /** A tool of a Git server's source that merges a change, such as `merge_pull_request`. */

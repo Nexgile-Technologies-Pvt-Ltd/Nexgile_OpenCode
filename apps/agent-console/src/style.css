@@ -33,6 +33,13 @@
     scroll-margin-bottom: var(--kept-bar, 0);
   }
 
+  /* A thumb needs 24 pixels. A link that stands alone in a cell or below a list is only as high as its words: on a touch screen it takes some room above and below, and no line moves */
+  @media (pointer: coarse) {
+    :is(p, li, td, th, dd, dt, h2, h3, h4, span, bdi, label) > a[href] {
+      padding-block: 0.3rem;
+    }
+  }
+
   body {
     font-family: var(--font-sans);
     font-size: var(--fs-copy);

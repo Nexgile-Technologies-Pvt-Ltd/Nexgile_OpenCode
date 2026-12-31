@@ -66,10 +66,17 @@ export const COWORK_TABLE_FILES: Record<string, TableFile> = {
       select id, org_id, program_id, outside_id, name, stranger, user_id, linked_at, asked_at, last_message_at, refused, created_at, updated_at
       from cowork_chat_accounts where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // AUT-8: which workstream lives in which channel, and what was reported there last
+  cowork_chat_homes: {
+    columns: ['id', 'org_id', 'program_id', 'room_id', 'workspace_id', 'project_id', 'name', 'owner_id', 'every', 'day', 'at', 'time_zone', 'was_private', 'started_at', 'last', 'version', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cowork_chat_homes')<Row>`
+      select id, org_id, program_id, room_id, workspace_id, project_id, name, owner_id, every, day, at, time_zone, was_private, started_at, last, version, created_at, updated_by, updated_at
+      from cowork_chat_homes where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   cowork_chat_conversations: {
-    columns: ['id', 'org_id', 'program_id', 'room_id', 'account_id', 'thread_id', 'round', 'repository_id', 'stopped_at', 'created_at', 'updated_at'],
+    columns: ['id', 'org_id', 'program_id', 'room_id', 'home_id', 'runner_thread', 'account_id', 'thread_id', 'round', 'repository_id', 'stopped_at', 'created_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_chat_conversations')<Row>`
-      select id, org_id, program_id, room_id, account_id, thread_id, round, repository_id, stopped_at, created_at, updated_at
+      select id, org_id, program_id, room_id, home_id, runner_thread, account_id, thread_id, round, repository_id, stopped_at, created_at, updated_at
       from cowork_chat_conversations where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
   },
 }

@@ -123,6 +123,7 @@ Who asks here:
 | Who | What changes with the index |
 | --- | --- |
 | Programs and pages: `POST .../code-index/search` ([addresses](#addresses)) | it is new |
+| The chat without a workspace in Cowork ([home.md](home.md#ask-about-your-code)) | it can read code at all: a question is answered with lines to click on, and no machine starts |
 | The tab **Code** of the search in Specs ([search.md](../specs/search.md)) | an answer while the machine of the project's agent sleeps |
 | The agent of a project, `search_code_all` ([code-index.md](code-index.md#searching-all-repositories)) | no waiting for a first reading. What is open in its machine is searched there, because the agent may have changed it |
 | **Who uses this** in Specs ([code-graph.md](code-graph.md)) | an answer while the machine sleeps, and for more than the five repositories that it keeps open |

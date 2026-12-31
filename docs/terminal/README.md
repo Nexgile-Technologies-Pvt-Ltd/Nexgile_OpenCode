@@ -13,6 +13,10 @@ begin a chat in the terminal, go on in the app, and come back. You do not need t
 
 > **Until the first release that has it, the addresses below answer nothing.** Whoever has this repository builds the program with
 > `bun apps/terminal/scripts/build.ts`, or runs it from its source with `bun apps/terminal/src/main.ts`.
+>
+> **Where it was tried so far:** on Linux with a real model, by hand. On macOS by GitHub's machine with a scripted model, without a person and without a saved key: the Keychain was
+> tried with a made-up one only. On Windows the tests of its parts ran on Linux, and the program itself was not started yet. The sign-in to the cloud was tried with a cloud on the same
+> computer. The steps for the real ones are in #2294.
 
 ## Install it
 
@@ -128,6 +132,7 @@ Nobody can be asked here, so what would need a yes is refused and the agent is t
 | `start` | `chat`, `folder`, `model`, `mode` |
 | `tool` | `id`, `tool`, `title`, `input` |
 | `tool_end` | `id`, `ok`, `output` (its first 20,000 signs) |
+| `waiting` | `message`: the model did not answer and is asked again |
 | `text` | `text`: one answer of the model. In `tool` and `text`, `in` names the step of a helper that it belongs to |
 | `refused` | `what`, `why` |
 | `error` | `message` |

@@ -10,10 +10,11 @@
 import { createHash } from 'node:crypto'
 import { basename, isAbsolute, relative } from 'node:path'
 import { type Message, senderNoticeText, type StoredAttachment } from '@nexgile/core/types'
+import { noBidiControls, withoutBidiControls } from '@nexgile/platform-client/schemas/common'
 import {
-  noBidiControls, SHARED_CHAT_LIMITS as L, type SharedChatAsk, SharedChatEntry, type SharedChatFile, type SharedChatFound, type SharedChatHides, type SharedChatLook, type SharedChatLookItem,
-  SharedChatNow, withoutBidiControls,
-} from '@nexgile/platform-client'
+  SHARED_CHAT_LIMITS as L, type SharedChatAsk, SharedChatEntry, type SharedChatFile, type SharedChatFound, type SharedChatHides, type SharedChatLook, type SharedChatLookItem,
+  SharedChatNow,
+} from '@nexgile/platform-client/schemas/shared-chats'
 import type { MessageRulesInForce } from '@nexgile/shared/message-rules'
 import { isFromSharedChat } from '@nexgile/shared/threads/shared-chat'
 import { type FileNamed, fileIn, filesOfChat, filesShownIn, firstBytes, pathsToWrite, sha256Of, typeByBytes, writtenBy } from './files.ts'

@@ -1,7 +1,7 @@
 /** The pages about MCP servers (CNX-11, #2019): an administrator looks at a server, chooses what of it agents may use, and saves it. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
+import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
@@ -20,8 +20,6 @@ const button = (page: Page, name: string | RegExp) => main(page).getByRole('butt
 const turn = (page: Page, name: string) => main(page).getByRole('switch', { name })
 const way = (page: Page, name: string) => signIn(page).getByRole('radio', { name, exact: true })
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
-/** What the page of the connections is called: with systems of other kinds beside them, the servers are one of its lists. */
-const LIST = ALL_ON ? 'Connections' : 'MCP servers'
 const dialog = (page: Page) => page.getByRole('dialog')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
 
@@ -114,7 +112,7 @@ test('an administrator adds a server by its address, which finds out how to sign
   // "back" does not come to a form that is done
   await page.goBack()
   await expect(heading(page, 'MCP servers')).toBeVisible()
-  await expect(main(page).getByRole('listitem')).toContainText(/spare-parts.*Tools: 3, texts: 1, prompts: 0/s)
+  await expect(main(page).getByRole('listitem').filter({ has: page.getByRole('heading') })).toContainText(/spare-parts.*Tools: 3, texts: 1, prompts: 0/s)
   await expectAccessible(page)
 })
 
@@ -260,7 +258,7 @@ test('another address needs a second administrator, until then everything stays,
   await expect(dialog(page)).toContainText('Its key is deleted.')
   await dialog(page).getByLabel(REASON).fill('Nobody needs it')
   await dialog(page).getByRole('button', { name: 'Take it away' }).click()
-  await expect(heading(page, LIST)).toBeVisible()
+  await expect(heading(page, 'MCP servers')).toBeVisible()
   await hears(page, '“texts” is taken away.')
   expect((await list()).map(({ name }) => name)).toEqual([])
   await page.goto(`${bench.address}/areas/smokery/connections/texts`)

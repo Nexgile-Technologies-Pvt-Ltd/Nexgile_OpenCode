@@ -205,6 +205,11 @@ export async function teamsChat(now: () => number, certificate: { pem: string; b
       return { headers: new Headers({ ...Object.fromEntries(headers), authorization: [head, claims, signature.slice(0, 20) + (signature[20] === 'A' ? 'B' : 'A') + signature.slice(21)].join('.') }), body }
     },
     shown: (at) => below(at).map(shownOf),
+    under(room, { id }) {
+      const at = { id: JSON.stringify([`${channelOf(room)};messageid=${id}`, teamOf(room)]), room }
+      threads.set(at, id)
+      return at
+    },
     begun: (room) => (state().conversations.find((one) => one.id === channelOf(room))?.messages ?? []).filter((m) => m.from === 'bot' && !m.deleted && m.root === m.id).map(shownOf),
     fail(...problems) {
       for (const problem of problems) {

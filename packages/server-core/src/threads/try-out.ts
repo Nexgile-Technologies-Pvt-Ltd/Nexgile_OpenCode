@@ -16,6 +16,7 @@
  *   agent has `computer_use` for the windows that opened since the start, and no browser.
  * - How the application starts may be known to the thread's agent only. What worked is then proposed once per project as
  *   `.nexgile/start.json`, a file of the change that a person agrees to with the pull request.
+ * - A try takes the memory of an application, a browser and one more agent. On a small machine a second one beside it waits until there is room (`room`).
  */
 import { execFile } from 'node:child_process'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -73,6 +74,8 @@ export interface TryOutsHost {
   screen?(): TryOutScreen | undefined
   /** Runs the agent that tries (`ISessionManager.tryOutInChild`); absent where there is none. */
   tester?(parentId: string, input: TryOutChildInput): Promise<TryOutChildResult>
+  /** Whether one more try finds its memory beside what works now, which it then has (`ISessionManager.bookTurn`); absent: nobody can say. */
+  hasRoom?(): boolean
   /** The events of a chat (`ISessionManager.onSessionActivity`). */
   listen(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void
   /** Whether the thread has spent its budget, with what the agent that tries costs. */
@@ -111,6 +114,9 @@ type MadeFilm = Pick<TryFilm, 'width' | 'height' | 'video' | 'steps'> & { marks:
 /** How often it is looked at whether the run may still spend. */
 const BUDGET_LOOK_MS = 5_000
 const BUDGET_USED = 'the budget of the run was used up'
+/** How often it is looked at whether there is room for a try, and how long it waits for the others at most. */
+const ROOM_LOOK_MS = 2_000
+const ROOM_WAIT_MS = TRY_OUT_LIMITS.minutes * 60_000
 const BROWSER_STEP_MS = 30_000
 /** The first page of an application is often built when it is asked for. */
 const FIRST_PAGE_MS = 90_000
@@ -204,8 +210,10 @@ function madePasswords(local: BrowserEnvironment | undefined): Map<string, strin
 export class TryOuts {
   /** The tries that run now, by thread. */
   private readonly running = new Map<string, AbortController>()
+  /** Those of them that do not wait for room. */
+  private readonly atWork = new Set<AbortController>()
 
-  constructor(private readonly host: TryOutsHost) {}
+  constructor(private readonly host: TryOutsHost, private readonly roomLookMs = ROOM_LOOK_MS) {}
 
   /** Whether something can be tried out here at all: there is a browser, a place to run the application, and an agent. */
   available(): boolean {
@@ -280,6 +288,22 @@ export class TryOuts {
 
   // ─── One try ──────────────────────────────────────────────────────────────
 
+  /**
+   * The first try goes on always: waiting would free nothing. A further one waits until there is room or the others are through. Three runs that were
+   * tried out beside each other took the last memory of a workspace of 2 GiB, and the kernel ended agents in the middle of a command (#2288).
+   */
+  private async room(threadId: string, abort: AbortController): Promise<void> {
+    const until = Date.now() + ROOM_WAIT_MS
+    let isSaid = false
+    while (!abort.signal.aborted && this.atWork.size > 0 && Date.now() < until && this.host.hasRoom?.() === false) {
+      if (!isSaid) this.host.log?.info(`[threads] thread ${threadId} waits before it is tried out: the memory is taken by ${this.atWork.size} ${this.atWork.size === 1 ? 'other' : 'others'}`)
+      isSaid = true
+      await new Promise(done => setTimeout(done, this.roomLookMs))
+    }
+    if (abort.signal.aborted) throw new Stopped()
+    this.atWork.add(abort)
+  }
+
   private async run(threadId: string, by: 'agent' | 'app'): Promise<Ran> {
     const abort = new AbortController()
     this.running.set(threadId, abort)
@@ -289,6 +313,7 @@ export class TryOuts {
     const looks = setInterval(() => { if (overBudget()) used.abort() }, BUDGET_LOOK_MS)
     looks.unref()
     try {
+      await this.room(threadId, abort)
       const thread = this.host.thread(threadId)
       const place = thread && this.host.place(thread)
       let tryOut: TryOut
@@ -318,6 +343,7 @@ export class TryOuts {
       return { tryOut, left, notes }
     } finally {
       clearInterval(looks)
+      this.atWork.delete(abort)
       if (this.running.get(threadId) === abort) this.running.delete(threadId)
     }
   }

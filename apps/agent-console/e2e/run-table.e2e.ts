@@ -406,7 +406,8 @@ test('an answer that takes long says what makes it faster, and can be stopped; o
   await page.unroute(files)
   await page.route(files, (route) => (route.request().method() === 'POST' ? route.abort() : route.fallback()))
   await place.getByRole('button', { name: 'Save the file' }).click()
-  await expect(place.getByRole('alert')).toContainText('No answer came.')
+  // the page finds out by itself that it was not done, and says so in place of the first sentence
+  await expect(place.getByRole('alert')).toContainText('No answer came, and it was not done.')
   await page.unroute(files)
   // pressed twice it is made once
   const saved = page.waitForEvent('download')

@@ -1,4 +1,5 @@
 /** Why a person is asked for a yes, what was read before, and whether it can be undone: on the page of the approval and in a conversation. */
+import { checkIn } from '@nexgile/agent-spec/content'
 import { replacedText } from '../../runs/replaced.ts'
 import type { Times } from '../../runs/times.ts'
 import { AGAINST_RULE } from '../../rules/against.ts'
@@ -59,9 +60,11 @@ function InFile({ file: { name, found, isUnread } }: { file: Approval['inFiles']
   return <p className="mt-1 break-words">{isUnread ? t('inbox.why.file.unread', about) : what === null ? t('inbox.why.file.holds', about) : t('inbox.why.file.found', { ...about, what })}</p>
 }
 
-/** What a server of the company said, in its words. They come from outside of the Runtime. */
-function CompanyCheck({ name, reason, isAway }: Omit<Approval['checks'][number], 'judged'>) {
-  const { t } = useTexts()
+/** What a server of the company said, in its words. They come from outside of the Runtime, but for those of our own check. */
+function CompanyCheck({ name: by, reason: said, isAway }: Omit<Approval['checks'][number], 'judged'>) {
+  const { t, language } = useTexts()
+  const { name, reason, isOurs } = checkIn(language, by, said)
+  if (isOurs && reason !== null) return <p className="mt-1 break-words">{reason}</p>
   if (reason === null) return <p className="mt-1 text-label break-words">{t(isAway ? 'inbox.why.company.away' : 'inbox.why.company.silent', { name: visible(name) })}</p>
   return (
     <div className="mt-2">

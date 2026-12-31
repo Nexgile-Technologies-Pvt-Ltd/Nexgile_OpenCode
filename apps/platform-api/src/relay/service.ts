@@ -46,8 +46,10 @@ import {
   type RelayWorkResult,
 } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
+import type { RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { MemoryRateLimitStore } from '../http/middleware/rate-limit.ts'
+import { onPurpose } from '../http/waited.ts'
 import type { StoredPlace } from '../knowledge/connections/kinds.ts'
 import { storeCheck } from '../knowledge/connections/store.ts'
 import { ConnectorError, ITEM_ERRORS, SOURCE_ERRORS, type ConnectorErrorCode } from '../knowledge/connectors/connector.ts'
@@ -327,7 +329,8 @@ export class RelayService implements RelayPort {
   // ── work ───────────────────────────────────────────────────────────────────
 
   /** What the relay says of itself is kept, and it gets orders, as soon as there are any. */
-  async work(me: SignedIn, body: RelayWorkBody, signal: AbortSignal): Promise<RelayWorkResult> {
+  async work(me: SignedIn, body: RelayWorkBody, ctx: Pick<RequestContext, 'signal' | 'waited'>): Promise<RelayWorkResult> {
+    const { signal } = ctx
     const { db, now } = this.deps
     const standing = standingOf(body.version)
     await db.withOrg(
@@ -368,7 +371,7 @@ export class RelayService implements RelayPort {
         woken.cancel()
         return answer(orders)
       }
-      await woken
+      await onPurpose(ctx, () => woken)
     }
   }
 

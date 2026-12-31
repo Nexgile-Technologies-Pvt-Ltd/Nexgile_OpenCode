@@ -96,7 +96,7 @@ const share = (people: number, of: number): number => Math.max(1, Math.round(peo
 
 export async function runMonday(plan: MondayPlan, options: MondayOptions, before: (monday: Monday) => Promise<unknown> = async () => {}): Promise<MondayResult> {
   const { log = () => {} } = options
-  const monday = await Monday.open(options)
+  const monday = await Monday.open({ ...options, largestFile: plan.fileBytes })
   let customers: Customers | undefined
   try {
     const { installation } = monday

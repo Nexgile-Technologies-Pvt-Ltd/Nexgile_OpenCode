@@ -192,10 +192,10 @@ export class RunSeries {
     await addTrouble(tx, { code: state === 'asks' ? TRIES_ASK : TRIES_OVER, about: aboutOf(series), message: wordsOfEnd(await this.nameOf(tx, series), now!, why, outside, (await getArea(tx))!.timeZone), at })
   }
 
-  private async nameOf(tx: AreaTx, { triggerId, plannedAt, id }: SeriesRow): Promise<SeriesName> {
+  private async nameOf(tx: AreaTx, { triggerId, plannedAt, id, setting }: SeriesRow): Promise<SeriesName> {
     const [trigger] = await findTriggers(tx, { id: triggerId })
     const run = (await getRun(tx, id))!
-    const title = trigger?.byArea?.title ?? trigger?.settings.title
+    const title = trigger?.byArea?.title ?? trigger?.settings.title ?? setting.called
     return { title: typeof title === 'string' ? title : `${run.package}.${run.workflow}`, plannedAt, isSchedule: run.startedBy.kind === 'schedule' }
   }
 

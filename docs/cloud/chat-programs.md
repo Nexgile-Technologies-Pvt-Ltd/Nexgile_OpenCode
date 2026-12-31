@@ -5,7 +5,8 @@ pull request (DOR-4, #2309). Whoever writes there acts with their own rights in 
 
 This is the part that all chat programs share: whose account it is, which conversation belongs to which thread, the messages and their
 buttons, the answers and the limits. **Slack** ([how to connect it](slack.md), #2310) and
-**Microsoft Teams** ([how to connect it](teams.md), #2311) stand on it.
+**Microsoft Teams** ([how to connect it](teams.md), #2311) stand on it. A whole workstream can live in a channel too
+([how that works](workstreams-in-chat.md), #2355).
 
 It is behind the switch `cloud.chat_programs`, off until the steps of
 [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294) are done
@@ -133,6 +134,10 @@ The page uses these, with the session of a person. They stand below `/api/v1/org
 | `GET /chat-rooms`, `GET` and `PATCH /chat-rooms/:roomId` | The channels, 50 at a time, with `q`; what one can choose; `repositoryId`, `who`, `people`, `shows` |
 | `GET /chat-people` | The people and their accounts, 50 at a time, with `q` |
 | `DELETE /chat-accounts/:accountId/link` | Ends a link: your own, or anybody's for whoever may connect programs |
+| `GET /chat-workstreams` | The [workstreams that live in a channel](workstreams-in-chat.md): where, when the summary comes, who looks after each, and what holds one |
+| `GET /chat-workstreams/of/:workspaceId` | The workstreams of a workspace in which you may work. It is started for this |
+| `POST /chat-workstreams` | Lets one live in a channel: `roomId`, `workspaceId`, `projectId`, `every`, `day`, `at`, `timeZone` |
+| `PATCH`, `DELETE /chat-workstreams/:homeId` | When its summary comes, or `takeOver: true` to look after it from now on; takes it out of the channel |
 | `POST /chat-links/look`, `POST /chat-links/claim` | The page behind a link: what it is for, and its number |
 
 `GET /api/v1/chat-programs/installed` is where the page of the chat program sends the person back to. What stands in its address works once, for ten minutes, and for the person who began.

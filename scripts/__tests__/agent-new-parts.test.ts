@@ -61,7 +61,8 @@ describe('every place that has to know a field', () => {
   test('knows each field of the format', () => {
     expect(names.length).toBeGreaterThan(200)
     expect(names.flatMap((name) => forgotten(FIELD_PLACES, name, read).map(({ file, what }) => `the field "${name}" is missing in ${file}: ${what}`))).toEqual([])
-  })
+    // it looks for each field in each place: 2.6 of the usual 5 seconds on a machine that does nothing else
+  }, 20_000)
 
   test('is named when a field is added and nothing else is written', () => {
     for (const name of ['ring_twice', 'keep_for_days']) expect(forgotten(FIELD_PLACES, name, read)).toEqual([...FIELD_PLACES])

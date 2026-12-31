@@ -52,6 +52,8 @@ import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageH
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { OrgContainersPanel } from '../OrgContainersPanel'
 import { OrgFileLimitPanel } from '../OrgFileLimitPanel'
+import { AllowDialog } from '../repository-rights/AllowDialog'
+import { PlaceOnList, withRights } from '../repository-rights/PlaceOnList'
 import { CodeIndexDialog } from './CodeIndexDialog'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { usePagedList } from '../components/use-paged-list'
@@ -563,6 +565,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
   const [person, setPerson] = useState('')
   const [role, setRole] = useState<WorkspaceMemberRole>('editor')
   const [removing, setRemoving] = useState<string | null>(null)
+  const [allowing, setAllowing] = useState<WorkspaceAccessEntry | null>(null)
 
   const members = state?.members ?? []
   const memberOf = (userId: string) => members.find(m => m.userId.toLowerCase() === userId.toLowerCase())
@@ -607,7 +610,8 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
       const answer = await platform.call('workspaces.access.set', { params: { orgId: org.orgId, workspaceId: ws.id, userId: chosen.userId }, body: { role: addRole } })
       put(answer.access)
       setPerson('')
-      return t('web.settings.workspaces.added', { name, role: t(MEMBER_ROLE_KEYS[addRole]) })
+      // CTL-5: added, and closed for them until they may read what is in it
+      return t(answer.access.closed ? 'web.settings.git.rights.addedClosed' : 'web.settings.workspaces.added', { name, role: t(MEMBER_ROLE_KEYS[addRole]) })
     })
   }
 
@@ -617,6 +621,14 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
       const answer = await platform.call('workspaces.access.set', { params: { orgId: org.orgId, workspaceId: ws.id, userId: entry.userId }, body: { role: next } })
       put(answer.access)
       return t('web.settings.workspaces.roleChanged', { name: entryName(entry), role: t(MEMBER_ROLE_KEYS[next]) })
+    })
+  }
+
+  /** CTL-5: what an owner allowed by name ends. */
+  function takeBack(entry: WorkspaceAccessEntry) {
+    void run(async () => {
+      put(withRights(entry, await platform.call('workspaces.access.allow', { params: { orgId: org.orgId, workspaceId: ws.id, userId: entry.userId }, body: { repositoryIds: [] } })))
+      return t('web.settings.git.rights.takenBack', { person: entryName(entry) })
     })
   }
 
@@ -703,6 +715,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                         </SecondaryButton>
                       </div>
                     )}
+                    <PlaceOnList entry={entry} name={name} mayAllow={memberAllows(org, 'workspace.repository.allow')} busy={busy} onAllow={() => setAllowing(entry)} onTakeBack={() => takeBack(entry)} />
                   </li>
                 )
               })}
@@ -756,6 +769,19 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
         <div role="tabpanel" id={`${id}-panel-secrets`} aria-labelledby={`${id}-tab-secrets`} className="flex flex-col gap-4" data-owner-tab="secrets">
           <SecretsPage scope={{ kind: 'workspace', workspaceId: ws.id }} onWorkspaceGone={onGone} />
         </div>
+      )}
+      {allowing?.closed && (
+        <AllowDialog
+          orgId={org.orgId}
+          place={{ workspace: ws, person: { userId: allowing.userId, name: entryName(allowing) }, closed: allowing.closed, repositories: allowing.repositories ?? [], allowed: allowing.allowed ?? [] }}
+          onClose={() => setAllowing(null)}
+          onAllowed={(answer) => {
+            put(withRights(allowing, answer))
+            setProblem(null)
+            setNotice(t(answer.closed ? 'web.settings.git.rights.allowedNotYet' : 'web.settings.git.rights.allowed', { person: entryName(allowing), workspace: ws.name }))
+            setAllowing(null)
+          }}
+        />
       )}
     </SettingsDialog>
   )

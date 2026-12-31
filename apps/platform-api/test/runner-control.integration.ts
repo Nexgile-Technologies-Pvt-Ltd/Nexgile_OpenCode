@@ -705,7 +705,7 @@ describe('heartbeats', () => {
     expect(before.answer.containers).toBeUndefined()
     const flag = async (rules: { enabled: boolean; allowOrgs?: string[] }) => {
       await changeFlag(w.t.db, 'cloud.containers', () => rules, { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'MCH-5 test' })
-      await app.deps.flags.refresh()
+      await app.deps.flags.reread()
     }
     try {
       await flag({ enabled: true, allowOrgs: [A()] })
@@ -1329,7 +1329,7 @@ describe('events', () => {
     const flag = async (on: boolean) => {
       await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${OWN_ROLES_FLAG}, ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
         on conflict (key) do update set rules = excluded.rules, updated_at = now()`
-      await api.deps.flags.refresh()
+      await api.deps.flags.reread()
     }
     const r = await running()
     const place = async (who: Person, role: 'editor' | 'viewer') => expect((await api.call(owner, 'PUT', `/api/v1/orgs/${A()}/workspaces/${r.id}/access/${who.userId}`, { role })).status).toBeLessThan(300)

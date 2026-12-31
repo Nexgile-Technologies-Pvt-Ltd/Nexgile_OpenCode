@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { ChannelEvent, Room } from '@nexgile/agent-runtime/chat'
 import type { ChatRoomWho } from '@nexgile/platform-client'
-import { type Standing, standingIn } from '../../authz/own-roles.ts'
+import type { Standing } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 
@@ -153,6 +153,11 @@ export const isHeardIn = ({ who: rule, people }: Pick<RoomRow, 'who' | 'people'>
 
 export async function readRoom(tx: OrgTx, id: string, o: { lock?: boolean } = {}): Promise<RoomRow | null> {
   const [row] = await tx.named('cowork_chat.room')<RoomRow>`select ${ROOM(tx)} from ${ROOM_FROM(tx)} where r.org_id = ${tx.orgId} and r.id = ${id} ${o.lock ? tx.fragment`for update of r` : tx.fragment``}`
+  return row ?? null
+}
+
+export async function readRoomOf(tx: OrgTx, programId: string, outsideId: string): Promise<RoomRow | null> {
+  const [row] = await tx.named('cowork_chat.room_of')<RoomRow>`select ${ROOM(tx)} from ${ROOM_FROM(tx)} where r.org_id = ${tx.orgId} and r.program_id = ${programId} and r.outside_id = ${outsideId}`
   return row ?? null
 }
 
@@ -306,17 +311,6 @@ export async function unlinkAccount(tx: OrgTx, id: string, at: Date): Promise<st
   return row?.userId ?? null
 }
 
-/**
- * What somebody may do in the organisation now, or null. No sign-in stands before a message of a chat program, so what a sign-in refuses is
- * refused here: an account that is switched off or suspended, and a member whose last day is over.
- */
-export async function memberNow(tx: OrgTx, userId: string): Promise<Standing | null> {
-  const [row] = await tx.named('cowork_chat.member_now')<{ may: boolean }>`
-    select (u.disabled_at is null and u.suspended_at is null and u.deleted_at is null and (m.ends_at is null or m.ends_at > now())) as may
-    from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
-  return row?.may === true ? standingIn(tx, userId) : null
-}
-
 /** The names of members, as the app shows them. */
 export async function namesOf(tx: OrgTx, userIds: readonly string[]): Promise<Map<string, string>> {
   const rows = await tx.named('cowork_chat.people_names')<{ id: string; name: string }>`
@@ -341,11 +335,14 @@ export interface ConversationRow {
   told: string[]
   /** The last message of the thread's chat that was looked at, for words that somebody writes in the app. */
   appSeen: string | null
+  /** AUT-8: it belongs to a workstream that lives in the channel, and to this thread of it; null: to its coordinator. */
+  homeId: string | null
+  runnerThread: string | null
 }
 
 const CONVERSATION = (tx: OrgTx) => tx.fragment`
   c.id, c.program_id as "programId", c.place, c.room_id as "roomId", c.account_id as "accountId", c.thread_id as "threadId", c.round, c.repository_id as "repositoryId", c.repository_at as "repositoryAt",
-  c.last_at as "lastAt", c.stopped_at as "stoppedAt", c.told, c.app_seen as "appSeen"`
+  c.last_at as "lastAt", c.stopped_at as "stoppedAt", c.told, c.app_seen as "appSeen", c.home_id as "homeId", c.runner_thread as "runnerThread"`
 
 export async function readConversation(tx: OrgTx, by: { id: string } | { threadId: string } | { programId: string; place: string }, o: { lock?: boolean } = {}): Promise<ConversationRow | null> {
   const which = 'id' in by ? tx.fragment`c.id = ${by.id}` : 'threadId' in by ? tx.fragment`c.thread_id = ${by.threadId}` : tx.fragment`c.program_id = ${by.programId} and c.place = ${by.place}`
@@ -353,14 +350,15 @@ export async function readConversation(tx: OrgTx, by: { id: string } | { threadI
   return row ?? null
 }
 
-export async function openConversation(tx: OrgTx, c: { programId: string; place: string; roomId: string | null; accountId: string }, at: Date): Promise<ConversationRow> {
+export async function openConversation(tx: OrgTx, c: { programId: string; place: string; roomId: string | null; accountId: string | null; homeId?: string }, at: Date): Promise<ConversationRow> {
   const [row] = await tx.named('cowork_chat.open_conversation')<ConversationRow>`
-    insert into cowork_chat_conversations as c (id, org_id, program_id, place, room_id, account_id, created_at, updated_at) values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${c.programId}, ${c.place}, ${c.roomId}, ${c.accountId}, ${at}, ${at})
-    on conflict (org_id, program_id, place) do update set updated_at = excluded.updated_at returning ${CONVERSATION(tx)}`
+    insert into cowork_chat_conversations as c (id, org_id, program_id, place, room_id, account_id, home_id, created_at, updated_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${c.programId}, ${c.place}, ${c.roomId}, ${c.accountId}, ${c.homeId ?? null}, ${at}, ${at})
+    on conflict (org_id, program_id, place) do update set updated_at = excluded.updated_at, home_id = coalesce(c.home_id, excluded.home_id) returning ${CONVERSATION(tx)}`
   return row!
 }
 
-type ConversationPatch = Partial<Pick<ConversationRow, 'accountId' | 'threadId' | 'round' | 'repositoryId' | 'repositoryAt' | 'lastAt' | 'stoppedAt' | 'told' | 'appSeen'>>
+type ConversationPatch = Partial<Pick<ConversationRow, 'accountId' | 'threadId' | 'round' | 'repositoryId' | 'repositoryAt' | 'lastAt' | 'stoppedAt' | 'told' | 'appSeen' | 'homeId'>>
 /** So many keys of messages are kept: what somebody wrote longer ago comes no second time. */
 const MOST_TOLD = 300
 
@@ -368,7 +366,7 @@ export async function saveConversation(tx: OrgTx, before: ConversationRow, patch
   const next = { ...before, ...patch, told: (patch.told ?? before.told).slice(-MOST_TOLD) }
   await tx.named('cowork_chat.save_conversation')`
     update cowork_chat_conversations set account_id = ${next.accountId}, thread_id = ${next.threadId}, round = ${next.round}, repository_id = ${next.repositoryId}, repository_at = ${next.repositoryAt}, last_at = ${next.lastAt},
-      stopped_at = ${next.stoppedAt}, told = ${json(next.told)}::text::jsonb, app_seen = ${next.appSeen}, updated_at = ${at}
+      stopped_at = ${next.stoppedAt}, told = ${json(next.told)}::text::jsonb, app_seen = ${next.appSeen}, home_id = ${next.homeId}, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${before.id}`
   return next
 }

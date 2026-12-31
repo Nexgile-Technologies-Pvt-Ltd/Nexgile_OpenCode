@@ -7,6 +7,11 @@ import type { Logger } from '../../observability/logger.ts'
 export interface ReadinessCheck {
   name: string
   check(): Promise<void>
+  /**
+   * Every instance uses the same one, and most of the platform works without it. Once it was `ok` here, its failure is said but takes this instance not
+   * out of rotation: it would take out all of them.
+   */
+  isSharedByAll?: boolean
 }
 
 export type CheckState = 'ok' | 'failed' | 'timeout'
@@ -16,6 +21,8 @@ const CHECK_NAME = /^[a-z][a-z0-9_.-]{0,63}$/
 
 export class ReadinessRegistry {
   private readonly checks: ReadinessCheck[] = []
+  /** Checks that were `ok` once. */
+  private readonly passed = new Set<string>()
   private inFlight: Promise<{ ready: boolean; checks: Record<string, CheckState> }> | null = null
 
   constructor(private readonly timeoutMs = READINESS_TIMEOUT_MS) {}
@@ -58,7 +65,8 @@ export class ReadinessRegistry {
         }),
       )
       const checks = Object.fromEntries(results)
-      return { ready: results.every(([, state]) => state === 'ok'), checks }
+      for (const [name, state] of results) if (state === 'ok') this.passed.add(name)
+      return { ready: this.checks.every((c) => checks[c.name] === 'ok' || (c.isSharedByAll === true && this.passed.has(c.name))), checks }
     })()
     this.inFlight = run
     run.finally(() => {

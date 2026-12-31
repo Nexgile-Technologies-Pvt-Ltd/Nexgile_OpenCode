@@ -125,7 +125,8 @@ export default function AuditPage() {
   const names = useMemo(() => new Map(members.map(m => [m.userId, m.displayName || m.email || m.userId])), [members])
   const actorOf = useCallback((event: AuditEventSummary) => {
     const name = event.actor.displayName?.trim()
-    if (name) return name
+    // What an agent, a terminal or a schedule of a workspace did for somebody (LST-3)
+    if (name) return event.actor.type === 'runner' ? t('web.settings.audit.inWorkspace', { name }) : name
     // A program: what its token is called, and whose it is (OPN-1)
     const { token } = event.actor
     if (token) {

@@ -183,6 +183,19 @@ sys.exit(0 if event['alert']['severity'] == limit else 10)
     }
   });
 
+  it('is not run where the system has no sandbox', async () => {
+    setCommandLauncher(null);
+    const tools = await import('@nexgile/session-tools-core');
+    const without = spyOn(tools, 'applyScriptIsolation').mockImplementation((command, args) => ({ command, args, status: 'not_supported', backend: 'none' }) as unknown as ReturnType<typeof tools.applyScriptIsolation>);
+    try {
+      expect(await run('ok.sh', `touch "${folder}/ran"`)).toEqual({ answer: 'failed', problem: 'not_started' });
+      expect(without).toHaveBeenCalledTimes(1);
+      expect(existsSync(join(folder, 'ran'))).toBe(false);
+    } finally {
+      without.mockRestore();
+    }
+  });
+
   it('an error of the script says what went wrong; one without the right to read it fails', async () => {
     const said = await run('broken.py', "import json, sys\nprint('half')\nraise KeyError('severity')");
     expect(said).toEqual({ answer: 'failed', problem: 'script_error', reason: "KeyError: 'severity'" });

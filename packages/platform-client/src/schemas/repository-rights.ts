@@ -59,6 +59,8 @@ export const ClosedPlaceOfPerson = z.strictObject({
   closed: ClosedPlace,
   since: Timestamp,
   repositories: z.array(RepositoryInTheWay).max(ALLOWED_REPOSITORIES_MAX),
+  /** Others that an owner allowed them there already: they are in the next list of `workspaces.access.allow` too. */
+  allowed: z.array(RepositoryInTheWay).max(ALLOWED_REPOSITORIES_MAX),
 })
 export type ClosedPlaceOfPerson = z.infer<typeof ClosedPlaceOfPerson>
 

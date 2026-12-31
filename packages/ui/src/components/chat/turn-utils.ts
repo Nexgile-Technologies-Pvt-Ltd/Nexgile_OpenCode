@@ -7,7 +7,7 @@
 
 import type { Message, StoredMessage, MessageRole } from '@nexgile/core'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
-import { ATTEMPT_COMPLETION_NUDGE } from '@nexgile/shared/modes'
+import { ATTEMPT_COMPLETION_NUDGE } from '@nexgile/shared/modes/nudge'
 import { senderNoticeText, storedToMessage } from '@nexgile/core'
 import { isEmptyConflictMarkerResult, isEmptySearchResult } from '@nexgile/core/utils'
 

@@ -12,6 +12,7 @@ import { TakeOver } from '../../connections/pages/TakeOver.tsx'
 import { TestCard } from '../../connections/pages/TestCard.tsx'
 import type { TextKey } from '../../i18n/index.ts'
 import { withLateTexts } from '../../i18n/index.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { SHARED_SECRET } from '../../secrets/shared.ts'
 import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
@@ -172,7 +173,7 @@ export function Shown({ area, name, data, now, elsewhere = null, children }: Sho
         </section>
       )}
       <Notice>
-        <p>{t(data.from === 'file' ? 'connect.closed.file' : elsewhere && now ? elsewhere.words : isAdministrator ? 'connect.closed.off' : 'connect.closed')}</p>
+        {data.from !== 'file' && !(elsewhere && now) && isAdministrator ? <SettingsOff area={area} says="connect.closed.off" /> : <p>{t(data.from === 'file' ? 'connect.closed.file' : elsewhere && now ? elsewhere.words : 'connect.closed')}</p>}
         {elsewhere && (
           <Link to={elsewhere.to} className="inline-flex min-h-8 items-center underline underline-offset-2 pointer-coarse:min-h-11">
             {t('connect.whole')}

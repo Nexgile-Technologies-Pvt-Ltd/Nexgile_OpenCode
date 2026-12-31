@@ -158,8 +158,8 @@ async function leavePage(page: Page): Promise<void> {
 
 /**
  * Signs `email` in on `page` (see the file header); resolves with their user id. "/" opens the organisation that the
- * person's session used last, which may be the one of another worker's test, about to be deleted: a test that only
- * needs the person signed in asks for `/account`.
+ * person's session used last, which may be the one of another worker's test, about to be deleted, and `/account` reads
+ * the switches of all their organisations: a test that only needs the person signed in asks for `/unsubscribe`.
  */
 export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
   // Leave the page first: its polls (WEB-15's unread count) would otherwise run with the cookies swapped below
@@ -235,6 +235,17 @@ export async function pressOnProvider(page: Page, button: Locator): Promise<numb
     await expect(page).not.toHaveURL(onProvider, { timeout: 3_000 })
   }).toPass({ timeout: 20_000 })
   return pressed
+}
+
+/**
+ * Signs the same person in again, as the page asked because their sign-in was too old: `button` is theirs on the provider's page. A sign-in ends
+ * the session that its browser brings along, and that is the run's cached one: another worker's test, signed in as the same person, was at the
+ * sign-in in its middle. So the browser brings none here.
+ */
+export async function signInAgain(page: Page, button: Locator): Promise<void> {
+  await atProvider(page)
+  await page.context().clearCookies({ name: /nexgile_session$/ })
+  await pressOnProvider(page, button)
 }
 
 /** Signs in someone who is not seeded, through the provider page's email field (PLT-03 step 12). */

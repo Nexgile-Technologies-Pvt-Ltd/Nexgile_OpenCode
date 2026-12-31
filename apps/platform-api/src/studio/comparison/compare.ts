@@ -6,7 +6,8 @@ import { RISKS, describeChanges, namedBy, shownValues, usesIn, type Change, type
 import { bytesOfWords, migratePackage, type Migration, type OpenPackage, type PackageFiles, PackageMemory, type PackageModel, placesOfAll, readPackage } from '@nexgile/agent-spec/files'
 import { noteLines } from '@nexgile/agent-spec/notes'
 import type { PartName, ProblemPath } from '@nexgile/agent-spec/schema'
-import { STUDIO_COMPARISON_LIMITS as L, type StudioChange, type StudioComparison, type StudioSideFormat, type StudioTouched } from '@nexgile/platform-client'
+import type { StudioChange, StudioComparison, StudioSideFormat, StudioTouched } from '@nexgile/platform-client'
+import { STUDIO_COMPARISON_LIMITS as L } from '@nexgile/platform-client/schemas/studio-projects'
 import { oldFiles, whoChanged, type FileHistory } from './who.ts'
 
 export type Texts = Array<[path: string, content: string]>

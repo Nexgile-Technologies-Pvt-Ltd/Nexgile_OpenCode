@@ -115,7 +115,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `chatPrograms.check` (POST /api/v1/orgs/:orgId/chat-programs/:programId/check) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.claimLink` (POST /api/v1/orgs/:orgId/chat-links/claim) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.connect` (POST /api/v1/orgs/:orgId/chat-programs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.connectHome` (POST /api/v1/orgs/:orgId/chat-workstreams) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.hear` (POST /api/v1/webhooks/chat/:programId) | all callers together | 200 | 1 s | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.homes` (GET /api/v1/orgs/:orgId/chat-workstreams) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.installed` (GET /api/v1/chat-programs/installed) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.list` (GET /api/v1/orgs/:orgId/chat-programs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.lookAtLink` (POST /api/v1/orgs/:orgId/chat-links/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
@@ -124,10 +126,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `chatPrograms.problems` (GET /api/v1/orgs/:orgId/chat-programs/:programId/problems) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.readRoom` (GET /api/v1/orgs/:orgId/chat-rooms/:roomId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.remove` (DELETE /api/v1/orgs/:orgId/chat-programs/:programId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.removeHome` (DELETE /api/v1/orgs/:orgId/chat-workstreams/:homeId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.rooms` (GET /api/v1/orgs/:orgId/chat-rooms) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.unlink` (DELETE /api/v1/orgs/:orgId/chat-accounts/:accountId/link) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.update` (PATCH /api/v1/orgs/:orgId/chat-programs/:programId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.updateHome` (PATCH /api/v1/orgs/:orgId/chat-workstreams/:homeId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.updateRoom` (PATCH /api/v1/orgs/:orgId/chat-rooms/:roomId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.workstreams` (GET /api/v1/orgs/:orgId/chat-workstreams/of/:workspaceId) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `cloudSignIns.check` (POST /api/v1/orgs/:orgId/cloud-sign-ins/:signInId/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
 | `cloudSignIns.create` (POST /api/v1/orgs/:orgId/cloud-sign-ins) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
 | `cloudSignIns.delete` (DELETE /api/v1/orgs/:orgId/cloud-sign-ins/:signInId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
@@ -149,6 +154,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `codeSearches.stop` (POST /api/v1/orgs/:orgId/code-searches/:searchId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `commentCommands.repositories.list` (GET /api/v1/orgs/:orgId/comment-commands/repositories) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-9 |
 | `commentCommands.repositories.update` (PUT /api/v1/orgs/:orgId/comment-commands/repositories/:repositoryId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-9 |
+| `computers.list` (GET /api/v1/orgs/:orgId/computers) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
+| `computers.rules` (GET /api/v1/orgs/:orgId/computer-rules) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
+| `computers.saveRules` (PUT /api/v1/orgs/:orgId/computer-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
+| `computers.share` (POST /api/v1/orgs/:orgId/computers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
+| `computers.stop` (DELETE /api/v1/orgs/:orgId/computers/:computerId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
 | `data.addNote` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/notes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
 | `data.addSchedule` (POST /api/v1/orgs/:orgId/data-pages/:pageId/schedules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.ask` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
@@ -618,6 +628,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.codeIndex.report` (POST /internal/v1/runner/code-index) | runner instance | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `runner.commitSigning` (POST /internal/v1/runner/commit-signing) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-7 |
 | `runner.commitSigningSign` (POST /internal/v1/runner/commit-signing/sign) | runner instance | 6,000 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-7 |
+| `runner.computerCall` (POST /internal/v1/runner/computers/call) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
+| `runner.computers` (POST /internal/v1/runner/computers) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | CLI-7 |
 | `runner.data` (POST /internal/v1/runner/data) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `runner.dataAsk` (POST /internal/v1/runner/data/ask) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `runner.dataNote` (POST /internal/v1/runner/data/note) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-5 |
@@ -3045,6 +3057,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.codeIndex.report` | request | 1 MiB | — | 413 `payload_too_large` | CIX-5 |
 | A request body of `runner.commitSigning` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-7 |
 | A request body of `runner.commitSigningSign` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-7 |
+| A request body of `runner.computerCall` | request | 14,112,086 bytes | — | 413 `payload_too_large` | CLI-7 |
+| A request body of `runner.computers` | request | 1 MiB | — | 413 `payload_too_large` | CLI-7 |
 | A request body of `runner.data` | request | 1 MiB | — | 413 `payload_too_large` | WIS-4 |
 | A request body of `runner.dataAsk` | request | 1 MiB | — | 413 `payload_too_large` | WIS-4 |
 | A request body of `runner.dataNote` | request | 1 MiB | — | 413 `payload_too_large` | WIS-5 |
@@ -3417,6 +3431,20 @@ A creation at an address, shown from a copy that the platform keeps ([published-
 | One row, and rows in one request | request | 64 KiB and 20 | — | 422 `limit_reached`, 400 `validation_failed` | SHW-3 |
 | Requests that write, from everybody | page | 300 | 1 min | 429 `rate_limited` (`details.reason`: `busy_page`) | SHW-3 |
 | Questions to a model | page | 200 | 1 day | 429 `rate_limited` (`details.reason`: `asks_of_a_day`) | SHW-3 |
+
+## Folders of own computers
+
+A folder of a computer that its person lets their own chats in the cloud use ([share-a-folder.md](../desktop/share-a-folder.md)). Computers are counted together over all copies of platform-api, calls by the computer itself.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Computers that share | person and organisation | 5 | — | 422 `limit_reached` (`details.reason`: `computers`) | CLI-7 |
+| Folders | computer | 10 | — | the desktop app says it | CLI-7 |
+| How long a computer shares | share | 30 days | — | it ends (`time`); the person allows it again | CLI-7 |
+| A file that a chat reads | file | 25 MiB | — | the agent is told | CLI-7 |
+| A file that a chat writes | file | 10 MiB | — | the agent is told | CLI-7 |
+| How long a question waits at the computer | question | 5 min | — | it counts as a No | CLI-7 |
+| How long a command runs | command | 10 min | — | it is ended, and the chat is told what it said until then | CLI-7 |
 
 ## Chats that move
 

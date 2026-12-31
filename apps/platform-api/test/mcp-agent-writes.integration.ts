@@ -1852,7 +1852,8 @@ describe('AGT-2.3: the limits of a turn', () => {
     expect(stored!.body).toBe(`Please look: ${at(p.owner, 'Olivia')}, Gus Globex, ${at(p.admin, 'Adam')}, ${at(p.admin, 'Adam again')}, ${at(p.commenter, 'Cleo')}, ${at(p.viewer, 'Vic')}, ${at(p.orgAdmin, 'Oda')}, Six and Nobody.`)
     const told = (await w.t.admin`select distinct user_id::text as u from notifications where type = 'specs.comment.mentioned' and org_id = ${A} and created_at >= ${started}`) as Array<{ u: string }>
     expect(told.map((t) => t.u).sort()).toEqual([p.owner.userId, p.admin.userId, p.commenter.userId, p.viewer.userId, p.orgAdmin.userId].sort())
-    // a person's own MCP client still may not mention someone outside the project (SPC-05's rule)
+    // a person's own MCP client still may not mention someone outside the project (SPC-05's rule); the tests before this one wrote comments in the same real minute
+    rateLimits = new MemoryRateLimitStore({ cleanupIntervalMs: 0 })
     const grant = await issueTestGrant({ db: w.t.db, userId: p.editor.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
     tokens.push(grant.accessToken)
     const client = await connect(grant.accessToken)

@@ -201,6 +201,7 @@ import { cardPrText, descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import type { PrToCreate } from './github'
 import { ThreadReviewGit } from './review'
+import { treeOfSent } from './sent-changes'
 import { workstreamChat } from '@nexgile/shared/message-rules'
 import { lookAtWords } from '../message-rules/words'
 import { addToGivenWords, takeGivenWords } from './given-words'
@@ -229,7 +230,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith' | 'modelNotAllowedNow'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'bookTurn' | 'goOnWith' | 'modelNotAllowedNow'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -496,7 +497,11 @@ const fromTheApp = (notes: readonly string[], thread?: Pick<ThreadRecord, 'outsi
 
 /** DOR-1: words from outside are the thread's now: the same ones do not come again. */
 export function takeOutside(thread: ThreadRecord, id: string, waiting?: string): void {
-  if (!thread.outside) return
+  if (!thread.outside) {
+    // AUT-8: one of a workstream that lives in a channel
+    thread.channelTaken = [...(thread.channelTaken ?? []).filter(known => known !== id), id].slice(-OUTSIDE_MESSAGES_KEPT)
+    return
+  }
   thread.outside.taken = [...(thread.outside.taken ?? []).filter(known => known !== id), id].slice(-OUTSIDE_MESSAGES_KEPT)
   if (waiting !== undefined) thread.outside.waiting = [...(thread.outside.waiting ?? []), { id, text: waiting }]
 }
@@ -744,6 +749,9 @@ export class ThreadRunner {
   /** The threads whose model is allowed again, until they go on. Only a change of the rules (or the start) puts one here, so none is tried again and again. */
   private readonly modelsBack = new Set<string>()
   private readonly lookedForModels = new Set<string>()
+  /** The projects whose chat was looked at since the start for a report that a stop cut off (`passOnCutOff`). */
+  private readonly lookedForReports = new Set<string>()
+  private readonly since = new Date().toISOString()
   /** CTL-6: places that threads were given and whose records do not say so yet (`<projectId>/<threadId>`), and until when that is believed. */
   private readonly placesGiven = new Map<string, number>()
   /** CTL-6: the workstreams in which a thread waits because of a set of rules, and since when its oldest one is there. */
@@ -812,6 +820,7 @@ export class ThreadRunner {
       browser: () => host.browser?.(),
       screen: () => host.sessions.tryOutScreen?.(),
       ...(tester ? { tester: (parentId, input) => tester.call(host.sessions, parentId, input) } : {}),
+      hasRoom: () => host.sessions.bookTurn?.({ isJob: true }) ?? true,
       listen: (sessionId, listener) => host.sessions.onSessionActivity(sessionId, listener),
       overBudget: id => {
         const { thread } = at(id)
@@ -2483,6 +2492,7 @@ export class ThreadRunner {
   /** A thread marked running that no session of this process runs was cut off (the app closed). */
   private async closeCutOff(workspaceId: string, project: LoadedProject): Promise<void> {
     const { workspaceRootPath: root, config } = project
+    this.passOnCutOff(workspaceId, project)
     const stale = this.here(readThreadsIndex(root, config.slug).threads).filter(th => th.running && !th.machine && (!th.sessionId || !this.bySession.has(th.sessionId)))
     for (const th of stale) {
       if (await this.cutOffAtStart(project, th)) continue
@@ -2497,6 +2507,31 @@ export class ThreadRunner {
         ...fallbackReport(th, { reason: 'interrupted' }, true),
         summary: 'Stopped when Nexgile Code stopped, before it reported.',
       }, 'app_closed')
+    }
+  }
+
+  /**
+   * A stop between a thread's record, which has its report, and the project chat, which does not have it yet (`finish`): once after each
+   * start the chat gets it, and what follows from a report follows.
+   */
+  private passOnCutOff(workspaceId: string, project: LoadedProject): void {
+    const { workspaceRootPath: root, config } = project
+    if (this.lookedForReports.has(config.id)) return
+    this.lookedForReports.add(config.id)
+    const reported = this.here(readThreadsIndex(root, config.slug).threads).filter(th => !!th.lastReport && !th.running && !th.machine)
+    if (reported.length === 0) return
+    const chat = readProjectChat(root, config.slug)
+    for (const { id, lastReport } of reported) {
+      const { at, report } = lastReport!
+      const hasIt = chat.some(entry => 'threadId' in entry && entry.threadId === id && entry.at >= at)
+      // Nothing came after it before the stop. Of a chat that went on without it, or that has no card of the thread, somebody took it out
+      const wentOn = chat.some(entry => entry.at > at && entry.at < this.since)
+      const hasCard = chat.some(entry => entry.kind === 'thread_card' && entry.threadId === id)
+      if (hasIt || wentOn || !hasCard) continue
+      this.host.log?.info(`[threads] ${config.slug}: the chat gets the report of thread ${id}, which a stop cut off`)
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId: id, report })
+      this.host.changed(workspaceId, config.id)
+      this.afterReport(workspaceId, project, id, report)
     }
   }
 
@@ -2621,6 +2656,8 @@ export class ThreadRunner {
     const { workspaceRootPath: root, config } = project
     if (folder === 'none') return { kind: 'folder', dir: folder, git: false, plain: false }
     const repoRoot = await this.worktrees.repoRootOf(folder)
+    const sent = thread.outside?.changes
+    if (sent && !(repoRoot && (await this.worktrees.hasCommits(repoRoot)))) return { kind: 'failed', detail: 'Changes came along, and the repository has no commit that they could belong to' }
     if (!wantsWorktree(thread) || !repoRoot) {
       return this.contractsPlaced(project, thread, folder) ?? { kind: 'folder', dir: folder, git: !!repoRoot, plain: !repoRoot && wantsWorktree(thread) }
     }
@@ -2666,7 +2703,8 @@ export class ThreadRunner {
             const other = all.find(t => t.id === id)
             return other?.branch ? [other.branch] : []
           })
-          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...(after.length ? { after } : {}) })
+          const startAt = sent && { commit: sent.base, tree: await treeOfSent(repoRoot, sent, this.worktrees.base) }
+          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...(after.length ? { after } : {}), ...(startAt ? { startAt } : {}) })
         }
       } catch (error) {
         return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }

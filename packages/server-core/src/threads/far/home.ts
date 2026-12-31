@@ -899,7 +899,7 @@ export class FarThreads {
     let settled = false
     if (this.isHere(live)) {
       try {
-        const { ok, busy, works = busy } = await this.call<{ ok?: boolean; busy?: boolean; works?: boolean }>(live, { kind: 'settle' }, { userId: null, timeoutMs: 120_000 })
+        const { ok, busy, works = busy } = await this.call<{ ok?: boolean; busy?: boolean; works?: boolean }>(live, { kind: 'settle', usedWithinMs: this.overMs() }, { userId: null, timeoutMs: 120_000 })
         await Promise.all(this.chatsOf(live.threadId, live.workspaceId).map(id => this.host.chats.flushSession(id)))
         // Somebody wants something of it after all. Whoever resolves it is done with it, also where a page of it or a terminal is still open.
         const thread = this.at(live)?.thread
@@ -1076,7 +1076,7 @@ function pullRequestOfBoth(mine: ThreadPr | undefined, told: ThreadPr | undefine
 
 /** What a note says in one of the thread's chats, before it is there: a person's words, or a message that was sent to the chat. */
 function messageOf(note: Note, main: string): { chat: string; message: Message } | undefined {
-  const message = (content: string, id: string, more: Partial<Message>): Message => ({ id, role: 'user', content, timestamp: Date.parse(note.at), isQueued: true, ...more })
+  const message = (content: string, id: string, more: Partial<Message>): Message => ({ id, role: 'user', content, timestamp: Date.parse(note.at), isQueued: true, sentAs: note.id, ...more })
   if (note.do === 'person') {
     const { author, replyTo, outside } = note.extra ?? {}
     return { chat: main, message: message(note.text, note.id, { ...(author ? { author } : {}), ...(replyTo ? { replyTo } : {}), ...(outside ? { outside } : {}) } as Partial<Message>) }

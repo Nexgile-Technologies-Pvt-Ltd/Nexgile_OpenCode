@@ -673,6 +673,11 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.agent.chat.work.*': 'apps/web/src/specs/agent/chat/work.ts',
   // CTL-1: the kinds of work that a budget counts, by the kind that the e-mail names.
   'web.budgets.work.*': 'apps/platform-api/src/notifications/email/templates/index.ts',
+  // CTL-11: each number of the page Benefit: what it is called, what is counted, what it does not show, and its column in the table.
+  'web.benefit.number.*': 'apps/web/src/benefit/MeaningCard.tsx',
+  'web.benefit.means.*': 'apps/web/src/benefit/MeaningCard.tsx',
+  'web.benefit.not.*': 'apps/web/src/benefit/MeaningCard.tsx',
+  'web.benefit.lines.*': 'apps/web/src/benefit/LinesCard.tsx',
   // WHL-5: the sentences that the report of a long run and its file have in common, by why, what and who.
   'specs.recovery.report.*': 'packages/spec-model/src/run-report-words.ts',
   // WHL-4: a number of the run, the state of a helper, what waits, each by its name.

@@ -1,7 +1,7 @@
 /** When something was changed, in a list. The days are those of the area, also on the two nights in which its clocks change. */
 import { expect, test } from 'bun:test'
 import { timesIn } from '../../runs/times.ts'
-import { changedDayIn, dayOf, endOfDay, momentIn, sinceIn } from '../time.ts'
+import { agoIn, aheadIn, changedDayIn, dayOf, endOfDay, momentIn, sinceIn } from '../time.ts'
 
 const BERLIN = 'Europe/Berlin'
 const since = (at: string, now: string, zone = BERLIN) => sinceIn('en', Date.parse(at), Date.parse(now), zone)
@@ -63,4 +63,10 @@ test('when a system says that something was changed there, midnight in UTC is a 
 test('beside a source the time stands only where the system knows it', () => {
   const times = timesIn('en', 'America/New_York', '2027-06-15T10:00:00Z', '2027-06-15T10:00:00Z')
   expect([times.asOf('2027-06-15T00:00:00.000Z'), times.asOf('2027-06-15T14:02:00.000Z')]).toEqual(['15 Jun 2027', '15 Jun 2027, 10:02'])
+})
+
+test('what happened this moment was a second ago, and never "0 seconds ago"', () => {
+  expect([-3000, 0, 400, 1600, 59_000, 61_000].map((ms) => agoIn('en', ms))).toEqual(['1 second ago', '1 second ago', '1 second ago', '2 seconds ago', '59 seconds ago', '1 minute ago'])
+  expect(agoIn('de', 0)).toBe('vor 1 Sekunde')
+  expect(aheadIn('en', 0)).toBe('in 1 second')
 })

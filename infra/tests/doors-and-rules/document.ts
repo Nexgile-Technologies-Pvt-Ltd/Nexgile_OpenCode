@@ -3,7 +3,7 @@
  * fails when somebody changed the one without the other.
  */
 import { join, resolve } from 'node:path'
-import { DOOR_IDS, DOORS, DOORS_TO_COME, type Field, FIELDS, NO_COLUMN, RULE_IDS, RULES, RULES_TO_COME } from './table.ts'
+import { DOOR_IDS, DOORS, DOORS_TO_COME, type Field, FIELDS, NO_COLUMN, type Recorded, RULE_IDS, RULES, RULES_TO_COME } from './table.ts'
 
 export const DOCUMENT = 'docs/security/doors-and-rules.md'
 
@@ -15,6 +15,8 @@ const table = (head: readonly string[], rows: ReadonlyArray<readonly string[]>):
 
 const SIGN = { tried: '✓', later: '…', never: 'n/a' } as const
 export const stateOf = (field: Field): keyof typeof SIGN => ('says' in field ? 'tried' : 'later' in field ? 'later' : 'never')
+
+const inRecord = (record: Recorded): string => ('row' in record ? `\`${record.row.replace(' ', '\`, ')}` : record.nobody)
 
 export function documentOf(): string {
   const fields = RULE_IDS.flatMap((rule) => DOOR_IDS.map((door) => ({ rule, door, field: FIELDS[rule][door] })))
@@ -33,7 +35,8 @@ export function documentOf(): string {
 A company forbids something once, and there are many ways to ask for it: the page, the API, a chat program, a comment, an alarm. A rule is worth what it holds at the
 weakest of them. This table has a column for each way in where a person, or a program for a person, can have an agent begin work or can touch a workspace, and a
 row for each thing that a company can forbid. **Each field with a tick is a test**: while the rule is loose the door opens; while it is tight the door refuses, and says
-the reason of this rule and no other; once it is loose again the door opens again. Each is tried twice, with rules that an administrator set on the pages and with
+the reason of this rule and no other, and the [audit log](../cloud/audit-log.md) of the organisation names whoever was refused; once it is loose again the door opens
+again. Each is tried twice, with rules that an administrator set on the pages and with
 rules that a program set with the [API for settings](../cloud/settings-api.md).
 
 ${table(['Forbidden', ...DOOR_IDS.map((door) => DOORS[door].title)], RULE_IDS.map((rule) => [`[${RULES[rule].title}](#${anchorOf(RULES[rule].title)})`, ...DOOR_IDS.map((door) => SIGN[stateOf(FIELDS[rule][door])])]))}
@@ -74,13 +77,13 @@ ${RULE_IDS.map((id) => {
   const { title, what, set } = RULES[id]
   const said = DOOR_IDS.flatMap((door) => {
     const field = FIELDS[id][door]
-    return 'says' in field ? [[DOORS[door].title, `\`${field.says}\``]] : []
+    return 'says' in field ? [[DOORS[door].title, `\`${field.says}\``, inRecord(field.record)]] : []
   })
   return `### ${title}
 
 ${what} ${set.length > 0 ? `In the API for settings: ${set.map((kind) => `\`${kind}\``).join(', ')}.` : 'Set on the page of the workspace; the API for settings has no such setting.'}
 
-${said.length > 0 ? table(['Door', 'What it says'], said) : 'Tried in a running workspace only.'}`
+${said.length > 0 ? table(['Door', 'What it says', 'In the audit log'], said) : 'Tried in a running workspace only.'}`
 }).join('\n\n')}
 
 ## What cannot happen

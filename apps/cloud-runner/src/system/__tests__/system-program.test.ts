@@ -178,7 +178,7 @@ case "\${*: -1}" in *away.test*) exit 6 ;; *other.test*) echo 9999 > "$file" ;; 
     expect(gpg('--verify', 'a b')).toEqual({ status: 0, stderr: '', seen: ['gpg --verify a b'] })
     const at = (server: string, key: string) => `curl https://${server}/pks/lookup?op=get&options=mr&search=0x${key}`
     expect(gpg('-q', '--keyring', 'x.gpg', '--keyserver', 'hkp://keys.test:80', '--recv-keys', '0x1234abcd', '12345678 9ABCDEF0')).toEqual({ status: 0, stderr: '', seen: [
-      at('keys.test', '1234ABCD'), 'gpg -q --keyring x.gpg --import FILE', at('keys.test', '123456789ABCDEF0'), 'gpg -q --keyring x.gpg --import FILE',
+      at('keys.test', '1234ABCD'), 'gpg -q --keyring x.gpg --import FILE', at('keys.test', '123456789ABCDEF0'), 'gpg -q --keyring x.gpg --import FILE', // gitleaks:allow: a test value, not a secret (OPS-05)
     ] })
     expect(gpg('--recv-keys', '1234ABCD').seen).toEqual([at('away.test', '1234ABCD'), at('good.test', '1234ABCD'), 'gpg --import FILE'])
     expect(gpg('--keyserver=other.test', '--recv-keys', '1234ABCD')).toEqual({ status: 2, stderr: 'gpg: keyserver receive failed: no key server gave the key 1234ABCD\n', seen: [at('other.test', '1234ABCD')] })

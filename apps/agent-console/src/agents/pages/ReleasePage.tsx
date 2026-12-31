@@ -147,6 +147,8 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
   const { t, language } = texts
   const list = (names: readonly string[]): string => new Intl.ListFormat(language).format(names.map(visible))
   const { missingBases = [], missingPackages = [] } = release
+  // the administrator who could add them finds no button there
+  const isClosed = release.missingConnections.length > 0 && !mayConnect(area) && maySee({ needs: 'connections.save' }, area.roles)
   const unapproved = missingBases.filter(({ why }) => why === 'not_approved')
   const closedAs = (as: 'not_for_them' | 'not_in_all') => missingBases.flatMap(({ base, why, roles }) => (why === as && roles ? [{ base, roles }] : []))
   const [closed, partly] = [closedAs('not_for_them'), closedAs('not_in_all')]
@@ -156,6 +158,7 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
   const says = [
     ...(release.canBeOpened ? [] : [t('agents.release.refused.release_unusable')]),
     ...(release.missingConnections.length > 0 ? [t('agents.release.missing.connections', { names: list(release.missingConnections) })] : []),
+    ...(isClosed ? [t('agents.release.missing.connections.off')] : []),
     ...(release.missingModels.length > 0 ? [t('agents.release.missing.models', { names: list(release.missingModels) })] : []),
     ...(release.missingLabels ?? []).map(({ role, agent, labels }) => t('agents.release.missing.labels', { role: visible(role), agent: visible(agent), names: list(labels) })),
     ...(release.missingTools ?? []).map(({ role, agent, model }) => t('agents.release.missing.tools', { role: visible(role), agent: visible(agent), model: visible(model) })),
@@ -183,10 +186,10 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
             ))}
           {mayConnect(area) && release.missingConnections.length > 0 && (
             <p>
-              <Link to={`${areaPath(area.id, 'connections')}?list=choices`} className="font-medium underline underline-offset-2">{t('agents.release.missing.connection.choices')}</Link>
+              <Link to={`${areaPath(area.id, 'connections')}?list=choices`} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t('agents.release.missing.connection.choices')}</Link>
             </p>
           )}
-          {release.missingFeatures && area.roles.includes('administrator') && (
+          {(release.missingFeatures || isClosed) && area.roles.includes('administrator') && (
             <p>
               <Link to={areaPath(area.id, 'new-parts')} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">
                 {t('agents.release.missing.features.go')}

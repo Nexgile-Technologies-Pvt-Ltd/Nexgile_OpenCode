@@ -501,6 +501,7 @@ describe('whom it opens to', () => {
     const id = creation()
     const refused = await publish(P.owner, ws, id, { audience: 'link' })
     expect([refused.status, refused.body.error.details]).toEqual([403, { reason: 'reach', audiences: ['people', 'org'] }])
+    expect((await w.t.admin`select actor_id, details from audit_events where org_id = ${A} and action = 'authz.denied' order by occurred_at desc, id desc limit 1`)[0]).toEqual({ actor_id: P.owner.userId, details: expect.objectContaining({ action: 'publication.publish', reason: 'reach' }) })
     expect((await rules(P.editor)).status).toBe(403)
     expect((await rules(P.admin, { reach: 'link', days: 30, asksModel: false })).body).toEqual({ rules: { reach: 'link', days: 30, asksModel: false }, revision: 1, heldBack: 0 })
     const one = await out(P.owner, ws, id, { audience: 'link', days: 300 })

@@ -456,7 +456,7 @@ script pushes, are always stored here.
   sync tries it again.
 - **After we improve how files are read**, the files of such a source are read once more by themselves after a sync, at most 5,000 a
   day, so that the document system is not asked for everything at once.
-- **The sizes** stand on the source's row: what the text takes here, and what the files take there. **Settings, Usage** shows both
+- **The sizes** stand on the source's row: what the text takes here, and what the files take there. **Settings, Usage and plan** shows both
   for the organisation. They count neither in the files of the project nor in the bytes of the organisation, like those of every connected source.
 
 **Change it later** on the source's row, at any time:

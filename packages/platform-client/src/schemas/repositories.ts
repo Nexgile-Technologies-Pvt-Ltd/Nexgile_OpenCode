@@ -43,7 +43,7 @@ export const RepositoriesQuery = z.strictObject({
   /** Part of `owner/name`, without case. */
   query: z.string().min(1).max(100).optional(),
   installationId: Id.optional(),
-  /** CTL-5: also those that the person may not read at the Git host, for the pages where the organisation chooses them; needs `git.installation.manage`. */
+  /** CTL-5: also those that the person may not read at the Git host, for the pages where the organisation chooses them; for whoever has `git.installation.manage`, and without a meaning for the others. */
   whole: z.literal('true').optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.string().min(1).max(512).optional(),

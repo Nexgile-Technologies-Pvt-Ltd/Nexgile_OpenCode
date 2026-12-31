@@ -87,7 +87,7 @@ export function repositoryRightsHandlers(deps: AppDeps): {
         return {
           items: page.map((r) => ({
             workspace: { id: r.workspaceId, name: r.workspaceName }, person: { userId: r.userId, displayName: r.displayName?.slice(0, 200) ?? null, email: r.email }, role: r.role,
-            closed: closedJson(r), since: r.heldAt.toISOString(), repositories: r.repositories,
+            closed: closedJson(r), since: r.heldAt.toISOString(), repositories: r.repositories, allowed: r.allowed,
           })),
           nextCursor: rows.length > page.length && last ? Buffer.from(JSON.stringify([last.workspaceName, last.workspaceId, last.userId]), 'utf8').toString('base64url') : null,
         }

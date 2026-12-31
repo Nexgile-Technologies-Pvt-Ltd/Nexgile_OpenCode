@@ -210,6 +210,22 @@ describe('the list of single people', () => {
     expect((await told()).length).toBe(everybody.length - 1)
   })
 
+  test('whoever is in two organisations is told by each of them', async () => {
+    const [both] = await x.members(['In two'])
+    await x.w.t.admin`insert into memberships (org_id, user_id, role) values (${x.B}, ${both!.userId}, 'viewer')`
+    const mine = async () => [...(await x.w.t.admin`select org_id::text as id from notifications where user_id = ${both!.userId} and type = 'benefit.people_shown'`)].map((r) => r.id as string).sort()
+    // the same version in both
+    await x.w.t.admin`update benefit_orgs set version = 40, people_shown = false, people_shown_at = null where org_id = ${x.A}`
+    await x.report('', x.outsider, x.B)
+    for (const [who, orgId] of [[x.P.admin, x.A], [x.outsider, x.B]] as const) {
+      await x.w.t.admin`insert into benefit_orgs (org_id, version) values (${orgId}, 40) on conflict (org_id) do update set version = 40`
+      expect((await x.app.call(who, 'PUT', x.path('/settings', orgId), { requestMinutes: null, lookMinutes: null, peopleShown: true, expectedVersion: 40 })).status).toBe(200)
+    }
+    expect(await mine()).toEqual([x.A, x.B].sort())
+    // one person more would change who is counted in the tests below
+    await x.w.t.admin`delete from memberships where user_id = ${both!.userId}`
+  })
+
   test('not where the organisation shows nobody what single people do, also not when it was on', async () => {
     await x.w.t.admin`update organizations set settings = settings || '{"studio":{"showsPeople":false}}'::jsonb where id = ${x.A}`
     try {

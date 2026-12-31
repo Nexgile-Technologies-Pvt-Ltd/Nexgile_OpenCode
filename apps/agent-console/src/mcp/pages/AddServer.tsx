@@ -1,5 +1,6 @@
 /** `connections/new-mcp`: an administrator looks at a server, chooses what of it agents may use, and saves the connection. */
 import { useState } from 'react'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
@@ -48,7 +49,7 @@ export function AddServer({ area, known }: { area: AreaOfMe; known: Shown<Server
               </div>
             )
           ) : (
-            <Notice>{t('mcp.onlyFile')}</Notice>
+            <Notice><SettingsOff area={area} says="mcp.onlyFile" /></Notice>
           ))}
       </Page>
     </>

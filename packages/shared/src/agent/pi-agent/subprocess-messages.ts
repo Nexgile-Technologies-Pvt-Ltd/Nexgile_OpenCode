@@ -7,6 +7,7 @@
 
 import type { AgentEvent } from '@nexgile/core/types'
 import type { PiLargeResultGateRequest, PiLargeResultGateResponse } from '../backend/pi/protocol.ts'
+import { noteRefusedWork } from '../../rule-sets/refused-work.ts'
 import { askLargeResultFilter } from '../../utils/large-response.ts'
 import { keyProxyError, parseError } from '../errors.ts'
 import type { AgentKeyGrant } from '../key-broker.ts'
@@ -140,6 +141,11 @@ export function handleLine(this: PiAgent, line: string): void {
     case 'side_usage':
       // What a side request used, whoever waits for its answer
       reportSideUsage(this.config, typeof msg.model === 'string' ? msg.model : undefined, msg.tokens as SideTokens, Number(msg.costUsd) || 0);
+      break;
+
+    case 'address_refused':
+      // The commands and the fetched pages of this chat start there, under the rules that it was told
+      if (typeof msg.host === 'string') noteRefusedWork({ by: 'rules', what: 'network', sessionId: this.config.session?.id, host: msg.host });
       break;
 
     case 'llm_query_result': {

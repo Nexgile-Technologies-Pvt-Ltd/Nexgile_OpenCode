@@ -85,6 +85,9 @@ describe('the full screen', () => {
     engine.say(step('t3', 'Edit', { file_path: '/work/shop/src/tax.ts', old_string: 'net * RATE', new_string: '(net - off) * RATE' }))
     engine.say(done('t3', 'Edit', 'ok'))
     engine.say({ type: 'text_complete', text: 'The basket takes the **voucher** off now.', turnId: 'turn', timestamp: 7 })
+    // Less than a cent is not nothing
+    engine.say({ type: 'complete', tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, contextTokens: 1, costUsd: 0.004 } })
+    expect(shown.rows()[0]).toMatch(/under 0\.01 US dollars$/)
     engine.say({ type: 'complete', tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, contextTokens: 1, costUsd: 0.18 } })
     const text = shown.text()
     expect(text).toMatch(/▸ .*1 failed/)
@@ -112,6 +115,45 @@ describe('the full screen', () => {
     await shown.settle()
     expect(engine.called('respondToPermission')).toEqual([['chat-1', 'p1', true, false, undefined]])
     expect(shown.text()).not.toContain('Allow this command?')
+  })
+
+  it('asks no longer once the turn was stopped', async () => {
+    const shown = await chat()
+    shown.engine.say({ type: 'permission_request', request: { requestId: 'p1', sessionId: 'chat-1', toolName: 'Bash', command: 'npm test', description: '' } })
+    expect(shown.text()).toContain('Allow this command?')
+    shown.engine.say({ type: 'interrupted' })
+    expect(shown.text()).not.toContain('Allow this command?')
+  })
+
+  it('shows the mode that another window chose', async () => {
+    const shown = await chat()
+    expect(shown.rows()[0]).toContain('Manual')
+    shown.engine.say({ type: 'permission_mode_changed', permissionMode: 'safe' })
+    expect(shown.rows()[0]).toContain('Plan')
+  })
+
+  it('gives the words back when the engine does not take them', async () => {
+    const shown = await chat()
+    shown.engine.say({ type: 'complete' })
+    shown.engine.answers.sendMessage = async () => { throw new Error('The message is too long') }
+    shown.type('And the tax')
+    shown.key('enter')
+    await shown.settle()
+    expect(shown.app.editor.text).toBe('And the tax')
+    expect(shown.text()).toContain('The message is too long')
+  })
+
+  it('asks about a plan until it was answered, also in another window', async () => {
+    const shown = await chat()
+    const plan = { id: 'plan-1', role: 'plan', content: 'First the test, then the voucher.', timestamp: 3 }
+    shown.engine.say({ type: 'plan_submitted', message: plan })
+    shown.engine.say({ type: 'complete' })
+    expect(shown.text()).toContain('❯ ')
+    expect(shown.talk.chat!.asks.map((ask) => ask.kind)).toEqual(['plan'])
+    const session = shown.engine.sessions.get('chat-1')!
+    shown.engine.sessions.set('chat-1', { ...session, isProcessing: false, messages: [{ ...plan, planDecision: 'accepted' }] } as unknown as typeof session)
+    await shown.talk.chat!.load()
+    expect(shown.talk.chat!.asks).toEqual([])
   })
 
   it('takes a no with words to the agent', async () => {
@@ -260,6 +302,22 @@ describe('the full screen', () => {
     // What goes first is what the person knows best
     const at = async (columns: number) => { const shown = show({ columns }); await shown.talk.start(); return shown.rows()[0] }
     expect([await at(60), await at(34), await at(26), await at(18), await at(8)]).toEqual(['/work/shop · main · Pro, medium · Manual', 'shop · main · Pro, medium · Manual', 'shop · main · Pro · Manual', 'Pro · Manual', 'Manual'])
+  })
+
+  it('puts the choices right under the question, also in a high window with a short chat', async () => {
+    const engine = new MadeUpEngine()
+    engine.answers = { isFolderTrusted: async () => false }
+    for (const rows of [24, 40, 80]) {
+      const shown = show({ engine, rows })
+      void shown.talk.start()
+      await shown.settle(20)
+      const lines = shown.rows()
+      const last = lines.findIndex((row) => row.includes('Trust only what you or your team wrote'))
+      expect(lines[last + 1]).toBe('')
+      expect(lines[last + 2]).toContain('❯ Yes, I trust this folder')
+      // The box stays where it is
+      expect(lines.at(-2)).toContain('> Write a message')
+    }
   })
 
   it('says the title of a failure once', async () => {

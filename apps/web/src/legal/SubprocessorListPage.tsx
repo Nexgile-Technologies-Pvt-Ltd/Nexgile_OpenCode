@@ -14,6 +14,7 @@ import { useShellTitle } from '../shell/titles'
 import { platform } from '../shell/platform'
 import type { ShellPageProps } from '../shell/routes'
 import { useFragmentLinks } from '../shell/fragment-link'
+import { useTaken } from '../shell/use-taken'
 import { isListAction, sendListToken, SUBPROCESSOR_NOTICE_DAYS, takeListToken, type ListAction, type ListPageState } from './subprocessor-list'
 
 export default function SubprocessorListPage({ params }: ShellPageProps) {
@@ -32,8 +33,7 @@ function ListLinkPage({ action }: { action: ListAction }) {
   const heading = usePageHeadingFocus()
   useShellTitle(action === 'confirm' ? 'web.legal.subprocessorList.confirm.title' : 'web.legal.subprocessorList.unsubscribe.title')
   // Read during the first render, so the address bar never keeps it past the first paint
-  const token = useRef<string | null | undefined>(undefined)
-  if (token.current === undefined) token.current = pageToken(action)
+  const token = useRef(useTaken(`subprocessorList:${action}`, () => pageToken(action)))
   const [state, setState] = useState<ListPageState>(token.current ? { step: 'ask' } : { step: 'expired' })
   const sending = useRef(false)
   // Another email's link opened in this tab: that one from here on

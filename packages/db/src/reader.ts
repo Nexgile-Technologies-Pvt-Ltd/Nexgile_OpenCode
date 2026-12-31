@@ -56,15 +56,16 @@ export function forRepositoriesOf<T>(reader: RepositoryReader, fn: () => T): T {
 
 /**
  * `forRepositoriesOf` for a part of a transaction that sees every repository otherwise: a change, whose answer is for the person. `reader` null: the part sees every one, for
- * a page that says that one is in the way without its name. One after the other, as `readFilesAs`.
+ * a page that says that one is in the way without its name. Parts can lie in each other, and what was before holds again after each; two never run side by side.
  */
 export async function showRepositoriesOf<T>(tx: OrgTx, reader: RepositoryReader | null, fn: () => Promise<T>): Promise<T> {
-  const read = (user: string, since: string) => tx.named('tx.repository_reader')`select set_config('app.repository_reader', ${user}, true), set_config('app.repository_since', ${since}, true)`
-  const was = currentRepositoryReader()
-  await read(reader?.userId ?? '', reader?.since.toISOString() ?? '')
+  const read = (user: string, since: string) => tx.named('tx.repository_reader')<{ user: string; since: string }>`
+    with was as materialized (select coalesce(current_setting('app.repository_reader', true), '') as user, coalesce(current_setting('app.repository_since', true), '') as since)
+    select was.user, was.since, set_config('app.repository_reader', ${user}, true), set_config('app.repository_since', ${since}, true) from was`
+  const [was] = await read(reader?.userId ?? '', reader?.since.toISOString() ?? '')
   const value = await fn()
   // after an error the transaction rolls back, and both with it
-  await read(was?.userId ?? '', was?.since.toISOString() ?? '')
+  await read(was!.user, was!.since)
   return value
 }
 

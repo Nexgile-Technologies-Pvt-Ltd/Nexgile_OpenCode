@@ -845,15 +845,16 @@ describe('several triggers (AUTO-3)', () => {
   test('a schedule and a once time: the next run is the sooner; each time runs once, naming its trigger; two due at the same minute run once', async () => {
     const p = await project()
     const hour = Math.ceil(w.clock.now / 3_600_000) * 3_600_000 + 3_600_000
-    const yearly = { type: 'schedule', cron: '0 0 1 1 *', timezone: 'UTC' }
+    // half a year away, so that the once time is always the sooner one, also on New Year's Eve
+    const yearly = { type: 'schedule', cron: `0 0 1 ${((new Date(hour).getUTCMonth() + 6) % 12) + 1} *`, timezone: 'UTC' }
     const auto = await several(p.id, [yearly, { type: 'once', runAt: new Date(hour).toISOString() }])
     expect(auto.nextRunAt).toBe(new Date(hour).toISOString())
     await runAt(SCHEDULE_JOB, auto.id, hour + 1000)
-    const jan = nextRunTime(yearly as never, new Date(hour))!
+    const later = nextRunTime(yearly as never, new Date(hour))!
     expect((await runsOf(auto.id)).map((r) => r.summary)).toEqual([{ type: 'once', triggerIndex: 1, dueAt: new Date(hour).toISOString() }])
-    expect((await call(P.viewer, 'GET', `${org()}/automations/${auto.id}`)).body.automation.nextRunAt).toBe(jan.toISOString())
-    expect((await jobsOf(SCHEDULE_JOB, auto.id)).map((j) => j.payload.dueAt)).toEqual([jan.toISOString()])
-    await runAt(SCHEDULE_JOB, auto.id, jan.getTime() + 1000)
+    expect((await call(P.viewer, 'GET', `${org()}/automations/${auto.id}`)).body.automation.nextRunAt).toBe(later.toISOString())
+    expect((await jobsOf(SCHEDULE_JOB, auto.id)).map((j) => j.payload.dueAt)).toEqual([later.toISOString()])
+    await runAt(SCHEDULE_JOB, auto.id, later.getTime() + 1000)
     expect((await runsOf(auto.id)).map((r) => [r.summary.type, r.summary.triggerIndex])).toEqual([
       ['once', 1],
       ['schedule', 0],

@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createLocalJWKSet, jwtVerify } from 'jose'
+import { useOwnRolesSwitch } from '@nexgile/db'
 import { GATEWAY_CLOSE_CODES } from '@nexgile/platform-client'
 import { RUNNER_ACCESS_TOKEN_TYP } from '@nexgile/platform-client/internal'
 import { PROTOCOL_VERSION } from '@nexgile/shared/protocol'
@@ -1277,10 +1278,12 @@ describe('own roles of the organisation (CTL-3): each call has its right, and a 
   const flag = async (on: boolean) => {
     await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${OWN_ROLES_FLAG}, ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
       on conflict (key) do update set rules = excluded.rules, updated_at = now()`
-    for (const s of [gwA, gwB]) await s.app.deps.flags.refresh()
+    for (const s of [gwA, gwB]) await s.app.deps.flags.reread()
   }
   beforeAll(async () => {
     o = await ownOrg('own')
+    // a process has one application, and the last one that was made says whether own roles count: here that is one of a test before
+    useOwnRolesSwitch((orgId) => gwA.app.deps.flags.isEnabled(OWN_ROLES_FLAG, { orgId }))
     await flag(true)
   })
   afterAll(() => flag(false))

@@ -375,7 +375,7 @@ async function githubStep(ctx: DeletionStepContext): Promise<StepResult> {
   let gone = 0
   for (const row of mine) {
     try {
-      await deps.git.client.request({ endpoint: 'app.installation_delete', method: 'DELETE', path: `/app/installations/${encodeURIComponent(row.external_id)}`, auth: { kind: 'jwt', jwt: await signer.jwt() }, rateLimitKey: 'app' })
+      await deps.git.client.request({ endpoint: 'app.installation_delete', method: 'DELETE', path: `/app/installations/${encodeURIComponent(row.external_id)}`, auth: await signer.auth(), rateLimitKey: 'app' })
       uninstalled++
     } catch (err) {
       // Uninstalled already (on GitHub, or by an earlier attempt of this step).

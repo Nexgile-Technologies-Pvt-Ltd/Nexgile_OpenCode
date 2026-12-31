@@ -21,6 +21,7 @@ import { askedRepositories, type AskedRepository } from '../store.ts'
 import type { CodeCopies } from './copies.ts'
 import type { CopyAnswer, CopyAsk, CopyProblem } from './copy.ts'
 import type { UsesQuestion } from './messages.ts'
+import type { PathsFound, PathsQuestion } from './paths.ts'
 
 /** Who asks. `mayOpen`: the caller has asked already which of the repositories it names may be opened, for whomever it works. */
 export interface Asker {
@@ -37,6 +38,9 @@ export interface NotSearched {
   fullName: string
   why: NotSearchedWhy
 }
+
+/** `why`: it cannot be searched now. */
+export type KnownRepository = AskedRepository & { why: NotSearchedWhy | null }
 
 export interface Answer<Hit> {
   hits: Array<Hit & { repositoryId: string }>
@@ -119,11 +123,13 @@ export class HostedCodeSearch {
       const shown = await this.shown(who, passages, most)
       const texts = await this.ask(who.orgId, open.filter((r) => shown.has(r.id)), { do: 'words', query: asked.query, options, withinMs: TEXT_MS })
       const hits = open.flatMap((r) => {
-        const got = texts.get(r.id)
-        return got && 'found' in got ? got.found.hits.map((hit) => ({ ...hit, text: redactSecretsInText(hit.text), repositoryId: r.id })) : []
+        const [got, rank] = [texts.get(r.id), ranked.get(r.id)]
+        // A whole passage does not say how many of the words it has: its place in the order does
+        const matched = (i: number) => (rank && 'found' in rank ? rank.found.hits[i]?.matched : undefined) ?? 0
+        return got && 'found' in got ? got.found.hits.map((hit, i) => ({ hit: { ...hit, text: redactSecretsInText(hit.text), repositoryId: r.id }, matched: hit.matched ?? matched(i), score: hit.score })) : []
       })
-      hits.sort((a, b) => best({ matched: a.matched ?? 0, score: a.score }, { matched: b.matched ?? 0, score: b.score }))
-      return { ...(await this.end(who, answer, open, new Map<string, Said>([...ranked, ...texts]), shown)), hits: hits.slice(0, most), words }
+      hits.sort(best)
+      return { ...(await this.end(who, answer, open, new Map<string, Said>([...ranked, ...texts]), shown)), hits: hits.slice(0, most).map(({ hit }) => hit), words }
     })
   }
 
@@ -189,6 +195,28 @@ export class HostedCodeSearch {
       }
     }
     return { ...named, hits, searched, notSearched: [...notSearched.values()], similar: hits.length > 0 ? [] : named.hits.slice(0, CALLERS_SIMILAR) }
+  }
+
+  /** What a repository has in its folders, or which of its files have some words in their path. */
+  async paths(who: Asker, asked: PathsQuestion & { repositoryId: string; waitMs?: number }): Promise<{ repository: AskedRepository; found: PathsFound } | { repository: AskedRepository; why: NotSearchedWhy } | null> {
+    return this.measured('paths', who, async () => {
+      const { repositoryId, waitMs, ...question } = asked
+      const repository = await this.one(who, repositoryId)
+      if (!repository) return null
+      const got = (await this.ask(who.orgId, [repository], { do: 'paths', question, withinMs: waitMs ?? WAIT_MS })).get(repository.id)
+      return got && 'found' in got ? { repository, found: got.found } : { repository, why: whyNot(repository, got?.problem ?? 'none') }
+    })
+  }
+
+  /**
+   * The repositories that the person may open, each with its index or why it has none; `ids`: only those, null: all. The names of the first `most` rest on an answer of
+   * the Git host of the last minute, so only those may be said.
+   */
+  async known(who: Asker, ids: readonly string[] | null, most: number): Promise<{ all: KnownRepository[]; named: KnownRepository[]; problem: OpenCode['problem'] }> {
+    const { open, answer } = await this.begin(who, ids)
+    const all = open.map((r) => ({ ...r, why: r.index ? null : whyNot(r, 'none') }))
+    const may = await this.mayName(who, all.slice(0, most).map((r) => r.id))
+    return { all, named: all.slice(0, most).filter((r) => may.has(r.id)), problem: answer.problem }
   }
 
   /** One file as it was at the commit of the index. Null: the caller may not open the repository, or it is not there; `file` null: it has no such file. */

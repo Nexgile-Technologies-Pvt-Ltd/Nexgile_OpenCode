@@ -30,6 +30,7 @@
  */
 import { LoadingRows } from '../../shell/LoadingState'
 import { formatDate } from '../../format'
+import type { EditorState } from '@tiptap/pm/state'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -64,7 +65,7 @@ import { usePlaceAsked } from './place-asked'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
-import { specPageExtensions } from './extensions'
+import { LARGE_DOCUMENT_BLOCKS, specPageExtensions } from './extensions'
 import { MODE_LABEL_KEYS, ModePicker, shortcutText } from './ModePicker'
 import { availableModes, defaultMode, editingWithheldBecause, isSaveShortcut, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from './modes'
 import { Outline } from './Outline'
@@ -891,12 +892,19 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
   useEffect(() => {
     if (hasContent) return
     const fragment = doc.getXmlFragment(SPEC_COLLAB_FIELD)
+    let isGone = false
+    // The text of the copy on this device is drawn: the page opens it for writing in the same step (useCollabDocument.ts says why)
     const check = () => {
-      if (fragment.length > 0) setHasContent(true)
+      if (fragment.length > 0) queueMicrotask(() => {
+        if (!isGone) flushSync(() => setHasContent(true))
+      })
     }
     void provider.whenLoaded().then(check, () => undefined)
     doc.on('update', check)
-    return () => doc.off('update', check)
+    return () => {
+      isGone = true
+      doc.off('update', check)
+    }
   }, [doc, hasContent, provider])
 
   // made once per editor: TipTap reads the extensions when it creates the editor, not on later renders
@@ -970,11 +978,24 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
     }
   }, [editor, wait])
   const suggesting = mode === 'suggesting' && suggest !== null && usable.includes('suggesting')
-  const editable = !contentError && ready && ((mode === 'editing' && usable.includes('editing')) || suggesting)
+  const mayWrite = !contentError && ((mode === 'editing' && usable.includes('editing')) || suggesting)
+  const editable = ready && mayWrite
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
     if (editor.isEditable !== editable) editor.setEditable(editable, false)
-  }, [editor, editable])
+  }, [editor, editable, ready, contentError])
+  // A text that comes is opened for writing just before it is drawn. After it, the browser would work out the look of every line a
+  // second time: a tenth of a second in 512 KB. The effect above has the last word, once this component heard of the text
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || ready || !mayWrite) return
+    const onText = ({ nextState }: { nextState: EditorState }) => {
+      if (!editor.isEditable && nextState.doc.childCount > LARGE_DOCUMENT_BLOCKS) editor.setEditable(true, false)
+    }
+    editor.on('beforeTransaction', onText)
+    return () => {
+      editor.off('beforeTransaction', onText)
+    }
+  }, [editor, mayWrite, ready])
 
   // Suggesting hands the editor to SPC-04's controller while it is on: writing straight into the shared document
   // while the socket lets this person write, else through the API. Only a change of these turns it off and on: a part of

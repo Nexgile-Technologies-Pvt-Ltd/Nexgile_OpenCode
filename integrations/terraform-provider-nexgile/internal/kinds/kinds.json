@@ -2128,6 +2128,35 @@
    ]
   },
   {
+   "kind": "own-computers",
+   "name": "own_computers",
+   "title": "How far people may let their own chats in the cloud use folders of their computers: to read, to write in, to run commands, or not at all",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_network:read",
+    "write": "settings_network:write"
+   },
+   "fields": [
+    {
+     "name": "reach",
+     "as": "reach",
+     "words": "What the chats of a person may do in the folders of their own computer that they picked, at most: `off` (nothing), `read`, `write` (also change files) or `commands` (also run commands).",
+     "type": "string",
+     "enum": [
+      "off",
+      "read",
+      "write",
+      "commands"
+     ],
+     "required": true
+    }
+   ]
+  },
+  {
    "kind": "addresses",
    "name": "addresses",
    "title": "The network addresses from which the organisation can be reached",

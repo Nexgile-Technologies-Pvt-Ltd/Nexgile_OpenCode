@@ -52,7 +52,8 @@ export const agoIn = (language: Language, ms: number): string => relativeIn(lang
 export const aheadIn = (language: Language, ms: number): string => relativeIn(language, ms, 1)
 
 function relativeIn(language: Language, ms: number, sign: 1 | -1): string {
-  const seconds = Math.max(Math.round(ms / 1000), 0)
+  // never "0 seconds ago": what happened this moment was a second ago
+  const seconds = Math.max(Math.round(ms / 1000), 1)
   const format = new Intl.RelativeTimeFormat(tagOf(language), { numeric: 'always' })
   if (seconds < 60) return format.format(sign * seconds, 'second')
   if (seconds < 3600) return format.format(sign * Math.floor(seconds / 60), 'minute')

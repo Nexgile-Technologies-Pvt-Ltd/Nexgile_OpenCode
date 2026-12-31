@@ -1051,6 +1051,12 @@
   "publications": {
     "optional": true
   },
+  "computers": {
+    "optional": true
+  },
+  "computer_rules": {
+    "optional": true
+  },
   "shared_chat_entries": {
     "optional": true
   },
@@ -2625,6 +2631,9 @@
     "optional": true
   },
   "cowork_chat_events": {
+    "optional": true
+  },
+  "cowork_chat_homes": {
     "optional": true
   },
   "cowork_chat_installs": {

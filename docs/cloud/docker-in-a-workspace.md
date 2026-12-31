@@ -116,7 +116,7 @@ $ sudo apt-get install -y libvips-dev postgresql-client
   [audit log](audit-log.md) keeps as `org.containers_changed`. While no machine of the organisation can have it, the switch cannot be turned on, and the page says why.
 - **Workspace**: the settings of a workstream, Environment, **Docker and system packages**: Docker on or off in this workspace, what it uses now, **Delete everything**, and the
   packages. Whoever may change the workspace may change it (`workspace.containers_changed` in the audit log); viewers read it.
-- **Use**: Settings, Usage, **Docker and system packages** shows for each workspace of the month how long Docker ran, the most memory it had, and what images and packages take
+- **Use**: Settings, Usage and plan, **Docker and system packages** shows for each workspace of the month how long Docker ran, the most memory it had, and what images and packages take
   of the disk. It has no price of its own: it is part of the workspace's machine.
 
 ## Where it works

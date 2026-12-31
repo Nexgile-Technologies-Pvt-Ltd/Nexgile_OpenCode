@@ -50,7 +50,7 @@ that they are on their way. A graphics card makes it several times faster. `apps
 - A chosen connection that is deleted, or cannot listen any more, leaves the browser. Speech never goes quietly to another provider.
 - Each change is in the audit log (`ai_dictation.updated`).
 
-What speech costs is in **Settings, Usage** as transcription, for the person who spoke, and counts in the [budgets](budgets.md). In the browser it
+What speech costs is in **Settings, Usage and plan** as transcription, for the person who spoke, and counts in the [budgets](budgets.md). In the browser it
 costs nothing. Who may only read (a Viewer) sends nothing to a connection and has the browser.
 
 ## In the desktop app

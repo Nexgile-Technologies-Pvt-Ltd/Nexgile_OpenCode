@@ -97,7 +97,7 @@ export async function ground(door: OpenDoor): Promise<Ground> {
   return {
     office: await officeOf(door),
     who: { userId: who.userId, workspaceId },
-    place: { kind: 'workspace', id: workspaceId },
+    places: [{ kind: 'workspace', id: workspaceId }],
     officeRange: '198.51.100.0/24',
     spend: (userId, usd) =>
       w.t.db.withOrg(orgId, async (tx) => {
@@ -240,7 +240,8 @@ async function finding(): Promise<OpenDoor> {
       return { through: status < 300, says: told(status, body) }
     },
     async later() {
-      f.w.clock.now += 3_601_000
+      // the hour before still counts in part, so two of them: after one, the test was red in the first ten minutes of each hour
+      f.w.clock.now += 2 * 3_600_000
       // whoever sets a rule on a page needs a sign-in of this hour, and the sign-in of the company is made up here
       await f.w.t.admin`update user_sessions set authenticated_at = ${new Date(f.w.clock.now)} where user_id = ${owner.userId}`
     },
@@ -275,6 +276,10 @@ async function alert(): Promise<OpenDoor> {
 
 async function address(): Promise<OpenDoor> {
   const T = await startsWorld('lst3adr')
+  // each knock takes a quarter of an hour, and a budget that is used up is a new one in the next month: the tries do not go over midnight of its last day
+  const start = new Date(T.w.clock.now)
+  const nextMonth = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1)
+  if (nextMonth - T.w.clock.now < 12 * 3_600_000) T.w.clock.now = nextMonth + 60_000
   const who = T.P.editor
   const workspaceId = await T.workspace()
   await T.tell(workspaceId, [task('nightly')])

@@ -58,6 +58,7 @@ import { UpdatePersonSourceBody } from './person-sources.ts'
 import { PersonalDataSettingsBody } from './personal-data.ts'
 import { PreviewRules } from './previews.ts'
 import { PublicationRules } from './publications.ts'
+import { ComputerRules } from './computers.ts'
 import { SharedChatMost } from './shared-chats.ts'
 import { SetSystemAccessBody } from './private-network.ts'
 import { PushOrgSettings } from './push.ts'
@@ -154,6 +155,7 @@ export const SETTINGS_KINDS = {
   previews: { area: 'network', page: 'previews', one: true, may: change },
   'published-pages': { area: 'network', page: 'published-pages', one: true, may: change },
   'shared-chats': { area: 'network', page: 'shared-chats', one: true, may: change },
+  'own-computers': { area: 'network', page: 'own-computers', one: true, may: change },
   addresses: { area: 'network', page: 'sign-in-data', one: true, may: change, isProtected: true },
   'ai-connections': { area: 'tools', page: 'ai', may: all, key: 'slug', fixed: ['slug'], writeOnly: ['apiKey'], sets: ['workspaceIds'] },
   'ai-use': { area: 'tools', page: 'ai', one: true, may: change },
@@ -302,6 +304,7 @@ export const SETTINGS_VALUES = {
   'file-limit': SetOrgFileLimitBody.pick({ mb: true }),
   previews: PreviewRules,
   'published-pages': PublicationRules,
+  'own-computers': ComputerRules,
   'shared-chats': SharedChatMost,
   addresses: z.strictObject(addresses),
   'ai-connections': z.strictObject({

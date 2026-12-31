@@ -53,6 +53,7 @@ import {
   visibleCrop,
 } from '@nexgile/server-core/browser/page-picker'
 import type { SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { loadFailure, loadGivenUp, loadStopped } from '@nexgile/shared/utils/load-failure'
 import { typedHostAddress, typedSearchAddress } from '@nexgile/shared/utils/typed-address'
 import {
@@ -647,7 +648,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       changed: browser => this.emitStateChange(browser as HeadlessInstance),
       noteStep: (browser, text) => { (browser as HeadlessInstance).steps.note(text, { url: this.stepUrl(browser as HeadlessInstance) }, this.now()) },
       showsPasswordField: browser => this.showsPasswordField(browser as HeadlessInstance),
-      refusal: browser => this.signInsRefusal(browser as HeadlessInstance),
+      refusal: browser => this.signInsKept(browser as HeadlessInstance),
       context: browser => (browser as HeadlessInstance).live?.context ?? null,
     })
     const recordingClock = options.recordingClock ?? {
@@ -854,9 +855,12 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return (this.options.readProject ?? readTypedSecretsProject)(this.projectFolderFor(instance), instance.boundSessionId ?? instance.ownerSessionId)
   }
 
-  private signInsRefusal(instance: Pick<HeadlessInstance, 'ownerType' | 'boundSessionId' | 'ownerSessionId' | 'member'>): string | undefined {
-    const sessionId = instance.ownerType === 'manual' ? null : instance.boundSessionId ?? instance.ownerSessionId
-    return this.options.signInsRefusal?.({ sessionId, member: instance.member })
+  /** Why a saved sign-in that would be used now is not; the administrators read of it (LST-3). */
+  private signInsKept({ ownerType, boundSessionId, ownerSessionId, member }: Pick<HeadlessInstance, 'ownerType' | 'boundSessionId' | 'ownerSessionId' | 'member'>): string | undefined {
+    const sessionId = ownerType === 'manual' ? null : boundSessionId ?? ownerSessionId
+    const refusal = this.options.signInsRefusal?.({ sessionId, member })
+    if (refusal) noteRefusedWork({ by: 'right', what: 'sign_ins', ...(sessionId ? { sessionId } : member ? { from: [`person:${member}`] } : {}) })
+    return refusal
   }
 
   /** Whether the page shows a password field (so a sign-in has not gone through); null when it cannot tell. */
@@ -3097,7 +3101,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   /** What `type` and `fill` send: a test account's value when the text names one (RUN-18), else the text. */
   private async typedText(instance: HeadlessInstance, live: LivePage, text: string): Promise<TypedText> {
-    const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url, this.signInsRefusal(instance))
+    const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url, () => this.signInsKept(instance))
     if (typed.target?.field === 'password') {
       this.signIns.noteTypedPassword(instance)
       await this.filmCovers.know(typed.text)

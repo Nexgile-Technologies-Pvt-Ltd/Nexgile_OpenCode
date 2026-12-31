@@ -132,14 +132,12 @@ export const STILL_TO_TRY: ReadonlySet<string> = new Set([
   'Sign-in',
   'Single sign-on',
   'Pages of a signed-in person',
-  'Pages of an organisation',
   'Our domains',
   'Tools of other agents, and their sign-in',
   'Pushes and pull requests of a Git server',
   'Changes in tickets and designs',
   'Feedback of customers',
   'Payments, the waiting list and lists of emails',
-  'What everybody may read',
   'The Runtime of an agent at a customer',
 ])
 

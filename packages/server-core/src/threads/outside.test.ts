@@ -62,12 +62,12 @@ class Sessions {
   readonly activity = new Map<string, (event?: SessionActivityEvent) => void>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   /** What the agents ask the person to approve, and what they heard. */
-  readonly asked = new Map<string, Array<{ requestId: string; type: string; toolName: string; command?: string; description: string }>>()
+  readonly asked = new Map<string, Array<{ requestId: string; type: string; toolName: string; command?: string; change?: unknown; description: string }>>()
   readonly answers: Array<{ requestId: string; allowed: boolean }> = []
 
   constructor(private readonly prefix = 's') {}
 
-  ask(sessionId: string, ...asks: Array<{ requestId: string; type: string; toolName: string; command?: string }>): void {
+  ask(sessionId: string, ...asks: Array<{ requestId: string; type: string; toolName: string; command?: string; change?: unknown }>): void {
     this.asked.set(sessionId, [...(this.asked.get(sessionId) ?? []), ...asks.map(ask => ({ ...ask, description: '' }))])
     this.activity.get(sessionId)?.()
   }
@@ -963,5 +963,216 @@ describe('a set of rules of the door (CTL-6)', () => {
     expect(records()).toHaveLength(1)
     // Another door has no such set
     expect(await start({ id: 'o3', door: 'slack' })).toMatchObject({ ok: true })
+  })
+})
+
+describe('changes that were not pushed (CLI-2)', () => {
+  const head = () => git(folder, ['rev-parse', 'HEAD']).trim()
+  /** What a person has in a clone of their own: a patch, as the terminal program makes it. */
+  function mine(change: (at: string) => void, from = 'main'): { baseCommit: string; patch: string } {
+    const at = join(dir, `mine-${Math.random().toString(36).slice(2)}`)
+    execFileSync('git', ['clone', '-q', '-b', from, join(dir, 'origin.git'), at], { stdio: 'ignore' })
+    change(at)
+    git(at, ['add', '-A'])
+    return { baseCommit: git(at, ['rev-parse', 'HEAD']).trim(), patch: execFileSync('git', ['-C', at, 'diff', '--cached', '--binary', '--full-index', '--no-renames', 'HEAD']).toString('base64') }
+  }
+  const latin = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a])
+  const changes = () => mine((at) => {
+    writeFileSync(join(at, 'cart.ts'), 'export const total = 1\nexport const zone = "shop"\n')
+    mkdirSync(join(at, 'neu'))
+    writeFileSync(join(at, 'neu', 'café.txt'), latin)
+    writeFileSync(join(at, 'logo.png'), Buffer.from([0x89, 0x50, 0, 1, 2, 0]))
+  })
+  const patch = async (id = 'o1') => {
+    const result = await service.outside.read('ws', { id, what: 'patch' })
+    if (!result.ok || result.what !== 'patch') throw new Error(`no patch: ${JSON.stringify(result)}`)
+    return result
+  }
+  /** The files of a commit after the patches, one after the other. */
+  function after(commit: string, ...patches: Array<string | undefined>): Record<string, string> {
+    const at = join(dir, `after-${Math.random().toString(36).slice(2)}`)
+    execFileSync('git', ['clone', '-q', join(dir, 'origin.git'), at], { stdio: 'ignore' })
+    git(at, ['checkout', '-q', commit])
+    for (const p of patches) if (p) execFileSync('git', ['-C', at, 'apply', '--binary', '--whitespace=nowarn'], { input: Buffer.from(p, 'base64') })
+    return Object.fromEntries(readdirSync(at, { recursive: true, withFileTypes: true }).filter(f => f.isFile() && !join(f.parentPath, f.name).includes('.git/'))
+      .map(f => [join(f.parentPath, f.name).slice(at.length + 1), readFileSync(join(f.parentPath, f.name)).toString('latin1')]))
+  }
+
+  it('are in the folder of the thread, not committed, and its agent is told whose they are', async () => {
+    const thread = await working({ changes: changes() })
+    expect(git(thread.worktree!, ['status', '--porcelain', '-uall', '-z']).split('\0').filter(Boolean)).toEqual(['M cart.ts', '?? logo.png', '?? neu/café.txt'])
+    expect(readFileSync(join(thread.worktree!, 'neu', 'café.txt'))).toEqual(latin)
+    expect(git(thread.worktree!, ['log', '--format=%s']).trim()).toBe('init')
+    expect(thread).toMatchObject({ base: 'origin/main' })
+    expect(thread.task).toContain('Eddie Editor sent changes along that are not pushed yet.')
+    expect(thread.task).toContain('commit them before your own changes')
+    // the checkout of the workspace has none of it
+    expect(git(folder, ['status', '--porcelain']).trim()).toBe('')
+    expect(git(folder, ['for-each-ref', '--format=%(refname)', 'refs/nexgile/']).includes('sent')).toBe(false)
+  })
+
+  it('come out again apart from what the thread did', async () => {
+    const sent = changes()
+    const thread = await working({ changes: sent })
+    const first = await patch()
+    expect(first).toMatchObject({ baseCommit: sent.baseCommit, base: 'origin/main', patch: '' })
+    expect(after(sent.baseCommit, first.sent)).toEqual({ 'cart.ts': 'export const total = 1\nexport const zone = "shop"\n', 'neu/café.txt': latin.toString('latin1'), 'logo.png': '\x89P\0\x01\x02\0' })
+    // the agent commits some of it, and leaves some
+    writeFileSync(join(thread.worktree!, 'cart.ts'), 'export const total = 1\nexport const zone = "Europe/Berlin"\n')
+    git(thread.worktree!, ['add', '-A'])
+    git(thread.worktree!, ['-c', 'user.name=T', '-c', 'user.email=t@example.test', 'commit', '-qm', 'work'])
+    rmSync(join(thread.worktree!, 'logo.png'))
+    writeFileSync(join(thread.worktree!, 'export.ts'), 'one\n')
+    const now = await patch()
+    expect(now.sent).toBe(first.sent)
+    expect(Buffer.from(now.patch!, 'base64').toString()).toContain('-export const zone = "shop"\n+export const zone = "Europe/Berlin"')
+    expect(after(sent.baseCommit, now.sent, now.patch)).toEqual({ 'cart.ts': 'export const total = 1\nexport const zone = "Europe/Berlin"\n', 'neu/café.txt': latin.toString('latin1'), 'export.ts': 'one\n' })
+
+    // its worktree went: its branch has what it committed
+    rmSync(thread.worktree!, { recursive: true, force: true })
+    updateThreads(root, slug(), threads => { threads[0]!.worktreeRemovedAt = new Date().toISOString() })
+    expect(Object.keys(after(sent.baseCommit, (await patch()).sent, (await patch()).patch))).toContain('logo.png')
+    git(folder, ['update-ref', '-d', `refs/heads/${thread.branch!}`])
+    expect(await patch()).toEqual({ ok: true, what: 'patch', gone: true })
+  })
+
+  it('stay apart when the thread took over its base, unless that changed the same lines', async () => {
+    const sent = changes()
+    const thread = await working({ changes: sent })
+    const at = (name: string) => join(thread.worktree!, name)
+    const commit = (where: string, message: string) => { git(where, ['add', '-A']); git(where, ['-c', 'user.name=T', '-c', 'user.email=t@example.test', 'commit', '-qm', message]) }
+    commit(thread.worktree!, 'what came along')
+    writeFileSync(join(folder, 'other.ts'), 'x\n')
+    commit(folder, 'other')
+    git(folder, ['push', '-q', 'origin', 'main'])
+    git(thread.worktree!, ['-c', 'user.name=T', '-c', 'user.email=t@example.test', 'merge', '-q', '--no-edit', 'origin/main'])
+    writeFileSync(at('mine.ts'), 'y\n')
+    const now = await patch()
+    expect(now.baseCommit).toBe(head())
+    expect(Buffer.from(now.patch!, 'base64').toString()).not.toContain('other.ts')
+    expect(Object.keys(after(head(), now.sent, now.patch)).sort()).toEqual(['cart.ts', 'logo.png', 'mine.ts', 'neu/café.txt', 'other.ts'])
+    expect(Buffer.from(now.patch!, 'base64').toString()).not.toContain('cart.ts')
+
+    writeFileSync(join(folder, 'cart.ts'), 'export const total = 9\nexport const day = 1\n')
+    commit(folder, 'the same lines')
+    git(folder, ['push', '-q', 'origin', 'main'])
+    git(thread.worktree!, ['-c', 'user.name=T', '-c', 'user.email=t@example.test', 'merge', '-q', '--no-edit', '-X', 'ours', 'origin/main'])
+    const both = await patch()
+    expect(both.sent).toBeUndefined()
+    expect(after(head(), both.patch)['mine.ts']).toBe('y\n')
+  })
+
+  it('may be on a commit that the workspace has to fetch, on another branch than the one it goes into', async () => {
+    const other = join(dir, 'other')
+    execFileSync('git', ['clone', '-q', join(dir, 'origin.git'), other], { stdio: 'ignore' })
+    git(other, ['checkout', '-q', '-b', 'zones'])
+    writeFileSync(join(other, 'zones.ts'), 'export {}\n')
+    git(other, ['add', '-A'])
+    git(other, ['-c', 'user.name=T', '-c', 'user.email=t@example.test', 'commit', '-qm', 'zones'])
+    git(other, ['push', '-q', 'origin', 'zones'])
+    const sent = mine((at) => writeFileSync(join(at, 'zones.ts'), 'export const zone = 1\n'), 'zones')
+    const thread = await working({ changes: sent, baseBranch: 'main' })
+    expect(git(thread.worktree!, ['rev-parse', 'HEAD']).trim()).toBe(sent.baseCommit)
+    expect(thread.base).toBe('origin/main')
+    const now = await patch()
+    expect(now.baseCommit).toBe(head())
+    expect(after(head(), now.sent)['zones.ts']).toBe('export const zone = 1\n')
+    expect(now.patch).toBe('')
+  })
+
+  it('that do not fit, or whose commit no host has, end the thread with a reason, and nothing is left', async () => {
+    const unknown = { ...changes(), baseCommit: 'a'.repeat(40) }
+    const wrong = { ...changes(), patch: Buffer.from('diff --git a/cart.ts b/cart.ts\n--- a/cart.ts\n+++ b/cart.ts\n@@ -1 +1 @@\n-something else\n+more\n').toString('base64') }
+    for (const [id, sent, why] of [['o1', unknown, 'the repository at its host does not have it'], ['o2', wrong, 'do not fit the commit']] as const) {
+      ok(await start({ id, changes: sent }))
+      await until(() => threadState(record(id)) === 'failed')
+      expect(record(id).lastReport!.report.summary).toContain(why)
+      expect(record(id).worktree).toBeUndefined()
+    }
+    expect(git(folder, ['worktree', 'list']).trim().split('\n')).toHaveLength(1)
+    expect(git(folder, ['branch', '--list', 'nexgile/*']).trim()).toBe('')
+    expect(readdirSync(join(dir, 'worktrees')).filter(name => name.endsWith('.index'))).toEqual([])
+  })
+
+  it('never leave the folder of the thread', async () => {
+    const line = (path: string) => Buffer.from(`diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1 @@\n+x\n`).toString('base64')
+    for (const [i, path] of ['../out.txt', '.git/hooks/pre-commit', 'a/../../out.txt'].entries()) {
+      ok(await start({ id: `o${i}`, changes: { baseCommit: head(), patch: line(path) } }))
+      await until(() => threadState(record(`o${i}`)) === 'failed')
+    }
+    expect(existsSync(join(dir, 'worktrees', 'out.txt'))).toBe(false)
+    // a link that leads out, and a file behind it
+    const link = Buffer.from(`diff --git a/out b/out\nnew file mode 120000\n--- /dev/null\n+++ b/out\n@@ -0,0 +1 @@\n+${dir}\n\\ No newline at end of file\n`)
+    const behind = Buffer.from('diff --git a/out/x.txt b/out/x.txt\nnew file mode 100644\n--- /dev/null\n+++ b/out/x.txt\n@@ -0,0 +1 @@\n+x\n')
+    ok(await start({ id: 'o8', changes: { baseCommit: head(), patch: Buffer.concat([link, behind]).toString('base64') } }))
+    await until(() => threadState(record('o8')) === 'failed')
+    expect(existsSync(join(dir, 'x.txt'))).toBe(false)
+  })
+
+  it('are refused when they are none', async () => {
+    const { baseCommit, patch } = changes()
+    for (const [bad, path] of [[{ baseCommit: 'main', patch }, 'changes.baseCommit'], [{ baseCommit, patch: '' }, 'changes.patch'], [{ baseCommit, patch: 'not base 64!' }, 'changes.patch'], [{ baseCommit, patch: 'QUFB'.repeat(1_800_000) }, 'changes.patch']] as const) {
+      expect(await start({ changes: bad })).toMatchObject({ ok: false, code: 'invalid_input', message: expect.stringContaining(path) })
+    }
+    expect(records()).toEqual([])
+  })
+
+  it('go to a thread that only reads as well, which has a folder of its own then', async () => {
+    const thread = await working({ changes: changes(), permissionMode: 'safe' })
+    expect(readFileSync(join(thread.worktree!, 'cart.ts'), 'utf-8')).toContain('zone')
+    expect(thread.task).toContain('They are a part of what you are asked about.')
+    expect(thread.task).not.toContain('commit them before')
+  })
+
+  it('a patch that is too large for an answer is not cut: whoever asks is told so', async () => {
+    const thread = await working()
+    expect(await patch()).toMatchObject({ patch: '', base: 'origin/main' })
+    writeFileSync(join(thread.worktree!, 'big.txt'), `${'0123456789abcdef'.repeat(4)}\n`.repeat(140_000))
+    expect(await patch()).toEqual({ ok: true, what: 'patch', base: 'origin/main', tooLarge: true })
+  })
+})
+
+describe('what the terminal shows while it follows a thread (CLI-2)', () => {
+  it('the steps between the words, one line each, without what came out of them', async () => {
+    const thread = await working()
+    const tool = (over: Partial<StoredMessage>) => sessions.add(thread.sessionId!, 'tool', '', over)
+    tool({ toolName: 'Read', toolInput: { file_path: `${thread.worktree!}/cart.ts` }, toolStatus: 'completed', toolResult: 'export const total = 1' })
+    tool({ toolName: 'Bash', toolInput: { command: `curl -H "authorization: ghp_${'a1B2'.repeat(9)}" x\nmore` }, toolStatus: 'error', isError: true })
+    tool({ toolName: 'Bash', toolInput: { command: 'npm test' }, toolStatus: 'executing' })
+    tool({ toolName: 'Bash', toolInput: { command: 'inside' }, toolStatus: 'completed', parentToolUseId: 't1' })
+    const read = async (over: Record<string, unknown>) => {
+      const result = await service.outside.read('ws', { id: 'o1', what: 'messages', limit: 50, ...over })
+      if (!result.ok || result.what !== 'messages') throw new Error('no messages')
+      return result.messages.filter(({ id }) => id !== 'task')
+    }
+    expect(await read({})).toEqual([])
+    const steps = await read({ steps: true })
+    expect(steps).toMatchObject([
+      { from: 'step', tool: 'Read', text: 'cart.ts', step: 'done' },
+      { from: 'step', tool: 'Bash', step: 'failed' },
+      { from: 'step', tool: 'Bash', text: 'npm test', step: 'running' },
+    ])
+    expect(JSON.stringify(steps)).not.toMatch(/a1B2a1B2|export const|more/)
+    expect(await read({ steps: true, after: steps[1]!.id })).toEqual([steps[2]!])
+  })
+
+  it('an edit with all its lines, which can be approved there only when it was shown there', async () => {
+    const thread = await working()
+    const line = (text: string) => ({ kind: 'added' as const, text })
+    const edit = (requestId: string, lines: Array<ReturnType<typeof line>>, over: Record<string, unknown> = {}) => ({ requestId, type: 'file_write', toolName: 'Write', command: `src/${requestId}.ts`, change: { lines, added: lines.length, removed: 0, ...over } })
+    sessions.ask(thread.sessionId!, edit('whole', [line('const a = 1')], { replaces: 3 }), edit('part', [line('b')], { more: 4 }), edit('long', [line(`${'x'.repeat(400)}…`)]), edit('secret', [line(`key = "ghp_${'a1B2'.repeat(9)}"`)]))
+    await until(() => (record().asks?.length ?? 0) === 4)
+    const now = async (edits?: boolean) => {
+      const result = await service.outside.read('ws', { id: 'o1', what: 'now', ...(edits ? { edits } : {}) })
+      if (!result.ok || result.what !== 'now') throw new Error('not now')
+      return result.asks
+    }
+    expect((await now()).every(ask => ask.inApp && !ask.edit)).toBe(true)
+    const shown = await now(true)
+    expect(shown[0]).toEqual({ id: 'whole', action: 'edit', what: 'src/whole.ts', edit: { lines: [line('const a = 1')], replaces: 3 } })
+    expect(shown.slice(1).map(ask => [ask.id, ask.inApp, ask.edit])).toEqual([['part', true, undefined], ['long', true, undefined], ['secret', true, undefined]])
+    const answer = (askId: string, edits?: boolean) => service.outside.answer('ws', { id: 'o1', askId, answer: 'approve', ...(edits ? { edits } : {}) }).result
+    expect([answer('whole'), answer('part', true), answer('secret', true), answer('whole', true)]).toEqual(['in_app', 'in_app', 'in_app', 'taken'])
+    expect(sessions.answers).toEqual([{ requestId: 'whole', allowed: true }])
   })
 })

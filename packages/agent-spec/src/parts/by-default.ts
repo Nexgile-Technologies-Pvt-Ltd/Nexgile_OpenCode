@@ -3,7 +3,7 @@
  * line that says how far that has gone. It is about areas and organisations that are new. One that exists keeps what it has: when an area or an organisation
  * is made, the store writes down what it began with, and nothing here changes that afterwards. Whoever does not want one of them turns it off.
  *
- * - Step 1: it needs nothing, and nothing leaves the company's network with it.
+ * - Step 1: it needs nothing, and nothing leaves the company's network with it until an administrator names a place, such as the address that a schedule calls.
  * - Step 2: it needs only what is there anyway, a model that the area has chosen for its agents or a Runtime. What leaves goes to those models and nowhere else.
  * - `first`: something comes before it. `decide`: the customer says yes, because of where texts go or what people may do then. `set_up`: it does nothing until
  *   somebody sets something up. `try`: it was only tried with made-up services, so somebody tries it with a real one first.

@@ -31,6 +31,10 @@ export interface ContentsActions {
 
 export interface TreeSource<T> {
   read(): Promise<T>
+  /** What a page reads as it opens, where that may be an answer that is under way already. */
+  readAtOpening?(): Promise<T>
+  /** Something changed: what is under way for a page that opens is old. */
+  forget?(): void
   itemsOf(value: T): readonly ContentsItem[]
   /** Milliseconds between two reads that nobody pressed for. */
   gapMs: number
@@ -48,11 +52,11 @@ export function useChangingTree<T extends { tree: ContentsTree }>(client: SpecsC
   const changing = useRef(0)
   const mounted = useRef(true)
 
-  const load = useCallback(async (quiet: boolean) => {
+  const load = useCallback(async (quiet: boolean, read = source.read) => {
     const mine = ++round.current
     if (!quiet) setState({ status: 'loading' })
     try {
-      const value = await source.read()
+      const value = await read()
       // a change under way wins over a read that started before it
       if (mine === round.current && mounted.current && changing.current === 0) setState({ status: 'ready', value, error: null })
     } catch (error) {
@@ -67,13 +71,16 @@ export function useChangingTree<T extends { tree: ContentsTree }>(client: SpecsC
     mounted.current = true
     const calls = new CallsApart(reload, source.gapMs)
     again.current = calls
-    void load(false)
+    void load(false, source.readAtOpening)
     return () => {
       mounted.current = false
       calls.stop()
     }
   }, [load, reload, source])
-  useProjectEvents(orgId, projectId, () => again.current?.ask())
+  useProjectEvents(orgId, projectId, () => {
+    source.forget?.()
+    again.current?.ask()
+  })
   usePeriodicRefresh(() => again.current?.ask(), CONTENTS_REFRESH_MS)
 
   const show = useCallback((next: (now: T) => T | null) => {
@@ -89,6 +96,7 @@ export function useChangingTree<T extends { tree: ContentsTree }>(client: SpecsC
   const change = useCallback<ChangeInOrder<T>>(async ({ shown, send, answered }) => {
     const before = latest.current.status === 'ready' ? latest.current.value : null
     show(shown)
+    source.forget?.()
     changing.current++
     const sent = queue.current.then(async () => {
       try {
@@ -100,12 +108,13 @@ export function useChangingTree<T extends { tree: ContentsTree }>(client: SpecsC
         throw error
       } finally {
         changing.current--
+        source.forget?.()
         if (changing.current === 0) void load(true)
       }
     })
     queue.current = sent.catch(() => undefined)
     return sent
-  }, [load, show])
+  }, [load, show, source])
 
   const actions = useMemo((): ContentsActions => {
     const params = { orgId, projectId }

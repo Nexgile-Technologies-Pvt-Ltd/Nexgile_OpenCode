@@ -30,8 +30,8 @@ import type { GitServices } from '../git/index.ts'
 import { HostAway } from '../git/person/hosts.ts'
 import type { PersonGit, Who } from '../git/person/service.ts'
 import { AccessRefused, askerOf, FEW, inTurns, type Asked, type Said } from './ask.ts'
-import { doorOf, namesRepositories, repositoryIdsIn, workspaceIdIn } from './door.ts'
-import { allowancesOf, closedJson, closedPlace, closedPlaces, settlePlaces, workspaceClosed, type At, type ClosedRow, type HeldRepository } from './places.ts'
+import { doorOf, namesRepositories, repositoryIdsIn, sharedChatIdIn, workspaceIdIn } from './door.ts'
+import { allowancesOf, closedJson, closedPlace, closedPlaces, readsAllOf, settlePlaces, whyNotIn, workspaceClosed, type At, type ClosedRow, type HeldRepository } from './places.ts'
 import { isByPerson, repositoryRightsOn } from './rule.ts'
 import { factsOf, forgetRights, hasNewSince, HOLDS_MS, looksOf, mayReadRow, serverOf, uuidList, whyNotRow, withServer, writeAnswer, writeProblem, type RepositoryFacts } from './store.ts'
 
@@ -179,7 +179,12 @@ export class RepositoryRights {
     return this.limitNow(userId)
   }
 
-  /** The same from what is known, inside of a transaction. The caller has seen that the rule is each person's. */
+  /** The same from what is known, inside of a transaction. What an owner allowed them in one workspace is not in it: it holds there alone. */
+  async limitIn(tx: OrgTx, userId: string | null): Promise<ReadLimit | null> {
+    return userId !== null && (await isByPerson(tx)) ? this.limitNow(userId) : null
+  }
+
+  /** The caller has seen that the rule is each person's. */
   limitNow(userId: string): ReadLimit {
     const since = this.since()
     return { mayRead: (tx) => mayReadRow(tx, userId, since) }
@@ -214,7 +219,9 @@ export class RepositoryRights {
     if (kind === null && workspaceId === null) return null
     const who = { orgId, userId }
     const ids = kind === 'takes' ? repositoryIdsIn([input.params, input.query, input.body]) : []
-    if (workspaceId !== null) await this.beforeWorkspace(who, workspaceId)
+    const chatId = sharedChatIdIn(input)
+    const at = workspaceId ?? (chatId === null ? null : await this.workspaceOfChat(who, chatId))
+    if (at !== null) await this.beforeWorkspace(who, at)
     if (ids.length > 0 || (kind === 'shows' && namesRepositories(route))) await this.beforeRoute(who, ids)
     return {
       around: (fn) => (kind === 'shows' ? this.asPerson(userId, fn) : fn()),
@@ -228,12 +235,31 @@ export class RepositoryRights {
     }
   }
 
+  private workspaceOfChat(who: Who, sharedChatId: string): Promise<string | null> {
+    return this.read(who, async (tx) => {
+      if (!(await isByPerson(tx))) return null
+      const [row] = await tx.named('repository_rights.shared_chat')<{ workspaceId: string }>`select workspace_id as "workspaceId" from shared_chats where org_id = ${tx.orgId} and id = ${sharedChatId}`
+      return row?.workspaceId ?? null
+    })
+  }
+
+  /** Why the person may not read what lies in a workspace, whether they have a place there or not (a chat that is shared with them); null: they may. */
+  async whyNotIn(tx: OrgTx, workspaceId: string, userId: string): Promise<ApiError | null> {
+    const at = (await isByPerson(tx)) ? await showRepositoriesOf(tx, null, () => whyNotIn(tx, workspaceId, userId, this.since(), this.gitHubUrl())) : null
+    return at && workspaceClosed(at)
+  }
+
+  /** The same for a list: a condition on the column that names the workspace; null: there is none. */
+  async readsAllOf(tx: OrgTx, userId: string): Promise<((workspaceId: SqlFragment) => SqlFragment) | null> {
+    return (await isByPerson(tx)) ? (workspaceId) => readsAllOf(tx, workspaceId, userId, this.since()) : null
+  }
+
   /** Whether one of these repositories is one that they may not read. `allowedIn`: what an owner allowed them in this workspace counts too. */
   async isUnread(tx: OrgTx, userId: string, repositoryIds: readonly string[], allowedIn: string | null = null): Promise<boolean> {
     if (repositoryIds.length === 0 || !(await isByPerson(tx))) return false
-    const rows = await tx.named('repository_rights.unread')`
+    const rows = await showRepositoriesOf(tx, null, () => tx.named('repository_rights.unread')`
       select 1 from repositories r where r.org_id = ${tx.orgId} and r.id = any(${uuidList(repositoryIds.map((id) => id.toLowerCase()))}::uuid[]) and not ${mayReadRow(tx, userId, this.since())}
-        and not exists (select 1 from workspace_repository_allowances w where w.org_id = r.org_id and w.workspace_id = ${allowedIn}::uuid and w.user_id = ${userId} and w.repository_id = r.id) limit 1`
+        and not exists (select 1 from workspace_repository_allowances w where w.org_id = r.org_id and w.workspace_id = ${allowedIn}::uuid and w.user_id = ${userId} and w.repository_id = r.id) limit 1`)
     return rows.length > 0
   }
 
@@ -337,7 +363,8 @@ export class RepositoryRights {
       const holds = now - saidAt < HOLDS_MS && !isNew.has(baseUrl)
       const server = { provider: facts[0]!.provider as PullRequestHost, baseUrl }
       const done = this.ask(who, server, isWhole ? null : facts, { saidAt, triedAt: look?.triedAt.getTime() ?? 0 })
-      if (asked !== 'soon' || !holds) waited.push(done)
+      // a host that was away a moment ago keeps nobody waiting while what it said before still holds
+      if (!holds || asked === 'again' || (asked === 'now' && look?.problem !== 'away')) waited.push(done)
     }
     if (waited.length === 0) return
     const { promise: tooLong, resolve } = Promise.withResolvers<void>()

@@ -129,6 +129,13 @@ describe('more is riskier, less is safer', () => {
     expect(added(textOf(refund, AGENT).replace('mode: read', 'mode: act'))).toEqual(['riskier agent added'])
   })
 
+  test('a new workflow that only asks somebody is not called safer, and one that is gone took its question along (#2211)', () => {
+    const with_ = new Map(refund).set('workflows/service.yaml', bytes(textOf(example('v1/lamp-help'), 'workflows/service.yaml')))
+    const ofWorkflows = ({ changes }: ReturnType<typeof between>) => changes.filter(({ key }) => key === 'workflow').map(line)
+    expect(ofWorkflows(between(refund, with_))).toEqual(['neutral workflow added'])
+    expect(ofWorkflows(between(with_, refund))).toEqual(['riskier workflow removed'])
+  })
+
   test('an agent that may act, and a tool that writes', () => {
     says(AGENT, [['mode: read', 'mode: act']], ['riskier agent.mode changed'])
     says(AGENT, [['  - read:get-invoice\nknows', '  - read:get-invoice\n  - action:book-refund\n  - read:get-refund\nknows']], ['riskier agent.tools added', 'neutral agent.tools added'])

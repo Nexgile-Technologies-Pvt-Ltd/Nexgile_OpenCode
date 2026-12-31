@@ -1,5 +1,5 @@
 /** WIS-1 against PostgreSQL, with real files and real threads: questions to the code index on the platform (`code-index/hosted/search`). */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,6 +12,9 @@ import type { Asker, HostedCodeSearch } from '../src/code-index/hosted/search/in
 import { clearPersonAccessCache } from '../src/modules/repository-rights/person-access.ts'
 import { hasNode } from '../../../packages/code-graph/src/__tests__/helpers.ts'
 import { graphOf, hostedCodeWorld, inWorkspace, type HostedCodeWorld } from './helpers/hosted-code-world.ts'
+
+// node starts and builds an index in most of these tests: five seconds do not last on a busy machine
+setDefaultTimeout(60_000)
 
 let h: HostedCodeWorld
 const A = () => h.ctx.orgA.id

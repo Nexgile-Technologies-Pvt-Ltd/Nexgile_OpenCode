@@ -12,6 +12,7 @@ import { hostNameKey } from '../../shell/git-host-name'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { gitSettingsPath } from './agents-model'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { choicesOf, RepositorySearch, type ChatRepository } from './repository-search'
 import { useWorkspaceUploads } from './UploadedCodeChoice'
 import { useWorkspaces } from './workspaces-store'
@@ -104,6 +105,7 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
           <SecondaryButton onClick={() => void search.read()}>{t('common.retry')}</SecondaryButton>
         </div>
       )}
+      <RightsNote orgId={orgId} onLooked={() => void search.read()} />
       <div className="code-list" aria-busy={status === 'loading'}>
         {away && row(away, away.fullName, t(placeKey(away.provider)))}
         {choices.map(one => row(one, one.name, one.isSignInOver

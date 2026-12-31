@@ -4,6 +4,8 @@
  * language of the reader. What a package, a system, a model or a person has written stays as it is, and is kept apart: a page shows it in a frame of its own.
  */
 import type { FormField } from '../answers/index.ts'
+import { nameOfRuleIn } from '../content-rules/judged/names.ts'
+import { checkIn } from '../content-rules/judged/without.ts'
 import { type Counted, countedIn, readCounted } from './counted.ts'
 import { fill, type PlacesOf, reader, type Values } from './template.ts'
 import { ASKED_BACK, type FieldWords, type Kind, OWN, PACKAGE, PRESS, SENTENCES } from './words.ts'
@@ -102,7 +104,10 @@ const GERMAN: Readonly<Record<string, Say>> = {
     const all = readCounted(value)
     return all === null ? value : countedIn('de', all)
   },
-  reasons: (value) => value.replace(/^"(.+?)" says: /gmu, '„$1“ sagt: '),
+  reasons: (value) => value.replace(/^"(.+?)" says: (.*)$/gmu, (_, by: string, said: string) => {
+    const { name, reason } = checkIn('de', by, said)
+    return `„${nameOfRuleIn(name, 'de')}“ sagt: ${reason}`
+  }),
   why: (value) => (Object.hasOwn(WHY_GERMAN, value) ? WHY_GERMAN[value]! : value.replace(/^The read "([^"]+)" does not show it\.$/u, 'Das Lesen „$1“ zeigt sie nicht.')),
   lines: (value) => value.replace(/^ {3}No source says (.+)\.$/gmu, '   Keine Quelle sagt $1.').replace(/^ {3}What there is about it: /gmu, '   Was es dazu gibt: '),
   sources: (value) => value.split('\n').map((line, i, all) => sourceLine(line, all[i + 1])).join('\n'),

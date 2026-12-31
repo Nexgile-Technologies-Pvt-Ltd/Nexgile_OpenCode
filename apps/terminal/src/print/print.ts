@@ -9,7 +9,7 @@ import { describeStep } from '@nexgile/ui/chat/work-log-summary'
 import type { ActivityItem } from '@nexgile/ui/chat/turn-utils'
 import { Chat, type Ask } from '../chat/chat'
 import type { EngineConnection } from '../engine/connection'
-import { EXIT, type ExitCode } from '../exit-codes'
+import { EXIT, type ExitCode, FailedError } from '../exit-codes'
 import { clean } from '../screen/text'
 import type { Given } from './input'
 
@@ -23,6 +23,7 @@ export type PrintedLine =
   | { type: 'text'; text: string; in?: string }
   | { type: 'refused'; what: string; why: string }
   | { type: 'error'; message: string }
+  | { type: 'waiting'; message: string }
   | { type: 'end'; outcome: Outcome; code: number; text: string; steps: number; refused: number; cost_usd: number; tokens: { input: number; output: number }; chat: string }
 
 export interface PrintOptions {
@@ -116,6 +117,11 @@ export async function print(options: PrintOptions): Promise<ExitCode> {
       case 'typed_error':
         failure = [event.error.title, event.error.message].filter(Boolean).join(': ')
         return say({ type: 'error', message: failure })
+      // The model did not answer and is asked again: without a word this looks as if nothing happened, for half a minute
+      case 'retry':
+        if (event.phase !== 'backoff') return
+        note?.(clean(event.message))
+        return say({ type: 'waiting', message: event.message })
       // It tried again and went on
       case 'text_delta':
         failure = null
@@ -178,9 +184,6 @@ export async function print(options: PrintOptions): Promise<ExitCode> {
   if (failure && !limit && !isJson) throw new FailedError(clean(failure))
   return code
 }
-
-/** The work itself failed; the message says why, and nothing more is known. */
-export class FailedError extends Error {}
 
 function whatOf(request: PermissionRequest): string {
   return clean(request.command ?? request.description ?? request.toolName).split('\n')[0]!.slice(0, 300)

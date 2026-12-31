@@ -35,12 +35,12 @@ const ofPart = (name: AreaPartName): StartStep | Before<string> => {
   return typeof start === 'object' ? { first: start.first, what: start.what.en } : start
 }
 
-const partRow = (name: AreaPartName, { title, does, under = [], needs = [], tried: proof, guide }: AreaPart): string =>
-  `| \`${name}\` | **[${inTable(title.en)}](${guide}.md)**. ${inTable(does.en)} | ${[...under.map((one) => `\`${one}\``), ...needs.map(needOf)].map(inTable).join('. ') || 'Nothing'} | ${tried(proof)}. ${inTable(proof.how.en)} | ${inTable(fromStart(ofPart(name)))} |`
-const ofParts = (): string => ['| Name | What it is | What it needs | How it was tried | On from the start |', '| --- | --- | --- | --- | --- |', ...AREA_PART_NAMES.map((name) => partRow(name, AREA_PARTS[name]))].join('\n')
+const partRow = (name: AreaPartName, { title, does, under = [], needs = [], leaves, tried: proof, guide }: AreaPart): string =>
+  `| \`${name}\` | **[${inTable(title.en)}](${guide}.md)**. ${inTable(does.en)} | ${[...under.map((one) => `\`${one}\``), ...needs.map(needOf)].map(inTable).join('. ') || 'Nothing'} | ${inTable(leaves?.what.en ?? 'Nothing')} | ${tried(proof)}. ${inTable(proof.how.en)} | ${inTable(fromStart(ofPart(name)))} |`
+const ofParts = (): string => ['| Name | What it is | What it needs | What can leave your network | How it was tried | On from the start |', '| --- | --- | --- | --- | --- | --- |', ...AREA_PART_NAMES.map((name) => partRow(name, AREA_PARTS[name]))].join('\n')
 
-const groupRow = ([name, { title, does, needs, tried: proof, guide }]: [NewPartsGroup, StudioGroup]): string => `| \`${name}\` | **[${inTable(title)}](${guide}.md)**. ${inTable(does)} | ${inTable(needs ?? 'Nothing')} | ${tried(proof)}. ${inTable(proof.how)} | ${inTable(fromStart(GROUP_FROM_START[name]))} |`
-const ofGroups = (): string => ['| Group | What people get | What it needs | How it was tried | On from the start |', '| --- | --- | --- | --- | --- |', ...(Object.entries(STUDIO_GROUPS) as Array<[NewPartsGroup, StudioGroup]>).map(groupRow)].join('\n')
+const groupRow = ([name, { title, does, needs, leaves, tried: proof, guide }]: [NewPartsGroup, StudioGroup]): string => `| \`${name}\` | **[${inTable(title)}](${guide}.md)**. ${inTable(does)} | ${inTable(needs ?? 'Nothing')} | ${inTable(leaves ?? 'Nothing more')} | ${tried(proof)}. ${inTable(proof.how)} | ${inTable(fromStart(GROUP_FROM_START[name]))} |`
+const ofGroups = (): string => ['| Group | What people get | What it needs | What can leave your network | How it was tried | On from the start |', '| --- | --- | --- | --- | --- | --- |', ...(Object.entries(STUDIO_GROUPS) as Array<[NewPartsGroup, StudioGroup]>).map(groupRow)].join('\n')
 
 export const readPage = (page: string): string => readFileSync(join(root, page), 'utf8')
 export function writtenPage(text: string): string {

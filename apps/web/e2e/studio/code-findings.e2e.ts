@@ -22,7 +22,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await closeStudio(page.request, org)
 })
 
@@ -223,7 +223,7 @@ test('a viewer sees the findings, and on a phone they are below the text', async
   await addMember(org, 'viewer@acme.test', 'viewer')
   const files = example('refund').map((file) => (file.path === REFUND ? { ...file, content: file.content.replace('kind: rule', 'kind: ruel') } : file))
   const project = await makeProject(page.request, org, 'Refunds', files)
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await page.setViewportSize({ width: 320, height: 700 })
   await page.goto(codePath(org, project))
   await expect(panel(page)).toHaveAttribute('data-check-state', 'ready')

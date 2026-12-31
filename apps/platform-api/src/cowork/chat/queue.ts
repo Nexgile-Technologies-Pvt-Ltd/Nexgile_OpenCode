@@ -11,6 +11,8 @@ export const SEND_JOB = 'cowork_chat.send'
 export const SWEEP_JOB = 'cowork_chat.sweep'
 /** Asks a chat program whether its login still holds: `{ programId }`. */
 export const CHECK_JOB = 'cowork_chat.check'
+/** Tells a workspace in which channels its workstream lives, and what was reported there: `{ workspaceId, projectId, wake? }`. */
+export const LIVES_JOB = 'cowork_chat.workstream_lives'
 /** Once an hour: what is old goes. */
 export const TIDY_JOB = 'cowork_chat.tidy'
 
@@ -30,4 +32,9 @@ export const enqueueSend = async (tx: OrgTx, { programId, place }: PlaceOf, when
 /** One check of a program for each minute: two processes that look at the same moment ask for the same one. */
 export const enqueueCheck = async (tx: OrgTx, programId: string, now: Date): Promise<void> => {
   await IN_TX.enqueue({ kind: CHECK_JOB, orgId: tx.orgId, payload: { programId }, dedupeKey: `${CHECK_JOB}:${programId}:${Math.floor(now.getTime() / 60_000)}` }, tx)
+}
+/** One for each minute: a workspace that does not know it yet says so with each change. `wake`: it is started for this. */
+export const enqueueLives = async (tx: OrgTx, { workspaceId, projectId }: { workspaceId: string; projectId: string }, now: Date, wake = false): Promise<void> => {
+  const key = createHash('sha256').update(projectId).digest('hex').slice(0, 24)
+  await IN_TX.enqueue({ kind: LIVES_JOB, orgId: tx.orgId, payload: { workspaceId, projectId, ...(wake ? { wake } : {}) }, ...(wake ? {} : { dedupeKey: `${LIVES_JOB}:${workspaceId}:${key}:${Math.floor(now.getTime() / 60_000)}` }) }, tx)
 }

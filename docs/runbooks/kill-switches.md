@@ -253,7 +253,8 @@ Not a kill switch but one that is off until the owner opens it (WIS-1, [code-ind
   lines), the files fill the storage, or an answer shows code that somebody may not see.
 - **Command**: `bun run admin flags set cloud.platform_code_index --enabled false …`, or `--deny-org <slug>` for one organisation.
 - **What people see**: with the next flag read (10 seconds) the part "Index of your code" of Settings, Git goes, and its addresses answer 403 `feature_disabled`. Nothing is
-  built, and the machines of the index are deleted within a minute. Questions about code go to the workspaces, as before.
+  built, and the machines of the index are deleted within a minute. The chat without a workspace reads no code any more: the line **Looks in** goes with the next load of the page, an answer
+  that is on its way is still finished, which takes a few minutes at most, and questions about code go to the workspaces, as before.
 - **What keeps working**: everything else. The files that were made stay, so that nothing has to be read again when the switch goes on; with a repository that is removed
   its files go also while it is off.
 - **Back on**: `bun run admin flags set cloud.platform_code_index --enabled true …`. A push that came meanwhile is not known: **Build now**, or the next push, brings an index
@@ -492,6 +493,9 @@ organisation, a workstream has the page **Goal**, and its workspace works for th
 - **What stops**: the page is gone, its calls answer `FEATURE_DISABLED`, and no workspace begins a round or starts work for a goal: from its next
   heartbeat on (30 seconds). A thread that works already goes on within the money of its week, and one that waits for the next week goes
   on when that begins. Goals and their values stay in the workspace.
+- **[Workstreams that live in a channel](../cloud/workstreams-in-chat.md)** (AUT-8) need this switch and `cloud.chat_programs`. With one of them off they say
+  nothing there, what people write in the channel goes where it goes in every channel, and the card in the settings is gone. Where they live is kept.
+  A summary whose time passes meanwhile is not made up for. For one of them it is enough that an administrator presses **Take out** on that card.
 - **How to see that it works**: `round <n> of its goal` in the runner's log for each round, and `workspace.workstream_goal_changed` in the audit log for
   what people did.
 
@@ -3716,6 +3720,21 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
   not over. A pull request that names one keeps the line until it is back.
 - **Less than all of it**: an administrator ends one address, those of one person or all under **Settings, Previews**, and says there with whom people may share
   (`owners` and `editors` at `nobody` keeps new ones from being made and ends the open ones).
+
+### cloud.local_folder
+
+Off by default until the owner turns it on (`set cloud.local_folder --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
+[folders of own computers](../desktop/share-a-folder.md). An organisation has its own setting besides, which is off too.
+
+- **When**: a chat reaches something on a computer that its person did not open, a chat of somebody else gets to a computer, or the lines make platform-api slow
+  (`computer_lines_open`, `computer_calls_total`).
+- **Command and back on**: `set cloud.local_folder --enabled false`, or `set cloud.local_folder --deny-org <slug>` for one organisation, then
+  `set cloud.local_folder --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every line is closed within ten seconds, and a command that runs is ended. The desktop app says that the organisation does not allow it any
+  more. A chat has no tools for computers from its next message on, and says so when it had them before. **Own computers** is in no menu.
+- **What keeps working**: the chats and everything else in them. Each share is over: when the switch is back on, a person opens the folders again.
+- **Less than all of it**: an administrator says under **Settings, Own computers** how far it may go (`off` closes all computers of the organisation), a person presses
+  **Stop**, and `"allowCloudFolders": false` in the managed settings of a company's computers switches it off there.
 
 ### cloud.published_creations
 

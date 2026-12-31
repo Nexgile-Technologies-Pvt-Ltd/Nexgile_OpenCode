@@ -15,7 +15,7 @@
  * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run (the worker finishes its running jobs), the
  * database pools close, then the process exits 0. A second signal exits 1.
  */
-import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageProblems } from './modules/storage/index.ts'
+import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
@@ -181,6 +181,7 @@ import { codeIndexEnvOf } from './code-index/env.ts'
 import { registerCodeIndexPushes } from './code-index/push-events.ts'
 import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
 import { registerContainersSink } from './containers/index.ts'
+import { registerRefusedWorkSink } from './cowork/refused-work.ts'
 import { hostedCodeEnvOf } from './code-index/hosted/env.ts'
 import { registerHostedCodeJobs } from './code-index/hosted/jobs.ts'
 import { followHostedPushes } from './code-index/hosted/pushes.ts'
@@ -200,7 +201,7 @@ import { registerSeenEventSink } from './cowork/task-checks/own-events.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
 import { registerTaskTriggerJobs, startTaskTriggers } from './cowork/task-triggers/index.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
-import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
+import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads, watchWorkstreams } from './cowork/chat/jobs.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerWorkstreamGoalSink } from './cowork/workstream-goals.ts'
@@ -401,6 +402,7 @@ import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerChatMoveJobs } from './modules/chat-moves/index.ts'
+import { registerComputerJobs, registerComputersExportPart } from './modules/computers/index.ts'
 import { registerPublicationJobs, registerPublishedPagesExportPart } from './modules/publications/index.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { previewsDoor, previewSocketRoute, registerPreviewJobs } from './modules/previews/index.ts'
@@ -568,8 +570,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   if (deps.embedder) deps.lifecycle.onShutdown('knowledge.embedder', () => deps.embedder!.close())
   // PLT-17 step 2: both buckets answer before any port opens, and on every /readyz (`object_storage`).
   if (options.storageCheck !== false) {
-    const problems = await storageProblems(deps.objectStore)
-    if (problems.length > 0) {
+    const { problems, isAway } = await storageState(deps.objectStore)
+    // LST-4: a store that has trouble of its own comes back by itself. Whoever ended here for that stayed away longer than the store did
+    if (isAway) logger.warn('Object storage is away; the instance starts and is ready once it answers', { event: 'object_storage_away', problems })
+    else if (problems.length > 0) {
       if (ownDb) await db.close()
       throw new ObjectStorageUnusableError(problems)
     }
@@ -582,12 +586,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // CTL-4: read before the first request is answered; without a database each question reads its list itself
   await deps.addressLists.start()
   deps.lifecycle.onShutdown('address_lists', () => deps.addressLists.stop())
+  deps.lifecycle.onShutdown('sso.open_streams', () => deps.openStreams.stop())
   deps.lifecycle.onShutdown('orgs.member_days', () => deps.memberDays.settled())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
   deps.lifecycle.onShutdown('cowork_threads.followers', () => deps.threadFollowers.close())
   deps.lifecycle.onShutdown('shared_chats.followers', () => deps.sharedChatFollowers.close())
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
+  deps.lifecycle.onShutdown('computers.lines', () => deps.computers.close())
   deps.lifecycle.onShutdown('code_index.search', () => deps.hostedCode.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
   if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
@@ -682,6 +688,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // MCH-5: what Docker and the system packages of the workspaces used, and what people changed of them (`containers.used`, `containers.changed`)
   const removeContainersSink = registerContainersSink(deps)
   deps.lifecycle.onShutdown('containers.event_sink', async () => removeContainersSink())
+  // LST-3: what the agents, terminals and schedules of a workspace were kept from (`work.refused`)
+  const removeRefusedWorkSink = registerRefusedWorkSink(deps)
+  deps.lifecycle.onShutdown('cowork.refused_work_sink', async () => removeRefusedWorkSink())
   // CTL-13: what the rules for messages found in a workspace
   const removeMessageRuleHits = registerMessageRuleHits({ encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext) })
   deps.lifecycle.onShutdown('message_rules.event_sink', async () => removeMessageRuleHits())
@@ -706,6 +715,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // DOR-4: the messages in a chat follow the thread of their conversation
   const stopWatchingChats = watchChatThreads(deps)
   deps.lifecycle.onShutdown('cowork_chat.threads', async () => stopWatchingChats())
+  // AUT-8: what the workspaces tell of the workstreams that live in a channel
+  const stopWatchingWorkstreams = watchWorkstreams(deps)
+  deps.lifecycle.onShutdown('cowork_chat.workstreams', async () => stopWatchingWorkstreams())
   // SCN-1: security findings follow the thread that repairs them
   const stopWatchingRepairs = watchRepairs(deps.now)
   deps.lifecycle.onShutdown('security.repairs', async () => stopWatchingRepairs())
@@ -859,6 +871,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     webSockets.register(gw.route)
     // MCH-9: the connections that the machines of customers open
     webSockets.register(deps.ownMachines.doors.route)
+    // CLI-7: the lines of people's own computers that let the cloud use a folder
+    webSockets.register(deps.computers.lines.route)
     // SHW-1: the WebSockets of the apps that run in workspaces
     const previews = previewsDoor(deps)
     if (previews) {
@@ -887,6 +901,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       metrics,
       now: deps.now,
       flags: deps.flags,
+      ssoEnforcementOff: config.sso.enforcementOff,
       ...(config.roles.has('api') ? { webSockets } : {}),
     })
     collab = started
@@ -1287,6 +1302,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SHW-1: preview addresses whose time is over
     registerPreviewJobs(registry, () => deps)
     registerPublicationJobs(registry, () => deps)
+    registerComputerJobs(registry, () => deps)
     // SHW-4: shared chats whose day is over, or whose people are gone
     registerSharedChatJobs(registry, () => deps)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
@@ -1610,6 +1626,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerEditorSettingsExportPart(deps.keys)
     // SHW-3: the creations that a person published, and what they wrote into published pages
     registerPublishedPagesExportPart()
+    registerComputersExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerOwnUseExportPart()
@@ -1853,6 +1870,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       void collab?.close()
       // MCH-9: the machines of customers connect to another copy now, and the calls that run here end over the old connections
       deps.ownMachines.drain()
+      // CLI-7: people's computers connect to another copy at once
+      deps.computers.close()
       const idle = await servers.waitForIdle(deadline)
       if (!idle) logger.warn('Grace time ended with requests still running', { event: 'shutdown_grace_ended', in_flight: servers.inFlight() })
       await deps.lifecycle.runHooks(Math.max(500, deadline - Date.now()), logger)

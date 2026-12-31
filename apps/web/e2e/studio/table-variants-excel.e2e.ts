@@ -25,7 +25,7 @@ test.beforeEach(async ({ page, org }) => {
   await setFlag('studio.gaps.flw', '--allow-org', org.slug)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setFlag('studio.gaps.flw', '--remove-allow-org', org.slug)
   await closeStudio(page.request, org)
 })

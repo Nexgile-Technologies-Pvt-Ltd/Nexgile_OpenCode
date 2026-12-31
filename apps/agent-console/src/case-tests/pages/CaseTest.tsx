@@ -120,7 +120,7 @@ export function Test(props: TestProps) {
     written.delete(test.id)
     onChanged()
   }, [state])
-  if (open === null) return <p className="text-label text-secondary">{hiddenText(texts, test.words) ?? t('caseTests.deleted')}</p>
+  if (open === null) return <p className="text-label text-secondary">{hiddenText(texts, test) ?? t('caseTests.deleted')}</p>
   return (
     <div className="space-y-3">
       <div role="alert" className="empty:hidden">{isBehind && state !== 'draft' && <Notice kind="bad">{t('caseTests.behind')}</Notice>}</div>

@@ -37,6 +37,24 @@ export const workspaceClosed = (at: At): ApiError =>
 const isAllowed = (tx: OrgTx, userId: ReturnType<OrgTx['fragment']>) => tx.fragment`exists (
   select 1 from workspace_repository_allowances w where w.org_id = wr.org_id and w.workspace_id = wr.workspace_id and w.user_id = ${userId} and w.repository_id = wr.repository_id)`
 
+/** The repositories of the workspace `at` that `userId` may not read, and that no owner allowed them there: `wr`, `r` and what `serverOf` reads. */
+const inTheWay = (tx: OrgTx, at: ReturnType<OrgTx['fragment']>, userId: ReturnType<OrgTx['fragment']>, since: Date) => tx.fragment`
+  from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id ${withServer(tx)}
+  where wr.org_id = ${tx.orgId} and wr.workspace_id = ${at} and not ${mayReadRow(tx, userId, since)} and not ${isAllowed(tx, userId)}`
+
+/** For a list of what lies in workspaces: `userId` may read all that the workspace `at` works with. A repository that the transaction does not show is one that they may not. */
+export const readsAllOf = (tx: OrgTx, at: ReturnType<OrgTx['fragment']>, userId: string, since: Date) => tx.fragment`not exists (
+  select 1 from workspace_repositories wr left join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
+  where wr.org_id = ${tx.orgId} and wr.workspace_id = ${at} and (r.id is null or not ${mayReadRow(tx, userId, since)}) and not ${isAllowed(tx, tx.fragment`${userId}::uuid`)})`
+
+/** Why somebody may not read what lies in a workspace, whether they have a place there or not; null: they may. */
+export async function whyNotIn(tx: OrgTx, workspaceId: string, userId: string, since: Date, gitHubUrl: string): Promise<At | null> {
+  const who = tx.fragment`${userId}::uuid`
+  const [first] = await tx.named('repository_rights.why_not_in')<At>`
+    select ${whyNotRow(tx, who, since, gitHubUrl)} as why, r.provider, ${serverOf(tx, gitHubUrl)} as "baseUrl" ${inTheWay(tx, tx.fragment`${workspaceId}::uuid`, who, since)} order by wr.position, r.id limit 1`
+  return first ?? null
+}
+
 interface PlaceRow extends At {
   workspaceId: string
   userId: string
@@ -50,9 +68,7 @@ interface PlaceRow extends At {
 export async function settlePlaces(tx: OrgTx, audit: AuditSink, which: { userId?: string; workspaceId?: string }, since: Date | null, now: Date, gitHubUrl: string): Promise<{ held: number; back: number }> {
   const [userId, workspaceId] = [which.userId ?? null, which.workspaceId ?? null]
   const firstClosed = since && tx.fragment`
-    select ${whyNotRow(tx, tx.fragment`a.user_id`, since, gitHubUrl)} as why, r.provider, ${serverOf(tx, gitHubUrl)} as "baseUrl"
-    from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id ${withServer(tx)}
-    where wr.org_id = a.org_id and wr.workspace_id = a.workspace_id and not ${mayReadRow(tx, tx.fragment`a.user_id`, since)} and not ${isAllowed(tx, tx.fragment`a.user_id`)}
+    select ${whyNotRow(tx, tx.fragment`a.user_id`, since, gitHubUrl)} as why, r.provider, ${serverOf(tx, gitHubUrl)} as "baseUrl" ${inTheWay(tx, tx.fragment`a.workspace_id`, tx.fragment`a.user_id`, since)}
     order by wr.position, r.id limit 1`
   const theirs = tx.fragment`a.org_id = ${tx.orgId} and (${userId}::uuid is null or a.user_id = ${userId}::uuid) and (${workspaceId}::uuid is null or a.workspace_id = ${workspaceId}::uuid)`
   const closing = firstClosed === null ? [] : await tx.named('repository_rights.to_hold')<PlaceRow>`
@@ -80,7 +96,9 @@ async function hold(tx: OrgTx, audit: AuditSink, { workspaceId, userId, why, pro
   const [row] = await tx.named('repository_rights.hold')<{ role: WorkspaceRole }>`
     with gone as (delete from workspace_access where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and user_id = ${userId} returning role, added_by, created_at)
     insert into workspace_access_held (org_id, workspace_id, user_id, role, added_by, created_at, held_at, why, provider, base_url)
-    select ${tx.orgId}, ${workspaceId}, ${userId}, role, added_by, created_at, ${now}, ${why}, ${provider}, ${baseUrl} from gone returning role`
+    select ${tx.orgId}, ${workspaceId}, ${userId}, role, added_by, created_at, ${now}, ${why}, ${provider}, ${baseUrl} from gone
+    on conflict (org_id, workspace_id, user_id) do update set role = excluded.role, added_by = excluded.added_by, created_at = excluded.created_at, held_at = excluded.held_at, why = excluded.why, provider = excluded.provider, base_url = excluded.base_url
+    returning role`
   if (!row) return false
   await notifyAccess(tx, workspaceId, userId, null)
   await audit.record({
@@ -137,6 +155,7 @@ export interface ClosedRow extends At {
   addedBy: string | null
   createdAt: Date
   repositories: HeldRepository[]
+  allowed: HeldRepository[]
 }
 
 /** The closed places of the organisation, by the name of the workspace, or of one workspace; `after`: the last one of the page before. */
@@ -150,7 +169,11 @@ export async function closedPlaces(
       h.added_by as "addedBy", h.created_at as "createdAt", coalesce((
         select jsonb_agg(jsonb_build_object('id', r.id, 'fullName', r.full_name) order by wr.position, r.id)
         from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id ${withServer(tx)}
-        where wr.org_id = h.org_id and wr.workspace_id = h.workspace_id and not ${mayReadRow(tx, tx.fragment`h.user_id`, since)} and not ${isAllowed(tx, tx.fragment`h.user_id`)}), '[]'::jsonb) as repositories
+        where wr.org_id = h.org_id and wr.workspace_id = h.workspace_id and not ${mayReadRow(tx, tx.fragment`h.user_id`, since)} and not ${isAllowed(tx, tx.fragment`h.user_id`)}), '[]'::jsonb) as repositories,
+      coalesce((
+        select jsonb_agg(jsonb_build_object('id', r.id, 'fullName', r.full_name) order by r.full_name, r.id)
+        from workspace_repository_allowances a join repositories r on r.org_id = a.org_id and r.id = a.repository_id
+        where a.org_id = h.org_id and a.workspace_id = h.workspace_id and a.user_id = h.user_id), '[]'::jsonb) as allowed
     from workspace_access_held h join workspaces w on w.id = h.workspace_id join users u on u.id = h.user_id
     where h.org_id = ${tx.orgId} and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted' and (${which.workspaceId ?? null}::uuid is null or h.workspace_id = ${which.workspaceId ?? null}::uuid)
       and (${like}::text is null or w.name ilike ${like} or u.display_name ilike ${like} or u.primary_email ilike ${like} or exists (

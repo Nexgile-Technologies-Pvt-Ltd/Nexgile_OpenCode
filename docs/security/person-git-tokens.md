@@ -63,6 +63,9 @@ asks the platform instead (`apps/platform-api/src/modules/git/person/`):
 | Fetches from another server | `git fetch` goes to `/api/v1/git-person/read/<repository>.git` of the platform, with an access of ours that only reads. The platform adds the connection's access, which could write |
 | Anything else at the Git server | In the name of our bot, or not at all. Nothing approves, merges, comments or changes a setting as a person |
 
+- **The main branch needs the right "Merge"** ([roles](../cloud/roles.md)). A push that names `main`, `master` or the default branch of the repository comes to the
+  platform with the person's name on it, and is refused before the server hears of it when this person may not merge here. Who tried it stands in the audit log
+  (`git.person_push`, `denied`, `right_missing`). With the right, the rules of the repository at its server decide, as for every push.
 - **Every request is checked again:** that the feature is on and the choice is still "the person", that this person is in the workspace (its owner, or
   connected in the last 24 hours, or asked for the cloud run that runs in it), that the repository is in it, and that the account is linked. During a long
   push that is looked at every 15 seconds, and the push is broken off when it is not so any more.

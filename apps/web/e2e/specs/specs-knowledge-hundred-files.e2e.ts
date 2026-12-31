@@ -244,7 +244,8 @@ test('the network is cut, comes back, and nothing is lost or there twice; the st
       await chooseFolder(page, onDisk(info, `Round ${round}`, some))
       const sent = async () => (await here(shop)).filter((name) => name.startsWith(`Round ${round}/`))
       await expect.poll(sent, { timeout: 120_000 }).toEqual(inFolder(`Round ${round}`, some))
-      await expect(page.locator('[data-knowledge-adding-keep-open]')).toHaveCount(0, { timeout: 60_000 })
+      // what breaks five times in a row, by chance, is tried for the sixth time after a minute (2, 4, 8, 16 and 30 seconds)
+      await expect(page.locator('[data-knowledge-adding-keep-open]')).toHaveCount(0, { timeout: 150_000 })
     }
     isBreaking = false
     await expect(head(page)).toHaveText(/^All \d+ files are ready$/, { timeout: ALL_READ_MS })

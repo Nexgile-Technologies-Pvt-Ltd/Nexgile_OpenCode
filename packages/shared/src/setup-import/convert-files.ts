@@ -6,7 +6,8 @@
  */
 import { parse as parseToml } from 'smol-toml';
 import { maskShellCommands, SHELL_SWITCH } from '../skills/skill-shell.ts';
-import { editFrontMatter, listField, readFrontMatter, textField, writeFrontMatter } from './front-matter.ts';
+import { listField, textField } from './fields.ts';
+import { editFrontMatter, readFrontMatter, writeFrontMatter } from './front-matter.ts';
 import type { SetupNote, SetupTool } from './types.ts';
 
 export interface Converted {

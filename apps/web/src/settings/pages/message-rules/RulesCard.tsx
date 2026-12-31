@@ -70,6 +70,7 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, 
     {
       key: 'then',
       header: t('web.settings.messages.column.then'),
+      wideOnly: 'small-table',
       className: 'align-top',
       cell: (rule) => <ThenPill then={rule.then} isOff={!rule.on} />,
     },
@@ -217,8 +218,8 @@ function What({ rule }: { rule: MessageRule }) {
           {rule.set && <span data-rule-in-set={rule.set.name}>{t('web.settings.messages.inSet', { name: rule.set.name })}</span>}
         </span>
       )}
-      {/* a phone has room for two columns */}
-      <span className="text-secondary @lg:hidden"><WeekWords rule={rule} /></span>
+      {/* a phone has room for this column and the buttons */}
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-secondary @lg:hidden"><ThenPill then={rule.then} isOff={!rule.on} /><WeekWords rule={rule} /></span>
     </span>
   )
 }

@@ -121,7 +121,7 @@ export async function branchWorld(prefix: string) {
   const off = new Set<string>()
   const flag = async (on: boolean) => {
     await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, percent: 100, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `${prefix} test` })
-    await w.deps.flags.refresh()
+    await w.deps.flags.reread()
   }
   await flag(true)
   await shareAiConnection(w, people.owner, A)

@@ -2,10 +2,14 @@
  * DOR-5: the made-up Slack of the stack (`infra/dev/fake-apps.ts`, port 4145; docs/cloud/local-stack.md, "Fake chat programs"), as its people use it.
  * It is one for all tests, so only one test at a time uses it.
  */
-import { expect } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import type { TestOrg } from './fixtures.ts'
 import { inChats, MADE_UP_CHATS } from './made-up-chats.ts'
+import { en } from './session-checks.ts'
 
 export const MADE_UP_SLACK = MADE_UP_CHATS
+/** Who the bot is there. */
+export const SLACK_BOT = 'U0MADEUPBOT'
 
 export interface SlackButton { id: string; words: string; link: string | null }
 export interface SlackMessage {
@@ -78,4 +82,38 @@ export const slack = {
     if (!button) throw new Error(`the message has no button "${words}": ${message.buttons.map((one) => one.words).join(', ')}`)
     await slack.does('press', { person, channel: place, ts: message.ts, action_id: button.id, ...more })
   },
+}
+
+/** Settings, Chat programs: the app is made from the file and let in, all on the pages that a person sees. */
+export async function connectSlack(page: Page, org: TestOrg): Promise<void> {
+  await page.goto(`/o/${org.slug}/settings/chat-programs`)
+  await page.locator('[data-chat-connect]').click()
+  const form = page.getByRole('dialog')
+  const [made] = await Promise.all([page.context().waitForEvent('page'), form.locator('[data-chat-make]').click()])
+  await made.getByRole('button', { name: 'Create' }).click()
+  // the address of the platform has answered Slack's question, although nothing is connected yet
+  await expect(made.getByText("didn't answer the challenge")).toHaveCount(0)
+  const values: Array<[string, string]> = []
+  for (const [field, label] of [['clientId', 'Client ID'], ['clientSecret', 'Client Secret'], ['signingSecret', 'Signing Secret']] as const) values.push([field, await made.getByLabel(label).inputValue()])
+  await made.close()
+  for (const [field, value] of values) await form.locator(`[data-chat-field="${field}"]`).fill(value)
+  await form.locator('[data-chat-connect-now]').click()
+  await page.waitForURL((url) => url.href.startsWith(MADE_UP_SLACK))
+  await expect(page.locator('body')).toContainText('app_mentions:read')
+  await page.getByText('Adam Admin').click()
+  await expect(page.locator('[data-chat-installed="ok"]')).toHaveText(en('web.chatPrograms.installed.ok'))
+  await expect(page.locator('[data-chat-program]')).toHaveAttribute('data-state', 'works')
+}
+
+/** Opens the link that the bot sent to somebody alone, and gives the number of the page to the bot: the account is theirs. */
+export async function linkSlackAccount(page: Page, person: string, user: string, seen?: () => Promise<void>): Promise<void> {
+  const room = (await slack.direct(user))!
+  const offered = async () => (await slack.messages(room)).at(-1)?.buttons[0]?.link
+  await expect.poll(offered).toBeTruthy()
+  await page.goto((await offered())!)
+  await page.locator('[data-chat-claim]').click()
+  const number = (await page.locator('main p.font-mono').innerText()).trim()
+  await seen?.()
+  await slack.does('say', { person, text: number })
+  await expect(page.locator('[data-chat-linked]')).toBeVisible()
 }

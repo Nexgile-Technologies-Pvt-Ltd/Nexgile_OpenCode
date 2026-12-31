@@ -5,6 +5,7 @@
  *   TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run test:platform
  *   bun scripts/run-platform-integration-tests.ts --list      print the files it would run
  *   bun scripts/run-platform-integration-tests.ts <filter>    only files whose path contains <filter>
+ *   ... --without=agent-runtime     all but the files whose path contains this
  *   ... --jobs=2       two files at a time (one without it), quicker on a machine of your own; a file's output is
  *                      printed once it is done. A test that measures a time can fail beside others, and more than two
  *                      need more connections than the local stack's PostgreSQL allows (docs/cloud/database.md)
@@ -37,7 +38,7 @@ import { createTestDatabase, NOT_REACHABLE_MESSAGE, testDatabaseReachable } from
 import { databasePassword } from '../packages/db/src/url.ts'
 
 /** Folders searched for `*.integration.ts`; later issues add theirs. */
-export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/specs', 'scripts/deploy']
+export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/cowork', 'infra/load/specs', 'scripts/deploy']
 
 export const ROOT = resolve(import.meta.dir, '..')
 
@@ -63,46 +64,121 @@ export function findIntegrationTests(root = ROOT, folders = PLATFORM_TEST_FOLDER
 const option = (args: string[], name: string): string | undefined => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 
 /**
- * The seconds that the longest files took on GitHub's machine (27 December 2026); each of the others took under 100, most
- * of them a few. A file that got longer or shorter only makes the shards less even.
+ * The seconds that the longest files took on GitHub's machine (31 December 2026; those of packages/agent-runtime on a
+ * developer's); each of the others took under 100. A file that got longer or shorter only makes the shards less even.
  */
 export const LONG_FILES: Readonly<Record<string, number>> = {
+  'apps/agent-runtime/src/__tests__/every-route.integration.ts': 2057,
   'apps/platform-api/test/guest-project-routes.integration.ts': 777,
   'apps/platform-api/src/specs/__tests__/api.integration.ts': 642,
-  'apps/platform-api/test/tenant-isolation.integration.ts': 495,
   'infra/load/agents/monday.integration.ts': 640,
+  'apps/agent-runtime/src/__tests__/microsoft-teams-killed.integration.ts': 633,
+  'apps/agent-runtime/src/__tests__/excel-killed.integration.ts': 557,
+  'apps/platform-api/src/studio/access/__tests__/every-route.integration.ts': 541,
+  'apps/platform-api/test/tenant-isolation.integration.ts': 495,
+  'apps/platform-api/src/studio/decision-tables/__tests__/tables-killed.integration.ts': 494,
+  'apps/agent-runtime/src/__tests__/github-killed.integration.ts': 482,
+  'apps/agent-runtime/src/__tests__/project-systems-killed.integration.ts': 434,
+  'apps/agent-runtime/src/__tests__/confluence-killed.integration.ts': 400,
+  'apps/agent-runtime/src/__tests__/repairs-killed.integration.ts': 392,
+  'apps/agent-runtime/src/package-tests/__tests__/from-ready-cases.integration.ts': 390,
+  'apps/agent-runtime/src/__tests__/schedules-killed.integration.ts': 371,
+  'apps/agent-runtime/src/__tests__/salesforce-killed.integration.ts': 311,
+  'infra/load/cowork/walk.integration.ts': 300,
   'apps/platform-api/test/area-routes.integration.ts': 298,
+  'apps/agent-runtime/src/__tests__/studio-improving-killed.integration.ts': 296,
   'apps/agent-runtime/src/__tests__/worker-load.integration.ts': 296,
+  'apps/agent-runtime/src/__tests__/social-systems-killed.integration.ts': 285,
   'infra/load/agents/agents.integration.ts': 283,
   'infra/load/specs/walk.integration.ts': 280,
+  'apps/agent-runtime/src/__tests__/connection-proofs-killed.integration.ts': 253,
   'apps/platform-api/src/knowledge/__tests__/knowledge-confluence.integration.ts': 253,
+  'apps/agent-runtime/src/__tests__/studio-tests.integration.ts': 251,
+  'apps/agent-runtime/src/__tests__/microsoft-killed.integration.ts': 248,
+  'apps/agent-runtime/src/__tests__/case-sets-killed.integration.ts': 242,
+  'apps/agent-runtime/src/__tests__/customers-killed.integration.ts': 238,
+  'apps/agent-runtime/src/__tests__/connection-checks-killed.integration.ts': 236,
+  'apps/agent-runtime/src/__tests__/business-killed.integration.ts': 234,
+  'apps/agent-runtime/src/__tests__/message-systems-killed.integration.ts': 231,
+  'apps/agent-runtime/src/__tests__/conversations-killed.integration.ts': 228,
+  'apps/agent-runtime/src/__tests__/new-parts-killed.integration.ts': 220,
+  'apps/agent-runtime/src/__tests__/google-docs-killed.integration.ts': 213,
+  'packages/agent-runtime/src/connectors/sql/__tests__/snowflake.integration.ts': 213,
+  'apps/agent-runtime/src/__tests__/changed-settings.integration.ts': 210,
   'packages/db/test/migrate.integration.ts': 210,
-  'apps/platform-api/src/studio/hosted/real/__tests__/hosted-work.integration.ts': 150,
+  'packages/agent-runtime/src/agent-memory/service/__tests__/clouds.integration.ts': 207,
+  'apps/agent-runtime/src/__tests__/dev-replay.integration.ts': 201,
+  'apps/agent-runtime/src/__tests__/outside-killed.integration.ts': 201,
+  'apps/agent-runtime/src/__tests__/programs-killed.integration.ts': 199,
+  'apps/agent-runtime/src/__tests__/guard-killed.integration.ts': 198,
+  'apps/agent-runtime/src/__tests__/studio-improving-looks.integration.ts': 197,
+  'apps/agent-runtime/src/__tests__/sharepoint-killed.integration.ts': 196,
+  'apps/agent-runtime/src/__tests__/alerts-killed.integration.ts': 192,
+  'apps/agent-runtime/src/__tests__/event-addresses-killed.integration.ts': 192,
+  'apps/agent-runtime/src/__tests__/data-troubles.integration.ts': 189,
+  'apps/agent-runtime/src/__tests__/work-systems-killed.integration.ts': 187,
+  'apps/agent-runtime/src/__tests__/studio-improving-bounds.integration.ts': 185,
+  'packages/agent-runtime/src/connectors/sql/__tests__/redshift.integration.ts': 183,
   'infra/load/agents/as-tested.integration.ts': 181,
+  'apps/agent-runtime/src/__tests__/web-killed.integration.ts': 179,
+  'apps/agent-runtime/src/__tests__/google-killed.integration.ts': 178,
   'infra/load/agents/change-secrets.integration.ts': 178,
-  'infra/load/agents/files.integration.ts': 65,
+  'packages/agent-runtime/src/engine/__tests__/stops.integration.ts': 172,
+  'apps/platform-api/src/studio/git/__tests__/any-order-git.integration.ts': 169,
+  'apps/agent-runtime/src/__tests__/slack-killed.integration.ts': 167,
+  'packages/agent-runtime/src/conversations/__tests__/history.integration.ts': 165,
+  'apps/agent-runtime/src/__tests__/sheets-killed.integration.ts': 161,
+  'apps/agent-runtime/src/__tests__/tries.integration.ts': 159,
   'apps/platform-api/src/specs/agent-chat/__tests__/turns.integration.ts': 156,
+  'apps/agent-runtime/src/__tests__/dev.integration.ts': 154,
   'packages/agent-runtime/src/gateway/__tests__/in-a-conversation.integration.ts': 152,
-  'apps/agent-runtime/src/__tests__/changed-settings.integration.ts': 152,
+  'apps/agent-runtime/src/__tests__/use-planned-killed.integration.ts': 151,
   'apps/platform-api/src/knowledge/__tests__/knowledge-places.integration.ts': 151,
+  'apps/platform-api/src/studio/hosted/real/__tests__/hosted-work.integration.ts': 150,
+  'apps/agent-runtime/src/__tests__/connection-repairs-killed.integration.ts': 148,
   'infra/load/agents/faults/bad-day.integration.ts': 148,
+  'apps/agent-runtime/src/__tests__/quality-rounds-killed.integration.ts': 145,
+  'apps/agent-runtime/src/__tests__/area-proofs-killed.integration.ts': 144,
+  'packages/agent-runtime/src/calculations/__tests__/killed.integration.ts': 142,
   'apps/agent-runtime/src/__tests__/test-command.integration.ts': 141,
-  'apps/agent-runtime/src/__tests__/confluence-killed.integration.ts': 400,
+  'apps/agent-runtime/src/__tests__/test-workers.integration.ts': 136,
+  'apps/agent-runtime/src/__tests__/quality.integration.ts': 135,
+  'apps/agent-runtime/src/__tests__/run-questions-killed.integration.ts': 133,
+  'apps/platform-api/src/studio/assistant/__tests__/ready-systems.integration.ts': 133,
+  'apps/agent-runtime/src/__tests__/quality-rounds.integration.ts': 131,
   'apps/agent-runtime/src/__tests__/chats-killed.integration.ts': 130,
+  'apps/agent-runtime/src/__tests__/other-agents-killed.integration.ts': 126,
+  'apps/agent-runtime/src/__tests__/search-killed.integration.ts': 124,
   'infra/load/agents/templates-as-tested.integration.ts': 123,
-  'apps/platform-api/test/guest-routes.integration.ts': 122,
+  'apps/agent-runtime/src/package-tests/__tests__/bench.integration.ts': 122,
   'apps/platform-api/src/studio/runtimes/__tests__/real-runtime.integration.ts': 122,
+  'apps/platform-api/test/guest-routes.integration.ts': 122,
+  'apps/agent-runtime/src/__tests__/usage-killed.integration.ts': 120,
+  'apps/agent-runtime/src/__tests__/tables-killed.integration.ts': 119,
   'apps/platform-api/src/specs/rule-evidence/__tests__/pushes.integration.ts': 119,
   'apps/platform-api/src/specs/__tests__/recovery-work.integration.ts': 118,
-  'packages/agent-runtime/src/engine/__tests__/stops.integration.ts': 117,
+  'packages/agent-runtime/src/gateway/__tests__/any-order.integration.ts': 117,
+  'packages/agent-runtime/src/connectors/sql/__tests__/databricks.integration.ts': 116,
+  'apps/agent-runtime/src/__tests__/set-up-project.integration.ts': 114,
   'infra/load/agents/faults/faults.integration.ts': 114,
-  'packages/agent-runtime/src/knowledge-bases/__tests__/own-index-many.integration.ts': 110,
   'packages/agent-runtime/src/knowledge-bases/__tests__/own-index-killed.integration.ts': 113,
-  'apps/agent-runtime/src/__tests__/tries.integration.ts': 109,
+  'apps/platform-api/src/knowledge/meetings/__tests__/arriving-meetings-week-teams.integration.ts': 111,
+  'apps/agent-runtime/src/__tests__/models-list-killed.integration.ts': 110,
+  'packages/agent-runtime/src/knowledge-bases/__tests__/own-index-many.integration.ts': 110,
+  'apps/agent-runtime/src/__tests__/test-groups.integration.ts': 106,
+  'apps/agent-runtime/src/__tests__/area-settings.integration.ts': 105,
+  'apps/agent-runtime/src/__tests__/case-tests-killed.integration.ts': 105,
+  'apps/agent-runtime/src/__tests__/returned-goods.integration.ts': 104,
   'apps/platform-api/src/specs/search/__tests__/search.integration.ts': 104,
+  'apps/agent-runtime/src/__tests__/judges-a-group-killed.integration.ts': 103,
+  'apps/agent-runtime/src/__tests__/studio-rounds.integration.ts': 103,
+  'apps/agent-runtime/src/__tests__/memory-of-me-killed.integration.ts': 102,
+  'apps/agent-runtime/src/__tests__/proposed-memory-killed.integration.ts': 102,
+  'apps/agent-runtime/security/console.integration.ts': 100,
+  'infra/load/agents/files.integration.ts': 65,
 }
-/** The seconds of a file that is not one of them. */
-const OTHER_FILE = 14
+/** The seconds of a file that is not one of them: 362 of the Runtime took 30 on average, 55 of platform-api 17. */
+export const OTHER_FILE = 25
 
 /**
  * The files of `--shard=<i>/<n>`, in their order. The longest file goes first, each to the shard with the least to do, so
@@ -253,7 +329,8 @@ async function runFile(file: string, sink: string[], env: Record<string, string 
 
 export async function main(args: string[], env: Record<string, string | undefined> = process.env): Promise<number> {
   const filter = args.find((a) => !a.startsWith('-'))
-  const files = shardOf(findIntegrationTests().filter((f) => !filter || f.includes(filter)), option(args, 'shard'))
+  const without = option(args, 'without')
+  const files = shardOf(findIntegrationTests().filter((f) => (!filter || f.includes(filter)) && (!without || !f.includes(without))), option(args, 'shard'))
   const jobs = jobsOf(option(args, 'jobs'))
   if (args.includes('--list')) {
     for (const f of files) console.log(f)

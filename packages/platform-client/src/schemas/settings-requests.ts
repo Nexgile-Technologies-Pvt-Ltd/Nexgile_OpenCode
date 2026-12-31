@@ -36,6 +36,7 @@ export const SETTING_REQUESTS = {
   'file-limit': ['orgs.fileLimit.set'],
   previews: ['previews.saveRules'],
   'published-pages': ['publications.saveRules'],
+  'own-computers': ['computers.saveRules'],
   'shared-chats': ['sharedChats.saveRules'],
   addresses: ['addressList.set'],
   'ai-connections': ['ai.connections.update', 'ai.connections.rotateKey', 'ai.connections.delete'],

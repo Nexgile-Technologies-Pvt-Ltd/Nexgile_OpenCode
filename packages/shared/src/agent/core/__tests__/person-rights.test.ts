@@ -1,5 +1,6 @@
 /** CTL-3: what the agent does for somebody only when they may do it themselves. */
 import { afterEach, describe, expect, it } from 'bun:test'
+import { onRefusedWork, type RefusedWork } from '../../../rule-sets/refused-work.ts'
 import { approvesChange, mergesChange, personRefusal, personToolRefusal, setPersonRights, stillMay, type PersonAct } from '../person-rights.ts'
 
 afterEach(() => setPersonRights(null))
@@ -104,6 +105,21 @@ describe('what is asked of the host', () => {
     expect(personToolRefusal('s', { source: 'gitlab', tool: 'accept_merge_request' })).toBe('no merge')
     expect(personToolRefusal('s', { source: 'github', tool: 'create_pull_request' })).toBeUndefined()
     expect(asked).toEqual(['of-s:sources', 'of-s:merge', 'of-s:sources', 'of-s:sources', 'of-s:merge', 'of-s:sources'])
+  })
+
+  it('what is refused now is told on, once for each try, and what is only asked is not (LST-3)', () => {
+    const told: RefusedWork[] = []
+    onRefusedWork((one) => { told.push(one) })
+    host(['merge', 'sources', 'sign_ins', 'threads'])
+    personToolRefusal('s', { command: 'gh pr merge 1' })
+    personToolRefusal('s', { command: 'ls' })
+    personToolRefusal('t', { source: 'github', tool: 'merge_pull_request' })
+    personRefusal('s', 'sign_ins')
+    stillMay('mia', 'threads')
+    host([])
+    personToolRefusal('s', { command: 'gh pr merge 1' })
+    onRefusedWork(null)
+    expect(told).toEqual([{ by: 'right', what: 'merge', sessionId: 's' }, { by: 'right', what: 'sources', sessionId: 't' }])
   })
 
   it('what happens later is asked for whoever wanted it, or for nobody known', () => {

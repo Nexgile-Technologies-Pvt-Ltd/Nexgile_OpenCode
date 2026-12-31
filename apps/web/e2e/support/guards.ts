@@ -61,9 +61,11 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     // (WebKit writes the address as `http: /localhost:5180/…`), and the app's own compiled programs (.wasm), which a
     // worker fetches: one that is missing is reported as "Failed to load resource" with the status, and stays caught.
     // Also the site's first page, `/`, which the app reads when a part of it did not load (src/shell/new-build.ts): the
-    // navigation that cancels the part cancels that question too.
-    pattern: /^Fetch API cannot load https?: ?\/{1,2}(?:localhost|127\.0\.0\.1)(?::\d+)?\/(?:api\/v1\/\S*|\S+\.wasm)? due to access control checks\.$/,
-    reason: 'WebKit reports a same-origin platform call, a compiled program of the app or the question for a newer version, that a navigation cancelled, as an access control error',
+    // navigation that cancels the part cancels that question too. And the parts of the built app that a page names ahead
+    // of their use (`<link rel="modulepreload">`): a WebKit without that kind of link gets them from a `fetch` of the
+    // bundler's. One that is missing is reported with its status, and stays caught.
+    pattern: /^Fetch API cannot load https?: ?\/{1,2}(?:localhost|127\.0\.0\.1)(?::\d+)?\/(?:api\/v1\/\S*|\S+\.wasm|assets\/[\w.-]+\.js)? due to access control checks\.$/,
+    reason: 'WebKit reports a same-origin platform call, a compiled program or a part of the app or the question for a newer version, that a navigation cancelled, as an access control error',
   },
   {
     // A lazily loaded module of the app that a navigation cut off (the tab sent to sign in by a 401, a test opening

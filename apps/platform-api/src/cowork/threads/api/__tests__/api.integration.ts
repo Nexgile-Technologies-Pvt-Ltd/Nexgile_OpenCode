@@ -417,6 +417,23 @@ describe('waiting for a change', () => {
     expect([still.version, still.costUsd]).toEqual([thread.version, 0.7])
   })
 
+  // LST-4: some calls that wait at night rang the alarms for slow answers
+  test('the time that a call waits is no slowness of ours in the numbers, and stands in the log', async () => {
+    const thread = await working(ravi)
+    const { requestDuration } = T.app.deps.metrics
+    const read = { route: 'threads.read', method: 'GET' }
+    const before = requestDuration.observed(read)
+    await T.get('threads.read', ravi, { threadId: thread.id, query: 'waitFor=change&seconds=2' })
+    const after = requestDuration.observed(read)
+    expect(after.count).toBe(before.count + 1)
+    expect(after.sum - before.sum).toBeLessThan(1)
+    const line = T.app.logs().findLast((l) => l.event === 'request' && l.route === read.route)!
+    expect(line.waited_ms).toBeWithin(1_900, 4_000)
+    expect(line.duration_ms).toBeLessThan(1_000)
+    await T.get('threads.read', ravi, { threadId: thread.id })
+    expect(T.app.logs().findLast((l) => l.event === 'request' && l.route === read.route)).not.toHaveProperty('waited_ms')
+  })
+
   test('a question, a pull request or a report that the workspace tells again is no change', async () => {
     const thread = await working(ravi)
     const pr = { url: `https://github.com/${T.repos.app.name}/pull/12`, number: 12, title: 'Cart', state: 'open', checks: 'pending', at: new Date(T.w.clock.now).toISOString() }

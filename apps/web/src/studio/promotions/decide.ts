@@ -36,6 +36,11 @@ export function withDecision(decisions: readonly StudioPromotionDecision[], next
   const place = keyOf({ ...next, seen: '' })
   return [...decisions.filter((one) => keyOf({ ...one, seen: '' }) !== place), next]
 }
+/** What was decided about other places of the same file. Only they change what the lines around this place say. */
+export function besideOf(decisions: readonly StudioPromotionDecision[], conflict: StudioPromotionConflict): StudioPromotionDecision[] {
+  const place = keyOf({ ...conflict, seen: '' })
+  return decisions.filter((one) => one.file === conflict.file && keyOf({ ...one, seen: '' }) !== place)
+}
 
 // ── where it is ──────────────────────────────────────────────────────────────
 

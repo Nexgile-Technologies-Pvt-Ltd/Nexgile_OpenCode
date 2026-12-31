@@ -152,6 +152,7 @@ export async function onPush(env: TaskTriggersEnv, e: GitEvent): Promise<number>
   const all: Hit[] = []
   const asks: Listener[] = []
   for (const [userId, theirs] of byMaker(listeners)) {
+    await env.rights.beforeWork({ orgId: e.orgId, userId }, { repositoryIds: [push.repositoryId] })
     const found = await hitsOf(env, e.orgId, userId, theirs, push, false)
     all.push(...found.hits)
     asks.push(...found.asks)

@@ -38,6 +38,9 @@ export function doorOf(route: Pick<AnyRouteDef, 'id' | 'method'>, action: Action
   return route.method === 'GET' || SHOWS.has(route.id) ? 'shows' : 'takes'
 }
 
+/** What they list depends on what the person may read, although their answer has no field for a repository. */
+const BY_RIGHTS: ReadonlySet<string> = new Set(['sharedChats.list'])
+
 const NAMES = /"(?:\w*[rR]epositor\w*|fullName|repo)":/
 const naming = new Map<string, boolean>()
 
@@ -45,6 +48,7 @@ const naming = new Map<string, boolean>()
 export function namesRepositories(route: Pick<AnyRouteDef, 'id' | 'response'>): boolean {
   const known = naming.get(route.id)
   if (known !== undefined) return known
+  if (BY_RIGHTS.has(route.id)) return true
   let names = true
   try {
     names = route.response !== undefined && NAMES.test(JSON.stringify(z.toJSONSchema(route.response as z.ZodType, { unrepresentable: 'any' })))
@@ -66,6 +70,12 @@ export function workspaceIdIn({ params, query, body }: { params?: unknown; query
     if (typeof id === 'string' && UUID.test(id)) return id.toLowerCase()
   }
   return null
+}
+
+/** The shared chat that a route opens (COL-3): it says what its workspace works with to somebody who may have no place there. */
+export function sharedChatIdIn({ params }: { params?: unknown }): string | null {
+  const id = params !== null && typeof params === 'object' && 'sharedChatId' in params ? params.sharedChatId : null
+  return typeof id === 'string' && UUID.test(id) ? id.toLowerCase() : null
 }
 
 /** The ids of repositories in what a route was asked with. */

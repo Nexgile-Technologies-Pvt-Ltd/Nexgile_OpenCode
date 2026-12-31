@@ -34,12 +34,14 @@ export type JobHandler = (payload: Record<string, unknown>, ctx: JobContext) => 
 /**
  * Thrown by a handler that must wait until a known time before its next attempt (a GitHub rate limit's reset time,
  * PLT-05): the job fails like any other (it counts as an attempt), and runs again at `retryAt` (at most 24 hours
- * ahead) instead of after the usual backoff.
+ * ahead) instead of after the usual backoff. `isNotCounted`: it did nothing wrong and waits for something that ends by
+ * itself, so this was no attempt; from the job's second day on it is one.
  */
 export class RetryJobAt extends Error {
   constructor(
     readonly retryAt: Date,
     message: string,
+    readonly isNotCounted = false,
   ) {
     super(message)
     this.name = 'RetryJobAt'

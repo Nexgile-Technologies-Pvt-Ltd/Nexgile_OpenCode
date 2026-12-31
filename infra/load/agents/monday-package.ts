@@ -64,6 +64,9 @@ export function mondayFiles(): Map<string, Uint8Array> {
   return files
 }
 
+/** What an area takes that says nothing about it. */
+export const USUAL_FILE = 50 * 2 ** 20
+
 export interface Around {
   /** Address of the object store, with the bucket that is there and its key in the environment. */
   objects: Pick<ObjectStore, 'address' | 'bucket'>
@@ -74,13 +77,15 @@ export interface Around {
   grpcPort: number
   /** The parts of the area. Without them all that there are. */
   parts?: readonly string[]
+  /** The largest file that comes in, in bytes. More than an area takes that says nothing is in its settings, and only a version with STP-7 (#2175) knows them. */
+  largestFile?: number
   /** So many seconds a model may take a question and say nothing before it is asked again. */
   modelWithin?: number
 }
 
 /** The settings of the installation with every part on, and with everything around the Runtime at an address of its own that can be cut. */
 export const mondaySettings =
-  ({ objects, boxes, studio, index, grpcPort, parts = Object.keys(AREA_PARTS), modelWithin = 30 }: Around) =>
+  ({ objects, boxes, studio, index, grpcPort, parts = Object.keys(AREA_PARTS), largestFile = 0, modelWithin = 30 }: Around) =>
   (settings: string): string => {
     const changed = (text: string, from: string | RegExp, to: string): string => {
       const next = text.replace(from, to)
@@ -88,7 +93,7 @@ export const mondaySettings =
       return next
     }
     let text = changed(settings, 'objects: { folder: ./objects }', `objects: { s3: { bucket: ${objects.bucket}, region: us-east-1, endpoint: "${objects.address}", accessKeyId: { env: LOAD_S3_ID }, secretAccessKey: { env: LOAD_S3_KEY } } }`)
-    text = changed(text, '    name: Finance\n', `$&    features: [${parts.join(', ')}]\n`)
+    text = changed(text, '    name: Finance\n', `$&    features: [${parts.join(', ')}]\n${largestFile > USUAL_FILE ? `    fileSizes: { file: ${Math.ceil(largestFile / 2 ** 20)}, start: 500 }\n` : ''}`)
     text = changed(
       text,
       /^( {6})ledger:/m,

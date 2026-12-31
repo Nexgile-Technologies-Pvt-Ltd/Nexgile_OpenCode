@@ -19,8 +19,10 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { SsoProvider } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
+import { dbAuthorizer, ResourceGrantRegistry } from '../src/authz/authorize.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
 import { createGateway, type Gateway } from '../src/modules/gateway/index.ts'
+import { workspaceGrantResolver } from '../src/modules/runners/access.ts'
 import type { DomainTxtResolver } from '../src/modules/sso/dns.ts'
 import { issueInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { createSsoMetrics } from '../src/modules/sso/metrics.ts'
@@ -28,6 +30,7 @@ import { PlansFile } from '../src/modules/usage/limits.ts'
 import { assignPlan, upsertPlans } from '../src/modules/usage/plans.ts'
 import { MetricsRegistry } from '../src/observability/metrics.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../src/server.ts'
+import { specsCoreResolvers } from '../src/specs/authz.ts'
 import { isRefused, RawWs } from '../scripts/lib/raw-ws.ts'
 import devPlans from './fixtures/plans/dev-plans.json'
 import { guardedValue } from './helpers/secret-guard.ts'
@@ -437,7 +440,10 @@ describe('the gateway upgrade (acceptance criterion 4)', () => {
   beforeAll(async () => {
     o = await acme()
     expect((await app.call(o.owner, 'PATCH', settings(o), { enforced: true })).status).toBe(200)
-    const gw = w.app({ config: { port: 0, internalPort: 0 }, deps: { lifecycle: new Lifecycle(), sso: { dns, metrics: ssoMetrics, providers: new Map() } } })
+    // the workspaces and the projects as in the service
+    const grants = new ResourceGrantRegistry()
+    for (const resolver of [workspaceGrantResolver, ...specsCoreResolvers()]) grants.register(resolver)
+    const gw = w.app({ config: { port: 0, internalPort: 0 }, deps: { lifecycle: new Lifecycle(), authorizer: dbAuthorizer(w.t.db, { grants }), sso: { dns, metrics: ssoMetrics, providers: new Map() } } })
     gateway = createGateway(gw.deps, { instanceId: 'sso-enforcement', timers: false })
     const webSockets = new WebSocketRouteRegistry()
     webSockets.register(gateway.route)
@@ -467,5 +473,57 @@ describe('the gateway upgrade (acceptance criterion 4)', () => {
     expect(denied.map((d) => d.details.reason)).toEqual(['sso_required'])
     // no such workspace: the contractor is past enforcement and gets what any member gets
     expect((await upgrade(o.contractor)).body.error.code).not.toBe('sso_required')
+  })
+
+  test('a line that is open when the organisation turns its own sign-in on ends for whoever signed in elsewhere, and for nobody else (LST-3)', async () => {
+    const at = new Date(w.clock.now)
+    const workspaceId = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, provider)
+      values (${workspaceId}, ${o.org.id}, 'Shop', ${o.owner.userId}, 'interactive', 'running', 'running', 'fake')`
+    const people = { member: o.member, contractor: o.contractor, owner: o.owner }
+    for (const [name, { userId }] of Object.entries(people)) await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${workspaceId}, ${o.org.id}, ${userId}, ${name === 'owner' ? 'owner' : 'editor'}, ${o.owner.userId}, ${at})`
+    expect((await app.call(o.owner, 'PATCH', settings(o), { enforced: false })).status).toBe(200)
+    const lines = {} as Record<keyof typeof people, RawWs>
+    for (const name of Object.keys(people) as Array<keyof typeof people>) {
+      const line = await RawWs.open(`ws://127.0.0.1:${servers.public.port}/api/v1/orgs/${o.org.id}/workspaces/${workspaceId}/rpc`, { headers: { Origin: new URL(BASE).origin, Cookie: people[name].cookie } })
+      if (isRefused(line)) throw new Error(`${name}: ${line.status} ${line.body}`)
+      lines[name] = line
+    }
+    // the events of a project, which an open page hears
+    const project = await app.call(o.owner, 'POST', `/api/v1/orgs/${o.org.id}/spec-projects`, { name: 'Shop', key: 'SHOP', visibility: 'organisation' })
+    expect([project.status, project.text]).toEqual([201, project.text])
+    const isOver = {} as Record<keyof typeof people, boolean>
+    const leaves = new AbortController()
+    for (const name of Object.keys(people) as Array<keyof typeof people>) {
+      const events = await fetch(`http://127.0.0.1:${servers.public.port}/api/v1/orgs/${o.org.id}/spec-projects/${project.body.id}/events`, { headers: { cookie: people[name].cookie, accept: 'text/event-stream' }, signal: leaves.signal })
+      if (events.status !== 200) throw new Error(`${name}: ${events.status} ${await events.text()}`)
+      isOver[name] = false
+      void events.text().then(() => (isOver[name] = true), () => undefined)
+    }
+    const until = async (is: () => boolean) => {
+      for (const end = Date.now() + 5_000; !is() && Date.now() < end; ) await Bun.sleep(20)
+    }
+    // a change that asks nobody for another sign-in ends nothing
+    expect((await app.call(o.owner, 'PATCH', settings(o), { jitEnabled: true })).status).toBe(200)
+    expect((await app.call(o.owner, 'PATCH', settings(o), { enforced: true })).status).toBe(200)
+    expect(await lines.member.waitClose(5_000)).toMatchObject({ code: 4106, reason: 'sso_required' })
+    // both were looked at with the same change: an answer over each line shows that it is still there
+    await Bun.sleep(200)
+    expect([lines.contractor.closed, lines.owner.closed]).toEqual([null, null])
+    await until(() => isOver.member)
+    expect(isOver).toEqual({ member: true, contractor: false, owner: false })
+
+    // the domain of the other person is verified afterwards: from then on it is a must for them too
+    const domain = o.contractor.email.split('@')[1]!
+    const added = await app.call(o.owner, 'POST', `/api/v1/orgs/${o.org.id}/domains`, { domain })
+    zone.set(added.body.record.name, [[added.body.record.value]])
+    expect((await app.call(o.owner, 'POST', `/api/v1/orgs/${o.org.id}/domains/${added.body.id}/verify`, undefined)).body.domain?.state).toBe('verified')
+    expect(await lines.contractor.waitClose(5_000)).toMatchObject({ code: 4106, reason: 'sso_required' })
+    expect(lines.owner.closed).toBeNull()
+    await until(() => isOver.contractor)
+    expect(isOver).toEqual({ member: true, contractor: true, owner: false })
+    leaves.abort()
+    for (const line of Object.values(lines)) line.destroy()
   })
 })

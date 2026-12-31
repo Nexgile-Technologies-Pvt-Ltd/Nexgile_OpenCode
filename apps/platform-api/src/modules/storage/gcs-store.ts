@@ -26,6 +26,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import {
   assertKey,
+  awayOf,
   assertPart,
   assertPartSize,
   assertPrefix,
@@ -664,15 +665,15 @@ export function createGcsStore(config: GcsStoreConfig): ObjectStore {
     },
 
     async check(bucket) {
-      const problem = (detail: string) => ({ ok: false as const, problem: `the ${bucket} bucket "${name(bucket)}" ${detail}` })
+      const problem = (detail: string, status = 0) => ({ ok: false as const, problem: `the ${bucket} bucket "${name(bucket)}" ${detail}`, ...awayOf(status) })
       try {
         const marker = await request('check', bucket, objectUrl(bucket, MARKER_KEY), {}, async (res) => ({ status: res.status, code: res.ok ? 'ok' : await errorCodeOf(res) }))
         if (marker.status === 200) return { ok: true }
-        if (marker.status !== 404) return problem(`is not reachable (${marker.code})`)
+        if (marker.status !== 404) return problem(`is not reachable (${marker.code})`, marker.status)
         // A 404 is a missing marker or a missing bucket: a listing tells them apart.
         const listing = await request('check', bucket, listUrl(bucket, { prefix: MARKER_KEY, maxResults: '1' }), {}, async (res) => ({ status: res.status, code: res.ok ? 'ok' : await errorCodeOf(res) }))
         if (listing.status === 200) return { ok: true }
-        return problem(listing.status === 404 ? 'does not exist' : `is not reachable (${listing.code})`)
+        return problem(listing.status === 404 ? 'does not exist' : `is not reachable (${listing.code})`, listing.status)
       } catch (err) {
         return problem(`is not reachable (${err instanceof ObjectStoreUnavailableError ? err.reason : 'error'})`)
       }

@@ -90,7 +90,7 @@ export const AuditEventItem = z.strictObject({
   actor: z.strictObject({
     type: AuditActorTypeSchema,
     id: z.string().max(200).nullable(),
-    /** The person's display name now (null for anyone but a current member, for a member who gave none, and for non-person actors). */
+    /** The person's display name now (null for anyone but a current member, for a member who gave none, and for non-person actors). A `runner` has the name of whoever it worked for, where it knows one. */
     displayName: z.string().max(200).nullable(),
     /** Whether the person is a member now: without a name, this tells them from somebody who left. */
     isMember: z.boolean(),

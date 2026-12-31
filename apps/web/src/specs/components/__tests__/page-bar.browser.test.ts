@@ -134,6 +134,22 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
     })
   }, 60_000)
 
+  test('its words change while what stands beside it lets go of the room for a moment: no part stands outside the bar afterwards', async () => {
+    await open(async page => {
+      await show(page, { width: 420, people: 0, fact: null })
+      const before = (await line(page)).parts
+      // a side sheet that is drawn anew: the room is free, the bar is drawn with other words, and the sheet has the room again, all in one step
+      await page.evaluate(() => {
+        const box = document.getElementById('box')!
+        box.style.minWidth = '1200px'
+        ;(window as unknown as PageBarPage).set({ fact: 'Version 3, changed two days ago' })
+        box.style.minWidth = ''
+      })
+      await settle(page)
+      expect(await line(page)).toEqual({ parts: before, wrong: [] })
+    })
+  }, 60_000)
+
   test('forty people: the number after the faces opens the list of them all, whoever looks first, then by name; keys move it and Escape leads back', async () => {
     await open(async page => {
       const names = ['Priya Okafor', 'Zoe Martin', 'Élodie Durand', 'anna Berg', 'لينا حداد', 'María del Carmen Fernández-Villaverde y Ruiz de la Torre']

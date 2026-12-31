@@ -80,7 +80,7 @@ function slugOf(text: string): string {
 /** A heading's text without any of the marks, the underscores of a name included: what an anchor's slug has always been made of. */
 const withoutMarks = (text: string) => text.replace(/[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}/g, '').replace(/\s+/g, ' ').trim();
 
-const cut = (text: string) => Array.from(text).slice(0, SOURCE_ANCHOR_TEXT_MAX_CHARS).join('');
+const cut = (text: string) => (text.length <= SOURCE_ANCHOR_TEXT_MAX_CHARS ? text : Array.from(text).slice(0, SOURCE_ANCHOR_TEXT_MAX_CHARS).join(''));
 
 /**
  * Every place of a document a source can be attached to, in the order of the text. `kind` is the document's kind;

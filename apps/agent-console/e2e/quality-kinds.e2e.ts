@@ -225,6 +225,9 @@ test('who sees what a judge said about a conversation: whoever had it, and never
     await expect(low(page).getByRole('row')).toHaveCount(3)
     await expect(low(page)).toContainText('Reached the goal: 2 of 5')
     await expect(low(page)).not.toContainText('Lena')
+    // and why: not a word of anybody's access, because nothing had to be read with it
+    await expect(low(page)).toContainText(page === olga.page ? 'This is from the conversation of another person.' : 'What they wrote about a conversation is read only by the person who had it')
+    await expect(low(page)).not.toContainText(/access of another person|Operators and auditors read it/)
     expect(await low(page).locator('a[href*="/conversations/"]').count()).toBe(0)
     const said = await (await api('GET', 'quality/runs?kind=talk')).json()
     expect(JSON.stringify(said)).not.toContain('Lena')

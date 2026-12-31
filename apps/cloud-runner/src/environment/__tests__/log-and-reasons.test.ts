@@ -54,7 +54,7 @@ describe('the log of a build', () => {
   })
 
   describe('a secret that is broken over lines', () => {
-    const TOKEN = 'npm_9fKq27LmZx81RtVw55YbNc3dQa'
+    const TOKEN = 'npm_9fKq27LmZx81RtVw55YbNc3dQa' // gitleaks:allow: a test value, not a secret (OPS-05)
     const secrets = { NPM_TOKEN: TOKEN, DATABASE_URL: 'postgres://shop:s3cr3t-pass@db.acme.test/shop' }
     const make = (more = {}) => {
       const forms = secretForms(secrets)

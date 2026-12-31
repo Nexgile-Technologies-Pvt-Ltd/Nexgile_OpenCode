@@ -201,13 +201,18 @@ test('sixty places over every kind of file, each decided in the browser', async 
   test.setTimeout(300_000)
   const main = await makeProject(page.request, org, 'Sixty places', [...FILES].map(([path, content]) => ({ path, content })))
   const [found, inCode]: [number[], string[]] = [[], []]
+  // whoever goes through many places is faster than the service can work out the whole again after each: a choice asks for nothing, a place for its lines in both branches
+  let asked = 0
+  page.on('request', (request) => { if (/\/promotions\/(files|look|compare)$/.test(new URL(request.url()).pathname)) asked += 1 })
   for (const [nr, round] of inRounds().entries()) {
     const [theirs, mine] = [await branchOf(page.request, org, main, `one-${nr}`), await branchOf(page.request, org, main, `other-${nr}`)]
     for (const [branch, side] of [[theirs, round.theirs], [mine, round.mine]] as const) {
       await save(page.request, org, branch, [...side].flatMap(([path, content]) => (FILES.get(path) === content ? [] : [{ path, content }])), [...FILES.keys()].filter((path) => !side.has(path)))
     }
     await openBring(page, org, mine, theirs)
+    await expect(panel(page)).toHaveAttribute('data-ready', '')
     await page.locator('[data-go-through]').click()
+    asked = 0
     for (let at = 1; at <= round.places; at += 1) {
       await expect(through(page).locator(`[data-through-at="${at}"]`)).toBeVisible()
       const shown = await through(page).locator('[data-shown]').getAttribute('data-shown')
@@ -217,6 +222,8 @@ test('sixty places over every kind of file, each decided in the browser', async 
       await through(page).getByRole('radio').last().check()
       await through(page).locator('[data-through-next]').click()
     }
+    // and once more all of it, when the last place is decided
+    expect(asked, `questions to the service for ${round.places} places`).toBeLessThanOrEqual(2 * round.places + 4)
     await expect(through(page)).toHaveCount(0)
     found.push(round.places)
     await expect(panel(page).locator(`[data-open="0"][data-decided="${round.places}"]`)).toBeVisible()

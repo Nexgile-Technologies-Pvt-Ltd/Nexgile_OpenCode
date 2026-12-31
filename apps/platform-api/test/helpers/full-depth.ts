@@ -6,5 +6,5 @@ import type { OrgsWorld } from './two-orgs.ts'
 export async function setFullDepth(w: Pick<OrgsWorld, 't' | 'deps'>, on: boolean, ...orgIds: string[]): Promise<void> {
   const rules = { enabled: true, allowOrgs: on ? orgIds : [], denyOrgs: on ? [] : orgIds }
   await changeFlag(w.t.db, FULL_DEPTH_FLAG, () => rules, { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `test: ${on ? 'on' : 'off'}` })
-  await w.deps.flags.refresh()
+  await w.deps.flags.reread()
 }

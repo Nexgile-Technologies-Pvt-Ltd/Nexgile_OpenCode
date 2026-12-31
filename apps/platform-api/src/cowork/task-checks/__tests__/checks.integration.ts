@@ -17,6 +17,7 @@ import { insertTrigger } from '../../task-triggers/store.ts'
 import { AT_ONCE, HOLD_MS, sweepChecks, TRIES } from '../job.ts'
 import { CHECK_NOTICE_JOB } from '../notice.ts'
 import { CHECK_JOB } from '../plan.ts'
+import { readCheck, settleVerdicts } from '../store.ts'
 
 setDefaultTimeout(60_000)
 
@@ -291,6 +292,20 @@ describe('a script of the workspace', () => {
     expect(await row(ws)).toMatchObject({ decided: 4, spent: 0 })
   })
 
+  test('two answers to one message: the first one counts, and is counted once', async () => {
+    const { ws, url } = await fresh(script())
+    await s.send(url, severity(5))
+    const messageId = (await overview(ws)).messages[0]!.id
+    const key = { workspaceId: ws, taskId: 't1' }
+    const now = new Date(s.w.clock.now)
+    const settled = (answer: 'yes' | 'no') =>
+      s.w.t.db.withOrg(s.A, async (tx) => settleVerdicts(tx, key, (await readCheck(tx, key, now, { lock: true }))!, 'waiting', new Map([[messageId, { answer, reason: answer, problem: null, result: null, usd: 0 } as Verdict]]), now))
+    expect(await settled('yes')).toMatchObject({ waiting: 1, skipped: 0 })
+    expect(await settled('no')).toMatchObject({ waiting: 0, skipped: 0 })
+    expect(await states(ws)).toMatchObject([[1, 'waiting', null, 'yes', 'yes']])
+    expect(await row(ws)).toMatchObject({ decided: 1 })
+  })
+
   test('that takes too long, breaks or finds a full disk starts nothing, with its reason', async () => {
     for (const problem of ['too_slow', 'script_error', 'no_script', 'no_disk', 'not_started'] as const) {
       for (const failed of ['ask', 'skip'] as const) {
@@ -375,6 +390,34 @@ describe('a person decides', () => {
     expect(audited.map((r) => (r.details as { run: boolean }).run)).toEqual([true, false])
   })
 
+  test('the run is in the name of who said yes, not of who made the address', async () => {
+    const { ws, url } = await fresh(sentence())
+    await s.send(url, { title: HALF })
+    await work()
+    const [asking] = await s.messages(ws, 't1')
+    expect([asking!.state, asking!.in_name_of]).toEqual(['asking', s.P.owner.userId])
+    expect((await decide(ws, asking!.id, true, s.P.editor)).status).toBe(200)
+    await s.jobs()
+    expect(s.spaces.numbers(ws)).toEqual([1])
+    expect((await s.messages(ws, 't1'))[0]!.in_name_of).toBe(s.P.editor.userId)
+  })
+
+  test('a yes starts nothing while a limit is reached or the task is off, and the question stays; a no is always taken', async () => {
+    const { ws, url } = await fresh(sentence())
+    for (let i = 0; i < 2; i++) await s.send(url, { title: `${HALF} ${i}` })
+    await work()
+    const [first, second] = await s.messages(ws, 't1')
+    const told = (more: Parameters<typeof task>[1]) => s.tell(ws, [task('t1', { uses: ['title'], ...more })])
+    await told({ limit: { by: 'hour', until: new Date(s.w.clock.now + 600_000).toISOString(), waits: false, skips: null } })
+    expect((await decide(ws, first!.id, true)).body.error).toMatchObject({ code: 'conflict', details: { reason: 'limit_hour' } })
+    await told({ enabled: false, limit: null })
+    expect((await decide(ws, first!.id, true)).body.error.code).toBe('task_off')
+    expect((await decide(ws, second!.id, false)).status).toBe(200)
+    expect((await s.messages(ws, 't1')).map((m) => m.state)).toEqual(['asking', 'skipped'])
+    await told({ limit: null })
+    expect((await decide(ws, first!.id, true)).status).toBe(200)
+  })
+
   test('not before it asks, nor twice about another one', async () => {
     const { ws, url } = await fresh(sentence())
     await s.send(url, { title: NO })
@@ -401,6 +444,23 @@ describe('a person decides', () => {
     // the new one is not checked again and says nothing of a check of its own
     const [newest] = (await overview(ws)).messages
     expect(newest).toMatchObject({ againOf: messages[1]!.number, check: null, state: 'working' })
+  })
+
+  test('Run it anyway of a message that an older check skipped says nothing against the one of now', async () => {
+    const { ws, url } = await fresh(sentence())
+    await s.send(url, { title: `${NO} before` })
+    await work()
+    s.w.clock.now += MINUTE
+    expect((await save(ws, sentence({ sentence: 'Only when payments fail' }), 1)).status).toBe(200)
+    s.w.clock.now += MINUTE
+    await s.send(url, { title: `${NO} after` })
+    await work()
+    const [after, before] = (await overview(ws)).messages
+    const again = (id: string) => s.call(s.P.editor, 'POST', s.path(ws, 't1', `/messages/${id}/again`), {})
+    expect((await again(before!.id)).status).toBe(202)
+    expect(await row(ws)).toMatchObject({ version: 2, decided: 1, turned: 0 })
+    expect((await again(after!.id)).status).toBe(202)
+    expect(await row(ws)).toMatchObject({ version: 2, decided: 1, turned: 1 })
   })
 
   test('Run it anyway of one whose check failed: it is said who did it, and no decision of the check was turned around', async () => {

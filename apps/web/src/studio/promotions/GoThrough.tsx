@@ -16,14 +16,15 @@ import { FOCUS, Reading } from '../changes/parts'
 import { sentenceOf, textOf } from '../changes/sentences'
 import { placesOf } from '../changes/places'
 import { useRead } from '../changes/use-read'
-import { decisionOf, keyOf, placeOf, shownOf, stepOf, withDecision, type Around, type Shown } from './decide'
+import { besideOf, decisionOf, keyOf, placeOf, shownOf, stepOf, withDecision, type Around, type Shown } from './decide'
 
 const StepPicture = lazy(() => import('./StepPicture'))
 
 const SIDES = ['theirs', 'mine'] as const
 export type SideNames = Readonly<Record<StudioPromotionSide, string>>
-/** The words of the file of a place, with the words of each of the two there. Undefined: this one has no such file. */
-export type TextsOf = (conflict: StudioPromotionConflict, signal: AbortSignal) => Promise<Readonly<Record<StudioPromotionSide, string | undefined>>>
+type Texts = Readonly<Record<StudioPromotionSide, string | undefined>>
+/** The words of the file of a place, with the words of each of the two there. `beside`: what was decided about other places of it. Undefined: this one has no such file. */
+export type TextsOf = (conflict: StudioPromotionConflict, beside: readonly StudioPromotionDecision[], signal: AbortSignal) => Promise<Texts>
 
 export interface GoThroughProps {
   /** The ones to go through, and how many there are in all. */
@@ -139,12 +140,17 @@ function Cards({ take, children }: { take: Omit<TakeProps, 'side' | 'label'> & {
 const SENTENCES = 4
 
 /** Outside of the dialog, so that a test reads it without a browser. */
-export function OnePlace({ conflict, chosen, onTake, names, around, files, textsOf }: { conflict: StudioPromotionConflict; chosen: StudioPromotionSide | null; onTake(side: StudioPromotionSide): void } & Pick<GoThroughProps, 'names' | 'around' | 'files' | 'textsOf'>) {
+export function OnePlace({ conflict, chosen, onTake, names, around, files, read }: {
+  conflict: StudioPromotionConflict
+  chosen: StudioPromotionSide | null
+  onTake(side: StudioPromotionSide): void
+  /** Null: only what stands in the place itself is shown. */
+  read: ((signal: AbortSignal) => Promise<Texts>) | null
+} & Pick<GoThroughProps, 'names' | 'around' | 'files'>) {
   const { t } = useTranslation()
   const group = useId()
   const shown = useMemo(() => shownOf(conflict, around), [conflict, around])
   const step = useMemo(() => stepOf(conflict), [conflict])
-  const read = useMemo(() => textsOf && ((signal: AbortSignal) => textsOf(conflict, signal)), [textsOf, conflict])
   const { value: texts, error, reading } = useRead(read)
   const { file } = conflict
   // what changes for whoever takes the words of the branch that comes, in the sentences of every comparison
@@ -205,6 +211,9 @@ export function GoThrough({ conflicts, total, names, around, files, decisions, t
   const place = useMemo(() => placeOf(conflict, around), [conflict, around])
   const heading = useRef<HTMLHeadingElement>(null)
   const first = useRef(true)
+  // a choice in this place changes nothing that is read for it, so it is read once and does not flicker
+  const beside = JSON.stringify(besideOf(decisions, conflict))
+  const read = useMemo(() => textsOf && ((signal: AbortSignal) => textsOf(conflict, JSON.parse(beside) as StudioPromotionDecision[], signal)), [textsOf, conflict, beside])
   useEffect(() => {
     // the next question is read out from its beginning; the dialog itself has said the first one
     if (!first.current) heading.current?.focus()
@@ -227,7 +236,7 @@ export function GoThrough({ conflicts, total, names, around, files, decisions, t
           {place.length > 1 && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{place.slice(0, -1).join(' › ')}</p>}
           <h3 ref={heading} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{place.at(-1)}</h3>
         </div>
-        <OnePlace key={keyOf(conflict)} conflict={conflict} chosen={chosen} onTake={take} names={names} around={around} files={files} textsOf={textsOf} />
+        <OnePlace key={keyOf(conflict)} conflict={conflict} chosen={chosen} onTake={take} names={names} around={around} files={files} read={read} />
       </div>
     </SettingsDialog>
   )

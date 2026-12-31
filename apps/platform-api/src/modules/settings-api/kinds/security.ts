@@ -126,6 +126,15 @@ export const security = [
     },
     set: (c, value, was) => c.call('publications.saveRules', { body: { ...value, revision: was.seen as number } }),
   }),
+  only('own-computers', {
+    read: 'computers.rules',
+    write: 'computers.saveRules',
+    async get(c) {
+      const { rules, revision, sharing } = await c.call('computers.rules')
+      return { value: rules, about: { sharing }, seen: revision }
+    },
+    set: (c, value, was) => c.call('computers.saveRules', { body: { ...value, revision: was.seen as number } }),
+  }),
   only('shared-chats', {
     read: 'sharedChats.rules',
     write: 'sharedChats.saveRules',

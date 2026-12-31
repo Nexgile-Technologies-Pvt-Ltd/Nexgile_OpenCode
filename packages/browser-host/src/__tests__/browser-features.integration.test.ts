@@ -33,6 +33,7 @@ import { keepBunChildPipes } from '../chromium'
 import { HeadlessBrowserPaneManager } from '../manager'
 import { BrowserMetrics } from '../metrics'
 import { openRecorderPage, type BrowserRecordingEvent } from '../recording'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { LOOPBACK_ONLY_CHROMIUM_ARGS, schemeRefusal, type BrowserNetwork } from '../network'
 import type { BrowserSecretStore, SecretTypedEvent } from '../secrets'
 import { productionNeverSaved, type SignInStore } from '../sign-ins'
@@ -244,6 +245,7 @@ describeChromium('test accounts and saved sign-ins on Chromium (RUN-18)', () => 
       onRecording: event => recordingEvents.push(event),
       signInStore: signIns.store,
       signInCheckDelayMs: 50,
+      signInsRefusal: ({ sessionId }) => (sessionId?.startsWith('kept') ? 'You may not use saved sign-ins here.' : undefined),
       readProject,
     })
   })
@@ -340,6 +342,27 @@ describeChromium('test accounts and saved sign-ins on Chromium (RUN-18)', () => 
     const info = await waitFor(() => manager.listInstances().find(i => i.id === id && i.signIn?.restored)?.signIn)
     expect(info.offer).toBe(false)
     expect(manager.getSteps(id).some(step => step.label.startsWith('Opened with the sign-in saved for staging'))).toBe(true)
+  }, 30_000)
+
+  test('whoever has no right to saved sign-ins gets none, and administrators hear of each try, not of a page that is only opened (LST-3)', async () => {
+    await signInAndSave()
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
+    try {
+      const id = await manager.createForSessionAsync('kept-out')
+      await manager.navigate(id, `${elsewhere}/login`)
+      expect(told).toEqual([])
+      const opened = await manager.navigate(id, `${staging}/login`)
+      expect(opened.notes?.join('\n')).toContain('this browser opened without it. You may not use saved sign-ins here.')
+      expect(told).toEqual([{ by: 'right', what: 'sign_ins', sessionId: 'kept-out' }])
+      const refs = await refsOf(id)
+      await expect(manager.fillElement(id, refs.password, 'secret:staging-admin')).rejects.toThrow('You may not use saved sign-ins here.')
+      expect(told).toHaveLength(2)
+      await manager.fillElement(id, refs.password, 'their own words')
+      expect(told).toHaveLength(2)
+    } finally {
+      onRefusedWork(null)
+    }
   }, 30_000)
 
   test('on a second site and on production, typing by name is refused and the page\'s input log shows no value', async () => {

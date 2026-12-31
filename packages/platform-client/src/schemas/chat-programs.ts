@@ -16,6 +16,11 @@
  * DELETE /api/v1/orgs/:orgId/chat-accounts/:accountId/link      chatPrograms.unlink      org.read (one's own; of others: knowledge.connect)
  * POST   /api/v1/orgs/:orgId/chat-links/look                    chatPrograms.lookAtLink  org.read
  * POST   /api/v1/orgs/:orgId/chat-links/claim                   chatPrograms.claimLink   org.read
+ * GET    /api/v1/orgs/:orgId/chat-workstreams                   chatPrograms.homes       knowledge.connect (AUT-8: the workstreams that live in a channel)
+ * GET    /api/v1/orgs/:orgId/chat-workstreams/of/:workspaceId   chatPrograms.workstreams knowledge.connect, and may start work there (wakes the workspace)
+ * POST   /api/v1/orgs/:orgId/chat-workstreams                   chatPrograms.connectHome the same
+ * PATCH  /api/v1/orgs/:orgId/chat-workstreams/:homeId           chatPrograms.updateHome  knowledge.connect (to look after it: the same as to connect it)
+ * DELETE /api/v1/orgs/:orgId/chat-workstreams/:homeId           chatPrograms.removeHome  knowledge.connect
  * POST   /api/v1/webhooks/chat/:programId                       chatPrograms.hear        the proof of the chat program
  *
  * - A change needs the `version` that was read: 409 `version_conflict` when somebody else changed it meanwhile.
@@ -176,6 +181,57 @@ export const ChatProblem = z.strictObject({
 })
 export type ChatProblem = z.infer<typeof ChatProblem>
 
+// ── AUT-8: workstreams that live in a channel (docs/cloud/workstreams-in-chat.md) ──────────────────────────────────
+
+export const CHAT_HOME_LIMITS = { /** In an organisation, and of one workstream. */ all: 200, ofOne: 10, workstreams: 1_000 } as const
+export const CHAT_HOME_EVERY = ['day', 'week'] as const
+/**
+ * Why a workstream says nothing in its channel and takes nothing from it: nobody looks after it any more, because that person left or may not work in the workspace
+ * now; the channel was closed when somebody agreed to it, and is open now; another company reads the channel; the bot was taken out, or the channel was put away;
+ * the bot was paused; the workstream was archived or deleted.
+ */
+export const CHAT_HOME_HELD = ['nobody', 'public', 'shared', 'left', 'paused', 'archived', 'gone'] as const
+export type ChatHomeHeld = (typeof CHAT_HOME_HELD)[number]
+
+/** When the summary comes: each day, or each week on `day` (0: Sunday), in the time of the channel. */
+const When = {
+  every: z.enum(CHAT_HOME_EVERY),
+  day: z.number().int().min(0).max(6),
+  at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as 09:00'),
+  timeZone: z.string().min(1).max(100),
+}
+const ProjectId = z.string().min(1).max(200)
+export const ChatHome = z.strictObject({
+  id: Id,
+  programId: Id,
+  /** As people call the chat program. */
+  title: Name,
+  room: z.strictObject({ id: Id, name: Name.nullable(), isPrivate: z.boolean() }),
+  workspace: z.strictObject({ id: Id, name: Name }),
+  workstream: z.strictObject({ projectId: ProjectId, name: Name, isPaused: z.boolean() }),
+  ...When,
+  nextAt: Timestamp,
+  held: z.enum(CHAT_HOME_HELD).nullable(),
+  /** Who looks after it; null: nobody does any more. */
+  owner: Person.nullable(),
+  /** Its last summary. What it said stands in the channel and in the workspace: whoever sees this list may not be able to work there. */
+  lastAt: Timestamp.nullable(),
+  version: Version,
+})
+export type ChatHome = z.infer<typeof ChatHome>
+export const ChatHomeList = z.strictObject({ items: z.array(ChatHome).max(CHAT_HOME_LIMITS.all) })
+export type ChatHomeList = z.infer<typeof ChatHomeList>
+/** The workstreams of a workspace, by name. */
+export const ChatWorkstreams = z.strictObject({ items: z.array(z.strictObject({ projectId: ProjectId, name: Name, goal: Name.nullable() })).max(CHAT_HOME_LIMITS.workstreams) })
+export type ChatWorkstreams = z.infer<typeof ChatWorkstreams>
+export const ConnectChatHomeBody = z.strictObject({ roomId: Id, workspaceId: Id, projectId: ProjectId, ...When })
+export type ConnectChatHomeBody = z.input<typeof ConnectChatHomeBody>
+/** `takeOver`: whoever sends it looks after it from now on, and agrees to the channel as it is now. */
+export const UpdateChatHomeBody = z
+  .strictObject({ every: When.every.optional(), day: When.day.optional(), at: When.at.optional(), timeZone: When.timeZone.optional(), takeOver: z.literal(true).optional(), version: Version })
+  .refine((body) => Object.keys(body).length > 1, { message: 'changes nothing: name what is to change' })
+export type UpdateChatHomeBody = z.input<typeof UpdateChatHomeBody>
+
 const Way = { kind: z.string().min(1).max(30), way: z.string().min(1).max(30) }
 export const PrepareChatProgramBody = z.strictObject({ ...Way, /** A program that is connected already and gets another login. Left out: a new one. */ programId: Id.optional() })
 export type PrepareChatProgramBody = z.input<typeof PrepareChatProgramBody>
@@ -240,6 +296,7 @@ const PATH = '/api/v1/orgs/:orgId'
 const Org = z.strictObject({ orgId: Id })
 const One = z.strictObject({ orgId: Id, programId: Id })
 const Room = z.strictObject({ orgId: Id, roomId: Id })
+const Home = z.strictObject({ orgId: Id, homeId: Id })
 const Nothing = z.strictObject({})
 const session = { auth: 'session', scope: 'org' } as const
 
@@ -260,6 +317,11 @@ export const CHAT_PROGRAM_ROUTES = {
   'chatPrograms.unlink': defineRoute({ id: 'chatPrograms.unlink', method: 'DELETE', path: `${PATH}/chat-accounts/:accountId/link`, params: z.strictObject({ orgId: Id, accountId: Id }), response: Nothing, ...session }),
   'chatPrograms.lookAtLink': defineRoute({ id: 'chatPrograms.lookAtLink', method: 'POST', path: `${PATH}/chat-links/look`, params: Org, body: Token, response: ChatLink, ...session }),
   'chatPrograms.claimLink': defineRoute({ id: 'chatPrograms.claimLink', method: 'POST', path: `${PATH}/chat-links/claim`, params: Org, body: Token, response: ChatLinkCode, ...session }),
+  'chatPrograms.homes': defineRoute({ id: 'chatPrograms.homes', method: 'GET', path: `${PATH}/chat-workstreams`, params: Org, response: ChatHomeList, ...session }),
+  'chatPrograms.workstreams': defineRoute({ id: 'chatPrograms.workstreams', method: 'GET', path: `${PATH}/chat-workstreams/of/:workspaceId`, params: z.strictObject({ orgId: Id, workspaceId: Id }), response: ChatWorkstreams, ...session }),
+  'chatPrograms.connectHome': defineRoute({ id: 'chatPrograms.connectHome', method: 'POST', path: `${PATH}/chat-workstreams`, params: Org, body: ConnectChatHomeBody, response: z.strictObject({ item: ChatHome }), ...session }),
+  'chatPrograms.updateHome': defineRoute({ id: 'chatPrograms.updateHome', method: 'PATCH', path: `${PATH}/chat-workstreams/:homeId`, params: Home, body: UpdateChatHomeBody, response: z.strictObject({ item: ChatHome }), ...session }),
+  'chatPrograms.removeHome': defineRoute({ id: 'chatPrograms.removeHome', method: 'DELETE', path: `${PATH}/chat-workstreams/:homeId`, params: Home, response: Nothing, ...session }),
   'chatPrograms.hear': defineRoute({
     id: 'chatPrograms.hear', method: 'POST', path: '/api/v1/webhooks/chat/:programId', params: z.strictObject({ programId: Id }), response: { kind: 'stream', contentTypes: ['text/plain', 'application/json'] },
     idempotency: { byHandler: 'an event is kept once by its key in cowork_chat_events' }, maxBodyBytes: CHAT_PROGRAM_LIMITS.eventBytes, rawBody: { contentTypes: ['application/json', 'application/x-www-form-urlencoded'], timeoutSeconds: 30 }, auth: 'webhook', scope: 'none',

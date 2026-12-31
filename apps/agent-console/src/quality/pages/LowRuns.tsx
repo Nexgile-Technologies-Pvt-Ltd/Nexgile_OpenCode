@@ -17,7 +17,7 @@ import { shortDayIn } from '../../ui/time.ts'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { nounsOf, type Only, type WorkKind } from '../kinds.ts'
-import { type AgentScore, type CaseTestsAre, hiddenText, isLowResult, type JudgedRun, problemText, resultText, worstFirst } from '../words.ts'
+import { type AgentScore, type CaseTestsAre, hiddenAbove, hiddenText, isLowResult, type JudgedRun, problemText, resultText, worstFirst } from '../words.ts'
 import type { ReasonAsked } from './Reasons.tsx'
 import { ToPlace } from './ToPlace.tsx'
 
@@ -141,11 +141,9 @@ const Head = ({ className = '', children }: { className?: string; children: Reac
   </th>
 )
 
-/** Who does not read the words is told so once, and not at each run. */
-function Words({ runs }: { runs: readonly JudgedRun[] }) {
+export function Words({ runs }: { runs: ReadonlyArray<Pick<JudgedRun, 'words' | 'message'>> }) {
   const texts = useTexts()
-  const hidden = runs.find(({ words }) => words === 'hidden')
-  return hidden ? <p className="mb-2 text-label text-secondary">{hiddenText(texts, hidden.words)}</p> : null
+  return hiddenAbove(texts, runs).map((why) => <p key={why} className="mb-2 text-label text-secondary">{why}</p>)
 }
 
 /** Each judge has a line. In the list of low scores only those that did not find it good. */
@@ -196,7 +194,7 @@ function OneRun({ area, run, isAll, tests }: { area: string; run: JudgedRun; isA
               )}
             </td>
             <td role="cell" className={`${CELL} wrap-anywhere`}>
-              {judge ? <><Reason judge={judge} words={run.words} /> <ToPlace area={area} run={run.run} at={judge.pointsAt} /></> : run.problem !== null && problemText(texts, run.problem)}
+              {judge ? <><Reason judge={judge} run={run} /> <ToPlace area={area} run={run.run} at={judge.pointsAt} /></> : run.problem !== null && problemText(texts, run.problem)}
             </td>
             {index === 0 && tests && (
               <td role="cell" rowSpan={count} className={CELL}>
@@ -221,10 +219,11 @@ const wayTo = (area: string, { run, call, conversation }: JudgedRun): string => 
 
 const CELL = 'border-b-0 px-3 py-2.5 @max-xl:block @max-xl:p-0'
 
-export function Reason({ judge, words }: { judge: JudgedRun['judges'][number]; words: JudgedRun['words'] }) {
+export function Reason({ judge, run }: { judge: JudgedRun['judges'][number]; run: Pick<JudgedRun, 'words' | 'message'> }) {
+  const { words } = run
   const texts = useTexts()
   if (judge.reason !== null) return <bdi>{visible(judge.reason)}</bdi>
-  if (words === 'others_data') return <span className="text-secondary">{hiddenText(texts, words)}</span>
+  if (words === 'others_data') return <span className="text-secondary">{hiddenText(texts, run)}</span>
   // who sees no words at all reads it above the list, and a program gives no reason
   return words === 'hidden' ? <span aria-hidden className="@max-xl:hidden">–</span> : <span className="text-secondary">{texts.t(judge.model === null ? 'quality.words.program' : 'quality.words.none')}</span>
 }

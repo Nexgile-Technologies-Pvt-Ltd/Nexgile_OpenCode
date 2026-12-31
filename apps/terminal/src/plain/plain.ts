@@ -17,6 +17,7 @@ import { clean, plain, type Line } from '../screen/text'
 import { submit, type Face } from '../talk/commands'
 import type { Dialog } from '../talk/dialog'
 import { withMentions } from '../talk/files'
+import { dollars } from '../talk/money'
 import type { Talk } from '../talk/talk'
 import { ASKING } from '../engine/key-store/asking'
 import { Prompter } from './prompt'
@@ -147,7 +148,7 @@ export async function runPlain(here: Here, args: Args, message: string): Promise
       if (cards.get(card) !== text) { cards.set(card, text); write([text]) }
     }
     const isWorking = !!talk.chat?.isWorking
-    if (wasWorking && !isWorking) write([talk.chat?.problem ? clean(talk.chat.problem) : `The agent is done. This chat has cost ${talk.cost.usd.toFixed(2)} US dollars.`])
+    if (wasWorking && !isWorking) write([talk.chat?.problem ? clean(talk.chat.problem) : `The agent is done. This chat has cost ${dollars(talk.cost.usd)} US dollars.`])
     wasWorking = isWorking
     const { dialog } = talk
     if (!dialog) asked = null

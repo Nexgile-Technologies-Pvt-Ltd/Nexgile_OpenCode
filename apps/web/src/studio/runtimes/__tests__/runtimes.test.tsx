@@ -96,6 +96,16 @@ describe('the page', () => {
     // a package of a project that is shut to them is left out, so for them "none" is only what they see
     expect(textOf(page([CONNECTED], { mayManage: false }))).toContain('No agent that you see is active here.')
   })
+  test('one that runs no tests from Studio says what it needs for that, and where that is written', () => {
+    const none = page([CONNECTED])
+    expect(textOf(none)).toContain('It runs no tests from Studio yet. Its settings have to allow them, and it needs an area for tests, with a test system for each connection of the agent. How to set that up')
+    expect(none).toMatch(/<a href="[^"]+\/docs\/agents\/connect-studio\.md#the-tests-of-a-draft"/)
+    // it takes them, but has no area for them, and the other way round
+    expect(page([{ ...CONNECTED, takes: ['tests'], areas: CONNECTED.areas.filter(({ isTest }) => !isTest) }])).toContain('data-runtime-no-tests')
+    expect(page([{ ...CONNECTED, takes: ['tests'] }])).not.toContain('data-runtime-no-tests')
+    // nobody knows it of one that was never heard, one that was taken back runs nothing, and those that Nexgile runs are set up there
+    for (const over of [FRESH, { ...CONNECTED, state: 'taken_back', pairedAt: null, takenBackAt: at(-5) }, { ...CONNECTED, isTrial: true }, { ...CONNECTED, isHosted: true }] as StudioRuntime[]) expect(page([over]), over.state).not.toContain('data-runtime-no-tests')
+  })
   test('each other state says what it means, and what to do', () => {
     const line = (over: Partial<StudioRuntime>) => /data-runtime-line="">(.*?)<\/p>/.exec(page([{ ...CONNECTED, ...over }]))![1]
     expect(line({ ...FRESH })).toMatch(/^Its code works until .*Nobody has used it yet\.$/)

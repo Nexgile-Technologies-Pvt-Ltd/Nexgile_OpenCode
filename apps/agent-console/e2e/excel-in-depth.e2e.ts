@@ -142,7 +142,8 @@ test('a sheet for the next month is made, sorted, drawn, shared and deleted agai
   }
   await expect(await does('Read cells of a workbook', { 'Sheet and range': 'January!A1:B5' })).toContainText('5 entries')
   const made = await does('Make a sheet', { 'Name of the sheet': 'February', 'Sheet whose content': 'January' })
-  await expect(made).toContainText('A1:B5')
+  // as far as C where the first test has written into C2 before
+  await expect(made).toContainText(/A1:[BC]5/)
   const sorted = await does('Sort cells of a workbook', { 'Sheet and range': 'February!A1:B4' })
   await expect(sorted.getByRole('table').getByRole('row')).toHaveCount(5)
   await expect(sorted.getByRole('row', { name: /^A2/ })).toHaveText(/^A2Rent/)
