@@ -602,6 +602,8 @@ const [
   { WorkspaceRules },
   { createAsks, createMessageRules },
   { setRulesOfSessions },
+  { noteRefusedWork, onRefusedWork },
+  { refusedMerge, tellRefusedWork },
   { setAskAboutTexts, setMessageRules },
   { JwksCache },
   { CloudSignIns },
@@ -673,6 +675,8 @@ const [
   import('./rules/index.ts'),
   import('./message-rules/index.ts'),
   import('@nexgile/shared/rule-sets/in-force'),
+  import('@nexgile/shared/rule-sets/refused-work'),
+  import('./refused-work.ts'),
   import('@nexgile/shared/message-rules'),
   import('./jwks.ts'),
   import('./cloud-sign-in/index.ts'),
@@ -716,14 +720,16 @@ if (rules) {
   setRulesOfSessions(rules.ofSession, rules.ofWork)
   await rules.begin(session?.registration.rulesVersion)
 }
+/** The chat of an agent, which another agent may have started. */
+const chatOf = (agent: string): string | null => {
+  const chats = browserSessions?.sessions
+  return chats?.has(agent) ? agent : sideSessionId(agent, chats?.keys() ?? []) ?? null
+}
 // CTL-13: what is looked for in every text before a model gets it. Only the key proxy sees every request, so without it these rules do not hold, and the platform hears so
 const messageRules = rules ? createMessageRules({
   configDir: cfg.configDir,
   rulesOf: (sessionId, work = []) => rules.messagesOf(sessionId === null || !browserSessions ? null : [...browserSessions.comesFrom(sessionId), ...work]),
-  sessionOf: agent => {
-    const chats = browserSessions?.sessions
-    return chats?.has(agent) ? agent : sideSessionId(agent, chats?.keys() ?? []) ?? null
-  },
+  sessionOf: chatOf,
   typistOf: agent => typistOf(agent) ?? null,
   isBusy: sessionId => browserSessions?.sessions.get(sessionId)?.isProcessing ?? false,
   personOf: sessionId => askersOf(sessionId)[0] ?? null,
@@ -732,13 +738,24 @@ const messageRules = rules ? createMessageRules({
   log: (fields, level) => logEvent('message_rules', fields, level),
 }) : null
 setMessageRules(messageRules?.ofChat ?? null)
+// LST-3: administrators read in the audit log what an agent, a terminal or a schedule here was kept from
+if (platformApi && session) onRefusedWork(tellRefusedWork({
+  areRightsKnown: () => people.known(),
+  chatOf,
+  askersOf,
+  owner: () => people.owner(),
+  peopleAt: sessionId => peopleAtShells(sessionId),
+  emit: events => { enqueueRunnerEvents(events); eventsFlusher?.kick() },
+}))
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
-      if (who !== 'idle' && who.kind === 'person') return people.refusal([who.id], 'merge')
-      const asked = askersOf(id)
+      const isPerson = who !== 'idle' && who.kind === 'person'
+      const asked = isPerson ? [who.id] : askersOf(id)
       // a shell in which several people typed is no session: nobody knows whose command it is
-      return people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
+      const refusal = people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
+      if (refusal) noteRefusedWork(refusedMerge(id, asked))
+      return refusal
     } })
   : null
 /** Who sits at the terminals of a chat now, or has the editor in the browser open. */

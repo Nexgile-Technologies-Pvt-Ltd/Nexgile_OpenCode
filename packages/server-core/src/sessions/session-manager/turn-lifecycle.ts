@@ -9,6 +9,7 @@ import { AbortReason } from '@nexgile/shared/agent'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { getManagedSettings, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
 import { saidBySets } from '@nexgile/shared/rule-sets/in-force'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { appendToSessionDraft } from '@nexgile/shared/config'
 import { RESPONSE_INTERRUPTED } from '@nexgile/shared/sessions/turn-stopped'
 import { messageRulesOf } from '@nexgile/shared/message-rules'
@@ -133,6 +134,7 @@ export async function stopTurnsNotAllowed(this: SessionManager): Promise<void> {
     if (!managed.isProcessing || managed.stopRequested) continue
     const notAllowed = modelNotAllowedNow.call(this, managed.id)
     if (!notAllowed) continue
+    if (notAllowed.isBySet) noteRefusedWork({ by: 'rules', what: 'models', sessionId: managed.id })
     sessionLog.info(`Session ${managed.id}: its model is not allowed any more, and its turn is stopped`)
     await stopTurnSaying.call(this, managed, notAllowed.why)
   }

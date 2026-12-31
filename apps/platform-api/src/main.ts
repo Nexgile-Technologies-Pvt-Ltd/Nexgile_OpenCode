@@ -180,6 +180,7 @@ import { codeIndexEnvOf } from './code-index/env.ts'
 import { registerCodeIndexPushes } from './code-index/push-events.ts'
 import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
 import { registerContainersSink } from './containers/index.ts'
+import { registerRefusedWorkSink } from './cowork/refused-work.ts'
 import { hostedCodeEnvOf } from './code-index/hosted/env.ts'
 import { registerHostedCodeJobs } from './code-index/hosted/jobs.ts'
 import { followHostedPushes } from './code-index/hosted/pushes.ts'
@@ -685,6 +686,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // MCH-5: what Docker and the system packages of the workspaces used, and what people changed of them (`containers.used`, `containers.changed`)
   const removeContainersSink = registerContainersSink(deps)
   deps.lifecycle.onShutdown('containers.event_sink', async () => removeContainersSink())
+  // LST-3: what the agents, terminals and schedules of a workspace were kept from (`work.refused`)
+  const removeRefusedWorkSink = registerRefusedWorkSink(deps)
+  deps.lifecycle.onShutdown('cowork.refused_work_sink', async () => removeRefusedWorkSink())
   // CTL-13: what the rules for messages found in a workspace
   const removeMessageRuleHits = registerMessageRuleHits({ encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext) })
   deps.lifecycle.onShutdown('message_rules.event_sink', async () => removeMessageRuleHits())

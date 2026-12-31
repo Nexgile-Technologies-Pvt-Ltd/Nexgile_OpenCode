@@ -81,6 +81,7 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'containers.changed': { change: 'packages_added', packages: ['libvips42', 'postgresql-client'], count: 2 },
   'side_service.changed': { service: 'postgres', change: 'on', version: '16' },
   'message_rule.hit': { ruleId: '01890a5d-ac96-774b-bcce-b302099a8057', ruleName: 'Personal data', kind: 'iban', count: 2, outcome: 'hidden', place: 'command', excerpt: 'pay to [bank account 1 kfzqt] today', of: '01890a5d-ac96-774b-bcce-b302099a8058' },
+  'work.refused': { by: 'rules', what: 'network', host: 'evil.example.test', typed: true },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({

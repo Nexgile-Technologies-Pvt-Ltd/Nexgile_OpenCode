@@ -12,6 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { type RulesInForce, setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -463,6 +464,8 @@ describe('Merge when ready', () => {
     const asked: string[] = []
     let known = false
     let may = false
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
     setPersonRights({ behind: () => [], refusal: (people, act) => { asked.push(`${people.join()}:${act}`); return may ? undefined : 'no' }, known: () => known })
     try {
       // nobody knows: it waits without a word, and asks again at the next read
@@ -479,6 +482,7 @@ describe('Merge when ready', () => {
       expect(github.merges).toHaveLength(0)
       expect(readProjectChat(root, slug).filter(e => e.kind === 'event' && e.news === 'merge_failed')).toMatchObject([{ detail: 'Whoever turned on Merge when ready does not have the right to merge here.' }])
       expect(new Set(asked)).toEqual(new Set(['mia:merge']))
+      expect(told).toMatchObject([{ by: 'right', what: 'merge', from: ['person:mia'] }])
       // somebody with the right turns it on
       may = true
       await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'ana')
@@ -491,6 +495,7 @@ describe('Merge when ready', () => {
       expect(get(th.id).pr).not.toHaveProperty('mergeWhenReadyBy')
     } finally {
       setPersonRights(null)
+      onRefusedWork(null)
     }
   })
 
@@ -499,6 +504,8 @@ describe('Merge when ready', () => {
     const no: RulesInForce = { rules: { mergeWhenReady: false }, saidBy: { mergeWhenReady: ['Payments'] } }
     let strict: string[] = ['person:mia']
     setRulesOfSessions(() => null, from => from.some(one => strict.includes(one)) ? no : null)
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
     try {
       await expect(watcher.setMergeWhenReady('ws', projectId, th.id, true, 'mia')).rejects.toThrow('The rules do not let this pull request merge by itself when it is ready (set of rules: Payments).')
       expect(get(th.id).pr).not.toHaveProperty('mergeWhenReady')
@@ -522,8 +529,11 @@ describe('Merge when ready', () => {
       await watcher.poll('ws', projectId, th.id)
       await runner.settled()
       expect(github.merges).toEqual([{ method: 'squash', head: HEAD }])
+      // who wanted to turn it on, and for whom it did not merge
+      expect(told.map(({ by, what, from }) => [by, what, from?.filter(one => one.startsWith('person:'))])).toEqual([['rules', 'mergeWhenReady', ['person:mia']], ['rules', 'mergeWhenReady', ['person:ana']]])
     } finally {
       setRulesOfSessions(null)
+      onRefusedWork(null)
     }
   })
 

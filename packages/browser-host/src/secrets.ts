@@ -126,9 +126,9 @@ export class TestAccounts {
   /**
    * What `type` or `fill` sends on `pageUrl` for browser `browserId`: a test account's value when the
    * text names one, the text itself otherwise. Throws, typing nothing, when the name may not be typed.
-   * `refusal`: whoever the browser works for has no right to its saved sign-ins (CTL-3).
+   * `refusal` is asked when a value would be typed: whoever the browser works for has no right to its saved sign-ins (CTL-3).
    */
-  async resolve(browserId: string, project: TypedSecretsProject | null, text: string, pageUrl: string, refusal?: string): Promise<TypedText> {
+  async resolve(browserId: string, project: TypedSecretsProject | null, text: string, pageUrl: string, refusal?: () => string | undefined): Promise<TypedText> {
     let generated = this.generated.get(browserId)
     if (!generated) {
       generated = new Map()
@@ -144,7 +144,8 @@ export class TestAccounts {
         registry: this.typedValues,
         secretRefs: true,
         resolveValue: (target, context) => {
-          if (refusal) throw new TypedSecretError(refusal, 'no_right', target)
+          const why = refusal?.()
+          if (why) throw new TypedSecretError(why, 'no_right', target)
           return this.valueOf(target, context, project)
         },
       })

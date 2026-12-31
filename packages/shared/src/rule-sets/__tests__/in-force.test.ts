@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { getExtraCommandEnv, getSecretCommandEnv, extraCommandEnvKey, setExtraCommandEnv, setPlainCommandEnv } from '../../agent/extra-env.ts'
 import { forChat, forWorkFrom, hostAllowedByRules, rulesOfSession, type RulesInForce, setRulesOfSessions, sharingRefusal, underRules } from '../in-force.ts'
 import type { HeldRules, SharingReach } from '../join.ts'
+import { onRefusedWork, type RefusedWork } from '../refused-work.ts'
 
 const said = (rules: HeldRules, name = 'Strict'): RulesInForce => ({ rules, saidBy: Object.fromEntries(Object.keys(rules).map((kind) => [kind, [name]])) })
 let sessions: Record<string, RulesInForce | null>
@@ -68,7 +69,12 @@ test('sharing: as far as the rules say and no further, and the sentence names th
     [], [], ['public'], ['org', 'public'], ['people', 'org', 'public'], reaches,
   ])
   expect(sharingRefusal(['person:a'], 'people')).toBe('The rules do not let you share this (set of rules: Strict).')
+  const told: RefusedWork[] = []
+  onRefusedWork((one) => { told.push(one) })
   refused('workspace')
+  onRefusedWork(null)
+  // for whom, once for each of the three that go too far (LST-3)
+  expect(told).toEqual(['people', 'org', 'public'].map(() => ({ by: 'rules', what: 'sharing', from: ['person:a'] })))
   expect(sharingRefusal(['person:a'], 'people')).toBe('The rules do not let you share this so far (set of rules: Strict).')
   setRulesOfSessions(null)
   expect(sharingRefusal(['person:a'], 'public')).toBeUndefined()

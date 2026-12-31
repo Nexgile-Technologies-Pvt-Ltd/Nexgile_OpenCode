@@ -141,6 +141,8 @@ of the owner of the workspace. Somebody who left is refused. If the platform has
 **A workspace with an image of the runner from before own roles** does not know these three. The gateway refuses every call without its right there too, but
 an agent merges and uses sources and saved sign-ins for whoever may write to it, until the workspace starts with today's image.
 
+Each time it is in the [audit log](audit-log.md) as `workspace.work_refused`, with the person and the right that is missing ([rule-sets.md](rule-sets.md#who-tried-it)).
+
 This keeps an agent from doing by mistake or on request what the person may not do. It reads the command, so it is no wall against a script that hides a merge: the
 rules of the repository at the Git server are.
 

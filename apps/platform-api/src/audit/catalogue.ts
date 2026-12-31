@@ -26,6 +26,8 @@ import { TASK_CHECK_ANSWERS, TASK_CHECK_FAILED, TASK_CHECK_KINDS, TASK_CHECK_UNS
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
+  ACTS_THAT_NEED_A_RIGHT,
+  RULES_THAT_REFUSE,
   CHAT_ROOM_WHO,
   AUDIT_LOOK_KINDS,
   RULE_CONTROL_STATES,
@@ -2333,6 +2335,22 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'A person turned a database beside a workspace on or off, changed its version, port, file or variables, or deleted what is in it (`emptied`). What commands write into it is not here.',
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', service: 'postgres', change: 'on', version: '16' },
+  },
+  // LST-3, from runner events (src/cowork/refused-work.ts)
+  'workspace.work_refused': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_event_id: Uuid,
+      runner_instance_id: Uuid,
+      by: z.enum(['right', 'rules']),
+      what: z.enum([...ACTS_THAT_NEED_A_RIGHT, ...RULES_THAT_REFUSE]),
+      host: z.string().max(253).optional(),
+      typed: z.literal(true).optional(),
+      session_id: z.string().max(200).optional(),
+    }),
+    description:
+      'An agent, a terminal (`typed`) or a schedule in a workspace was kept from something, by a right that the person does not have (`by`: `right`) or by a set of rules (`rules`). `what`: the right or the rule; `host`: the address that a rule for the network did not allow. The actor is whoever it worked for. The same thing stands here once an hour for a chat, and at most 20 things of a chat in an hour; what a command or a message said is not here.',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', by: 'rules', what: 'network', host: 'files.example.test', session_id: '261230-calm-river' },
   },
   // AUT-5: the limits of a scheduled task, from runner events (src/cowork/task-starts/limit-notices.ts). `null`: no limit.
   'workspace.task_limits_changed': {

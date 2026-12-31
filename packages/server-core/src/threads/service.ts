@@ -153,6 +153,7 @@ import { OutsideThreads, type StartRefusal } from './outside'
 import { hasMessageRules, workstreamChat } from '@nexgile/shared/message-rules'
 import { isRuledOut, type KeptWords, lookAtWords } from '../message-rules/words'
 import { fromField, heldBackRefusal, threadFrom, threadsADay } from './rules'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { OutsideThreadEvents, type OutsideThreadChanged } from './outside-events'
 import { projectOfFolder, realFolder } from './checkout-project'
 import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
@@ -979,7 +980,11 @@ export class ThreadsService {
   dailyCapRefusal(from: readonly string[] = []): string | null {
     const made = this.threadsMadeToday()
     const rule = threadsADay(from)
-    return rule && made >= rule.most ? rule.refusal : dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, made)
+    if (rule && made >= rule.most) {
+      noteRefusedWork({ by: 'rules', what: 'threadsADay', from })
+      return rule.refusal
+    }
+    return dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, made)
   }
 
   /**

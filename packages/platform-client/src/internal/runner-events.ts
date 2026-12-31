@@ -9,7 +9,8 @@
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
  * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; AUT-4 `task_event.seen`;
  * AUT-7 `workstream_goal.changed`; CLI-9 `setup.taken`, `setup.keys_saved` and `setup.commands_allowed`; MCH-5
- * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6).
+ * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6);
+ * LST-3 `work.refused`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -21,6 +22,7 @@ import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
 import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS, CoworkThreadPlanStep } from '../schemas/cowork-threads.ts'
 import { IncidentReport } from '../schemas/incidents.ts'
 import { MESSAGE_FOUND_KINDS, MESSAGE_OUTCOMES, MESSAGE_PLACES, MESSAGE_RULE_LIMITS } from '../schemas/message-rules.ts'
+import { ACTS_THAT_NEED_A_RIGHT, RULES_THAT_REFUSE } from '../schemas/rule-sets.ts'
 import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
@@ -481,7 +483,6 @@ export const SideServiceChangedData = z.strictObject({
   version: z.string().min(1).max(20),
 })
 
-/** Every event type and the schema of its `data`. */
 /** CTL-13: a rule for messages found something. Never what it was; the event's `userId` is whoever the work was for. */
 export const MessageRuleHitData = z.strictObject({
   ruleId: z.uuid(),
@@ -496,6 +497,18 @@ export const MessageRuleHitData = z.strictObject({
   of: z.uuid().optional(),
 })
 
+/**
+ * LST-3: an agent, somebody at a terminal or a schedule was kept from something, by a right that the person does not have (CTL-3) or by a set of rules
+ * (CTL-6); the event's `userId` is that person, where one is known. The same thing comes once an hour. Audit row `workspace.work_refused`.
+ */
+const Typed = z.literal(true).optional()
+export const WorkRefusedData = z.discriminatedUnion('by', [
+  z.strictObject({ by: z.literal('right'), what: z.enum(ACTS_THAT_NEED_A_RIGHT), typed: Typed }),
+  /** `host`: the address, for a rule for the network. */
+  z.strictObject({ by: z.literal('rules'), what: z.enum(RULES_THAT_REFUSE), host: z.string().min(1).max(253).optional(), typed: Typed }),
+])
+
+/** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
   'repository.untrusted': RepositoryUntrustedData,
@@ -536,6 +549,7 @@ export const RUNNER_EVENT_TYPES = {
   'containers.changed': ContainersChangedData,
   'side_service.changed': SideServiceChangedData,
   'message_rule.hit': MessageRuleHitData,
+  'work.refused': WorkRefusedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

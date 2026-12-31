@@ -78585,6 +78585,7 @@
   "web.settings.audit.follow.token": "Make an API token for it",
   "web.settings.audit.follow.tryIt": "Try it in a terminal",
   "web.settings.audit.follow.tryItHint": "To begin with what happens from now on, ask once with ?after=latest.",
+  "web.settings.audit.inWorkspace": "{{name}}, in a workspace",
   "web.settings.audit.ip": "IP address",
   "web.settings.audit.kind.changed": "Changed",
   "web.settings.audit.kind.other": "Not known here",

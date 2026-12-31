@@ -17,6 +17,7 @@ import type { ArtifactsPromptContext } from '../prompts/artifacts-section.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed, modelNotAllowedMessage } from '../managed-settings/match.ts';
 import { saidBySets } from '../rule-sets/in-force.ts';
+import { noteRefusedWork } from '../rule-sets/refused-work.ts';
 import { ruledOutSecrets } from './extra-env.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
@@ -2163,7 +2164,9 @@ ${formattedMessages}
     // Managed settings (issue #79): a model the organization's allow-list excludes is never called.
     const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(this._sessionId), this._model);
     if (modelBlocked) {
-      yield { type: 'error', message: `${modelBlocked}${saidBySets(this._sessionId, 'models')}` };
+      const sets = saidBySets(this._sessionId, 'models');
+      if (sets) noteRefusedWork({ by: 'rules', what: 'models', sessionId: this._sessionId });
+      yield { type: 'error', message: `${modelBlocked}${sets}` };
       yield { type: 'complete' };
       return;
     }

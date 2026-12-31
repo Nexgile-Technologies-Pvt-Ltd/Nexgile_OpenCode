@@ -149,6 +149,9 @@ details, sealed, chainSeq }`. `sealed` is false for the few seconds before the s
 list allows 60 calls a minute per person (an API token counts as its person, and has [its own limits](rest-api.md#rate-limits)
 on top) and 600 a minute per organisation; answers are never cached (`Cache-Control: no-store`).
 
+What happened in a workspace has the actor `{ type: "runner", id, displayName }`: the person for whom its agent, terminal or schedule did it, where the
+workspace knows one. The page says "Leo Lang, in a workspace".
+
 What a program did with an API token has the actor `{ type: "api_token", id, token: { name, owner: { id, displayName } } }`: what the token is
 called, and whose it is (`owner` is null for a service token). The name stays after the token ended. It goes with the person, because it is their
 words.
@@ -574,6 +577,7 @@ audit rows until retention or OPS-07 removes them.
 | `workspace.task_started_again` | `workspace` | `task_id`, `message_id`, `number`, `again_of` |  | A person had a scheduled task start again from a message that came before (`again_of`). The run has their rights. |
 | `workspace.containers_changed` | `workspace` | `runner_event_id`, `runner_instance_id`, `change`, `packages`, `count` |  | A person turned Docker on or off in a workspace, deleted its images, containers and volumes (`docker_reset`), or added or removed system packages (`packages`: the first 30, `count`: all). What a command installs with `apt-get` is not here. |
 | `workspace.side_service_changed` | `workspace` | `runner_event_id`, `runner_instance_id`, `service`, `change`, `version` |  | A person turned a database beside a workspace on or off, changed its version, port, file or variables, or deleted what is in it (`emptied`). What commands write into it is not here. |
+| `workspace.work_refused` | `workspace` | `runner_event_id`, `runner_instance_id`, `by`, `what`, `host`, `typed`, `session_id` |  | An agent, a terminal (`typed`) or a schedule in a workspace was kept from something, by a right that the person does not have (`by`: `right`) or by a set of rules (`rules`). `what`: the right or the rule; `host`: the address that a rule for the network did not allow. The actor is whoever it worked for. The same thing stands here once an hour for a chat, and at most 20 things of a chat in an hour; what a command or a message said is not here. |
 | `workspace.task_limits_changed` | `workspace` | `runner_event_id`, `runner_instance_id`, `task_id`, `change`, `run_usd`, `runs_per_hour`, `runs_per_day`, `month_usd`, `at_once`, `off_after`, `when_full` |  | A person changed what a scheduled task may use at most (`set`), raised it until midnight (`raised`) or ended that (`raise_ended`). The limits that hold from then on; empty: no limit. |
 | `workspace.workstream_goal_changed` | `workspace` | `runner_event_id`, `runner_instance_id`, `project_id`, `goal_id`, `change`, `measure`, `target`, `weekly_usd` |  | A person set the goal of a workstream, changed it, paused, resumed or ended it, let its values count from now on after what measures them was changed (`counted`), or had it measured at once (`round`). How it is measured, its target and what it may cost in a week. |
 | `workspace.task_switched_off` | `workspace` | `runner_event_id`, `runner_instance_id`, `task_id`, `why`, `count`, `limit` |  | A scheduled task switched itself off, because so many starts in a row (`count`) were skipped by its limits or failed. |

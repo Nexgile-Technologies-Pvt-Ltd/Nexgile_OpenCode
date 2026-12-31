@@ -8,7 +8,7 @@ import { AUDIT_ACTIONS } from './catalogue.ts'
 
 /** The first rule that fits counts. */
 const RULES: ReadonlyArray<readonly [kind: AuditKind, fits: RegExp]> = [
-  ['refused', /^(authz\.denied|quota\.exceeded)$/],
+  ['refused', /^(authz\.denied|quota\.exceeded|cowork_thread\.refused|workspace\.work_refused)$/],
   ['taken_out', /[._](exported|export_failed|downloaded|download_url_issued)$|^privacy\.export|^studio\.(hosted\.(export|keys)_taken|rules\.report_saved)$|^audit\.overview_saved$/],
   ['signed_in', /^auth\.(sign_|sso\.|session\.)|^user\.(created|disabled)$|^sso\.break_glass_used$|^oauth\.(consent_|refresh_)/],
   ['read', /\.(viewed|listed|read|looked|tool_called)$|_(read|looked|viewed)$|^(preview\.opened|billing\.portal_opened|studio\.part\.opened)$/],
