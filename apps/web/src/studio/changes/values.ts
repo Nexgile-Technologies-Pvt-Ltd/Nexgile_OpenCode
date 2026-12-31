@@ -208,17 +208,6 @@ export const calculates: Phrase = (value, say) => {
   const { seconds: time, memory_mb: memory } = fieldsOf(value)
   return has(memory) ? say.t('studio.changes.value.calculatesWithin', { time: seconds(time, say), memory: megabytes(memory, say) }) : say.t('studio.changes.value.calculates', { time: seconds(time, say) })
 }
-/** A template that an agent fills: what the file is called, its kind, and what a program puts in. */
-export const filled: Phrase = (value, say) => {
-  const { template, name, with: values, as } = fieldsOf(value)
-  const said = say.t(has(as) ? 'studio.changes.value.filledAs' : 'studio.changes.value.filled', { template: raw(template), name: any(name, say), ...(has(as) && { kind: word('written')(as, say) }) })
-  return `${said}${given(values, say)}`
-}
-/** The files that an agent writes. */
-export const writes: Phrase = (value, say) => {
-  const { kinds, templates } = fieldsOf(value)
-  return formatList([...itemsOf(kinds).map((one) => word('written')(one, say)), ...itemsOf(templates).map((one) => filled(one, say))]) || MISSING
-}
 /** What an agent keeps, for whom and for how long. */
 export const memory: Phrase = (value, say) => {
   const { about, what, keep } = fieldsOf(value)
@@ -625,7 +614,8 @@ export const fault: Phrase = (value, say) => {
   const more = [has(tool) ? say.t('studio.changes.value.faultOnly', { tool: raw(tool) }) : '', count('times')(times ?? 1, say), has(delay) ? duration(delay, say) : ''].filter((one) => one !== '')
   return say.t('studio.changes.value.fault', { fault: word('fault')(fault, say), connection: raw(connection), more: more.join(', ') })
 }
-const given = (value: Json | undefined, say: Speaker): string => (has(value) ? say.t('studio.changes.value.given', { fields: fieldList(value, say) }) : '')
+/** What a program fills in, behind what it belongs to. */
+export const given = (value: Json | undefined, say: Speaker): string => (has(value) ? say.t('studio.changes.value.given', { fields: fieldList(value, say) }) : '')
 export const system: Phrase = (value, say) => {
   const { read, with: input, expect, within } = fieldsOf(value)
   const said = `${raw(read)}${given(input, say)}: ${condition(expect, say)}`

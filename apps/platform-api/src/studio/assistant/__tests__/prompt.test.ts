@@ -84,7 +84,7 @@ describe('what a new session of the assistant is told', () => {
     }
     const off = without('fil')
     expect([has(PROJECT), has(off), has({ ...off, files: [...PROJECT.files, 'templates/claim.docx'] })]).toEqual([true, false, true])
-    expect(assistantPrompt(PROJECT, [person('Hi')])).toContain('names it with ${steps.<id of the step>.output.file}, or whoever is asked cannot open it.\n- A file that goes to a system')
+    expect(assistantPrompt(PROJECT, [person('Hi')])).toContain('names it with ${steps.<id of the step>.output.file}, or whoever is asked cannot open it.\n- What another program reads is a step "write-file" with "value" and "shape"')
     expect(assistantPrompt(PROJECT, [person('Hi')])).toContain('or for its name.\n- An agent whose sentences')
     expect(assistantPrompt(off, [person('Hi')])).toContain('The same holds for "as: multipart", "as: file" and "answer: { kind: file }" in a call, and for "keep_files" in agent-package.yaml.\n- An agent whose sentences')
   })

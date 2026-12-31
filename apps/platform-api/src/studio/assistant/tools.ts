@@ -197,16 +197,18 @@ export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }:
     const content = now.get(path)
     if (content === undefined) return [`${path}: there is no such file.`]
     const needed = needs.get(path)
-    if (needed) return [needed]
+    if (needed && isNoText(content)) return [needed]
+    // a page and a file of XML are texts, so the model reads them too
+    const about = needed ? [needed] : []
     if (isNoText(content)) return [`${path}: this file is no text, and has ${sizeOfWords(content)} bytes. Leave it as it is.`]
-    if (content.length > SHOWN) return [`${path}: this file is too long for you, with ${content.length} characters. Leave it as it is.`]
+    if (content.length > SHOWN) return [...about, `${path}: this file is too long for you, with ${content.length} characters. Leave it as it is.`]
     if (content.length > left) {
       later.push(path)
       return []
     }
     left -= content.length
     shown.push(path)
-    return [fenced(path, content)]
+    return [...about, fenced(path, content)]
   })
   const rest = later.length > 0 ? [`There was no more room for these. Ask for them in another call:\n${list(later)}`] : []
   return { result: { version: project.version, files: now.size, shown, outdated }, text: [...overtaken(outdated), ...parts, ...rest].join('\n\n') }

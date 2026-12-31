@@ -1,6 +1,6 @@
 /**
  * "Write a file" among the tools of an agent (FIL-4, docs/agents/written-files.md#files-that-an-agent-writes): a switch, which kinds of files it writes in
- * its own words, and which templates of the package it fills. Switched on, it writes the kinds that the row names: a picture is one of them, which
+ * its own words, which templates of the package it fills, and which files of data it writes in a shape. Switched on, it writes the kinds that the row names: a picture is one of them, which
  * a model makes, and only where the area has one for it (docs/agents/pictures.md).
  */
 import { useState, type ReactNode } from 'react'
@@ -37,7 +37,12 @@ export function WriteFilesRow({ value, disabled, problem, onSet, children }: Wri
   // in the middle of a sentence, beside the names of programs
   const nameOf = (kind: Json): string[] => (kind === 'picture' ? [t('studio.edit.writes.pictures')] : typeof kind === 'string' ? [choiceWord(t, 'agents', KIND, kind)] : [])
   const templates = listIn(value, 'templates').flatMap((one) => (typeof one === 'object' && one !== null && !Array.isArray(one) && typeof one.template === 'string' ? [one.template] : []))
-  const chosen = [...listIn(value, 'kinds').flatMap(nameOf), ...templates.map((template) => t('studio.edit.writes.fills', { template }))]
+  const data = listIn(value, 'data').flatMap((one) => (typeof one === 'object' && one !== null && !Array.isArray(one) && typeof one.id === 'string' ? [{ id: one.id, isLines: one.as === 'jsonl' }] : []))
+  const chosen = [
+    ...listIn(value, 'kinds').flatMap(nameOf),
+    ...templates.map((template) => t('studio.edit.writes.fills', { template })),
+    ...data.map(({ id, isLines }) => t(isLines ? 'studio.edit.writes.lines' : 'studio.edit.writes.data', { file: id })),
+  ]
   // half of it can stand there while somebody writes it in the view "Code"
   const about = formatList(isOn ? chosen : USUAL_KINDS.flatMap(nameOf)) || t('studio.edit.writes.nothing')
   return (
