@@ -11,7 +11,7 @@ import { StoredChanges, StoredWorkbenches, type WorkbenchesOptions } from '@nexg
 import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Benches, Clock, ContentPlace, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AreaChecks, CompanyChecks } from '@nexgile/agent-runtime/company-checks'
-import { type ContentPolicy, createContentChecks, forgottenValues, harmDesk, hidesInNames, holdsNotKept, type MeaningFinder, judgedCheck, processMeaningFinder, StoredPolicies, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
+import { type ContentPolicy, createContentChecks, forgottenValues, harmDesk, hidesInNames, holdsNotKept, type MeaningFinder, judgedCheck, MOVE_OF_RECORDINGS, processMeaningFinder, StoredPolicies, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
 import { machineNow, pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
@@ -568,7 +568,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const checksWith = (checksOf: (area: string) => AreaChecks): CompanyChecks => createChecks({ settings, checksOf, store, secrets, network: options.checksWith ? { fetch: options.checksWith } : network, env, clock: machineClock, log })
     const companyChecks = checksWith((area) => areaSettings.of(area, 'checks'))
     // what the package of a case asks for holds beside the rules of the area
-    const policies = new StoredPolicies({ store, ofArea: policyOf, load: (...args) => releases.load(...args) })
+    const policies = new StoredPolicies({ store, ofArea: policyOf, holdsChosen: (area) => hasFeature(settings, area, 'organization_rules'), load: (...args) => releases.load(...args) })
     const topics = topicCheck({ models: { call: askModel }, labelsOf: (area) => labelsOfAgents(releases)(area) })
     // the rules in words (GRD-4)
     const judges = { models: { call: askModel }, isOn: (area: string) => hasFeature(settings, area, 'organization_rules'), labelsOf: (area: string) => labelsOfAgents(releases)(area), pricesOf: pricesOfRole(areaSettings) }
@@ -577,7 +577,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const contentRules = { policyOf: (...args: Parameters<StoredPolicies['of']>) => policies.of(...args), outside: [topics, judged, ...companyChecks.outside], meanings, holdsSentences: (area: string) => hasFeature(settings, area, 'answer_sources'), holdsTopics: (area: string) => hasFeature(settings, area, 'organization_rules') }
     /** For a text that belongs to no case. */
     const rulesOutside = { ...contentRules, policyOf: (area: string, { release }: { release?: string }) => policies.of(area, release === undefined ? {} : { release }) }
-    const content = createContentChecks({ ...contentRules, values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }) })
+    const content = createContentChecks({ ...contentRules, values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now(), ...(recording && { moveOf: () => MOVE_OF_RECORDINGS }) }) })
     const hidesInName = hidesInNames(contentRules.policyOf, meanings)
     await lookAtMeanings(settings.areas.map(({ id }) => id), areaSettings, meanings, log)
     areaSettings.onChange(({ areaId, names }) => void (names.includes('content') && lookAtMeanings([areaId], areaSettings, meanings, log)))

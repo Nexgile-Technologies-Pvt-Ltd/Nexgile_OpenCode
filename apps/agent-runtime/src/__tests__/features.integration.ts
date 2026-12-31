@@ -61,10 +61,13 @@ test('where a part is not on, its routes are not there, and whoever has no role 
   const [ada, sue] = [await addPerson(program, 'Ada', { finance: roles }), await addPerson(program, 'Sue', { sales: roles })]
   const ofParts = ROUTES.filter(({ feature }) => feature !== undefined)
   expect(ofParts.map(({ id }) => id)).toContain('runs.numbers')
-  for (const { id, method, path } of ofParts) {
+  // a client of MCP reads an error in the words of its protocol, with the same code and the same sentence
+  const NOTHING = { code: 'not_found', message: 'There is nothing at this address.' }
+  const IN_RPC = { jsonrpc: '2.0', id: null, error: { code: 404, message: NOTHING.message, data: { code: NOTHING.code } } }
+  for (const { id, method, path, errorsAs } of ofParts) {
     const { path: asked, body } = await ROUTE_FIXTURES[id]!.request(program, roles, ada)
     expect(asked).toMatch(new RegExp(`^${path.replace(':area', 'finance').replace(/:[A-Za-z]+/g, '[^/]+')}(?:\\?|$)`))
-    expect({ id, ...(await call(program, ada, method, asked, body)) }).toMatchObject({ id, status: 404, body: { error: { code: 'not_found', message: 'There is nothing at this address.' } } })
+    expect({ id, ...(await call(program, ada, method, asked, body)) }).toMatchObject({ id, status: 404, body: errorsAs === 'json-rpc' ? IN_RPC : { error: NOTHING } })
     const [ofSue, ofNobody] = [await call(program, sue, method, asked, body), await call(program, NOBODY, method, asked, body)]
     expect({ status: ofSue.status, message: ofSue.body.error.message }).toEqual({ status: 404, message: 'There is no such area, or you have no role in it.' })
     expect(ofNobody.status).toBe(401)

@@ -789,6 +789,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.harm.role.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
   'studio.contentRules.harm.rule.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
   'studio.contentRules.harm.says.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  // GRD-7: what a model still reads of a hidden date and of a hidden link.
+  'studio.contentRules.hiddenAs.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.hiddenAs.date.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.hiddenAs.link.*': 'apps/web/src/studio/content-rules/words.ts',
   // GRD-4: rules in words that a model judges, by what follows, where they hold and why a text was not judged.
   'studio.contentRules.judged.away.*': 'apps/web/src/studio/content-rules/AgainstStandards.tsx',
   'studio.contentRules.judged.cost.*': 'apps/web/src/studio/content-rules/judged-words.ts',

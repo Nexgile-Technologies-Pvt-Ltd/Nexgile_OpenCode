@@ -18,7 +18,7 @@ import { needsNow } from './new-parts/needs.ts'
 import { partsNow, type PartsNow } from './new-parts/now.ts'
 import { type AroundStops, rulesOver, whatStops } from './new-parts/stops.ts'
 import { lookingPart, type Part } from './parts.ts'
-import { fitRulesOf, type Settings } from './settings.ts'
+import { type Settings, waitingRules } from './settings.ts'
 
 /** Each copy of the Runtime looks for changes so often: one short question for all areas together. */
 export const LOOK_EVERY_MS = 2_000
@@ -85,7 +85,7 @@ export async function createAreaSettings({ settings, store, clock, log, serverRu
       // the rule stays where it is, of the area, of its units or of the organisation, and nobody holds a text against it any more
       const goes = (part: AreaFeature): boolean => hasFeature(settings, areaId, part) && !then.includes(part)
       const content = areaSettings.of(areaId, 'content')
-      const isUnheld = (goes('answer_sources') && content.sources !== null) || (goes('organization_rules') && fitRulesOf(content).length > 0)
+      const isUnheld = (goes('answer_sources') && content.sources !== null) || (goes('organization_rules') && waitingRules(content).length > 0)
       return [...new Set([...fall, ...(isUnheld ? ['content'] : [])])].sort()
     },
     inUse: aroundParts?.inUse ?? (async () => []),

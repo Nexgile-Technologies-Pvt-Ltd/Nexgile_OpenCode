@@ -138,7 +138,7 @@ export async function listHiddenValues(tx: AreaTx, caseId: string): Promise<Hidd
   return all(
     await sqlOf(tx)<HiddenValueRow>`
       select v.kind, v.number, s.tag, v.ciphertext, v.key_id as "keyId" from hidden_values v join case_signs s on s.area_id = v.area_id and s.case_id = v.case_id
-      where v.area_id = ${tx.area} and v.case_id = ${caseId} order by v.kind, v.number`,
+      where v.area_id = ${tx.area} and v.case_id = ${caseId} and v.kind <> 'moved_by' order by v.kind, v.number`,
   )
 }
 

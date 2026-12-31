@@ -5,6 +5,9 @@
 import type { ContentKind } from '../contracts/content.ts'
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
 
+/** `moved_by`: by how many days the days of a case are moved (`content-checks/days/kept.ts`). It has no sign. */
+export type HiddenKind = ContentKind | 'moved_by'
+
 export interface HiddenValueRef {
   kind: ContentKind
   number: number
@@ -24,11 +27,13 @@ export interface HiddenValueRow extends HiddenValueRef {
   keyId: string
 }
 
+/** The kinds of which one value can be written in several ways (`content-checks/persons.ts`). */
+const SEVERAL: readonly ContentKind[] = ['name', 'date']
 /**
- * Gives the names of people their numbers, one after the other, because the same person keeps one: it says for the value at `index` its number,
- * and the last number of the count then. It knows what the encrypted names say, and the database does not.
+ * Gives the names of people and the days their numbers, one after the other, because the same person and the same day keep one: it says for the value at `index`
+ * its number, and the last number of the count then. It knows what the encrypted values say, and the database does not.
  */
-export type NumberPeople = (known: readonly HiddenValueRow[], last: number) => (index: number) => { number: number; last: number }
+export type NumberValues = (kind: ContentKind, known: readonly HiddenValueRow[], last: number) => (index: number) => { number: number; last: number }
 
 async function knownValues(tx: AreaTx, caseId: string, digests: readonly string[]): Promise<Map<string, HiddenValueRef>> {
   const rows = await sqlOf(tx)<HiddenValueRef & { digest: string }>`
@@ -43,7 +48,7 @@ async function knownValues(tx: AreaTx, caseId: string, digests: readonly string[
  */
 export async function hideValues(
   tx: AreaTx,
-  { caseId, tag, values, numberPeople, at }: { caseId: string; tag: string; values: readonly NewHiddenValue[]; numberPeople?: NumberPeople; at: Date },
+  { caseId, tag, values, numberValues, at }: { caseId: string; tag: string; values: readonly NewHiddenValue[]; numberValues?: NumberValues; at: Date },
 ): Promise<{ tag: string; values: HiddenValueRef[] }> {
   const sql = sqlOf(tx)
   const digests = values.flatMap((value) => value.digests)
@@ -62,12 +67,13 @@ export async function hideValues(
   known = await knownValues(tx, caseId, digests)
   const counts = JSON.parse(signs!.counts) as Partial<Record<ContentKind, number>>
   const isNew = (value: NewHiddenValue) => find(known, value) === undefined
-  const people = numberPeople && values.some((value) => value.kind === 'name' && isNew(value)) ? numberPeople(await namesOf(tx, caseId), counts.name ?? 0) : null
+  const numbers = new Map<ContentKind, ReturnType<NumberValues>>()
+  for (const kind of SEVERAL) if (numberValues && values.some((value) => value.kind === kind && isNew(value))) numbers.set(kind, numberValues(kind, await allOfKind(tx, caseId, kind), counts[kind] ?? 0))
   const added: Array<HiddenValueRef & { digest: string; ciphertext: string; keyId: string }> = []
   const refs = values.map((value, index): HiddenValueRef => {
     const old = find(known, value)
     if (old) return old
-    const { number, last } = value.kind === 'name' && people ? people(index) : { number: (counts[value.kind] ?? 0) + 1, last: (counts[value.kind] ?? 0) + 1 }
+    const { number, last } = numbers.get(value.kind)?.(index) ?? { number: (counts[value.kind] ?? 0) + 1, last: (counts[value.kind] ?? 0) + 1 }
     counts[value.kind] = last
     added.push({ kind: value.kind, number, digest: value.digests[0]!, ciphertext: Buffer.from(value.ciphertext).toString('hex'), keyId: value.keyId })
     return { kind: value.kind, number }
@@ -84,11 +90,39 @@ export async function hideValues(
   return { tag: signs!.tag, values: refs }
 }
 
-async function namesOf(tx: AreaTx, caseId: string): Promise<HiddenValueRow[]> {
+async function allOfKind(tx: AreaTx, caseId: string, kind: ContentKind): Promise<HiddenValueRow[]> {
   return all(await sqlOf(tx)<HiddenValueRow>`
     select v.kind, v.number, s.tag, v.ciphertext, v.key_id as "keyId"
     from hidden_values v join case_signs s on s.area_id = v.area_id and s.case_id = v.case_id
-    where v.area_id = ${tx.area} and v.case_id = ${caseId} and v.kind = 'name' order by v.number`)
+    where v.area_id = ${tx.area} and v.case_id = ${caseId} and v.kind = ${kind} order by v.number`)
+}
+
+/** The days that a case hides, the newest first, still encrypted. */
+export async function listDaysOfCase(tx: AreaTx, caseId: string, most: number): Promise<HiddenValueRow[]> {
+  return all(await sqlOf(tx)<HiddenValueRow>`
+    select v.kind, v.number, s.tag, v.ciphertext, v.key_id as "keyId"
+    from hidden_values v join case_signs s on s.area_id = v.area_id and s.case_id = v.case_id
+    where v.area_id = ${tx.area} and v.case_id = ${caseId} and v.kind = 'date' order by v.number desc limit ${most}`)
+}
+
+export type CaseMoveRow = Pick<HiddenValueRow, 'tag' | 'ciphertext' | 'keyId'>
+/**
+ * By how many days the days of a case are moved, still encrypted. `fresh`: taken by a case that has none yet. Null: it has none, no value of it was hidden yet,
+ * or its personal data was deleted.
+ */
+export async function getCaseMove(tx: AreaTx, caseId: string, fresh?: { digest: string; ciphertext: Uint8Array; keyId: string; at: Date }): Promise<CaseMoveRow | null> {
+  const sql = sqlOf(tx)
+  if (fresh) {
+    await sql`
+      insert into hidden_values (area_id, case_id, kind, number, digest, ciphertext, key_id, hidden_at)
+      select s.area_id, s.case_id, 'moved_by', 1, ${fresh.digest}, decode(${Buffer.from(fresh.ciphertext).toString('hex')}, 'hex'), ${fresh.keyId}, ${fresh.at} from case_signs s
+      where s.area_id = ${tx.area} and s.case_id = ${caseId}
+        and not exists (select from cases where area_id = ${tx.area} and id = ${caseId} and data_key_destroyed_at is not null)
+      on conflict do nothing`
+  }
+  return one(await sql<CaseMoveRow>`
+    select s.tag, v.ciphertext, v.key_id as "keyId" from hidden_values v join case_signs s on s.area_id = v.area_id and s.case_id = v.case_id
+    where v.area_id = ${tx.area} and v.case_id = ${caseId} and v.kind = 'moved_by'`)
 }
 
 /** Those of the values that the case has. */

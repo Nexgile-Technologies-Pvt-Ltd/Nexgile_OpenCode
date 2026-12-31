@@ -5,6 +5,7 @@ import { FolderObjects, openStore } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { CannotDecrypt, type RuntimeKeys } from '../../record/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type HiddenValues, type OutsideCheckRequest, type ValueToHide } from '../index.ts'
+import { dayToHide, keyOfDay } from '../days/kept.ts'
 import { createSealer } from '../seal.ts'
 import { openHiddenValue } from '../stored-hidden-values.ts'
 
@@ -258,5 +259,54 @@ describe('the content checks on the database', () => {
     const back = await checks.reveal({ ...ref, value: hidden.value })
     expect(back.value).toEqual(hidden.value)
     expect(back.unknown.length).toBe(2)
+  })
+})
+
+describe('days of a case (GRD-7)', () => {
+  const EU = { monthFirst: false, year: 2026 }
+  const day = (words: string): ValueToHide => {
+    const { kept } = dayToHide(words, EU)
+    return { kind: 'date', key: keyOfDay(kept), value: kept }
+  }
+
+  test('one day has one number, and each way to write it is a spelling, also after a restart', async () => {
+    const ref = newCase()
+    expect(plain(await values.signsFor(ref, [day('3 May 2026'), day('10.05.2026'), day('03.05.2026'), day('3 May 2026')]))).toEqual(['date 1', 'date 2', 'date 1.2', 'date 1'])
+    const restarted = storedHiddenValues({ store: t.store, keys: keys(1) })
+    const signs = await restarted.signsFor(ref, [day('2026-05-03'), day('10.05.2026'), day('4 May')])
+    expect(plain(signs)).toEqual(['date 1.3', 'date 2', 'date 3'])
+    expect([...(await restarted.valuesOf(ref, signs)).values()]).toEqual(['2026-05-03', '10.05.2026', '4 May'])
+    expect([...(await restarted.daysOf(ref, 2)).keys()].map((sign) => sign.slice(1, -7))).toEqual(['date 3', 'date 2'])
+  })
+
+  test('twenty programs at the same moment move a case by the same, no row tells by how much, and it goes with the case', async () => {
+    const ref = newCase()
+    expect(await values.movedBy(ref, { make: false })).toBeNull()
+    await values.signsFor(ref, [day('3 May 2026')])
+    expect(await values.movedBy(ref, { make: false })).toBeNull()
+    const moves = await Promise.all(Array.from({ length: 20 }, () => storedHiddenValues({ store: t.store, keys: keys(1) }).movedBy(ref, { make: true })))
+    expect(new Set(moves.map((move) => JSON.stringify(move))).size).toBe(1)
+    const { days, tag } = moves[0]!
+    expect(Math.abs(days % 7)).toBe(0)
+    expect(await values.movedBy(ref, { make: false })).toEqual({ days, tag })
+    const rows = (await owner`select kind, number, encode(ciphertext, 'escape') as text from hidden_values where case_id = ${ref.caseId} order by kind`) as Array<{ kind: string; number: number; text: string }>
+    expect(rows.map(({ kind }) => kind)).toEqual(['date', 'moved_by'])
+    for (const { text } of rows) expect([text.includes(String(days)), text.includes('May')]).toEqual([false, false])
+    // nobody reads it as a value of the case
+    expect([...(await values.allOf!(ref)).values()]).toEqual(['3 May 2026'])
+    await values.forget(ref)
+    expect(await values.movedBy(ref, { make: false })).toBeNull()
+  })
+
+  test('a day that a model has worked out goes back by what its case is moved, and in another case it means nothing', async () => {
+    const [ref, other] = [newCase(), newCase()]
+    const [sign] = await values.signsFor(ref, [day('3 May 2026')])
+    await values.signsFor(other, [day('3 May 2026')])
+    const { days, tag } = (await values.movedBy(ref, { make: true }))!
+    const shown = new Date(Date.UTC(2026, 4, 17 + days)).toISOString().slice(0, 10)
+    const workedOut = `[date 0 ${tag} ${shown}]`
+    expect(await values.valuesOf(ref, [sign!, workedOut])).toEqual(new Map([[sign!, '3 May 2026'], [workedOut, '2026-05-17']]))
+    expect((await values.valuesOf(other, [workedOut])).size).toBe(0)
+    expect((await values.valuesOf(ref, [workedOut.replace(tag, 'bbbbb')])).size).toBe(0)
   })
 })

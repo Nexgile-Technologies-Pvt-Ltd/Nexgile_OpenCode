@@ -19,7 +19,7 @@ import { JUDGED_CHECK } from '../judged/name.ts'
 import { OUTSIDE_PLACES } from '../kinds.ts'
 import { type MeaningFinder, MeaningsAway } from '../meaning/finder.ts'
 import type { OutsideCheck } from '../outside-checks.ts'
-import { personOf } from '../persons.ts'
+import { HAS_SPELLINGS, personOf } from '../persons.ts'
 import type { SaidBefore } from '../fit/talk.ts'
 import type { ContentPolicy } from '../policy.ts'
 import { signsIn, withoutForeignSigns } from '../signs.ts'
@@ -123,10 +123,10 @@ export async function tryText({ text, place }: { text: string; place: ContentPla
 function inParts(text: string): TriedText['reads'] {
   const parts: TriedText['reads'] = []
   let at = 0
-  for (const { start, end, kind, number } of signsIn(text)) {
+  for (const { start, end, kind, number, shown } of signsIn(text)) {
     if (start > at) parts.push(text.slice(at, start))
-    const { person, spelling } = kind === 'name' ? personOf(number) : { person: number, spelling: 1 }
-    parts.push({ kind, number: spelling === 1 ? String(person) : `${person}.${spelling}` })
+    const { person, spelling } = HAS_SPELLINGS.has(kind) ? personOf(number) : { person: number, spelling: 1 }
+    parts.push({ kind, number: spelling === 1 ? String(person) : `${person}.${spelling}`, ...(shown !== undefined && { shown }) })
     at = end
   }
   if (at < text.length) parts.push(text.slice(at))

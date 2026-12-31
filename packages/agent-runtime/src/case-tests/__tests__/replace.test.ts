@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { type MeaningFinder, processMeaningFinder } from '../../content-checks/index.ts'
 import type { Json } from '../../contracts/index.ts'
+import { parseContentPolicy } from '../../content-checks/index.ts'
 import { NotLookedAt, strictFinder } from '../finder.ts'
 import { madeUp, partsOf } from '../marks.ts'
 import { CaseReplacer, type Known, type ReplacerOptions } from '../replace.ts'
@@ -205,6 +206,18 @@ describe('by hand', () => {
     expect(out.a).toBe(`Zeichen ${out.b}`)
     expect(out.b).not.toBe('AB-77/3')
   })
+})
+
+test('times and ages stay, because a test has to say the same as the case, and links and numbers of devices go where the area asks for them (GRD-7)', async () => {
+  const text: string = 'On 3 May 2026 at 10:30 the visitor, 42 years old, read https://shop.example/u/zorvath?tab=1 on the phone with the IMEI 490154203237518.'
+  const asked = parseContentPolicy({ places: { to_model: { link: 'hide', device_number: 'note', time: 'hide', age: 'hide', date: 'hide' } } })
+  const of = (policy: Parameters<typeof strictFinder>[0]) => replaced(text, { find: strictFinder(policy, meanings) })
+  expect(await of({ own: [], readable: [] })).toBe(text.replace('3 May 2026', '4 May 2025'))
+  const all = await of(asked)
+  expect(all).toStartWith('On 4 May 2025 at 10:30 the visitor, 42 years old, read https://example.test/')
+  expect(all).not.toMatch(/zorvath|490154203237518/)
+  // where only the person in a link is hidden, the rest of it stays
+  expect(await of({ ...asked, hiddenAs: { date: 'whole', link: 'person' } })).toMatch(/read https:\/\/shop\.example\/u\/(?!zorvath)[^/?]+\?tab=1 on/)
 })
 
 test('the marks say where something was replaced and what it was', async () => {

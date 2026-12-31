@@ -8,7 +8,7 @@
 import { checkSeal, sealSetting } from '../area-settings/seal.ts'
 import { createSealer } from '../content-checks/seal.ts'
 import { sameValueKey } from '../content-checks/find.ts'
-import { aboutHiddenValue, NOT_KEPT, openHiddenValue } from '../content-checks/stored-hidden-values.ts'
+import { aboutHiddenValue, NOT_KEPT, openKeptValue } from '../content-checks/stored-hidden-values.ts'
 import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../record/case-keys.ts'
 import { aboutMarker } from '../knowledge-sources/there.ts'
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
@@ -91,10 +91,10 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     await inArea(areaId, 'hidden_value', async (tx, after: { caseId: string; kind: 'card'; number: number } | null) => (await takeHiddenValues(tx, { ...from, after })).map((row): EncryptedValue & { digest: string | null } => ({ ...row, digest: null })), {
       cursor: ({ caseId, kind, number }) => ({ caseId, kind: kind as 'card', number }), id: ({ caseId, kind, number }) => `${caseId}: ${kind} ${number}`, put: putHiddenValues,
       anew(row) {
-        const [about, value] = [aboutHiddenValue({ areaId, caseId: row.caseId }, row.kind), openHiddenValue(sealer, { areaId, caseId: row.caseId }, row)]
+        const [about, value] = [aboutHiddenValue({ areaId, caseId: row.caseId }, row.kind), openKeptValue(sealer, { areaId, caseId: row.caseId }, row)]
         const { bytes, keyId } = sealer.seal(value, about)
         // of a value that nobody keeps, only the digest of before can still find it, as long as its key is there
-        return { ...row, ciphertext: bytes, keyId, digest: value === NOT_KEPT ? null : sealer.digests(sameValueKey({ kind: row.kind, value }), about)[0]! }
+        return { ...row, ciphertext: bytes, keyId, digest: value === NOT_KEPT ? null : sealer.digests(row.kind === 'moved_by' ? value : sameValueKey({ kind: row.kind, value }), about)[0]! }
       },
     })
     await inArea(areaId, 'secret', (tx, after: Pick<EncryptedSecret, 'name' | 'isOld'> | null) => takeStoredSecrets(tx, { ...from, after }), {

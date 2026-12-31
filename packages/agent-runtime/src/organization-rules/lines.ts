@@ -7,7 +7,7 @@ import type { HeldRules } from './held.ts'
 
 export interface RulesLines {
   /**
-   * `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `sources`, `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or
+   * `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `hiddenAs.date`, `sources`, `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or
    * `judged.own.1`: which one of the list that holds, because the organisation and the area can use one name for two things. A line that the area makes stricter is the area's.
    */
   from: string[]
@@ -29,6 +29,7 @@ export function linesOf({ content, checks }: HeldRules, own: ContentPolicy, hold
   for (const place of CONTENT_PLACES) for (const kind of CONTENT_SHAPES) says(`places.${place}.${kind}`, content.places[place][kind], NOTHING_ASKED.places[place][kind], holds.places[place][kind])
   for (const mark of ORDER_MARKS) says(`marks.${mark}`, content.marks[mark], NOTHING_ASKED.marks[mark], holds.marks[mark])
   from.push(...content.notKept.filter((kind) => !own.notKept.includes(kind)).map((kind) => `notKept.${kind}`))
+  for (const kind of ['date', 'link'] as const) if (CONTENT_PLACES.some((place) => !['let_through', 'note'].includes(content.places[place][kind])) && content.hiddenAs[kind] === holds.hiddenAs[kind]) from.push(`hiddenAs.${kind}`)
   if (content.sources && holds.sources && looserSources(content.sources, holds.sources).length === 0 && looserSources(holds.sources, content.sources).length === 0) from.push('sources')
   for (const list of ['own', 'topics'] as const) {
     const asks: readonly unknown[] = content[list]

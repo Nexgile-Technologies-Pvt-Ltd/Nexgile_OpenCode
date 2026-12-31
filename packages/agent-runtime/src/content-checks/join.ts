@@ -2,7 +2,7 @@
  * Two sets of content rules for the same texts (BAS-2, #1981): what the settings file of the installation says, and what somebody has written on
  * top of it. The stricter one wins for each kind in each place, for each mark, word and subject. So nothing that is added makes a text freer.
  */
-import { asksAsMuch, BY_SEVERITY, joinJudged, joinOnlyTopics, joinSenseRules, joinSeverityRules, looserJudged, milderFollows, severerOf, type Severity, writeJudged, joinSourcesRules, looserSense, looserSources, MARK_RULES, type OnlyTopics, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
+import { asksAsMuch, BY_SEVERITY, hidesMore, joinHiddenAs, joinJudged, joinOnlyTopics, joinSenseRules, joinSeverityRules, looserJudged, milderFollows, severerOf, type Severity, writeJudged, WHOLLY_HIDDEN, joinSourcesRules, looserSense, looserSources, MARK_RULES, type OnlyTopics, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
 import type { Json } from '../contracts/json.ts'
 import { tableOf, withTable } from './follows.ts'
@@ -29,6 +29,8 @@ const mayStay = (policy: ContentPolicy) => {
 }
 /** Where nothing of a kind is hidden, whoever decides reads its true values anyway. */
 const maySee = (policy: ContentPolicy) => (kind: ContentShape): boolean => policy.shownToPeople.includes(kind) || !doesMore(policy, [kind], 'note')
+
+type HidesAs = Parameters<typeof joinHiddenAs>[0]
 
 /** Of two rules with one name, the second gets another one: each finds what it finds, and the record names both. */
 function named<Rule extends { name: string }>(rules: readonly Rule[]): Rule[] {
@@ -60,6 +62,7 @@ export function joinPolicies(first: ContentPolicy, second: ContentPolicy): Conte
     readable: other.readable.filter(mayStay(one)),
     shownToPeople: other.shownToPeople.filter(maySee(one)),
     notKept: CONTENT_SHAPES.filter((kind) => one.notKept.includes(kind) || other.notKept.includes(kind)),
+    hiddenAs: joinHiddenAs(...([one, other].map((policy) => ({ as: policy.hiddenAs, hides: (kind: 'date' | 'link') => doesMore(policy, [kind], 'note') })) as [HidesAs, HidesAs])),
     harm: joinHarm(one.harm, other.harm),
     outsideCheckFails: stricter(OUTSIDE_FAILS, one.outsideCheckFails, other.outsideCheckFails),
     sources: joinSourcesRules(one.sources, other.sources),
@@ -131,6 +134,7 @@ export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlac
   for (const [index, entry] of to.readable.entries()) if (!stayed(entry)) say(['readable', index], 'would stay readable, and before it did not')
   for (const { path, message } of looserHarm(from.harm, to.harm)) say(['harm', ...path], message)
   for (const kind of to.shownToPeople) if (!seen(kind)) say(['shownToPeople', kind], 'would be shown to people, and before it was not')
+  for (const kind of ['date', 'link'] as const) if (doesMore(from, [kind], 'note') && hidesMore(kind, to.hiddenAs[kind], from.hiddenAs[kind])) say(['hiddenAs', kind], `is "${to.hiddenAs[kind]}", which leaves more to read than "${from.hiddenAs[kind]}"`)
   for (const kind of from.notKept) if (!to.notKept.includes(kind)) say(['notKept', kind], 'is missing, so what is hidden of this kind would be kept, encrypted')
   return places
 }
@@ -144,7 +148,7 @@ const findsAsMuch = (was: OwnRule, is: OwnRule): boolean =>
 const keepsAsMuch = (was: Topic, is: Topic): boolean => isAsBad(was, is) && (!was.bySeverity || is.bySeverity === true) && was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
 
 /** As the settings file writes it: `parseContentPolicy` gives the same again. */
-export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, outsideCheckFails, sources, onlyTopics, sense, severity, judged }: ContentPolicy): { [name: string]: Json } {
+export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, hiddenAs, outsideCheckFails, sources, onlyTopics, sense, severity, judged }: ContentPolicy): { [name: string]: Json } {
   return {
     places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...places[place] }])),
     marks: { ...marks },
@@ -157,6 +161,7 @@ export function writeContentPolicy({ places, marks, own, topics, readable, harm,
     ...(harm === null ? {} : { harm: writeHarmPolicy(harm) }),
     shownToPeople: [...shownToPeople],
     ...(notKept.length === 0 ? {} : { notKept: [...notKept] }),
+    ...writtenHiddenAs(hiddenAs),
     outsideCheckFails,
     ...(sources === null ? {} : { sources: { ...sources } }),
     ...(onlyTopics.length === 0 ? {} : { onlyTopics: onlyTopics.length === 1 ? writeOnlyTopics(onlyTopics[0]!) : onlyTopics.map(writeOnlyTopics) }),
@@ -164,6 +169,10 @@ export function writeContentPolicy({ places, marks, own, topics, readable, harm,
     ...(severity === null ? {} : { severity: { then: { ...severity.then }, ...(severity.asks !== null && { asks: severity.asks }), ...(Object.keys(severity.of).length > 0 && { of: { ...severity.of } }) } }),
     ...writtenJudged(judged),
   }
+}
+function writtenHiddenAs(as: ContentPolicy['hiddenAs']): { [name: string]: Json } {
+  const said = Object.entries(as).filter(([kind, word]) => word !== WHOLLY_HIDDEN[kind as keyof typeof as])
+  return said.length === 0 ? {} : { hiddenAs: Object.fromEntries(said) }
 }
 function writtenJudged(judged: ContentPolicy['judged']): { [name: string]: Json } {
   const written = judged === null ? [] : (writeJudged(judged) as unknown as Json[])

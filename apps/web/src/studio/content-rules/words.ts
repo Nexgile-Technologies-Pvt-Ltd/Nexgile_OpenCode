@@ -105,7 +105,7 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
   if (value === null && part === 'severity_of') return t('studio.contentRules.severity.usual')
   if (value === null && (part === 'judged_question' || part === 'judged_places')) return t('studio.contentRules.judged.notAsked')
   if (value === null && (part === 'sources' || part === 'sources_below')) return t('studio.contentRules.sources.agents')
-  if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
+  if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || part === 'hidden_as' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
   switch (part) {
     case 'harm': return what === undefined ? t(value === 'on' ? 'studio.contentRules.difference.looks' : 'studio.contentRules.difference.nothing') : t(`studio.contentRules.harm.rule.${value}`, { defaultValue: value })
     case 'harm_away': return t(`studio.contentRules.harm.away.${value}`, { defaultValue: value })
@@ -139,6 +139,7 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     case 'set_value': return ownNumberWords(t, what ?? '', value)
     case 'set_day': return formatDate(`${value}T12:00:00`)
     case 'not_kept': return t('studio.contentRules.difference.notKept')
+    case 'hidden_as': return t(`studio.contentRules.hiddenAs.${what}.${value}`, { defaultValue: value })
     case 'set_lawyer': {
       const [, name, on] = /^(.*), (\d{4}-\d\d-\d\d)$/.exec(value) ?? []
       return name && on ? t('studio.contentRules.sets.lawyer.yes', { name, date: formatDate(`${on}T12:00:00`) }) : value
@@ -187,6 +188,7 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
       return part === 'set_day' ? t('studio.contentRules.difference.setDay', { what: words }) : words
     }
     case 'not_kept': return kindWord(t, what)
+    case 'hidden_as': return t(`studio.contentRules.hiddenAs.${what}`, { defaultValue: what })
     default: return t(`studio.contentRules.difference.part.${part}`, { defaultValue: part })
   }
 }
@@ -262,6 +264,7 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   for (const part of ['readable', 'mark', 'shown', 'outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
   if (has('maker_not', 'place_not')) words.push(t('studio.contentRules.summary.noText'))
   if (has('not_kept')) words.push(t('studio.contentRules.summary.notKept'))
+  if (has('hidden_as')) words.push(t('studio.contentRules.summary.hiddenAs'))
   const rest = Math.max(0, words.length - NAMED) + (moreChanges > 0 ? 1 : 0)
   return formatList(rest > 0 ? [...words.slice(0, NAMED), t('studio.contentRules.summary.more')] : words)
 }

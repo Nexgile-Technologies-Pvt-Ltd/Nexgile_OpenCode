@@ -873,7 +873,7 @@
             },
             "only": {
               "minItems": 1,
-              "maxItems": 20,
+              "maxItems": 25,
               "type": "array",
               "items": {
                 "type": "string",
@@ -897,10 +897,15 @@
                   "bank_code",
                   "ip_address",
                   "mac_address",
-                  "location"
+                  "location",
+                  "link",
+                  "date",
+                  "time",
+                  "age",
+                  "device_number"
                 ]
               },
-              "description": "What is looked for: \"email\", \"iban\". All personal data and all keys when nothing is written."
+              "description": "What is looked for: \"email\", \"iban\". All personal data and all keys when nothing is written, without \"date\", \"time\", \"age\", \"link\" and \"device_number\": those are named one by one."
             }
           },
           "required": [

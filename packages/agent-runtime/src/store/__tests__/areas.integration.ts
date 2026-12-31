@@ -1055,6 +1055,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // hidden-values.ts: the same case is another one in another area, with letters and numbers of its own
   hideValues: { call: (tx) => store.hideValues(tx, { caseId: 'case-of-sales', tag: 'bbbbb', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([9]), keyId: 'k1' }], at }), answer: { tag: 'bbbbb', values: [{ kind: 'card', number: 1 }] } },
   getHiddenValues: { call: (tx) => store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }]), answer: [] },
+  // by how much the days of a case are moved: neither read nor given to a case of another area (GRD-7)
+  getCaseMove: { call: (tx) => store.getCaseMove(tx, 'case-of-sales', { digest: 'moved', ...OTHER, at }), answer: null },
+  listDaysOfCase: { call: (tx) => store.listDaysOfCase(tx, 'case-of-sales', 10), answer: [] },
   dropHiddenValues: { call: (tx) => store.dropHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }]), answer: undefined },
   forgetHiddenValues: { call: (tx) => store.forgetHiddenValues(tx, 'case-of-sales'), answer: 0 },
   // entries.ts

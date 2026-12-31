@@ -5,7 +5,7 @@
  * A `take…` holds its rows until the end of the transaction and leaves out those that somebody else holds. So it waits for nobody, and nobody
  * waits for it longer than one page takes.
  */
-import type { ContentKind } from '../contracts/content.ts'
+import type { HiddenKind } from './hidden-values.ts'
 import { all, sqlOf, type AreaTx } from './internal.ts'
 
 /**
@@ -103,7 +103,7 @@ export async function putCaseKeys(tx: AreaTx, cases: ReadonlyArray<{ caseId: str
 
 export interface EncryptedValue extends Encrypted {
   caseId: string
-  kind: ContentKind
+  kind: HiddenKind
   number: number
 }
 

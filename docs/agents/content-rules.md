@@ -98,6 +98,8 @@ place that says what each of them does.
 | `content.topics` | Subjects that a model looks for. An area needs a [`judge` model](models.md) for it |
 | `content.readable` | Names that may stay readable where the organization hides names, addresses, emails or phone numbers |
 | `content.shownToPeople` | What people who decide may read behind a sign |
+| `content.notKept` | Kinds whose true value is never kept, not even encrypted. No person and no system gets it back |
+| `content.hiddenAs` | What a model still reads of a [hidden date or link](personal-data.md#how-a-hidden-date-or-link-looks): another day, the year, the link without the person, or nothing |
 | `content.harm` | [Hate, threats, sexual content and self-harm](harmful-content.md) |
 | `content.onlyTopics` | [The topics that agents may speak about](only-these-topics.md), and what follows for everything else. An area needs the part `organization_rules` for it, and a `judge` model or one for the search by meaning |
 | `content.judged` | [Rules in words](checks-by-a-model.md) that a model judges: ready ones for laws and standards, and own ones. An area needs the part `organization_rules` and a `judge` model for it |
@@ -181,6 +183,7 @@ content_rules:
 | Field | What it adds |
 | --- | --- |
 | `data` | What follows for [kinds of personal data](personal-data.md) and for `secret`: `note`, `hide`, `ask` or `refuse` |
+| `hidden_as` | What a model still reads of a [hidden date or link](personal-data.md#how-a-hidden-date-or-link-looks): `{ date: moved, link: person }`. Where the area or the organization hides them too, the one that tells less wins |
 | `own` | Words, a pattern, or both, with a name that the record shows |
 | `topics` | Subjects that a model looks for, in what goes out unless `places` says more. The area needs a [`judge` model](models.md): a release that names a subject says so when it is installed |
 | `harm` | [Harmful content](harmful-content.md), from `level` on: `note`, `ask` or `refuse` |
