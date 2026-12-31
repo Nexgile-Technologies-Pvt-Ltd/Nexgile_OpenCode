@@ -48,6 +48,7 @@
  * number 1, and this file has to read them for ever.
  */
 import { z } from 'zod'
+import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { ID_PATTERN } from '../schema/text.ts'
 import { GroupsOrderSchema, GroupsProgressSchema, ImproveOrderSchema, ImproveProgressSchema } from '../improve/orders.ts'
 import { RoundOrderSchema, RoundProgressSchema } from '../simulate/round.ts'
@@ -74,8 +75,8 @@ export * from './tries.ts'
 export * from './way.ts'
 export * from './use.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). 14: a look at one agent and at more signs, and what a change can say of a tool (EVA-7). */
-export const STUDIO_LINK_VERSION = 14
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). 14: a look at one agent and at more signs, and what a change can say of a tool (EVA-7). 15: a judge that is a program, with its text and what it sees as data (EVA-5). */
+export const STUDIO_LINK_VERSION = 15
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -130,6 +131,8 @@ export const STUDIO_LINK_LIMITS = {
   /** Answers of one order `judge`, and how often each of them is judged. */
   judgeAnswers: 500,
   judgeTimes: 10,
+  /** Characters of what a judge that is a program printed for one answer, of its beginning and of its end. */
+  judgePrinted: 4_000,
   /** Cases of one order `classify`. */
   classCases: 500,
 } as const
@@ -541,6 +544,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
    */
   z.object({
     do: z.literal('judge'), ...order, judge: z.record(z.string(), z.unknown()), times: z.int().min(1).max(L.judgeTimes),
+    /** The text of the program, when the judge is one (`code`). It runs in the sealed box of the area, and no model is asked. From the number 15 on. */
+    program: z.string().min(1).max(PACKAGE_LIMITS.scriptText).optional(),
     answers: z.array(z.object({
       /** Studio's own name for it. It comes back with the result. */
       id: z.string().min(1).max(100),
@@ -552,6 +557,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
       known: z.string().optional(),
       /** What a judge of the work sees beside the answer, as texts: what is known of the case, the conversation, the calls of tools, and what the searches found. From the number 12 on. */
       seen: z.object({ facts: z.string().optional(), talk: z.string().optional(), calls: z.string().optional(), searches: z.string().optional() }).optional(),
+      /** What a program sees, as its function gets it (`judges/code.ts`). Without it, it gets the texts. */
+      data: z.record(z.string(), z.unknown()).optional(),
     })).min(1).max(L.judgeAnswers),
   }),
   /** What is in a test database, for the entries of the business map about its tables (DAT-4). Nobody runs a package for it. */
@@ -676,6 +683,8 @@ export const StudioLinkJudged = z.object({
       /** On the scale of the judge. Null: there is no result, and the reason says why. */
       result: z.int().min(0).max(100).nullable(),
       reason: z.string().max(L.messageChars),
+      /** Only of a program: the line of its file where it failed, what it printed, and how long it took, by itself and with the box around it. */
+      ran: z.object({ line: z.int().min(1).nullable(), printed: z.string().max(2 * L.judgePrinted + 200), ms: z.number().min(0).nullable(), aroundMs: z.number().min(0).nullable() }).optional(),
     })).min(1).max(L.judgeTimes),
   })).max(L.judgeAnswers),
 })

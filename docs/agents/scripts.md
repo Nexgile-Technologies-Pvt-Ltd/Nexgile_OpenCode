@@ -125,4 +125,4 @@ The check of a package reads a script and never runs it. It finds text that is n
 
 ## Who has to look at it
 
-A script is code, so a second person has to read it before a release. Every change of a script, and of the step that runs it, stands in the comparison of two versions as a change that has to be looked at. It is never counted as a small one.
+A script is code, so a second person has to read it before a release. The same holds for the [program of a judge](judges.md#a-program-of-your-own), which stands in the same folder. Every change of a script, and of the step that runs it, stands in the comparison of two versions as a change that has to be looked at. It is never counted as a small one.

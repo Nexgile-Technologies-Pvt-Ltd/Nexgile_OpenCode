@@ -174,7 +174,7 @@ The weightiest first:
 | --- | --- |
 | `model_away` | The model did not answer, its key is not accepted, or it has no price. A test that expects `state: failed` has not passed then either: it failed for another reason |
 | `judge_away`, `no_judge` | The same for the model that judges |
-| `judge_is_writer`, `judge_unclear`, `judge_too_long`, `judge_cannot_read` | A judge has no result: [what each word means](judges.md#no-result-is-not-a-bad-one) |
+| `judge_is_writer`, `judge_unclear`, `judge_too_long`, `judge_cannot_read`, `no_box`, `box_away`, `code_failed`, `code_mark`, `code_refused` | A judge has no result: [what each word means](judges.md#no-result-is-not-a-bad-one) |
 | `too_few_cases`, `cannot_compare` | [Groups of people](fairness-tests.md#what-the-result-means) were compared in too few cases, or in none |
 | `systems_away`, `system_away`, `systems_differ`, `refused_by_systems` | The systems for tests |
 | `too_slow` | The test was not over after 5 minutes. `--minutes` gives it more |

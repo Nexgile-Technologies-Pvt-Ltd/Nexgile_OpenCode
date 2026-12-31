@@ -4,7 +4,7 @@
  * What a judge has cost the last times says it best. Where nobody knows that, the questions are made as for the model, for a few of the chosen runs, and counted: no model is asked.
  */
 import { CHARACTERS_OF_TOKEN, TOKENS_SAID } from '@nexgile/agent-spec/judges'
-import type { AgentPackage, JudgeSeverity, PackageJudge } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, PackageJudge } from '@nexgile/agent-spec/schema'
 import type { ModelClient, ModelUsage } from '../contracts/index.ts'
 import type { JudgingPrices } from '../evals/index.ts'
 import { costOf } from '../models/prices.ts'
@@ -60,21 +60,21 @@ export function judgesOfWork(agents: readonly AgentNow[], works: readonly WorkIn
     const its = works.filter((work) => work.package === name && work.agent === agent)
     const setting = settings.find((one) => one.package === name && one.agent === agent)
     const named = [setting?.judges, setting?.answers?.judges].flatMap((judges) => judges ?? [])
-    const ofArea = new Map<string, JudgeSeverity | undefined>(named.map((judge) => [keyOfJudge(judge), judge.severity]))
+    const ofArea = new Map(named.map((judge) => [keyOfJudge(judge), judge]))
     const offered = judgesFor(pkg, agent, workflows)
     const others = [...new Map([...named, ...wanted].map((judge) => [keyOfJudge(judge), judge])).values()].filter((judge) => !offered.some((one) => keyOfJudge(one.judge) === keyOfJudge(judge)))
     for (const { judge, kinds, fits, ...choice } of [...offered, ...others.flatMap((judge) => inVersion(offered, judge))]) {
       const count = its.filter(({ kind }) => kinds.includes(kind)).length
       if (count === 0) continue
-      const [isOfArea, severity] = [ofArea.has(keyOfJudge(judge)), ofArea.get(keyOfJudge(judge))]
+      const inSetting = ofArea.get(keyOfJudge(judge))
       const own: JudgeOfRound = { ...inRound({ package: name }, judge), ...(judge.judge !== undefined && { release: digest }) }
       const key = keyInRound(own)
       const before = found.get(key)
       const looksAt = [...(before?.looksAt ?? []), { package: name, agent, kinds, works: count }]
-      const chosen = before?.judge.severity ?? severity
+      const [severity, values] = [before?.judge.severity ?? inSetting?.severity, before?.judge.values ?? inSetting?.values]
       found.set(key, {
-        ...(before ?? choice), key, isOfArea: isOfArea || (before?.isOfArea ?? false), looksAt, fits: before && before.fits?.state !== 'offered' ? before.fits : fits,
-        judge: { ...own, ...(chosen && { severity: chosen }) },
+        ...(before ?? choice), key, isOfArea: inSetting !== undefined || (before?.isOfArea ?? false), looksAt, fits: before && before.fits?.state !== 'offered' ? before.fits : fits,
+        judge: { ...own, ...(severity && { severity }), ...(values && { values }) },
       })
     }
   }
@@ -121,7 +121,7 @@ export async function expectedOf(one: JudgeOfWork, { known, pricesOf, modelOf, l
     const { runId, caseId, agent, workflow, kind } = work
     // nothing leaves here, so nothing has to be looked at before it does
     const content = { check: async ({ value }: { value: unknown }) => ({ verdict: 'pass', value }), reveal: async ({ value }: { value: unknown }) => ({ value }) } as never
-    const isThere = await judgeWork(own, one.judge, seen, { areaId: '', caseId, runId, agent, workflow, kind, models, modelOf, content }, signal).then(({ problem }) => problem !== 'does_not_fit' && problem !== 'nothing_there', () => false)
+    const isThere = await judgeWork(own, one.judge, seen, { areaId: '', caseId, runId, agent, workflow, kind, models, modelOf, content, judgeByProgram: () => Promise.reject(new Error('No program is asked for its cost.')) }, signal).then(({ problem }) => problem !== 'does_not_fit' && problem !== 'nothing_there', () => false)
     return isThere ? usd() : 0
   }
   const average = (numbers: readonly number[]): number | null => (numbers.length === 0 ? null : numbers.reduce((sum, number) => sum + number, 0) / numbers.length)

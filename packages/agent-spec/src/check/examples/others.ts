@@ -125,6 +125,24 @@ title: It names the invoice
 check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
 for: every_test
 `
+/** A judge that is a program of the package (EVA-5). */
+const SUMS = 'scripts/sums.py'
+const SUMS_JUDGE = `id: sums
+title: Sums are right
+code: { language: python, script: sums, values: { tolerance: "0.01" } }
+for: every_test
+`
+const SUMS_PROGRAM = `from decimal import Decimal
+
+
+def judge(seen, tolerance="0.01"):
+    lines = seen["output"]["lines"]
+    total = Decimal(seen["output"]["total"])
+    summed = sum(Decimal(line["amount"]) for line in lines)
+    if abs(summed - total) > Decimal(tolerance):
+        return {"mark": "wrong", "reason": f"{total} is not {summed}", "places": ["total"]}
+    return {"mark": "right", "reason": f"{len(lines)} lines make {summed}"}
+`
 /** The invoice as the shop gave it when the case happened. */
 const REAL_CASE = `id: real-case
 title: A lamp that arrived broken
@@ -552,6 +570,11 @@ deadline`)),
     code: 'JUDGE_SEVERITY', name: 'a-result-that-is-good-is-critical', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'severity.critical' },
     changes: [write('judges/polite.yaml', `${POLITE}severity: { critical: 1 }\n`)],
     repair: [write('judges/polite.yaml', `${POLITE}severity: { critical: 0 }\n`)],
+  },
+  {
+    code: 'JUDGE_VALUES', name: 'the-program-calls-it-otherwise', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE.replace('tolerance:', 'tolerence:')), write(SUMS, SUMS_PROGRAM)],
+    repair: [write('judges/sums.yaml', SUMS_JUDGE)],
   },
   {
     code: 'JUDGE_REAL_WORK', name: 'the-tone-of-a-call', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'real_work[1]' },
@@ -1030,6 +1053,21 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'SCRIPT_WITHOUT_RUN', name: 'the-result-is-printed', base: 'deliveries', at: { file: DAYS_LATE },
     changes: [swap(DAYS_LATE, 'return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}', 'print(days, claim.quantize(Decimal("0.01"), ROUND_HALF_UP))')],
+  },
+  {
+    code: 'SCRIPT_WITHOUT_RUN', name: 'a-judge-calls-another-function', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('def judge(', 'def run('))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
+  },
+  {
+    code: 'SCRIPT_WRONG_RESULT', name: 'a-judge-gives-seven', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('"mark": "right"', '"mark": 7'))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
+  },
+  {
+    code: 'SCRIPT_UNKNOWN_FIELD', name: 'a-judge-sees-no-calls', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('seen["output"]', 'seen["calls"]'))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
   },
   {
     code: 'SCRIPT_WRONG_RESULT', name: 'a-field-is-forgotten', base: 'deliveries', at: { file: DAYS_LATE },

@@ -1,0 +1,10 @@
+id: with-a-discount
+title: A line with a discount
+agent: bill-reader
+input:
+  bill: "INV-0002, ordered 3 March 2026. Chair 200.00, discount -20.00. Total 180.00 euros."
+expect:
+  output: ["len(${output.lines}) == 2"]
+  judges:
+    - judge: shape
+      good_from: 4

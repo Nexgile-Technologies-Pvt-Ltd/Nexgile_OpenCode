@@ -4,6 +4,7 @@
  */
 import type { ReadSource } from '@nexgile/agent-spec/claims'
 import type { GroupsOfTest } from '@nexgile/agent-spec/fairness'
+import type { JudgedByProgram, ProgramToJudge } from '../code/index.ts'
 import type { JudgePoint, JudgeResult, ModelJudge, SeenCall, SeenFact, SeenMessage, SeenText } from '@nexgile/agent-spec/judges'
 import type { AgentPackage, Fault, PackageTest, TestFile } from '@nexgile/agent-spec/schema'
 import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem, RequestLevel } from '../contracts/index.ts'
@@ -206,6 +207,8 @@ export interface Room {
   notes?(): readonly string[]
   /** What the reads have given that the agents asked in this run alone, the first one first. A refused one gave nothing. */
   readsOf(runId: string): Promise<Array<{ read: string; output: Json }>>
+  /** A program of the package judges what an agent wrote, in a sealed box of this area (EVA-5). */
+  judgeByProgram(runId: string, asked: ProgramToJudge, signal: AbortSignal): Promise<JudgedByProgram>
   /** The same value with what the area hides in it, for a judge that is a program. */
   reveal(runId: string, value: Json): Promise<Json>
   /** The other way round: the value as a model may read it, by the rules of the area for what goes to a model. */

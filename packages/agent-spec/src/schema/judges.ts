@@ -11,7 +11,8 @@ import { SEVERITIES, type Severity } from '../severity/index.ts'
 import { WORK_KINDS } from '../work-kinds/index.ts'
 import { DataSchemaSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { DescriptionSchema, IdSchema, TitleSchema, text } from './text.ts'
+import { SCRIPT_LANGUAGES, USUAL_SCRIPT_LIMITS } from './script-words.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, TitleSchema, text } from './text.ts'
 import { DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, PositiveDecimalSchema } from './values.ts'
 
 /** Those that ask a model, in the order of the page: tools, knowledge, safety, whole conversations, and the answer itself. Their words stand in `../judges`. */
@@ -111,6 +112,33 @@ export type JudgeCheck = z.infer<typeof JudgeCheckSchema>
 export const JUDGE_CHECKS = ['contains', 'equals', 'pattern', 'shape', 'length', 'language', 'number', 'tool', 'order', 'failures', 'repeats', 'steps', 'personal_data', 'time', 'cost', 'json'] as const satisfies ReadonlyArray<JudgeCheck['kind']>
 
 /**
+ * A judge that is a program of the package's own (EVA-5): it gets what the judge may see as one object, and says right or wrong, or a number on its scale. It runs in the sealed box as every
+ * script does, so it reaches nothing outside and asks no model.
+ */
+export const JudgeValueSchema = z.union([line, z.int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER), z.boolean(), z.array(line).max(PACKAGE_LIMITS.judgeWords)], { error: 'A value of a program is a text, a whole number, true or false, or a list of texts. Write a number with a point as text: "0.01".' })
+export type JudgeValue = z.infer<typeof JudgeValueSchema>
+/** With their names as the program knows them. */
+export type JudgeValues = Readonly<Record<string, JudgeValue>>
+export const JudgeValuesSchema = z.record(FieldNameSchema, JudgeValueSchema).superRefine((values, ctx) => {
+  if (Object.keys(values).length > PACKAGE_LIMITS.judgeValues) ctx.addIssue({ code: 'custom', message: `A program has at most ${PACKAGE_LIMITS.judgeValues} values of its own.` })
+})
+export const JudgeCodeSchema = z
+  .strictObject({
+    language: z.enum(SCRIPT_LANGUAGES).describe('The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22.'),
+    script: IdSchema.describe('A file in scripts/: "sums" is scripts/sums.py, or scripts/sums.js for JavaScript. It has a function "judge" that gets what the judge sees, and gives "mark", "reason" and "places".'),
+    values: JudgeValuesSchema.describe('What can be set without changing the program, with the names that the function has for it: "tolerance: \"0.01\"". A number with a point is written as text.').optional(),
+    limits: z
+      .strictObject({
+        seconds: z.int().min(1).max(PACKAGE_LIMITS.judgeSeconds).describe(`The longest time for one answer. ${USUAL_SCRIPT_LIMITS.seconds} when nothing is written.`).optional(),
+        memory_mb: z.int().min(PACKAGE_LIMITS.scriptLeastMemoryMb).max(PACKAGE_LIMITS.scriptMemoryMb).describe(`The most memory, in MB. ${USUAL_SCRIPT_LIMITS.memory_mb} when nothing is written.`).optional(),
+      })
+      .describe('What the program may have at most. One that needs more is ended, and the answer is not judged.')
+      .optional(),
+  })
+  .meta({ id: 'JudgeCode' })
+export type JudgeCode = z.infer<typeof JudgeCodeSchema>
+
+/**
  * How a judge counts. The result is a whole number: how many points, which level (the first one is 1), 0 to 100 percent, or 1 for yes and 0
  * for no.
  */
@@ -154,8 +182,18 @@ export const JudgeExampleSchema = z.strictObject({
 })
 export type JudgeExample = z.infer<typeof JudgeExampleSchema>
 
+/** The ways to judge. A file has exactly one of them. */
+const WAYS = ['ready', 'question', 'check', 'code'] as const
+/** What a file may not say for each way, beside what needs the fields of others. */
 const OF_A_MODEL = ['sees', 'scale', 'examples'] as const
 const OF_EVERY_MODEL = ['good_from', 'model', 'judges', 'own_model'] as const
+const NOT_FOR: Readonly<Record<(typeof WAYS)[number], ReadonlyArray<(typeof OF_A_MODEL)[number] | (typeof OF_EVERY_MODEL)[number]>>> = {
+  ready: OF_A_MODEL,
+  question: [],
+  check: [...OF_A_MODEL, ...OF_EVERY_MODEL],
+  // a program of one's own sees things and counts as a model does
+  code: ['examples', 'model', 'judges', 'own_model'],
+}
 
 export const JudgeSchema = z
   .strictObject({
@@ -166,9 +204,10 @@ export const JudgeSchema = z
     ready: z.enum(READY_JUDGES).describe('A judge that comes with the program. Its question and its scale are known.').optional(),
     question: text({ max: PACKAGE_LIMITS.judgeQuestion }).describe('What a model is asked about the answer.').optional(),
     check: JudgeCheckSchema.describe('What a program looks at. No model is asked.').optional(),
-    sees: z.array(z.enum(JUDGE_SEES)).max(JUDGE_SEES.length).describe('What the model sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written.').optional(),
+    code: JudgeCodeSchema.describe('A program of this package decides. It runs in the sealed box and asks no model.').optional(),
+    sees: z.array(z.enum(JUDGE_SEES)).max(JUDGE_SEES.length).describe('What the model, or a program of the package, sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written.').optional(),
     real_work: z.array(z.enum(WORK_KINDS)).min(1).max(WORK_KINDS.length).describe('Which real work of an agent it judges: a run of a workflow ("run"), one answer in a conversation ("answer"), a whole conversation that is over ("talk"), or one call of a tool ("call"). The settings of an area say how many of each are judged. Without this field: runs and answers, conversations when it sees "talk", and calls when it sees "calls".').optional(),
-    scale: JudgeScaleSchema.describe('How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means.').optional(),
+    scale: JudgeScaleSchema.describe('How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means. A program of the package says right or wrong without it.').optional(),
     good_from: z.int().min(1).max(100).describe('From which result on the answer is good. Without it, all points, or yes.').optional(),
     severity: JudgeSeveritySchema.describe('How bad a result is that is not good: "critical: 2, high: 3" says that 1 and 2 are critical, and 3 is high. A bad result above all of them is low. Without this field nobody says how bad it is. A program gives 0 when something is not right.').optional(),
     model: IdSchema.describe('The role of the model that judges. "judge" when nothing is written.').optional(),
@@ -180,16 +219,16 @@ export const JudgeSchema = z
   })
   .superRefine((judge, ctx) => {
     const wrong = (message: string, path: Array<string | number> = []) => ctx.addIssue({ code: 'custom', message, path })
-    const kinds = (['ready', 'question', 'check'] as const).filter((field) => judge[field] !== undefined)
-    if (kinds.length !== 1) return wrong('Say how it is judged: exactly one of "ready", "question" and "check".')
+    const kinds = WAYS.filter((field) => judge[field] !== undefined)
+    if (kinds.length !== 1) return wrong('Say how it is judged: exactly one of "ready", "question", "check" and "code".')
     if (judge.real_work && new Set(judge.real_work).size !== judge.real_work.length) wrong('Something stands here twice.', ['real_work'])
-    const known = kinds[0] === 'question' ? [] : [...OF_A_MODEL, ...(kinds[0] === 'check' ? OF_EVERY_MODEL : [])].filter((field) => judge[field] !== undefined)
-    for (const field of known) wrong(kinds[0] === 'check' ? 'A program needs no such field. It belongs to a judge that asks a model.' : 'A ready judge has this already. To change it, write a judge of your own with "question".', [field])
+    const way = kinds[0]!
+    for (const field of NOT_FOR[way].filter((one) => judge[one] !== undefined)) wrong(way === 'ready' ? 'A ready judge has this already. To change it, write a judge of your own with "question".' : 'A program needs no such field. It belongs to a judge that asks a model.', [field])
     // a program that comes with the Runtime asks nobody either
-    if (kinds[0] === 'ready' && (READY_CHECKS as readonly string[]).includes(judge.ready!)) for (const field of OF_EVERY_MODEL.filter((one) => judge[one] !== undefined)) wrong('A program needs no such field. It belongs to a judge that asks a model.', [field])
-    if (kinds[0] === 'ready' && judge.version === undefined) wrong('Say which version of the ready judge it is: "version: 1".', ['version'])
-    if (kinds[0] !== 'question') return
-    const { scale } = judge
+    if (way === 'ready' && (READY_CHECKS as readonly string[]).includes(judge.ready!)) for (const field of OF_EVERY_MODEL.filter((one) => judge[one] !== undefined)) wrong('A program needs no such field. It belongs to a judge that asks a model.', [field])
+    if (way === 'ready' && judge.version === undefined) wrong('Say which version of the ready judge it is: "version: 1".', ['version'])
+    if (way !== 'question' && way !== 'code') return
+    const scale = judge.scale ?? (way === 'code' ? 'yes_no' : undefined)
     if (scale === undefined) return wrong('Say how the judge counts: "scale: yes_no", "scale: percent", or "points" or "levels" with their words.', ['scale'])
     const { least, most } = rangeOfScale(scale)
     if (judge.good_from === undefined && (scale === 'percent' || (typeof scale === 'object' && 'levels' in scale))) wrong('Say from which result on the answer is good.', ['good_from'])

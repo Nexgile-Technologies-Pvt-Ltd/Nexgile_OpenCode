@@ -10,7 +10,7 @@ from typing import ClassVar, Literal
 from nexgile_adk._yaml import Json
 from nexgile_adk.data import Fields, Shape, shape_of
 from nexgile_adk.errors import WrongPackage
-from nexgile_adk.part import Part, checked_id, place_of_caller, text_or_file, written
+from nexgile_adk.part import Part, Place, checked_id, place_of_caller, text_or_file, written
 
 __all__ = ["Script", "script"]
 
@@ -25,12 +25,21 @@ class Script(Part):
     kind: ClassVar[str] = "script in Python"
     before: ClassVar[str] = "scripts/"
     after: ClassVar[str] = ".py"
+    language: ClassVar[Literal["python", "javascript"]] = "python"
 
 
 class _JavaScript(Script):
     __slots__ = ()
     kind: ClassVar[str] = "script in JavaScript"
     after: ClassVar[str] = ".js"
+    language: ClassVar[Literal["python", "javascript"]] = "javascript"
+
+
+def script_of(id: str, text: str | Path, language: str, place: Place, what: str, shapes: Mapping[str, Json]) -> Script:
+    kinds = {"python": Script, "javascript": _JavaScript}
+    if language not in kinds:
+        raise WrongPackage(f'{what[:1].upper()}{what[1:]} "{id}" is written in "python" or "javascript", and not in {language!r}.')
+    return kinds[language](checked_id(id, what), {"text": text_or_file(text, place)}, place, shapes=shapes)
 
 
 def script(
@@ -57,9 +66,6 @@ def script(
     256 MB. What needs a network or packages of your own is a function of a worker.
     """
     place = place_of_caller()
-    kinds = {"python": Script, "javascript": _JavaScript}
-    if language not in kinds:
-        raise WrongPackage(f'The script "{id}" is written in "python" or "javascript", and not in {language!r}.')
     limits = written(seconds=seconds, memory_mb=memory_mb)
     shapes = written(language=language, script=id, input=shape_of(input), output=shape_of(output), limits=limits or None)
-    return kinds[language](checked_id(id, "a script"), {"text": text_or_file(text, place)}, place, shapes=shapes)
+    return script_of(id, text, language, place, "a script", shapes)

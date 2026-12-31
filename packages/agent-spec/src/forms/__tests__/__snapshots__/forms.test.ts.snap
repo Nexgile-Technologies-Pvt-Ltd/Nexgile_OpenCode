@@ -327,6 +327,26 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "cost",
     "json",
   ],
+  "judges code.values.most": [
+    "one",
+    "list",
+  ],
+  "judges code.values.needed": [
+    "one",
+    "list",
+  ],
+  "judges code.values.order": [
+    "one",
+    "list",
+  ],
+  "judges code.values.pattern": [
+    "one",
+    "list",
+  ],
+  "judges code.values.tolerance": [
+    "one",
+    "list",
+  ],
   "judges scale": [
     "yes_no",
     "percent",

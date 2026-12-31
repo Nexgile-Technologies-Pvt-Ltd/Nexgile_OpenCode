@@ -1,9 +1,9 @@
 /** Reads a script in JavaScript, as Node.js 22 reads a module. */
 import { parse, type AnyNode, type Function as FunctionNode, type Pattern, type Program } from 'acorn'
-import { DEEPEST, unread, type RunFunction, type ScriptReading, type UsedField, type Written } from './reading.ts'
+import { DEEPEST, type FunctionName, type NamedValues, unread, type RunFunction, type ScriptReading, type UsedField, type Written } from './reading.ts'
 import { longest } from './python.ts'
 
-export function readJavaScript(text: string): ScriptReading {
+export function readJavaScript(text: string, name: FunctionName): ScriptReading {
   let program: Program
   try {
     program = parse(text, { ecmaVersion: 2025, sourceType: 'module' })
@@ -13,7 +13,7 @@ export function readJavaScript(text: string): ScriptReading {
     const { pos = 0, message } = error as SyntaxError & { pos?: number }
     return unread({ at: Math.min(pos, text.length), says: message.replace(/ \(\d+:\d+\)$/, '') })
   }
-  const { run, node } = findRun(program)
+  const { run, node } = findRun(program, name)
   return { problem: null, imports: importsOf(program), run, uses: node ? usesOf(node) : [] }
 }
 
@@ -49,19 +49,19 @@ function importsOf(program: Program): Array<{ module: string; at: number }> {
   return [...all, ...calls.flatMap(({ name, at }) => (names.has(name) ? [] : [{ module: `global:${name}`, at }]))]
 }
 
-function findRun(program: Program): { run: RunFunction | null; node: FunctionNode | null } {
+function findRun(program: Program, name: FunctionName): { run: RunFunction | null; node: FunctionNode | null } {
   let found: { node: FunctionNode | null; at: number } | null = null
   for (const statement of program.body) {
     const declared = (statement.type === 'ExportNamedDeclaration' || statement.type === 'ExportDefaultDeclaration') && statement.declaration ? statement.declaration : statement
-    if (declared.type === 'FunctionDeclaration' && declared.id?.name === 'run') found = { node: declared, at: statement.start }
+    if (declared.type === 'FunctionDeclaration' && declared.id?.name === name) found = { node: declared, at: statement.start }
     if (declared.type === 'VariableDeclaration') {
-      for (const { id, init } of declared.declarations) if (id.type === 'Identifier' && id.name === 'run') found = { node: init && isFunction(init) ? init : null, at: statement.start }
+      for (const { id, init } of declared.declarations) if (id.type === 'Identifier' && id.name === name) found = { node: init && isFunction(init) ? init : null, at: statement.start }
     }
-    if (statement.type === 'ImportDeclaration') for (const { local } of statement.specifiers) if (local.name === 'run') found = { node: null, at: statement.start }
+    if (statement.type === 'ImportDeclaration') for (const { local } of statement.specifiers) if (local.name === name) found = { node: null, at: statement.start }
   }
   if (!found) return { run: null, node: null }
   const { node, at } = found
-  return { run: node ? runOf(node, at) : { at, takesOne: null, results: [], givesNothing: false, isGenerator: false }, node }
+  return { run: node ? runOf(node, at) : { at, takesOne: null, results: [], givesNothing: false, isGenerator: false, named: null }, node }
 }
 
 function runOf(node: FunctionNode, at: number): RunFunction {
@@ -76,7 +76,20 @@ function runOf(node: FunctionNode, at: number): RunFunction {
   const last = node.body.type === 'BlockStatement' ? node.body.body.at(-1) : undefined
   // JavaScript calls a function with one value however many it names, and the others are then not there
   const needed = node.params.filter(({ type }) => type !== 'AssignmentPattern' && type !== 'RestElement').length
-  return { at, takesOne: needed <= 1 && node.params.length >= 1, results, givesNothing: results.length === 0 && last?.type !== 'ThrowStatement', isGenerator: node.generator }
+  return { at, takesOne: needed <= 1 && node.params.length >= 1, results, givesNothing: results.length === 0 && last?.type !== 'ThrowStatement', isGenerator: node.generator, named: namedOf(node) }
+}
+
+/** `{ tolerance = '0.01', words }` behind the first value. Under a name of its own nobody sees here what the function takes out of it. */
+function namedOf({ params }: FunctionNode): NamedValues | null {
+  const [, second] = params
+  const pattern = second?.type === 'AssignmentPattern' ? second.left : second
+  if (!pattern) return { values: [], isOpen: false }
+  if (pattern.type !== 'ObjectPattern') return null
+  const values = pattern.properties.flatMap((property) => {
+    const name = property.type === 'Property' ? keyOf(property.key, property.computed) : null
+    return property.type !== 'Property' || name === null ? [] : [{ name, hasDefault: property.value.type === 'AssignmentPattern', at: property.start }]
+  })
+  return { values, isOpen: values.length < pattern.properties.length }
 }
 
 const keyOf = (key: AnyNode, computed: boolean): string | null =>

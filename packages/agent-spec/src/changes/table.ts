@@ -10,7 +10,8 @@ import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
 import type { JudgeSeverity } from '../schema/judges.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
-import { USUAL_GROUPS_AT_ONCE, USUAL_PLANS, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
+import { USUAL_SCRIPT_LIMITS } from '../schema/script-words.ts'
+import { USUAL_GROUPS_AT_ONCE, USUAL_PLANS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
 import { USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH } from '../schema/workbench.ts'
 import { PICTURE_KIND } from '../schema/written-files.ts'
 import {
@@ -1188,6 +1189,7 @@ const JUDGE: Shape = {
     ready: value(unclear, optional),
     question: { as: 'text', risk: unclear, optional: true },
     check: value(unclear, { ...optional, covers: CHECK_FIELDS.map((field) => field.slice('check.'.length)) }),
+    code: { as: 'group', optional: true, risk: unclear, shape: { name: 'judge.code', fields: { language: value(unclear), script: value(unclear), values: { as: 'values', one: unclear, optional: true }, limits: { as: 'group', shape: { ...SCRIPT_LIMITS, name: 'judge.limits' }, optional: true } } } },
     sees: { as: 'set', one: unclear, ...absent(['input']) },
     real_work: { as: 'set', one: unclear, optional: true },
     scale: value(unclear, { ...optional, covers: ['points', 'levels'] }),

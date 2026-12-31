@@ -90,7 +90,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
 const numberOf = (key: string): number => Number(key.slice(key.lastIndexOf('-') + 1))
 
 /** Failures of a judgement that every other answer would meet too. */
-const FINAL_FOR_SCORES: ReadonlySet<string> = new Set(['judge_is_writer', 'judge_too_long', 'rule_not_in_use'])
+const FINAL_FOR_SCORES: ReadonlySet<string> = new Set(['judge_is_writer', 'judge_too_long', 'rule_not_in_use', 'no_box', 'code_refused'])
 
 type ByRule = Extract<ImproveStep['score'], { rule: string }>
 

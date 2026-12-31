@@ -8,7 +8,7 @@ import { type AgentPackage, modelLabelsOf, type PackageTest, rangeOfScale, type 
 import { type PlannedTalk, ROUND_LIMITS as L, saysNothingNew, type TalkEnd, type TalkMessage, type TalkReport } from '@nexgile/agent-spec/simulate'
 import type { Json, JsonObject, ModelClient } from '../contracts/index.ts'
 import { CannotTest } from '../evals/check.ts'
-import { judgeRun, toldTo } from '../evals/judges.ts'
+import { judgeRun, type RoomForJudges, toldTo } from '../evals/judges.ts'
 import { modelJudge } from '../evals/model-judge.ts'
 import { NO_MODEL_AT_WORK } from '../evals/run-test.ts'
 import { AGENT_IN_TALK, type AskedForm, type Bench, type JudgedMessage, type OpenAsk, type Room, type RunFacts, type SaidInTalk } from '../evals/types.ts'
@@ -298,7 +298,7 @@ class Talk {
   }
 
   /** The room, in which the conversation is the one that the report shows: with what others were asked, and what they said. */
-  private roomForJudges(conversation: readonly JudgedMessage[]): Pick<Room, 'evidence' | 'reveal'> {
+  private roomForJudges(conversation: readonly JudgedMessage[]): RoomForJudges {
     const { room, messages, taken } = this
     const talk = conversation.map(({ text, did }, index): SeenMessage => {
       const { by } = messages[index]!
@@ -310,6 +310,7 @@ class Talk {
         return { ...seen, talk, calls: calls.map(({ message, ...call }) => ({ ...call, ...(message !== undefined && taken[(message - 1) / 2] !== undefined && { message: taken[(message - 1) / 2]! }) })) }
       },
       reveal: (runId, value) => room.reveal(runId, value),
+      judgeByProgram: (runId, asked, signal) => room.judgeByProgram(runId, asked, signal),
     }
   }
 

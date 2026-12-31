@@ -5,7 +5,7 @@
 import { summaryOf } from '../app-store/summary.ts'
 import { otherCalls } from '../others/index.ts'
 import { filesOfTest } from '../places/index.ts'
-import { type AgentPackage, type Connection, modelLabelsOf, OWN_KINDS, type PackageTest, walkSteps } from '../schema/index.ts'
+import { type AgentPackage, type Connection, modelLabelsOf, OWN_KINDS, type PackageTest, scriptsOfWork, walkSteps } from '../schema/index.ts'
 
 /** The systems of the catalogue of ready connections that the machine of a trial has a made-up copy of. Where an administrator would agree in a browser, the copy has given the account already. */
 export const TRIAL_APPS = ['apollo', 'asana', 'box', 'docusign', 'dynamics', 'freshdesk', 'google-maps', 'hubspot', 'instagram', 'instantly', 'intercom', 'linkedin', 'salesforce', 'sap-s4hana', 'shopify', 'stripe', 'successfactors', 'trello', 'workday', 'x', 'youtube', 'zendesk'] as const
@@ -108,7 +108,7 @@ export function trialOf(pkg: AgentPackage): TrialOf {
     return triggers.filter(({ kind }) => kind === 'manual').map((one) => ({ workflow, trigger: one.id, title: one.title ?? title, example: example ? { id: example.id, title: example.title } : null }))
   })
   const stands: Record<TrialObstacle, boolean> = {
-    code: Object.keys(pkg.python).length + Object.keys(pkg.javascript).length > 0 || agents.some(({ calculate, workbench }) => calculate !== undefined || workbench !== undefined) || hasWorkbench(pkg),
+    code: Object.values(scriptsOfWork(pkg)).some((scripts) => scripts.length > 0) || agents.some(({ calculate, workbench }) => calculate !== undefined || workbench !== undefined) || hasWorkbench(pkg),
     knowledge_base: Object.entries(pkg.connections?.connections ?? {}).some(([name, one]) => one.kind === 'knowledge' && madeUpFor(name, one) === null),
     by_meaning: Object.values(pkg.reads).some(({ call }) => 'search' in call && call.by !== undefined && call.by !== 'words'),
     model_label: modelLabelsOf(agents).length > 0,

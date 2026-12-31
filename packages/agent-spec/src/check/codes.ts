@@ -236,6 +236,11 @@ export const CODES = codes({
     says: 'A judge says how bad a result is that it never gives, or that is good.',
     why: 'Nobody would ever hear of it: a critical finding would be shown as a small one, or not at all.',
   },
+  JUDGE_VALUES: {
+    group: 'judges', severity: 'error',
+    says: 'The values in the file of a judge are not those that the function "judge" of its program takes.',
+    why: 'The program would end with a mistake each time, and no answer would ever be judged.',
+  },
   ALIKE_PERSON: {
     group: 'groups', severity: 'error',
     says: 'A test compares groups of people, and the words of its person do not stand in a case, or one that a comparison needs is missing.',
@@ -646,22 +651,22 @@ export const CODES = codes({
   },
   SCRIPT_WITHOUT_RUN: {
     group: 'scripts', severity: 'error',
-    says: 'A script has no function "run" that takes the input and gives a result.',
-    why: 'The step would have nothing to call, or no result for the steps after it.',
+    says: 'A script has no function "run" that takes the input and gives a result, or the program of a judge has no function "judge" that gives a mark.',
+    why: 'The step would have nothing to call, or no result for the steps after it, and the judge would judge nothing.',
   },
   SCRIPT_WRONG_RESULT: {
     group: 'scripts', severity: 'error',
-    says: 'A result that stands in a script does not fit the output of its step.',
-    why: 'The step would fail each time that the script takes this way.',
+    says: 'A result that stands in a script does not fit the output of its step, or is no mark of its judge.',
+    why: 'The step would fail each time that the script takes this way, and an answer would not be judged.',
   },
   SCRIPT_RESULT_LEFT_OUT: {
     group: 'scripts', severity: 'warning',
-    says: 'A script gives a field that the output of its step does not name.',
-    why: 'The field is left out, and no later step ever sees it.',
+    says: 'A script gives a field that the output of its step does not name, or that no judge takes.',
+    why: 'The field is left out, and nobody ever sees it.',
   },
   SCRIPT_UNKNOWN_FIELD: {
     group: 'scripts', severity: 'error',
-    says: 'A script takes a field from its input that the step does not give it.',
+    says: 'A script takes a field from its input that the step, or the judge, does not give it.',
     why: 'The field is never there, so the script fails or works with nothing.',
   },
   SCRIPT_NOT_IN_BOX: {
@@ -676,7 +681,7 @@ export const CODES = codes({
   },
   SCRIPT_UNUSED: {
     group: 'scripts', severity: 'warning',
-    says: 'No step uses a script.',
+    says: 'No step uses a script, and no judge.',
     why: 'A second person has to read every script before a release, and this one for nothing.',
   },
 

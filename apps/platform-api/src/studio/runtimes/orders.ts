@@ -67,8 +67,10 @@ export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, 
 export const LINK_OF_FINDINGS = 14
 const saysOfTool = ({ refused, own }: Extract<Work, { do: 'improve' }>['improve']): boolean =>
   refused.some(({ edits, missing }) => missing?.kind === 'tool' || edits?.some(isLater)) || (own?.some(isLater) ?? false)
+/** The judge is a program, with its text and what it sees as data (EVA-5). */
+export const LINK_OF_PROGRAMS = 15
 const isLater = (edit: { do: string }): boolean => edit.do === 'describe' || edit.do === 'search'
-const linkOf = (work: Work): number => ((work.do === 'groups' && work.groups.signs) || (work.do === 'improve' && saysOfTool(work.improve)) ? LINK_OF_FINDINGS : work.do === 'judge' && work.answers.some(({ seen }) => seen) ? LINK_OF_SEEN : work.do !== 'try' ? LINK_OF[work.do] : work.chat ? LINK_OF_CHAT : work.pins ? LINK_OF_PINS : 'step' in work.start ? 4 : LINK_OF.try)
+const linkOf = (work: Work): number => ((work.do === 'groups' && work.groups.signs) || (work.do === 'improve' && saysOfTool(work.improve)) ? LINK_OF_FINDINGS : work.do === 'judge' && work.program !== undefined ? LINK_OF_PROGRAMS : work.do === 'judge' && work.answers.some(({ seen }) => seen) ? LINK_OF_SEEN : work.do !== 'try' ? LINK_OF[work.do] : work.chat ? LINK_OF_CHAT : work.pins ? LINK_OF_PINS : 'step' in work.start ? 4 : LINK_OF.try)
 
 const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
   try: 'The input is too large: a try',

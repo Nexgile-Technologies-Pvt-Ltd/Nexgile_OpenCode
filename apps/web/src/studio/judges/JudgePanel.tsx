@@ -392,7 +392,7 @@ export function OwnJudge({ judge, file, orgSlug, projectId, mayEdit, heading, is
       <p className="text-label-sm text-secondary">{t('studio.judges.own.about')}</p>
       {read ? <JudgeFacts judge={read} /> : <p>{t('studio.judges.unreadable')}</p>}
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        {mayEdit && read && file && file.ready === undefined && <PrimaryButton disabled={isBusy} onClick={() => onKeep(judge.name, draftOf(file))} data-keep-judge={judge.name}>{t(isBusy ? 'studio.judges.saving' : 'studio.judges.own.keep')}</PrimaryButton>}
+        {mayEdit && read && read.kind !== 'code' && file && file.ready === undefined && <PrimaryButton disabled={isBusy} onClick={() => onKeep(judge.name, draftOf(file))} data-keep-judge={judge.name}>{t(isBusy ? 'studio.judges.saving' : 'studio.judges.own.keep')}</PrimaryButton>}
         <ShellLink href={studioProjectPath(orgSlug, projectId, 'code', { file: `judges/${judge.name}.yaml` })} className={LINK} data-judge-file={judge.name}>{t('studio.judges.inProject.file', { file: `judges/${judge.name}.yaml` })}</ShellLink>
       </div>
     </Card>

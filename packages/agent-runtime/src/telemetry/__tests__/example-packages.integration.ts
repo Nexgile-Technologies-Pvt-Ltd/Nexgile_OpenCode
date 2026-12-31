@@ -179,11 +179,11 @@ describe('the example packages', () => {
     // `delays` has only steps with a rule, and `refund` has these too
     // what the computer of `supplier-portal` does stands in the record only: spans.ts makes nothing of it, and its step is told as that of `everything` is
     // `figures` asks a database and `targets` tables of the package, which is a read, simulated users talk with `talks` before it is used, and the steps with a score of `incoming-letters` and the plan of `parts-offer` are told as those of `everything` are
-    // `judged-desk` and `severe-desk` are desks with ready judges, which only the tests ask, and what they do is in `helpdesk` and `letters`
+    // `judged-desk` and `severe-desk` are desks with ready judges, which only the tests ask, and what they do is in `helpdesk` and `letters`. The programs of `bills` are judges too
     // what `closed-tickets` keeps in a base and what `turnover` draws beside a chat stand in the record only: spans.ts makes nothing of `knowledge.kept` and `sheet.made`
     // what the shell of `data-delivery`, `many-repositories` and `small-repair` does stands in the record only too: spans.ts makes nothing of the events of a workbench. `service-answers` searches its knowledge as `knowledge` does
     // what `product-pages` writes is told as the files of `everything` are: with the kind of the step, and no word of the file
-    const others = ['bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'countries', 'credit-check', 'data-delivery', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'many-repositories', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'region', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
+    const others = ['bills', 'bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'countries', 'credit-check', 'data-delivery', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'many-repositories', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'region', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 

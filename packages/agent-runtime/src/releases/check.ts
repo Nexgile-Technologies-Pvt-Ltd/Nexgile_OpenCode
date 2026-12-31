@@ -10,7 +10,7 @@ import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, modelLabelsOf, needsApproval, OWN_KINDS, type Read, scriptsOfWork, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -107,9 +107,12 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
   })
 }
 
-/** What of it runs in a sealed box: its scripts, or programs that its agents write (docs/agents/calculate.md). The area has to allow that before such a release is installed. */
-export const codeOf = ({ python, javascript, agents }: Pick<AgentPackage, 'python' | 'javascript' | 'agents'>): 'scripts' | 'agents' | null =>
-  Object.keys(python).length + Object.keys(javascript).length > 0 ? 'scripts' : Object.values(agents).some(({ calculate }) => calculate !== undefined) ? 'agents' : null
+/**
+ * What of its work runs in a sealed box: its scripts, or programs that its agents write (docs/agents/calculate.md). The area has to allow that before such a release is installed. A program that is
+ * only a judge of tests and of work that is over holds up no case: where no code runs it judges nothing, and says so (EVA-5).
+ */
+export const codeOf = (pkg: Pick<AgentPackage, 'python' | 'javascript' | 'agents' | 'workflows' | 'judges'>): 'scripts' | 'agents' | null =>
+  Object.values(scriptsOfWork(pkg)).some((scripts) => scripts.length > 0) ? 'scripts' : Object.values(pkg.agents).some(({ calculate }) => calculate !== undefined) ? 'agents' : null
 
 /** No name of the list `features`: a setting of its own, `areas.<id>.files.links`. */
 export const FILE_LINKS = 'files.links'
