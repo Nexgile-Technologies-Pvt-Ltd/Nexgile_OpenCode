@@ -7,6 +7,7 @@
  * How a base is searched is a part of its version (KBS-4). Another length of the parts needs other documents: they come to the same shelf, beside those
  * that answer and in no edition, and one step opens all of them as the next version.
  */
+import type { AgeSetting } from '@nexgile/agent-spec/documents'
 import type { ConditionKind, ReadingLevel, SearchWay } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -50,6 +51,8 @@ export interface SearchSettings {
   draft: boolean
   /** US dollars for the drafts of one day. */
   draftUsd: number
+  /** Newer documents count more. Null: the age of a document does not count. */
+  age: AgeSetting | null
   where: BaseCondition[]
   /** Letters of a part, at the most. */
   length: number
@@ -119,7 +122,8 @@ interface RawBase extends Omit<BaseRow, 'editors' | 'searchers' | 'agents' | 'wr
   maker: string
 }
 const settingsJson = (settings: SearchSettings | null): string | null => (settings === null ? null : saveableJson(settings))
-const settingsFrom = (json: string | null): SearchSettings | null => (json === null ? null : (JSON.parse(json) as SearchSettings))
+/** The ones from before the age of a document could count say nothing of it. */
+export const settingsFrom = (json: string | null): SearchSettings | null => (json === null ? null : { age: null, ...(JSON.parse(json) as Omit<SearchSettings, 'age'>) })
 const toBase = ({ editors, searchers, agents, writers, labels, examples, madeAs, maker, settings, ...row }: RawBase): BaseRow => ({
   ...row, settings: settingsFrom(settings), editors: JSON.parse(editors) as string[], searchers: JSON.parse(searchers) as string[], agents: JSON.parse(agents) as string[], writers: JSON.parse(writers) as string[],
   labels: JSON.parse(labels) as string[], examples: JSON.parse(examples) as string[], madeBy: { kind: madeAs, id: maker },
@@ -462,6 +466,10 @@ export type NewItem =
       title: string | null
       address: string | null
       changedOn: Date | null
+      /** The day on which it was made where it comes from. Left out: what its file says of itself, else as it was. */
+      madeOn?: Date | null
+      /** When its file was last changed on the computer that it comes from. It counts when nothing else says when the document was changed. */
+      fileChangedOn?: Date | null
       /** Of what keeps it up to date by itself. */
       source: string | null
       /** What that knows about it beside its file. */
@@ -505,6 +513,9 @@ export interface LastSaid {
   file: string | null
   /** When it was changed where it comes from, and what keeps it up to date by itself. */
   changedOn: Date | null
+  madeOn: Date | null
+  /** Only while the file was not read yet: then it is in `changedOn`, or something else said it better. */
+  fileChangedOn: Date | null
   source: string | null
   /** What that knows about it beside its file. */
   about: SourceAbout | null
@@ -518,22 +529,22 @@ export interface LastSaid {
  */
 export async function lastOf(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf'>, names: readonly string[], before: number | null = null): Promise<Map<string, LastSaid>> {
   if (names.length === 0) return new Map()
-  const rows = all(await sqlOf(tx)<Omit<LastSaid, 'fields' | 'changedOn' | 'about' | 'kept'> & { name: string; fields: string | null; changedOn: string | null; about: string | null; kept: string | null }>`
+  const rows = all(await sqlOf(tx)<Omit<LastSaid, 'fields' | 'changedOn' | 'madeOn' | 'fileChangedOn' | 'about' | 'kept'> & { name: string; fields: string | null; changedOn: string | null; madeOn: string | null; fileChangedOn: string | null; about: string | null; kept: string | null }>`
     select n.name, coalesce(i.title, d.title) as title, case when i.change is null then d.address else i.address end as address, coalesce(i.fields, d.fields)::text as fields, coalesce(f.file, d.file) as file,
-      coalesce(to_jsonb(f.changed_on)#>>'{}', case when f.file is null then d.changed end) as "changedOn", coalesce(f.source, case when f.file is null then d.source end) as source,
+      coalesce(to_jsonb(f.changed_on)#>>'{}', case when f.file is null then d.changed end) as "changedOn", coalesce(to_jsonb(f.made_on)#>>'{}', d.made) as "madeOn", to_jsonb(f.file_changed_on)#>>'{}' as "fileChangedOn", coalesce(f.source, case when f.file is null then d.source end) as source,
       (case when f.file is null then d.page else f.about end)::text as about, (case when f.file is null then d.kept else f.kept end)::text as kept
     from jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb) n (name)
     left join lateral (
       select i.change, i.title, i.address, i.fields from knowledge_items i
       where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.name = n.name and i.what = 'put' and (${before}::int is null or i.change < ${before}::int) order by i.change desc limit 1) i on true
     left join lateral (
-      select i.file_id as file, i.changed_on, i.source, i.about, i.kept from knowledge_items i
+      select i.file_id as file, i.changed_on, i.made_on, i.file_changed_on, i.source, i.about, i.kept from knowledge_items i
       where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.name = n.name and i.state in ('waiting', 'read') and (${before}::int is null or i.change < ${before}::int) order by i.change desc limit 1) f on true
     left join lateral (
-      select d.title, d.about->>'address' as address, d.about->'set' as fields, d.about->>'file' as file, d.about->>'changedAt' as changed, d.about->>'source' as source, d.about->'page' as page, d.about->'kept' as kept from search_documents d
+      select d.title, d.about->>'address' as address, d.about->'set' as fields, d.about->>'file' as file, d.about->>'changedAt' as changed, d.about->>'madeAt' as made, d.about->>'source' as source, d.about->'page' as page, d.about->'kept' as kept from search_documents d
       where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.name = n.name and not isempty(d.editions) order by upper_inf(d.editions) desc, d.id desc limit 1) d on true
     where i.change is not null or d.title is not null`)
-  return new Map(rows.map(({ name, fields, changedOn, about, kept, ...said }) => [name, { ...said, about: about === null ? null : (JSON.parse(about) as SourceAbout), kept: kept === null ? null : (JSON.parse(kept) as BroughtBy), changedOn: changedOn === null ? null : new Date(changedOn), fields: fields === null ? {} : (JSON.parse(fields) as WrittenFields) }]))
+  return new Map(rows.map(({ name, fields, changedOn, madeOn, fileChangedOn, about, kept, ...said }) => [name, { ...said, fileChangedOn: fileChangedOn === null ? null : new Date(fileChangedOn), about: about === null ? null : (JSON.parse(about) as SourceAbout), kept: kept === null ? null : (JSON.parse(kept) as BroughtBy), changedOn: changedOn === null ? null : new Date(changedOn), madeOn: madeOn === null ? null : new Date(madeOn), fields: fields === null ? {} : (JSON.parse(fields) as WrittenFields) }]))
 }
 
 const FILES_AT_ONCE = 5_000
@@ -556,13 +567,13 @@ export async function addChange(tx: AreaTx, base: string, madeBy: MadeBy, items:
   const rows = items.map((item) => {
     const row = { id: Bun.randomUUIDv7(), name: item.name, what: item.what, state: item.what === 'put' ? 'waiting' : 'remove' }
     if (item.what === 'remove') return row
-    const { title, address, source, file, readers, changedOn, fields, about = null, kept = null } = item
-    return { ...row, title, address, source, file, fields, about, kept, changed: changedOn?.toISOString() ?? null, says: readers !== null, readers: readers === 'all' ? null : readers }
+    const { title, address, source, file, readers, changedOn, madeOn = null, fileChangedOn = null, fields, about = null, kept = null } = item
+    return { ...row, title, address, source, file, fields, about, kept, changed: changedOn?.toISOString() ?? null, made: madeOn?.toISOString() ?? null, ofFile: fileChangedOn?.toISOString() ?? null, says: readers !== null, readers: readers === 'all' ? null : readers }
   })
   await sql`
-    insert into knowledge_items (area_id, id, base_id, change, name, what, title, address, changed_on, source, readers, says_readers, file_id, state, beside, added_at, fields, about, kept)
-    select ${tx.area}, r.id, ${base}, ${number}, r.name, r.what, r.title, r.address, r.changed, r.source, case when jsonb_typeof(r.readers) = 'array' then array(select jsonb_array_elements_text(r.readers)) end, coalesce(r.says, false), r.file, r.state, ${items.length}, ${at}, r.fields, r.about, r.kept
-    from jsonb_to_recordset(${saveableJson(rows)}::text::jsonb) as r (fields jsonb, about jsonb, kept jsonb, id uuid, name text, what text, state text, title text, address text, source text, file text, changed timestamptz, says boolean, readers jsonb)`
+    insert into knowledge_items (area_id, id, base_id, change, name, what, title, address, changed_on, made_on, file_changed_on, source, readers, says_readers, file_id, state, beside, added_at, fields, about, kept)
+    select ${tx.area}, r.id, ${base}, ${number}, r.name, r.what, r.title, r.address, r.changed, r.made, r."ofFile", r.source, case when jsonb_typeof(r.readers) = 'array' then array(select jsonb_array_elements_text(r.readers)) end, coalesce(r.says, false), r.file, r.state, ${items.length}, ${at}, r.fields, r.about, r.kept
+    from jsonb_to_recordset(${saveableJson(rows)}::text::jsonb) as r (fields jsonb, about jsonb, kept jsonb, id uuid, name text, what text, state text, title text, address text, source text, file text, changed timestamptz, made timestamptz, "ofFile" timestamptz, says boolean, readers jsonb)`
   return number
 }
 
@@ -595,6 +606,8 @@ export interface ItemRow {
   title: string | null
   address: string | null
   changedOn: Date | null
+  madeOn: Date | null
+  fileChangedOn: Date | null
   source: string | null
   readers: string[] | null
   /** Null: from before documents had fields. */
@@ -610,7 +623,7 @@ export interface ItemRow {
 type RawItem = Omit<ItemRow, 'readers' | 'fields' | 'about' | 'kept'> & { readers: string | null; fields: string | null; about: string | null; kept: string | null }
 const toItem = ({ readers, fields, about, kept, ...row }: RawItem): ItemRow => ({ ...row, about: about === null ? null : (JSON.parse(about) as SourceAbout), kept: kept === null ? null : (JSON.parse(kept) as BroughtBy), fields: fields === null ? null : (JSON.parse(fields) as WrittenFields), readers: readers === null ? null : (JSON.parse(readers) as string[]) })
 const itemColumns = (tx: AreaTx) => partOf(tx)`
-  i.id::text as id, i.base_id as base, i.change, i.name, i.title, i.address, i.changed_on as "changedOn", i.source, to_jsonb(i.readers)::text as readers, i.fields::text as fields, i.about::text as about, i.kept::text as kept, i.file_id as file, i.tries, i.pictures`
+  i.id::text as id, i.base_id as base, i.change, i.name, i.title, i.address, i.changed_on as "changedOn", i.made_on as "madeOn", i.file_changed_on as "fileChangedOn", i.source, to_jsonb(i.readers)::text as readers, i.fields::text as fields, i.about::text as about, i.kept::text as kept, i.file_id as file, i.tries, i.pictures`
 
 /**
  * The next document that nobody has read, for `holder` until `until`: those of a small change first. What a program held when it ended comes again after that.
@@ -727,12 +740,12 @@ export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise
   // each document is looked up by itself: right after thousands came, PostgreSQL believes that the shelf is empty, and would go through all of it for each one
   const items = all(await sql<ItemOnShelf>`
     select i.name, i.state, i.why, i.says_readers as "saysReaders", to_jsonb(i.readers)::text as readers, i.file_id as file, n.id::text as document, o.id::text as before,
-      coalesce(o.digest = n.digest and o.title = n.title and o.said is not distinct from n.said and o.cut = n.cut, false) as "isSame",
+      coalesce(o.digest = n.digest and o.title = n.title and o.said is not distinct from n.said and o.cut = n.cut and (i.made_on is null or o.made is not distinct from i.made_on), false) as "isSame",
       coalesce(o.reading < n.reading and n.reading = ${READING}, false) as "isBehind"
     from knowledge_items i
     left join lateral (select d.id, d.digest, d.title, d.cut, d.reading, ${aboutIt} as said from search_documents d where d.area_id = i.area_id and d.id = i.document_id limit 1) n on i.state = 'read'
     left join lateral (
-      select d.id, d.digest, d.title, d.cut, d.reading, ${aboutIt} as said from search_documents d
+      select d.id, d.digest, d.title, d.cut, d.reading, (d.about->>'madeAt')::timestamptz as made, ${aboutIt} as said from search_documents d
       where d.area_id = i.area_id and d.shelf_id = ${base.shelf}::uuid and d.name = i.name and d.editions @> ${base.latest}::int limit 1) o on true
     where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.change = ${change.number}`)
   const read = items.flatMap(({ document, ...item }) => (item.state === 'read' && document !== null ? [{ ...item, document }] : []))
@@ -836,6 +849,8 @@ export async function forgetUnreadable(tx: AreaTx, base: string, name: string | 
 
 /** What an answer names of a document of a base, as it lies beside its parts (`search_documents.about`). */
 export type AboutBaseDocument = SaidOfDocument & {
+  /** When it was made where it comes from. Left out: nobody has said it, and neither has its file. */
+  madeAt?: string
   /** Of what keeps it up to date by itself. Left out: a person or a program has brought it. */
   page?: SourceAbout
   /** The workflow that has brought this text. Left out: a person, a program or a source has. */

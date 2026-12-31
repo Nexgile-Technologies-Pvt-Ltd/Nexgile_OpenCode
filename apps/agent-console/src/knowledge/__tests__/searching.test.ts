@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { CONDITION_KINDS, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
 import { changedIn, type HowSearched, KINDS, needsReading, NEW_CONDITION, type Settings, wantedOf, WAYS, type WrittenCondition, type WrittenSettings, writtenOf, wrongSettings } from '../searching.ts'
 
-const USUAL: Settings = { by: 'both', meaning: 0.6, limit: 5, least: 0, alike: 'keep', sort: false, draft: false, draftUsd: 1, where: [], length: 1600, shared: 0 }
+const USUAL: Settings = { by: 'both', meaning: 0.6, limit: 5, least: 0, alike: 'keep', sort: false, draft: false, draftUsd: 1, where: [], length: 1600, shared: 0, age: null }
 const written = (more: Partial<WrittenSettings> = {}): WrittenSettings => ({ ...writtenOf(USUAL), ...more })
 const condition = (more: Partial<WrittenCondition>): WrittenCondition => ({ ...NEW_CONDITION, field: 'country', values: 'DE', ...more })
 

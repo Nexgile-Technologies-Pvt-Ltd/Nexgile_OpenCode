@@ -9,7 +9,7 @@
  */
 import type { Decimal } from '../contracts/index.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
-import { type AboutBaseDocument, addVersion, type BaseRow, cutOf, getBase, type MadeBy, type Moved, type SearchSettings, type VersionRow } from './knowledge-bases.ts'
+import { type AboutBaseDocument, addVersion, type BaseRow, cutOf, getBase, type MadeBy, type Moved, type SearchSettings, settingsFrom, type VersionRow } from './knowledge-bases.ts'
 import { aboutFrom, words } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
 import { deleteDocuments, partsAreOfNow, READING } from './search.ts'
@@ -115,7 +115,7 @@ export async function listRebuilds(tx: AreaTx, base: string | null = null): Prom
     select r.base_id as base, r.what, (case when r.what = 'read_again' then b.settings else r.settings end)::text as settings, r.documents, r.pages, r.made_as as "madeAs", r.made_by as maker, r.made_at as "madeAt", r.answers
     from knowledge_rebuilds r join knowledge_bases b on b.area_id = r.area_id and b.id = r.base_id
     where r.area_id = ${tx.area} and (${base}::text is null or r.base_id = ${base}) order by r.made_at, r.base_id`
-  return all(rows).map(({ settings, madeAs, maker, ...row }) => ({ ...row, settings: settings === null ? null : (JSON.parse(settings) as SearchSettings), madeBy: { kind: madeAs, id: maker } }))
+  return all(rows).map(({ settings, madeAs, maker, ...row }) => ({ ...row, settings: settingsFrom(settings), madeBy: { kind: madeAs, id: maker } }))
 }
 
 /** From now on the documents are read for these settings. What was read for others before stays when it is cut in the same way. The base has to be held. */

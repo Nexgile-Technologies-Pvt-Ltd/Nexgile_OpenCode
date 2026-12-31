@@ -10,7 +10,7 @@ import { type ConsolePageProps, isHere } from './index.ts'
 
 const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await withLateTexts(import('../knowledge/pages/BaseDocumentPage.tsx'), 'bases', 'documents', 'inbox.problem', 'inside', 'onPaper', 'sending')).BaseDocumentPage }
 
-const AS_ONE_TEST = { path: 'knowledge-bases/as-one', load: async () => (await withLateTexts(import('../knowledge/pages/TestAsOne.tsx'), 'bases', 'bases.known', 'bases.test', 'bases.together', 'inside', 'sending')).TestAsOne }
+const AS_ONE_TEST = { path: 'knowledge-bases/as-one', load: async () => (await withLateTexts(import('../knowledge/pages/TestAsOne.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.test', 'bases.together', 'inside', 'sending')).TestAsOne }
 const AS_ONE_MEASURED = { path: 'knowledge-bases/as-one-measured', load: async () => (await withLateTexts(import('../knowledge/pages/AsOneMeasurement.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'bases.together', 'inside', 'sending')).AsOneMeasurement }
 
 const INDEX = { path: 'knowledge-bases/index', load: async () => (await withLateTexts(import('../knowledge/pages/ConnectIndex.tsx'), 'bases', 'bases.index', 'changes', 'setting')).ConnectIndex }

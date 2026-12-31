@@ -6,6 +6,8 @@ call:
   by: both
   # only what holds already. A text of the handbook that names no day always does
   where: [{ field: valid from, is: at_most, today: true, or_empty: true }]
+  # of two texts that fit alike, the one that holds since a shorter time
+  age: { half_after_days: 365, never_below: 0.5, field: valid from }
 use: explain
 input:
   type: object

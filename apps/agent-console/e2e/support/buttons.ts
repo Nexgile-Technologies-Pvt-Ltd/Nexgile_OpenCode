@@ -364,13 +364,17 @@ const withQuestion = (bench: Bench, context: BrowserContext, path = '/test/quest
     await first?.(send, id)
   })
 /** The page "Test a search" for two bases that are searched as one (KNW-8), with so many known questions. `isLong`: a slow model writes for each of them first. */
-async function ofGroup(bench: Bench, context: BrowserContext, { questions = 1, area = BASE_AREA, isLong = false, path = async () => '', first }: { questions?: number; area?: string; isLong?: boolean; path?: (get: Get, label: string) => Promise<string>; first?: (send: Send, label: string) => Promise<unknown> } = {}) {
+async function ofGroup(bench: Bench, context: BrowserContext, { questions = 1, area = BASE_AREA, isLong = false, age, path = async () => '', first }: { questions?: number; area?: string; /** Of the first of the two. */ age?: object; isLong?: boolean; path?: (get: Get, label: string) => Promise<string>; first?: (send: Send, label: string) => Promise<unknown> } = {}) {
   const label = unique('group')
   const one = await madeBase(bench, { area, labels: [label], changes: [[rule('late')]] })
   await madeBase(bench, { area, labels: [label], title: 'Shops', changes: [[rule('shops', 5)]] })
   let place = ''
   const { page, get } = await at(bench, context, area, 'knowledge-bases', ['administrator', 'support'], {
     async first(send, look) {
+      if (age) {
+        const { seen } = await look(`knowledge-bases/${one}/settings`)
+        await send('PATCH', `knowledge-bases/${one}/settings`, { age, seen })
+      }
       if (isLong) {
         const { seen } = await look(`knowledge-bases/${one}/settings`)
         await send('PATCH', `knowledge-bases/${one}/settings`, { draft: true, seen })
@@ -5372,6 +5376,37 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, button, measured } = await ofGroup(bench, context)
       return { page, button: button('Run them'), shows: () => expect(main(page)).toContainText('In 1 of 1 question.'), count: async () => ((await measured()).newest === null ? 0 : 1) }
+    },
+  },
+  'one way for the age of documents to count in several knowledge bases': {
+    route: 'knowledge_bases.set_settings',
+    hears: /^1 knowledge base has this setting now\./,
+    async open(bench, context) {
+      // each base is asked for on its own, so one of the two has it already
+      const { page, button, get, label } = await ofGroup(bench, context, { questions: 0, age: { days: 400, floor: 0.3, day: 'changed', field: null } })
+      const slider = (): Locator => main(page).getByRole('slider', { name: 'Newer counts more' })
+      // it stands at that place already, and a press there means this place for all
+      await slider().dispatchEvent('click')
+      await button('Keep it for 1 knowledge base')().click()
+      return {
+        page, button: () => dialog(page).getByRole('button', { name: 'Keep them', exact: true }),
+        async shows() {
+          await expect(dialog(page)).toHaveCount(0)
+          await expect(main(page).getByRole('button', { name: /^Keep it for/ })).toHaveCount(0)
+          await expect(slider()).toHaveAttribute('aria-valuetext', /^After 400 days half as much/)
+        },
+        count: async () => ((await get(`knowledge-groups/days?label=${label}`)).bases as Array<{ age: unknown }>).every(({ age }) => age !== null) ? 1 : 0,
+      }
+    },
+  },
+  'the known questions with and without the age of the documents': {
+    route: 'knowledge_groups.measure',
+    hears: /^The measurement runs\./,
+    async open(bench, context) {
+      const { page, button, measured } = await ofGroup(bench, context)
+      await main(page).getByRole('slider', { name: 'Newer counts more' }).fill('4')
+      // the two bases were brought in the same moment, so which part comes first says nothing here
+      return { page, button: button('Measure both'), shows: () => expect(main(page).locator('[data-way=own]')).toContainText('%'), count: async () => ((await measured()).newest === null ? 0 : 1) }
     },
   },
   'a measurement of several knowledge bases that is stopped': {

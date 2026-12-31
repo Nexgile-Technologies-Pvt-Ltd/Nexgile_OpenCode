@@ -158,13 +158,16 @@ test('a base that is not for somebody is neither searched nor named, and whoever
   const other = await browser.newContext()
   await bench.signInAs(other, name, { [MEANING_AREA]: ['support'] })
   const theirs = await other.newPage()
+  /** Anywhere but in the list to choose from: it also has the bases of other tests, which have the same names. */
+  const isNamed = () => theirs.getByRole('main').evaluate((main) => [...main.querySelectorAll('section, li, p, h2, h3')].some((one) => !one.querySelector('select') && one.textContent!.includes('badges')))
   await theirs.goto(`${at}/_test?label=${label}`)
   await expect(theirs.getByRole('main').getByLabel('Search in')).toHaveValue(`#${label}`)
   await expect(theirs.getByRole('main').getByLabel('Search in').locator('option:checked')).toHaveText(`Label “${label}”: 2 knowledge bases`)
   await theirs.getByRole('main').getByLabel('Question', { exact: true }).fill('Who is responsible?')
   await theirs.getByRole('main').getByRole('button', { name: 'Search' }).click()
   await expect(pills(theirs, 'Asked')).toHaveText(['About meals', 'About shops'])
-  await expect(theirs.getByRole('main')).not.toContainText('badges')
+  await expect(theirs.locator(`option[value*="${ids.badges}"]`)).toHaveCount(0)
+  expect(await isNamed()).toBe(false)
   await expect(theirs.getByRole('main')).toContainText('The people who change the documents of all these knowledge bases see here how often the right one is asked.')
   await expect(theirs.getByRole('main').getByRole('button')).toHaveText(['Search'])
   // named in the address, it is not there either
@@ -172,7 +175,7 @@ test('a base that is not for somebody is neither searched nor named, and whoever
   await theirs.getByRole('main').getByLabel('Question', { exact: true }).fill('Who is responsible?')
   await theirs.getByRole('main').getByRole('button', { name: 'Search' }).click()
   await expect(pills(theirs, 'Asked')).toHaveText(['About meals'])
-  await expect(theirs.getByRole('main')).not.toContainText('About badges')
+  expect(await isNamed()).toBe(false)
   await other.close()
 
   await page.goto(`${at}/_test?label=${label}`)

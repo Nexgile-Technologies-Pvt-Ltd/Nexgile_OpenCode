@@ -1,6 +1,7 @@
 /** How a knowledge base is searched, as a person writes it: what is wrong in it, and what of it is sent. The Runtime says no to the same (`packages/agent-runtime/src/search/settings.ts`). */
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
+import { ageOf, type WrittenAge, type WrongAge, writtenAge, wrongAge } from './age.ts'
 import { areValues, isFieldName, listOf, valuesIn } from './fields.ts'
 
 export type HowSearched = Answer<'knowledge_bases.settings'>
@@ -21,7 +22,8 @@ export interface WrittenCondition extends Omit<Condition, 'values'> {
   /** With commas between them. */
   values: string
 }
-export interface WrittenSettings extends Omit<Settings, 'limit' | 'draftUsd' | 'length' | 'shared' | 'where'> {
+export interface WrittenSettings extends Omit<Settings, 'limit' | 'draftUsd' | 'length' | 'shared' | 'where' | 'age'> {
+  age: WrittenAge
   limit: string
   draftUsd: string
   length: string
@@ -31,8 +33,8 @@ export interface WrittenSettings extends Omit<Settings, 'limit' | 'draftUsd' | '
 export const MOST_CONDITIONS = 10
 export const NEW_CONDITION: WrittenCondition = { field: '', is: 'equals', values: '', today: false, orEmpty: false }
 
-export const writtenOf = ({ limit, draftUsd, length, shared, where, ...rest }: Settings): WrittenSettings => ({
-  ...rest, limit: String(limit), draftUsd: String(draftUsd), length: String(length), shared: String(shared),
+export const writtenOf = ({ limit, draftUsd, length, shared, where, age, ...rest }: Settings): WrittenSettings => ({
+  ...rest, age: writtenAge(age), limit: String(limit), draftUsd: String(draftUsd), length: String(length), shared: String(shared),
   where: where.map(({ values, ...one }) => ({ ...one, values: listOf(values) })),
 })
 
@@ -48,6 +50,7 @@ export interface WrongSettings {
   draftUsd?: TextKey
   length?: TextKey
   shared?: TextKey
+  age?: WrongAge
   /** The first of the conditions that says nothing. */
   where?: { at: number; text: TextKey }
 }
@@ -62,11 +65,12 @@ function wrongWhere(where: readonly WrittenCondition[]): WrongSettings['where'] 
   }
 }
 
-export function wrongSettings({ limit, draft, draftUsd, length, shared, where }: WrittenSettings): WrongSettings {
+export function wrongSettings({ limit, draft, draftUsd, length, shared, where, age }: WrittenSettings): WrongSettings {
   const [parts, usd, letters, again] = [whole(limit), money(draftUsd), whole(length), whole(shared)]
-  const wrong = wrongWhere(where)
+  const [wrong, wrongInAge] = [wrongWhere(where), wrongAge(age)]
   return {
     ...((parts === null || parts < 1 || parts > 50) && { limit: 'bases.how.wrong.limit' }),
+    ...(wrongInAge && { age: wrongInAge }),
     // the money of drafts that nobody makes is asked for only once they are wanted
     ...(draft && (usd === null || usd < 0.01 || usd > 1_000) && { draftUsd: 'bases.how.wrong.usd' }),
     ...((letters === null || letters < 200 || letters > 4_000) && { length: 'bases.how.wrong.length' }),
@@ -75,15 +79,15 @@ export function wrongSettings({ limit, draft, draftUsd, length, shared, where }:
   }
 }
 
-const settingsOf = ({ limit, draftUsd, length, shared, where, ...rest }: WrittenSettings, { draftUsd: before }: Pick<Settings, 'draftUsd'>): Settings => ({
-  ...rest, limit: whole(limit)!, draftUsd: rest.draft ? money(draftUsd)! : before, length: whole(length)!, shared: whole(shared)!,
+const settingsOf = ({ limit, draftUsd, length, shared, where, age, ...rest }: WrittenSettings, { draftUsd: before }: Pick<Settings, 'draftUsd'>): Settings => ({
+  ...rest, age: ageOf(age), limit: whole(limit)!, draftUsd: rest.draft ? money(draftUsd)! : before, length: whole(length)!, shared: whole(shared)!,
   where: where.map(({ field, is, values, today, orEmpty }) => {
     const isToday = today && mayBeToday(is)
     return { field: field.trim(), is, values: isBare(is) || isToday ? [] : valuesIn(values), today: isToday, orEmpty: orEmpty && !isBare(is) }
   }),
 })
 
-const NAMES = ['by', 'meaning', 'limit', 'least', 'alike', 'sort', 'draft', 'draftUsd', 'where', 'length', 'shared'] as const satisfies ReadonlyArray<keyof Settings>
+const NAMES = ['by', 'meaning', 'limit', 'least', 'alike', 'sort', 'age', 'draft', 'draftUsd', 'where', 'length', 'shared'] as const satisfies ReadonlyArray<keyof Settings>
 export type SettingName = (typeof NAMES)[number]
 export const differentIn = (one: Settings, other: Settings): SettingName[] => NAMES.filter((name) => JSON.stringify(one[name]) !== JSON.stringify(other[name]))
 

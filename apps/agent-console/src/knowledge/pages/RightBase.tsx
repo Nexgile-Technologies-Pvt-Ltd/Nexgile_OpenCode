@@ -7,8 +7,9 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { asOneMeasurementPath } from '../address.ts'
+import type { Age } from '../age.ts'
 import { msText } from '../testing.ts'
-import { ALL_ASKED, type MeasurementAsOne, wordOf } from '../together.ts'
+import { ALL_ASKED, inQuery, type MeasurementAsOne, wordOf } from '../together.ts'
 import { makerName } from '../words.ts'
 import { useAct } from './act.tsx'
 import { MeasuringNow } from './MeasuringNow.tsx'
@@ -16,11 +17,11 @@ import type { OfGroup } from './TestAsOne.tsx'
 
 const OPEN_EVERY_MS = 1_500
 
-export function RightBase({ area, group, timeZone, marks }: OfGroup & { /** How often somebody has said here what is right, and so how many times the number of questions is older than the page. */ marks: number }) {
+export function RightBase({ area, group, timeZone, marks, ages }: OfGroup & { /** What the next measurement compares beside the settings of the bases. */ ages: Array<Age | null>; /** How often somebody has said here what is right, and so how many times the number of questions is older than the page. */ marks: number }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
-  const known = useAnswer('knowledge_groups.measured', { params: { area: area.id }, query: 'label' in group ? { label: group.label } : { bases: group.bases.join(',') } }, { every: (last) => (last?.newest?.state === 'open' ? OPEN_EVERY_MS : 30_000) })
+  const known = useAnswer('knowledge_groups.measured', { params: { area: area.id }, query: inQuery(group) }, { every: (last) => (last?.newest?.state === 'open' ? OPEN_EVERY_MS : 30_000) })
   useEffect(() => {
     if (marks > 0) void known.refresh()
   }, [marks])
@@ -32,7 +33,7 @@ export function RightBase({ area, group, timeZone, marks }: OfGroup & { /** How 
   const shown = isOpen ? data!.complete : newest
   const measure = (): Promise<void> => {
     const before = newest?.id
-    return act.run(() => client('knowledge_groups.measure', { params: { area: area.id }, body: { in: 'label' in group ? group : { bases: [...group.bases] } } }), { isDone: (now) => now.newest !== null && now.newest.id !== before, said: t('bases.known.runs') })
+    return act.run(() => client('knowledge_groups.measure', { params: { area: area.id }, body: { in: 'label' in group ? group : { bases: [...group.bases] }, ages } }), { isDone: (now) => now.newest !== null && now.newest.id !== before, said: t('bases.known.runs') })
   }
   return (
     <section aria-labelledby={id} className="rounded-lg border bg-paper p-4">

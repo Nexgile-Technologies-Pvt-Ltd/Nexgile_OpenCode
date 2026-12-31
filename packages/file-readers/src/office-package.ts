@@ -290,9 +290,21 @@ const STATUS_MAX_CHARS = 100
  * stands before its text, or nothing.
  */
 export function statusLine(bytes: FileBytes): string[] {
+  const status = propertyOf(coreOf(bytes), 'contentStatus').replace(/[\p{Cc}\s]+/gu, ' ').trim()
+  return status === '' ? [] : [`Document status: ${status.slice(0, STATUS_MAX_CHARS)}`]
+}
+
+type Core = ReturnType<typeof parseXml>['documentElement'] | null
+/** What an Office file says about itself (`docProps/core.xml`). */
+function coreOf(bytes: FileBytes): Core {
   const parts = openPackage(bytes, (path) => /^(_rels\/\.rels|docProps\/[^/]+\.xml)$/i.test(path))
   const core = partText(parts, relationships(parts, '').find((r) => r.kind === 'core-properties' && !r.external)?.target ?? 'docProps/core.xml')
-  if (core === null) return []
-  const status = (child(parseXml(core).documentElement, 'contentStatus')?.textContent ?? '').replace(/[\p{Cc}\s]+/gu, ' ').trim()
-  return status === '' ? [] : [`Document status: ${status.slice(0, STATUS_MAX_CHARS)}`]
+  return core === null ? null : parseXml(core).documentElement
+}
+const propertyOf = (core: Core, name: string): string => (core && child(core, name)?.textContent) ?? ''
+
+/** When it says that it was made and changed last, as it is written there. Empty: it says nothing. */
+export function timesOf(bytes: FileBytes): { made: string; changed: string } {
+  const core = coreOf(bytes)
+  return { made: propertyOf(core, 'created'), changed: propertyOf(core, 'modified') }
 }

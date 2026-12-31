@@ -98840,6 +98840,12 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "withoutDays": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -98876,7 +98882,8 @@
                     "changedAt",
                     "seen",
                     "timeZone",
-                    "mostOfAFile"
+                    "mostOfAFile",
+                    "withoutDays"
                   ],
                   "additionalProperties": false
                 }
@@ -100046,6 +100053,12 @@
                               "null"
                             ]
                           },
+                          "madeOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "source": {
                             "anyOf": [
                               {
@@ -100333,6 +100346,7 @@
                           "title",
                           "address",
                           "changedOn",
+                          "madeOn",
                           "source",
                           "cameFrom",
                           "version",
@@ -100537,6 +100551,16 @@
           },
           {
             "name": "changed_on",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          {
+            "name": "made_on",
             "in": "query",
             "required": false,
             "schema": {
@@ -100908,6 +100932,12 @@
                         "null"
                       ]
                     },
+                    "madeOn": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "source": {
                       "anyOf": [
                         {
@@ -101258,6 +101288,7 @@
                     "title",
                     "address",
                     "changedOn",
+                    "madeOn",
                     "source",
                     "cameFrom",
                     "version",
@@ -103299,6 +103330,16 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                         },
+                        "madeOn": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "fileChangedOn": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
                         "readers": {
                           "anyOf": [
                             {
@@ -104802,6 +104843,47 @@
                                   "draftUsd": {
                                     "type": "number"
                                   },
+                                  "age": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "days": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "floor": {
+                                            "type": "number"
+                                          },
+                                          "day": {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed",
+                                              "made",
+                                              "field"
+                                            ]
+                                          },
+                                          "field": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "days",
+                                          "floor",
+                                          "day",
+                                          "field"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "where": {
                                     "type": "array",
                                     "items": {
@@ -104868,6 +104950,7 @@
                                   "sort",
                                   "draft",
                                   "draftUsd",
+                                  "age",
                                   "where",
                                   "length",
                                   "shared"
@@ -105731,6 +105814,47 @@
                             "draftUsd": {
                               "type": "number"
                             },
+                            "age": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "days": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "floor": {
+                                      "type": "number"
+                                    },
+                                    "day": {
+                                      "type": "string",
+                                      "enum": [
+                                        "changed",
+                                        "made",
+                                        "field"
+                                      ]
+                                    },
+                                    "field": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "days",
+                                    "floor",
+                                    "day",
+                                    "field"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "where": {
                               "type": "array",
                               "items": {
@@ -105797,6 +105921,7 @@
                             "sort",
                             "draft",
                             "draftUsd",
+                            "age",
                             "where",
                             "length",
                             "shared"
@@ -106429,6 +106554,47 @@
                             "draftUsd": {
                               "type": "number"
                             },
+                            "age": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "days": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "floor": {
+                                      "type": "number"
+                                    },
+                                    "day": {
+                                      "type": "string",
+                                      "enum": [
+                                        "changed",
+                                        "made",
+                                        "field"
+                                      ]
+                                    },
+                                    "field": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "days",
+                                    "floor",
+                                    "day",
+                                    "field"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "where": {
                               "type": "array",
                               "items": {
@@ -106495,6 +106661,7 @@
                             "sort",
                             "draft",
                             "draftUsd",
+                            "age",
                             "where",
                             "length",
                             "shared"
@@ -106719,6 +106886,47 @@
                         "draftUsd": {
                           "type": "number"
                         },
+                        "age": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "days": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "floor": {
+                                  "type": "number"
+                                },
+                                "day": {
+                                  "type": "string",
+                                  "enum": [
+                                    "changed",
+                                    "made",
+                                    "field"
+                                  ]
+                                },
+                                "field": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "days",
+                                "floor",
+                                "day",
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "where": {
                           "type": "array",
                           "items": {
@@ -106785,6 +106993,7 @@
                         "sort",
                         "draft",
                         "draftUsd",
+                        "age",
                         "where",
                         "length",
                         "shared"
@@ -106841,6 +107050,47 @@
                                 },
                                 "draftUsd": {
                                   "type": "number"
+                                },
+                                "age": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "days": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "floor": {
+                                          "type": "number"
+                                        },
+                                        "day": {
+                                          "type": "string",
+                                          "enum": [
+                                            "changed",
+                                            "made",
+                                            "field"
+                                          ]
+                                        },
+                                        "field": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "days",
+                                        "floor",
+                                        "day",
+                                        "field"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "where": {
                                   "type": "array",
@@ -106908,6 +107158,7 @@
                                 "sort",
                                 "draft",
                                 "draftUsd",
+                                "age",
                                 "where",
                                 "length",
                                 "shared"
@@ -106976,6 +107227,47 @@
                                 "draftUsd": {
                                   "type": "number"
                                 },
+                                "age": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "days": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "floor": {
+                                          "type": "number"
+                                        },
+                                        "day": {
+                                          "type": "string",
+                                          "enum": [
+                                            "changed",
+                                            "made",
+                                            "field"
+                                          ]
+                                        },
+                                        "field": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "days",
+                                        "floor",
+                                        "day",
+                                        "field"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "where": {
                                   "type": "array",
                                   "items": {
@@ -107042,6 +107334,7 @@
                                 "sort",
                                 "draft",
                                 "draftUsd",
+                                "age",
                                 "where",
                                 "length",
                                 "shared"
@@ -107392,6 +107685,49 @@
                       "additionalProperties": false
                     }
                   },
+                  "age": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "days": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 36500
+                          },
+                          "floor": {
+                            "type": "number",
+                            "minimum": 0.05,
+                            "maximum": 0.95
+                          },
+                          "day": {
+                            "type": "string",
+                            "enum": [
+                              "changed",
+                              "made",
+                              "field"
+                            ]
+                          },
+                          "field": {
+                            "default": null,
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "days",
+                          "floor",
+                          "day"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "length": {
                     "type": "integer",
                     "minimum": 200,
@@ -107463,6 +107799,47 @@
                         "draftUsd": {
                           "type": "number"
                         },
+                        "age": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "days": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "floor": {
+                                  "type": "number"
+                                },
+                                "day": {
+                                  "type": "string",
+                                  "enum": [
+                                    "changed",
+                                    "made",
+                                    "field"
+                                  ]
+                                },
+                                "field": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "days",
+                                "floor",
+                                "day",
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "where": {
                           "type": "array",
                           "items": {
@@ -107529,6 +107906,7 @@
                         "sort",
                         "draft",
                         "draftUsd",
+                        "age",
                         "where",
                         "length",
                         "shared"
@@ -107585,6 +107963,47 @@
                                 },
                                 "draftUsd": {
                                   "type": "number"
+                                },
+                                "age": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "days": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "floor": {
+                                          "type": "number"
+                                        },
+                                        "day": {
+                                          "type": "string",
+                                          "enum": [
+                                            "changed",
+                                            "made",
+                                            "field"
+                                          ]
+                                        },
+                                        "field": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "days",
+                                        "floor",
+                                        "day",
+                                        "field"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "where": {
                                   "type": "array",
@@ -107652,6 +108071,7 @@
                                 "sort",
                                 "draft",
                                 "draftUsd",
+                                "age",
                                 "where",
                                 "length",
                                 "shared"
@@ -107720,6 +108140,47 @@
                                 "draftUsd": {
                                   "type": "number"
                                 },
+                                "age": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "days": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "floor": {
+                                          "type": "number"
+                                        },
+                                        "day": {
+                                          "type": "string",
+                                          "enum": [
+                                            "changed",
+                                            "made",
+                                            "field"
+                                          ]
+                                        },
+                                        "field": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "days",
+                                        "floor",
+                                        "day",
+                                        "field"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "where": {
                                   "type": "array",
                                   "items": {
@@ -107786,6 +108247,7 @@
                                 "sort",
                                 "draft",
                                 "draftUsd",
+                                "age",
                                 "where",
                                 "length",
                                 "shared"
@@ -108047,6 +108509,192 @@
         "x-feature": "knowledge"
       }
     },
+    "/api/v1/areas/{area}/knowledge-bases/{base}/days": {
+      "get": {
+        "operationId": "knowledge_bases.days",
+        "summary": "How many documents of a knowledge base have a day by which their age can count in a search: the day they were changed, the day they were made, and each field in which days stand. Of the version that answers, or of the newest one for whoever changes the base, and only of the documents that the caller may see.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"knowledge\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "days": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "documents": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "changed": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "made": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "fields": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "documents": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "documents"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "documents",
+                            "changed",
+                            "made",
+                            "fields",
+                            "version"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "days"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "knowledge"
+      }
+    },
     "/api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild": {
       "post": {
         "operationId": "knowledge_bases.read_again",
@@ -108121,6 +108769,47 @@
                         "draftUsd": {
                           "type": "number"
                         },
+                        "age": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "days": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "floor": {
+                                  "type": "number"
+                                },
+                                "day": {
+                                  "type": "string",
+                                  "enum": [
+                                    "changed",
+                                    "made",
+                                    "field"
+                                  ]
+                                },
+                                "field": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "days",
+                                "floor",
+                                "day",
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "where": {
                           "type": "array",
                           "items": {
@@ -108187,6 +108876,7 @@
                         "sort",
                         "draft",
                         "draftUsd",
+                        "age",
                         "where",
                         "length",
                         "shared"
@@ -108243,6 +108933,47 @@
                                 },
                                 "draftUsd": {
                                   "type": "number"
+                                },
+                                "age": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "days": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "floor": {
+                                          "type": "number"
+                                        },
+                                        "day": {
+                                          "type": "string",
+                                          "enum": [
+                                            "changed",
+                                            "made",
+                                            "field"
+                                          ]
+                                        },
+                                        "field": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "days",
+                                        "floor",
+                                        "day",
+                                        "field"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "where": {
                                   "type": "array",
@@ -108310,6 +109041,7 @@
                                 "sort",
                                 "draft",
                                 "draftUsd",
+                                "age",
                                 "where",
                                 "length",
                                 "shared"
@@ -108378,6 +109110,47 @@
                                 "draftUsd": {
                                   "type": "number"
                                 },
+                                "age": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "days": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "floor": {
+                                          "type": "number"
+                                        },
+                                        "day": {
+                                          "type": "string",
+                                          "enum": [
+                                            "changed",
+                                            "made",
+                                            "field"
+                                          ]
+                                        },
+                                        "field": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "days",
+                                        "floor",
+                                        "day",
+                                        "field"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "where": {
                                   "type": "array",
                                   "items": {
@@ -108444,6 +109217,7 @@
                                 "sort",
                                 "draft",
                                 "draftUsd",
+                                "age",
                                 "where",
                                 "length",
                                 "shared"
@@ -108747,6 +109521,47 @@
                         "draftUsd": {
                           "type": "number"
                         },
+                        "age": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "days": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "floor": {
+                                  "type": "number"
+                                },
+                                "day": {
+                                  "type": "string",
+                                  "enum": [
+                                    "changed",
+                                    "made",
+                                    "field"
+                                  ]
+                                },
+                                "field": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "days",
+                                "floor",
+                                "day",
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "where": {
                           "type": "array",
                           "items": {
@@ -108813,6 +109628,7 @@
                         "sort",
                         "draft",
                         "draftUsd",
+                        "age",
                         "where",
                         "length",
                         "shared"
@@ -108869,6 +109685,47 @@
                                 },
                                 "draftUsd": {
                                   "type": "number"
+                                },
+                                "age": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "days": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "floor": {
+                                          "type": "number"
+                                        },
+                                        "day": {
+                                          "type": "string",
+                                          "enum": [
+                                            "changed",
+                                            "made",
+                                            "field"
+                                          ]
+                                        },
+                                        "field": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "days",
+                                        "floor",
+                                        "day",
+                                        "field"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "where": {
                                   "type": "array",
@@ -108936,6 +109793,7 @@
                                 "sort",
                                 "draft",
                                 "draftUsd",
+                                "age",
                                 "where",
                                 "length",
                                 "shared"
@@ -109004,6 +109862,47 @@
                                 "draftUsd": {
                                   "type": "number"
                                 },
+                                "age": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "days": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "floor": {
+                                          "type": "number"
+                                        },
+                                        "day": {
+                                          "type": "string",
+                                          "enum": [
+                                            "changed",
+                                            "made",
+                                            "field"
+                                          ]
+                                        },
+                                        "field": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "days",
+                                        "floor",
+                                        "day",
+                                        "field"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "where": {
                                   "type": "array",
                                   "items": {
@@ -109070,6 +109969,7 @@
                                 "sort",
                                 "draft",
                                 "draftUsd",
+                                "age",
                                 "where",
                                 "length",
                                 "shared"
@@ -109448,6 +110348,49 @@
                           "additionalProperties": false
                         }
                       },
+                      "age": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "days": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 36500
+                              },
+                              "floor": {
+                                "type": "number",
+                                "minimum": 0.05,
+                                "maximum": 0.95
+                              },
+                              "day": {
+                                "type": "string",
+                                "enum": [
+                                  "changed",
+                                  "made",
+                                  "field"
+                                ]
+                              },
+                              "field": {
+                                "default": null,
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "days",
+                              "floor",
+                              "day"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "length": {
                         "type": "integer",
                         "minimum": 200,
@@ -109460,6 +110403,107 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "age": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "days": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 36500
+                          },
+                          "floor": {
+                            "type": "number",
+                            "minimum": 0.05,
+                            "maximum": 0.95
+                          },
+                          "day": {
+                            "type": "string",
+                            "enum": [
+                              "changed",
+                              "made",
+                              "field"
+                            ]
+                          },
+                          "field": {
+                            "default": null,
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "days",
+                          "floor",
+                          "day"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "ageAsRead": {
+                    "type": "object",
+                    "properties": {
+                      "counts": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "not_at_all",
+                              "a_little",
+                              "much"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "halfAfterDays": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "neverBelow": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "day": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "changed",
+                              "made"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "field": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
                   },
                   "as": {
                     "anyOf": [
@@ -109644,6 +110688,47 @@
                           "score": {
                             "type": "number"
                           },
+                          "aged": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "fits": {
+                                    "type": "number"
+                                  },
+                                  "weight": {
+                                    "type": "number"
+                                  },
+                                  "day": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "place": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "fits",
+                                  "weight",
+                                  "day",
+                                  "place"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "inWords": {
                             "anyOf": [
                               {
@@ -109709,6 +110794,7 @@
                           "text",
                           "by",
                           "score",
+                          "aged",
                           "inWords",
                           "inMeaning",
                           "likeness",
@@ -109800,6 +110886,47 @@
                           "score": {
                             "type": "number"
                           },
+                          "aged": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "fits": {
+                                    "type": "number"
+                                  },
+                                  "weight": {
+                                    "type": "number"
+                                  },
+                                  "day": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "place": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "fits",
+                                  "weight",
+                                  "day",
+                                  "place"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "inWords": {
                             "anyOf": [
                               {
@@ -109865,6 +110992,7 @@
                           "text",
                           "by",
                           "score",
+                          "aged",
                           "inWords",
                           "inMeaning",
                           "likeness",
@@ -109958,6 +111086,47 @@
                           "score": {
                             "type": "number"
                           },
+                          "aged": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "fits": {
+                                    "type": "number"
+                                  },
+                                  "weight": {
+                                    "type": "number"
+                                  },
+                                  "day": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "place": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "fits",
+                                  "weight",
+                                  "day",
+                                  "place"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "inWords": {
                             "anyOf": [
                               {
@@ -110023,6 +111192,7 @@
                           "text",
                           "by",
                           "score",
+                          "aged",
                           "inWords",
                           "inMeaning",
                           "likeness",
@@ -117784,6 +118954,107 @@
                       "additionalProperties": false
                     }
                   },
+                  "age": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "days": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 36500
+                          },
+                          "floor": {
+                            "type": "number",
+                            "minimum": 0.05,
+                            "maximum": 0.95
+                          },
+                          "day": {
+                            "type": "string",
+                            "enum": [
+                              "changed",
+                              "made",
+                              "field"
+                            ]
+                          },
+                          "field": {
+                            "default": null,
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "days",
+                          "floor",
+                          "day"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "ageAsRead": {
+                    "type": "object",
+                    "properties": {
+                      "counts": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "not_at_all",
+                              "a_little",
+                              "much"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "halfAfterDays": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "neverBelow": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "day": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "changed",
+                              "made"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "field": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  },
                   "isForDecision": {
                     "default": false,
                     "type": "boolean"
@@ -118032,6 +119303,47 @@
                           "score": {
                             "type": "number"
                           },
+                          "aged": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "fits": {
+                                    "type": "number"
+                                  },
+                                  "weight": {
+                                    "type": "number"
+                                  },
+                                  "day": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "place": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "fits",
+                                  "weight",
+                                  "day",
+                                  "place"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "inWords": {
                             "anyOf": [
                               {
@@ -118123,6 +119435,7 @@
                           "text",
                           "by",
                           "score",
+                          "aged",
                           "inWords",
                           "inMeaning",
                           "likeness",
@@ -118218,6 +119531,47 @@
                           "score": {
                             "type": "number"
                           },
+                          "aged": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "fits": {
+                                    "type": "number"
+                                  },
+                                  "weight": {
+                                    "type": "number"
+                                  },
+                                  "day": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "place": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "fits",
+                                  "weight",
+                                  "day",
+                                  "place"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "inWords": {
                             "anyOf": [
                               {
@@ -118309,6 +119663,7 @@
                           "text",
                           "by",
                           "score",
+                          "aged",
                           "inWords",
                           "inMeaning",
                           "likeness",
@@ -119008,6 +120363,262 @@
         "x-feature": "knowledge"
       }
     },
+    "/api/v1/areas/{area}/knowledge-groups/days": {
+      "get": {
+        "operationId": "knowledge_groups.days",
+        "summary": "How much the age of a document counts in each of these knowledge bases, and how many of its documents have a day by which it can count: of the version that answers, and only of the documents that the caller may see.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"knowledge\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 63,
+              "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "name": "bases",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bases": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "age": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "days": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "floor": {
+                                    "type": "number"
+                                  },
+                                  "day": {
+                                    "type": "string",
+                                    "enum": [
+                                      "changed",
+                                      "made",
+                                      "field"
+                                    ]
+                                  },
+                                  "field": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "days",
+                                  "floor",
+                                  "day",
+                                  "field"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "days": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "documents": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "changed": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "made": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "fields": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "documents": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "documents"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "documents",
+                                  "changed",
+                                  "made",
+                                  "fields"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "seen": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "age",
+                          "days",
+                          "seen"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "bases"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "knowledge"
+      }
+    },
     "/api/v1/areas/{area}/knowledge-groups/measured": {
       "get": {
         "operationId": "knowledge_groups.measured",
@@ -119082,6 +120693,50 @@
                                 "model"
                               ]
                             },
+                            "ages": {
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "days": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "floor": {
+                                        "type": "number"
+                                      },
+                                      "day": {
+                                        "type": "string",
+                                        "enum": [
+                                          "changed",
+                                          "made",
+                                          "field"
+                                        ]
+                                      },
+                                      "field": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "days",
+                                      "floor",
+                                      "day",
+                                      "field"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
                             "state": {
                               "type": "string",
                               "enum": [
@@ -119169,6 +120824,34 @@
                                   "minimum": -9007199254740991,
                                   "maximum": 9007199254740991
                                 },
+                                "firstPart": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "byAge": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "firstPart": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "among": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "firstPart",
+                                      "among"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "lacking": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -119205,6 +120888,8 @@
                                 "first",
                                 "among",
                                 "alone",
+                                "firstPart",
+                                "byAge",
                                 "lacking",
                                 "p95",
                                 "aloneP95"
@@ -119216,6 +120901,7 @@
                             "id",
                             "bases",
                             "by",
+                            "ages",
                             "state",
                             "madeBy",
                             "at",
@@ -119254,6 +120940,50 @@
                                 "model"
                               ]
                             },
+                            "ages": {
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "days": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "floor": {
+                                        "type": "number"
+                                      },
+                                      "day": {
+                                        "type": "string",
+                                        "enum": [
+                                          "changed",
+                                          "made",
+                                          "field"
+                                        ]
+                                      },
+                                      "field": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "days",
+                                      "floor",
+                                      "day",
+                                      "field"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
                             "state": {
                               "type": "string",
                               "enum": [
@@ -119341,6 +121071,34 @@
                                   "minimum": -9007199254740991,
                                   "maximum": 9007199254740991
                                 },
+                                "firstPart": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "byAge": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "firstPart": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "among": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "firstPart",
+                                      "among"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "lacking": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -119377,6 +121135,8 @@
                                 "first",
                                 "among",
                                 "alone",
+                                "firstPart",
+                                "byAge",
                                 "lacking",
                                 "p95",
                                 "aloneP95"
@@ -119388,6 +121148,7 @@
                             "id",
                             "bases",
                             "by",
+                            "ages",
                             "state",
                             "madeBy",
                             "at",
@@ -119557,6 +121318,53 @@
                         "additionalProperties": false
                       }
                     ]
+                  },
+                  "ages": {
+                    "maxItems": 2,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "days": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 36500
+                            },
+                            "floor": {
+                              "type": "number",
+                              "minimum": 0.05,
+                              "maximum": 0.95
+                            },
+                            "day": {
+                              "type": "string",
+                              "enum": [
+                                "changed",
+                                "made",
+                                "field"
+                              ]
+                            },
+                            "field": {
+                              "default": null,
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "days",
+                            "floor",
+                            "day"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -119593,6 +121401,50 @@
                         "meaning",
                         "model"
                       ]
+                    },
+                    "ages": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "days": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "floor": {
+                                "type": "number"
+                              },
+                              "day": {
+                                "type": "string",
+                                "enum": [
+                                  "changed",
+                                  "made",
+                                  "field"
+                                ]
+                              },
+                              "field": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "days",
+                              "floor",
+                              "day",
+                              "field"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
                     },
                     "state": {
                       "type": "string",
@@ -119681,6 +121533,34 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
+                        "firstPart": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "byAge": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "firstPart": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "among": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "firstPart",
+                              "among"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "lacking": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -119717,6 +121597,8 @@
                         "first",
                         "among",
                         "alone",
+                        "firstPart",
+                        "byAge",
                         "lacking",
                         "p95",
                         "aloneP95"
@@ -119728,6 +121610,7 @@
                     "id",
                     "bases",
                     "by",
+                    "ages",
                     "state",
                     "madeBy",
                     "at",
@@ -119946,6 +121829,50 @@
                             "model"
                           ]
                         },
+                        "ages": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "days": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "floor": {
+                                    "type": "number"
+                                  },
+                                  "day": {
+                                    "type": "string",
+                                    "enum": [
+                                      "changed",
+                                      "made",
+                                      "field"
+                                    ]
+                                  },
+                                  "field": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "days",
+                                  "floor",
+                                  "day",
+                                  "field"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
                         "state": {
                           "type": "string",
                           "enum": [
@@ -120033,6 +121960,34 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
+                            "firstPart": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "byAge": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "firstPart": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "among": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "firstPart",
+                                  "among"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "lacking": {
                               "type": "integer",
                               "minimum": -9007199254740991,
@@ -120069,6 +122024,8 @@
                             "first",
                             "among",
                             "alone",
+                            "firstPart",
+                            "byAge",
                             "lacking",
                             "p95",
                             "aloneP95"
@@ -120080,6 +122037,7 @@
                         "id",
                         "bases",
                         "by",
+                        "ages",
                         "state",
                         "madeBy",
                         "at",
@@ -120142,6 +122100,21 @@
                                       }
                                     ]
                                   },
+                                  "byAge": {
+                                    "type": "array",
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
                                   "lacks": {
                                     "type": [
                                       "string",
@@ -120163,6 +122136,7 @@
                                   "asked",
                                   "place",
                                   "alone",
+                                  "byAge",
                                   "lacks",
                                   "ms",
                                   "aloneMs"
@@ -120337,6 +122311,50 @@
                         "model"
                       ]
                     },
+                    "ages": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "days": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "floor": {
+                                "type": "number"
+                              },
+                              "day": {
+                                "type": "string",
+                                "enum": [
+                                  "changed",
+                                  "made",
+                                  "field"
+                                ]
+                              },
+                              "field": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "days",
+                              "floor",
+                              "day",
+                              "field"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
                     "state": {
                       "type": "string",
                       "enum": [
@@ -120424,6 +122442,34 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
+                        "firstPart": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "byAge": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "firstPart": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "among": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "firstPart",
+                              "among"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "lacking": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -120460,6 +122506,8 @@
                         "first",
                         "among",
                         "alone",
+                        "firstPart",
+                        "byAge",
                         "lacking",
                         "p95",
                         "aloneP95"
@@ -120471,6 +122519,7 @@
                     "id",
                     "bases",
                     "by",
+                    "ages",
                     "state",
                     "madeBy",
                     "at",
@@ -122958,6 +125007,47 @@
                               "draft": {
                                 "type": "boolean"
                               },
+                              "age": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "days": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "floor": {
+                                        "type": "number"
+                                      },
+                                      "day": {
+                                        "type": "string",
+                                        "enum": [
+                                          "changed",
+                                          "made",
+                                          "field"
+                                        ]
+                                      },
+                                      "field": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "days",
+                                      "floor",
+                                      "day",
+                                      "field"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "where": {
                                 "type": "array",
                                 "items": {
@@ -123183,6 +125273,47 @@
                                           "draft": {
                                             "type": "boolean"
                                           },
+                                          "age": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "days": {
+                                                    "type": "integer",
+                                                    "minimum": -9007199254740991,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "floor": {
+                                                    "type": "number"
+                                                  },
+                                                  "day": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "changed",
+                                                      "made",
+                                                      "field"
+                                                    ]
+                                                  },
+                                                  "field": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "days",
+                                                  "floor",
+                                                  "day",
+                                                  "field"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
                                           "where": {
                                             "type": "array",
                                             "items": {
@@ -123277,6 +125408,47 @@
                                           "draftUsd": {
                                             "type": "number"
                                           },
+                                          "age": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "days": {
+                                                    "type": "integer",
+                                                    "minimum": -9007199254740991,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "floor": {
+                                                    "type": "number"
+                                                  },
+                                                  "day": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "changed",
+                                                      "made",
+                                                      "field"
+                                                    ]
+                                                  },
+                                                  "field": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "days",
+                                                  "floor",
+                                                  "day",
+                                                  "field"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
                                           "where": {
                                             "type": "array",
                                             "items": {
@@ -123343,6 +125515,7 @@
                                           "sort",
                                           "draft",
                                           "draftUsd",
+                                          "age",
                                           "where",
                                           "length",
                                           "shared"
@@ -123628,6 +125801,47 @@
                                           "draft": {
                                             "type": "boolean"
                                           },
+                                          "age": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "days": {
+                                                    "type": "integer",
+                                                    "minimum": -9007199254740991,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "floor": {
+                                                    "type": "number"
+                                                  },
+                                                  "day": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "changed",
+                                                      "made",
+                                                      "field"
+                                                    ]
+                                                  },
+                                                  "field": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "days",
+                                                  "floor",
+                                                  "day",
+                                                  "field"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
                                           "where": {
                                             "type": "array",
                                             "items": {
@@ -123722,6 +125936,47 @@
                                           "draftUsd": {
                                             "type": "number"
                                           },
+                                          "age": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "days": {
+                                                    "type": "integer",
+                                                    "minimum": -9007199254740991,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "floor": {
+                                                    "type": "number"
+                                                  },
+                                                  "day": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "changed",
+                                                      "made",
+                                                      "field"
+                                                    ]
+                                                  },
+                                                  "field": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "days",
+                                                  "floor",
+                                                  "day",
+                                                  "field"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
                                           "where": {
                                             "type": "array",
                                             "items": {
@@ -123788,6 +126043,7 @@
                                           "sort",
                                           "draft",
                                           "draftUsd",
+                                          "age",
                                           "where",
                                           "length",
                                           "shared"
@@ -124172,6 +126428,49 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "age": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "days": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 36500
+                          },
+                          "floor": {
+                            "type": "number",
+                            "minimum": 0.05,
+                            "maximum": 0.95
+                          },
+                          "day": {
+                            "type": "string",
+                            "enum": [
+                              "changed",
+                              "made",
+                              "field"
+                            ]
+                          },
+                          "field": {
+                            "default": null,
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "days",
+                          "floor",
+                          "day"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -124229,6 +126528,47 @@
                               },
                               "draft": {
                                 "type": "boolean"
+                              },
+                              "age": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "days": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "floor": {
+                                        "type": "number"
+                                      },
+                                      "day": {
+                                        "type": "string",
+                                        "enum": [
+                                          "changed",
+                                          "made",
+                                          "field"
+                                        ]
+                                      },
+                                      "field": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "days",
+                                      "floor",
+                                      "day",
+                                      "field"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "where": {
                                 "type": "array",
@@ -124483,6 +126823,47 @@
                               },
                               "draft": {
                                 "type": "boolean"
+                              },
+                              "age": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "days": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "floor": {
+                                        "type": "number"
+                                      },
+                                      "day": {
+                                        "type": "string",
+                                        "enum": [
+                                          "changed",
+                                          "made",
+                                          "field"
+                                        ]
+                                      },
+                                      "field": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "days",
+                                      "floor",
+                                      "day",
+                                      "field"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "where": {
                                 "type": "array",
@@ -124850,6 +127231,47 @@
                                         "draft": {
                                           "type": "boolean"
                                         },
+                                        "age": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "days": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "floor": {
+                                                  "type": "number"
+                                                },
+                                                "day": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "changed",
+                                                    "made",
+                                                    "field"
+                                                  ]
+                                                },
+                                                "field": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "days",
+                                                "floor",
+                                                "day",
+                                                "field"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "where": {
                                           "type": "array",
                                           "items": {
@@ -124944,6 +127366,47 @@
                                         "draftUsd": {
                                           "type": "number"
                                         },
+                                        "age": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "days": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "floor": {
+                                                  "type": "number"
+                                                },
+                                                "day": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "changed",
+                                                    "made",
+                                                    "field"
+                                                  ]
+                                                },
+                                                "field": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "days",
+                                                "floor",
+                                                "day",
+                                                "field"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "where": {
                                           "type": "array",
                                           "items": {
@@ -125010,6 +127473,7 @@
                                         "sort",
                                         "draft",
                                         "draftUsd",
+                                        "age",
                                         "where",
                                         "length",
                                         "shared"
@@ -125338,6 +127802,49 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "age": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "days": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 36500
+                              },
+                              "floor": {
+                                "type": "number",
+                                "minimum": 0.05,
+                                "maximum": 0.95
+                              },
+                              "day": {
+                                "type": "string",
+                                "enum": [
+                                  "changed",
+                                  "made",
+                                  "field"
+                                ]
+                              },
+                              "field": {
+                                "default": null,
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "days",
+                              "floor",
+                              "day"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -125514,6 +128021,47 @@
                                   "draft": {
                                     "type": "boolean"
                                   },
+                                  "age": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "days": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "floor": {
+                                            "type": "number"
+                                          },
+                                          "day": {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed",
+                                              "made",
+                                              "field"
+                                            ]
+                                          },
+                                          "field": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "days",
+                                          "floor",
+                                          "day",
+                                          "field"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "where": {
                                     "type": "array",
                                     "items": {
@@ -125608,6 +128156,47 @@
                                   "draftUsd": {
                                     "type": "number"
                                   },
+                                  "age": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "days": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "floor": {
+                                            "type": "number"
+                                          },
+                                          "day": {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed",
+                                              "made",
+                                              "field"
+                                            ]
+                                          },
+                                          "field": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "days",
+                                          "floor",
+                                          "day",
+                                          "field"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "where": {
                                     "type": "array",
                                     "items": {
@@ -125674,6 +128263,7 @@
                                   "sort",
                                   "draft",
                                   "draftUsd",
+                                  "age",
                                   "where",
                                   "length",
                                   "shared"
@@ -126149,6 +128739,47 @@
                                       "draft": {
                                         "type": "boolean"
                                       },
+                                      "age": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "days": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "floor": {
+                                                "type": "number"
+                                              },
+                                              "day": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "changed",
+                                                  "made",
+                                                  "field"
+                                                ]
+                                              },
+                                              "field": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "days",
+                                              "floor",
+                                              "day",
+                                              "field"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "where": {
                                         "type": "array",
                                         "items": {
@@ -126243,6 +128874,47 @@
                                       "draftUsd": {
                                         "type": "number"
                                       },
+                                      "age": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "days": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "floor": {
+                                                "type": "number"
+                                              },
+                                              "day": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "changed",
+                                                  "made",
+                                                  "field"
+                                                ]
+                                              },
+                                              "field": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "days",
+                                              "floor",
+                                              "day",
+                                              "field"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "where": {
                                         "type": "array",
                                         "items": {
@@ -126309,6 +128981,7 @@
                                       "sort",
                                       "draft",
                                       "draftUsd",
+                                      "age",
                                       "where",
                                       "length",
                                       "shared"
@@ -126906,6 +129579,47 @@
                                   "draft": {
                                     "type": "boolean"
                                   },
+                                  "age": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "days": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "floor": {
+                                            "type": "number"
+                                          },
+                                          "day": {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed",
+                                              "made",
+                                              "field"
+                                            ]
+                                          },
+                                          "field": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "days",
+                                          "floor",
+                                          "day",
+                                          "field"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "where": {
                                     "type": "array",
                                     "items": {
@@ -127000,6 +129714,47 @@
                                   "draftUsd": {
                                     "type": "number"
                                   },
+                                  "age": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "days": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "floor": {
+                                            "type": "number"
+                                          },
+                                          "day": {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed",
+                                              "made",
+                                              "field"
+                                            ]
+                                          },
+                                          "field": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "days",
+                                          "floor",
+                                          "day",
+                                          "field"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "where": {
                                     "type": "array",
                                     "items": {
@@ -127066,6 +129821,7 @@
                                   "sort",
                                   "draft",
                                   "draftUsd",
+                                  "age",
                                   "where",
                                   "length",
                                   "shared"
@@ -127737,6 +130493,79 @@
                         }
                       ]
                     },
+                    "age": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "counts": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not_at_all",
+                                    "a_little",
+                                    "much"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "halfAfterDays": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "neverBelow": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "day": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "changed",
+                                    "made"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "field": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "counts",
+                            "halfAfterDays",
+                            "neverBelow",
+                            "day",
+                            "field"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "where": {
                       "type": "array",
                       "items": {
@@ -127845,6 +130674,7 @@
                     "question",
                     "by",
                     "limit",
+                    "age",
                     "where",
                     "whereOfCase",
                     "isForDecision",

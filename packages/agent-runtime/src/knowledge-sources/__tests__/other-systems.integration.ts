@@ -279,3 +279,42 @@ describe('the places to choose from', () => {
     expect((await w.bases.get(AREA, OLGA, BASE)).documents).toBe(0)
   })
 })
+
+describe('The day on which a document was made there (KNW-9)', () => {
+  /** Reads, changes something and reads again: the day of the making stays, the one of the change does not, where the system says it more exactly than to the minute. */
+  const stays = async (id: string, title: string, change: () => unknown, isExact = true) => {
+    await w.round()
+    const before = (await w.days())[title]!
+    expect(before.made).not.toBeNull()
+    expect(before.made!).toBeLessThanOrEqual(before.changed!)
+    await Bun.sleep(5)
+    change()
+    await again(id)
+    const after = (await w.days())[title]!
+    expect(after.made).toBe(before.made)
+    if (isExact) expect(after.changed!).toBeGreaterThan(before.changed!)
+  }
+
+  test('of a file in Google Drive', async () => {
+    const { drive, users } = w.drive()
+    drive.member(users.olga!, 'reader')
+    drive.addFile('Setup/VPN.md', guide('the way into the office'))
+    await stays((await w.add('google', ['Laptops'])).id, 'VPN', () => drive.change('Setup/VPN.md', guide('another way')))
+  })
+
+  test('of a page in Confluence', async () => {
+    const { wiki, users, reader } = w.wiki()
+    const space = wiki.space('GUIDE', 'Guides', { readers: [{ person: users.olga! }, { person: reader }] })
+    const page = space.addPage({ title: 'Setup', body: '<p>Set up the laptop.</p>' })
+    await stays((await w.add('wiki', ['Guides'])).id, 'Setup', () => wiki.change(page, { body: '<p>Set up the laptop at home.</p>' }))
+  })
+
+  test('of a page in Notion', async () => {
+    const { notion } = w.docs
+    const connection = notion.connection('Runtime')
+    w.connections.set('notion', { settings: { system: 'notion', sign_in: 'token' }, secret: connection.token })
+    const top = notion.page('Handbook', { text: 'How somebody sets up a laptop.' })
+    top.share(connection)
+    await stays((await w.add('notion', ['Handbook'])).id, 'Handbook', () => top.write('How somebody sets up a new laptop.'), false)
+  })
+})

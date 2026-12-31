@@ -1418,11 +1418,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return drawnOnce(JSON.stringify(options), async () => ({ runId: await runWithRounds(program!, installation.owner, options) }))
   },
   /** A knowledge base with a version for each of `changes`. The people of `searchers` may read in it. `more`: other settings of it. */
-  async base({ area, id, changes, needsApproval = false, searchers = [], ...more }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn'> & { changedOn?: string }>>; needsApproval?: boolean; searchers?: string[]; title?: string; about?: string; owner?: string; editors?: string[]; agents?: string[]; labels?: string[]; examples?: string[] }) {
+  async base({ area, id, changes, needsApproval = false, searchers = [], ...more }: { area: string; id: string; changes: Array<Array<Omit<GivenDocument, 'changedOn' | 'madeOn'> & { changedOn?: string; madeOn?: string }>>; needsApproval?: boolean; searchers?: string[]; title?: string; about?: string; owner?: string; editors?: string[]; agents?: string[]; labels?: string[]; examples?: string[] }) {
     const { bases } = program!.runtime
     await bases.make(area, BASE_OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers, agents: ['*'], needsApproval, forTests: false, keepDays: 365, ...more })
     for (const put of changes) {
-      const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, ...one }) => ({ ...one, ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 20_000)
+      const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, madeOn, ...one }) => ({ ...one, ...(madeOn !== undefined && { madeOn: new Date(madeOn) }), ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 20_000)
       if (!endedAt) throw new Error('Nobody has read the documents.')
     }
     return {}

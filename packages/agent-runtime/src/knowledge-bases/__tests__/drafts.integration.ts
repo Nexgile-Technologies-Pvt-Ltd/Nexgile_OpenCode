@@ -143,14 +143,14 @@ describe('For a decision', () => {
     const asked: SearchQuestion[] = []
     const search = { ask: async (question: SearchQuestion) => (asked.push(question), null) }
     const settings = { ...USUAL_SETTINGS, alike: 'once' as const, limit: 4 }
-    for (const isForDecision of [false, true]) await askBase({ search }, { areaId: AREA, base, version: 1, settings, reader: ['*'], question: 'How many days?', day, isForDecision })
+    for (const isForDecision of [false, true]) await askBase({ search }, { areaId: AREA, base, version: 1, settings, reader: ['*'], question: 'How many days?', day, timeZone: 'UTC', isForDecision })
     expect(asked.map(({ how, limit }) => [how!.once, limit])).toEqual([[true, 4], [false, 50]])
   })
 })
 
 describe('A search with a draft', () => {
   const asked = (drafts: Drafts | undefined, more: Partial<Parameters<typeof askBase>[1]> = {}) =>
-    askBase({ search: w.search, ...(drafts && { drafts }) }, { areaId: AREA, base, version: 1, settings: { ...USUAL_SETTINGS, draft: true }, reader: ['*'], question: 'Is there something for me?', day, ...more })
+    askBase({ search: w.search, ...(drafts && { drafts }) }, { areaId: AREA, base, version: 1, settings: { ...USUAL_SETTINGS, draft: true }, reader: ['*'], question: 'Is there something for me?', day, timeZone: 'UTC', ...more })
   const bring = async () => {
     await w.bases.change(AREA, EDDIE, base, { put: [{ key: 'refund', text: 'Reimbursement: 14 days.' }, { key: 'towel', text: 'The pool has towels.' }] })
     await w.read()

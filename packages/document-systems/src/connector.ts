@@ -103,6 +103,8 @@ export interface SourceFile {
   body: ReadableStream<Uint8Array>
   version?: string | null
   modifiedAt?: Date | null
+  /** The day on which it was made there, which stays when it is changed. Absent or null: the source does not say it. */
+  createdAt?: Date | null
   modifiedBy?: string | null
   /** As `SourceItem.stateWords`. */
   stateWords?: readonly string[]

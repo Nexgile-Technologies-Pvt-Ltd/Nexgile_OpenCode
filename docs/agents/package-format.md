@@ -2040,6 +2040,12 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `where[].case` |  | text | A field of the case in place of a fixed value: of the input of the step, as the workflow gives it. No model can say it or change it. When the case has nothing in it, nothing is searched. |
 | `where[].today` |  | `true` | The day on which it is searched, in the time zone of the area, in place of a fixed value: "valid_from", at_most, today. |
 | `where[].or_empty` |  | `true` | A document that does not have the field fits, too. Without this, it does not. |
+| `age` |  | fields | Only for a connection of the kind "knowledge": how much newer documents count more in this search. Left out, the settings of the knowledge base say it. |
+| `age.counts` |  | `not_at_all`, `a_little`, `much` | "a_little": of two parts that fit alike, the one of the newer document comes first; what is new counts up to a tenth more. "much": after two years a document counts half as much, but never less than 0.3. "not_at_all": also when the settings of the knowledge base say something else. |
+| `age.half_after_days` |  | whole number | In place of "counts": after so many days, a document counts half as much. |
+| `age.never_below` |  | number | Only beside "half_after_days": however old a document is, it counts at least so much. 0.3 when nothing is written. |
+| `age.day` |  | `changed`, `made` | Which day counts: when the document was changed, or when it was made. Without this and without "field", what the settings of the knowledge base say, and else "changed". |
+| `age.field` |  | text | In place of "day": a field of the documents that holds a day, such as "valid from". Before that day has come, a document counts as an old one. |
 | `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
 | `finds` |  | `pages`, `news`, `pictures`, `videos` | Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos". |
 | `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
@@ -2809,6 +2815,7 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `made_at` |  | moment | When it was made first, for a read whose "age" goes by that day. |
 | `base` |  | text | For a connection that searches several knowledge bases as one: in which of them it stands. In the first one when nothing is written, or in one that is called like the label. |
 | `key` |  | text | Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |

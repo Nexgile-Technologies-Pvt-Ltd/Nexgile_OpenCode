@@ -4,6 +4,7 @@ import { addAreaEvent } from '../record/index.ts'
 import { EARLIER_SETTINGS } from '../search/index.ts'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import { type AreaTx, type BaseRow, getArea, getVersion, letAnswer, type MadeBy, type SearchSettings, type VersionRow } from '../store/index.ts'
+import { saidOfDays } from './days.ts'
 import { actorOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
 
@@ -31,6 +32,6 @@ export async function settingsAnswer(tx: AreaTx, clock: Pick<Clock, 'now'>, base
     await letAnswer(tx, base.id, version.number, at, holds ? { by: madeBy.id, at, note: inUse!.note, until } : null)
   }
   await tellBaseOwners(tx, at)
-  await addAreaEvent(tx, clock, { type: 'base.version', v: 1, actor: actorOf(madeBy), details: { ...ofVersion(base, version), change: null, answers, settings: settingsChanged(base.settings, version.settings) } })
+  await addAreaEvent(tx, clock, { type: 'base.version', v: 1, actor: actorOf(madeBy), details: { ...ofVersion(base, version), ...(await saidOfDays(tx, base, version)), change: null, answers, settings: settingsChanged(base.settings, version.settings) } })
   return answers
 }

@@ -7,6 +7,7 @@ import type { TFunction } from 'i18next'
 import { isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
+import { USUAL_FLOOR } from '@nexgile/agent-spec/documents'
 import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
 import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
@@ -358,6 +359,13 @@ export const where: Phrase = (value, say) => {
   const with_ = ofCase !== undefined ? say.t('studio.changes.value.ofCase', { field: raw(ofCase) }) : today === undefined ? (other === undefined ? '' : any(other, say)) : say.t('studio.changes.value.today')
   const said = `${raw(column ?? field)} ${word('is')(is, say)}${with_ === '' ? '' : ` ${with_}`}`
   return or_empty === undefined ? said : say.t('studio.changes.value.orEmpty', { condition: said })
+}
+/** How much newer documents count more in a search (KNW-9): "much, by the day it was made", or "after 90 days half as much, never below 0.3". */
+export const searchAge: Phrase = (value, say) => {
+  const { counts, half_after_days: days, never_below: floor, day: which, field } = fieldsOf(value)
+  const how = typeof days === 'number' ? say.t('studio.changes.value.ageAfter', { count: days, number: numberWords(days), floor: raw(floor ?? USUAL_FLOOR) }) : word('ageCounts')(counts, say)
+  const by = has(field) ? say.t('studio.changes.value.ageField', { field: raw(field) }) : has(which) ? word('ageDay')(which, say) : ''
+  return by === '' ? how : `${how}, ${by}`
 }
 export const order: Phrase = (value, say) => {
   const columns = itemsOf(value)

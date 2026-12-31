@@ -1396,3 +1396,17 @@ def test_only_the_test_of_a_rule_runs_over_variants() -> None:
     assert made.value == {"in": ["basis", "gold"], "but": {"gold": {"state": "failed"}}}
     with pytest.raises(WrongPackage, match='Take "variants" out of the test "one"'):
         testing.package_test("one", a_desk(), input={}, expect=testing.expect(state="done"), variants=made)
+
+
+def test_the_age_of_a_document_has_words_or_numbers_and_a_share_is_a_number() -> None:
+    assert call.age("much", field="valid from").value == {"counts": "much", "field": "valid from"}
+    assert call.age(half_after_days=90, never_below=0.2).value == {"half_after_days": 90, "never_below": 0.2}
+    assert call.search("lamp", age=call.age(half_after_days=90, never_below=0.2, day="made")).value["age"] == {
+        "half_after_days": 90,
+        "never_below": 0.2,
+        "day": "made",
+    }
+    for wrong in ("0.3", True):
+        assert says(lambda wrong=wrong: call.age(half_after_days=90, never_below=wrong)) == (  # type: ignore[arg-type]
+            f"{wrong!r} is no share. Write a number, such as never_below=0.3."
+        )

@@ -241,6 +241,19 @@ describe('values in the format of the person', () => {
     expect(said(budget)).toContain('EUR\u00a01,250.50')
   })
 
+  test('how much newer documents count more is said in words and in numbers (KNW-9)', () => {
+    const own = { half_after_days: 90, never_below: 0.2, field: 'valid from' }
+    expect(said(change('call.age', 'added', { after: { counts: 'much' } }))).toBe('It now says itself how much newer documents count more: much, after two years half as much.')
+    expect(said(change('call.age', 'changed', { before: { counts: 'a_little', day: 'made' }, after: own }))).toBe(
+      'Newer documents now count more like this: after 90 days half as much, never below 0.2, by the field “valid from”. It was: a little, of two that fit alike the newer one first, by the day it was made.',
+    )
+    // without a floor it is the usual one, and one day is one day
+    expect(said(change('call.age', 'removed', { before: { half_after_days: 1 } }))).toBe('The settings of the knowledge base say again how much newer documents count more. It was: after 1 day half as much, never below 0.3.')
+    // one of a newer format, or cut
+    expect(said(change('call.age', 'added', { after: { counts: 'soon' } }))).toContain('soon')
+    expect(said(change('call.age', 'added', { after: null }))).toContain('…')
+  })
+
   test('a schedule has words only when they say when it is', () => {
     const plan = (cron: string) => (said(change('trigger.cron', 'changed', { part: 'workflows', before: '0 6 * * *', after: cron })))
     for (const [cron, words] of [

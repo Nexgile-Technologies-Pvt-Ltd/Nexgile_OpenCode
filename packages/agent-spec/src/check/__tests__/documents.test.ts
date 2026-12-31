@@ -254,10 +254,28 @@ describe('only the documents that fit (#1997)', () => {
     expect(said('where: []')).toHaveLength(1)
     expect(said('where: [{ field: country, is: equals, case: "${input.country}" }]')).toEqual(['call.where.0.case: Write the name of a field of the case, such as "country" or "customer.country".'])
   })
+  test('how much newer documents count more, for one search', () => {
+    for (const age of ['{ counts: a_little }', '{ counts: not_at_all }', '{ counts: much, day: made }', '{ half_after_days: 1 }', '{ half_after_days: 36500, never_below: 0.05, field: Gültig ab }', '{ counts: a_little, field: valid from }']) expect(said(`age: ${age}`)).toEqual([])
+  })
+  test.each([
+    ['nothing said', '{ day: made }', 'counts: Say how much the age counts: "counts" or "half_after_days".'],
+    ['two ways', '{ counts: much, half_after_days: 90 }', 'half_after_days: The age counts in one way. Take "counts" or "half_after_days" out.'],
+    ['a least weight beside a word', '{ counts: much, never_below: 0.5 }', 'never_below: "never_below" stands beside "half_after_days". Take it out.'],
+    ['two days', '{ counts: much, day: made, field: valid from }', 'field: One day counts. Take "day" or "field" out.'],
+    ['a day that does not count', '{ counts: not_at_all, field: valid from }', 'field: When the age does not count, no day does. Take "field" out.'],
+    ['a day that nobody knows', '{ counts: much, day: read }', 'day: Write "changed" or "made". A day that stands in a field of the documents is named with "field".'],
+    ['a word that nobody knows', '{ counts: a lot }', 'counts: Write "not_at_all", "a_little" or "much".'],
+  ])('the age, with %s, is refused', (_, age, message) => {
+    expect(said(`age: ${age}`)).toEqual([`call.age.${message}`])
+  })
+  test('the age, with numbers outside of the limits, is refused', () => {
+    for (const age of ['{ half_after_days: 0 }', '{ half_after_days: 36501 }', '{ half_after_days: 2.5 }', '{ half_after_days: 90, never_below: 0 }', '{ half_after_days: 90, never_below: 1 }']) expect(said(`age: ${age}`)).toHaveLength(1)
+  })
   test('only a knowledge base has fields, and settings that say how many', () => {
     const LETTER = write('documents/letters.md', '---\nid: letters\ntitle: Letters\n---\n\n# Letters\n\nHow customers write.\n')
     for (const kind of ['kind: documents', 'kind: sharepoint']) {
       expect(codes('credit', ...asks('limit: 5, where: [{ field: country, is: equals, value: DE }]', kind), LETTER)).toEqual([`WRONG_CONNECTION ${READ} call.where`])
+      expect(codes('credit', ...asks('limit: 5, age: { counts: much }', kind), LETTER)).toEqual([`WRONG_CONNECTION ${READ} call.age`])
       expect(found('credit', ...asks('by: words', kind).with(0, swap(READ, HTTP, 'connection: letters\ncall: { search: "${input.customerId}" }\n')) as [Change, ...Change[]], LETTER).map(({ path, fix }) => `${path.join('.')}: ${fix.split('"')[1]}`)).toEqual(['call: limit: 5'])
     }
   })
