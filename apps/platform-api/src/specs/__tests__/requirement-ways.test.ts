@@ -7,7 +7,11 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { AGENT_CHAT_TASKS, AGENT_JOB_KINDS } from '@nexgile/platform-client'
+import { agentChatSkillLines, escapeSkillText } from '@nexgile/shared/specs/agent-chat-prompt'
+import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
+import { fullDepthPartOf, withoutFullDepthPart } from '@nexgile/spec-model/skills/full-depth'
 import { SPECS_AGENT_WRITE_TOOLS } from '../../mcp/client-tools.ts'
+import { skillWords } from '../agent-chat/skills.ts'
 import { JOBS_AND_REQUIREMENTS, REQUIREMENT_WAYS, RUN_STEPS_AND_REQUIREMENTS, TASKS_AND_REQUIREMENTS, TOOLS_AND_REQUIREMENTS, type RequirementWork } from '../requirement-ways.ts'
 
 const SRC = resolve(import.meta.dir, '../..')
@@ -52,5 +56,16 @@ describe('the list of the ways in which agents write requirements', () => {
     // `skillInstructionsOf` gives the text as it is stored: only what shows or compares it may ask for that
     const asked = [...files].filter(([, text]) => /\bskillInstructionsOf\(/.test(text)).map(([file]) => file)
     expect(asked).toEqual(['specs/agent-chat/skills.ts', 'specs/agent-jobs/document-kinds.ts', 'specs/skill-learning/proposals.ts', 'testing/agent-run.ts'])
+  })
+
+  test('no skill is so long that its part for full depth is cut out of a prompt, in a project whose copy is older too', () => {
+    const deep = BUILTIN_SKILLS.filter((k) => fullDepthPartOf(k.markdown) !== null)
+    expect(deep.map((k) => k.source).sort()).toEqual(['builtin/reverse-engineering', 'writing-rules/requirements'])
+    for (const k of deep) {
+      for (const markdown of [k.markdown, withoutFullDepthPart(k.markdown), `${withoutFullDepthPart(k.markdown)}\n## House rules\n\n- Write short sentences.\n`]) {
+        const lines = agentChatSkillLines({ id: 'x', name: k.name, title: k.title, instructions: skillWords({ markdown, source: k.source }, true) }, { toolsAvailable: true }).join('\n')
+        expect({ skill: k.name, whole: lines.includes(escapeSkillText(fullDepthPartOf(k.markdown)!)) }).toEqual({ skill: k.name, whole: true })
+      }
+    }
   })
 })

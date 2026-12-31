@@ -49,17 +49,30 @@ describe('the part for requirements in full depth', () => {
 describe('a copy that is older than the part', () => {
   const old = withoutFullDepthPart(textOf(REQUIREMENTS));
 
-  it('gets it below the shipped text', () => {
-    const read = skillTextInForce(old, textOf(REQUIREMENTS), true);
-    expect(read).toBe(`${old.trimEnd()}\n\n${fullDepthPartOf(textOf(REQUIREMENTS))}\n`);
-    expect(skillTextInForce(old, textOf(REQUIREMENTS), false)).toBe(old);
+  it('gets it where the shipped text has it: a copy that nobody changed reads like the newest version', () => {
+    for (const source of [REQUIREMENTS, RECOVERY]) {
+      const before = withoutFullDepthPart(textOf(source));
+      expect(before).not.toContain('In full depth');
+      expect(skillTextInForce(before, textOf(source), true).trimEnd()).toBe(textOf(source).trimEnd());
+      expect(skillTextInForce(before, textOf(source), false)).toBe(before);
+    }
+  });
+
+  it('gets it below the shipped text that it keeps when the heading that follows it there is gone', () => {
+    const own = old.replace('## Before you finish', '## At the end');
+    expect(own).not.toBe(old);
+    const read = skillTextInForce(own, textOf(REQUIREMENTS), true);
+    expect(read).toBe(`${own.trimEnd()}\n\n${fullDepthPartOf(textOf(REQUIREMENTS))}\n`);
+    // the same heading in a block of code is no place for it
+    const quoted = `${own.trimEnd()}\n\n\`\`\`\n## Before you finish\n\`\`\`\n`;
+    expect(skillTextInForce(quoted, textOf(REQUIREMENTS), true)).not.toContain('```\n\n## In full depth');
   });
 
   it('gets it above what the team wrote, which goes before it', () => {
     for (const heading of ['## House rules\n\n', '']) {
       const own = `${old.trimEnd()}\n\n${heading}${RULE}\n`;
       const read = skillTextInForce(own, textOf(REQUIREMENTS), true);
-      expect(read.indexOf('## In full depth')).toBeGreaterThan(read.indexOf('## Before you finish'));
+      expect(read.indexOf('## In full depth')).toBeLessThan(read.indexOf(RULE));
       expect(read.endsWith(`${heading}${RULE}\n`)).toBe(true);
       expect(read.split('## In full depth')).toHaveLength(2);
       expect(houseRulesOf(read, textOf(REQUIREMENTS))).toBe(`${heading}${RULE}`);
