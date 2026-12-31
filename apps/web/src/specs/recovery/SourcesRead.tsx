@@ -27,7 +27,7 @@ export interface SourcePlace {
 
 const KIND_ICONS = { document: FileText, note: FileText, table: Sheet, slides: Presentation, drawing: PenTool, picture: Image, email: Mail, recording: Mic, transcript: AudioLines } as const satisfies Record<RecoveryFileKind, LucideIcon>
 const WRITTEN_ICONS = { page: NotebookText, description: Text, answers: MessageSquare } as const satisfies Record<RecoverySources['written'][number]['kind'], LucideIcon>
-const LINK = `${SPECS_LINK} hover:text-accent`
+const LINK = `${SPECS_LINK} hover:text-accent pointer-coarse:inline-block pointer-coarse:py-3.5`
 const HEADING = 'text-label-lg font-semibold'
 
 /** What the run read; null until it is known, and for a run that reads the code only. */
@@ -71,7 +71,7 @@ function Row({ icon: Icon, name, facts, ...data }: { icon: LucideIcon; name: Rea
 
 function ShowAll({ count, onPress, ...data }: { count: number; onPress(): void; [data: `data-${string}`]: string | number | undefined }) {
   const { t } = useTranslation()
-  return <button type="button" className={`${LINK} min-h-9 self-start text-label-sm`} onClick={onPress} {...data}>{t('specs.recovery.sources.showAll', { count, number: formatNumber(count) })}</button>
+  return <button type="button" className={`${LINK} min-h-9 self-start text-label-sm pointer-coarse:min-h-11`} onClick={onPress} {...data}>{t('specs.recovery.sources.showAll', { count, number: formatNumber(count) })}</button>
 }
 
 function RepositoryRow({ repository: r, started }: { repository: RepositoryRead; started: boolean }) {
@@ -85,7 +85,7 @@ function FileRow({ file, at, started }: { file: RecoverySourceFile; at: SourcePl
   return (
     <Row
       icon={KIND_ICONS[file.kind]}
-      name={<ShellLink href={knowledgeFilePath(at.orgSlug, at.projectKey, file.id)} className={LINK}><bdi>{file.name}</bdi></ShellLink>}
+      name={<ShellLink href={knowledgeFilePath(at.orgSlug, at.projectKey, file.id)} className={`${LINK} pointer-coarse:-my-2`}><bdi>{file.name}</bdi></ShellLink>}
       facts={formatList(factsOfFile(file, { started }).map((w) => (typeof w === 'string' ? w : t(w.key, w.values))), { style: 'narrow' })}
       data-source-file={file.id}
       data-source-state={file.state}
@@ -113,7 +113,7 @@ function NotRead({ files, at, run }: { files: readonly RecoverySourceFile[]; at:
   if (files.length === 0) return null
   return (
     <details className="min-w-0 text-label-sm" data-sources-not-read={files.length}>
-      <summary className="cursor-pointer py-2 font-medium">{t(run.startedAt === null ? 'specs.recovery.sources.willNotRead' : 'specs.recovery.sources.notRead', { count: files.length, files: formatNumber(files.length) })}</summary>
+      <summary className="cursor-pointer py-2 font-medium pointer-coarse:py-3">{t(run.startedAt === null ? 'specs.recovery.sources.willNotRead' : 'specs.recovery.sources.notRead', { count: files.length, files: formatNumber(files.length) })}</summary>
       <ul className="flex min-w-0 flex-col gap-1.5 pb-1">
         {files.map((f) => (
           <li key={f.id} className="min-w-0 wrap-anywhere" data-source-file={f.id} data-source-why={f.why}>
