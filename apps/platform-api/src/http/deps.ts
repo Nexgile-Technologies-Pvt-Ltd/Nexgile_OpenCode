@@ -20,6 +20,7 @@ import { createErrorReporter, NO_ERROR_REPORTER, type ErrorReporter } from '../o
 import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
+import { PersonGit } from '../modules/git/person/service.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
 import { enqueueTokenSync } from '../modules/git/token-jobs.ts'
 import { enqueueTokenValidation } from '../modules/git/token-validate.ts'
@@ -34,6 +35,8 @@ import { createRunnerServices, type RunnerServices } from '../modules/runners/in
 import { useAreasSwitch } from '../specs/areas/reach.ts'
 import { guestVisits } from '../specs/guests/visits.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
+import { ThreadCopies } from '../modules/runners/threads/copies.ts'
+import { ThreadMachines } from '../modules/runners/threads/machines.ts'
 import { unavailableStore } from '../modules/storage/index.ts'
 import { createMemoryStore } from '../modules/storage/local-stores.ts'
 import type { ObjectStore } from '../modules/storage/object-store.ts'
@@ -45,13 +48,16 @@ import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import { createRelayMetrics } from '../relay/metrics.ts'
 import { GIT_RELAY_FLAG } from '../relay/git.ts'
+import { OWN_MACHINES_FLAG, OwnMachineServices } from '../modules/own-machines/index.ts'
 import { RELAY_FLAG, RelayService } from '../relay/service.ts'
+import { PRIVATE_NETWORK_FLAG, takenHosts } from '../relay/systems/rules.ts'
 import type { ServiceFileRules } from '../studio/ontology/service-file.ts'
 import { createPackagePlaces, type PackagePlaces } from '../studio/reading/places.ts'
 import { RELEASES } from '../studio/releases/list.ts'
 import { classesKeeper } from '../studio/classes/measure.ts'
 import { hostedHeard } from '../studio/hosted/real/heard.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
+import { newsTeller } from '../studio/improve/all/news.ts'
 import { groupsKeeper, improveKeeper } from '../studio/improve/told.ts'
 import { roundKeeper } from '../studio/rounds/told.ts'
 import { systemsKeeper } from '../studio/systems/service.ts'
@@ -61,6 +67,7 @@ import { reportKeeper, runTestsFor } from '../studio/releases/test-runs.ts'
 import { STUDIO_FLAG, StudioLinkService } from '../studio/runtimes/link-service.ts'
 import { createStudioLinkMetrics } from '../studio/runtimes/metrics.ts'
 import { contentRulesForRuntimes } from '../studio/content-rules/for-runtimes.ts'
+import { mailDesignsForRuntimes } from '../studio/mail-designs/for-runtimes.ts'
 import { rulesForRuntimes } from '../studio/units/for-runtimes.ts'
 import { limitDesk } from '../studio/units/limit-desk.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
@@ -84,6 +91,7 @@ import { useOwnersSwitch } from '../knowledge/owners/switch.ts'
 import { useCompanyReadersSwitch } from '../knowledge/readers/switch.ts'
 import { useValiditySwitch } from '../knowledge/validity/switch.ts'
 import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
+import { FULL_DEPTH_FLAG, useFullDepthSwitch } from '../specs/full-depth.ts'
 import { useShownSourcesSwitch, useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
 import { commentsOnOf } from '../trackers/comments.ts'
 import { useTicketSourcesSwitch } from '../trackers/quotes.ts'
@@ -91,11 +99,15 @@ import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
 import { createNotifier, type Notifier } from '../notifications/notify.ts'
+import { createPushServices, type PushServices } from '../notifications/push/index.ts'
 import { createEmailProvider, type EmailProvider } from '../notifications/email/provider.ts'
 import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts'
+import { useBudgets } from '../modules/usage/budget-gate.ts'
+import { BUDGETS_FLAG } from '../modules/usage/budgets.ts'
+import { withBudgets } from '../modules/usage/runner-spending.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
 import { createLegalGate, type LegalGate } from '../legal/acceptance.ts'
 import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
@@ -110,6 +122,8 @@ import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idem
 import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
 import { DEV_RECOMMENDED_DIR, devRecommendedCatalogue } from '../automations/dev-recommended.ts'
 import { SHIPPED_CATALOGUE, type RecommendedCatalogue } from '../automations/recommended-catalogue.ts'
+import { diskChooser } from '../environments/choose.ts'
+import { ENVIRONMENTS_FLAG } from '../environments/env.ts'
 
 export interface AppDeps {
   config: PlatformConfig
@@ -150,6 +164,8 @@ export interface AppDeps {
    * job queue the module enqueues on.
    */
   git: GitServices
+  /** PRQ-6: people's own accounts at Git servers, for commits in their name (modules/git/person/). */
+  personGit: PersonGit
   /**
    * Workspaces and runners (PLT-07): the runner provider of RUNNER_PROVIDER (none in staging and production until one
    * is set), the reconciler and `ensureRunning`.
@@ -165,6 +181,9 @@ export interface AppDeps {
    * outside the service's `PLATFORM_SERVICES` entry, with a platform-call token per connection.
    */
   runnerCalls: RunnerCalls
+  /** The machines of threads (MCH-1), and the copies of a workspace's disk that they begin with. */
+  threadMachines: ThreadMachines
+  threadCopies: ThreadCopies
   /**
    * Object storage (PLT-17): the store of `config.storage` in the process (`createObjectStore`); unit tests get an
    * in-memory store. Modules use it through `ObjectsService`, never directly.
@@ -172,6 +191,8 @@ export interface AppDeps {
   objectStore: ObjectStore
   /** Stored objects (PLT-17): uploads, downloads, the quota, over `objectStore` and `db`. */
   objects: ObjectsService
+  /** MCH-9: the machines that organisations connect themselves. */
+  ownMachines: OwnMachineServices
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
   /** Studio's requests that read whole packages wait here, so that they never hold every connection to the database (#1544). */
@@ -197,6 +218,8 @@ export interface AppDeps {
   flags: FlagService
   /** Notifications (PLT-12): what every product calls, in the transaction of its event. */
   notifier: Notifier
+  /** EVR-1: messages on phones and computers while the app is closed. */
+  push: PushServices
   /** Where the `email.send` job hands each email (PLT-12; `PLATFORM_EMAIL_PROVIDER`). */
   emailProvider: EmailProvider
   /** Notification and email metrics (PLT-12 step 16). */
@@ -295,6 +318,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useRemovalsSwitch((orgId) => flags.isEnabled('specs.knowledge_removals', { orgId }))
   useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
   useTrustSwitch((orgId) => flags.isEnabled('specs.knowledge_trust', { orgId }))
+  useFullDepthSwitch((orgId) => flags.isEnabled(FULL_DEPTH_FLAG, { orgId }))
   useLabelsSwitch((orgId) => flags.isEnabled('specs.knowledge_labels', { orgId }))
   useLeftOutSwitch((orgId) => flags.isEnabled('specs.knowledge_left_out', { orgId }))
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
@@ -329,8 +353,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   // PLT-12: every product notifies through this, in the transaction of its event.
   const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
+  const push = overrides.push ?? createPushServices({ config, db, keys: keys.provider, authorizer, flags, logger, registry: metrics.registry, now })
   const notifier =
-    overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now, created: notificationMetrics.created })
+    overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now, created: notificationMetrics.created, push: push.queue })
   const rateLimitStore = scaledRateLimitStore(overrides.rateLimitStore ?? new MemoryRateLimitStore(), config.rateLimitFactor ?? 1)
   // PLT-14: bearer tokens on `session_or_token` routes, in front of whatever authenticates sessions (PLT-03).
   const apiTokenDeps = {
@@ -346,7 +371,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   // HND-06: OAuth access tokens on `oauth` and `session_or_token` routes, in front of API tokens.
   const oauthMetrics = overrides.oauth?.metrics ?? createOAuthMetrics(metrics.registry)
   const oauth = overrides.oauth ?? { metrics: oauthMetrics, verifier: createOAuthVerifier({ db, now, publicUrl: config.publicUrl, metrics: oauthMetrics, log: logger }) }
-  const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
+  const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now, budgetsOn: (orgId) => flags.isEnabled(BUDGETS_FLAG, { orgId }) })
+  useBudgets(usage.budgets)
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
   // SRC-10: what the customers' relays read for us. They are asked with our own database: a sync waits for them, and no person
   const relays =
@@ -367,6 +393,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           await enqueueTokenSync(git.queue, tx, id, `relay:${now()}`)
           await enqueueTokenValidation(git.queue, tx, id, `relay:${now()}`)
         }
+      },
+      systems: {
+        enabled: (orgId) => flags.isEnabled(PRIVATE_NETWORK_FLAG, { orgId }),
+        isTaken: takenHosts(config),
+        rateLimitStore,
+        metrics: createRelayMetrics(metrics.registry).systems,
       },
       metrics: createRelayMetrics(metrics.registry),
     })
@@ -391,6 +423,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       rules: rulesOfUnits, limits: limitDesk(rulesOfUnits),
       ...(config.hosted && { hosted: hostedHeard(createJobQueue(db)) }),
       contentRules: contentRulesForRuntimes({ decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), isOn: (orgId) => flags.isEnabled('studio.gaps.saf', { orgId }) }),
+      mailDesigns: mailDesignsForRuntimes({ isOn: (orgId) => flags.isEnabled('studio.gaps.flw', { orgId }) }),
       places: packagePlaces,
       objects: () => objects,
       keepers: {
@@ -400,8 +433,11 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
         }),
         simulate: roundKeeper,
-        groups: groupsKeeper,
-        improve: improveKeeper,
+        groups: groupsKeeper({
+          now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+          tellNews: newsTeller({ notifier, enabled: (orgId) => flags.isEnabled('studio.enabled', { orgId }) && flags.isEnabled('studio.gaps.qua', { orgId }) }),
+        }),
+        improve: improveKeeper({ now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value) }),
         classify: classesKeeper({
           ...studioEnv({ auditSink, db: ownDb, flags, now }),
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
@@ -425,13 +461,27 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     now,
     enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
     systems: (orgId) => flags.isEnabled('specs.connected_systems', { orgId }),
-    meetings: (orgId) => flags.isEnabled('specs.arriving_meetings', { orgId }),
+    meetings: (orgId, kind) => (kind ? flags.isPlaceOn('specs.arriving_meetings', kind, { orgId }) : flags.isEnabled('specs.arriving_meetings', { orgId })),
     signIn: { redirect: `${config.publicUrl}${SYSTEM_CALLBACK_PATH}`, development: config.knowledge.connectionsFakeUrl ?? undefined },
     ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
     ...(config.gitHosts.azureDevOpsFakeUrl ? { azureFetchRules: developmentRules([{ url: config.gitHosts.azureDevOpsFakeUrl, hosts: AZURE_HOSTS }]) } : {}),
   }
   const knowledgeConnectors = overrides.knowledgeConnectors ?? connectorsFor(knowledgeConnections)
   askReaders = readersAsker({ db: ownDb, connectors: knowledgeConnectors, enabled: (orgId) => flags.isEnabled('specs.knowledge_source_permissions', { orgId }), now, logger })
+  // MCH-9: a machine's connection, and what a person does with one. The rows of a connection are read with our own database: nobody is signed in there
+  const ownMachines =
+    overrides.ownMachines ??
+    new OwnMachineServices({
+      config,
+      db: ownDb,
+      auditSink,
+      logger,
+      keys,
+      rateLimitStore,
+      registry: metrics.registry,
+      now,
+      enabled: (orgId) => flags.isEnabled(OWN_MACHINES_FLAG, { orgId }),
+    })
   const runners =
     overrides.runners ??
     createRunnerServices({
@@ -445,8 +495,11 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       now,
       inProcess: config.roles.has('worker'),
       flags,
+      machines: ownMachines.runners,
       onWorkspaceFailed: (tx, ws, reason, at) => notifyWorkspaceFailed(notifier, tx, ws, reason, at).then(() => undefined),
+      chooseDisk: diskChooser((orgId) => flags.isEnabled(ENVIRONMENTS_FLAG, { orgId })),
     })
+  ownMachines.hasCloud = () => runners.provider !== null
   const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
   // is timed and failures counted (storage_operation_seconds, storage_errors_total).
@@ -495,6 +548,15 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       now,
       logger,
     })
+  const personGit =
+    overrides.personGit ??
+    new PersonGit({ db, git, auditSink, flags, notifier, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), logger, now })
+  const runnerCalls = withBudgets(
+    overrides.runnerCalls ??
+      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
+    { db: ownDb, budgets: usage.budgets },
+  )
+  const threadCopies = overrides.threadCopies ?? new ThreadCopies({ db, queue: runners.queue, runners, callRunner: runnerCalls.callRunner, logger, metrics, now })
   return {
     knowledgeConnectors,
     originals,
@@ -541,18 +603,20 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
     authorizer,
     notifier,
+    push,
     emailProvider: overrides.emailProvider ?? createEmailProvider(config.email, logger),
     notificationMetrics,
     notificationStreams:
-      overrides.notificationStreams ?? new NotificationStreams({ db, inbox: new Inbox(db), log: logger, metrics: notificationMetrics, max: config.notifications.sseMax }),
+      overrides.notificationStreams ?? new NotificationStreams({ db, inbox: new Inbox(db, push.queue), log: logger, metrics: notificationMetrics, max: config.notifications.sseMax }),
     keys,
     git,
+    personGit,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
-    runnerCalls:
-      overrides.runnerCalls ??
-      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
+    runnerCalls,
+    threadMachines: overrides.threadMachines ?? new ThreadMachines({ db, queue: runners.queue, runners, copies: threadCopies, callRunner: runnerCalls.callRunner, auditSink, logger, now }),
+    threadCopies,
     objectStore,
     objects,
     embedder,
@@ -567,6 +631,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     relays,
+    ownMachines,
     packagePlaces,
     studioLink,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),

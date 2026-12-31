@@ -116,6 +116,16 @@ describe('folding', () => {
     expect(found({ F1: 8, F2: 8 }, NO_FOLDS, false)).toEqual({ isOpen: false, folded: [] })
   })
 
+  test('PAS-2: whoever shows the work from before sees its phases with that one press, until they fold them', () => {
+    const phases = [finished('F1', { fromPast: true }), finished('F2', { position: 1, fromPast: true }), phase('A', { position: 2 })]
+    const groups = listGroups([section('F1', [item(1)]), section('A', [item(2)])], 'phase', phases, { today: TODAY, isFiltered: false })
+    expect(finishedNow(NO_FOLDS, groups, false, false)).toEqual({ isOpen: true, folded: [] })
+    expect(finishedNow(toggleFold(NO_FOLDS, FINISHED, false), groups, false, false).isOpen).toBe(false)
+    expect(finishedNow(NO_FOLDS, groups, false).isOpen).toBe(false)
+    const planned = listGroups([section('F1', [item(1)])], 'phase', [finished('F1'), finished('F2', { position: 1 })], { today: TODAY, isFiltered: false })
+    expect(finishedNow(NO_FOLDS, planned, false, false).isOpen).toBe(false)
+  })
+
   test('this browser remembers it for each project and each way to group, and something odd in its memory is no fault', () => {
     const kept = new Map<string, string>()
     const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) }

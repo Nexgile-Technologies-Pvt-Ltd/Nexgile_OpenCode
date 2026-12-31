@@ -38,7 +38,7 @@ import { readAutomation } from '../store.ts'
 import { firedIndex } from './activity.ts'
 import { watchesAsRelease, watchesBranch, type PushTrigger } from './branches.ts'
 import { enqueuePush } from './queue.ts'
-import { automationsForPush, connectionOf, defaultBranchOf } from './store.ts'
+import { automationsForPush, begunBySwitch, connectionOf, defaultBranchOf } from './store.ts'
 
 export const AUTOMATIONS_PUSH_SUBSCRIBER = 'automations.code_push'
 
@@ -167,7 +167,7 @@ export async function runPushJob(env: AutomationsEnv, db: Db, orgId: string, pay
     orgId,
     async (tx) => {
       const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
-      if (!automation) return 'gone'
+      if (!automation || (await begunBySwitch(tx, automation.id, { deliveryId: payload.deliveryId }))) return 'gone'
       const of = pushTriggerOf(automation.triggers, payload)
       const repositoryId = payload.repositoryId ?? of?.trigger.repositoryId ?? null
       const summary = {

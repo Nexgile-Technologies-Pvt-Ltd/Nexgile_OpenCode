@@ -8,7 +8,7 @@ import type { StoreName } from '../index.ts'
 import { type AboutTests, everyStore, type OpenedStore } from './every-store.ts'
 import { manyParts } from './many.ts'
 import { mongodb as itsOwnIds, otherWay, WAYS } from './other-ways.ts'
-import { mongodb, type Owner, OWNERS, pgvector, singlestore } from './owners.ts'
+import { mongodb, neo4j, type Owner, OWNERS, pgvector, singlestore } from './owners.ts'
 
 const PLACES = Object.fromEntries((process.env.NEXGILE_INDEX_PROGRAMS ?? '').split(/[\s,]+/).filter((one) => one !== '').map((one) => [one.slice(0, one.indexOf('=')), one.slice(one.indexOf('=') + 1)])) as Partial<Record<StoreName, string>>
 const PARTS = Number(process.env.NEXGILE_INDEX_PARTS ?? 0)
@@ -63,6 +63,13 @@ const ABOUT: Array<Omit<AboutTests, 'what'>> = [
     async open() {
       const { password, database: _, ...place } = inPlace(PLACES.singlestore!)
       return { settings: { store: 'singlestore', sign_in: 'password', ...place, database: 'handbooks', tls: 'off' }, secret: password, fill: (fill) => singlestore(PLACES.singlestore!, fill) }
+    },
+  },
+  {
+    store: 'neo4j', language: 'cypher',
+    async open() {
+      const { password, database: _, ...place } = inPlace(PLACES.neo4j!)
+      return { settings: { store: 'neo4j', sign_in: 'password', ...place, database: 'neo4j', tls: 'off' }, secret: password, fill: (fill) => neo4j(PLACES.neo4j!, fill) }
     },
   },
   {

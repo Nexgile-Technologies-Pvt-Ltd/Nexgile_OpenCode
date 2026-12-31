@@ -20,6 +20,7 @@ import {
   sync,
   unstage,
 } from './operations'
+import { withGitEnv } from './git-exec'
 import { parsePorcelainV2 } from './status'
 import { buildCommitMessagePrompt, collectCommitContext, CONVENTIONAL_HEADER, normalizeCommitMessage } from './commit-message'
 
@@ -60,6 +61,20 @@ afterAll(() => {
     else process.env[key] = value
   }
   rmSync(base, { recursive: true, force: true })
+})
+
+describe('withGitEnv (PRQ-6)', () => {
+  it('gives the git of one person\'s work more settings, and nobody else\'s', async () => {
+    const [mine, theirs] = [freshRepo('named'), freshRepo('unnamed')]
+    const olivia = { GIT_AUTHOR_NAME: 'Olivia', GIT_AUTHOR_EMAIL: '1+olivia@users.noreply.github.com' }
+    await Promise.all([[mine, olivia], [theirs, {}]].map(async ([dir, env]) => withGitEnv(env as Record<string, string>, async () => {
+      writeFileSync(join(dir as string, 'a.txt'), 'a')
+      await stage(dir as string, ['a.txt'])
+      await commit(dir as string, 'Add a')
+    })))
+    expect(sh(mine, 'log', '-1', '--format=%an <%ae>, %cn')).toBe('Olivia <1+olivia@users.noreply.github.com>, Test')
+    expect(sh(theirs, 'log', '-1', '--format=%an')).toBe('Test')
+  })
 })
 
 describe('parsePorcelainV2', () => {

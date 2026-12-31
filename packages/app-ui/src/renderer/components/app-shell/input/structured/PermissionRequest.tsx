@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { Hand, Lock, RefreshCw, Square, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,7 @@ import type { PermissionRequest as PermissionRequestType } from '../../../../../
 import type { PermissionResponse } from './types'
 import { permissionToolName } from '@nexgile/ui'
 import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
+import { workspaceScreenAtom } from '@/atoms/workspace-screen'
 import { cn } from '@/lib/utils'
 import {
   DECISION_ACTION,
@@ -66,11 +68,12 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
   const tone: DecisionTone = risks.length > 0 || alwaysAsk ? 'danger' : 'info'
   // Computer use asks per app: "Allow" lasts for the session, "Always Allow" saves the app in Settings.
   const isComputerUse = request.type === COMPUTER_USE_PERMISSION_TYPE
+  const onWorkspaceScreen = useAtomValue(workspaceScreenAtom) !== null
   const reason = approvalReason(request.description, request.toolName, request.command)
   const title = !isComputerUse
     ? t('chat.permissionRequired')
     : request.appName === ENTIRE_SCREEN_APP
-      ? t('chat.computerUseScreenTitle')
+      ? onWorkspaceScreen ? t('chat.screenUseScreenTitle') : t('chat.computerUseScreenTitle')
       : t('chat.computerUsePermissionTitle', { app: request.appName ?? '' })
 
   const handleAllow = () => {

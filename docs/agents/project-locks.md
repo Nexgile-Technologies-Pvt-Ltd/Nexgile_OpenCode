@@ -44,7 +44,7 @@ When somebody unlocks, everybody who asked hears it (`studio.lock.ended`), and s
 | Ask for, approve or sign a [release](studio-releases.md), allow an exception | refused | goes on: a release changes no file |
 | Delete the project | refused | refused |
 
-These go on in every case: read, compare, copy into a new project, save as a file, try, pin an answer of a try, run tests, let simulated users talk with an agent, let a Runtime look at what goes wrong and try a change for it, test cases, measure a judge, comments of a review; withdraw or refuse a request for a release, take a release back, [send one to the trial Runtime](trial-runtime.md); say who sees the
+These go on in every case: read, compare, make a [branch](branches.md), which has no lock, copy into a new project, save as a file, try, pin an answer of a try, run tests, let simulated users talk with an agent, let a Runtime look at what goes wrong and try a change for it, test cases, measure a judge, comments of a review; withdraw or refuse a request for a release, take a release back, [send one to the trial Runtime](trial-runtime.md); say who sees the
 project; connect it with Git. A draft of the assistant from before the lock waits, and can be taken after it.
 
 Whoever is refused gets 409 `conflict` with `details.reason: locked`, the lock (by whom, why, until when) and the files that it is about, the first 20 of them. Nothing of the change is lost: the page

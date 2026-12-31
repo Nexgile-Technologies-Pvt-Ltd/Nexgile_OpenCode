@@ -10,6 +10,7 @@ import { Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
 import { accessOf, looksAs, othersReadsOf } from '../runs/others-data.ts'
 import { packageOf } from '../runs/packages.ts'
+import { whyWithout } from '../runs/without-values.ts'
 
 /** How many answers one approval shows, and how much text all of them together have. The run has everything. */
 export const MOST_SEEN = 30
@@ -27,10 +28,11 @@ export const Seen = z.object({
   /**
    * - `other_person`: it was read with the own access of `forPerson`, so nobody else sees it here, but for auditors
    * - `deleted`: the personal data of the case was deleted
+   * - `left`: it left the record after the run, because the terms of its system do not allow to keep it
    * - `too_large`: more than a page can show
    * - `not_here`: the record does not have it, or a newer version of the Runtime wrote it in a form that this one does not know
    */
-  values: z.enum(['shown', 'other_person', 'deleted', 'too_large', 'not_here']),
+  values: z.enum(['shown', 'other_person', 'deleted', 'left', 'too_large', 'not_here']),
   /** What the system was asked. Of a program: `program`, its text. */
   question: z.unknown(),
   /** Of a program: `printed`, and `files`, the names of what it has written. */
@@ -42,12 +44,14 @@ type Seen = z.input<typeof Seen>
 
 /**
  * In the order in which it was read, and what the record does not have at the end. `leftOut`: how many answers are not in `seen`, because the page
- * would be too long.
+ * would be too long. `onBench`: what the agent did on its workbench is only counted, because the page of the workbench shows it better.
  */
-export async function dataBehind(runtime: Runtime, areaId: string, runId: string, receipts: readonly string[], person: PersonInArea): Promise<{ seen: Seen[]; leftOut: number }> {
+export async function dataBehind(runtime: Runtime, areaId: string, runId: string, receipts: readonly string[], person: PersonInArea): Promise<{ seen: Seen[]; leftOut: number; onBench: number }> {
   const { store, record } = runtime
   const wanted = [...new Set(receipts.map(readOf))]
-  const places = await store.inArea(areaId, (tx) => placesOfReceipts(tx, runId, wanted), 'inbox.data')
+  const all = await store.inArea(areaId, (tx) => placesOfReceipts(tx, runId, wanted), 'inbox.data')
+  const places = all.filter(({ isOnBench }) => !isOnBench)
+  const onBench = all.length - places.length
   const others = await othersReadsOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
   // One question for each run, however many events are wanted of it
   const eventsAt = async (some: readonly ReceiptPlace[], number: 'asked' | 'done', most = MOST_BYTES) => {
@@ -68,7 +72,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
 
   const facts = await store.inArea(areaId, (tx) => getRunFacts(tx, runId), 'inbox.data')
   const pack = facts && (await packageOf(runtime, areaId, facts.release.digest))
-  const found = new Set(places.map(({ receipt }) => receipt))
+  const found = new Set(all.map(({ receipt }) => receipt))
   const missing = wanted.filter((receipt) => !found.has(receipt))
 
   const seen: Seen[] = []
@@ -88,7 +92,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
       // a program can print whatever it has read
       const isHidden = place.runId === runId ? others.isIn(done.event, place.done) : others.isThere
       const size = output.length + (program?.length ?? 0)
-      const values = done.personalDataDeleted ? 'deleted' : isHidden ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
+      const values = done.personalDataDeleted ? await whyWithout(runtime, areaId, place.runId, place.done) : isHidden ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
       if (values === 'shown') bytes += size
       seen.push({
         receipt, source: { kind: 'code', id: 'calculate' }, at: new Date(done.at), forPerson: null, values, newest: null,
@@ -102,7 +106,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
     }
     const forPerson = request && (request.tool.kind === 'action' ? looksAs : accessOf)(pack, request.tool.id) !== 'itself' ? request.forPerson : null
     const size = JSON.stringify(done.event.output).length
-    const values = done.personalDataDeleted ? 'deleted' : isOthers(place) ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
+    const values = done.personalDataDeleted ? await whyWithout(runtime, areaId, place.runId, place.done) : isOthers(place) ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
     if (values === 'shown') bytes += size
     // what was asked can hold a value that the person here may not read. In another run nobody can say on what it rests
     const isOpen = request !== null && !(place.runId === runId ? others.isIn(request, place.asked!) : others.isThere)
@@ -119,7 +123,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
 
   const people = [...new Set(seen.flatMap((one) => (one.forPerson ? [one.forPerson] : [])))]
   const names = people.length === 0 ? {} : (await store.inArea(areaId, (tx) => namesOfIds(tx, { people }), 'inbox.data')).people
-  return { seen: seen.map((one) => ({ ...one, forPerson: one.forPerson && (names[one.forPerson] ?? one.forPerson) })), leftOut: wanted.length - seen.length }
+  return { seen: seen.map((one) => ({ ...one, forPerson: one.forPerson && (names[one.forPerson] ?? one.forPerson) })), leftOut: wanted.length - onBench - seen.length, onBench }
 }
 
 const notHere = (receipt: string): Seen => ({ receipt, source: { kind: 'unknown', id: '' }, at: null, forPerson: null, values: 'not_here', question: null, data: null, newest: null })

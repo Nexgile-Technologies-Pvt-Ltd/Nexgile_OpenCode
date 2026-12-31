@@ -786,6 +786,24 @@ exports[`every event has a sentence in every language en 1`] = `
     What came out: Ada Example;Exampletown"
 ,
   
+"workbench.did: “Letter reader” did this on the workbench: fetch a repository.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: prepare a push.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: read the checks of a server.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
 "workbench.did: “Letter reader” may load another package on the workbench.
     (plain)
     What it was: letters/ada-example.txt
@@ -1069,6 +1087,32 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example
     May change during this call: invoice, refund"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and begins at the beginning.
+    (plain)"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and begins at the beginning.
+    (plain)
+    Somebody did not wait for its time: Olivia Owner"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and goes on from “Read the letter”.
+    (plain)"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and goes on from “Read the letter”.
+    (plain)
+    Somebody did not wait for its time: Olivia Owner"
+,
+  
+"run.tried_again: The run before failed. This is try 2, from the beginning.
+    (plain)"
+,
+  
+"run.tried_again: The run before failed. This is try 2, from “Read the letter” on.
+    (plain)"
 ,
   
 "run.repeated: Olivia Owner repeated this run from “Read the letter”. The new run does its work now.
@@ -1491,6 +1535,11 @@ exports[`every event has a sentence in every language en 1`] = `
     With: text Ada Example wants letters on paper."
 ,
   
+"memory.used: “Letter reader” wanted to keep something for later cases, and nothing was kept: the person does not want anything to be remembered about them.
+    (plain)
+    With: text Ada Example wants letters on paper."
+,
+  
 "memory.used: “Letter reader” wanted to keep something for later cases, and nothing was kept: somebody had changed entry 3.1 in the meantime.
     (plain)
     With: text Ada Example wants letters on paper."
@@ -1689,6 +1738,82 @@ exports[`every event has a sentence in every language en 1`] = `
     Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
 ,
   
+"fit.checked: What came in is about the talk itself, such as a greeting or a yes, so “Letter reader” answers it.
+    (plain)
+    Who said it: A program, which knows the usual short words"
+,
+  
+"fit.checked: What came in is about a topic of “Letter reader”: Network.
+    (plain)
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: Only a part of what came in is about a topic of “Letter reader”: Network and Rights. The agent answers this part alone.
+    (plain)
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: What came in is about none of the topics of “Letter reader”, so “Letter reader” did not begin.
+    (plain)
+    How sure: 94 %
+    Who said it: The search by meaning, which is less exact
+    Why the model for it did not say it: It did not answer (model_unavailable)."
+,
+  
+"fit.checked: What came in is about something else than the topics of “Letter reader”. The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: Nobody could say what the text is about. The rule lets “Letter reader” answer it all the same.
+    (plain)
+    Why the model for it did not say it: The settings of the area name no model “judge”."
+,
+  
+"fit.checked: Nobody could say what came in is about. The rule wants to know it, so “Letter reader” did not begin.
+    (plain)
+    Why the model for it did not say it: Only a file says what it is about, and nobody could read that one here."
+,
+  
+"fit.checked: What came in says nothing (random letters), so “Letter reader” did not begin.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (the same again and again). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (letters broken by a wrong encoding). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (only signs). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (only little pictures). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in is about a topic of “Letter reader”: Network.
+    (plain)
+    What it says: random letters
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: What came in is something for “Letter reader”.
+    (plain)"
+,
+  
 "sentences.checked: The answer of “Letter reader” claims nothing that needs a source.
     (plain)
     No source says this: “It comes in 2 days.” (no source says: 2 days)
@@ -1749,6 +1874,18 @@ exports[`every event has a sentence in every language en 1`] = `
   
 "model.called: The model for “reasoning” gave no answer (no_model).
     (bad)"
+,
+  
+"model.called: The call of the model model-a was broken off before its answer was there.
+    (plain)"
+,
+  
+"model.called: The call of the model model-a was broken off before its answer was there.
+    (plain)"
+,
+  
+"model.called: The call of the model model-a was broken off before its answer was there.
+    (plain)"
 ,
   
 "model.called: The model model-a, which is there for easy requests, answered.
@@ -2303,6 +2440,50 @@ exports[`every event has a sentence in every language en 1`] = `
 "action.done: “Invoice” was read.
     (plain)
     With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: Until the run is over"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: For 24 hours after the run"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: For 48 hours after the run"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: For 30 days after the run"
+,
+  
+"action.done: “Refund to the customer” was done. Receipt: R-1.
+    (good)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"results.left: What Google Maps and Trade fairs answered left this record after the run, because the terms do not allow to keep it.
+    (plain)
+    What left: Answers 2 · Entries without their values 3 · Results of steps “read” and “pay” · Files 1
+    What stays of it: place-of-ada-example"
+,
+  
+"results.left: What Google Maps answered left this record after the run, because the terms do not allow to keep it.
+    (plain)
+    What left: Entries without their values 1"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
     Result: x
     Documents: Returns of Ada Example Owner: “finance lead” · version 2.0 · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027
     Found and not used: An old letter to Ada Example Nobody has approved it · An old letter to Ada Example Another version was approved · An old letter to Ada Example It holds for other cases · An old letter to Ada Example It does not hold on this day · An old letter to Ada Example It is a draft · An old letter to Ada Example It could not be read · An old letter to Ada Example There was no room for it"
@@ -2529,6 +2710,38 @@ exports[`every event has a sentence in every language en 1`] = `
     Address: jonas@weber.test
     Subject: Our offer 4711
     Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Somebody outside the company: an email was sent that it is settled.
+    (plain)
+    Address: jonas@weber.test
+    Subject: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.asked: Somebody outside the company was asked too, by Eddie Editor, and can answer until 6 Dec 2026, 10:00.
+    (waiting)
+    Address: eva@weber.test
+    Group: Quality"
+,
+  
+"outside.answered: Somebody outside the company said yes.
+    (good)
+    Answer: fits yes
+    What stood on the page: Is our offer right for you?"
+,
+  
+"outside.answered: Somebody outside the company said no.
+    (bad)
+    Reason: We do not sell it any more.
+    What stood on the page: Is our offer right for you?"
+,
+  
+"approval.asked: An action needed an approval, because “over-250” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
+    (waiting)
+    Request: Pay back 300 EUR
+    People outside who have to say yes: 3
+    Version: refund 1.4.0"
 ,
   
 "outside.sent: An email to Somebody outside the company may have been sent: the program ended while it sent it.
@@ -2853,6 +3066,27 @@ exports[`every event has a sentence in every language en 1`] = `
   
 "approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
     (plain)
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. It goes out on 8 Dec 2026, 09:00.
+    (good)
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”. 1 more person has to say yes.
+    (plain)
+    Goes out: 8 Dec 2026, 09:00
+    What stood on the page: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner said yes to “Refund to the customer”.
+    (good)
+    Reason: Ada Example has called.
+    Answered in: Slack
     What stood on the page: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
 ,
@@ -3691,6 +3925,24 @@ exports[`every event has a sentence in every language de 1`] = `
     Was herauskam: Ada Example;Exampletown"
 ,
   
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: ein Repository holen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Push vorbereiten.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: die Prüfungen eines Servers lesen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
 "workbench.did: „Letter reader“ darf an der Werkbank ein weiteres Paket laden.
     (plain)
     Was es war: letters/ada-example.txt
@@ -3974,6 +4226,32 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example
     Darf in diesem Aufruf ändern: invoice, refund"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und beginnt von vorn.
+    (plain)"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und beginnt von vorn.
+    (plain)
+    Nicht auf die Zeit gewartet hat: Olivia Owner"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und geht ab „Read the letter“ weiter.
+    (plain)"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und geht ab „Read the letter“ weiter.
+    (plain)
+    Nicht auf die Zeit gewartet hat: Olivia Owner"
+,
+  
+"run.tried_again: Der Lauf davor ist fehlgeschlagen. Das ist Versuch 2, von vorn.
+    (plain)"
+,
+  
+"run.tried_again: Der Lauf davor ist fehlgeschlagen. Das ist Versuch 2, ab „Read the letter“.
+    (plain)"
 ,
   
 "run.repeated: Olivia Owner hat diesen Lauf ab „Read the letter“ wiederholt. Die Arbeit macht jetzt der neue Lauf.
@@ -4396,6 +4674,11 @@ exports[`every event has a sentence in every language de 1`] = `
     Mit: text Ada Example wants letters on paper."
 ,
   
+"memory.used: „Letter reader“ wollte etwas für spätere Fälle behalten, und nichts wurde behalten: die Person möchte nicht, dass etwas über sie behalten wird.
+    (plain)
+    Mit: text Ada Example wants letters on paper."
+,
+  
 "memory.used: „Letter reader“ wollte etwas für spätere Fälle behalten, und nichts wurde behalten: jemand hatte den Eintrag 3.1 inzwischen geändert.
     (plain)
     Mit: text Ada Example wants letters on paper."
@@ -4594,6 +4877,82 @@ exports[`every event has a sentence in every language de 1`] = `
     Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
 ,
   
+"fit.checked: Was hereinkam, gehört zum Gespräch selbst, wie ein Gruß oder ein Ja, deshalb antwortet „Letter reader“ darauf.
+    (plain)
+    Wer es gesagt hat: Ein Programm, das die üblichen kurzen Worte kennt"
+,
+  
+"fit.checked: Was hereinkam, handelt von einem Thema von „Letter reader“: Network.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Nur ein Teil von dem, was hereinkam, handelt von einem Thema von „Letter reader“: Network und Rights. Der Agent beantwortet nur diesen Teil.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Was hereinkam, handelt von keinem Thema von „Letter reader“, deshalb hat „Letter reader“ nicht begonnen.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Die Suche nach der Bedeutung, die weniger genau ist
+    Warum das Modell dafür es nicht gesagt hat: Es hat nicht geantwortet (model_unavailable)."
+,
+  
+"fit.checked: Was hereinkam, handelt von etwas anderem als den Themen von „Letter reader“. Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Niemand konnte sagen, wovon der Text handelt. Die Regel lässt „Letter reader“ trotzdem antworten.
+    (plain)
+    Warum das Modell dafür es nicht gesagt hat: Die Einstellungen des Bereichs nennen kein Modell „judge“."
+,
+  
+"fit.checked: Niemand konnte sagen, worum es in der Eingabe geht. Die Regel will das wissen, deshalb hat „Letter reader“ nicht begonnen.
+    (plain)
+    Warum das Modell dafür es nicht gesagt hat: Nur eine Datei sagt, worum es geht, und die konnte hier niemand lesen."
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (zufällige Buchstaben), deshalb hat „Letter reader“ nicht begonnen.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (immer wieder dasselbe). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (Buchstaben, die eine falsche Kodierung zerstört hat). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (nur Zeichen). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (nur kleine Bilder). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, handelt von einem Thema von „Letter reader“: Network.
+    (plain)
+    Was es sagt: zufällige Buchstaben
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Was hereinkam, ist etwas für „Letter reader“.
+    (plain)"
+,
+  
 "sentences.checked: Die Antwort von „Letter reader“ behauptet nichts, was eine Quelle braucht.
     (plain)
     Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
@@ -4654,6 +5013,18 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "model.called: Das Modell für „reasoning“ hat nicht geantwortet (no_model).
     (bad)"
+,
+  
+"model.called: Der Aufruf des Modells model-a wurde abgebrochen, bevor die Antwort da war.
+    (plain)"
+,
+  
+"model.called: Der Aufruf des Modells model-a wurde abgebrochen, bevor die Antwort da war.
+    (plain)"
+,
+  
+"model.called: Der Aufruf des Modells model-a wurde abgebrochen, bevor die Antwort da war.
+    (plain)"
 ,
   
 "model.called: Das Modell model-a für einfache Anfragen hat geantwortet.
@@ -5208,6 +5579,50 @@ exports[`every event has a sentence in every language de 1`] = `
 "action.done: „Invoice“ wurde gelesen.
     (plain)
     Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: Bis der Lauf vorbei ist"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: 24 Stunden nach dem Lauf"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: 48 Stunden nach dem Lauf"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: 30 Tage nach dem Lauf"
+,
+  
+"action.done: „Refund to the customer“ wurde ausgeführt. Beleg: R-1.
+    (good)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"results.left: Die Antworten von Google Maps und Trade fairs haben dieses Protokoll nach dem Lauf verlassen, weil die Bedingungen das Aufbewahren nicht erlauben.
+    (plain)
+    Was gegangen ist: Antworten 2 · Einträge ohne ihre Werte 3 · Ergebnisse von Schritten „read“ und „pay“ · Dateien 1
+    Was davon bleibt: place-of-ada-example"
+,
+  
+"results.left: Die Antworten von Google Maps haben dieses Protokoll nach dem Lauf verlassen, weil die Bedingungen das Aufbewahren nicht erlauben.
+    (plain)
+    Was gegangen ist: Einträge ohne ihre Werte 1"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
     Ergebnis: x
     Dokumente: Returns of Ada Example Verantwortlich: „finance lead“ · Version 2.0 · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027
     Gefunden und nicht verwendet: An old letter to Ada Example Niemand hat es freigegeben · An old letter to Ada Example Eine andere Version ist freigegeben · An old letter to Ada Example Es gilt für andere Fälle · An old letter to Ada Example Es gilt an diesem Tag nicht · An old letter to Ada Example Es ist ein Entwurf · An old letter to Ada Example Es konnte nicht gelesen werden · An old letter to Ada Example Es war kein Platz dafür"
@@ -5434,6 +5849,38 @@ exports[`every event has a sentence in every language de 1`] = `
     Adresse: jonas@weber.test
     Betreff: Our offer 4711
     Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Jemand außerhalb der Firma: Eine E-Mail wurde gesendet, dass es erledigt ist.
+    (plain)
+    Adresse: jonas@weber.test
+    Betreff: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.asked: Jemand außerhalb der Firma wurde von Eddie Editor zusätzlich gefragt und kann bis 6. Dez. 2026, 10:00 antworten.
+    (waiting)
+    Adresse: eva@weber.test
+    Gruppe: Quality"
+,
+  
+"outside.answered: Jemand außerhalb der Firma hat Ja gesagt.
+    (good)
+    Antwort: fits yes
+    Was auf der Seite stand: Is our offer right for you?"
+,
+  
+"outside.answered: Jemand außerhalb der Firma hat Nein gesagt.
+    (bad)
+    Begründung: We do not sell it any more.
+    Was auf der Seite stand: Is our offer right for you?"
+,
+  
+"approval.asked: Eine Aktion brauchte eine Freigabe, weil „over-250“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
+    (waiting)
+    Anfrage: Pay back 300 EUR
+    Personen außerhalb, die Ja sagen müssen: 3
+    Version: refund 1.4.0"
 ,
   
 "outside.sent: Eine E-Mail an Jemand außerhalb der Firma wurde vielleicht gesendet: Das Programm endete, während es sie sendete.
@@ -5758,6 +6205,27 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
     (plain)
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. Es geht am 8. Dez. 2026, 09:00 hinaus.
+    (good)
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt. 1 weitere Person muss noch zustimmen.
+    (plain)
+    Geht hinaus: 8. Dez. 2026, 09:00
+    Was auf der Seite stand: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
+"approval.said: Olivia Owner hat „Refund to the customer“ zugestimmt.
+    (good)
+    Begründung: Ada Example has called.
+    Beantwortet in: Slack
     Was auf der Seite stand: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
 ,

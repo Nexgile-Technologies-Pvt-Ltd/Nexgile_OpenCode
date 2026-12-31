@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { IdSchema, noneTwice, RoleSchema } from './text.ts'
-import { AnswerTimeSchema, DurationSchema, giveUpAfterDeadline } from './values.ts'
+import { AnswerTimeSchema, DurationSchema, giveUpAfterDeadline, TemplateSchema } from './values.ts'
 import { SiteSchema } from './web.ts'
 
 /** What is on it beside a shell and the usual tools. Each is an image that we build. */
@@ -70,6 +70,22 @@ const NetworkOfWorkbenchSchema = z
     if (value.sites === undefined && value.packages === undefined) ctx.addIssue({ code: 'custom', message: 'Say what it may reach: "sites", "packages", or both. Without "network", it reaches nothing.' })
   })
 
+/** What lies in /work when the work begins, and where what the agent makes of it goes (TOL-5, docs/agents/repositories.md). */
+const RepositoryOfWorkbenchSchema = z.strictObject({
+  connection: IdSchema.describe('A connection of the kind "git" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin.'),
+  repository: TemplateSchema.describe('The name of the repository, as the server has it: "acme/shop". It can come from the run: "${input.repository}". A list there gives several.'),
+  from: TemplateSchema.describe('The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it.').optional(),
+  branch: TemplateSchema.describe('How the branch of the agent is called: "agent/issue-${input.number}". It begins as the area says. When nothing is written, the agent finds a name.').optional(),
+})
+export type RepositoryOfWorkbench = z.infer<typeof RepositoryOfWorkbenchSchema>
+const ChecksOfWorkbenchSchema = z.strictObject({
+  within: DurationSchema.describe('How long the agent waits for the checks of one push: "2h". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered.'),
+  tries: z.int().min(1).max(PACKAGE_LIMITS.triesOfChecks).describe('How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written.').optional(),
+})
+/** How often red checks are repaired, and how long the agent waits for them, where the package says nothing. */
+export const USUAL_TRIES_OF_CHECKS = 3
+export const USUAL_WAIT_FOR_CHECKS = '2h'
+
 /** The most of one workbench, where the package says nothing. */
 export const USUAL_WORKBENCH = { commands: 200, command_seconds: 600, processors: 2, memory_mb: 2_048, disk_mb: 1_024 } as const
 
@@ -77,6 +93,13 @@ export const WorkbenchSchema = z
   .strictObject({
     image: z.enum(WORKBENCH_IMAGES).describe('What is installed on it: "general" has a shell with the usual tools, git, unzip and jq. "python", "node" and "java" have the language and its tools beside them.'),
     network: NetworkOfWorkbenchSchema.describe('What it may reach. Without it, nothing: the box has no way out.').optional(),
+    repositories: z
+      .array(RepositoryOfWorkbenchSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.repositoriesOfWorkbench)
+      .describe('Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench.')
+      .optional(),
+    checks: ChecksOfWorkbenchSchema.describe('What happens after a push while the server tests it: how long the agent waits, and how often it repairs. "2h" and 3 when nothing is written.').optional(),
     commands: z.int().min(1).max(PACKAGE_LIMITS.commandsOfWorkbench).describe(`The most commands of one step. ${USUAL_WORKBENCH.commands} when nothing is written.`).optional(),
     command_seconds: z.int().min(1).max(PACKAGE_LIMITS.commandSeconds).describe(`The longest time of one command. One that needs longer is ended, and the agent hears it. ${USUAL_WORKBENCH.command_seconds} when nothing is written.`).optional(),
     processors: z.int().min(1).max(PACKAGE_LIMITS.workbenchProcessors).describe(`${USUAL_WORKBENCH.processors} when nothing is written.`).optional(),
@@ -95,6 +118,7 @@ export const WorkbenchSchema = z
       .optional(),
   })
   .superRefine((value, ctx) => {
+    if (value.checks && !value.repositories) ctx.addIssue({ code: 'custom', message: 'A server checks what is pushed to a repository, and this workbench has none. Name "repositories" too, or take this out.', path: ['checks'] })
     if (value.ask && !value.network?.packages) ctx.addIssue({ code: 'custom', message: 'People are asked about packages that are not named, and this workbench loads none at all. Name "packages" in "network" too, or take this out.', path: ['ask'] })
   })
 export type Workbench = z.infer<typeof WorkbenchSchema>

@@ -223,7 +223,7 @@ test('ten wrong codes close the link, and the people of the area see it and send
   await section.getByRole('button', { name: 'Take it back', exact: true }).click()
   await expect(section).toContainText(/Mia Member/)
   // whoever took it back by mistake sends a new link
-  await expect(section.getByRole('button')).toHaveText(['Send a new link'])
+  await expect(section.getByRole('button')).toHaveText(['Send a new link', 'Another address', '+ Person'])
   await page.goto('about:blank')
   await page.goto(second.match(/https?:\/\/\S+\/answer\/envoy#[\w.-]+/)![0])
   await expect(heading(page, 'No answer is needed any more')).toBeVisible()

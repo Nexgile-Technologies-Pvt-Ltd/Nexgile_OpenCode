@@ -19,9 +19,10 @@ import { objectOf } from '../../modules/git/bitbucket/api.ts'
 import { SERVER_PERMISSIONS, serverAccount } from '../../modules/git/bitbucket/server.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { followedOf, REQUESTS_PAGE, whenOf, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
+import { commitForm } from './bitbucket-cloud-client.ts'
 import { fetchObjects, type GitObjectRead } from './git-fetch.ts'
 import { commitOn, pushCommit, type GitPerson, type PushAnswer } from './git-push.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type GitLastChange, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type FirstCommit, type GitBranchDeleted, type GitLastChange, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import {
   ANSWER_MAX_BYTES,
   BITBUCKET_DESCRIPTION_MAX,
@@ -192,12 +193,35 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     })())
   }
 
+  async firstCommit(_repo: RepoRef, { branch, path, text, message }: FirstCommit): Promise<void> {
+    // a push needs a commit to begin at; the page's own way to change a file makes the first one too
+    const res = await this.send('browse.create', `/browse/${path.split('/').map(enc).join('/')}`, { method: 'PUT', body: commitForm({ content: text, message, branch }, [], []), scope: WRITE })
+    // the file is there already, which without `sourceCommitId` is a conflict
+    if (res.status === 409) throw new GitHostBranchMovedError(branch)
+    this.ok('browse.create', res)
+  }
+
   async createBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<void> {
     // the push made the branch already (createCommit): nothing to do when it is where the export wants it
     const head = await this.branchHead(branch)
     if (head === commitSha) return
     if (head) throw new GitHostBranchMovedError(branch)
     this.ok('branches.create', await this.send('branches.create', '/branches', { method: 'POST', json: { name: branch, startPoint: commitSha }, scope: WRITE }))
+  }
+
+  async deleteBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<GitBranchDeleted> {
+    const head = await this.branchHead(branch)
+    if (head !== commitSha) return head ? 'moved' : 'gone'
+    // of the "branch utils", which the REST API of repositories does not have; `endPoint`: only while it is at this commit
+    const [project, repository] = (await this.connection()).address.split('/')
+    const res = await this.send('branches.delete', `//branch-utils/latest/projects/${enc(project!)}/repos/${enc(repository!)}/branches`, { method: 'DELETE', json: { name: `${HEADS}${branch}`, endPoint: commitSha, dryRun: false }, scope: WRITE })
+    if (res.status === 404) return 'gone'
+    if (res.status === 409 || res.status === 400) {
+      const now = await this.branchHead(branch)
+      if (now !== commitSha) return now ? 'moved' : 'gone'
+    }
+    this.ok('branches.delete', res)
+    return 'deleted'
   }
 
   // ── pull requests ────────────────────────────────────────────────────────

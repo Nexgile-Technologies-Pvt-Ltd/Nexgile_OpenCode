@@ -3,6 +3,10 @@
  * project, its areas with what each proposed, and once it ended a report. The run is read again every few seconds while
  * the agent works, the areas only when one of them changed (`areasMark`).
  *
+ * SOU-1: what it read of what people wrote, and what is only on paper (SourcesRead.tsx).
+ *
+ * DGN-2: the pages of the system's design, which it writes after the areas, and the pages about parts whose code is gone.
+ *
  * OLD-3: its rules beside their code (RulesChecked.tsx). A run of the kind `check` has nothing but these: no areas, no documents.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -10,36 +14,45 @@ import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
-import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { DangerButton, Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ProjectWorkInLine } from '../../cloud/line/JobInLine'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { JobTrouble } from '../agent/JobTrouble'
 import { ownersAtWork, ownersOfRun, peopleByOwner } from '../code-owners/model'
 import { RunOwners } from '../code-owners/RunOwners'
 import { useCodeOwners } from '../code-owners/useCodeOwners'
 import { USES_LINK } from '../code-uses/UsesResult'
+import { mayChooseModel } from '../model-words/model-words'
+import { useModelWords } from '../model-words/use-model-words'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
+import { FirstWeekSaid, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { askPath, featuresPath, unusedCodePath } from '../paths'
+import { askPath, designDocPath, designPath, featuresPath, runReportPath, takeOverPath, unusedCodePath } from '../paths'
 import { projectAllows } from '../permissions'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
-import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, isCheckingRules, isCheckRun, isComparing, isOver, kept, lastStopped, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { AreaDialog, BudgetDialog, ModelDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
+import { areasOf, FEWER_KEYS, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
+import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
+import { withReport } from './run-report'
+import { RunSources } from './SourcesRead'
+import { TreeApproval } from './TreeApproval'
+import { ModelFact, ModelsAway, ModelsDid } from './WorkModel'
 
 /** How often a run is read again while the agent works, and otherwise. */
 export const WORKING_REFRESH_MS = 5_000
 export const RESTING_REFRESH_MS = 60_000
 
 /** A paused run lets its areas end, and a stopped one ends them within half a minute: that is still to be shown. */
-export const refreshEvery = (run: Pick<RecoveryRun, 'state' | 'areas'> | null): number =>
-  run && (run.state === 'planning' || run.state === 'running' || run.areas.running > 0) ? WORKING_REFRESH_MS : RESTING_REFRESH_MS
+export const refreshEvery = (run: Pick<RecoveryRun, 'state' | 'areas' | 'pages'> | null): number =>
+  run && (run.state === 'planning' || run.state === 'reading' || run.state === 'running' || run.areas.running > 0 || (run.pages?.running ?? 0) > 0) ? WORKING_REFRESH_MS : RESTING_REFRESH_MS
 
 /** Every area of a run, in its order. */
 export async function readAreas(client: SpecsClient, params: RunParams): Promise<RecoveryArea[]> {
@@ -134,19 +147,25 @@ export function useStateText(userId: string) {
   const checkText = useCheckText(userId)
   return (run: RecoveryRun): string => {
     if (isCheckRun(run)) return checkText(run)
-    const { state, areas, allowed } = run
-    if (state === 'planning') return t('specs.recovery.now.planning')
+    const { state, areas, allowed, pages } = run
+    // WHL-7: a product without code; while it is planned only the missing repositories say it
+    const isNew = run.isNew === true || run.repositories.length === 0
+    if (state === 'planning') return t(run.way !== 'tree' ? 'specs.recovery.now.planning' : isNew ? 'specs.recovery.now.planningNew' : 'specs.recovery.now.planningTree')
+    if (state === 'reading') return [t(run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : isNew ? 'specs.recovery.now.readingNew' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
+    if (state === 'paused' && run.reading && run.pause === 'budget' && run.budgetUsd === null) return t('specs.recovery.pause.readingBudget')
     if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
-    if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
+    if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(pages && pages.running > 0 ? [t('specs.recovery.pages.finishing', { count: pages.running, number: formatNumber(pages.running) })] : []), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
+    if (isDrawingMap(run) && !run.noMachine) return [t(run.map!.state === 'drawing' ? 'specs.recovery.map.drawing' : 'specs.recovery.map.looking'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
+    if (isWritingPages(run) && pages!.running > 0) return [t('specs.recovery.now.areasOver'), t('specs.recovery.pages.writing', { count: pages!.running, number: formatNumber(pages!.running) }), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (isCheckingRules(run)) return [t('specs.recovery.now.areasOver'), t('specs.recovery.now.checking', { count: run.rules!.open, number: formatNumber(run.rules!.open) })].join(' ')
-    if (state === 'running') return isComparing(run) && !run.noMachine ? t('specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t(run.noMachine ? 'specs.recovery.now.noMachine' : 'specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
-    if (state === 'done') return t('specs.recovery.now.done')
+    if (state === 'running') return isComparing(run) && !run.noMachine ? t(run.readsRest ? 'specs.recovery.now.readsRest' : 'specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t(run.noMachine ? 'specs.recovery.now.noMachine' : isWritingPages(run) ? 'specs.recovery.pages.next' : 'specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
+    if (state === 'done') return t(wroteNothing(run) ? 'specs.recovery.now.doneNothing' : 'specs.recovery.now.done')
     if (state === 'stopped') return t(wasDiscarded(run) ? 'specs.recovery.now.discarded' : 'specs.recovery.now.stopped')
     return t(REPOSITORY_ERROR_KEYS[run.error ?? 'internal'])
   }
 }
 
-export function RunFacts({ run, isUnpriced = false, areas, onReview }: { run: RecoveryRun; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
+export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pagesHref = null, model = null, onReview }: { /** TIM-3: how strong its models are. */ model?: ReactNode;  run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** BIG-2: where the pages that it wrote are read and taken over. */ pagesHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
   const { t } = useTranslation()
   const person = usePersonName()
   const { estimate, timeLeft, toReview } = run
@@ -167,12 +186,15 @@ export function RunFacts({ run, isUnpriced = false, areas, onReview }: { run: Re
         <Fact label={t('specs.recovery.facts.estimate')} data-recovery-estimate={estimate.basis}>
           {t('specs.recovery.facts.range', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
           <span className="block">{isCheck ? t(estimate.basis === 'measured' ? 'specs.recovery.check.measured' : 'specs.recovery.check.assumed') : estimate.basis === 'measured' ? t('specs.recovery.facts.measured', { count: estimate.areas, areas: formatNumber(estimate.areas) }) : t('specs.recovery.facts.assumed')}</span>
+          {/* WHL-3: why fewer are worked on than may be, before the run pauses */}
+          {!isCheck && worked && !over && estimate.basis === 'measured' && run.budgetUsd !== null && estimate.lowUsd > run.budgetUsd && <span className="block" data-recovery-short="">{t('specs.recovery.facts.short', { budget: usd(run.budgetUsd) })}</span>}
         </Fact>
       )}
+      {model && <Fact label={t('specs.recovery.models.label')} data-recovery-how="">{model}</Fact>}
       {left && timeLeft && (
         <Fact label={t('specs.recovery.facts.timeLeft')} data-recovery-time-left={`${timeLeft.lowMinutes}-${timeLeft.highMinutes}`}>
           {t(left.key, { count: left.high, low: formatNumber(left.low), high: formatNumber(left.high) })}
-          <span className="block">{[t('specs.recovery.facts.measured', { count: timeLeft.areas, areas: formatNumber(timeLeft.areas) }), ...(run.state === 'paused' ? [t('specs.recovery.facts.fromContinue')] : []), ...(timeLeft.dailyLimitUsd !== null ? [t('specs.recovery.facts.dailyLimit', { limit: usd(timeLeft.dailyLimitUsd) })] : [])].join(' ')}</span>
+          <span className="block">{[t(isTimeOfPages(run) ? 'specs.recovery.pages.measured' : 'specs.recovery.facts.measured', { count: timeLeft.areas, areas: formatNumber(timeLeft.areas) }), ...(run.state === 'paused' ? [t('specs.recovery.facts.fromContinue')] : []), ...(timeLeft.dailyLimitUsd !== null ? [t('specs.recovery.facts.dailyLimit', { limit: usd(timeLeft.dailyLimitUsd) })] : [])].join(' ')}</span>
         </Fact>
       )}
       {took && <Fact label={t('specs.recovery.facts.took')} data-recovery-took="">{t(took.key, { count: took.count, high: formatNumber(took.count) })}</Fact>}
@@ -180,7 +202,14 @@ export function RunFacts({ run, isUnpriced = false, areas, onReview }: { run: Re
       {worked && !isCheck && (
         <Fact label={t('specs.recovery.facts.documents')} data-recovery-documents-of={`${run.created}/${run.documents}`}>
           {t('specs.recovery.facts.proposed', { count: run.documents, documents: formatNumber(run.documents), created: formatNumber(run.created) })}
-          {toReview.areas > 0 && <button type="button" className="block text-start underline underline-offset-2 hover:text-accent" onClick={onReview} data-recovery-review={toReview.areas}>{t('specs.recovery.facts.toReview', { count: toReview.areas, areas: formatNumber(toReview.areas) })}</button>}
+          {toReview.areas > 0 && <button type="button" className="block min-h-6 text-start underline underline-offset-2 hover:text-accent" onClick={onReview} data-recovery-review={toReview.areas}>{t(run.pages ? 'specs.recovery.pages.toReview' : 'specs.recovery.facts.toReview', { count: toReview.areas, areas: formatNumber(toReview.areas) })}</button>}
+          {pagesHref && run.documents > 0 && <ShellLink href={pagesHref} className="block min-h-6 w-fit content-center underline underline-offset-2 hover:text-accent" data-recovery-pages={run.documents}>{t('specs.recovery.facts.readPages')}</ShellLink>}
+        </Fact>
+      )}
+      {run.map && (
+        <Fact label={t('specs.recovery.map.label')} data-recovery-map={run.map.state}>
+          {mapLines(run, run.map).map(({ key, values }) => <span key={key} className="block" data-recovery-map-line={key.split('.').at(-1)}>{t(key, values)}</span>)}
+          {mapHref !== null && ((run.map.state === 'drawn' && run.map.parts > 0) || run.map.state === 'failed') && <ShellLink href={mapHref} className="underline underline-offset-2 hover:text-accent" data-recovery-map-open="">{t('specs.recovery.map.open')}</ShellLink>}
         </Fact>
       )}
       {run.questions > 0 && <Fact label={t('specs.recovery.facts.questions')} data-recovery-questions={run.questions}>{t('specs.recovery.facts.asked', { count: run.questions, questions: formatNumber(run.questions) })}</Fact>}
@@ -189,16 +218,63 @@ export function RunFacts({ run, isUnpriced = false, areas, onReview }: { run: Re
   )
 }
 
+/** BIG-1: not all that the run proposes fits into the project; said before somebody starts it, and while it works. */
+export function NoRoom({ room, featuresHref }: { room: NonNullable<RecoveryRun['room']>; featuresHref: string }) {
+  const { t } = useTranslation()
+  // each area to come proposes one feature or more
+  const features = room.areas + room.waitingFeatures
+  const words = [
+    ...(features > room.features ? [t('specs.recovery.room.features', { count: room.features, left: formatNumber(room.features), wanted: formatNumber(features) })] : []),
+    ...(room.waitingDesigns > room.designs ? [t('specs.recovery.room.designs', { count: room.designs, left: formatNumber(room.designs), wanted: formatNumber(room.waitingDesigns) })] : []),
+  ].join(' ')
+  return (
+    <Notice tone="info">
+      <span data-recovery-no-room={`${room.features}/${room.designs}`}>{words} {t('specs.recovery.room.stays')}</span>{' '}
+      <ShellLink href={featuresHref} className="underline underline-offset-2 hover:text-accent">{t('specs.recovery.room.open')}</ShellLink>
+    </Notice>
+  )
+}
+
+/** DGN-2: how many pages of the system's design are written; before the run starts, how many it will write. */
+export function PagesProgress({ pages, isStarted }: { pages: NonNullable<RecoveryRun['pages']>; isStarted: boolean }) {
+  const { t } = useTranslation()
+  const { total, ended } = pagesOf({ pages })
+  if (!isStarted) return <p className="text-label-sm" data-recovery-pages-progress={`0/${total}`}>{t('specs.recovery.pages.planned', { count: total, number: formatNumber(total) })}</p>
+  const text = t('specs.recovery.pages.progress', { count: total, done: formatNumber(ended), number: formatNumber(total) })
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <p className="text-label-sm" data-recovery-pages-progress={`${ended}/${total}`}>{[text, ...(pages.failed > 0 ? [t('specs.recovery.pages.failed', { count: pages.failed, number: formatNumber(pages.failed) })] : [])].join(' ')}</p>
+      <ProgressBar done={ended} of={total} label={t('specs.recovery.pages.progressLabel')} text={text} />
+    </div>
+  )
+}
+
+/** DGN-2: the pages about parts whose code is gone. A person decides whether one is still needed. */
+export function GonePages({ pages, href }: { pages: NonNullable<RecoveryRun['map']>['gone']; /** The address of a design by its file name. */ href(name: string): string }) {
+  const { t } = useTranslation()
+  return (
+    <Notice tone="info">
+      <div className="flex min-w-0 flex-col gap-1" data-recovery-gone={pages.length}>
+        <p>{t('specs.recovery.pages.gone', { count: pages.length, number: formatNumber(pages.length) })}</p>
+        <ul className="list-disc ps-5">
+          {pages.map((p) => <li key={p.id} className="wrap-anywhere">{p.name === null ? p.title : <ShellLink href={href(p.name)} className="underline underline-offset-2 hover:text-accent">{p.title}</ShellLink>}</li>)}
+        </ul>
+        <p>{t('specs.recovery.pages.goneWhat')}</p>
+      </div>
+    </Notice>
+  )
+}
+
 /**
  * For each repository: the files of its areas, and why the others are in none. Those that are probably never used (DBR-8) are
  * named, with the page on which a person puts them back (`unusedHref`; null while that is turned off).
  */
-export function LeftOut({ repositories, unusedHref = null }: { repositories: readonly RecoveryRepository[]; unusedHref?: ((repositoryId: string) => string) | null }) {
+export function LeftOut({ repositories, unusedHref = null, tree = false }: { repositories: readonly RecoveryRepository[]; unusedHref?: ((repositoryId: string) => string) | null; tree?: boolean }) {
   const { t } = useTranslation()
   if (repositories.length === 0) return null
   return (
     <details className="min-w-0 text-label-sm" data-recovery-left-out="">
-      <summary className="cursor-pointer py-2.5 font-medium">{t('specs.recovery.leftOut.title')}</summary>
+      <summary className="cursor-pointer py-2.5 font-medium">{t(tree ? 'specs.recovery.leftOut.titleTree' : 'specs.recovery.leftOut.title')}</summary>
       <ul className="flex min-w-0 flex-col gap-3">
         {repositories.map((r) => (
           <li key={r.id} className="flex min-w-0 flex-col gap-1" data-recovery-repository-of={r.fullName}>
@@ -255,17 +331,36 @@ export function Merges({ merges, featuresHref }: { merges: RecoveryRun['merges']
   )
 }
 
-type Open = { dialog: RunStep | 'budget' } | { dialog: 'area'; what: Exclude<AreaAsk, 'take_back'>; area: RecoveryArea }
+/** WHL-2: the tree that somebody approved, read once it is opened. */
+function ApprovedTree(props: Pick<Parameters<typeof TreeApproval>[0], 'org' | 'project' | 'client' | 'params' | 'userId' | 'seq'> & { run: RecoveryRun }) {
+  const { t } = useTranslation()
+  // where nothing was written, the tree is all that the run found
+  const isAll = wroteNothing(props.run)
+  const [isOpen, setOpen] = useState(isAll)
+  return (
+    <details open={isAll} className="min-w-0" onToggle={(event) => setOpen(event.currentTarget.open)} data-recovery-tree="">
+      <summary className="cursor-pointer py-2.5 text-label font-medium">{t('specs.recovery.tree.show')}</summary>
+      {isOpen && <TreeApproval {...props} isReading />}
+    </details>
+  )
+}
+
+type Open = { dialog: RunStep | 'budget' | 'model' } | { dialog: 'area'; what: Exclude<AreaAsk, 'take_back' | 'stop'>; area: RecoveryArea }
 
 export function RunView({ org, project, client, runId, userId, seq, query, isStarting = false, onStarted, onQuery, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; runId: string; userId: string; /** Counts what happened in the project. */ seq: number; query: RecoveryQuery; /** A button above the run asked for its start: the question stands open once the run is there, and `onStarted` says that it was asked. */ isStarting?: boolean; onStarted?(): void; onQuery(next: Partial<RecoveryQuery>): void; /** The run is in another state: the list of runs is read again. */ onChanged(): void }) {
   const { t } = useTranslation()
   const unusedOn = useFlag('specs.unused_code', org.orgId)
-  const params: RunParams = { orgId: org.orgId, projectId: project.id, runId }
+  const treeOn = useSetFlag('specs.full_depth', org.orgId)
+  const params: RunParams = useMemo(() => ({ orgId: org.orgId, projectId: project.id, runId }), [org.orgId, project.id, runId])
   const isUnpriced = useWithoutPrice(project.id)
+  // TIM-3: how strong the models are
+  const words = useModelWords(client, org.orgId, treeOn ? project.id : null)
   const { run, areas, problem, read, show } = useRun(client, params)
   const readAgain = useCallback(() => void read(), [read])
   const { busy, problem: refused, send } = useSend(readAgain)
   const [open, setOpen] = useState<Open | null>(null)
+  /** SWI-1: what came of the automations that were ticked when the run was approved. */
+  const [firstWeek, setFirstWeek] = useState<{ of: string; answers: readonly FirstWeekAnswer[] } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const stateText = useStateText(userId)
@@ -299,7 +394,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const mayStart = run !== null && run.allowed.includes('start') && (run.budgetUsd !== null || run.allowed.includes('budget'))
   useEffect(() => {
     // a plan that was just asked for is ready in a moment
-    if (!isStarting || !run || run.state === 'planning') return
+    if (!isStarting || !run || isBeforePlan(run)) return
     onStarted?.()
     if (mayStart) setOpen({ dialog: 'start' })
   }, [isStarting, run, mayStart, onStarted])
@@ -313,9 +408,9 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const onAsk = useCallback(
     (area: RecoveryArea, what: AreaAsk) => {
       pressed.current = area.id
-      if (what !== 'take_back') return setOpen({ dialog: 'area', what, area })
+      if (what !== 'take_back' && what !== 'stop') return setOpen({ dialog: 'area', what, area })
       void send(async () => {
-        await client.call('specs.recovery.updateArea', { params: { orgId, projectId, runId, areaId: area.id }, body: { version: area.version, leftOut: false } })
+        await client.call('specs.recovery.updateArea', { params: { orgId, projectId, runId, areaId: area.id }, body: { version: area.version, ...(what === 'stop' ? { stopped: true } : { leftOut: false }) } })
         await read()
       })
     },
@@ -330,16 +425,34 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   }
   const press = (route: 'specs.recovery.pause' | 'specs.recovery.continue') => void send(async () => show(await client.call(route, { params })))
   const isCheck = isCheckRun(run)
-  const { rules } = run
+  const { rules, pages } = run
+  const changesModel = run.model !== undefined && may('model') && mayChooseModel(words)
   const total = areasOf(run)
+  const design = pagesOf(run)
   const ended = run.areas.done + run.areas.failed
   const progress = t('specs.recovery.progress', { count: total, done: formatNumber(ended), areas: formatNumber(total) })
+  const readProgress = run.reading ? t('specs.recovery.readProgress', { count: run.reading.parts, read: formatNumber(run.reading.read), parts: formatNumber(run.reading.parts) }) : ''
   const common = { client, params, run, onClose: () => setOpen(null), onStale: readAgain, onSaved: saved }
   const stopped = lastStopped(areas ?? [])
   // the dialog has the area as it is now: after somebody else changed it, the next press sends the new version
   const asked = open?.dialog === 'area' ? (areas?.find((a) => a.id === open.area.id) ?? open.area) : null
+  // WHL-2: the tree of the product comes before everything else that a run has
+  const hasTree = treeOn && run.treeVersion !== undefined
+  const asksTree = treeOn && asksForTree(run)
+  const tree = { org, project, client, params, run, userId, seq }
+  const approval = asksTree && <TreeApproval {...tree} onApproved={(now, answers) => { saved(now); if (answers.length > 0) setFirstWeek({ of: runId, answers }) }} onReadRun={read} onDiscard={may('stop') && run.state === 'planned' ? () => setOpen({ dialog: 'stop' }) : null} />
+  if (approval && run.state === 'planned') return (
+    <>
+      <SpecsProblemNotice problem={problem} onRetry={readAgain} />
+      {run.room && <NoRoom room={run.room} featuresHref={featuresPath(org.slug, project.key)} />}
+      {approval}
+      {open?.dialog === 'stop' && <StepDialog {...common} step="stop" />}
+    </>
+  )
   return (
     <>
+      {firstWeek?.of === runId && <FirstWeekSaid answers={firstWeek.answers} orgSlug={org.slug} projectKey={project.key} />}
+      {approval}
       <section aria-labelledby="recovery-run-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5`} data-recovery-run={run.id} data-recovery-run-state={run.state}>
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -347,6 +460,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
             <RunBadge run={run} />
           </div>
           <div className="flex min-w-0 flex-wrap gap-2">
+            {treeOn && withReport([run]).length > 0 && <ShellLink href={runReportPath(org.slug, project.key, runId)} className={PRIMARY_BUTTON_CLASS} data-recovery-report="">{t('specs.recovery.report.open')}</ShellLink>}
             {mayStart && <PrimaryButton onClick={() => setOpen({ dialog: 'start' })} disabled={busy} data-recovery-press="start">{t('specs.recovery.start.save')}</PrimaryButton>}
             {may('continue') && <PrimaryButton onClick={() => (run.startedBy?.id === userId ? press('specs.recovery.continue') : setOpen({ dialog: 'continue' }))} disabled={busy} data-recovery-press="continue">{t('specs.recovery.continue.save')}</PrimaryButton>}
             {may('budget') && run.state !== 'planning' && <SecondaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="budget">{t(run.budgetUsd === null ? 'specs.recovery.budget.button' : 'specs.recovery.budget.change')}</SecondaryButton>}
@@ -356,19 +470,38 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         </div>
         {!run.enabled && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
         <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>
+        {run.state === 'running' && run.atOnce?.why && <p className="max-w-3xl text-label-sm text-foreground/80 wrap-anywhere" data-recovery-at-once={`${run.atOnce.now}/${run.atOnce.most}`}>{t(FEWER_KEYS[run.atOnce.why], { count: run.atOnce.now, number: formatNumber(run.atOnce.now), most: formatNumber(run.atOnce.most) })}</p>}
+        {/* TIM-4: Pause stands above */}
+        {run.state === 'running' && <ProjectWorkInLine client={client} projectId={projectId} work={{ type: 'recovery', projectId, runId, messageId: runId }} often="seldom" canStop={false} />}
+        {run.model && <ModelsAway model={run.model} state={run.state} />}
         {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.lastError} at={stopped.startedAt} />}
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
+        {run.reading && run.reading.parts > 0 && (
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-label-sm" data-recovery-read={`${run.reading.read}/${run.reading.parts}`}>{readProgress}</p>
+            <ProgressBar done={run.reading.read} of={run.reading.parts} label={t('specs.recovery.readProgressLabel')} text={readProgress} />
+          </div>
+        )}
+        {run.state === 'failed' && run.error === 'no_code' && (
+          <p className="text-label-sm" data-recovery-no-code=""><ShellLink href={askPath(org.slug, project.key)} className="underline underline-offset-2 hover:text-accent">{t('specs.recovery.noCode.ask')}</ShellLink></p>
+        )}
+        {run.room && !isOver(run) && <NoRoom room={run.room} featuresHref={featuresPath(org.slug, project.key)} />}
         {run.state !== 'planning' && total > 0 && (
           <div className="flex min-w-0 flex-col gap-1">
             <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) }), ...(run.areas.failed > 0 ? [t('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>
             <ProgressBar done={ended} of={total} label={t('specs.recovery.progressLabel')} text={progress} />
           </div>
         )}
-        {run.state !== 'planning' && run.state !== 'failed' && (
+        {pages && design.total > 0 && !isBeforePlan(run) && <PagesProgress pages={pages} isStarted={run.startedAt !== null} />}
+        {run.map && run.map.gone.length > 0 && <GonePages pages={run.map.gone} href={(name) => designDocPath(org.slug, project.key, name)} />}
+        {run.state !== 'planning' && (run.state !== 'failed' || run.spentUsd > 0) && (
           <RunFacts
             run={run}
             isUnpriced={isUnpriced}
             areas={areas}
+            model={run.model && (run.model.word !== null || changesModel) && (mayChooseModel(words) || run.model.did.length > 0) ? <ModelFact model={run.model} words={words} onChange={changesModel ? () => setOpen({ dialog: 'model' }) : null} /> : null}
+            mapHref={designPath(org.slug, project.key)}
+            pagesHref={treeOn ? takeOverPath(org.slug, project.key, { run: runId }) : null}
             onReview={() => {
               onQuery({ show: 'review' })
               list.current?.focus({ preventScroll: true })
@@ -376,25 +509,29 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
             }}
           />
         )}
-        {run.state !== 'planning' && !isCheck && <LeftOut repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
+        {run.model && <ModelsDid did={run.model.did} />}
+        {run.state !== 'planning' && !isCheck && <LeftOut tree={run.way === 'tree'} repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
       </section>
       {rules && !wasDiscarded(run) && (
         <RulesChecked client={client} params={params} run={{ state: run.state, rules }} place={{ orgSlug: org.slug, projectKey: project.key }} seq={seq} shown={query.rules} onShow={(shown) => onQuery({ rules: shown })} onDecided={readAgain} />
       )}
+      {!wasDiscarded(run) && !isCheck && run.state !== 'planning' && run.state !== 'failed' && <RunSources client={client} params={params} run={run} areas={areas ?? []} at={{ orgSlug: org.slug, projectKey: project.key }} mayAdd={projectAllows(project, 'document.edit')} />}
+      {hasTree && !asksTree && <ApprovedTree {...tree} />}
       <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
       <RunOwners state={owners} run={atWork} />
-      {run.state !== 'planning' && run.state !== 'failed' && !isCheck && (
+      {!isBeforePlan(run) && run.state !== 'failed' && !isCheck && (run.way !== 'tree' || total > 0) && (
         <div ref={list} tabIndex={-1} className="min-w-0 outline-none">
           {areas ? (
-            <AreaList run={run} areas={areas} owners={owned} peopleOf={peopleOf} query={query} userId={userId} mayCreate={projectAllows(project, 'document.edit')} chatHref={(chatId) => askPath(org.slug, project.key, chatId)} onQuery={onQuery} onAsk={onAsk} />
+            <AreaList run={run} areas={areas} owners={owned} peopleOf={peopleOf} query={query} userId={userId} mayCreate={projectAllows(project, 'document.edit')} chatHref={(chatId) => askPath(org.slug, project.key, chatId)} designHref={(name) => designDocPath(org.slug, project.key, name)} onQuery={onQuery} onAsk={onAsk} />
           ) : (
             !problem && <SkeletonRows rows={4} label={t('specs.recovery.areas.loading')} />
           )}
         </div>
       )}
       {open?.dialog === 'budget' && <BudgetDialog {...common} />}
-      {(open?.dialog === 'start' || open?.dialog === 'continue' || open?.dialog === 'stop') && <StepDialog {...common} step={open.dialog} />}
-      {open?.dialog === 'area' && asked && open.what === 'create' && <CreateAreaDialog client={client} params={params} area={asked} userId={userId} seq={seq} onClose={() => setOpen(null)} onChanged={readAgain} />}
+      {open?.dialog === 'model' && run.model && mayChooseModel(words) && <ModelDialog {...common} run={{ spentUsd: run.spentUsd, model: run.model }} words={words} isUnpriced={isUnpriced} />}
+      {(open?.dialog === 'start' || open?.dialog === 'continue' || open?.dialog === 'stop') && <StepDialog {...common} step={open.dialog} onFirstWeek={(answers) => setFirstWeek({ of: runId, answers })} />}
+      {open?.dialog === 'area' && asked && open.what === 'create' && <CreateAreaDialog client={client} params={params} area={asked} userId={userId} seq={seq} readHref={treeOn ? (page) => takeOverPath(org.slug, project.key, { run: runId }, page) : null} onClose={() => setOpen(null)} onChanged={readAgain} />}
       {open?.dialog === 'area' && asked && open.what !== 'create' && (
         <AreaDialog
           change={open.what}

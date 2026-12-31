@@ -14,6 +14,8 @@ import { FEATURE_TREE_MAX_DEPTH, type KnowledgeFile, type PrivatePublishBody, ty
 import { isKnowledgeRecordingType } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import { KNOWLEDGE_DOCUMENT_MAX_BYTES } from '@nexgile/spec-editor'
 import { replaceRuleIds, ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
+import { withMissingSections } from '@nexgile/spec-model/feature-template'
+import { MAX_PROJECT_DOC_BYTES } from '@nexgile/spec-model/project-docs'
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -26,6 +28,7 @@ import { withRestricted } from '../../specs/restricted/carry.ts'
 import { copyMarks, restrictedUnder } from '../../specs/restricted/marks.ts'
 import { claimOrRenumber } from '../../specs/rule-ids.ts'
 import type { SpecsContext } from '../../specs/store.ts'
+import { featureTemplateOf } from '../../specs/templates.ts'
 import { compareAgain, forgetCopies } from '../copies/compare-job.ts'
 import { createNoteDocument } from '../documents.ts'
 import { checkLimits, createNote, deleteFile, fileJson, insertVersion, liveByName, lockKnowledge, nameNotFree, nextVersion, recordAdded, recordKept, requireFile, requirePlaceFolder, storeNoteVersion, usageOf, versionObject, type FileRow, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
@@ -54,6 +57,8 @@ export interface PrivateEnv {
   now(): Date
   /** KB-3: whether a new note is a document (`specs.knowledge_documents`). */
   documents: boolean
+  /** DPH-2: whether a page that becomes a feature gets the sections of the project's template that it does not have (`specs.full_depth`). */
+  fullDepth: boolean
   /** Throws 403 or 404 unless the person may add to the project's knowledge now. */
   mayManage(tx: OrgTx, projectId: string): Promise<void>
   /** The same for what the person needs in the project's Specs. */
@@ -291,6 +296,13 @@ export async function publish(env: PrivateEnv, actor: KnowledgeActor, orgId: str
   )
 }
 
+/** DPH-2: the text with the sections of the project's template that it does not have; as it is when the page would be too long with them. */
+async function withTemplate(tx: OrgTx, projectId: string, title: string, text: string): Promise<string> {
+  const template = await featureTemplateOf(tx, projectId)
+  const page = withMissingSections(text, template.markdown, { title, language: template.language })
+  return Buffer.byteLength(page) <= MAX_PROJECT_DOC_BYTES ? page : text
+}
+
 /** The draft becomes a feature document of its own, and leaves the private area. */
 async function publishAsRequirement(env: PrivateEnv, actor: KnowledgeActor, orgId: string, fileId: string, as: { parentId: string | null; title: string | null; keep: string | null }): Promise<PrivatePublished> {
   return env.db.withOrg(
@@ -314,11 +326,12 @@ async function publishAsRequirement(env: PrivateEnv, actor: KnowledgeActor, orgI
       const names = new Set((await tx.named('knowledge.private.requirement_names')<{ name: string }>`
         select name from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null`).map((d) => d.name))
       const ids = await claimOrRenumber(tx, { projectId, documentId: null, title }, ruleIdsOf(checked.text), new Set())
+      const text = asRequirement(replaceRuleIds(checked.text, ids), title, file.name)
       const doc = await createProjectDoc(tx, env.specs, { userId: actor.userId, source: 'person', ...(actor.meta ? { meta: actor.meta } : {}) }, projectId, {
         kind: 'feature',
         name: nextFreeSpecName(slugifySpecName(title) || 'requirement', (name) => names.has(name)),
         title,
-        markdown: asRequirement(replaceRuleIds(checked.text, ids), title, file.name),
+        markdown: env.fullDepth ? await withTemplate(tx, projectId, title, text) : text,
       })
       await syncFeatureRules(tx, doc.id, now)
       if (as.parentId !== null) await placeNew(tx, projectId, as.parentId.toLowerCase(), [doc.id])
@@ -343,8 +356,10 @@ async function isInUse(tx: OrgTx, file: FileRow): Promise<boolean> {
       or exists (select 1 from demands x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from open_point_sides x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from spec_meeting_points x where x.org_id = ${tx.orgId} and x.file_id = ${file.id} and x.state in ('asked', 'done'))
+      or exists (select 1 from spec_meeting_questions x where x.org_id = ${tx.orgId} and x.file_id = ${file.id} and x.state = 'sent')
       or exists (select 1 from vendor_upgrade_notes x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from vendor_upgrade_findings x where x.org_id = ${tx.orgId} and x.said_file = ${file.id})
+      or exists (select 1 from recovery_promises x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from old_spec_files x where x.org_id = ${tx.orgId} and (x.file_id = ${file.id} or x.copy_of = ${file.id}))
       or exists (select 1 from knowledge_files x where x.org_id = ${tx.orgId} and x.superseded_by = ${file.id} and x.status <> 'deleted')
       or exists (select 1 from spec_comment_threads x where x.org_id = ${tx.orgId} and x.document_id = ${file.documentId}::uuid) as used`

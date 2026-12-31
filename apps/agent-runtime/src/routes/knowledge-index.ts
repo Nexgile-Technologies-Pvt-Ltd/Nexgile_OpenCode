@@ -2,7 +2,7 @@
  * Where a knowledge base is searched (KBS-7, #2000): in the database of the Runtime, or in an index that the company has already. An administrator
  * says it, because the index then decides who sees which part. docs/agents/company-index.md is the page.
  */
-import { indexForms, STORE_NAMES, WAYS } from '@nexgile/agent-runtime/connectors/company-index'
+import { DOES, indexForms, STORE_NAMES, WAYS } from '@nexgile/agent-runtime/connectors/company-index'
 import { connectionForms, partsOf } from '@nexgile/agent-runtime/connectors'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { readerOf } from '@nexgile/agent-runtime/knowledge-bases'
@@ -109,6 +109,8 @@ const There = z.object({
   isWhole: z.boolean(),
 })
 
+const Doing = z.object({ words: z.enum(DOES), meaning: z.enum(DOES), /** By the conditions of a search. */ filter: z.enum(DOES), /** Leaves out what a person may not see. */ rights: z.enum(DOES) })
+
 /** The index that a base keeps for itself in a store of the company. */
 const Own = z.object({
   /** `empty`: no document has a vector yet. `begins`: the store is asked to make it. `fills`: the base is searched in the database of the Runtime until all is there. `settles`: all is written, and the store needs its time until a search finds it. `ready`: searches ask it. */
@@ -129,6 +131,7 @@ const ToTry = z.strictObject({
   /** As the settings file writes them, and without `base`. A test may leave out `fields`, `rights` and `open_to_all`: the likeliest ones are looked for then. */
   settings: Settings.refine((settings) => !Object.hasOwn(settings, 'base'), 'must not name "base": the address says which knowledge base it is'),
   secret: ToSave.shape.secret,
+  named: ToSave.shape.named,
   replaces: ToSave.shape.replaces,
 })
 
@@ -188,6 +191,8 @@ export const knowledgeIndexRoutes = [
           isOnlyMadeUp: z.boolean(),
           /** The Runtime can make an index of its own there. */
           writes: z.boolean(),
+          /** Who does what: the store itself (`there`), the Runtime because the store cannot (`here`), or nobody (`no`). `read`: with an index that is there already. `write`: with one that the Runtime makes, whose older one answers until the new one is whole. */
+          does: z.object({ read: Doing, write: Doing.nullable() }),
           /** It says which indexes it has: `knowledge_bases.list_indexes`. */
           lists: z.boolean(),
           /** It can be asked in the name of each person: `ask_as_person`. */

@@ -7,9 +7,13 @@ import type { Clock } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { type AreaActor, type AreaTx, deleteStoredSecret, getSecret, listSecrets, putSecret, type Store } from '../store/index.ts'
+import type { AreaSecrets } from './area-secrets.ts'
 import type { KeptSecret } from './kept.ts'
 import { SecretMissing, type SecretSource } from './local.ts'
+import { namedOfRow } from './named-keys.ts'
+import type { KeptPlace, KeyPlace, NamedPlace } from './places.ts'
 import { openSecret, sealSecret } from './stored.ts'
+import { SecretUnreadable } from './unreadable.ts'
 
 const FRONT = 'model:'
 export const secretOfModels = (connection: string): string => `${FRONT}${connection}`
@@ -17,13 +21,15 @@ export const secretOfModels = (connection: string): string => `${FRONT}${connect
 export const connectionOfModelKey = (name: string): string | null => (name.startsWith(FRONT) ? name.slice(FRONT.length) : null)
 
 type Parts = Readonly<Record<string, string>>
-/** Where the keys come from that are `stored`. */
+type NamedOne = (place: NamedPlace) => Promise<string>
+/** Where the keys come from that are `stored`, and those that are a named secret of the area. */
 export interface GivenModelKeys {
   /** Reads what an administrator has given, and everything else where it was read before. */
   beside(own: SecretSource): SecretSource
 }
-const besideOwn = (own: SecretSource, partsOf: (area: string, connection: string) => Promise<Parts>): SecretSource => ({
+const besideOwn = (own: SecretSource, partsOf: (area: string, connection: string) => Promise<Parts>, namedOf: NamedOne): SecretSource => ({
   async read(place) {
+    if ('named' in place) return namedOf(place)
     if (!('kept' in place)) return own.read(place)
     const { area, kept, part } = place
     const parts = await partsOf(area, kept)
@@ -31,13 +37,26 @@ const besideOwn = (own: SecretSource, partsOf: (area: string, connection: string
     return parts[part]!
   },
 })
-/** Those that another program has sent, by their connections: for the tests of a package, which have a database of their own. */
-export const sentModelKeys = (keys: Readonly<Record<string, Parts>>): GivenModelKeys => ({ beside: (own) => besideOwn(own, async (_area, connection) => (Object.hasOwn(keys, connection) ? keys[connection]! : {})) })
+const notSent: NamedOne = async ({ named, by }) => {
+  throw new SecretMissing(`The key of the connection "${by}" is the secret "${named}" of the area, and it has no value here.`)
+}
+/** Those that another program has sent, by their connections and by the names of the area's secrets: for the tests of a package, which have a database of their own. */
+export const sentModelKeys = (keys: Readonly<Record<string, Parts>>, named: Parts = {}): GivenModelKeys => ({
+  beside: (own) => besideOwn(own, async (_area, connection) => (Object.hasOwn(keys, connection) ? keys[connection]! : {}), async (place) => (Object.hasOwn(named, place.named) ? named[place.named]! : notSent(place))),
+})
 
 export class ModelKeys implements GivenModelKeys {
-  constructor(private readonly deps: { store: Pick<Store, 'inArea'>; clock: Pick<Clock, 'now'>; keys: RuntimeKeys }) {}
+  /**
+   * `secrets`: those of the area, for a connection that signs in with a named one. `placeNow`: where the key of a connection lies at this moment, because
+   * another copy of the program may have changed that since a call was begun. Rejects with `SecretUnreadable` when the connection leads elsewhere now.
+   */
+  constructor(private readonly deps: { store: Pick<Store, 'inArea'>; clock: Pick<Clock, 'now'>; keys: RuntimeKeys; secrets?: Pick<AreaSecrets, 'readPlace'>; placeNow?: (place: KeptPlace | NamedPlace) => Promise<KeyPlace> }) {}
 
-  beside = (own: SecretSource): SecretSource => besideOwn(own, this.partsOf)
+  beside = (own: SecretSource): SecretSource => {
+    const source = besideOwn(own, this.partsOf, (place) => readNamed(this.deps.secrets, place))
+    const { placeNow } = this.deps
+    return placeNow ? { read: async (place) => source.read('kept' in place || 'named' in place ? await placeNow(place) : place) } : source
+  }
 
   /** All parts of the key of one connection, by their names. Empty: nobody has given it. Rejects with `SecretUnreadable`. */
   partsOf = async (area: string, connection: string): Promise<Parts> => {
@@ -46,10 +65,25 @@ export class ModelKeys implements GivenModelKeys {
     return row?.ciphertext && row.keyId !== null ? (JSON.parse(openSecret(this.deps.keys, ['secret', area, name], { ciphertext: row.ciphertext, keyId: row.keyId })) as Parts) : {}
   }
 
+  /** The values of the area's secrets with which these connections sign in, by the names of the secrets. One that nobody can read is not in it. */
+  async namedOf(places: readonly NamedPlace[]): Promise<Parts> {
+    const values = await Promise.all(places.map(async (place) => [place.named, await readNamed(this.deps.secrets, place).catch((error: unknown) => {
+      if (error instanceof SecretUnreadable || error instanceof SecretMissing) return null
+      throw error
+    })] as const))
+    return Object.fromEntries(values.filter((one): one is [string, string] => one[1] !== null))
+  }
+
   /** For which connections of an area there is one, who gave it, and when. */
   async list(areaId: string): Promise<Map<string, Pick<KeptSecret, 'changedBy' | 'changedAt' | 'hasOldKey'>>> {
     const rows = await this.deps.store.inArea(areaId, listSecrets, 'model_keys.list')
     return new Map(rows.flatMap(({ name, source, changedBy, changedAt, keyId }) => (connectionOfModelKey(name) !== null && source === 'stored' ? [[connectionOfModelKey(name)!, { changedBy, changedAt, hasOldKey: keyId !== this.deps.keys.current }] as const] : [])))
+  }
+
+  /** Since when each of the area's secrets has the value that it has now, by their names. One that nobody has given is not in it. */
+  async namedSince(areaId: string): Promise<Map<string, Date>> {
+    const rows = await this.deps.store.inArea(areaId, listSecrets, 'model_keys.named')
+    return new Map(rows.flatMap(({ name, changedAt }) => (namedOfRow(name) === null ? [] : [[namedOfRow(name)!, changedAt]])))
   }
 
   /** Keeps all parts in the place of those before. The next call signs in with them. */
@@ -60,6 +94,10 @@ export class ModelKeys implements GivenModelKeys {
     await addAreaEvent(tx, clock, { type: 'model_connection.key_stored', v: 1, actor, details: { connection, version } })
   }
 }
+
+/** The named secret of a connection to models. A key of several lines keeps them, and one of a single line has none around it. */
+export const readNamed = async (secrets: Pick<AreaSecrets, 'readPlace'> | undefined, place: NamedPlace): Promise<string> =>
+  secrets ? secrets.readPlace(place.area, secretOfModels(place.by), { source: 'named', reference: place.named }, `the connection "${place.by}" cannot ask its models`) : notSent(place)
 
 /** The Runtime forgets what was given for this connection. */
 export async function removeModelKeys(tx: AreaTx, clock: Pick<Clock, 'now'>, connection: string, actor: AreaActor): Promise<void> {

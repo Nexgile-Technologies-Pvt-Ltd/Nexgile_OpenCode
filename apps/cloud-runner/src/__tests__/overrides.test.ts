@@ -562,6 +562,9 @@ describe('working folders (RUN-03)', () => {
     expect(foldersOf(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: '/data/workspace/acme/shop', input: {} }])).toEqual(['/data/workspace/acme/shop'])
     expect(foldersOf(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { projectId: 'prj_1', input: {} }])).toEqual([])
     expect(foldersOf(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', 'not an object'])).toEqual([])
+    // DOR-1: the checkout of a thread from outside
+    expect(foldersOf(RPC_CHANNELS.threads.START_OUTSIDE_THREAD, ['ws', { folder: '/data/workspace/acme/shop', task: 't' }])).toEqual(['/data/workspace/acme/shop'])
+    expect(foldersOf(RPC_CHANNELS.threads.START_OUTSIDE_THREAD, ['ws', 'not an object'])).toEqual([])
   })
 
   it.skipIf(!posix)('takes a folder inside the checkouts folder or the temporary folder', async () => {
@@ -582,6 +585,8 @@ describe('working folders (RUN-03)', () => {
     expect([accountsFile.refused, accountsFile.calls.length]).toEqual([null, 1])
     const workItem = await call(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: repo, input: {} }])
     expect([workItem.refused, workItem.calls.length]).toEqual([null, 1])
+    const outside = await call(RPC_CHANNELS.threads.START_OUTSIDE_THREAD, ['ws', { folder: repo, task: 't' }])
+    expect([outside.refused, outside.calls.length]).toEqual([null, 1])
   })
 
   it.skipIf(!posix)('takes a thread\'s folder for a new chat, which is a worktree of a checkout, and nothing else in the config folder', async () => {
@@ -648,6 +653,8 @@ describe('working folders (RUN-03)', () => {
       [RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE, ['ws', { workingDirectory: '/' }]],
       [RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: home, input: {} }]],
       [RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: config, input: {} }]],
+      [RPC_CHANNELS.threads.START_OUTSIDE_THREAD, ['ws', { folder: home, task: 't' }]],
+      [RPC_CHANNELS.threads.START_OUTSIDE_THREAD, ['ws', { folder: config, task: 't' }]],
     ] as const
     for (const [channel, args] of refusals) {
       lines = []

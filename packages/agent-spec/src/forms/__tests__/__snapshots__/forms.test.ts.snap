@@ -16,6 +16,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "put",
     "make_folder",
     "remove_file",
+    "git",
   ],
   "actions call.answer": [
     "json",
@@ -90,6 +91,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "agents input.properties.order.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents input.properties.repositories.items": [
     "string",
     "integer",
     "boolean",
@@ -231,6 +239,14 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "one",
     "null",
   ],
+  "manifest content_rules.only_topics.says": [
+    "one",
+    "map",
+  ],
+  "manifest content_rules.sense.says": [
+    "one",
+    "map",
+  ],
   "notes at": [
     "step",
     "x",
@@ -308,6 +324,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "action",
     "files_in",
     "fetch",
+    "git",
   ],
   "reads call.answer": [
     "json",
@@ -728,6 +745,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "workflows input.properties.repositories.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "workflows kept.customers.entries": [
     "string",
     "integer",
@@ -993,6 +1017,7 @@ exports[`every field of the format says what it means, and none is a mystery: wi
 
 exports[`every field of the format says what it means, and none is a mystery: any value 1`] = `
 [
+  "actions approval.outside.enough",
   "actions call.body",
   "links when.equals",
   "reads call.body",
@@ -1006,10 +1031,14 @@ exports[`every field of the format says what it means, and none is a mystery: an
   "workflows kept.letters-of-customer.begin",
   "workflows kept.seen.begin",
   "workflows steps.*.add",
+  "workflows steps.*.branches.*.steps.*.on_failure.steps.*.outside.enough",
+  "workflows steps.*.branches.*.steps.*.outside.enough",
   "workflows steps.*.forget",
   "workflows steps.*.look",
   "workflows steps.*.of",
+  "workflows steps.*.on_failure.steps.*.outside.enough",
   "workflows steps.*.only_if",
+  "workflows steps.*.outside.enough",
   "workflows steps.*.put",
   "workflows steps.*.results.lines.sheet",
   "workflows steps.*.results.prices.sheet",

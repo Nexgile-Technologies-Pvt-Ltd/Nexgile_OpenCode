@@ -23,6 +23,9 @@ export const ROLE_ACTION_NAMES = [
   // SGN-2: every guest of the organisation, and its rules for them (owners and admins); inviting one is `specs.members.manage` of the project.
   'guest.manage',
   'repo.list',
+  // WIS-3: the wiki of a repository: what is written, how often and for how much (owners and admins), and changing its pages (editors and above).
+  'wiki.manage',
+  'wiki.edit',
   'git.installation.manage',
   // SRC-2: the organisation's connections to its document systems (owners and admins).
   'knowledge.connect',
@@ -30,6 +33,7 @@ export const ROLE_ACTION_NAMES = [
   'secret.org.manage',
   'audit.read',
   'usage.read',
+  'budget.manage',
   'api_token.service.manage',
   'billing.manage',
   // Single sign-on: verified domains, identity providers and enforcement (PLT-18).
@@ -39,6 +43,12 @@ export const ROLE_ACTION_NAMES = [
   'workspace.list',
   'workspace.create',
   'workspace.manage',
+  // MCH-9: the machines that the organisation connects itself, with their names; pairing, pausing and removing one (owners and admins).
+  'machine.read',
+  'machine.manage',
+  // MCH-3: environments that are built ahead. Every member sees them; owners and admins add, change, build and delete them, and read their logs.
+  'environment.read',
+  'environment.manage',
   // Creating a spec project is an organisation action (SPC-01); everything inside a project is a resource grant.
   'specs.project.create',
   // SPC-14: searching Specs; the search itself keeps to the projects the person can view (their project roles).
@@ -70,6 +80,10 @@ export const ROLE_ACTION_NAMES = [
   'studio.project.lock',
   'studio.unit.manage',
   'studio.people.manage',
+  // SCN-1: the security findings of an organisation; of which repositories is decided by who may open them (security/findings/access.ts)
+  'security.read',
+  'security.write',
+  'security.manage',
 ] as const
 
 /**
@@ -145,6 +159,10 @@ export const RELEASES_RESOURCE_ACTION_NAMES = ['releases.read', 'releases.write'
 export const RESOURCE_ONLY_ACTION_NAMES = [
   'workspace.connect',
   'workspace.secret.manage',
+  // AUT-1: the scheduled tasks of a workspace: see them and what came in for them, start one again, and make or change the address of one.
+  'workspace.tasks.read',
+  'workspace.tasks.run',
+  'workspace.tasks.manage',
   ...SPECS_RESOURCE_ACTION_NAMES,
   ...KNOWLEDGE_RESOURCE_ACTION_NAMES,
   ...FEEDBACK_RESOURCE_ACTION_NAMES,

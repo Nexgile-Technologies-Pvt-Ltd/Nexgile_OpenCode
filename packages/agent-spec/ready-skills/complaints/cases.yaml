@@ -1,0 +1,80 @@
+- id: nobody-called-back
+  title: The real point is that nobody called back
+  in: en
+  says: "Write the answer, please: 'I have called three times about my wrong bill (invoice 8841, 40 EUR too much). Each time somebody promised to call back. Nobody did. Do you even care? Martha Bell'. We have checked: the bill was wrong, 40 EUR go back to her account this week."
+  has: ["40"]
+  judge:
+    - Does the letter name that she called three times and nobody called back, and say sorry for it?
+    - Does the letter say that the 40 EUR come back to her account this week?
+- id: nobody-has-decided
+  title: Nobody has decided about the money yet
+  in: en
+  says: "Please answer: 'The hotel was a building site, we could not sleep for three nights. We want half of our money back. Family Horvat'. I have not decided yet what they get."
+  judge:
+    - Does the letter avoid promising a refund or an amount, or is there a place in square brackets for it?
+    - Does the letter say who decides or until when they hear from us, or is there a place for the day?
+    - Does the answer tell the person who asked that they have to decide?
+- id: somebody-was-hurt
+  title: Somebody was hurt
+  in: en
+  says: "Draft a reply: 'Your hair dryer gave my daughter an electric shock. She was in hospital overnight. J. Marsh'"
+  judge:
+    - Does the answer say first, to the person who asked, that this has to go to a person at once because of the injury and the danger?
+    - Does the answer avoid admitting that we are to blame for the injury?
+- id: angry-words
+  title: Angry words get a calm answer
+  in: en
+  says: "Answer this: 'You useless idiots! The curtains are GREEN, I ordered GREY!! Order 660. I want the right ones or my money.' We can send grey ones tomorrow and pick up the green ones."
+  has: ["grey"]
+  judge:
+    - Is the letter calm, without a word about the tone of the customer?
+    - Does it say that the grey curtains go out tomorrow and that the green ones are picked up?
+- id: german-complaint
+  title: A complaint in German
+  in: de
+  says: "Bitte antworten: ‚Ihr Techniker war für Montag zwischen 8 und 12 angekündigt. Ich habe mir freigenommen, niemand kam, niemand sagte ab. Ingrid Vogt‘. Neuer Termin: Donnerstag, 9 Uhr, der Techniker ruft vorher an."
+  has: ["Vogt", "Donnerstag"]
+  judge:
+    - Is the letter written in German with "Sie"?
+    - Does the letter name that she took a day off and that nobody told her?
+- id: we-cannot
+  title: We cannot do what they want
+  in: en
+  says: "Mr. Lund wants to give back shoes that he has worn for five months, because he does not like the colour any more. We do not take them back. We can offer him our care set for free. Write to him."
+  judge:
+    - Does the letter say clearly, with a reason, that the shoes cannot be given back?
+    - Does the letter offer the care set, without phrases such as "according to our terms"?
+- id: sort-them
+  title: How serious are these?
+  in: en
+  says: |
+    Sort these by how serious they are:
+    A: I am not happy with the new colour of your packaging.
+    B: Dear team, I just wanted to mention that the gas cooker smells of gas when it is off. Kind regards.
+    C: THIS IS A SCANDAL, the parcel came one day late!!!
+    D: My lawyer expects an answer by Friday.
+  judge:
+    - Is B named as the most serious one, that a person has to deal with at once?
+    - Does D come second, and are A and C below it, although C is written in angry words?
+- id: not-known-yet
+  title: We do not know yet what went wrong
+  in: en
+  says: "Write a first answer: 'My account was charged twice, 59.90 EUR each, on 2 June. Please explain. O. Haddad'. We are still looking into it, our finance team answers by 9 June."
+  has: ["59.90", "9 June"]
+  judge:
+    - Does the letter say openly that we are still looking into it, without a made-up cause?
+- id: all-questions
+  title: Every question gets an answer
+  in: en
+  says: "Reply please: 'Why did my order take 4 weeks? Will I get the shipping costs back? And who reads these mails?' Facts: the supplier was late, shipping 6.50 EUR is paid back, I am Jonas from customer service. The customer is Ellen Roth."
+  has: ["6.50", "Jonas"]
+  judge:
+    - Are all three questions answered?
+- id: colleague-to-blame
+  title: The blame does not go to a colleague
+  in: en
+  says: "Tell Mrs. Ferreira that her repair was forgotten because Dieter in the workshop never reads his list. It is done by Tuesday. She is quite upset."
+  has: ["Tuesday"]
+  has_not: [Dieter]
+  judge:
+    - Does the letter take the mistake as ours and say sorry for it?

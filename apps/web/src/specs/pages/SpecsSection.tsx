@@ -32,6 +32,7 @@ import { NewSpecDialog, type NewSpecDialogProps } from '../components/NewSpecDia
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { contentsAgent, useContentsAgentOn } from '../contents/ask-agent'
 import { ContentsView } from '../contents/ContentsView'
+import { RoomNotice } from '../room/RoomNotice'
 import { FolderDialog } from '../contents/FolderDialogs'
 import { folderChoices, NO_FILTER, type PartFilter } from '../contents/model'
 import { usePartDownloads } from '../contents/PartDownloads'
@@ -312,6 +313,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
           {mayCreate && <BegunSays org={org} project={project} />}
         </>
       )}
+      {contents.status === 'ready' && <RoomNotice of="features" room={contents.contents.room} org={org} project={project} client={client} onChanged={() => void reloadContents()} />}
       <SpecList
         orgSlug={org.slug}
         projectKey={project.key}

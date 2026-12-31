@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { currentRoutesText, ROUTES_FILE } from '../../scripts/api-routes.ts'
 import { startSize } from '../../scripts/size-budget.ts'
 import { API_ROUTES } from '../api/routes.ts'
-import { type AreaOfMe, beginsAtWork, isInNavigation, maySee, PAGE_GROUPS, PAGES, seesAllRuns } from '../pages/index.ts'
+import { type AreaOfMe, areaToStartIn, beginsAtWork, isInNavigation, maySee, PAGE_GROUPS, PAGES, seesAllRuns } from '../pages/index.ts'
 
 const SRC = join(import.meta.dir, '..')
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
@@ -41,8 +41,8 @@ test('a dialog opens in one way, which keeps Chromium from reading out again wha
 
 test('a part of a page that takes the focus from a part that goes away waits until a screen reader knows it', () => {
   // The first is the question itself, which stands in `Lingers`. The second opens with its page. The others open below the choice or the button that had the focus, which stays
-  const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/Restored.tsx', 'runs/pages/RunFilter.tsx', 'chat/pages/AnswerButtons.tsx']).toSorted()
-  expect(takes).toEqual(['channels/pages/UndoLink.tsx', 'chat/pages/SummaryWindow.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'inbox/pages/AskedOutside.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx', 'systems/pages/AccountState.tsx'])
+  const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/Restored.tsx', 'runs/pages/FilterForms.tsx', 'chat/pages/AnswerButtons.tsx']).toSorted()
+  expect(takes).toEqual(['case-tests/sets/SetPage.tsx', 'channels/pages/UndoLink.tsx', 'chat/pages/SummaryWindow.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'inbox/pages/AskedOutside.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx', 'quality/rounds/RoundPage.tsx', 'systems/pages/AccountState.tsx'])
   expect(takes.filter((file) => !placesOf(/<Lingers isShown/).includes(file))).toEqual([])
   expect(placesOf(/(?<!\w)<Question\b/).filter((file) => !takes.includes(file))).toEqual([])
 })
@@ -72,7 +72,7 @@ test('each page has an address of its own, and shows for the roles that may ask 
     expect(maySee(page, [])).toBe(false)
   }
   const shown = (roles: string[], sees: AreaOfMe['sees']) => PAGES.filter((page) => isInNavigation(page, { roles, sees })).map(({ path }) => path)
-  const [all, none] = [{ starts: true, runs: true, studio: true }, { starts: false, runs: false }]
+  const [all, none] = [{ starts: true, runs: true, studio: true, help: true }, { starts: false, runs: false }]
   expect(shown(['auditor', 'finance-lead'], all)).toEqual(PAGES.filter((page) => page.feature === undefined && maySee(page, ['auditor'])).map(({ path }) => path))
   expect(shown(['employee'], all)).toEqual(['inbox', 'runs', 'starts', 'tools', 'sources', 'pages'])
   expect(shown(['employee'], { starts: false, runs: true })).toEqual(['inbox', 'runs', 'tools', 'sources', 'pages'])
@@ -86,6 +86,8 @@ test('each page has an address of its own, and shows for the roles that may ask 
   expect([told(true), told(false), told(undefined), told(true, [])]).toEqual([true, false, false, false])
   // an administrator sees the page "Studio" where the settings file has it
   expect([undefined, true].map((studio) => shown(['administrator'], { ...none, studio }).includes('studio'))).toEqual([false, true])
+  // and whoever administers or audits one that Nexgile runs finds who of its support may look inside
+  expect([undefined, true].map((help) => shown(['administrator'], { ...none, help }).includes('help'))).toEqual([false, true])
   expect([seesAllRuns(['finance-lead']), seesAllRuns(['finance-lead', 'approver']), seesAllRuns([])]).toEqual([false, true, false])
 })
 
@@ -160,4 +162,15 @@ test('who begins on the pages for employees: whoever has only roles that a packa
   expect([begins(['employee'], ['chat']), begins(['employee', 'finance-lead'], ['files', 'chat'])]).toEqual([true, true])
   expect([begins(['employee'], ['files']), begins(['employee', 'approver'], ['chat'])]).toEqual([false, false])
   for (const role of ['administrator', 'operator', 'builder', 'approver', 'auditor']) expect([role, begins([role], ['chat'])]).toEqual([role, false])
+})
+
+test('whoever has work in one area begins there, also beside the area in which the host of the Runtime looks whether it works', () => {
+  const [sales, finance, check] = [{ id: 'sales' }, { id: 'finance' }, { id: 'nexgile-check', isCheck: true as const }]
+  expect(areaToStartIn([sales, check], null)).toBe(sales)
+  expect(areaToStartIn([check], null)).toBe(check)
+  expect(areaToStartIn([sales, finance, check], null)).toBeUndefined()
+  expect(areaToStartIn([sales, finance, check], 'finance')).toBe(finance)
+  expect(areaToStartIn([sales, check], 'nexgile-check')).toBe(check)
+  expect(areaToStartIn([sales, check], 'gone')).toBe(sales)
+  expect(areaToStartIn([], null)).toBeUndefined()
 })

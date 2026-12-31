@@ -12,6 +12,8 @@ import { DEFAULT_CONTENT_POLICY } from '../../../content-checks/index.ts'
 import type { ActionRequest, ActionResult, JsonObject, RunScope } from '../../../contracts/index.ts'
 import { refundsPackage } from '../../../gateway/__tests__/package.ts'
 import { codeOf, type GatewayWorld, gatewayWorld, STOP } from '../../../gateway/__tests__/world.ts'
+import { stepApproval } from '../../../people/change.ts'
+import { getApproval } from '../../../store/index.ts'
 import { openConnections } from '../../../store/testing/index.ts'
 import { type AppConnectorOptions, createAppConnector } from '../index.ts'
 
@@ -371,6 +373,70 @@ describe('what a person sees before they say yes', () => {
     } finally {
       PEOPLE.pop()
     }
+  })
+
+  describe('and say yes for a later time', () => {
+    const HOUR = 3_600_000
+    const inMs = (ms: number): string => new Date(w.people.clock.now().getTime() + ms).toISOString()
+    const later = (approvalId: string, goesAt: string | null) => w.people.approvals.decide({ areaId: 'finance', approvalId, person: 'cora', answer: 'yes', reason: null, goesAt })
+    /** The run waits as long as it has to. */
+    const lasting = (title: string) => ask('add-task', { title, text: 'Regards' }, { waitsUntil: null })
+
+    test('nothing leaves before it, however often somebody asks. At its time it is looked at once more, and goes out once', async () => {
+      const wants = lasting('Later 1')
+      const id = waits(await w.gateway.act(wants))
+      expect((await later(id, inMs(5 * HOUR))).kind).toBe('taken')
+      for (const ms of [0, 2 * HOUR, 3 * HOUR - 1]) {
+        w.people.clock.forward(ms)
+        expect([waits(await w.gateway.act({ ...wants, approvalId: id })), changed()]).toEqual([id, []])
+      }
+      w.people.clock.forward(1)
+      expect(waits(await w.gateway.act({ ...wants, approvalId: id }))).toBe(id)
+      const { deps } = w.people
+      await deps.store.inArea('finance', async (tx) => stepApproval(deps, tx, (await getApproval(tx, id, 'wait'))!, deps.clock.now()))
+      expect([codeOf(await w.gateway.act({ ...wants, approvalId: id })), codeOf(await w.gateway.act({ ...wants, approvalId: id }))]).toEqual(['done', 'done'])
+      expect([named('Later 1').length, changed().length]).toEqual([1, 1])
+    })
+
+    test('what is another text by then, or comes too late, is asked for anew, and nothing leaves with the yes of before', async () => {
+      const { deps } = w.people
+      for (const [title, wait, change] of [['Later 2', HOUR, true], ['Later 3', 3 * HOUR, false]] as const) {
+        const wants = lasting(title)
+        const id = waits(await w.gateway.act(wants))
+        await later(id, inMs(HOUR))
+        w.people.clock.forward(wait)
+        if (change) template = 'Dear {name}, the offer is over.'
+        await deps.store.inArea('finance', async (tx) => stepApproval(deps, tx, (await getApproval(tx, id, 'wait'))!, deps.clock.now()))
+        const next = waits(await w.gateway.act({ ...wants, approvalId: id }))
+        expect([next === id, (await w.people.approvals.get('finance', id))!.state, (await w.people.approvals.get('finance', next))!.state, named(title)]).toEqual([false, 'withdrawn', 'open', []])
+        // the new one can be put off as well, and the end of it is one task
+        await later(next, null)
+        expect(codeOf(await w.gateway.act({ ...wants, approvalId: next }))).toBe('done')
+        expect(named(title)).toHaveLength(1)
+      }
+    })
+
+    test('a stop that comes in between holds it. When it ends in time it goes out, and after an hour somebody is asked anew', async () => {
+      const { deps } = w.people
+      for (const [title, held, isAsked] of [['Later 4', HOUR / 2, false], ['Later 5', 2 * HOUR, true]] as const) {
+        const wants = lasting(title)
+        const id = waits(await w.gateway.act(wants))
+        await later(id, inMs(HOUR))
+        w.people.clock.forward(HOUR)
+        await deps.store.inArea('finance', async (tx) => stepApproval(deps, tx, (await getApproval(tx, id, 'wait'))!, deps.clock.now()))
+        w.stop = () => STOP
+        expect(codeOf(await w.gateway.act({ ...wants, approvalId: id }))).toBe('refused stopped')
+        w.people.clock.forward(held)
+        w.stop = () => null
+        const result = await w.gateway.act({ ...wants, approvalId: id })
+        expect([title, codeOf(result), named(title).length]).toEqual([title, isAsked ? 'waiting' : 'done', isAsked ? 0 : 1])
+      }
+    })
+
+    test('whoever waits only for a short time gets no yes for a later one', async () => {
+      const id = waits(await act('add-task', { title: 'Later 6', text: 'Regards' }))
+      expect(await later(id, inMs(HOUR))).toMatchObject({ kind: 'refused', problem: { code: 'no_later' } })
+    })
   })
 
   test('a no stays a no, also when it would be another text by now, and the yes for one text is none for another input', async () => {

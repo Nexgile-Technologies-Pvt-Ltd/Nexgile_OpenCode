@@ -54,6 +54,11 @@ export class RetryJobAt extends Error {
 export interface JobPlaces {
   /** Of the worker's PLATFORM_JOBS_CONCURRENCY places. */
   most(concurrency: number): number
+  /**
+   * EAS-4: these are no work for later. They are taken before the others, while they leave them a place: a job that could only wait for
+   * something that few can have at a time (a converter) then waits in the queue, where whoever comes with one is not behind a hundred.
+   */
+  isFirst?: boolean
 }
 
 export interface JobKindDefinition {

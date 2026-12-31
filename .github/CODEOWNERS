@@ -39,6 +39,8 @@
 /apps/cloud-runner/** @nexgileweb
 /apps/relay/** @nexgileweb
 /apps/platform-api/src/relay/** @nexgileweb
+/apps/own-machine/** @nexgileweb
+/apps/platform-api/src/modules/own-machines/** @nexgileweb
 /infra/** @nexgileweb
 /.github/workflows/** @nexgileweb
 /deploy/promotions/** @nexgileweb

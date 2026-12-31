@@ -11,7 +11,8 @@
  * first page's text too. REG-2: a file that another one replaces says which one counts (`replacedBy`), on its first
  * page's text too. TRC-3: a withdrawn file says since when and why it does not count (`withdrawn`), on its first page's
  * text too. TRC-8: `section` also takes the id of a section, as read_knowledge_outline and search_knowledge give it. What an answer
- * of a chat or an agent job reads is noted part by part, so that the chapters it did not read can be named (outline/reads.ts).
+ * of a chat or an agent job reads is noted part by part, so that the chapters it did not read can be named (outline/reads.ts). SOU-1: what
+ * an answer of a long recovery run reads is also noted for the run, which reads long files by their sections only (mcp/run-reads.ts).
  * JSY-4: a list of tickets that ServiceNow or Rally exported says which column holds what (`ticketExport`), on its first page's text too.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
@@ -25,6 +26,7 @@ import { sectionOf } from '../../knowledge/outline/sections.ts'
 import { knowledgeFileText, type KnowledgeFileText } from '../../knowledge/text.ts'
 import { ticketExportLine, ticketExportOf } from '../../trackers/exports.ts'
 import { McpToolFailure } from '../errors.ts'
+import { noteForRun, refusePastRunReads, refuseWholeFile } from '../run-reads.ts'
 import { mayReadKnowledgeFile } from '../work-project.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -38,9 +40,11 @@ const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 /** Notes the parts that end on the page, for the answer or the job that reads. An answer that ended meanwhile notes nothing. */
 async function noteWhatWasRead(deps: McpToolDeps, ctx: McpToolContext, org: McpOrganisation, file: KnowledgeFileText, from: number, to: number): Promise<void> {
   const at = ctx.agentTurn ?? ctx.agentJob
-  if (!at || at.orgId !== org.id || !knowledgeOutlineOn(deps, ctx, org.id)) return
+  if (!at || at.orgId !== org.id) return
   const parts = file.parts.filter((p) => p.end > from && p.end <= to).map((p) => p.part)
   if (parts.length === 0) return
+  await noteForRun(deps, ctx, org, { fileId: file.fileId, reading: file.reading!, parts }, to - from)
+  if (!knowledgeOutlineOn(deps, ctx, org.id)) return
   const reader = 'messageId' in at ? { messageId: at.messageId } : { jobId: at.jobId }
   await inOrg(deps, ctx, org, 'read_knowledge_file.note', (tx) => noteRead(tx, reader, file.fileId, file.reading!, parts))
 }
@@ -55,6 +59,8 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
     const file = await knowledgeFileText(tx, input.fileId, section)
     if (!file) return null
     if (typeof section === 'object' && section.reading !== file.reading) throw new McpToolFailure('invalid_input', SECTION_FROM_BEFORE)
+    await refusePastRunReads(tx, ctx)
+    if (section === undefined && knowledgeOutlineOn(deps, ctx, tx.orgId)) await refuseWholeFile(tx, ctx, { fileId: file.fileId, name: file.name, chars: file.markdown.length })
     const where = await tx.named('mcp.read_knowledge_file.project')<{ projectId: string | null; documentId: string | null }>`
       select f.project_id as "projectId", d.id as "documentId"
       from knowledge_files f left join spec_documents d on d.id = f.document_id and d.org_id = f.org_id and d.deleted_at is null

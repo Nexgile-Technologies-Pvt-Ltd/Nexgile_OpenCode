@@ -16,6 +16,7 @@ import { elsewhereWords } from './words'
 import './release.css'
 
 const TITLES: Readonly<Record<StudioReleaseNeed['code'], string>> = {
+  branch: 'studio.branches.release.title',
   check: 'studio.releases.need.check.title', map: 'studio.releases.need.map.title', known_answers: 'studio.releases.need.known.title', tests: 'studio.releases.need.tests.title', severity: 'studio.releases.need.severity.title',
   number: 'studio.releases.need.number.title', owners: 'studio.releases.need.owners.title', connections: 'studio.releases.need.connections.title',
   second_person: 'studio.releases.need.person.title', key: 'studio.releases.need.key.title',
@@ -53,6 +54,8 @@ function More({ need, orgSlug, projectId, keyHref, releaseHref }: { need: Studio
   const { t } = useTranslation()
   const link = (href: string, words: string, name: string) => <ShellLink href={href} className={`${LINK} mt-auto w-fit pt-1`} data-need-link={name}>{words}</ShellLink>
   switch (need.code) {
+    case 'branch':
+      return link(studioProjectPath(orgSlug, projectId, 'git'), t('studio.branches.release.link'), 'branch')
     case 'check':
       return (
         <>
@@ -119,6 +122,7 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
   const elsewhere = elsewhereWords(t, needs, named?.name ?? '')
   const sentence = (need: StudioReleaseNeed): string => {
     switch (need.code) {
+      case 'branch': return t(need.ok ? 'studio.branches.release.ok' : 'studio.branches.release.no', { branch: need.branch })
       case 'check': return need.ok ? t('studio.releases.need.check.ok') : t('studio.releases.need.check.missing', { count: need.errors, number: formatNumber(need.errors) })
       case 'map':
         return need.ok

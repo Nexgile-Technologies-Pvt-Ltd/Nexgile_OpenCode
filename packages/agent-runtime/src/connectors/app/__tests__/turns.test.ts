@@ -58,6 +58,35 @@ test('after a no the next one may begin at once, and after an answer that never 
   expect(lost.seen.at(-1)).toBe('end false')
 })
 
+test('what others have written down in the run comes with a turn that holds them off, and without the turn nothing goes out', async () => {
+  const { run, seen } = world()
+  const inRun = (got: Awaited<ReturnType<NonNullable<CallMemory['inRun']>>>): CallMemory => ({ known: null, write: async () => {}, inRun: async () => (seen.push('in run'), got) })
+  let isOurs = true
+  const turn = { isOurs: () => isOurs, end: async (isSettled: boolean) => void seen.push(`end ${isSettled}`) }
+  expect((await run(async ({ inRun: others, ask }) => { const all = await others(); await ask(change); return all as never }, inRun({ turn, written: [{ paid: ['Kim'] }] }))).value).toEqual([{ paid: ['Kim'] }])
+  expect(seen.splice(0)).toEqual(['in run', 'POST', 'end true'])
+  await expect(run(async ({ inRun: others, ask }) => { await others(); isOurs = false; await ask(change); return null }, inRun({ turn, written: [] }))).rejects.toMatchObject({ kind: 'not_sent', code: 'too_many_calls' })
+  await expect(run(async ({ inRun: others, ask }) => { await others(); await ask(change); return null }, inRun(null))).rejects.toMatchObject({ kind: 'not_sent', code: 'too_many_calls', mayPass: true })
+  expect(seen).toEqual(['in run', 'end true', 'in run'])
+  // a read, and a call without a ledger, have nobody beside them
+  for (const [kind, memory] of [['read', inRun({ turn, written: [{ paid: ['Kim'] }] })], ['write', { known: null, write: async () => {} }]] as const) expect((await world({ kind }).run(async ({ inRun: others }) => (await others()) as never, memory)).value).toEqual([])
+})
+
+test('an answer that costs money goes once, also when it is a GET, and when it is lost nobody knows', async () => {
+  const get = { method: 'GET', path: '/x' } as const
+  const sent: Array<[boolean, boolean]> = []
+  const asking = (kind: 'read' | 'write', isLost = false) => byFunction({
+    kind, what: 'Apollo', named: async ({ ask }: Parameters<AppFunction>[0]) => { await ask(get, {}, { costs: true }); return null }, action: { code: 'test' }, limit: 1, call: {}, input: {}, run: {}, settings: {}, now: () => new Date(0), signal: new AbortController().signal,
+    ask: async (_: unknown, __: unknown, how: { costs?: true }, isRead: boolean) => { sent.push([isRead, how.costs === true]); if (isLost) throw new CallFailure('not_known', 'connection_lost', 'Gone.'); return answer() },
+  } as never)
+  await asking('write')
+  expect(sent).toEqual([[false, true]])
+  await expect(asking('write', true)).rejects.toMatchObject({ kind: 'not_known' })
+  // a read is asked again whenever somebody likes, so it may cost nothing
+  await expect(asking('read')).rejects.toThrow('costs money')
+  expect(sent).toHaveLength(2)
+})
+
 test('a read, and a call without a ledger, wait for nobody', async () => {
   const read = world({ kind: 'read' })
   await read.run(async ({ turn, ask }) => { await turn('book'); await ask({ method: 'GET', path: '/x' }); return null })

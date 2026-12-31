@@ -6,6 +6,7 @@ import type { Decimal, JsonObject } from '../contracts/json.ts'
 import type { Encrypted, TakeOptions } from './encrypted.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { BAD_RUN_STATES } from './run-facts.ts'
+import { isTriedAgain } from './series.ts'
 
 // --- When there was a cause -------------------------------------------------------------------------------------------------------------------
 
@@ -368,12 +369,12 @@ const ofReal = (tx: AreaTx, { package: name, agent }: AlertRuns) => {
   return part`r.area_id = ${tx.area} and r.record_deleted_by is null and not r.is_test ${name === undefined ? part`` : part`and r.package = ${name}`} ${agent === undefined ? part`` : part`and f.uses @> array['agent:' || ${agent}::text]`}`
 }
 
-/** Of the runs that ended after `from`, how many failed. One that a person canceled is neither. `most`: the workflow with the most of them. */
+/** Of the runs that ended after `from`, how many failed. One that a person canceled is neither, and so is one that failed and is tried again. `most`: the workflow with the most of them. */
 export async function countFailedRuns(tx: AreaTx, whose: AlertRuns, { from, to }: { from: Date; to: Date }): Promise<{ ended: number; failed: number; most: { package: string; workflow: string } | null }> {
   const rows = await sqlOf(tx)<{ package: string; workflow: string; ended: number; failed: number }>`
     select r.package, r.workflow, count(*)::int as ended, (count(*) filter (where r.state in (select jsonb_array_elements_text(${JSON.stringify(BAD_RUN_STATES)}::text::jsonb))))::int as failed
     from runs r join run_facts f on f.area_id = r.area_id and f.run_id = r.id
-    where ${ofReal(tx, whose)} and r.ended_at > ${from} and r.ended_at <= ${to} and r.state <> 'canceled'
+    where ${ofReal(tx, whose)} and r.ended_at > ${from} and r.ended_at <= ${to} and r.state <> 'canceled' and not ${isTriedAgain(tx)}
     group by r.package, r.workflow order by failed desc, r.package, r.workflow`
   const [first] = rows
   return { ended: rows.reduce((sum, row) => sum + row.ended, 0), failed: rows.reduce((sum, row) => sum + row.failed, 0), most: first && first.failed > 0 ? { package: first.package, workflow: first.workflow } : null }
@@ -418,7 +419,7 @@ export async function listWaitingApprovals(tx: AreaTx): Promise<WaitingApprovals
   return all(await sqlOf(tx)<WaitingApprovals>`
     select asked.role, count(*)::int as waiting, min(a.created_at) as since
     from approvals a cross join lateral (select a.role union select a.stand_in_role where a.stand_in_role is not null and a.stand_in_asked_at is not null) asked (role)
-    where a.area_id = ${tx.area} and a.state = 'open' group by asked.role order by asked.role`)
+    where a.area_id = ${tx.area} and a.state = 'open' and a.goes_at is null group by asked.role order by asked.role`)
 }
 
 /** The schedules that should have started a run and did not. `title`: what the area calls it. Null: it has the name of its package. */
@@ -455,7 +456,7 @@ export async function listEndingThings(tx: AreaTx, before: Date): Promise<Ending
     select t.code, (case when t.code = 'key.ends_soon' then jsonb_build_object('key', coalesce(k.name, t.about ->> 'key')) else t.about - 'state' - 'until' end)::text as about,
       coalesce((t.about ->> 'until')::timestamptz, k.ends_at) as until
     from troubles t left join access_keys k on t.code = 'key.ends_soon' and k.area_id = t.area_id and k.id = t.about ->> 'key'
-    where t.area_id = ${tx.area} and t.code in ('connection.secret_ends', 'connection.certificate_ends', 'key.ends_soon', 'release.key_ends_soon', 'model.ends_soon')
+    where t.area_id = ${tx.area} and t.code in ('connection.secret_ends', 'connection.certificate_ends', 'key.ends_soon', 'release.key_ends_soon', 'model.ends_soon', 'secret.renew_soon')
     union all
     select 'identity.ends_soon', jsonb_build_object('package', i.package, i.kind, i.id)::text, (i.until + 1)::timestamp at time zone a.time_zone
     from identities i join areas a on a.id = i.area_id where i.area_id = ${tx.area} and i.until is not null and (i.until + 1)::timestamp at time zone a.time_zone < ${before}

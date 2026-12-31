@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { type SheetContent, type SheetView, shownPage } from '@nexgile/agent-spec/sheets'
 import { type SheetHost, SheetPane } from '@nexgile/agent-picture/sheets'
 import type { TrySource, TryTool } from '@nexgile/agent-spec/studio-link'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { IsolatedFrame } from '@nexgile/ui/frames'
 import { activeLanguage } from '../../../format'
 import { ensureWebFrames } from '../../../host/frames'
@@ -83,7 +84,7 @@ function Over({ id, isUnder, onClose, children }: { id: string; isUnder: boolean
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const shown = dialog.current
-    const opener = focusPlace(document.activeElement === document.body ? null : document.activeElement)
+    const opener = focusPlace(isFocusLost() ? null : document.activeElement)
     showDialog(shown)
     return () => { shown?.close(); opener.restore() }
   }, [])

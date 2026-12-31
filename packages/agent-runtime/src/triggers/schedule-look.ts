@@ -7,6 +7,7 @@ import { CannotRun, nameOfCase } from '../interpreter/index.ts'
 import { type AreaSchedule, isOwnSchedule, placeOfSchedule } from '../schedules/index.ts'
 import type { TriggerRow } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, type CheckedStart, inputOfPlanned, triggerOf } from './checked-start.ts'
+import { whyNotBegins } from '../series/setting.ts'
 import { packageSettings, scheduleOf, whyNotByClock } from './rows.ts'
 import { type PlannedTime, plannedTimes } from './schedule.ts'
 
@@ -55,6 +56,8 @@ export function lookAtSchedule(pkg: AgentPackage | null, key: string, value: Are
   const next = plannedTimes(scheduleOf(row), now, NEXT)
   const starts = next.filter(({ leftOut }) => !leftOut)
   if (starts.length === 0) return { ...none(value?.at || next.length === 0 ? ['at'] : ['leaveOut'], next.length === 0 ? 'No day has this time.' : 'Every day with this time is left out, so nothing would ever start.'), next }
+  const unsafe = whyNotBegins(value?.tryAgain?.begins, workflow.safe_again)
+  if (unsafe) return { ...none(['tryAgain', 'begins'], unsafe), next }
   const start = opened(pkg, place.workflow)
   if (!start) return none([], 'This version of the Runtime cannot read the workflow.')
   const [first, second] = starts.slice(0, 2).map(({ at }, n) => beginning(start, row, at, n))

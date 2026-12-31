@@ -4,6 +4,7 @@
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { OldSystemAutoError, OldSystemNumbers, RecoveryRunKind } from '@nexgile/platform-client'
+import { HOLDS } from '../rule-certainty.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
 export interface SystemRow {
@@ -165,7 +166,7 @@ export async function featuresOf(tx: OrgTx, projectId: string, repositoryIds: re
 export async function countRulesOf(tx: OrgTx, documentIds: readonly string[]): Promise<{ rules: number; withRules: string[] }> {
   const rows = await tx.named('specs.old_system.rules')<{ id: string; rules: number }>`
     select document_id as id, count(*)::int as rules from feature_rules
-    where org_id = ${tx.orgId} and document_id = any(${uuidArray(documentIds)}::uuid[]) and gone_at is null group by document_id`
+    where org_id = ${tx.orgId} and document_id = any(${uuidArray(documentIds)}::uuid[]) and gone_at is null and ${HOLDS(tx, tx.fragment`feature_rules`)} group by document_id`
   return { rules: rows.reduce((n, r) => n + r.rules, 0), withRules: rows.map((r) => r.id) }
 }
 
@@ -262,7 +263,7 @@ export async function rulesWaiting(tx: OrgTx, runId: string | null): Promise<num
     from recovery_documents d left join spec_documents own on own.org_id = d.org_id and own.id = d.document_id and own.deleted_at is null and own.retired_at is null
       cross join lateral (
         select (select count(*) from rule_verdicts v where v.recovery_document_id = d.id) as proposed,
-          (select count(*) from feature_rules r where r.org_id = d.org_id and r.document_id = own.id and r.gone_at is null) as accepted) n
+          (select count(*) from feature_rules r where r.org_id = d.org_id and r.document_id = own.id and r.gone_at is null and ${HOLDS(tx, tx.fragment`r`)}) as accepted) n
     where d.org_id = ${tx.orgId} and d.run_id = ${runId}::uuid and (d.document_id is null or (own.id is not null and ${NOT_ACCEPTED(tx)}))`
   return row!.rules
 }

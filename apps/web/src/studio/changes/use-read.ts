@@ -24,3 +24,10 @@ export function useRead<T>(read: ((signal: AbortSignal) => Promise<T>) | null): 
   const isNow = answer.of === read && answer.turn === turn
   return { value: isNow ? answer.value : null, error: isNow ? answer.error : null, reading: read !== null && !isNow, again }
 }
+
+/** What was read last stays while it is read again, and when that fails. */
+export function useKeptAnswer<T>({ value, error, reading }: { value: T | null; error: unknown; reading: boolean }): { value: T | null; error: unknown } {
+  const [kept, setKept] = useState<{ value: T | null; error: unknown }>({ value: null, error: null })
+  if (!reading && (kept.error !== error || (value !== null && kept.value !== value))) setKept({ value: value ?? kept.value, error })
+  return kept
+}

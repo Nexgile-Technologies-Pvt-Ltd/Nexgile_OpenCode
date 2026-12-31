@@ -54,9 +54,9 @@ describe('the places of the requirements that may be about a theme', () => {
   })
 
   test("a requirement is said with its story, up to its first criterion; a text whose list nobody reads as criteria is said whole", () => {
-    const of = (markdown: string, id: string) => {
-      const anchors = sourceAnchorsOf(markdown, 'requirements')
-      return wordsAt(markdown.split('\n'), anchors.find((a) => a.id === id)!, anchors, 'requirements')
+    const of = (markdown: string, id: string, kind = 'requirements') => {
+      const anchors = sourceAnchorsOf(markdown, kind)
+      return wordsAt(markdown.split('\n'), anchors.find((a) => a.id === id)!, anchors)
     }
     const text = of(basket.markdown, '1')
     expect(text).toContain('A basket stays')
@@ -64,6 +64,10 @@ describe('the places of the requirements that may be about a theme', () => {
     expect(text).not.toContain('SHALL')
     const loose = '# Requirements\n\n## Requirements\n\n### Requirement 1: A basket stays\n\n- it is there on every device\n- it is there for 30 days\n'
     expect(of(loose, '1')).toContain('it is there for 30 days')
+    // on the page of a feature too (DPH-1); a rule of one line is its sentence
+    const feature = '# Basket\n\n## Requirements\n\n- REQ-BAS-002 It is kept.\n\n### REQ-BAS-001: A basket stays\n\n**User Story:** As a buyer, I want my basket on every device.\n\n#### Acceptance Criteria\n\n1. The basket SHALL stay for 30 days.\n'
+    expect(of(feature, 'REQ-BAS-001', 'feature')).toBe('A basket stays\n**User Story:** As a buyer, I want my basket on every device.')
+    expect([of(feature, 'AC-BAS-001.1', 'feature'), of(feature, 'REQ-BAS-002', 'feature')]).toEqual(['The basket SHALL stay for 30 days.', 'It is kept.'])
   })
 })
 

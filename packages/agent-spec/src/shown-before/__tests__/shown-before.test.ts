@@ -23,3 +23,19 @@ test('of many letters the first ones are whole, and of the others everybody read
 test('a list of records has no text, so all of them stand there', () => {
   expect(shownBefore({ parts: Array.from({ length: 200 }, (_, at) => ({ to: `Account ${at}` })), records: 200 }).parts).toHaveLength(200)
 })
+
+test('a change of rights and an older version are tables of their own, and a system that has none leaves them out', () => {
+  const rights = Array.from({ length: 237 }, (_, at) => ({ who: `Person ${at + 1}`, before: 'read', after: at < 210 ? null : 'read' }))
+  const view = shownBefore({ parts: [{ title: 'Travel policy.docx' }], rights, versions: [{ version: '5.0', by: 'Mia Member', at: null, comment: 'New limits', isNow: true }, { version: '4.0', by: null, at: null, comment: null }] })
+  expect([view.rights!.rows.length, view.rights!.more, view.rights!.moreChanges]).toEqual([200, 37, 10])
+  expect(view.rights!.rows[0]).toEqual({ who: 'Person 1', about: null, before: 'read', after: null })
+  expect(view.versions!.map(({ version, isNow }) => [version, isNow])).toEqual([['5.0', true], ['4.0', false]])
+  expect(ShownBeforeView.parse(view)).toEqual(view)
+  expect(Object.keys(shownBefore({ parts: [] }))).not.toContain('rights')
+})
+
+test('what each picture shows for people who cannot see it stays with its part, and where the system takes no such words there is no word of it', () => {
+  const view = shownBefore({ parts: [{ text: 'Two', files: ['f-1', 'f-2'], described: ['A lamp', null] }, { text: 'None', files: ['f-3'] }], facts: [{ kind: 'until', value: '2027-01-21T09:00:00Z' }] })
+  expect(view.parts).toEqual([{ to: null, title: null, text: 'Two', files: ['f-1', 'f-2'], described: ['A lamp', null] }, { to: null, title: null, text: 'None', files: ['f-3'] }])
+  expect(ShownBeforeView.parse(view)).toEqual(view)
+})

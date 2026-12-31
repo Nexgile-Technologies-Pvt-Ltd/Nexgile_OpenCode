@@ -15,7 +15,8 @@ export const CHOICES_EVERY_MS = 5_000
 
 /** Somebody came to the project or left it, or has another role on it or on a part. */
 export const changesPeople: Concerns = ({ objectType }) => objectType === 'member'
-export const changesPhases: Concerns = ({ objectType }) => objectType === 'phase'
+/** Also when work from before was taken over or taken back (PAS-2): it brings phases of its own. */
+export const changesPhases: Concerns = ({ objectType }) => objectType === 'phase' || objectType === 'past_work'
 /** A spec came, went or has another name; not each change of its texts. */
 export const changesSpecs: Concerns = ({ objectType }) => objectType === 'spec'
 /** A document came, went or has another name or place; not each change of its text (`specs.document.changed`). */

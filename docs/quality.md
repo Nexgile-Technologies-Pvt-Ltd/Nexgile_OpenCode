@@ -77,11 +77,12 @@ when a screen changes a lot.
 `id`, its budget's name in `budgets.json` (`rendererInitialCssKb`, ...) or
 `lazyOnly:<marker>`, which the trend report matches between runs.
 
-Measured on `main` (Linux, Nov 2026): renderer JS 7,000 KB (71%), gzipped
-2,098 KB (75%), renderer CSS 298 KB (**99%**), main process 49,300 KB
-(**95%**), preload 205 KB (29%). The CSS and the main process are above 90%,
-so every run's report warns about them until they are reduced or their
-budgets are raised with a reason (see "Changing a budget").
+Measured on `main` (Linux, 30 Dec 2026): renderer JS 7,065 KB (72%), gzipped
+2,076 KB (74%), renderer CSS 297 KB (**99%**), main process 43,773 KB (84%),
+preload 424 KB (61%). The CSS is above 90%, so every run's report warns about
+it until it is reduced or its budget is raised with a reason (see "Changing a
+budget"). `packages/app-ui/src/renderer/index.css` names the parts whose classes
+are not in it (`@source not`), because no window of the desktop app shows them.
 
 ### Runtime (`apps/electron/e2e/performance.e2e.ts`, all three OSes)
 
@@ -385,21 +386,27 @@ that is not in its part.
 `packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
 app's and the web's strings: about 27,400 of them and 452 KB gzip on
 23 Dec 2026, more than half of it the Specs pages' `specs.*`. The web
-build splits it in four (WEB-12, `apps/web/build/locale-split.ts`):
+build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
 
 - `locale-en-<hash>.js`, loaded at start: every key that a module of the
   shell names. The shell is what the entry reaches, by static or lazy imports,
   before the Specs area (`apps/web/src/specs/routes.tsx`), the Studio area
-  (`apps/web/src/studio/routes.tsx`) and the shared app's mount modules. A key counts as named when a string in the code equals it, or
-  starts it in a template or a concatenation; then every key under that prefix
-  goes in.
+  (`apps/web/src/studio/routes.tsx`), Cowork's page Security, the settings and
+  the account, and the shared app's mount modules. A key counts as named when a
+  string in the code equals it, or starts it in a template or a concatenation;
+  then every key under that prefix goes in.
 - `locale-en-specs-<hash>.js`, the other keys the Specs area names. It loads
   together with the area's page (`apps/web/src/shell/routes.tsx`).
 - `locale-en-studio-<hash>.js`, the same for the Studio area. The build fails
   when a module or a text of Studio is in what the app loads at its start
   (`studioAtStart` in `apps/web/build/guards.ts`).
+- `locale-en-security-<hash>.js`, the same for Cowork's page Security
+  (`SECURITY_BOUNDARIES`; the page is loaded with `withSecurityStrings`).
+- `locale-en-settings-<hash>.js`, the same for the settings of an organisation
+  and the account (`SETTINGS_BOUNDARIES`; loaded with `withSettingsStrings`). A
+  new page among the settings is named in that list.
 - `locale-en-app-<hash>.js`, the rest, and what the shared app has in common
-  with the two areas. The workspace page loads it before it mounts the shared
+  with the areas. The workspace page loads it before it mounts the shared
   app (`apps/web/src/app-strings.ts`).
 
 A page outside an area that imports one of its modules puts that
@@ -418,7 +425,13 @@ whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
 A key the shell asks for and does not have loads the other strings too, shows
 once they arrive, and is logged as an error, which fails the end-to-end
 tests' console guard. The development server does not split: it serves all
-of `en.json`. The desktop renderer is unchanged.
+of `en.json`.
+
+The desktop app has no page of Specs, Studio or the web shell. Its build leaves
+out the keys of those three that no module of its windows names
+(`apps/electron/vite/desktop-strings.ts`, with `ownerOfKey` of
+`packages/shared/src/i18n/prefixes.ts`): on 30 Dec 2026 they were 4.2 of the
+file's 5.1 MB. A module that begins to name one of them brings it back.
 
 ### Runtime budgets (`apps/web/e2e/performance.e2e.ts`, Chromium)
 
@@ -439,11 +452,11 @@ Screens fill up one small button at a time, and nobody notices. So one test open
 
 | What | Target of a rebuilt page |
 |---|---|
-| Where the content starts, from the top of the window: the first line of a document, of a list, of a form | 160 px |
+| Where the content starts, from the top of the window: the first line of a document, of a list, of a form | 160 px, or what the row of the page names: 172 px for the texts of a spec, 189 px for the list of requirements |
 | Buttons, links and fields above that line, the app's header included, the project's side menu not | 15 (20 with the agent's panel open, which has five of its own) |
 | Parts wider than the window | none |
 | Presses from the project's home to one of its 22 places, at 1440×900; reached since 28 December 2026 with the side menu (SHL-1) | 1 to the daily ones and Settings, 2 to every other |
-| In a list, at 1440×900: rows that stand whole in the window, and controls in it | knowledge 20 rows and 34 controls, skills 18 rows, work items 29 controls |
+| In a list, at 1440×900: rows that stand whole in the window, and controls in it | knowledge 12 rows and 32 controls, skills 11 rows and 38 controls, work items 29 controls |
 
 A page is held to its target once it is rebuilt (plan #1848). Until then the test holds it to the numbers it had on
 28 December 2026: it may become better, not worse. A failure names every control it counted.
@@ -452,6 +465,10 @@ A page is held to its target once it is rebuilt (plan #1848). Until then the tes
 row.** That task adds `reached` to the row, with what the new page keeps, and from then on the page is held to
 the target. Nobody raises a number to make the test green: what is too much goes into the page's menu,
 or away.
+
+The numbers were set again once, on 31 December 2026. Specs had got a calmer look with more room around its lists and
+larger rows, and the owner of the product chose to keep it. Since then most pages begin 6 pixels further down than the plan
+asked for, and Knowledge and Skills show 12 and 11 rows where the targets were 20 and 18.
 
 The functions are in `apps/web/e2e/specs/support/measure.ts`, for the test of a single screen too: `firstTextLine`,
 `controlsAbove`, `overflow`, `pressesTo`, `rowsShown`, and `openStill`, which opens a page and waits until every answer is

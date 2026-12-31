@@ -23,7 +23,7 @@
  */
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CodeToday, FeatureRuleChange, FeatureRuleList, FeatureRuleView, RuleSpec } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
@@ -42,7 +42,7 @@ import { specPath } from '../paths'
 import { SendRules } from '../rule-checks/SendRules'
 import { SecondLookLink } from '../second-look/SecondLookLink'
 import { isOtherRule, countsWords, markedCounts, notConfirmed, wordsOfTheCode } from './certainty'
-import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
+import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, holding, ruleBlocks, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
 import { NumberRules } from './NumberRules'
 import { ConfirmProblem, ConfirmRuleButton, mayConfirmRules, RuleCertaintyState, useConfirmRule, type ConfirmState } from './RuleCertainty'
 import { hasDecisionAction, RuleDecisionAction, RuleDecisionState, useRuleDecisions, type DecisionPlace, type RuleDecisions } from './RuleDecision'
@@ -101,7 +101,32 @@ export interface ConfirmProps {
 /** What nothing else in the tab says: the other reasons have lines of their own (what was decided, the check beside the code, the changed lines). */
 const isAsked = (c: CodeToday): boolean => c.why === 'undecided'
 
-function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, handbook, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; marked: boolean; tested: boolean; confirm: ConfirmProps | null; decisions: RuleDecisions | null; place: DecisionPlace | null; why: WhyProps | null; handbook: RuleHandbookSource | null; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
+interface RuleItemProps {
+  rule: FeatureRuleView
+  filter: RuleFilter
+  selected: boolean
+  marked: boolean
+  tested: boolean
+  confirm: ConfirmProps | null
+  decisions: RuleDecisions | null
+  place: DecisionPlace | null
+  why: WhyProps | null
+  handbook: RuleHandbookSource | null
+  hrefOf: HrefOf
+  date(iso: string): string
+  onShow(ruleId: string): void
+  /** Of a requirement: its criteria that are listed. */
+  children?: ReactNode
+}
+
+/** DPH-1: the criteria of a requirement, below its title. */
+const CriteriaList = ({ rule, children }: { rule: FeatureRuleView; children: ReactNode }) => (
+  <ul className="ml-1 flex min-w-0 flex-col gap-2 border-l border-border pl-3 pt-1" aria-label={ruleLabel(rule, 80)} data-rule-criteria={rule.id}>
+    {children}
+  </ul>
+)
+
+function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, handbook, hrefOf, date, onShow, children }: RuleItemProps) {
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
   const plans = filter !== 'today' && rule.changes.length > 0
@@ -121,7 +146,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
     >
       <p className="min-w-0 break-words">
         {rule.ref && <span className="font-medium">{rule.ref} </span>}
-        <span data-rule-text="">{ofTheCode ?? rule.text}</span>
+        <span className={rule.kind === 'requirement' ? 'font-medium' : undefined} data-rule-text="">{ofTheCode ?? rule.text}</span>
       </p>
       {ofTheCode !== null && (
         <div className="flex min-w-0 flex-col gap-1 border-l-2 border-border pl-2" data-rule-says-now="">
@@ -175,6 +200,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
           {rule.retired.replacedBy && <p className="break-words">{t('specs.rules.rule.inItsPlace', { rule: rule.retired.replacedBy.ref ?? rule.retired.replacedBy.text })}</p>}
         </div>
       )}
+      {children}
     </li>
   )
 }
@@ -220,13 +246,19 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
   // without marks there is no such filter, also not one that was set before a confirmation was taken back
   const only = onlyNotConfirmed && numbers !== null
   const shown = only ? notConfirmed(filterRules(all, filter)) : filterRules(all, filter)
+  const inGroup = (rules: FeatureRuleView[]) => ruleBlocks(rules, all)
   const groups = [
-    { id: 'requirements', title: 'specs.rules.group.requirements', rules: shown.filter((r) => r.state !== 'retired' && r.section === 'requirements') },
-    { id: 'behaviour', title: 'specs.rules.group.behaviour', rules: shown.filter((r) => r.state !== 'retired' && r.section === 'behaviour') },
-    { id: 'retired', title: 'specs.rules.group.retired', rules: shown.filter((r) => r.state === 'retired') },
-  ].filter((g) => g.rules.length > 0)
+    { id: 'requirements', title: 'specs.rules.group.requirements', blocks: inGroup(shown.filter((r) => r.state !== 'retired' && r.section === 'requirements')) },
+    { id: 'behaviour', title: 'specs.rules.group.behaviour', blocks: inGroup(shown.filter((r) => r.state !== 'retired' && r.section === 'behaviour')) },
+    { id: 'retired', title: 'specs.rules.group.retired', blocks: inGroup(shown.filter((r) => r.state === 'retired')) },
+  ].filter((g) => g.blocks.length > 0)
+  const item = (rule: FeatureRuleView, criteria?: ReactNode) => (
+    <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} handbook={handbook} hrefOf={hrefOf} date={date} onShow={onShow}>
+      {criteria}
+    </RuleItem>
+  )
   return (
-    <section className="flex min-w-0 flex-col gap-3 text-label-sm" data-rules={shown.length} data-rules-filter={filter}>
+    <section className="flex min-w-0 flex-col gap-3 text-label-sm" data-rules={holding(shown).length} data-rules-filter={filter}>
       {numbers && <p className="font-medium" data-rules-counts="">{t(countsWords(numbers).key, countsWords(numbers).values)}</p>}
       {read && <p data-rules-code={`${read.agree}/${read.checked}`}>{t('specs.rules.code.counts', { count: read.checked, agree: read.agree })}</p>}
       {tested && (
@@ -258,9 +290,20 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
           <div key={g.id} className="flex min-w-0 flex-col gap-2" data-rules-group={g.id}>
             <h3 id={`${id}-${g.id}`} className="font-semibold">{t(g.title)}</h3>
             <ul className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-${g.id}`}>
-              {g.rules.map((rule) => (
-                <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} handbook={handbook} hrefOf={hrefOf} date={date} onShow={onShow} />
-              ))}
+              {g.blocks.map(({ rule, isListed, criteria }) => {
+                const below = criteria.length > 0 && <CriteriaList rule={rule}>{criteria.map((c) => item(c))}</CriteriaList>
+                if (isListed) return item(rule, below)
+                // only some of its criteria are listed: its title says whose they are
+                return (
+                  <li key={rule.id} className="flex min-w-0 flex-col gap-1.5 border-t border-border pt-2 first:border-t-0 first:pt-0" data-rule-of={rule.id}>
+                    <p className="min-w-0 break-words text-foreground/70">
+                      {rule.ref && <span className="font-medium">{rule.ref} </span>}
+                      {rule.text}
+                    </p>
+                    {below}
+                  </li>
+                )
+              })}
             </ul>
           </div>
         ))

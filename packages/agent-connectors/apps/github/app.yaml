@@ -172,8 +172,8 @@ actions:
       en: 'The one that was changed last comes first. Say where to look: "repos", or all of an "owner". "query" takes a question in the search language of GitHub, beside the other fields.'
       de: 'Das zuletzt geänderte zuerst. Sagen Sie, wo gesucht wird: „repos“ oder alle eines „owner“. „query“ nimmt eine Frage in der Suchsprache von GitHub, neben den anderen Feldern.'
     words:
-      en: [search issues, list issues, open bugs, issues of a repository, issues of a colleague, what is still open, is there an issue about this already]
-      de: [Issues suchen, Issues auflisten, offene Fehler, Issues eines Repositorys, Issues eines Kollegen, was ist noch offen, gibt es dazu schon ein Issue]
+      en: [search issues, list issues, open bugs, issues of a repository, issues of a colleague, what is still open, is there an issue about this already, which bugs are open, who has which bugs, open errors]
+      de: [Issues suchen, Issues auflisten, offene Fehler, Issues eines Repositorys, Issues eines Kollegen, was ist noch offen, gibt es dazu schon ein Issue, welche Fehler sind offen, wer hat welche Fehler, offene Bugs]
     docs: &search https://docs.github.com/en/rest/search/search#search-issues-and-pull-requests
     changes: false
     right: &look [&issues "issues:read", &meta "metadata:read"]
@@ -664,8 +664,8 @@ actions:
     title: { en: Add or remove labels, de: Labels hinzufügen oder entfernen }
     about: { en: "The other labels stay. A pull request has labels too, under its own number.", de: "Die anderen Labels bleiben. Auch ein Pull Request hat Labels, unter seiner Nummer." }
     words:
-      en: [set a label, tag an issue, sort issues, triage, take a label away]
-      de: [Label setzen, Issue kennzeichnen, Issues sortieren, Triage, Label wegnehmen]
+      en: [set a label, tag an issue, sort issues, triage, take a label away, put a label on, mark an issue as urgent]
+      de: [Label setzen, Issue kennzeichnen, Issues sortieren, Triage, Label wegnehmen, Label anhängen, ein Label dranhängen, als dringend kennzeichnen]
     docs: https://docs.github.com/en/rest/issues/labels#add-labels-to-an-issue
     changes: true
     undo: null
@@ -957,8 +957,8 @@ actions:
     title: { en: List commits, de: Commits auflisten }
     about: { en: 'The newest first. "path" gives only those that have touched this file or folder.', de: 'Die neuesten zuerst. „path“ gibt nur die, die diese Datei oder diesen Ordner berührt haben.' }
     words:
-      en: [history of a file, who has changed this, what is new in the code, last changes, git log, blame]
-      de: [Geschichte einer Datei, wer hat das geändert, was ist neu im Code, letzte Änderungen, Git-Log, Blame]
+      en: [history of a file, who has changed this, what is new in the code, last changes, git log, blame, show the last commits, newest commits]
+      de: [Geschichte einer Datei, wer hat das geändert, was ist neu im Code, letzte Änderungen, Git-Log, Blame, die letzten Commits zeigen, neueste Commits]
     docs: https://docs.github.com/en/rest/commits/commits#list-commits
     changes: false
     right: *files
@@ -1116,8 +1116,8 @@ actions:
       en: '"text" replaces the whole text, and "addText" only adds something at the end. "draft" makes it a draft or ready for a review. A label that says that it can be merged is refused.'
       de: '„text“ ersetzt den ganzen Text, „addText“ fügt nur am Ende etwas an. „draft“ macht ihn zum Entwurf oder bereit zur Prüfung. Ein Label, das zum Übernehmen auffordert, wird abgelehnt.'
     words:
-      en: [edit a pull request, new title of a PR, ready for review, back to draft, other target branch, label a pull request, assign a pull request]
-      de: [Pull Request bearbeiten, neuer Titel eines PR, bereit zur Prüfung, zurück zum Entwurf, anderer Zielbranch, Pull Request mit Label versehen, Pull Request zuweisen]
+      en: [edit a pull request, new title of a PR, ready for review, back to draft, other target branch, label a pull request, assign a pull request, mark a pull request as ready for review]
+      de: [Pull Request bearbeiten, neuer Titel eines PR, bereit zur Prüfung, zurück zum Entwurf, anderer Zielbranch, Pull Request mit Label versehen, Pull Request zuweisen, Pull Request als bereit zur Prüfung markieren]
     docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request
     changes: true
     undo: null
@@ -1310,8 +1310,8 @@ actions:
     title: { en: Answer a comment at a line, de: Auf einen Kommentar zu einer Zeile antworten }
     about: { en: "The answer stands below it, at the same line. Whether the talk is settled stays with people.", de: "Die Antwort steht darunter, an derselben Zeile. Ob das Gespräch erledigt ist, entscheiden Menschen." }
     words:
-      en: [reply to a review, answer the reviewer, say what was changed]
-      de: [auf ein Review antworten, dem Prüfer antworten, sagen was geändert wurde]
+      en: [reply to a review, answer the reviewer, say what was changed, answer a reviewer, reply to a comment of the reviewer]
+      de: [auf ein Review antworten, dem Prüfer antworten, sagen was geändert wurde, einer Prüferin antworten]
     docs: https://docs.github.com/en/rest/pulls/comments#create-a-reply-for-a-review-comment
     changes: true
     undo: delete-review-comment
@@ -2151,8 +2151,8 @@ actions:
     title: { en: Assign people, de: Personen zuweisen }
     about: { en: "To an issue or a pull request. Whoever has it already keeps it, unless the step takes them away.", de: "Einem Issue oder einem Pull Request. Wer es schon hat, behält es, außer der Schritt nimmt ihn weg." }
     words:
-      en: [give an issue to somebody, who works on it, take over an issue, hand over a pull request]
-      de: [Issue jemandem geben, wer arbeitet daran, Issue übernehmen, Pull Request übergeben]
+      en: [give an issue to somebody, who works on it, take over an issue, hand over a pull request, assign an issue to somebody]
+      de: [Issue jemandem geben, wer arbeitet daran, Issue übernehmen, Pull Request übergeben, ein Issue einer Person zuweisen, weise das Issue zu]
     docs: https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue
     changes: true
     undo: null
@@ -2443,8 +2443,8 @@ actions:
     title: { en: Read a project, de: Ein Projekt lesen }
     about: { en: 'What it is, how many entries it has, and which fields with which choices. "list-project-entries" gives what is in it.', de: 'Was es ist, wie viele Einträge es hat, und welche Felder mit welcher Auswahl. „list-project-entries“ gibt, was darin ist.' }
     words:
-      en: [fields of a project, columns of a board, which iterations are there, states of a project]
-      de: [Felder eines Projekts, Spalten eines Boards, welche Iterationen gibt es, Status eines Projekts]
+      en: [fields of a project, columns of a board, which iterations are there, states of a project, show a project board, how is the board set up]
+      de: [Felder eines Projekts, Spalten eines Boards, welche Iterationen gibt es, Status eines Projekts, Projektboard zeigen, wie ist das Board aufgebaut]
     docs: *projects
     changes: false
     right: *readsprojects
@@ -2476,8 +2476,8 @@ actions:
     title: { en: List what is in a project, de: "Auflisten, was in einem Projekt ist" }
     about: { en: "Issues, pull requests and notes with the values of its fields, in the order of the project. What is in the archive is left out.", de: "Issues, Pull Requests und Notizen mit den Werten seiner Felder, in der Reihenfolge des Projekts. Was im Archiv liegt, fehlt." }
     words:
-      en: [cards of a board, what is in progress, items of a project, what is planned for this iteration]
-      de: [Karten eines Boards, was ist in Arbeit, Einträge eines Projekts, was ist für diese Iteration geplant]
+      en: [cards of a board, what is in progress, items of a project, what is planned for this iteration, what is in the current sprint, sprint of a project]
+      de: [Karten eines Boards, was ist in Arbeit, Einträge eines Projekts, was ist für diese Iteration geplant, was ist im aktuellen Sprint, Sprint eines Projekts]
     docs: *projects
     changes: false
     right: *readsprojects
@@ -2513,8 +2513,8 @@ actions:
     title: { en: Put into a project, de: In ein Projekt aufnehmen }
     about: { en: "An issue or a pull request. One that is there already stays as it is.", de: "Ein Issue oder einen Pull Request. Was schon darin ist, bleibt, wie es ist." }
     words:
-      en: [add an issue to a board, plan an issue, put a card on the board]
-      de: [Issue auf ein Board setzen, Issue einplanen, Karte auf das Board legen]
+      en: [add an issue to a board, plan an issue, put a card on the board, take an issue into a project]
+      de: [Issue auf ein Board setzen, Issue einplanen, Karte auf das Board legen, Issue ins Projekt aufnehmen, nimm das Issue ins Projekt auf]
     docs: *projects
     changes: true
     undo: take-out-of-project
@@ -2674,6 +2674,7 @@ older:
 starts:
   issue-made:
     version: "1"
+    part: issues
     title: { en: There is a new issue, de: Es gibt ein neues Issue }
     words:
       en: [when a bug is reported, issue opened, new request]
@@ -2702,6 +2703,7 @@ starts:
 
   issue-changed:
     version: "1"
+    part: issues
     title: { en: An issue was changed, de: Ein Issue wurde geändert }
     words:
       en: [when an issue is updated, label added, issue assigned, milestone changed, text edited]
@@ -2733,6 +2735,7 @@ starts:
 
   issue-moved:
     version: "1"
+    part: issues
     title: { en: An issue was closed or opened again, de: Ein Issue wurde geschlossen oder wieder geöffnet }
     words:
       en: [when an issue is closed, bug fixed, issue is done, issue reopened]
@@ -2770,6 +2773,7 @@ starts:
 
   comment-written:
     version: "1"
+    part: issues
     title: { en: Somebody has commented, de: Jemand hat kommentiert }
     words:
       en: [new comment, when somebody answers, reply in an issue, comment on a pull request]
@@ -2792,6 +2796,7 @@ starts:
 
   pull-request-made:
     version: "1"
+    part: pulls
     title: { en: There is a new pull request, de: Es gibt einen neuen Pull Request }
     words:
       en: [when a pull request is opened, new change to review, new PR]
@@ -2808,6 +2813,7 @@ starts:
 
   review-written:
     version: "1"
+    part: pulls
     title: { en: A review was written, de: Ein Review wurde geschrieben }
     about: { en: "An answer to a remark is a review too, without a text of its own: \"remarks\" says how many there are, and \"read-reviews\" gives them.", de: "Auch eine Antwort auf eine Anmerkung ist ein Review, ohne eigenen Text: „remarks“ sagt, wie viele es sind, und „read-reviews“ gibt sie." }
     words:
@@ -2849,6 +2855,7 @@ starts:
 
   commits-pushed:
     version: "1"
+    part: branches
     title: { en: There are new commits in a branch, de: Es gibt neue Commits in einem Branch }
     about: { en: "Also when a pull request was merged, a branch was made, or its commits were replaced by others. Not when a branch or a tag goes away.", de: "Auch wenn ein Pull Request zusammengeführt, ein Branch angelegt oder seine Commits durch andere ersetzt wurden. Nicht, wenn ein Branch oder Tag gelöscht wird." }
     words:
@@ -2886,6 +2893,7 @@ starts:
 
   workflow-run-failed:
     version: "1"
+    part: runs
     title: { en: A workflow run failed, de: Ein Lauf eines Workflows ist fehlgeschlagen }
     about: { en: "One that the account of the connection has set off, such as by its commit, counts only with \"alsoOwn\".", de: "Ein Lauf, den das Konto der Verbindung ausgelöst hat, etwa durch seinen Commit, zählt nur mit „alsoOwn“." }
     words:
@@ -2909,6 +2917,7 @@ starts:
 
   release-published:
     version: "1"
+    part: releases
     title: { en: A release was published, de: Ein Release wurde veröffentlicht }
     about: { en: "Whoever has made the draft counts as the one who did it, also when somebody else publishes it.", de: "Es zählt, wer den Entwurf angelegt hat, auch wenn jemand anders ihn veröffentlicht." }
     words:

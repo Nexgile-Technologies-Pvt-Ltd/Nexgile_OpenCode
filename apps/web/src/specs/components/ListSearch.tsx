@@ -35,7 +35,7 @@ export function ListSearch(props: InputHTMLAttributes<HTMLInputElement>) {
 /** The search field in the line above a list, where its name is only read out. */
 export function LineSearch({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string }) {
   return (
-    <div className="w-full min-w-0 sm:w-64 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
+    <div data-line-search="" className="w-full min-w-0 sm:w-64 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
       <label htmlFor={props.id} className="sr-only">{label}</label>
       <ListSearch {...props} />
     </div>

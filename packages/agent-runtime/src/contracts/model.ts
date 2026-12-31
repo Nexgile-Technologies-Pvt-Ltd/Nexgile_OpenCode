@@ -73,6 +73,8 @@ export interface ModelRequest {
   labels?: readonly string[]
   /** There is no money left for a second model when the first one took the question and gave no answer. */
   onePaid?: true
+  /** Whoever ends the call by its signal wants to know what it has used until then: the answer is a failure `canceled` that says it, and no error. */
+  tellsWhenCut?: true
   /** Of whoever asks the same again after a while: since when nothing has answered. It is for the operators, and no vendor sees it. */
   awaySince?: Date
   /**
@@ -122,6 +124,8 @@ export type ModelFailure =
   /** The connection of the model lacks a label that the agent asks for, or the rules of the organisation do not allow the model (SAF-1). Nothing was sent. */
   | 'not_for_agent'
   | 'bad_request'
+  /** Whoever asked has broken it off: its run was canceled, or the time of its step was over. Only for a request with `tellsWhenCut`. */
+  | 'canceled'
 
 /** One request that was sent to a vendor. */
 export interface ModelTry {
@@ -270,13 +274,13 @@ export interface ModelClient {
   /**
    * The most that this call can cost, for the check of a budget before it is made. `price_unknown` when the settings hold no price: an agent
    * with a limit of money then does not call. `0` when the call would end with `not_set_up`. `usdOfTwo`: when a model may be left for the next
-   * one after it began to work, and both are paid. Who has no money for that asks with `onePaid`.
+   * one after it began to work, and both are paid. Who has no money for that asks with `onePaid`. `model`: the one that is asked first.
    *
    * - Repeat: the same request costs the same, until somebody changes the price.
    * - Restart: nothing is kept.
    * - Cancel: does not concern it.
    */
-  highestCost(request: ModelRequest): Promise<{ kind: 'cost'; usd: Decimal; usdOfTwo?: Decimal } | { kind: 'price_unknown'; model: ModelName }>
+  highestCost(request: ModelRequest): Promise<{ kind: 'cost'; usd: Decimal; usdOfTwo?: Decimal; model?: ModelName } | { kind: 'price_unknown'; model: ModelName }>
 
   /**
    * The most tokens that one picture counts, at the models that may answer this request. Null: none of them can see, so no picture has to be made.
@@ -287,6 +291,15 @@ export interface ModelClient {
    * - Cancel: does not concern it.
    */
   takesPictures?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<number | null>
+
+  /**
+   * Whether the settings name a model for this role. Without this method: yes, and a call says when there is none.
+   *
+   * - Repeat: the same answer, until somebody changes the settings.
+   * - Restart: nothing is kept.
+   * - Cancel: does not concern it.
+   */
+  hasModel?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<boolean>
 
   /**
    * The levels of a role that this agent may use (MDL-3). Null: all of its requests go to the model of the role, because the settings name no others,
@@ -314,7 +327,8 @@ export interface ModelClient {
    *
    * - Repeat: a second call costs money again. The caller keeps the answer as a durable step.
    * - Restart: an answer that was not kept is lost and paid.
-   * - Cancel: ends the call at the vendor and rejects with the reason of `signal`.
+   * - Cancel: ends the call at the vendor and rejects with the reason of `signal`. With `tellsWhenCut`, it answers with the failure `canceled`, and
+   *   `tries` is empty when nothing was sent.
    */
   call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer>
 }

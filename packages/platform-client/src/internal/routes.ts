@@ -22,6 +22,12 @@
  * GET  /internal/v1/runner/library-skills    runner.librarySkills.list    the session token (SAG-03)
  * GET  /internal/v1/runner/library-skills/:name/versions/:version/bundle  runner.librarySkills.bundle  the session token (SAG-03)
  * POST /internal/v1/runner/specs-access     runner.specsAccess           the session token (CWK-1)
+ * POST /internal/v1/runner/person-git       runner.personGit             the session token (PRQ-6)
+ * POST /internal/v1/runner/person-git/push  runner.personGitPush         the session token (PRQ-6)
+ * POST /internal/v1/runner/person-git/pull  runner.personGitPull         the session token (PRQ-6)
+ * POST /internal/v1/runner/spend            runner.spend                 the session token (CTL-1)
+ * POST /internal/v1/runner/tasks            runner.tasks                 the session token (AUT-1)
+ * GET  /internal/v1/runner/systems          runner.systems               the session token (MCH-12)
  * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
@@ -49,6 +55,7 @@ import {
   WorkspaceSecretsResponse,
 } from './runner-control.ts'
 import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
+import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
 import {
@@ -70,7 +77,11 @@ import { SOURCE_SIGN_INS_ROUTE, SourceSignInRecordRequest, SourceSignInRecordRes
 import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse } from './ai-settings.ts'
 import { CODE_INDEX_REPORT_ROUTE, CodeIndexContentReport, CodeIndexContentReportResponse } from './code-index.ts'
 import { LIBRARY_SKILLS_ROUTE, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, RunnerLibraryBundleParams, RunnerLibrarySkillList } from './skills-library.ts'
+import { RunnerSpendRequest, RunnerSpendResponse, SPEND_ROUTE } from './spend.ts'
 import { RunnerSpecsAccess, RunnerSpecsAccessRequest, SPECS_ACCESS_ROUTE } from './specs-access.ts'
+import { RUNNER_TASKS_ROUTE, RunnerTasksRequest, RunnerTasksResponse } from './task-starts.ts'
+import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
+import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -153,6 +164,17 @@ export const RUNNER_ROUTES = {
     path: '/internal/v1/runner/events',
     body: RunnerEventsBody,
     response: RunnerEventsResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // CTL-1: what a runner may use up of the budgets of its organisation (internal/spend.ts)
+  'runner.spend': defineRoute({
+    id: 'runner.spend',
+    method: 'POST',
+    path: SPEND_ROUTE,
+    body: RunnerSpendRequest,
+    response: RunnerSpendResponse,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
@@ -273,6 +295,68 @@ export const RUNNER_ROUTES = {
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // WIS-3: the wikis of a workspace's repositories, for the sessions in it (internal/repository-wiki.ts).
+  'runner.repositoryWiki': defineRoute({
+    id: 'runner.repositoryWiki',
+    method: 'POST',
+    path: `/internal/v1/runner/${REPOSITORY_WIKI_ROUTE}`,
+    body: RunnerWikiRequest,
+    response: RunnerWiki,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // PRQ-6: commits and pull requests in the name of the person who works in a session (internal/person-git.ts).
+  'runner.personGit': defineRoute({
+    id: 'runner.personGit',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_GIT_ROUTE}`,
+    body: RunnerPersonGitRequest,
+    response: RunnerPersonGit,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.personGitPush': defineRoute({
+    id: 'runner.personGitPush',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/push`,
+    body: RunnerPersonPushRequest,
+    response: RunnerPersonPush,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.personGitPull': defineRoute({
+    id: 'runner.personGitPull',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/pull`,
+    body: RunnerPersonPullRequest,
+    response: RunnerPersonPull,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // AUT-1: the tasks of a workspace, so that something from outside can start one while the workspace sleeps.
+  'runner.tasks': defineRoute({
+    id: 'runner.tasks',
+    method: 'POST',
+    path: `/internal/v1/runner/${RUNNER_TASKS_ROUTE}`,
+    body: RunnerTasksRequest,
+    response: RunnerTasksResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // MCH-12: the systems of the company's network that programs in the workspace reach (their connections: SYSTEMS_TUNNEL_PATH).
+  'runner.systems': defineRoute({
+    id: 'runner.systems',
+    method: 'GET',
+    path: `/internal/v1/runner/${SYSTEMS_ROUTE}`,
+    response: RunnerSystems,
+    auth: 'runner',
+    scope: 'none',
   }),
   // CWK-5: the film of how a cloud run's change was tried out (internal/run-films.ts).
   'runner.runFilms.begin': defineRoute({

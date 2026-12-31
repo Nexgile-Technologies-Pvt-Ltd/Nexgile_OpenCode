@@ -63,7 +63,7 @@ function rowsAbout(about: About, tail: string): Array<[string, Fields]> {
   const by = p.P.lead.userId
   const { projectId: project_id, fileId: file_id, sourceId: source_id, externalId: external_id } = about
   const w = (table: string) => `${table}${tail}`
-  const [connection, tracker, spec, import_, reading, automation, run, figma, removal, item, theme] = Array.from({ length: 11 }, () => randomUUID()) as string[]
+  const [connection, tracker, spec, import_, reading, automation, run, figma, removal, item, theme, decision] = Array.from({ length: 12 }, () => randomUUID()) as string[]
   const id = () => randomUUID()
   return [
     ['knowledge_folders', { id: id(), org_id, project_id, name: w('knowledge_folders'), created_by: by }],
@@ -85,7 +85,8 @@ function rowsAbout(about: About, tail: string): Array<[string, Fields]> {
     ['knowledge_removals', { id: removal, org_id, project_id, file_id: id(), reason: 'legal', source_kind: w('knowledge_removals').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 40), asked_by: by, versions: 2, bytes: 12, state: 'removed', places_state: 'known', removed_at: AT }],
     ['knowledge_removal_places', { org_id, removal_id: removal, kind: 'comment', object_id: w('knowledge_removal_places'), project_id, passages: 1, chars: 41, current_text: true }],
     ['spec_meeting_readings', { id: reading, org_id, project_id, file_id, file_version: 1, words_hash: 'b'.repeat(64), parts: 1, parts_read: 1, started_by: by, started_at: AT, updated_at: AT, refusal: { code: NEVER } }],
-    ['spec_meeting_points', { id: id(), org_id, project_id, reading_id: reading, file_id, part: 0, position: 0, kind: 'todo', text: w('spec_meeting_points'), short: 'Ask', quote: 'Ask them', speaker: `Speaker${tail}`, who: `Who${tail}`, folder: ['Sales'], state: 'open' }],
+    ['spec_meeting_points', { id: decision, org_id, project_id, reading_id: reading, file_id, part: 0, position: 0, kind: 'todo', text: w('spec_meeting_points'), short: 'Ask', quote: 'Ask them', speaker: `Speaker${tail}`, who: `Who${tail}`, folder: ['Sales'], state: 'open' }],
+    ['spec_meeting_questions', { id: id(), org_id, project_id, reading_id: reading, file_id, decision_id: decision, position: 0, text: w('spec_meeting_questions'), answers: [{ answer: 'Yes', text: 'It does' }], state: 'answered', words: 'Yes', answered_by: by, answered_at: AT }],
     ['figma_files', { id: figma, org_id, project_id, connection_id: connection, file_key: `Fk${tail}`, name: w('figma_files'), problem: null, hook_id: id(), hook_external_id: NEVER, hook_secret: NEVER_HEX, created_by: by }],
     ['figma_frames', { id: id(), org_id, project_id, file_id: figma, node_id: '1:2', name: w('figma_frames'), state: 'waiting' }],
     ['measurement_imports', { id: import_, org_id, project_id, digest: (tail === 'Open' ? 'c' : tail === 'Shut' ? 'd' : 'e').repeat(64), row_count: 3, first_day: '2026-11-01', last_day: '2026-11-30', imported_by: by, imported_at: AT }],
@@ -116,7 +117,7 @@ const OF_THE_ORGANISATION = [
 /** Tables whose row is about one file: without that file it says nothing. The others are about a project. */
 const OF_A_FILE = [
   'knowledge_files', 'knowledge_versions', 'knowledge_pages', 'knowledge_threads', 'knowledge_meetings', 'knowledge_recordings', 'knowledge_picture_descriptions', 'document_mark_removals',
-  'spec_meeting_points',
+  'spec_meeting_points', 'spec_meeting_questions',
 ]
 /** The same for tables whose rows have no words. */
 const ABOUT_A_FILE_BY_ITS_ID = ['knowledge_links', 'spec_meeting_readings', 'knowledge_similar_files']

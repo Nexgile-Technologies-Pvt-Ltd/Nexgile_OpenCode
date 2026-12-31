@@ -60,7 +60,9 @@ describe('a program', () => {
     expect(w.asked).toEqual([])
   })
   test('is tested in each of its mailboxes, and one that it does not get into is named', async () => {
-    // the connection allows everything, so each mailbox is asked for its mails and for its calendar
+    // the connection allows everything that is not closed until an area names it, so each mailbox is asked for its mails and for its calendar
+    delete w.settings.actions
+    delete w.settings.starts
     await w.asProgram([INVOICES, DESK], 'Mail.Read', 'Calendars.Read')
     const good = await tested()
     expect(good.filter(({ state }) => state === 'no')).toEqual([])
@@ -74,6 +76,26 @@ describe('a program', () => {
       await w.asProgram([INVOICES], right)
       expect((await tested()).find(({ state }) => state === 'no'), right).toMatchObject({ message: expect.stringContaining(INVOICES) })
     }
+  })
+})
+
+describe('a program with a secret, where SharePoint wants a certificate', () => {
+  const AT_SHAREPOINT = Object.keys(OFFICE.actions).filter((id) => [OFFICE.actions[id]!.right].flat().some((right) => String(right).startsWith('SharePoint:')))
+  test('works for everything else, and the test names what needs another way to sign in', async () => {
+    await w.asProgram([INVOICES], 'Mail.Read', 'Calendars.Read')
+    expect(await w.connector.account('office', 'desk', null)).toMatchObject({ ok: true, name: client.client_id })
+    expect((await w.ask('find-mails', { mailbox: INVOICES })).kind).toBe('done')
+    const said = (await tested()).find(({ state }) => state === 'no')
+    expect(AT_SHAREPOINT.length).toBeGreaterThan(5)
+    expect(said).toMatchObject({ code: 'not_with_this_sign_in', message: `The account works, but Microsoft 365 does not take a program with a secret for ${AT_SHAREPOINT.slice(0, 5).map((id) => `"${id}"`).join(', ')} and ${AT_SHAREPOINT.length - 5} more. They work with a certificate in place of the secret, or with the account of a person or of the area. Or take them out of the connection.` })
+  })
+  test('one action alone is named, and none when the area allows none of them', async () => {
+    Object.assign(w.settings, { actions: ['find-mails', 'read-who-may-open'], starts: [] })
+    await w.asProgram([INVOICES], 'Mail.Read')
+    expect((await tested()).find(({ state }) => state === 'no')).toMatchObject({ code: 'not_with_this_sign_in', message: expect.stringContaining('a secret for "read-who-may-open". They work') })
+    Object.assign(w.settings, { actions: ['find-mails'] })
+    await w.asProgram([INVOICES], 'Mail.Read')
+    expect((await tested()).filter(({ state }) => state === 'no')).toEqual([])
   })
 })
 

@@ -2,22 +2,27 @@
  * RPO-7.3: the dialogs of a long recovery run: its plan, what it may cost, the steps that somebody confirms, and what
  * changes in one of its areas.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type RecoveryRunList } from '@nexgile/platform-client'
+import { createIdempotencyKey, RECOVERY_LIMITS, type AutomationOfferId, type ModelWord, type ProjectModelWords, type RecoveryArea, type RecoveryRun, type RecoveryRunList } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { usesRepositories, type UsesRepository } from '../code-uses/CodeUsesPage'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
+import { FirstWeek, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { mayChooseModel } from '../model-words/model-words'
+import { useModelWords } from '../model-words/use-model-words'
 import { budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
 import { amountOf, canJoin, isCheckRun, recoveryProblem, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
-import { PlaceName, useSend } from './parts'
+import { PlaceName, Tick, useSend } from './parts'
+import { estimateWords, wordHint, type RunModel } from './work-model'
+import { WeakerTick, WordSegments, WorkModelField, type WorkModelChoice } from './WorkModel'
 
 export interface ProjectParams {
   orgId: string
@@ -33,7 +38,7 @@ interface DialogProps {
   onStale(): void
 }
 
-function Buttons({ busy, onClose, save, danger = false }: { busy: boolean; onClose(): void; save: string; danger?: boolean }) {
+export function Buttons({ busy, onClose, save, danger = false }: { busy: boolean; onClose(): void; save: string; danger?: boolean }) {
   const { t } = useTranslation()
   const Save = danger ? DangerButton : PrimaryButton
   return (
@@ -44,17 +49,8 @@ function Buttons({ busy, onClose, save, danger = false }: { busy: boolean; onClo
   )
 }
 
-function Tick({ checked, busy, onChange, children, ...data }: { checked: boolean; busy: boolean; onChange(checked: boolean): void; children: ReactNode; [data: `data-${string}`]: string | undefined }) {
-  return (
-    <label className="flex min-h-11 min-w-0 items-start gap-2 py-1.5 text-label-sm">
-      <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]" checked={checked} disabled={busy} onChange={(event) => onChange(event.target.checked)} {...data} />
-      <span className="min-w-0 wrap-anywhere">{children}</span>
-    </label>
-  )
-}
-
 /** The fault of an amount of money that a run may cost; `spent`: it can be no less than that. */
-function useAmountFault() {
+export function useAmountFault() {
   const { t } = useTranslation()
   return (typed: string, spent = 0): string | null => {
     const amount = amountOf(typed)
@@ -63,11 +59,15 @@ function useAmountFault() {
   }
 }
 
-function AmountInput({ id, value, busy, fault, hint, onChange }: { id: string; value: string; busy: boolean; fault: string | null; hint: boolean; onChange(value: string): void }) {
+export function AmountInput({ id, value, busy, fault, hint, onChange }: { id: string; value: string; busy: boolean; fault: string | null; hint: boolean; onChange(value: string): void }) {
   return <input id={id} inputMode="decimal" autoComplete="off" className={SPECS_FIELD} value={value} disabled={busy} onChange={(event) => onChange(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, hint, fault !== null)} data-recovery-amount="" />
 }
 
 // ---- a plan ----
+
+export const RECOMMENDED: WorkModelChoice = { word: 'recommended', mayBeWeaker: false }
+/** TIM-3: of a new run, how strong its models are; nothing where there is nothing to choose. */
+export const modelOfBody = (words: ProjectModelWords | null, { word, mayBeWeaker }: WorkModelChoice) => (mayChooseModel(words) ? { model: word, mayBeWeaker } : {})
 
 export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }: DialogProps & { params: ProjectParams; may: Pick<RecoveryRunList, 'maySetBudget'>; onPlanned(run: RecoveryRun): void }) {
   const { t } = useTranslation()
@@ -82,11 +82,16 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
   const [withCovered, setWithCovered] = useState(false)
   const [withUnused, setWithUnused] = useState(false)
   const [budget, setBudget] = useState('')
+  const [model, setModel] = useState(RECOMMENDED)
   const [touched, setTouched] = useState(false)
   const amountFault = useAmountFault()
   const { orgId, projectId } = params
   // DBR-8: while it is off nothing is left out for being unused
   const unusedOn = useFlag('specs.unused_code', orgId)
+  // WHL-1: the agent reads the product and makes its tree, which costs something; how much code a helper gets follows the tree
+  const treeOn = useSetFlag('specs.full_depth', orgId)
+  // TIM-3: how strong the models are
+  const words = useModelWords(client, orgId, treeOn ? projectId : null)
   useEffect(() => {
     let open = true
     usesRepositories(client, orgId, projectId).then(
@@ -116,6 +121,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
         ...(unusedOn ? { withUnused } : {}),
         ...(left.size > 0 ? { repositoryIds: chosen.map((r) => r.id) } : {}),
         ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }),
+        ...modelOfBody(words, model),
       }
       onPlanned(await client.call('specs.recovery.create', { params, body }, { idempotencyKey: key }))
     })
@@ -124,7 +130,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
     <SettingsDialog
       name="recovery-plan"
       title={t('specs.recovery.plan.title')}
-      description={<p>{t('specs.recovery.plan.text')}</p>}
+      description={<p>{t(treeOn ? 'specs.recovery.plan.textTree' : 'specs.recovery.plan.text')}</p>}
       wide
       scrollBody
       busy={busy}
@@ -134,7 +140,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
         if (wrong) return void document.getElementById(`${id}-${wrong}`)?.focus()
         if (repositories && !none) void plan()
       }}
-      actions={none || !repositories ? <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton> : <Buttons busy={busy} onClose={onClose} save={t('specs.recovery.plan.save')} />}
+      actions={none || !repositories ? <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton> : <Buttons busy={busy} onClose={onClose} save={t(treeOn ? 'specs.recovery.plan.saveTree' : 'specs.recovery.plan.save')} />}
     >
       {!repositories && !unread && <SkeletonRows rows={3} label={t('specs.recovery.plan.reading')} />}
       <SpecsProblemNotice problem={unread} />
@@ -152,19 +158,22 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
               {shown('repositories') && <p id={`${id}-repositories-fault`} className="text-label-sm text-destructive">{faults.repositories}</p>}
             </fieldset>
           )}
-          <Field id={`${id}-files`} label={t('specs.recovery.plan.files')} hint={t('specs.recovery.plan.filesHint')} fault={shown('files')}>
-            <input id={`${id}-files`} inputMode="numeric" autoComplete="off" className={SPECS_FIELD} value={files} disabled={busy} onChange={(event) => setFiles(event.target.value)} aria-invalid={shown('files') ? true : undefined} aria-describedby={describedBy(`${id}-files`, true, shown('files') !== null)} data-recovery-files="" />
-          </Field>
+          {!treeOn && (
+            <Field id={`${id}-files`} label={t('specs.recovery.plan.files')} hint={t('specs.recovery.plan.filesHint')} fault={shown('files')}>
+              <input id={`${id}-files`} inputMode="numeric" autoComplete="off" className={SPECS_FIELD} value={files} disabled={busy} onChange={(event) => setFiles(event.target.value)} aria-invalid={shown('files') ? true : undefined} aria-describedby={describedBy(`${id}-files`, true, shown('files') !== null)} data-recovery-files="" />
+            </Field>
+          )}
           <div className="flex min-w-0 flex-col">
             <Tick checked={withTests} busy={busy} onChange={setWithTests} data-recovery-with-tests="">{t('specs.recovery.plan.withTests')}</Tick>
             <Tick checked={withCovered} busy={busy} onChange={setWithCovered} data-recovery-with-covered="">{t('specs.recovery.plan.withCovered')}</Tick>
             {unusedOn && <Tick checked={withUnused} busy={busy} onChange={setWithUnused} data-recovery-with-unused="">{t('specs.recovery.plan.withUnused')}</Tick>}
           </div>
           {may.maySetBudget && (
-            <Field id={`${id}-budget`} label={t('specs.recovery.budget.label')} hint={t('specs.recovery.plan.budgetHint')} fault={shown('budget')}>
+            <Field id={`${id}-budget`} label={t('specs.recovery.budget.label')} hint={treeOn ? t('specs.recovery.plan.budgetHintTree', { low: usd(RECOVERY_LIMITS.readingLeastUsd), high: usd(RECOVERY_LIMITS.readingMostUsd) }) : t('specs.recovery.plan.budgetHint')} fault={shown('budget')}>
               <AmountInput id={`${id}-budget`} value={budget} busy={busy} fault={shown('budget')} hint onChange={setBudget} />
             </Field>
           )}
+          <WorkModelField words={words} value={model} busy={busy} onChange={setModel} />
         </>
       )}
       <SpecsProblemNotice problem={problem} />
@@ -179,6 +188,8 @@ export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }
   const { busy, problem, send } = useSend(onStale)
   const [key] = useState(createIdempotencyKey)
   const [budget, setBudget] = useState('')
+  const [model, setModel] = useState(RECOMMENDED)
+  const words = useModelWords(client, params.orgId, useSetFlag('specs.full_depth', params.orgId) ? params.projectId : null)
   const [touched, setTouched] = useState(false)
   const amountFault = useAmountFault()
   const fault = budget.trim() === '' ? null : amountFault(budget)
@@ -198,7 +209,7 @@ export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }
       onSubmit={() => {
         setTouched(true)
         if (fault) return void document.getElementById(id)?.focus()
-        void send(async () => onPlanned(await client.call('specs.recovery.create', { params, body: { kind: 'check', ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }) } }, { idempotencyKey: key })))
+        void send(async () => onPlanned(await client.call('specs.recovery.create', { params, body: { kind: 'check', ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }), ...modelOfBody(words, model) } }, { idempotencyKey: key })))
       }}
       actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.check.save')} />}
     >
@@ -207,6 +218,7 @@ export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }
           <AmountInput id={id} value={budget} busy={busy} fault={shown} hint onChange={setBudget} />
         </Field>
       )}
+      <WorkModelField words={words} value={model} busy={busy} onChange={setModel} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -246,11 +258,43 @@ export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }:
   )
 }
 
+/** While the run is planned or paused: another word for what is left. `was` is what the page shows, so a change that somebody made meanwhile is not lost. */
+export function ModelDialog({ client, params, words, run, isUnpriced, onClose, onStale, onSaved }: { client: SpecsClient; params: RunParams; words: ProjectModelWords; run: Pick<RecoveryRun, 'spentUsd'> & { model: RunModel }; isUnpriced: boolean; onClose(): void; onStale(): void; onSaved(run: RecoveryRun): void }) {
+  const { t } = useTranslation()
+  const { model } = run
+  const { busy, problem, send } = useSend(onStale)
+  const [word, setWord] = useState<ModelWord | null>(model.word)
+  const [mayBeWeaker, setWeaker] = useState(model.mayBeWeaker)
+  const costs = word && !isUnpriced ? estimateWords(model, word, run.spentUsd) : null
+  return (
+    <SettingsDialog
+      name="recovery-model"
+      title={t('specs.recovery.models.changeTitle')}
+      description={<p>{t('specs.recovery.models.changeText')}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => {
+        if (word === model.word && mayBeWeaker === model.mayBeWeaker) return onClose()
+        void send(async () => onSaved(await client.call('specs.recovery.setModel', { params, body: { ...(word ? { word } : {}), mayBeWeaker, was: { word: model.word, mayBeWeaker: model.mayBeWeaker } } })))
+      }}
+      actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.models.changeSave')} />}
+    >
+      <WordSegments words={words} value={word} busy={busy} onChange={setWord} />
+      <div className="flex min-w-0 flex-col gap-1 text-label-sm text-foreground/80" aria-live="polite">
+        <p>{t(word ? wordHint(word) : 'specs.recovery.models.before')}</p>
+        {costs && <p data-recovery-model-costs={word}>{t(costs.key, costs.values)}</p>}
+      </div>
+      <WeakerTick value={mayBeWeaker} busy={busy} onChange={setWeaker} />
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
 export type RunStep = 'start' | 'continue' | 'stop'
 const STEP_ROUTES = { start: 'specs.recovery.start', continue: 'specs.recovery.continue', stop: 'specs.recovery.stop' } as const
 
 /** Start, continue for another person, and stop: what it means, before it happens. A start without a budget asks for one: whoever may say it needs no other dialog. */
-export function StepDialog({ client, params, step, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; step: RunStep; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
+export function StepDialog({ client, params, step, run, onClose, onStale, onSaved, onFirstWeek }: DialogProps & { params: RunParams; step: RunStep; /** SWI-1: what came of the automations that were ticked. */ onFirstWeek?(answers: readonly FirstWeekAnswer[]): void; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
@@ -265,6 +309,9 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
   // OLD-3: a run that only checks rules
   const isCheck = isCheckRun(run)
   const open = run.rules?.open ?? 0
+  // SWI-1: with the run, what keeps its documents true from then on
+  const firstWeek = useFirstWeek(client, params.orgId, params.projectId, step === 'start' && !isCheck)
+  const [chosen, setChosen] = useState<ReadonlySet<AutomationOfferId>>(new Set())
   const budget = asksBudget ? t('specs.recovery.start.yourBudget') : usd(run.budgetUsd ?? 0)
   const words = {
     start: isCheck
@@ -293,7 +340,11 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
         if (fault) return void document.getElementById(id)?.focus()
         void send(async () => {
           if (asksBudget) await client.call('specs.recovery.setBudget', { params, body: { budgetUsd: amountOf(typed)! } })
-          onSaved(await client.call(STEP_ROUTES[step], { params }))
+          const now = await client.call(STEP_ROUTES[step], { params })
+          // the run is what was approved: it has started, whatever comes of the ticks
+          const switched = step === 'start' && chosen.size > 0 ? await switchOnFirstWeek(client, params, chosen) : []
+          onSaved(now)
+          if (switched.length > 0) onFirstWeek?.(switched)
         })
       }}
       actions={<Buttons busy={busy} onClose={onClose} save={words.save} danger={step === 'stop'} />}
@@ -304,6 +355,7 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
         </Field>
       )}
       {step !== 'stop' && isUnpriced && <p className="text-label-sm"><WithoutPrice of={asksBudget ? 'amount' : 'run'} /></p>}
+      <FirstWeek lines={firstWeek} chosen={chosen} busy={busy} onChoose={setChosen} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -311,7 +363,7 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
 
 // ---- an area ----
 
-export type AreaChange = 'change' | 'leave_out' | 'split' | 'join'
+export type AreaChange = 'change' | 'leave_out' | 'split' | 'join' | 'limit'
 interface AreaDialogProps extends DialogProps {
   params: RunParams
   area: RecoveryArea
@@ -485,7 +537,44 @@ function Join({ client, params, area, areas, onClose, onStale, onSaved, versionO
   )
 }
 
-const AREA_DIALOGS = { change: ChangeArea, leave_out: LeaveOut, split: Split, join: Join } as const satisfies Record<AreaChange, unknown>
+/** WHL-3: what one branch of the tree may cost. One that ended because its limit was spent goes on with the new one. */
+function Limit({ client, params, area, onClose, onStale, onSaved, versionOf }: AreaFormProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { busy, problem, send } = useSend(onStale)
+  const [typed, setTyped] = useState(area.branch?.maxCostUsd ? String(area.branch.maxCostUsd) : '')
+  const [touched, setTouched] = useState(false)
+  const amount = typed.trim() === '' ? null : amountOf(typed)
+  const isWrong = typed.trim() !== '' && (amount === null || amount < RECOVERY_LIMITS.branchMinUsd || amount > RECOVERY_LIMITS.budgetMaxUsd)
+  const fault = isWrong ? t('specs.recovery.branch.limit.wrong', { min: usd(RECOVERY_LIMITS.branchMinUsd), max: usd(RECOVERY_LIMITS.budgetMaxUsd) }) : amount !== null && amount <= area.costUsd ? t('specs.recovery.branch.limit.belowSpent', { spent: usd(area.costUsd) }) : null
+  const shown = touched ? fault : null
+  const ended = area.state === 'failed' || area.state === 'left_out'
+  return (
+    <SettingsDialog
+      name="recovery-limit"
+      title={t('specs.recovery.branch.limit.title', { name: area.name })}
+      description={<p>{t('specs.recovery.branch.limit.text')}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => {
+        setTouched(true)
+        if (fault) return void document.getElementById(id)?.focus()
+        void send(async () => {
+          await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: versionOf(area), maxCostUsd: amount, ...(ended ? { leftOut: false } : {}) } })
+          onSaved()
+        })
+      }}
+      actions={<Buttons busy={busy} onClose={onClose} save={t(ended ? 'specs.recovery.branch.limit.saveAndGoOn' : 'specs.recovery.branch.limit.save')} />}
+    >
+      <Field id={id} label={t('specs.recovery.branch.limit.label')} hint={t('specs.recovery.branch.limit.hint', { spent: usd(area.costUsd) })} fault={shown}>
+        <AmountInput id={id} value={typed} busy={busy} fault={shown} hint onChange={setTyped} />
+      </Field>
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+const AREA_DIALOGS = { change: ChangeArea, leave_out: LeaveOut, split: Split, join: Join, limit: Limit } as const satisfies Record<AreaChange, unknown>
 
 /** The page behind the dialog goes on being read, so what a person decides is about the areas as they were when it opened. */
 export function AreaDialog({ change, ...props }: AreaDialogProps & { change: AreaChange }) {

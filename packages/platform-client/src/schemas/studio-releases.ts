@@ -257,13 +257,15 @@ export type StudioTestRun = z.infer<typeof StudioTestRun>
 // ── what a release needs ─────────────────────────────────────────────────────
 
 /** In the order in which a page shows them. `key` is needed for the signature and not for a request. */
-export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'known_answers', 'tests', 'severity', 'number', 'owners', 'connections', 'second_person', 'key'] as const
+export const STUDIO_RELEASE_NEEDS = ['branch', 'check', 'map', 'known_answers', 'tests', 'severity', 'number', 'owners', 'connections', 'second_person', 'key'] as const
 export type StudioReleaseNeedCode = (typeof STUDIO_RELEASE_NEEDS)[number]
 
 const need = <C extends StudioReleaseNeedCode, T extends z.ZodRawShape>(code: C, more: T) =>
   z.strictObject({ code: z.literal(code), ok: z.boolean(), /** What is missing and what to do, for programs and the log of a page. Empty when nothing is. */ message: z.string(), ...more })
 
 export const StudioReleaseNeed = z.discriminatedUnion('code', [
+  /** A release for the real work comes from a branch that may be released (BLD-8). Only of a project that has more than one. */
+  need('branch', { branch: z.string() }),
   /** The check of the package has no error (docs/agents/checks.md). An entry of the map that waits for its approval is in `map`. */
   need('check', {
     errors: Count, findings: z.array(StudioFinding).max(L.findings),
@@ -328,8 +330,15 @@ export type StudioReleaseEditors = z.infer<typeof StudioReleaseEditors>
 export const StudioReleaseApprover = z.strictObject({ person: StudioPerson, role: OrgRoleSchema, versions: Count })
 export type StudioReleaseApprover = z.infer<typeof StudioReleaseApprover>
 
+/** `id`: what stands for a `projectId` in the routes that are about this branch. */
+const BranchOfRelease = z.strictObject({ id: Id, name: z.string() })
+
 /** The release before this one, which the reviewer compares with. */
-export const StudioReleaseBefore = z.strictObject({ id: Id, version: PackageVersion, digest: Digest, projectVersion: ProjectVersion })
+export const StudioReleaseBefore = z.strictObject({
+  id: Id, version: PackageVersion, digest: Digest, projectVersion: ProjectVersion,
+  /** The branch from which it came, when that is another one: a branch goes on from the last release of the one that it was made from. */
+  branch: BranchOfRelease.optional(),
+})
 export type StudioReleaseBefore = z.infer<typeof StudioReleaseBefore>
 
 // ── releases ─────────────────────────────────────────────────────────────────
@@ -369,6 +378,8 @@ export const StudioRelease = z.strictObject({
   againOf: Id.optional(),
   /** Only for `replaced`: the release that signed the same files again. */
   replacedBy: Id.optional(),
+  /** The branch from which it comes. Only of a project that has had more than one. */
+  branch: BranchOfRelease.optional(),
 })
 export type StudioRelease = z.infer<typeof StudioRelease>
 

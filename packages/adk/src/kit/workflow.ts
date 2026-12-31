@@ -6,9 +6,9 @@
  * So `if` and a loop of JavaScript decide when the package is built, not in a run. A loop that makes ten steps is fine. A decision about
  * a value of the case is the step `choose`.
  */
-import { formShape, type DataSchema, type FormField } from '@nexgile/agent-spec/schema'
+import { askShape, type DataSchema, type Outside, type FormField } from '@nexgile/agent-spec/schema'
 import { type AgentEntry, type AnswerSourcesSpec, sourcesOf } from './agent.ts'
-import { askingOf, type MailSpec, type OutsideSpec, type QuestionMailWords } from './asks.ts'
+import { askingOf, type MailSpec, type QuestionMailWords, type QuestionOutsideSpec } from './asks.ts'
 import { dataOf, list, objectOf, optional, type DecimalText, type Day, type Described, type Duration, type Field, type Fields, type FieldSpec, type HoldsOf, type OptionalNames, type PersonNames, type Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
 import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type Language, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type TextExpr, type UnknownExpr, type ValueFor } from './expr.ts'
@@ -20,13 +20,14 @@ import { isOther, writtenOther, type OtherWorkflow } from './others.ts'
 import { CLASSIFY_FIELDS, classifyFields, IMPROVE_FIELDS, improveFields, RANK_FIELDS, rankFields, type Classified, type Classifying, type Improved, type Improving, type Ranked, type Ranking } from './scores.ts'
 import type { ScriptEntry } from './scripts.ts'
 import { BROWSER_FIELDS, COMPUTER_FIELDS, computerFields, type ComputerWork, type WorkedOn } from './computers.ts'
-import { WORKBENCH_FIELDS, WORKBENCH_NETWORK_FIELDS, WORKBENCH_WORK_FIELDS, workbenchFields, type WorkbenchWork, type WorkedAt } from './workbenches.ts'
+import { WORKBENCH_CHECKS_FIELDS, WORKBENCH_FIELDS, WORKBENCH_NETWORK_FIELDS, WORKBENCH_REPOSITORY_FIELDS, WORKBENCH_WORK_FIELDS, workbenchFields, type WorkbenchSpec, type WorkbenchWork, type WorkedAt } from './workbenches.ts'
 import { PLAN_FIELDS, planFields, type Planned, type Planning } from './plans.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
 
-export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'openTo', 'budget', 'onFailure', 'decidesAbout'] as const
-export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input'] as const
+export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'openTo', 'budget', 'onFailure', 'safeAgain', 'decidesAbout'] as const
+export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input', 'tryAgain'] as const
+export const TRY_AGAIN_FIELDS = ['times', 'pause', 'longer', 'notAfter', 'errors', 'tellEach'] as const
 /** What every step can say beside what it does. */
 export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
 export const STEP_FIELDS = {
@@ -53,10 +54,28 @@ export const STEP_FIELDS = {
   workbench: WORKBENCH_WORK_FIELDS,
   bench: WORKBENCH_FIELDS,
   network: WORKBENCH_NETWORK_FIELDS,
+  repository: WORKBENCH_REPOSITORY_FIELDS,
+  checks: WORKBENCH_CHECKS_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
   formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
 } as const
+
+/** When a run fails, it is tried again as a whole. Nothing is done twice: when that is not sure, a person is asked. */
+export interface TryAgain {
+  /** How often, after the first run: up to 10. */
+  times: number
+  /** Between the end of a run that failed and the next one. 30 minutes when nothing is written. */
+  pause?: Duration
+  /** Each pause is twice as long as the one before, up to a day. */
+  longer?: boolean
+  /** No try begins later: a time of the day such as `'06:00'`, or a duration such as `'4h'`. */
+  notAfter?: string
+  /** Which failures. A system that was away and a time that was up when nothing is written. What a rule or a person has refused is never tried again. */
+  errors?: readonly ('system_away' | 'time_up' | 'any')[]
+  /** The operators hear of each try that failed, and not only after the last one. */
+  tellEach?: boolean
+}
 
 type Trigger =
   | {
@@ -69,7 +88,7 @@ type Trigger =
       limit?: { atOnce?: number; perHour?: number }
     }
   | { id: string; title?: string; kind: 'api'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
-  | { id: string; title?: string; kind: 'event'; /** How the sender shows who it is. */ proof: 'signature' | 'access_key'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
+  | { id: string; title?: string; kind: 'event'; /** How the sender shows who it is. */ proof: 'signature' | 'access_key'; caseKey?: string; limit?: { atOnce?: number; perHour?: number }; tryAgain?: TryAgain }
   | {
       id: string
       title?: string
@@ -87,6 +106,7 @@ type Trigger =
       input?: { readonly [name: string]: Sent } | ((given: { output: UnknownExpr }) => { readonly [name: string]: Sent })
       caseKey?: string
       limit?: { atOnce?: number; perHour?: number }
+      tryAgain?: TryAgain
     }
   | {
       id: string
@@ -101,6 +121,7 @@ type Trigger =
       input?: { readonly [name: string]: Sent }
       caseKey?: string
       limit?: { atOnce?: number; perHour?: number }
+      tryAgain?: TryAgain
     }
 
 /** One field of the form of a question. The answers are the output of the step, each under the id of its field. */
@@ -274,12 +295,13 @@ export interface StepBuilder<I extends Shape = Shape> {
   action<AI extends Shape, AO extends Shape>(id: string, action: Ref<ActionEntry<AI, AO>>, input: With<AI>, options?: WorkOptions<I>): Step<ObjectExpr<AO>>
   /**
    * Asks a person. The answers are the output of the step, each under the id of its field. "mail" holds the words of the email, and
-   * "outside" people outside the company who may answer.
+   * "outside" people outside the company who may answer. With "enough" there, the output has two fields more: `reached` says whether enough have
+   * said yes, and `answers` what each of them has said.
    *
    * @example
    * const answer = w.ask('ask-finance', { to: role('finance-lead'), question: `What happens with ${facts.output.invoiceId}?`, form: [{ id: 'note', label: 'What now?', kind: 'text', required: true }], deadline: '48h' })
    */
-  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration; mail?: MailSpec<QuestionMailWords>; outside?: OutsideSpec } & StepOptions<I>): Step
+  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration; mail?: MailSpec<QuestionMailWords>; outside?: QuestionOutsideSpec } & StepOptions<I>): Step
   /**
    * Decides which way the case goes, with one condition: "yes" when it is true, "no" when it is not.
    * What the function of a branch gives back is there afterwards under the name of the branch: so the code after it can use a step of a branch.
@@ -408,8 +430,14 @@ export interface StepBuilder<I extends Shape = Shape> {
    *   budget: { money: money('2.00', 'EUR') }, timeout: '30m',
    * })
    * w.end('nothing-to-repair', { when: repaired.output.files.length().is(0) })
+   * // with Git repositories in its folder. What the agent makes goes out by actions that people approve
+   * w.workbench('repair', repairer, {}, {
+   *   goal: 'Repair the mistake and open a pull request.',
+   *   workbench: { image: 'node', repositories: [{ connection: 'code', repository: w.input.repository }], checks: { within: '2h', tries: 3 }, keep: '14d' },
+   *   budget: { money: money('3.00', 'EUR') }, timeout: '3d',
+   * })
    */
-  workbench<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: WorkbenchWork & Omit<StepOptions<I>, 'timeout'>): Step<WorkedAt<AO>>
+  workbench<AI extends Shape, AO extends Shape, const Bench extends WorkbenchSpec>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: WorkbenchWork<Bench> & Omit<StepOptions<I>, 'timeout'>): Step<WorkedAt<AO, Bench>>
   /**
    * Calls a function of the company that only reads or calculates.
    *
@@ -544,6 +572,11 @@ export interface WorkflowSpec<I extends Shape> {
   budget?: { money: Money; tokens?: number }
   /** What is done when the run fails or is overdue. */
   onFailure?: Steps<I>
+  /**
+   * How a run that failed can be tried again although it has changed something outside: `'from_start'`, because the systems take the same work
+   * twice without harm, or `'from_failed_step'`, which goes on where it failed. Without it, that is only done while nothing was changed outside.
+   */
+  safeAgain?: 'from_start' | 'from_failed_step'
   /** Only for a workflow that decides about a person. Then each run has a decision record, and each "end" says in "message" what was decided. */
   decidesAbout?: { /** Who it is, for the people who work here: "the customer who wrote the letter". */ person: string; review: { /** Who can look at the decision again, and change it. */ by: Role; /** How the person asks for that, and until when. */ how: string } }
 }
@@ -602,6 +635,7 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
       deadline: spec.deadline,
       budget: spec.budget && said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
       on_failure: failure,
+      safe_again: spec.safeAgain,
       decides_about: about && { person: about.person, review: about.review && { ...about.review } },
     })
   })
@@ -610,15 +644,22 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
 function triggerOf(trigger: Trigger, index: number): unknown {
   if (!isGroup(trigger)) throw new DescriptionError(`triggers[${index}] says what starts the workflow: { id: 'by-hand', kind: 'manual' }.`)
   only(trigger, 'A trigger', TRIGGER_FIELDS)
-  const { id, title, kind, openTo, caseKey, limit, proof, cron, timeZone, whenMissed, connection, start, version, with: chosen, input: given } = trigger as Record<string, unknown>
+  const { id, title, kind, openTo, caseKey, limit, proof, cron, timeZone, whenMissed, connection, start, version, with: chosen, input: given, tryAgain } = trigger as Record<string, unknown>
   if (limit !== undefined) only(limit as object, 'The limit of a trigger', ['atOnce', 'perHour'])
   const { atOnce, perHour } = (limit ?? {}) as { atOnce?: number; perHour?: number }
   const where = `triggers[${index}].input`
   const input = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ output: root('output', undefined, 'what has happened') }), (value) => passedOn(value, where)) : given
   return said({
     id, title, kind, open_to: openTo, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour }), proof, cron, time_zone: timeZone, when_missed: whenMissed,
-    connection, start, version, with: chosen === undefined ? undefined : passedOn(chosen, `triggers[${index}].with`), input: input === undefined ? undefined : passedOn(input, where),
+    connection, start, version, with: chosen === undefined ? undefined : passedOn(chosen, `triggers[${index}].with`), input: input === undefined ? undefined : passedOn(input, where), try_again: tryAgain === undefined ? undefined : againOf(tryAgain),
   })
+}
+
+function againOf(value: unknown): unknown {
+  if (!isGroup(value)) throw new DescriptionError('"tryAgain" says how often a run that failed is tried again: { times: 3, pause: \'30m\' }.')
+  only(value, '"tryAgain"', TRY_AGAIN_FIELDS)
+  const { times, pause, longer, notAfter, errors, tellEach } = value as unknown as TryAgain
+  return said({ times, pause, longer, not_after: notAfter, errors, tell_each: tellEach })
 }
 
 type Path = (string | number)[]
@@ -795,7 +836,7 @@ class Builder {
     return this.add(id, 'ask', options, () => said({ to, question: templateText(words, `"question" of the step "${id}"`), form: fields, deadline, stand_in: standIn, give_up: giveUp, ...askingOf({ mail, outside }, true) }), () => {
       let shape: unknown
       try {
-        shape = formShape(fields as unknown as FormField[])
+        shape = askShape({ form: fields as unknown as FormField[], outside: isGroup(outside) ? (outside as Pick<Outside, 'enough' | 'yes'>) : undefined })
       } catch {
         shape = undefined
       }

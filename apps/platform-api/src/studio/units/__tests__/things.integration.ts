@@ -4,10 +4,12 @@
  * TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { StudioProject, StudioProjectOrigin, StudioProjectTexts, StudioRuntime, StudioRuntimeList, StudioSkill, StudioSkillList, StudioStoreEntry, StudioStoreList, StudioText, StudioTextList, StudioTryList, StudioUnitCloseLook, StudioUnitList } from '@nexgile/platform-client'
+import { contentOfReadySkill, readySkill } from '@nexgile/agent-spec/skills/ready'
+import { StudioProject, StudioProjectOrigin, StudioProjectTexts, StudioReadySkillOne, StudioReadySkills, StudioRuntime, StudioRuntimeList, StudioSkill, StudioSkillList, StudioSkillsFound, StudioSkillsTaken, StudioSkillsTogether, StudioStoreEntry, StudioStoreList, StudioText, StudioTextList, StudioTryList, StudioUnitCloseLook, StudioUnitList } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { FILE } from '../../access/__tests__/access-world.ts'
 import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
+import { below, MIT, openHosts, skill as textOf } from '../../skills/from/__tests__/open-world.ts'
 import { unitsWorld, type UnitsWorld } from './units-world.ts'
 
 setDefaultTimeout(120_000)
@@ -190,12 +192,86 @@ describe('skills', () => {
     expect((await decide(adam, skill.id)).status).toBe(200)
   })
 
+  test('a ready skill goes into the unit of who takes it, and its newer version is offered to those who may change it there', async () => {
+    const [version, { files, before }] = [readySkill('meeting-minutes').version, await contentOfReadySkill('meeting-minutes')]
+    const taken = StudioSkill.parse(await s.ok(erik, 'POST', '/ready-skills/translation/take', { version: readySkill('translation').version, language: 'en' }))
+    expect(taken.skill.unit).toEqual({ id: europe, name: 'Europe', may: 'manage' })
+    const { skill } = StudioSkill.parse((await make(erik, { title: 'Minutes', given: { kind: 'zip', name: 'a.zip', files: Object.entries(before['1.0']!.en).map(([path, content]) => ({ path, content })) } })).body)
+    const older = async (who: Person) => StudioReadySkills.parse(await s.ok(who, 'GET', '/ready-skills')).skills.find(({ id }) => id === 'meeting-minutes')!.older
+    expect([await older(erik), await older(fiona), await older(amir)]).toEqual([1, 1, 0])
+    const copies = async (who: Person) => StudioReadySkillOne.parse(await s.ok(who, 'GET', '/ready-skills/meeting-minutes')).copies.map(({ mayChange }) => mayChange)
+    expect([await copies(erik), await copies(fiona), await copies(amir)]).toEqual([[true], [false], []])
+    const both = (who: Person) => Promise.all([s.call(who, 'GET', `/skills/${skill.id}/ready`), s.call(who, 'POST', `/skills/${skill.id}/ready`, { newest: version, base: 1 })])
+    expect((await both(fiona)).map(reasonOf)).toEqual([[403, 'unit_right'], [403, 'unit_right']])
+    expect((await both(amir)).map(({ status }) => status)).toEqual([404, 404])
+    const next = StudioSkill.parse(await s.ok(erik, 'POST', `/skills/${skill.id}/ready`, { newest: version, base: 1 }))
+    expect([next.skill.unit?.id, next.shown.text]).toEqual([europe, files.en['SKILL.md']!])
+  })
+
   test('the name of a skill that the person does not see is taken, and nothing else is said of it', async () => {
     expect((await make(erik)).status).toBe(201)
     const answer = await make(amir)
     expect([answer.status, (answer.body as any).error.details]).toEqual([409, { reason: 'name_taken', name: 'house-rules' }])
     expect((await make(amir, { name: 'house-rules-asia' })).status).toBe(201)
     expect([await seenBy(erik), await seenBy(amir)]).toEqual([['House rules'], ['House rules']])
+  })
+})
+
+describe('skills from an address', () => {
+  const ADDRESS = 'https://github.com/acme/house'
+  let open: Awaited<ReturnType<typeof openHosts>>
+  beforeAll(async () => { open = await openHosts(s.w.clock) })
+  afterAll(() => open?.close())
+  beforeEach(async () => {
+    for (const table of ['studio_skill_sources', 'studio_skill_addresses']) await s.w.t.admin.unsafe(`delete from ${table} where org_id = '${s.A}'`)
+    open.hosts.add('github.com', 'acme/house', { LICENSE: MIT, ...below('house', { 'SKILL.md': textOf('house-rules') }), ...below('garden', { 'SKILL.md': textOf('garden-rules') }) })
+    await s.ok(olivia, 'PUT', '/skill-addresses', { base: 0, rule: 'all', reason: 'For the test.' })
+  })
+  const look = async (who: Person) => StudioSkillsFound.parse(await s.ok(who, 'POST', '/skills/look', { address: ADDRESS }))
+  const take = async (who: Person, skills: Array<Record<string, unknown>>) => {
+    const { ref, commit } = await look(who)
+    return s.call(who, 'POST', '/skills/take', { from: { kind: 'address', address: ADDRESS }, ref, commit, skills: skills.map((one) => ({ title: 'Rules', ...one })) })
+  }
+  const BOTH = [{ folder: 'house' }, { folder: 'garden' }]
+  const taken = async (who: Person) => StudioSkillsTaken.parse((await take(who, BOTH)).body).skills.map(({ id }) => id) as [string, string]
+
+  test('come into the unit of whoever takes them, and nobody else hears that the unit has them', async () => {
+    const [house] = await taken(erik)
+    expect(StudioSkill.parse(await s.ok(erik, 'GET', `/skills/${house}`)).skill).toMatchObject({ unit: { id: europe }, follows: { repository: 'acme/house' } })
+    const hasOf = async (who: Person) => (await look(who)).skills.map(({ name, has }) => [name, has?.id ?? null])
+    expect([(await hasOf(erik)).at(-1), await hasOf(amir)]).toEqual([['house-rules', house], [['garden-rules', null], ['house-rules', null]]])
+    // the same files under the same name, which says no more than that the name is taken
+    const same = await take(amir, BOTH)
+    expect([same.status, (same.body as any).error.details]).toEqual([409, { reason: 'name_taken', name: 'house-rules', folder: 'house' }])
+  })
+
+  test('are changed, compared and decided about by those who may do it in the unit', async () => {
+    const [house, garden] = await taken(erik)
+    await approver(amir)
+    await approver(fiona)
+    try {
+      const decide = (who: Person, ids: string[]) => s.call(who, 'POST', '/skills/decide', { decision: 'approve', skills: ids.map((id) => ({ id, version: 1 })) })
+      for (const [who, status] of [[fiona, 403], [amir, 404]] as const) {
+        const answers = [
+          await take(who, [{ folder: 'garden', name: 'other-rules' }, { folder: 'house', version: { id: house, base: 1 } }]), await decide(who, [house]), await s.call(who, 'GET', `/skills/${house}/newer`),
+          await s.call(who, 'POST', `/skills/${house}/newer`, { base: 1, commit: 'a'.repeat(40) }), await s.call(who, 'POST', `/skills/${house}/look`), await s.call(who, 'PATCH', `/skills/${house}`, { source: { do: 'stop' } }),
+        ]
+        expect([status, ...answers.map((answer) => answer.status)]).toEqual([status, ...answers.map(() => status)])
+      }
+      expect((await s.call(amir, 'GET', `/skills/${house}/together`)).status).toBe(404)
+      // of those that came in together, each one sees the ones of their own units, and decides about no other
+      await s.ok(olivia, 'PUT', `/texts/${garden}/unit`, { unitId: asia, was: europe })
+      const together = async (who: Person, id: string) => StudioSkillsTogether.parse(await s.ok(who, 'GET', `/skills/${id}/together`)).skills.map((one) => one.id)
+      expect([await together(erik, house), await together(amir, garden), (await together(adam, house)).sort()]).toEqual([[house], [garden], [house, garden].sort()])
+      const both = await decide(amir, [garden, house])
+      expect([both.status, (both.body as any).error.details.at]).toEqual([404, 1])
+      expect(JSON.stringify(both.body)).not.toContain(house)
+      expect(StudioSkill.parse(await s.ok(amir, 'GET', `/skills/${garden}`)).skill.version).toBeNull()
+      expect((await decide(adam, [garden, house])).status).toBe(200)
+    } finally {
+      await approver(amir, false)
+      await approver(fiona, false)
+    }
   })
 })
 

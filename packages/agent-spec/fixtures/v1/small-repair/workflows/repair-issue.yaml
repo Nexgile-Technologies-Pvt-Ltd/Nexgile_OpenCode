@@ -1,0 +1,44 @@
+id: repair-issue
+title: Repair the mistake of an issue
+time_zone: Europe/Berlin
+case: { key: "${input.issue}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-issue, kind: api }
+input:
+  type: object
+  properties:
+    repository: { type: string, title: Repository, minLength: 1, maxLength: 200 }
+    issue: { type: string, title: Address of the issue, minLength: 1, maxLength: 500 }
+  required: [repository, issue]
+deadline: 7d
+steps:
+  - id: issue
+    title: Read the issue
+    kind: read
+    read: get-issue
+    with: { repository: "${input.repository}", issue: "${input.issue}" }
+  - id: repair
+    title: Repair and open a pull request
+    kind: workbench
+    agent: repairer
+    goal: Repair the mistake that the issue describes, prove it with a test, open a pull request, and see that its checks are green.
+    with: { title: "${steps.issue.output.title}", text: "${steps.issue.output.text}" }
+    workbench:
+      image: node
+      # only by the gateway of the Runtime: the key of the server never comes onto the workbench
+      repositories:
+        - { connection: code, repository: "${input.repository}", branch: "agent/issue-${steps.issue.output.number}" }
+      # the workbench is closed while the server tests
+      checks: { within: 2h, tries: 3 }
+      network:
+        connection: computers
+        packages: { npm: ["*"] }
+      keep: 14d
+    budget: { money: { amount: "3.00", currency: USD } }
+    timeout: 3d
+  - { id: ready, title: Done, kind: end, result: ready }
+output:
+  is_repaired: ${steps.repair.output.result.is_repaired}
+  note: ${steps.repair.output.result.note}
+  repositories: ${steps.repair.output.repositories}

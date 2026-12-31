@@ -12,6 +12,8 @@ addresses:
   api: https://graph.microsoft.com/v1.0
   mail-files: https://outlook.office.com
   files: https://*.sharepoint.com
+  # what Microsoft Graph cannot do: rights, the bin of a site, sites below another one, files at an entry of a list
+  sites: https://${settings.sharepoint}.sharepoint.com
 # where the bytes of a file lie, and those of a large one go, at an address that Graph gives for them
 stores: [mail-files, files]
 settings:
@@ -19,6 +21,19 @@ settings:
     title: { en: "Tenant of your company in Microsoft Entra ID: its number, or one of its domains", de: "Mandant Ihres Unternehmens in Microsoft Entra ID: seine Nummer oder eine seiner Domänen" }
     pattern: "^[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*$"
     example: acme.onmicrosoft.com
+  sharepoint:
+    title: { en: "Name of your company in the addresses of SharePoint: what stands before .sharepoint.com", de: "Name Ihres Unternehmens in den Adressen von SharePoint: was vor .sharepoint.com steht" }
+    pattern: "^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
+    example: acme
+    optional: true
+own_tokens:
+  sites:
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/sharepoint-admin-apis-authentication-and-authorization
+    scope: https://${settings.sharepoint}.sharepoint.com/.default
+    rights_begin: "SharePoint:"
+    asked_as: https://${settings.sharepoint}.sharepoint.com/
+    # "Access Denied" to a program that signs in with a secret: https://learn.microsoft.com/en-us/sharepoint/dev/solution-guidance/security-apponly-azuread
+    not_with: [program]
 # a mail keeps its number when it is moved or sent: https://learn.microsoft.com/en-us/graph/outlook-immutable-id
 headers: { Prefer: 'IdType="ImmutableId"' }
 # four at once for each mailbox: https://learn.microsoft.com/en-us/graph/throttling-limits#outlook-service-limits
@@ -73,8 +88,24 @@ rights:
   # the files of the person alone. A program has none of its own
   Files.Read: { title: { en: Read the own files in OneDrive, de: Die eigenen Dateien in OneDrive lesen }, of_program: null }
   Files.ReadWrite: { title: { en: "Read, make, change, share and delete the own files in OneDrive", de: "Die eigenen Dateien in OneDrive lesen, anlegen, ändern, freigeben und löschen" }, includes: [Files.Read], of_program: null }
+  # what hangs on a message lies in the library of a team or in the OneDrive of whoever sent it: https://learn.microsoft.com/en-us/graph/api/shares-get#permissions
+  Files.ReadWrite.All: { title: { en: "Read, make, change, share and delete all files that the account can open", de: "Alle Dateien lesen, anlegen, ändern, freigeben und löschen, die das Konto öffnen kann" }, includes: [Files.ReadWrite], of_program: null }
   # it opens no site by itself: https://learn.microsoft.com/en-us/graph/permissions-selected-overview
   Sites.Selected: { title: { en: Work in the sites of SharePoint that have said yes to it, de: "In den SharePoint-Websites arbeiten, die dem zugestimmt haben" } }
+  # https://learn.microsoft.com/en-us/graph/permissions-reference#sitesreadall
+  Sites.Read.All: { title: { en: Find and read all sites of SharePoint that the account can open, de: "Alle SharePoint-Websites finden und lesen, die das Konto öffnen kann" } }
+  # those of SharePoint itself: https://learn.microsoft.com/en-us/sharepoint/dev/solution-guidance/security-apponly-azuread. A person has no right there for some sites only
+  "SharePoint:AllSites.Read": { title: { en: "SharePoint itself: read what the account can open", de: "SharePoint selbst: lesen, was das Konto öffnen kann" }, of_program: "SharePoint:Sites.Selected" }
+  "SharePoint:AllSites.Write": { title: { en: "SharePoint itself: change what the account can change", de: "SharePoint selbst: ändern, was das Konto ändern darf" }, includes: ["SharePoint:AllSites.Read"], of_program: "SharePoint:Sites.Selected" }
+  "SharePoint:AllSites.Manage":
+    title: { en: "SharePoint itself: change and delete lists where the account may do so", de: "SharePoint selbst: Listen ändern und löschen, wo das Konto es darf" }
+    includes: ["SharePoint:AllSites.Write"]
+    of_program: "SharePoint:Sites.Selected"
+  "SharePoint:AllSites.FullControl":
+    title: { en: "SharePoint itself: say who may open what, where the account may do so", de: "SharePoint selbst: bestimmen, wer was öffnen darf, wo das Konto es darf" }
+    includes: ["SharePoint:AllSites.Manage"]
+    by_administrator: true
+    of_program: "SharePoint:Sites.Selected"
   # Planner and To Do have the same ones: https://learn.microsoft.com/en-us/graph/permissions-reference#tasksread
   Tasks.Read: { title: { en: "Read plans in Planner, and the own to-dos", de: "Pläne in Planner und die eigenen Aufgaben in To Do lesen" }, of_program: Tasks.Read.All }
   Tasks.ReadWrite:
@@ -88,6 +119,27 @@ rights:
   Chat.ReadBasic: { title: { en: "See the own chats and who is in them, without what is written", de: "Die eigenen Chats sehen und wer darin ist, ohne das Geschriebene" }, of_program: null }
   Chat.Create: { title: { en: Begin a chat with somebody, de: Einen Chat mit jemandem beginnen }, of_program: null }
   ChatMessage.Send: { title: { en: Write messages into chats, de: Nachrichten in Chats schreiben }, of_program: null }
+  # https://learn.microsoft.com/en-us/graph/permissions-reference
+  ChannelMessage.Read.All: { title: { en: Read the messages in the channels of the own teams, de: Die Nachrichten in den Kanälen der eigenen Teams lesen }, by_administrator: true, of_program: null }
+  ChannelMessage.ReadWrite: { title: { en: "Change the own messages in channels, and take them back", de: "Die eigenen Nachrichten in Kanälen ändern und zurücknehmen" }, by_administrator: true, of_program: null }
+  Chat.Read: { title: { en: Read the own chats, de: Die eigenen Chats lesen }, includes: [Chat.ReadBasic], of_program: null }
+  Chat.ReadWrite:
+    title: { en: "Read the own chats, begin new ones, write in them and change the own messages", de: "Die eigenen Chats lesen, neue beginnen, darin schreiben und die eigenen Nachrichten ändern" }
+    includes: [Chat.Read, Chat.Create, ChatMessage.Send]
+    of_program: null
+  ChatMember.ReadWrite: { title: { en: Add and remove people in the own chats, de: Personen in die eigenen Chats aufnehmen und daraus entfernen }, by_administrator: true, of_program: null }
+  Team.Create: { title: { en: Make teams, de: Teams anlegen }, of_program: null }
+  TeamSettings.ReadWrite.All: { title: { en: "Change, archive and open again the teams that the account owns", de: "Teams ändern, archivieren und wieder öffnen, die dem Konto gehören" }, by_administrator: true, of_program: null }
+  TeamMember.Read.All: { title: { en: See who is in the own teams, de: "Sehen, wer in den eigenen Teams ist" }, by_administrator: true, of_program: null }
+  TeamMember.ReadWrite.All: { title: { en: Add and remove people in teams, de: Personen in Teams aufnehmen und daraus entfernen }, includes: [TeamMember.Read.All], by_administrator: true, of_program: null }
+  Channel.Create: { title: { en: Make channels, de: Kanäle anlegen }, by_administrator: true, of_program: null }
+  Channel.Delete.All: { title: { en: Delete channels, de: Kanäle löschen }, by_administrator: true, of_program: null }
+  ChannelSettings.ReadWrite.All: { title: { en: Rename channels and say what they are for, de: Kanäle umbenennen und beschreiben }, includes: [Channel.ReadBasic.All], by_administrator: true, of_program: null }
+  ChannelMember.Read.All: { title: { en: See who is in private and shared channels, de: "Sehen, wer in privaten und geteilten Kanälen ist" }, by_administrator: true, of_program: null }
+  ChannelMember.ReadWrite.All: { title: { en: Add and remove people in private and shared channels, de: Personen in private und geteilte Kanäle aufnehmen und daraus entfernen }, includes: [ChannelMember.Read.All], by_administrator: true, of_program: null }
+  OnlineMeetings.Read: { title: { en: See the own online meetings, de: Die eigenen Online-Besprechungen sehen }, of_program: null }
+  OnlineMeetings.ReadWrite: { title: { en: Make and delete the own online meetings, de: Die eigenen Online-Besprechungen anlegen und löschen }, includes: [OnlineMeetings.Read], of_program: null }
+  OnlineMeetingTranscript.Read.All: { title: { en: Read what was written down in online meetings, de: "Lesen, was in Online-Besprechungen mitgeschrieben wurde" }, by_administrator: true, of_program: null }
 account:
   request: { method: GET, path: /me, query: { $select: "id,userPrincipalName" } }
   name: userPrincipalName
@@ -147,13 +199,20 @@ refusals:
 parts:
   mail: { en: Mail, de: E-Mail }
   calendar: { en: Calendar and people, de: Kalender und Personen }
+  mail-folders: { en: "Outlook: folders", de: "Outlook: Ordner" }
+  sites: { en: "SharePoint: sites and pages", de: "SharePoint: Websites und Seiten" }
   files: { en: Files in OneDrive and SharePoint, de: Dateien in OneDrive und SharePoint }
+  versions: { en: "Files: versions and the bin", de: "Dateien: Versionen und Papierkorb" }
+  rights: { en: Who may open it, de: Wer es öffnen darf }
   cells: { en: "Excel: cells", de: "Excel: Zellen" }
   tables: { en: "Excel: sheets and tables", de: "Excel: Blätter und Tabellen" }
   charts: { en: "Excel: charts and workbooks", de: "Excel: Diagramme und Arbeitsmappen" }
   lists: { en: Lists in SharePoint, de: Listen in SharePoint }
+  list-care: { en: "Lists: columns, files, folders", de: "Listen: Spalten, Dateien, Ordner" }
   tasks: { en: Tasks in Planner and To Do, de: Aufgaben in Planner und To Do }
-  teams: { en: Teams, de: Teams }
+  talks: { en: "Teams: find and read", de: "Teams: finden und lesen" }
+  messages: { en: "Teams: write", de: "Teams: schreiben" }
+  teams: { en: "Teams: channels, meetings", de: "Teams: Kanäle, Besprechungen" }
 
 actions:
   # ── Mail ──────────────────────────────────────────────────────────────────────────────────
@@ -489,6 +548,288 @@ actions:
     output: *marks_before
     code: mark-mail
 
+  answer-all:
+    version: "1"
+    part: mail
+    added: 2026-12-30
+    title: { en: Answer everybody of a mail, de: Allen in einer E-Mail antworten }
+    about:
+      en: "Say everybody in \"to\" and \"cc\", so that each address is seen before it goes. When somebody is missing whom the mail names, nothing goes out and the answer says who."
+      de: "Nenn alle in \"to\" und \"cc\", damit jede Adresse vorher zu sehen ist. Fehlt jemand, den die E-Mail nennt, geht nichts hinaus, und die Antwort sagt, wer."
+    words:
+      en: [reply to all, reply all, answer everyone on the thread, respond to all recipients]
+      de: [allen antworten, an alle zurückschreiben, Antwort an alle Empfänger]
+    docs: https://learn.microsoft.com/en-us/graph/api/message-createreplyall
+    changes: true
+    undo: null
+    repeat: key
+    right: *mail_send
+    right_with: *mail_send_shared
+    input:
+      type: object
+      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, files: *mail_files, mailbox: *mailbox }
+      required: [mail, to, text]
+    output: *sent_mail
+    bounds: *mail_bounds
+    code: answer-all
+
+  forward-mail:
+    version: "1"
+    part: mail
+    added: 2026-12-30
+    title: { en: Forward a mail, de: Eine E-Mail weiterleiten }
+    about:
+      en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes."
+      de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides."
+    words:
+      en: [send an email on, pass a mail to a colleague, forward with attachments, fwd]
+      de: [E-Mail weiterschicken, E-Mail an Kollegen geben, mit Anhängen weiterleiten, WG]
+    docs: https://learn.microsoft.com/en-us/graph/api/message-createforward
+    changes: true
+    undo: null
+    repeat: key
+    shows: mail-that-goes-on
+    right: *mail_send
+    right_with: *mail_send_shared
+    input:
+      type: object
+      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text above the mail, maxLength: 200000 }, files: *mail_files, mailbox: *mailbox }
+      required: [mail, to]
+    output: *sent_mail
+    bounds: *mail_bounds
+    code: forward-mail
+
+  save-attachments:
+    version: "1"
+    part: mail
+    added: 2026-12-30
+    title: { en: Save the files of mails into the case, de: Die Dateien von E-Mails in den Fall legen }
+    about:
+      en: "From one mail or from several at once. A mail that hangs on another one comes as a file \".eml\". Pictures within the text stay out."
+      de: "Aus einer E-Mail oder aus mehreren auf einmal. Eine E-Mail, die an einer anderen hängt, kommt als Datei \".eml\". Bilder im Text bleiben weg."
+    words:
+      en: [download attachments, get the invoices out of the mails, attached files, extract attachments]
+      de: [Anhänge herunterladen, Rechnungen aus E-Mails holen, angehängte Dateien, Anlagen speichern]
+    docs: https://learn.microsoft.com/en-us/graph/api/attachment-get
+    changes: false
+    right: *mail_read
+    right_with: *mail_read_shared
+    input:
+      type: object
+      properties:
+        mails: { type: array, title: Numbers of the mails, items: { type: string, maxLength: 500 }, minItems: 1, maxItems: 20 }
+        endings: { type: array, title: 'Only files that end like this, such as "pdf"', items: { type: string, maxLength: 20 }, maxItems: 20 }
+        mailbox: *mailbox
+      required: [mails]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          file: { type: string, format: file, title: The file }
+          name: { type: string, title: Its name }
+          type: { type: string, title: Its kind, nullable: true }
+          size: { type: integer, title: Bytes }
+          mail: { type: string, title: Number of the mail }
+          from: { type: string, title: Who sent it }
+          subject: { type: string, title: Subject of the mail }
+          at: { type: string, format: date-time, title: When it came }
+        required: [file, name, size, mail, from, subject, at]
+    code: save-attachments
+    answer: { list: files }
+
+  copy-mail:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Copy a mail into a folder, de: Eine E-Mail in einen Ordner kopieren }
+    about: { en: "The mail itself stays where it is.", de: "Die E-Mail selbst bleibt, wo sie ist." }
+    words:
+      en: [duplicate an email, keep a copy of a mail, copy mail to another folder]
+      de: [E-Mail duplizieren, Kopie einer E-Mail ablegen, E-Mail in anderen Ordner kopieren]
+    docs: https://learn.microsoft.com/en-us/graph/api/message-copy
+    changes: true
+    undo: delete-mail
+    repeat: key
+    right: *mail_write
+    right_with: *mail_write_shared
+    input: *to_folder
+    output: { type: object, properties: { mail: { type: string, title: Number of the copy }, folder: { type: string, title: Number of the folder } }, required: [mail, folder] }
+    code: copy-mail
+
+  delete-mail:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Throw a mail away, de: Eine E-Mail wegwerfen }
+    about: { en: "It goes to the deleted mails, and can come back from there.", de: "Sie kommt zu den gelöschten E-Mails und kann von dort zurück." }
+    words:
+      en: [delete an email, move a mail to the bin, remove a mail, trash an email]
+      de: [E-Mail löschen, E-Mail in den Papierkorb, E-Mail entfernen]
+    docs: https://learn.microsoft.com/en-us/graph/api/message-move
+    changes: true
+    undo: return-mail
+    repeat: key
+    asks_first: [{ because: deletes }]
+    right: *mail_write
+    right_with: *mail_write_shared
+    input: { type: object, properties: { mail: *mail_number, mailbox: *mailbox }, required: [mail] }
+    output: *folder_before
+    code: delete-mail
+
+  make-mail-folder:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Make a mail folder, de: Einen Mailordner anlegen }
+    words:
+      en: [new folder in outlook, create a folder for a supplier in the mailbox, subfolder of the inbox]
+      de: [neuer Ordner im Postfach, Ordner für einen Lieferanten in Outlook, Unterordner im Posteingang]
+    docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-post-childfolders
+    changes: true
+    undo: delete-mail-folder
+    repeat: key
+    right: *mail_write
+    right_with: *mail_write_shared
+    input:
+      type: object
+      properties:
+        name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+        in: { type: string, title: 'Folder in which it goes, such as "Inbox" or "Invoices/2027". Without it, beside the inbox', maxLength: 500 }
+        mailbox: *mailbox
+      required: [name]
+    output: &mail_folder { type: object, properties: { folder: { type: string, title: Number of the folder }, name: { type: string, title: Its name }, mails: { type: integer, title: How many mails lie in it } }, required: [folder, name] }
+    code: make-mail-folder
+
+  rename-mail-folder:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Rename a mail folder, de: Einen Mailordner umbenennen }
+    about: { en: "The folders of Outlook itself, such as the inbox, keep their names.", de: "Die Ordner von Outlook selbst, wie der Posteingang, behalten ihre Namen." }
+    words: { en: [change the name of an outlook folder], de: [Namen eines Ordners in Outlook ändern] }
+    docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-update
+    changes: true
+    undo: rename-mail-folder-back
+    repeat: key
+    right: *mail_write
+    right_with: *mail_write_shared
+    input:
+      type: object
+      properties: { folder: &mail_folder_in { type: string, title: 'Folder: its name, such as "Invoices/2026", or its number', maxLength: 500 }, name: { type: string, title: The new name, minLength: 1, maxLength: 255 }, mailbox: *mailbox }
+      required: [folder, name]
+    output: &mail_folder_renamed
+      type: object
+      properties: { folder: { type: string, title: Number of the folder }, name: { type: string, title: Its name now }, before: { type: string, title: Its name before }, mails: { type: integer, title: How many mails lie in it } }
+      required: [folder, name, before]
+    code: rename-mail-folder
+
+  rename-mail-folder-back:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Give a mail folder its old name back, de: Einem Mailordner seinen alten Namen zurückgeben }
+    words: { en: [take back the new name of an outlook folder], de: [Umbenennen eines Ordners in Outlook zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-update
+    changes: true
+    undo: rename-mail-folder
+    repeat: key
+    right: *mail_write
+    right_with: *mail_write_shared
+    input: { type: object, properties: { folder: *mail_folder_in, before: { type: string, title: The name that it had, minLength: 1, maxLength: 255 }, mailbox: *mailbox }, required: [folder, before] }
+    output: *mail_folder_renamed
+    code: rename-mail-folder
+
+  delete-mail-folder:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Throw a mail folder away, de: Einen Mailordner wegwerfen }
+    about:
+      en: "It goes to the deleted mails with everything in it, and can come back from there. The folders of Outlook itself stay."
+      de: "Er kommt mit allem darin zu den gelöschten E-Mails und kann von dort zurück. Die Ordner von Outlook selbst bleiben."
+    words: { en: [delete an outlook folder, remove a folder from the mailbox], de: [Ordner in Outlook löschen, Ordner aus dem Postfach entfernen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-move
+    changes: true
+    undo: bring-back-mail-folder
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: mail-folder-that-goes
+    right: *mail_write
+    right_with: *mail_write_shared
+    input: { type: object, properties: { folder: *mail_folder_in, mailbox: *mailbox }, required: [folder] }
+    output: &mail_folder_moved
+      type: object
+      properties: { folder: { type: string, title: Number of the folder }, name: { type: string, title: Its name }, mails: { type: integer, title: How many mails lie in it }, from: { type: string, title: Number of the folder in which it was } }
+      required: [folder, name, from]
+    code: delete-mail-folder
+
+  bring-back-mail-folder:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Bring a mail folder back, de: Einen Mailordner zurückholen }
+    words: { en: [restore a deleted outlook folder], de: [gelöschten Ordner in Outlook wiederherstellen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-move
+    changes: true
+    undo: delete-mail-folder
+    repeat: key
+    right: *mail_write
+    right_with: *mail_write_shared
+    input: { type: object, properties: { folder: { type: string, title: Number of the folder, maxLength: 500 }, from: { type: string, title: Number of the folder in which it was, maxLength: 500 }, mailbox: *mailbox }, required: [folder, from] }
+    output: *mail_folder_moved
+    code: bring-back-mail-folder
+
+  list-mail-changes:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: See what has changed in a mail folder, de: "Sehen, was sich in einem Mailordner geändert hat" }
+    about:
+      en: "The first look gives a mark. Give it with the next one: that tells which mails are new, changed or gone since. Keep the newest mark."
+      de: "Der erste Blick gibt eine Marke. Gib sie beim nächsten mit: Der sagt, welche E-Mails seitdem neu, geändert oder weg sind. Behalte die neueste Marke."
+    words:
+      en: [what is new since the last look, changes in the mailbox, new and removed mails, sync a mail folder]
+      de: [was ist neu seit dem letzten Blick, Änderungen im Postfach, neue und entfernte E-Mails, Mailordner abgleichen]
+    docs: https://learn.microsoft.com/en-us/graph/api/message-delta
+    changes: false
+    right: *mail_read
+    right_with: *mail_read_shared
+    input:
+      type: object
+      properties:
+        folder: { type: string, title: 'Folder, such as "Inbox" or "Invoices/2026". Without it, the inbox', maxLength: 500 }
+        mark: { type: string, title: The mark of the look before, maxLength: 4000 }
+        since: { type: string, format: date-time, title: 'For the first look: only mails that came after this. Without it, those of the last 7 days' }
+        mailbox: *mailbox
+    output:
+      type: object
+      properties:
+        mark: { type: string, title: The mark for the next look }
+        more: { type: boolean, title: More have changed than stand here }
+        mails:
+          type: array
+          title: What has changed
+          items:
+            type: object
+            properties:
+              mail: { type: string, title: Number of the mail }
+              what: { type: string, title: What became of it, enum: [new, changed, gone] }
+              conversation: { type: string, title: Number of the conversation }
+              from: { type: string, title: From whom }
+              fromName: { type: string, title: Name of the sender, nullable: true }
+              to: { type: array, title: To, items: { type: string } }
+              cc: { type: array, title: Copy to, items: { type: string } }
+              subject: { type: string, title: Subject }
+              at: { type: string, format: date-time, title: When it came }
+              about: { type: string, title: How it begins, nullable: true }
+              isUnread: { type: boolean, title: Nobody has read it }
+              isDraft: { type: boolean, title: A draft }
+              hasFiles: { type: boolean, title: It has files }
+            required: [mail, what]
+      required: [mark, mails, more]
+    code: list-mail-changes
+
   # ── Calendar ──────────────────────────────────────────────────────────────────────────────
   find-free-times:
     version: "1"
@@ -742,6 +1083,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/site-list-drives
     changes: false
     right: Sites.Selected
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 } }, required: [site] }
     output:
       type: array
@@ -770,6 +1112,7 @@ actions:
     changes: false
     right: &files_read Files.Read
     right_with: &library_right { library: Sites.Selected }
+    bounds: { library: { of: values } }
     input:
       type: object
       properties:
@@ -813,6 +1156,7 @@ actions:
     right: *files_read
     right_with: *library_right
     record: "file/{file}"
+    bounds: { library: { of: values } }
     input: &one_file { type: object, properties: { file: &file_number { type: string, title: 'File: its number, or its path such as "Invoices/4711.pdf"', maxLength: 1000 }, library: *library }, required: [file] }
     output:
       type: object
@@ -835,26 +1179,32 @@ actions:
     answer: { version: version }
 
   read-file:
-    version: "1"
+    version: "2"
     part: files
     title: { en: Read a file, de: Eine Datei lesen }
-    about: { en: "It comes into the case. At most 50 MB.", de: "Sie kommt in den Fall. Höchstens 50 MB." }
+    about: { en: "By its path, its number, or the address that a message of Teams gives. It comes into the case. At most 50 MB.", de: "Über ihren Pfad, ihre Nummer oder die Adresse, die eine Nachricht von Teams nennt. Sie kommt in den Fall. Höchstens 50 MB." }
     words:
-      en: [download a file, open a document, get a file from onedrive, get a file from sharepoint, content of a file]
-      de: [Datei herunterladen, Dokument öffnen, Datei aus OneDrive holen, Datei aus SharePoint holen, Inhalt einer Datei]
+      en: [download a file, open a document, get a file from onedrive, get a file from sharepoint, content of a file, file behind a link, file in a teams message]
+      de: [Datei herunterladen, Dokument öffnen, Datei aus OneDrive holen, Datei aus SharePoint holen, Inhalt einer Datei, Datei hinter einem Link, Datei in einer Teams-Nachricht]
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-get-content
     changes: false
     right: *files_read
-    right_with: *library_right
+    right_with: { library: Sites.Selected, address: Files.ReadWrite.All }
     record: "file/{file}"
-    input: *one_file
+    bounds: { library: { of: values } }
+    input:
+      type: object
+      properties:
+        file: *file_number
+        library: *library
+        address: { type: string, title: "Or its address: of the file itself, or a link with which somebody has shared it", maxLength: 2000 }
     output:
       type: object
       properties:
         <<: *file_fields
         content: { type: string, format: file, title: The file }
       required: [file, name, kind, content]
-    code: read-file
+    code: read-file-anywhere
     answer: { version: version }
 
   make-folder:
@@ -1009,6 +1359,950 @@ actions:
     output: { type: object, properties: { file: { type: string, title: Number of the file } }, required: [file] }
     bounds: *bound_library
     code: unshare-file
+
+  rename-file:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Rename a file, de: Eine Datei umbenennen }
+    about: { en: "Links to it go on working. The ending stays, such as \".pdf\".", de: "Links darauf gelten weiter. Die Endung bleibt, etwa \".pdf\"." }
+    words: { en: [change the name of a document, rename a folder], de: [Namen eines Dokuments ändern, Ordner umbenennen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-update
+    changes: true
+    undo: rename-file-back
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: { type: object, properties: { file: *file_number, name: { type: string, title: "The new name, with its ending", minLength: 1, maxLength: 255 }, library: *library }, required: [file, name] }
+    output: &file_renamed { type: object, properties: { <<: *file_fields, before: { type: string, title: Name that it had before } }, required: [file, name, kind, before] }
+    bounds: *bound_library
+    code: rename-file
+
+  rename-file-back:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Give a file its old name back, de: Einer Datei ihren alten Namen zurückgeben }
+    words: { en: [take back the new name of a document], de: [Umbenennen eines Dokuments zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-update
+    changes: true
+    undo: rename-file
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: { type: object, properties: { file: *file_number, before: { type: string, title: The name that it had, minLength: 1, maxLength: 255 }, library: *library }, required: [file, before] }
+    output: *file_renamed
+    bounds: *bound_library
+    code: rename-file
+
+  move-file:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Move a file to another folder, de: Eine Datei in einen anderen Ordner verschieben }
+    about:
+      en: "Within the same library or the own OneDrive. It keeps its number, its versions, and those who may open it. For another library, copy it."
+      de: "In derselben Bibliothek oder in der eigenen OneDrive. Sie behält ihre Nummer, ihre Versionen und alle, die sie öffnen dürfen. Für eine andere Bibliothek kopiere sie."
+    words: { en: [put a document into another folder, file a document away, move a folder], de: [Dokument in anderen Ordner legen, Dokument ablegen, Ordner verschieben] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-move
+    changes: true
+    undo: move-file-back
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: { type: object, properties: { file: *file_number, toFolder: { type: string, title: 'Folder in which it goes: its path, such as "Invoices/2027", or its number. Without it, the top', maxLength: 1000 }, library: *library }, required: [file] }
+    output: &file_moved { type: object, properties: { <<: *file_fields, movedFrom: { type: string, title: Number of the folder in which it was } }, required: [file, name, kind, movedFrom] }
+    bounds: *bound_library
+    code: move-file
+
+  move-file-back:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Move a file back, de: Eine Datei zurückverschieben }
+    words: { en: [take back the move of a document], de: [Verschieben eines Dokuments zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-move
+    changes: true
+    undo: move-file
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: { type: object, properties: { file: *file_number, movedFrom: { type: string, title: Number of the folder in which it was, minLength: 1, maxLength: 200 }, library: *library }, required: [file, movedFrom] }
+    output: *file_moved
+    bounds: *bound_library
+    code: move-file
+
+  copy-file:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Copy a file, de: Eine Datei kopieren }
+    about:
+      en: "Also into another library. SharePoint needs some minutes for a large file, and the action ends when the copy is there. The copy has no old versions and its own rights."
+      de: "Auch in eine andere Bibliothek. Für eine große Datei braucht SharePoint einige Minuten, und die Aktion endet, wenn die Kopie da ist. Die Kopie hat keine alten Versionen und eigene Rechte."
+    words: { en: [duplicate a document, make a file from a template, copy to another site, copy a folder], de: [Dokument duplizieren, Datei aus einer Vorlage machen, in andere Website kopieren, Ordner kopieren] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-copy
+    changes: true
+    undo: delete-file
+    repeat: key
+    right: *files_write
+    right_with: { library: Sites.Selected, toLibrary: Sites.Selected }
+    input:
+      type: object
+      properties:
+        file: *file_number
+        library: *library
+        toFolder: { type: string, title: 'Folder of the copy: its path, such as "Contracts/2027", or its number. Without it, beside the file, or at the top of the other library', maxLength: 1000 }
+        toLibrary: { type: string, title: "Number of the library of the copy, when it is another one", maxLength: 200 }
+        name: { type: string, title: "Name of the copy, with the same ending. Without it, that of the file", maxLength: 255 }
+        sameName: *same_name
+      required: [file]
+    output: *file
+    bounds: { library: { of: values }, toLibrary: { of: values } }
+    code: copy-file
+
+  list-recent-files:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: List the files that were changed last, de: Die zuletzt geänderten Dateien auflisten }
+    about:
+      en: "In all sites and OneDrives that the account can open, or in one site. A change of the last minutes can still be missing. An area gets it only when its settings name it."
+      de: "In allen Websites und OneDrives, die das Konto öffnen kann, oder in einer Website. Eine Änderung der letzten Minuten kann noch fehlen. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [recent documents, what was worked on lately, newest files], de: [letzte Dokumente, woran wurde zuletzt gearbeitet, neueste Dateien] }
+    docs: https://learn.microsoft.com/en-us/graph/api/search-query
+    changes: false
+    when_named: true
+    person_only: true
+    right: Sites.Read.All
+    input:
+      type: object
+      properties:
+        site: &site_only { type: string, title: "Only in this site: its address, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 }
+        since: { type: string, format: date-time, title: "Changed after this. Without it, in the last 30 days" }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          file: { type: string, title: Number of the file, nullable: true }
+          name: { type: string, title: Name }
+          library: { type: string, title: Number of the library, nullable: true }
+          link: { type: string, format: uri, title: Link, nullable: true }
+          size: { type: integer, title: Bytes, nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+          changedBy: { type: string, title: Changed by, nullable: true }
+        required: [name]
+    personal: { changedBy: name }
+    code: list-recent-files
+    answer: { list: files }
+
+  # ── Versions, and the bin ─────────────────────────────────────────────────────────────
+  check-out-file:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Check a file out, de: Eine Datei auschecken }
+    about:
+      en: "Nobody else can change it until it is checked in. They see the version from before."
+      de: "Niemand sonst kann sie ändern, bis sie eingecheckt ist. Alle anderen sehen die Fassung von vorher."
+    words: { en: [lock a document, reserve a file for editing, checkout], de: [Dokument sperren, Datei zum Bearbeiten reservieren, Auschecken] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-checkout
+    changes: true
+    undo: undo-check-out
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    input: *one_file
+    output: *file
+    bounds: *bound_library
+    code: check-out-file
+
+  check-in-file:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Check a file in, de: Eine Datei einchecken }
+    about:
+      en: "The changes since the check-out are a new version that everybody sees. The versions of before stay, so \"go-back-to-version\" takes it back."
+      de: "Die Änderungen seit dem Auschecken sind eine neue Version, die alle sehen. Die früheren bleiben, \"go-back-to-version\" nimmt es also zurück."
+    words: { en: [release a document, unlock a file, checkin with a comment], de: [Dokument freigeben, Datei entsperren, mit Kommentar einchecken] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-checkin
+    changes: true
+    undo: null
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    input:
+      type: object
+      properties:
+        file: *file_number
+        comment: { type: string, title: "What was changed, for the list of versions", maxLength: 1000 }
+        isDraft: { type: boolean, title: "Only as a draft, which nobody sees who only reads" }
+        library: *library
+      required: [file]
+    output: { type: object, properties: { <<: *file_fields, number: { type: string, title: "Number of the version, such as 5.0", nullable: true } }, required: [file, name, kind] }
+    bounds: *bound_library
+    code: check-in-file
+
+  undo-check-out:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Take a check-out back, de: Ein Auschecken zurücknehmen }
+    about:
+      en: "What was changed since the check-out is lost, and the version of before holds again. Only for a file that this account has checked out."
+      de: "Was seit dem Auschecken geändert wurde, geht verloren, und die Fassung von vorher gilt wieder. Nur für eine Datei, die dieses Konto ausgecheckt hat."
+    words: { en: [discard checkout, unlock without saving], de: [Auschecken verwerfen, ohne Speichern entsperren] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-discardcheckout
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: file-that-is-held
+    right: *files_write
+    right_with: *library_right
+    input: *one_file
+    output: *file
+    bounds: *bound_library
+    code: undo-check-out
+
+  list-versions:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: List the versions of a file, de: Die Versionen einer Datei auflisten }
+    about: { en: "The newest first, with who made it and what they wrote at the check-in.", de: "Die neueste zuerst, mit wer sie gemacht und was er beim Einchecken geschrieben hat." }
+    words: { en: [version history, who changed the document, older versions, changes of a file], de: [Versionsverlauf, wer hat das Dokument geändert, ältere Versionen, Änderungen einer Datei] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-list-versions
+    changes: false
+    right: *files_read
+    right_with: *library_right
+    bounds: { library: { of: values } }
+    input: *one_file
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          version: { type: string, title: "Its number, such as 4.0" }
+          isNow: { type: boolean, title: The one that people see now }
+          by: { type: string, title: Who made it, nullable: true }
+          at: { type: string, format: date-time, title: When, nullable: true }
+          comment: { type: string, title: What was written at the check-in, nullable: true }
+          size: { type: integer, title: Bytes, nullable: true }
+          file: { type: string, title: Number of the file }
+          name: { type: string, title: Name of the file }
+        required: [version, isNow, file, name]
+    personal: { by: name }
+    code: list-versions
+    answer: { list: versions }
+
+  read-version:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Read an older version of a file, de: Eine ältere Version einer Datei lesen }
+    about: { en: "It comes into the case, and the file itself stays as it is. At most 50 MB.", de: "Sie kommt in den Fall, und die Datei selbst bleibt, wie sie ist. Höchstens 50 MB." }
+    words: { en: [download an old version, compare with the version before, what stood there last week], de: [alte Version herunterladen, mit der Fassung von vorher vergleichen, was stand dort letzte Woche] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitemversion-get-contents
+    changes: false
+    right: *files_read
+    right_with: *library_right
+    bounds: { library: { of: values } }
+    input: { type: object, properties: { file: *file_number, version: &version_number { type: string, title: 'Number of the version from "list-versions", such as "4.0"', maxLength: 20 }, library: *library }, required: [file, version] }
+    output:
+      type: object
+      properties:
+        file: { type: string, title: Number of the file }
+        name: { type: string, title: Name of the file }
+        version: { type: string, title: Number of the version }
+        isNow: { type: boolean, title: The one that people see now }
+        changedAt: { type: string, format: date-time, title: When it was made, nullable: true }
+        changedBy: { type: string, title: Who made it, nullable: true }
+        size: { type: integer, title: Bytes }
+        content: { type: string, format: file, title: The file as it was }
+      required: [file, name, version, isNow, content]
+    personal: { changedBy: name }
+    code: read-version
+
+  go-back-to-version:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Go back to an older version of a file, de: Zu einer älteren Version einer Datei zurückgehen }
+    about:
+      en: "SharePoint makes a new version from the old one, so nothing is lost."
+      de: "SharePoint macht aus der alten Version eine neue, es geht also nichts verloren."
+    words: { en: [restore a version, undo the changes of a document, revert a file, bring back what it was], de: [Version wiederherstellen, Änderungen an einem Dokument rückgängig machen, Datei zurücksetzen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitemversion-restore
+    changes: true
+    undo: leave-older-version
+    repeat: key
+    asks_first: [{ because: public }]
+    shows: versions-of-file
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: &to_version { type: object, properties: { file: *file_number, version: *version_number, library: *library }, required: [file, version] }
+    output: &version_before
+      type: object
+      properties: { file: { type: string, title: Number of the file }, name: { type: string, title: Its name }, now: { type: string, title: Number of the version that people see now }, version: { type: string, title: Number of the version that they saw before } }
+      required: [file, name, now, version]
+    bounds: *bound_library
+    code: go-back-to-version
+
+  leave-older-version:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Return to the newer version of a file, de: Zur neueren Version einer Datei zurückkehren }
+    words: { en: [take back the restored version], de: [Wiederherstellen einer Version zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitemversion-restore
+    changes: true
+    undo: go-back-to-version
+    repeat: key
+    shows: versions-of-file
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: *to_version
+    output: *version_before
+    bounds: *bound_library
+    code: go-back-to-version
+
+  list-thrown-away:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Look into the bin of a site, de: In den Papierkorb einer Website sehen }
+    about:
+      en: "What this account may see of it, the newest first. An area gets it only when its settings name it."
+      de: "Was dieses Konto davon sehen darf, das Neueste zuerst. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [recycle bin of sharepoint, deleted files, who deleted the document], de: [Papierkorb von SharePoint, gelöschte Dateien, wer hat das Dokument gelöscht] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#recyclebin-resource
+    changes: false
+    when_named: true
+    right: [Sites.Selected, "SharePoint:AllSites.Write"]
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: &site { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 }, words: { type: string, title: Only what has this in its name, maxLength: 200 } }, required: [site] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          thrown: { type: string, title: Its number in the bin }
+          name: { type: string, title: Name }
+          kind: { type: string, title: What it is, enum: [file, folder, entry, list, attachment, site, other] }
+          layIn: { type: string, title: Where it lay, nullable: true }
+          size: { type: integer, title: Bytes, nullable: true }
+          thrownAt: { type: string, format: date-time, title: Thrown away at, nullable: true }
+          thrownBy: { type: string, title: Thrown away by, nullable: true }
+        required: [thrown, name, kind]
+    personal: { thrownBy: name }
+    code: list-thrown-away
+    answer: { list: thrown }
+
+  bring-back-file:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Take something out of the bin of a site, de: Etwas aus dem Papierkorb einer Website holen }
+    about:
+      en: "A file, a page, a list or an entry goes back to where it lay. An area gets it only when its settings name it."
+      de: "Eine Datei, eine Seite, eine Liste oder ein Eintrag kommt dorthin zurück, wo es lag. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [restore a deleted file, undelete a document, recover a deleted list], de: [gelöschte Datei aus dem Papierkorb zurückholen, Dokument wiederherstellen, gelöschte Liste retten] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#recyclebinitem-resource
+    changes: true
+    undo: null
+    repeat: key
+    when_named: true
+    right: [Sites.Selected, "SharePoint:AllSites.Write"]
+    input: { type: object, properties: { site: *site, thrown: { type: string, title: 'Its number from "list-thrown-away", or its name: then the newest with this name', minLength: 1, maxLength: 400 } }, required: [site, thrown] }
+    output: { type: object, properties: { name: { type: string, title: Name }, layIn: { type: string, title: Where it lies again, nullable: true } }, required: [name] }
+    bounds: &bound_site { site: { of: values } }
+    code: bring-back-file
+
+  # ── Who may open it ───────────────────────────────────────────────────────────────────
+  read-who-may-open:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: See who may open something, de: "Sehen, wer etwas öffnen darf" }
+    about:
+      en: "A site, a list, a library, or a file in one: people and groups by name, with who is in the groups of the site. An area gets it only when its settings name it."
+      de: "Eine Website, eine Liste, eine Bibliothek oder eine Datei darin: Personen und Gruppen mit Namen, und wer in den Gruppen der Website ist. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [who has access, permissions of a file, who can see the list, sharepoint rights, access review], de: [wer hat Zugriff, Berechtigungen einer Datei, wer sieht die Liste, Rechte in SharePoint, Zugriffe prüfen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#roleassignment-resource
+    changes: false
+    when_named: true
+    right: &rights_right [Sites.Selected, "SharePoint:AllSites.FullControl"]
+    bounds: { site: { of: values }, list: { of: values }, library: { of: values } }
+    input: &thing
+      type: object
+      properties:
+        site: { type: string, title: "A whole site: its address, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 }
+        list: { type: string, title: 'Or a list: its address, or its number from "find-lists"', maxLength: 400 }
+        library: { type: string, title: 'Or a library: its number from "find-libraries"', maxLength: 200 }
+        file: { type: string, title: 'With "library": only this file or folder in it, by its path or its number', maxLength: 1000 }
+    output:
+      type: object
+      properties: &who_may
+        of: { type: string, title: What it is, enum: [site, list, library, folder, file] }
+        name: { type: string, title: Its name }
+        link: { type: string, title: Link to it }
+        isInherited: { type: boolean, title: It has the rights of what is above it }
+        people:
+          type: array
+          title: Who may open it
+          items:
+            type: object
+            properties:
+              who: { type: string, title: Name }
+              mail: { type: string, title: Mail address, nullable: true }
+              kind: { type: string, title: What it is, enum: [person, group, site_group, everybody] }
+              may: { type: string, title: What they may do, enum: [read, change, own, other] }
+              level: { type: string, title: What SharePoint calls it }
+              members:
+                type: array
+                title: Who is in the group of the site
+                items: { type: object, properties: { who: { type: string, title: Name }, mail: { type: string, title: Mail address, nullable: true } }, required: [who] }
+              principal: { type: integer, title: Number in the site }
+            required: [principal, who, kind, may, level, members]
+        links:
+          type: array
+          title: Links with which people can open it
+          items:
+            type: object
+            properties: { permission: { type: string, title: Number of the link }, who: { type: string, title: "For whom", nullable: true }, may: { type: string, title: What they may do, enum: [read, change] }, isForEverybody: { type: boolean, title: Everybody who has the link can open it } }
+            required: [permission, may, isForEverybody]
+      required: [of, name, link, isInherited, people, links]
+    code: read-who-may-open
+
+  end-inherited-rights:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: Give something rights of its own, de: Etwas eigene Rechte geben }
+    about:
+      en: "Nobody gets or loses a right by this. From then on a change above does not reach it any more, and its rights can be changed alone."
+      de: "Niemand bekommt oder verliert dadurch ein Recht. Von da an erreicht es eine Änderung darüber nicht mehr, und seine Rechte lassen sich einzeln ändern."
+    words: { en: [break inheritance, stop inheriting permissions, unique permissions], de: [Vererbung aufheben, Vererbung unterbrechen, Berechtigungen nicht mehr erben, eindeutige Berechtigungen] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface
+    changes: true
+    undo: put-rights-back
+    repeat: key
+    when_named: true
+    asks_first: &asks_for_rights [{ because: rights }]
+    shows: rights-of-its-own
+    right: *rights_right
+    input: *thing
+    output: &who_may_now
+      type: object
+      properties: { of: { type: string, title: What it is, enum: [site, list, library, folder, file] }, name: { type: string, title: Its name }, link: { type: string, title: Link to it }, isInherited: { type: boolean, title: It has the rights of what is above it }, people: { type: array, title: Who may open it now, items: { type: object, properties: { principal: { type: integer, title: Number in the site }, who: { type: string, title: Name }, mail: { type: string, title: Mail address, nullable: true }, may: { type: string, title: What they may do, enum: [read, change, own, other] } }, required: [principal, who, may] } }, before: &rights_before { type: string, title: The steps that put the rights of before back, maxLength: 100000 } }
+      required: [of, name, link, isInherited, people, before]
+    bounds: &bound_thing { site: { of: values }, list: { of: values }, library: { of: values } }
+    code: end-inherited-rights
+
+  inherit-rights-again:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: Give something the rights of what is above it, de: Etwas die Rechte von darüber geben }
+    about: { en: "Its own rights end. Whoever may open what is above it may open this too.", de: "Seine eigenen Rechte enden. Wer das darüber öffnen darf, darf auch dieses öffnen." }
+    words: { en: [restore inheritance, reset permissions, same rights as the site], de: [Vererbung wiederherstellen, Berechtigungen zurücksetzen, gleiche Rechte wie die Website] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#list-resource
+    changes: true
+    undo: put-rights-back
+    repeat: key
+    when_named: true
+    asks_first: *asks_for_rights
+    shows: rights-from-above
+    right: *rights_right
+    input: *thing
+    output: *who_may_now
+    bounds: *bound_thing
+    code: inherit-rights-again
+
+  give-right:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: Let somebody open something, de: Jemandem etwas öffnen }
+    about:
+      en: "A person or a group of the company, or a group of the site. It needs rights of its own first. Nobody becomes an owner here, and nothing opens to everybody."
+      de: "Eine Person oder Gruppe der Firma oder eine Gruppe der Website. Es braucht vorher eigene Rechte. Niemand wird hier Besitzer, und nichts öffnet sich für alle."
+    words: { en: [grant access to a list, give a colleague access, permission for a library, let a colleague see the site], de: [Zugriff auf eine Liste geben, Kollegin Zugriff geben, Berechtigung für eine Bibliothek, Kollegen die Website zeigen] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface
+    changes: true
+    undo: put-rights-back
+    repeat: key
+    when_named: true
+    asks_first: *asks_for_rights
+    shows: right-given
+    right: *rights_right
+    input:
+      type: object
+      properties:
+        who: &who { type: string, title: "Who: a mail address, or the name of a group of the site such as Finance Members", minLength: 1, maxLength: 320 }
+        may: *may
+        site: { type: string, title: "For a whole site: its address", maxLength: 1000 }
+        list: { type: string, title: 'Or for a list: its address, or its number from "find-lists"', maxLength: 400 }
+        library: { type: string, title: 'Or for a library: its number from "find-libraries"', maxLength: 200 }
+        file: { type: string, title: 'With "library": only this file or folder in it, by its path or its number', maxLength: 1000 }
+      required: [who, may]
+    output: *who_may_now
+    bounds: *bound_thing
+    code: give-right
+
+  take-right-away:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: Take a right away, de: Ein Recht wegnehmen }
+    about:
+      en: "It says when they can still open it through a group. An owner stays, and so does whoever has only a link: for that there is \"unshare-file\"."
+      de: "Es sagt, wenn jemand es noch über eine Gruppe öffnen kann. Ein Besitzer bleibt, und auch, wer nur einen Link hat: Dafür gibt es \"unshare-file\"."
+    words: { en: [revoke access, remove a permission, somebody may not see the list any more], de: [Zugriff entziehen, Berechtigung entfernen, jemand soll die Liste nicht mehr sehen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#roleassignmentcollection-resource
+    changes: true
+    undo: put-rights-back
+    repeat: key
+    when_named: true
+    asks_first: *asks_for_rights
+    shows: right-taken
+    right: *rights_right
+    input:
+      type: object
+      properties:
+        who: { type: string, title: 'Who: a mail address, a name, or the number from "read-who-may-open"', minLength: 1, maxLength: 320 }
+        site: { type: string, title: "For a whole site: its address", maxLength: 1000 }
+        list: { type: string, title: 'Or for a list: its address, or its number from "find-lists"', maxLength: 400 }
+        library: { type: string, title: 'Or for a library: its number from "find-libraries"', maxLength: 200 }
+        file: { type: string, title: 'With "library": only this file or folder in it, by its path or its number', maxLength: 1000 }
+      required: [who]
+    output: *who_may_now
+    bounds: *bound_thing
+    code: take-right-away
+
+  put-rights-back:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: Put the rights of before back, de: Die Rechte von vorher wiederherstellen }
+    about:
+      en: "It undoes one change of this part, and stops when somebody has changed the rights in the meantime. To change them again, do that action again."
+      de: "Es macht eine Änderung dieses Teils rückgängig und hört auf, wenn jemand die Rechte inzwischen geändert hat. Um sie wieder zu ändern, führe die Aktion noch einmal aus."
+    words: { en: [undo a change of permissions, restore access as it was], de: [Änderung der Berechtigungen zurücknehmen, Zugriff wie vorher] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface
+    changes: true
+    undo: null
+    repeat: key
+    when_named: true
+    asks_first: *asks_for_rights
+    shows: rights-put-back
+    right: *rights_right
+    input:
+      type: object
+      properties:
+        before: *rights_before
+        site: { type: string, title: "Of a whole site: its address", maxLength: 1000 }
+        list: { type: string, title: 'Or of a list: its address, or its number from "find-lists"', maxLength: 400 }
+        library: { type: string, title: 'Or of a library: its number from "find-libraries"', maxLength: 200 }
+        file: { type: string, title: 'With "library": only of this file or folder in it, by its path or its number', maxLength: 1000 }
+      required: [before]
+    output: *who_may_now
+    bounds: *bound_thing
+    code: put-rights-back
+
+  # ── Sites and pages of SharePoint ─────────────────────────────────────────────────────
+  find-sites:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Find sites, de: Websites finden }
+    about: { en: "Those that the account can open. An area gets it only when its settings name it.", de: "Die, die das Konto öffnen kann. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [search sharepoint sites, which sites are there, site of a department, team site], de: [SharePoint-Websites suchen, welche Websites gibt es, Website einer Abteilung, Teamwebsite] }
+    docs: https://learn.microsoft.com/en-us/graph/api/site-search
+    changes: false
+    when_named: true
+    right: Sites.Read.All
+    input: { type: object, properties: { words: { type: string, title: Words in its name or address, minLength: 1, maxLength: 200 } }, required: [words] }
+    output: &sites
+      type: array
+      items: &site_shown
+        type: object
+        properties:
+          site: { type: string, title: Its address }
+          name: { type: string, title: Its name }
+          about: { type: string, title: What it is for, nullable: true }
+          link: { type: string, format: uri, title: Link, nullable: true }
+          madeAt: { type: string, format: date-time, title: Made at, nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+        required: [site, name]
+    code: find-sites
+    answer: { list: sites }
+
+  read-site:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Read what a site is, de: "Lesen, was eine Website ist" }
+    words: { en: [details of a sharepoint site, name of a site], de: [Einzelheiten einer SharePoint-Website, Name einer Website] }
+    docs: https://learn.microsoft.com/en-us/graph/api/site-get
+    changes: false
+    right: Sites.Selected
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site }, required: [site] }
+    output: *site_shown
+    code: read-site
+
+  list-sites-below:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: List the sites below a site, de: Die Websites unter einer Website auflisten }
+    words: { en: [subsites, sites within a site], de: [Unterwebsites, Websites in einer Website] }
+    docs: https://learn.microsoft.com/en-us/graph/api/site-list-subsites
+    changes: false
+    right: Sites.Selected
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site }, required: [site] }
+    output: *sites
+    code: list-sites-below
+    answer: { list: sites }
+
+  find-in-site:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Search in a site, de: In einer Website suchen }
+    about:
+      en: "In its pages, files, lists and entries, and in what is written in them. What is only some minutes old can still be missing. An area gets it only when its settings name it."
+      de: "In ihren Seiten, Dateien, Listen und Einträgen und in dem, was darin steht. Was erst ein paar Minuten alt ist, kann noch fehlen. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [search the sharepoint site for a topic, look for a page, where is it written], de: [SharePoint durchsuchen, Seite suchen, wo steht das] }
+    docs: https://learn.microsoft.com/en-us/graph/api/search-query
+    changes: false
+    when_named: true
+    person_only: true
+    right: Sites.Read.All
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site, words: { type: string, title: 'Whole words, all of them. With a star also longer ones: "travel*"', minLength: 1, maxLength: 300 }, kind: { type: string, title: "Only this", enum: [page, file, list, entry] } }, required: [site, words] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          kind: { type: string, title: What it is, enum: [page, file, folder, list, entry] }
+          name: { type: string, title: Its name }
+          link: { type: string, format: uri, title: Link, nullable: true }
+          about: { type: string, title: The place where the words stand, nullable: true }
+          file: { type: string, title: Number of the file, nullable: true }
+          library: { type: string, title: Number of the library, nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+          changedBy: { type: string, title: Changed by, nullable: true }
+        required: [kind, name]
+    personal: { changedBy: name }
+    code: find-in-site
+    answer: { list: found }
+
+  list-content-kinds:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: List the kinds of content of a site, de: Die Inhaltstypen einer Website auflisten }
+    about: { en: "Such as \"Contract\" or \"Invoice\", each with columns of its own.", de: "Wie \"Vertrag\" oder \"Rechnung\", jeder mit eigenen Spalten." }
+    words: { en: [content types, document types of sharepoint], de: [Inhaltstypen, Dokumenttypen in SharePoint] }
+    docs: https://learn.microsoft.com/en-us/graph/api/site-list-contenttypes
+    changes: false
+    right: Sites.Selected
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site, alsoBuiltIn: { type: boolean, title: Also those that SharePoint brings itself } }, required: [site] }
+    output:
+      type: array
+      items:
+        type: object
+        properties: { kind: { type: string, title: Its number }, name: { type: string, title: Its name }, about: { type: string, title: What it is for, nullable: true }, group: { type: string, title: Its group, nullable: true }, isBuiltIn: { type: boolean, title: SharePoint brings it itself } }
+        required: [kind, name, isBuiltIn]
+    code: list-content-kinds
+    answer: { list: kinds }
+
+  make-site-below:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Make a site below another one, de: Eine Website unter einer anderen anlegen }
+    about:
+      en: "Whoever may open the site above may open this one too. Microsoft advises against it, and many companies have switched it off. An area gets it only when its settings name it."
+      de: "Wer die Website darüber öffnen darf, darf auch diese öffnen. Microsoft rät davon ab, und viele Firmen haben es abgeschaltet. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [create a subsite, new site for a project, sharepoint site for an audit], de: [Unterwebsite anlegen, neue Website für ein Projekt, SharePoint-Website für eine Prüfung] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn499819(v=office.15)#webinfocollection-resource
+    changes: true
+    undo: delete-site-below
+    repeat: key
+    when_named: true
+    right: [Sites.Selected, "SharePoint:AllSites.FullControl"]
+    input:
+      type: object
+      properties:
+        site: { type: string, title: "Address of the site above, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 }
+        name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+        address: { type: string, title: 'The last part of its address, such as "audit-2027". Without it, made from the name', maxLength: 64 }
+        about: { type: string, title: What it is for, maxLength: 1000 }
+      required: [site, name]
+    output: *site_shown
+    bounds: *bound_site
+    code: make-site-below
+
+  delete-site-below:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Throw a site below another one away, de: Eine Website unter einer anderen wegwerfen }
+    about:
+      en: "With its pages, lists and files. An administrator of the site above can take it out of the bin there for 93 days, and nobody else. Another site is never deleted here."
+      de: "Mit ihren Seiten, Listen und Dateien. Wer die Website darüber verwaltet, kann sie dort 93 Tage lang aus dem Papierkorb holen, sonst niemand. Eine andere Website wird hier nie gelöscht."
+    words: { en: [delete a subsite, remove a project site], de: [Unterwebsite löschen, Projektwebsite entfernen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn499819(v=office.15)#web-resource
+    changes: true
+    undo: null
+    repeat: key
+    when_named: true
+    asks_first: [{ because: deletes }]
+    shows: site-that-goes
+    right: [Sites.Selected, "SharePoint:AllSites.FullControl"]
+    input: { type: object, properties: { site: { type: string, title: "Its address, such as https://acme.sharepoint.com/sites/finance/audit-2027", maxLength: 1000 } }, required: [site] }
+    output: { type: object, properties: { name: { type: string, title: Its name } }, required: [name] }
+    bounds: *bound_site
+    code: delete-site-below
+
+  list-pages:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: List the pages of a site, de: Die Seiten einer Website auflisten }
+    about: { en: "The one that was changed last stands first. Each language of a page has a line.", de: "Die zuletzt geänderte steht zuerst. Jede Sprache einer Seite hat eine Zeile." }
+    words: { en: [sharepoint pages, news of a site, intranet pages, which pages are there], de: [SharePoint-Seiten, Neuigkeiten einer Website, Intranetseiten, welche Seiten gibt es] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-list
+    changes: false
+    right: Sites.Selected
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site, words: { type: string, title: Words in the title, maxLength: 300 }, isPublished: { type: boolean, title: "Only those that everybody sees, or only the drafts" } }, required: [site] }
+    output:
+      type: array
+      items: &page_shown
+        type: object
+        properties: &page_fields
+          page: { type: string, title: Number of the page }
+          name: { type: string, title: Name of its file }
+          title: { type: string, title: Its title }
+          about: { type: string, title: What it is about, nullable: true }
+          link: { type: string, title: Link to it, nullable: true }
+          isPublished: { type: boolean, title: Everybody who may read in the site sees this version }
+          isNews: { type: boolean, title: It is a piece of news }
+          language: { type: string, title: "Its language, when it is a translation", nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+          changedBy: { type: string, title: Changed by, nullable: true }
+        required: &page_needed [page, name, title, isPublished, isNews]
+    personal: { changedBy: name }
+    code: list-pages
+    answer: { list: pages }
+
+  read-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Read a page, de: Eine Seite lesen }
+    about: { en: "Block by block: headings, texts, tables, pictures and links. Each has a number for \"change-page\".", de: "Block für Block: Überschriften, Texte, Tabellen, Bilder und Links. Jeder hat eine Nummer für \"change-page\"." }
+    words: { en: [content of a sharepoint page, what does the page say], de: [Inhalt einer SharePoint-Seite, was steht auf der Seite] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-get
+    changes: false
+    right: Sites.Selected
+    record: "page/{page}"
+    bounds: { site: { of: values } }
+    input: &one_page { type: object, properties: { site: *site, page: &page_in { type: string, title: 'The page: its address, or its number from "list-pages"', maxLength: 1000 } }, required: [site, page] }
+    output:
+      type: object
+      properties:
+        <<: *page_fields
+        blocks:
+          type: array
+          title: What stands on it
+          items:
+            type: object
+            properties:
+              block: { type: string, title: Number of the block, nullable: true }
+              kind: { type: string, title: What it is, enum: [heading, text, list, table, picture, link, other] }
+              text: { type: string, title: Its text. Of a picture what it shows }
+              rows: { type: array, title: Rows of a table, items: { type: array, items: { type: string } } }
+              address: { type: string, title: Where a link or a picture leads, nullable: true }
+            required: [kind, text]
+      required: [page, name, title, isPublished, isNews, blocks]
+    personal: { changedBy: name }
+    code: read-page
+    answer: { version: version }
+
+  make-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Make a page, de: Eine Seite anlegen }
+    about:
+      en: "From headings, texts, lists, tables, pictures and links. It is a draft that nobody sees who only reads. \"publish-page\" shows it."
+      de: "Aus Überschriften, Texten, Aufzählungen, Tabellen, Bildern und Links. Sie ist ein Entwurf, den niemand sieht, der nur liest. \"publish-page\" zeigt sie."
+    words: { en: [new sharepoint page, write news for the intranet, page about a case, put a report on the site], de: [neue SharePoint-Seite, Neuigkeit fürs Intranet schreiben, Seite über einen Fall, Bericht auf die Website stellen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-create
+    changes: true
+    undo: delete-page
+    repeat: key
+    right: Sites.Selected
+    input:
+      type: object
+      properties:
+        site: *site
+        title: &page_title { type: string, title: Title, minLength: 1, maxLength: 255 }
+        blocks: &page_blocks
+          type: array
+          title: "What stands on it, from top to bottom"
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            properties:
+              kind: { type: string, title: What it is, enum: [heading, text, list, table, picture, link] }
+              text: { type: string, title: "For a heading, a text or a link: its text", maxLength: 50000 }
+              items: { type: array, title: "For a list: its points", items: { type: string, maxLength: 5000 }, maxItems: 500 }
+              columns: { type: array, title: "For a table: the heads of its columns", items: { type: string, maxLength: 1000 }, maxItems: 50 }
+              rows: { type: array, title: "For a table: its rows", items: { type: array, items: { type: string, maxLength: 5000 }, maxItems: 50 }, maxItems: 1000 }
+              picture: { type: string, format: file, title: "For a picture: the file, a PNG or a JPEG of at most 4 MB" }
+              alt: { type: string, title: "For a picture: what it shows, for people who cannot see it", maxLength: 1000 }
+              address: { type: string, title: "For a link: where it leads", maxLength: 2000 }
+            required: [kind]
+        about: { type: string, title: "What it is about, in one or two sentences. It stands in lists of pages", maxLength: 1000 }
+        isNews: { type: boolean, title: "As a piece of news, at the top of the site" }
+        hasComments: { type: boolean, title: "People can write comments below it. Without this, yes" }
+      required: [site, title, blocks]
+    output: &page_made { type: object, properties: *page_fields, required: *page_needed }
+    bounds: *bound_site
+    code: make-page
+
+  change-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Change a page, de: Eine Seite ändern }
+    about:
+      en: "Its title, or blocks: new ones at the end, before or after a block, or in place of one. People who only read see the page of before until it is published again."
+      de: "Ihren Titel oder Blöcke: neue am Ende, vor oder nach einem Block oder an seiner Stelle. Wer nur liest, sieht die Seite von vorher, bis sie wieder veröffentlicht ist."
+    words: { en: [edit a sharepoint page, add a table to a page, update the intranet page], de: [SharePoint-Seite bearbeiten, Tabelle auf eine Seite setzen, Intranetseite aktualisieren] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-update
+    changes: true
+    undo: put-page-back
+    repeat: key
+    right: Sites.Selected
+    record: "page/{page}"
+    holds_version: true
+    input:
+      type: object
+      properties:
+        site: *site
+        page: *page_in
+        title: *page_title
+        about: { type: string, title: What it is about, maxLength: 1000 }
+        blocks: *page_blocks
+        block: { type: string, title: 'Number of the block from "read-page" that they go to', maxLength: 100 }
+        where: { type: string, title: "After it, before it, or in its place. Without a block: at the end, at the beginning, or in place of everything", enum: [after, before, in_place] }
+      required: [site, page]
+    output: { type: object, properties: { <<: *page_fields, version: { type: string, title: Which version it is now, nullable: true }, before: &page_before { type: object, title: What stood there before, properties: { title: { type: string, title: Title }, about: { type: string, title: What it is about }, content: { type: string, title: Its content, maxLength: 400000 }, isTooLong: { type: boolean, title: It was too long to be kept } } } }, required: [page, name, title, isPublished, isNews, before] }
+    bounds: *bound_site
+    code: change-page
+
+  put-page-back:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Put a page back as it was, de: "Eine Seite zurücksetzen, wie sie war" }
+    about: { en: "It undoes one change, and stops when somebody has changed the page in the meantime.", de: "Es macht eine Änderung rückgängig und hört auf, wenn jemand die Seite inzwischen geändert hat." }
+    words: { en: [undo the change of a page], de: [Änderung einer Seite zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-update
+    changes: true
+    undo: null
+    repeat: key
+    right: Sites.Selected
+    input: { type: object, properties: { site: *site, page: *page_in, before: *page_before, version: { type: string, title: Which version it was after the change, maxLength: 200 } }, required: [site, page, before] }
+    output: *page_made
+    bounds: *bound_site
+    code: put-page-back
+
+  publish-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Publish a page, de: Eine Seite veröffentlichen }
+    about:
+      en: "Everybody who may read in the site sees it from then on. Whoever says yes sees the whole page before."
+      de: "Von da an sieht sie jeder, der in der Website lesen darf. Wer Ja sagt, sieht vorher die ganze Seite."
+    words: { en: [make a page visible, release news on the intranet, go live with a page], de: [Seite sichtbar machen, Neuigkeit im Intranet freigeben, Seite live schalten] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-publish
+    changes: true
+    undo: unpublish-page
+    repeat: key
+    asks_first: [{ because: public }]
+    shows: page-as-people-see-it
+    right: Sites.Selected
+    input: *one_page
+    output: *page_made
+    bounds: *bound_site
+    code: publish-page
+
+  unpublish-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Take a page back from the public, de: Eine Veröffentlichung zurücknehmen }
+    about:
+      en: "It is a draft again, which nobody sees who only reads. An area gets it only when its settings name it."
+      de: "Sie ist wieder ein Entwurf, den niemand sieht, der nur liest. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [unpublish, hide a page, take news off the intranet], de: [Veröffentlichung aufheben, Seite verstecken, Neuigkeit aus dem Intranet nehmen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn450841(v=office.15)
+    changes: true
+    undo: publish-page
+    repeat: key
+    when_named: true
+    right: [Sites.Selected, "SharePoint:AllSites.Write"]
+    input: *one_page
+    output: *page_made
+    bounds: *bound_site
+    code: unpublish-page
+
+  delete-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Throw a page away, de: Eine Seite wegwerfen }
+    about: { en: "It goes to the bin of the site, and can come back from there for 93 days. Its other languages stay.", de: "Sie kommt in den Papierkorb der Website und kann 93 Tage lang von dort zurück. Ihre anderen Sprachen bleiben." }
+    words: { en: [delete a sharepoint page, remove news], de: [SharePoint-Seite löschen, Neuigkeit entfernen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/basesitepage-delete
+    changes: true
+    undo: bring-back-file
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: page-as-people-see-it
+    right: Sites.Selected
+    input: *one_page
+    output: { type: object, properties: { title: { type: string, title: Its title }, name: { type: string, title: Name of its file }, thrown: &thrown_name { type: string, title: Under what it lies in the bin } }, required: [title, name, thrown] }
+    bounds: *bound_site
+    code: delete-page
 
   # ── Excel ─────────────────────────────────────────────────────────────────────────────────
   # it takes no program, and wants the larger right for reading too: https://learn.microsoft.com/en-us/graph/api/table-list-rows#permissions
@@ -2506,6 +3800,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/list-list
     changes: false
     right: Sites.Selected
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 } }, required: [site] }
     output:
       type: array
@@ -2534,6 +3829,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/listitem-list
     changes: false
     right: Sites.Selected
+    bounds: { list: { of: values } }
     input:
       type: object
       properties:
@@ -2580,6 +3876,7 @@ actions:
     changes: false
     right: Sites.Selected
     record: "list/{list}/{item}"
+    bounds: { list: { of: values } }
     input: { type: object, properties: { list: *list, item: &list_entry { type: string, title: Number of the entry, maxLength: 12 } }, required: [list, item] }
     output: *list_item
     own_fields: *list_own
@@ -2649,6 +3946,314 @@ actions:
     output: *nothing
     bounds: *bound_list
     code: delete-list-item
+
+  # ── Making and changing lists ─────────────────────────────────────────────────────────
+  make-list:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Make a list, de: Eine Liste anlegen }
+    about: { en: "With its columns. Every list has a column \"Title\" already.", de: "Mit ihren Spalten. Eine Spalte \"Titel\" hat jede Liste schon." }
+    words: { en: [new sharepoint list, create a register, list of open points, microsoft lists], de: [neue SharePoint-Liste, Register anlegen, Liste offener Punkte, Microsoft Lists] }
+    docs: https://learn.microsoft.com/en-us/graph/api/list-create
+    changes: true
+    undo: delete-list
+    repeat: key
+    right: Sites.Selected
+    input:
+      type: object
+      properties:
+        site: *site
+        name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+        about: { type: string, title: What it is for, maxLength: 2000 }
+        columns:
+          type: array
+          title: Its columns
+          maxItems: 100
+          items:
+            type: object
+            properties: &column_new
+              name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+              kind: { type: string, title: What stands in it, enum: [text, long_text, number, whole_number, amount, yes_no, day, time, choice, choices, person, lookup] }
+              about: { type: string, title: What it is for, maxLength: 1000 }
+              isNeeded: { type: boolean, title: It cannot stay empty }
+              isUnique: { type: boolean, title: No value stands there twice }
+              choices: { type: array, title: "For a choice: what somebody can choose", items: { type: string, maxLength: 255 }, maxItems: 500 }
+              currency: { type: string, title: "For an amount: its currency, such as EUR", maxLength: 3 }
+              fromList: { type: string, title: "For entries of another list of this site: its address or its number", maxLength: 400 }
+            required: [name, kind]
+      required: [site, name]
+    output:
+      type: object
+      properties:
+        list: { type: string, title: Number of the list }
+        name: { type: string, title: Its name }
+        about: { type: string, title: What it is for, nullable: true }
+        site: { type: string, title: Name of the site }
+        link: { type: string, format: uri, title: Link to the list, nullable: true }
+        columns: { type: array, title: Its columns, items: &column_shown { type: object, properties: { column: { type: string, title: Number of the column }, name: { type: string, title: Its name }, field: { type: string, title: "Its field, for the entries" }, kind: { type: string, title: What stands in it }, about: { type: string, title: What it is for, nullable: true }, isNeeded: { type: boolean, title: It cannot stay empty }, isUnique: { type: boolean, title: No value stands there twice }, choices: { type: array, title: What somebody can choose, items: { type: string } }, currency: { type: string, title: Its currency, nullable: true }, isFixed: { type: boolean, title: Nobody can write in it } }, required: &column_needed [column, name, field, kind, isNeeded, isUnique, choices, isFixed] } }
+      required: [list, name, site, columns]
+    bounds: *bound_site
+    code: make-list
+
+  change-list:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Change a list, de: Eine Liste ändern }
+    about:
+      en: "Its name, what it is for, and whether SharePoint keeps older versions and files at its entries. The address stays. An area gets it only when its settings name it."
+      de: "Ihren Namen, wofür sie da ist, und ob SharePoint ältere Versionen und Dateien an den Einträgen aufbewahrt. Die Adresse bleibt. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [rename a sharepoint list, turn on versions, allow attachments], de: [SharePoint-Liste umbenennen, Versionen einschalten, Anlagen erlauben] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#list-resource
+    changes: true
+    undo: put-list-back
+    repeat: key
+    when_named: true
+    right: &list_care_right [Sites.Selected, "SharePoint:AllSites.Manage"]
+    input:
+      type: object
+      properties: { list: *list, name: { type: string, title: The new name, minLength: 1, maxLength: 255 }, about: { type: string, title: What it is for, maxLength: 2000 }, keepsVersions: { type: boolean, title: It keeps older versions of its entries }, takesFiles: { type: boolean, title: Files can hang on its entries } }
+      required: [list]
+    output: &list_changed
+      type: object
+      properties: { list: { type: string, title: Number of the list }, name: { type: string, title: Its name }, link: { type: string, title: Link to the list, nullable: true }, before: &list_before { type: object, title: How it was, properties: { name: { type: string, title: Name }, about: { type: string, title: What it is for }, keepsVersions: { type: boolean, title: It keeps older versions }, takesFiles: { type: boolean, title: Files can hang on its entries } } } }
+      required: [list, name, before]
+    bounds: *bound_list
+    code: change-list
+
+  put-list-back:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Put a list back as it was, de: "Eine Liste zurücksetzen, wie sie war" }
+    words: { en: [undo the change of a sharepoint list], de: [Änderung einer SharePoint-Liste zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#list-resource
+    changes: true
+    undo: null
+    repeat: key
+    when_named: true
+    right: *list_care_right
+    input: { type: object, properties: { list: *list, before: *list_before }, required: [list, before] }
+    output: *list_changed
+    bounds: *bound_list
+    code: put-list-back
+
+  delete-list:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Throw a list away, de: Eine Liste wegwerfen }
+    about:
+      en: "It goes to the bin of the site with all its entries, and can come back from there for 93 days. An area gets it only when its settings name it."
+      de: "Sie kommt mit allen Einträgen in den Papierkorb der Website und kann 93 Tage lang von dort zurück. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [delete a sharepoint list, remove a register], de: [SharePoint-Liste löschen, Register entfernen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#list-resource
+    changes: true
+    undo: bring-back-file
+    repeat: key
+    when_named: true
+    asks_first: [{ because: deletes }]
+    shows: list-that-goes
+    right: *list_care_right
+    input: { type: object, properties: { list: *list }, required: [list] }
+    output: { type: object, properties: { name: { type: string, title: Its name }, thrown: { type: string, title: Its number in the bin }, site: { type: string, title: Address of the site } }, required: [name, thrown, site] }
+    bounds: *bound_list
+    code: delete-list
+
+  list-columns:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: List the columns of a list, de: Die Spalten einer Liste auflisten }
+    words: { en: [fields of a sharepoint list, which choices are there, what has to be filled in], de: [Felder einer SharePoint-Liste, welche Auswahl gibt es, was muss ausgefüllt sein] }
+    docs: https://learn.microsoft.com/en-us/graph/api/list-list-columns
+    changes: false
+    right: Sites.Selected
+    bounds: { list: { of: values } }
+    input: { type: object, properties: { list: *list }, required: [list] }
+    output: { type: array, items: *column_shown }
+    code: list-columns
+    answer: { list: columns }
+
+  add-list-column:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Add a column to a list, de: Eine Spalte zu einer Liste hinzufügen }
+    about: { en: "It is empty in the entries that are there already.", de: "In den Einträgen, die es schon gibt, ist sie leer." }
+    words: { en: [new column in sharepoint, extend a list by a field], de: [neue Spalte in SharePoint, Liste um ein Feld erweitern] }
+    docs: https://learn.microsoft.com/en-us/graph/api/list-post-columns
+    changes: true
+    undo: delete-list-column
+    repeat: key
+    right: Sites.Selected
+    input: &column_add
+      type: object
+      properties:
+        name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+        kind: { type: string, title: What stands in it, enum: [text, long_text, number, whole_number, amount, yes_no, day, time, choice, choices, person, lookup] }
+        about: { type: string, title: What it is for, maxLength: 1000 }
+        isNeeded: { type: boolean, title: It cannot stay empty }
+        isUnique: { type: boolean, title: No value stands there twice }
+        choices: { type: array, title: "For a choice: what somebody can choose", items: { type: string, maxLength: 255 }, maxItems: 500 }
+        currency: { type: string, title: "For an amount: its currency, such as EUR", maxLength: 3 }
+        list: *list
+        fromList: { type: string, title: "For entries of another list of this site: its address or its number", maxLength: 400 }
+      required: [list, name, kind]
+    output: *column_shown
+    bounds: *bound_list
+    code: add-list-column
+
+  change-list-column:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Change a column of a list, de: Eine Spalte einer Liste ändern }
+    about:
+      en: "Its name, whether it can stay empty, and its choices. An entry keeps a choice that is taken out, and the answer says how many have it. Nobody can change what kind of column it is."
+      de: "Ihren Namen, ob sie leer bleiben darf, und ihre Auswahl. Ein Eintrag behält einen Wert, der aus der Auswahl fällt, und die Antwort sagt, wie viele ihn haben. Die Art der Spalte bleibt."
+    words: { en: [rename a column in sharepoint, add a choice, make a field required], de: [Spalte in SharePoint umbenennen, Auswahl ergänzen, Pflichtfeld machen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/columndefinition-update
+    changes: true
+    undo: put-list-column-back
+    repeat: key
+    right: Sites.Selected
+    input:
+      type: object
+      properties: { list: *list, column: &column_in { type: string, title: "Column: its name, its field or its number", minLength: 1, maxLength: 255 }, name: { type: string, title: The new name, minLength: 1, maxLength: 255 }, about: { type: string, title: What it is for, maxLength: 1000 }, isNeeded: { type: boolean, title: It cannot stay empty }, choices: { type: array, title: Everything that somebody can choose from now on, items: { type: string, maxLength: 255 }, minItems: 1, maxItems: 500 } }
+      required: [list, column]
+    output: &column_changed
+      type: object
+      properties: { column: { type: string, title: Number of the column }, name: { type: string, title: Its name }, field: { type: string, title: "Its field, for the entries" }, kind: { type: string, title: What stands in it }, about: { type: string, title: What it is for, nullable: true }, isNeeded: { type: boolean, title: It cannot stay empty }, isUnique: { type: boolean, title: No value stands there twice }, choices: { type: array, title: What somebody can choose, items: { type: string } }, isFixed: { type: boolean, title: Nobody can write in it }, before: &column_before { type: object, title: How it was, properties: { name: { type: string, title: Name }, about: { type: string, title: What it is for }, isNeeded: { type: boolean, title: It cannot stay empty }, choices: { type: array, title: What somebody could choose, items: { type: string } } } } }
+      required: [column, name, field, kind, isNeeded, isUnique, choices, isFixed, before]
+    bounds: *bound_list
+    code: change-list-column
+
+  put-list-column-back:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Put a column of a list back as it was, de: "Eine Spalte einer Liste zurücksetzen, wie sie war" }
+    words: { en: [undo the change of a column in sharepoint], de: [Änderung einer Spalte in SharePoint zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/columndefinition-update
+    changes: true
+    undo: null
+    repeat: key
+    right: Sites.Selected
+    input: { type: object, properties: { list: *list, column: *column_in, before: *column_before }, required: [list, column, before] }
+    output: *column_changed
+    bounds: *bound_list
+    code: put-list-column-back
+
+  delete-list-column:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Take an empty column out of a list, de: Eine leere Spalte aus einer Liste nehmen }
+    about:
+      en: "Only when nothing stands in it: the bin of SharePoint holds no columns, so what stood there would be lost for good. Add the column again to have it back."
+      de: "Nur wenn nichts darin steht: Der Papierkorb von SharePoint bewahrt keine Spalten auf, was dort stand, wäre also endgültig weg. Füge die Spalte neu hinzu, um sie zurückzuhaben."
+    words: { en: [remove a field from a sharepoint list, delete an unused column], de: [Feld aus einer SharePoint-Liste entfernen, ungenutzte Spalte löschen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/columndefinition-delete
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    right: Sites.Selected
+    input: { type: object, properties: { list: *list, column: *column_in }, required: [list, column] }
+    output: { type: object, properties: { name: { type: string, title: Its name } }, required: [name] }
+    bounds: *bound_list
+    code: delete-list-column
+
+  list-folders-in-list:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: List the folders in a list, de: Die Ordner in einer Liste auflisten }
+    about: { en: "Of one level. An area gets it only when its settings name it.", de: "Von einer Ebene. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [folders of a sharepoint list, how is the list ordered], de: [Ordner einer SharePoint-Liste, wie ist die Liste geordnet] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest
+    changes: false
+    when_named: true
+    right: &item_files_read [Sites.Selected, "SharePoint:AllSites.Read"]
+    bounds: { list: { of: values } }
+    input: { type: object, properties: { list: *list, folder: { type: string, title: 'Those in this folder, such as "2027/Q1". Without it, those at the top', maxLength: 1000 } }, required: [list] }
+    output:
+      type: array
+      items: { type: object, properties: { folder: { type: string, title: Its path in the list }, name: { type: string, title: Its name }, item: { type: string, title: Its number as an entry }, entries: { type: integer, title: How much lies right in it }, changedAt: { type: string, format: date-time, title: Changed at, nullable: true } }, required: [folder, name, item, entries] }
+    code: list-folders-in-list
+    answer: { list: folders }
+
+  list-item-files:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: List the files at an entry, de: Die Dateien an einem Eintrag auflisten }
+    about: { en: "An area gets it only when its settings name it.", de: "Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [attachments of a list item, what hangs on the entry], de: [Anlagen eines Listeneintrags, was hängt am Eintrag] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
+    changes: false
+    when_named: true
+    right: *item_files_read
+    bounds: { list: { of: values } }
+    input: { type: object, properties: { list: *list, item: *list_entry }, required: [list, item] }
+    output: { type: array, items: { type: object, properties: { name: { type: string, title: Name of the file } }, required: [name] } }
+    code: list-item-files
+    answer: { list: files }
+
+  read-item-file:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Read a file at an entry, de: Eine Datei an einem Eintrag lesen }
+    about: { en: "It comes into the case. At most 50 MB. An area gets it only when its settings name it.", de: "Sie kommt in den Fall. Höchstens 50 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [download an attachment of a list item], de: [Anlage eines Listeneintrags herunterladen] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
+    changes: false
+    when_named: true
+    right: *item_files_read
+    bounds: { list: { of: values } }
+    input: { type: object, properties: { list: *list, item: *list_entry, name: &item_file { type: string, title: Name of the file, minLength: 1, maxLength: 255 } }, required: [list, item, name] }
+    output: { type: object, properties: { name: { type: string, title: Its name }, size: { type: integer, title: Bytes }, content: { type: string, format: file, title: The file } }, required: [name, size, content] }
+    code: read-item-file
+
+  add-item-file:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Hang a file on an entry, de: Eine Datei an einen Eintrag hängen }
+    about: { en: "At most 50 MB. An area gets it only when its settings name it.", de: "Höchstens 50 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [attach a file to a list item, add an attachment], de: [Datei an den Listeneintrag hängen, Anlage hinzufügen, Angebot anhängen] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
+    changes: true
+    undo: delete-item-file
+    repeat: key
+    when_named: true
+    right: &item_files_write [Sites.Selected, "SharePoint:AllSites.Write"]
+    input: { type: object, properties: { list: *list, item: *list_entry, content: { type: string, format: file, title: The file }, name: { type: string, title: "Name over there. Without it, its own", maxLength: 255 } }, required: [list, item, content] }
+    output: { type: object, properties: { name: { type: string, title: Its name over there } }, required: [name] }
+    bounds: *bound_list
+    code: add-item-file
+
+  delete-item-file:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Take a file off an entry, de: Eine Datei von einem Eintrag nehmen }
+    about: { en: "It goes to the bin of the site. An area gets it only when its settings name it.", de: "Sie kommt in den Papierkorb der Website. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [remove an attachment from a list item], de: [Anlage von einem Listeneintrag entfernen] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
+    changes: true
+    undo: bring-back-file
+    repeat: key
+    when_named: true
+    asks_first: [{ because: deletes }]
+    right: *item_files_write
+    input: { type: object, properties: { list: *list, item: *list_entry, name: *item_file }, required: [list, item, name] }
+    output: { type: object, properties: { name: { type: string, title: Its name }, thrown: { type: string, title: Under what it lies in the bin }, site: { type: string, title: Address of the site } }, required: [name, thrown, site] }
+    bounds: *bound_list
+    code: delete-item-file
 
   # ── Planner ───────────────────────────────────────────────────────────────────────────
   find-plans:
@@ -2944,7 +4549,7 @@ actions:
   # ── Teams ─────────────────────────────────────────────────────────────────────────────
   find-channels:
     version: "1"
-    part: teams
+    part: talks
     title: { en: Find channels of Teams, de: Kanäle von Teams finden }
     about: { en: "Those of all teams in which the account is.", de: "Die aller Teams, in denen das Konto ist." }
     words:
@@ -2972,7 +4577,7 @@ actions:
 
   find-chats:
     version: "1"
-    part: teams
+    part: talks
     title: { en: Find chats of Teams, de: Chats von Teams finden }
     about: { en: "Who is in them, and not what is written.", de: "Wer darin ist, und nicht, was geschrieben steht." }
     words:
@@ -2997,70 +4602,994 @@ actions:
     code: find-chats
     answer: { list: chats }
 
-  post-in-channel:
+  list-teams:
     version: "1"
-    part: teams
-    title: { en: Write into a channel of Teams, de: In einen Kanal von Teams schreiben }
-    about: { en: "In the name of the account. It goes once.", de: "Im Namen des Kontos. Es geht einmal hinaus." }
+    part: talks
+    added: 2026-12-30
+    title: { en: List the own teams, de: Die eigenen Teams auflisten }
+    about: { en: "Those in which the account is.", de: "Die, in denen das Konto ist." }
     words:
-      en: [post a message in teams, tell the team, answer in a channel, announce]
-      de: [Nachricht in Teams veröffentlichen, dem Team sagen, in einem Kanal antworten, ankündigen]
+      en: [which teams am I in, all teams of microsoft teams, number of a team, is there a team for this customer]
+      de: [in welchen Teams bin ich, alle Teams von Microsoft Teams, Nummer eines Teams, gibt es ein Team für diesen Kunden]
+    docs: https://learn.microsoft.com/en-us/graph/api/user-list-joinedteams
+    changes: false
+    right: Team.ReadBasic.All
+    input: { type: object, properties: { words: { type: string, title: Words in the name or in what the team is for, maxLength: 200 } } }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          team: &team_number { type: string, title: Number of the team }
+          name: { type: string, title: Name }
+          about: { type: string, title: What it is for, nullable: true }
+          isArchived: { type: boolean, title: Is archived }
+        required: [team, name, isArchived]
+    code: list-teams
+    answer: { list: teams }
+
+  read-team:
+    version: "1"
+    part: talks
+    added: 2026-12-30
+    title: { en: Read a team with its channels, de: Ein Team mit seinen Kanälen lesen }
+    about:
+      en: "Its channels, also those that another team shares with it, and what its members may do."
+      de: "Seine Kanäle, auch solche, die ein anderes Team mit ihm teilt, und was seine Mitglieder dürfen."
+    words:
+      en: [channels of a team, settings of a team, who may make channels, is the team public, is the team archived]
+      de: [Kanäle eines Teams, Einstellungen eines Teams, wer darf Kanäle anlegen, ist das Team öffentlich, ist das Team archiviert]
+    docs: https://learn.microsoft.com/en-us/graph/api/team-get
+    changes: false
+    right: [Team.ReadBasic.All, Channel.ReadBasic.All]
+    input: &one_team { type: object, properties: { team: &team { type: string, title: 'Number of the team, or its address from "Get link to team"', maxLength: 1000 } }, required: [team] }
+    output:
+      type: object
+      properties:
+        team: *team_number
+        name: { type: string, title: Name }
+        about: { type: string, title: What it is for, nullable: true }
+        isPublic: { type: boolean, title: Everybody in the company can come in }
+        isArchived: { type: boolean, title: Is archived }
+        madeAt: { type: string, format: date-time, title: Made at, nullable: true }
+        link: { type: string, format: uri, title: Its page, nullable: true }
+        may: &team_may
+          type: object
+          title: What its members may do
+          properties:
+            membersMakeChannels: { type: boolean, title: Members make and change channels }
+            membersMakePrivateChannels: { type: boolean, title: Members make private channels }
+            membersDeleteChannels: { type: boolean, title: Members delete channels }
+            guestsMakeChannels: { type: boolean, title: Guests make and change channels }
+            guestsDeleteChannels: { type: boolean, title: Guests delete channels }
+            peopleChangeMessages: { type: boolean, title: Everybody changes their own messages }
+            peopleDeleteMessages: { type: boolean, title: Everybody deletes their own messages }
+            ownersDeleteMessages: { type: boolean, title: Owners delete messages of others }
+            callTeam: { type: boolean, title: A message can call the whole team }
+            callChannel: { type: boolean, title: A message can call a whole channel }
+        channels:
+          type: array
+          title: Channels
+          items:
+            type: object
+            properties:
+              channel: { type: string, title: Number of the channel }
+              name: { type: string, title: Name }
+              kind: { type: string, title: "Kind: for the whole team, for some of it, or also for other teams and companies", enum: [open, private, shared] }
+              about: { type: string, title: What it is for, nullable: true }
+              link: { type: string, title: Its page, nullable: true }
+              isOfOthers: { type: boolean, title: Another team shares it with this one }
+            required: [channel, name, kind, isOfOthers]
+      required: [team, name, isPublic, isArchived, may, channels]
+    code: read-team
+
+  list-members:
+    version: "1"
+    part: talks
+    added: 2026-12-30
+    title: { en: See who is in a team, de: "Sehen, wer in einem Team ist" }
+    about: { en: "Or in one of its private or shared channels, or in a chat.", de: "Oder in einem seiner privaten oder geteilten Kanäle, oder in einem Chat." }
+    words:
+      en: [members of a team, owners of a team, guests in a channel, people in a chat, who can read this channel]
+      de: [Mitglieder eines Teams, Besitzer eines Teams, Gäste in einem Kanal, Personen in einem Chat, wer kann diesen Kanal lesen]
+    docs: https://learn.microsoft.com/en-us/graph/api/team-list-members
+    changes: false
+    right: TeamMember.Read.All
+    right_with: { channel: ChannelMember.Read.All, chat: Chat.ReadBasic }
+    input:
+      type: object
+      properties:
+        team: *team
+        channel: &or_channel { type: string, title: 'Number of the channel, or its address from "Copy link"', maxLength: 1000 }
+        chat: &or_chat { type: string, title: "Number of the chat, or its address", maxLength: 1000 }
+        words: { type: string, title: Words in the name or the mail address, maxLength: 200 }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          name: { type: string, title: Name, nullable: true }
+          email: { type: string, title: Mail address, nullable: true }
+          person: { type: string, title: Number of the person, nullable: true }
+          role: { type: string, title: Role, enum: [owner, member, guest] }
+        required: [role]
+    personal: { name: name }
+    code: list-members
+    answer: { list: members }
+
+  # A person reads what they can read in Teams: https://learn.microsoft.com/en-us/graph/api/channel-list-messages
+  read-channel-messages:
+    version: "1"
+    part: talks
+    added: 2026-12-30
+    title: { en: Read the messages of a channel, de: Die Nachrichten eines Kanals lesen }
+    about:
+      en: "Talk by talk, each with its answers, from the oldest to the newest. When there are more than fit, it gives the newest ones and says from where to read on."
+      de: "Unterhaltung für Unterhaltung, jede mit ihren Antworten, von der ältesten zur neuesten. Passen nicht alle hinein, gibt sie die neuesten und sagt, ab wo es weitergeht."
+    words:
+      en: [what did the channel decide, sum up a channel, messages of the last day, what was written in teams, read a conversation]
+      de: [was hat der Kanal entschieden, einen Kanal zusammenfassen, Nachrichten des letzten Tages, was wurde in Teams geschrieben, eine Unterhaltung lesen]
+    docs: https://learn.microsoft.com/en-us/graph/api/channel-list-messages
+    changes: false
+    right: ChannelMessage.Read.All
+    bounds: &bound_channel { channel: { of: values } }
+    input:
+      type: object
+      properties:
+        channel: &channel { type: string, title: 'Number of the channel, or its address from "Copy link"', maxLength: 1000 }
+        since: { type: string, format: date-time, title: Written since }
+        until: { type: string, format: date-time, title: Written before }
+        answers: { type: boolean, title: "With the answers. Without it, yes" }
+      required: [channel]
+    output: &talk_messages
+      type: array
+      items:
+        type: object
+        properties: &message_fields
+          message: &talk_message { type: string, title: Number of the message }
+          answerTo: &talk_answers { type: string, title: 'For an answer, number of the message that begins the talk', nullable: true }
+          writtenBy: { type: string, title: Who wrote it, nullable: true }
+          writer: { type: string, title: Number of whoever wrote it, nullable: true }
+          isBot: { type: boolean, title: A program wrote it }
+          writtenAt: &talk_at { type: string, format: date-time, title: Written at }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+          isDeleted: { type: boolean, title: Somebody has taken it back }
+          subject: { type: string, title: Subject, nullable: true }
+          text: { type: string, title: "Text, in Markdown" }
+          files: { type: array, title: Files, items: { type: object, properties: { name: { type: string, title: Name, nullable: true }, address: { type: string, title: 'Address, for "read-file"', nullable: true } } } }
+          pictures: { type: array, title: 'Numbers of its pictures, for "read-message-picture"', items: { type: string } }
+          mentions: { type: array, title: Whom it names, items: { type: object, properties: { name: { type: string, title: Name }, kind: { type: string, title: Kind, enum: [person, bot, channel, team, tag, everybody] } }, required: [name, kind] } }
+          reactions: { type: array, title: Reactions, items: { type: object, properties: { sign: { type: string, title: Sign }, times: { type: integer, title: How many } }, required: [sign, times] } }
+          link: { type: string, title: Link, nullable: true }
+        required: &message_needed [message, isBot, writtenAt, isDeleted, text, files, pictures, mentions, reactions]
+    personal: &message_personal { writtenBy: name }
+    code: read-channel-messages
+    answer: { list: messages }
+
+  read-answers:
+    version: "1"
+    part: talks
+    added: 2026-12-30
+    title: { en: Read the answers to a message, de: Die Antworten auf eine Nachricht lesen }
+    about: { en: "Of one talk in a channel, however long it is.", de: "Einer Unterhaltung in einem Kanal, wie lang sie auch ist." }
+    words:
+      en: [thread in teams, replies to a post, whole conversation, what was the answer]
+      de: [Thread in Teams, Antworten auf einen Beitrag, ganze Unterhaltung, was war die Antwort]
+    docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-list-replies
+    changes: false
+    right: ChannelMessage.Read.All
+    bounds: *bound_channel
+    input:
+      type: object
+      properties:
+        channel: *channel
+        message: { type: string, title: 'Number of the message that begins the talk, or its address from "Copy link"', maxLength: 1000 }
+        since: { type: string, format: date-time, title: Written since }
+        until: { type: string, format: date-time, title: Written before }
+      required: [channel, message]
+    output: *talk_messages
+    personal: *message_personal
+    code: read-answers
+    answer: { list: messages }
+
+  read-chat-messages:
+    version: "1"
+    part: talks
+    added: 2026-12-30
+    title: { en: Read the messages of a chat, de: Die Nachrichten eines Chats lesen }
+    about: { en: "Of a chat in which the account is, also the one of a meeting.", de: "Eines Chats, in dem das Konto ist, auch den einer Besprechung." }
+    words:
+      en: [what was written in a chat, chat history, last messages with somebody, chat of a meeting]
+      de: [was wurde in einem Chat geschrieben, Chatverlauf, letzte Nachrichten mit jemandem, Chat einer Besprechung]
+    docs: https://learn.microsoft.com/en-us/graph/api/chat-list-messages
+    changes: false
+    right: Chat.Read
+    bounds: &bound_chat { chat: { of: values } }
+    input:
+      type: object
+      properties:
+        chat: &chat { type: string, title: "Number of the chat, or its address", maxLength: 1000 }
+        since: { type: string, format: date-time, title: Written since }
+        until: { type: string, format: date-time, title: Written before }
+      required: [chat]
+    output: *talk_messages
+    personal: *message_personal
+    code: read-chat-messages
+    answer: { list: messages }
+
+  read-message:
+    version: "1"
+    part: talks
+    added: 2026-12-30
+    title: { en: Read one message of Teams, de: Eine Nachricht von Teams lesen }
+    words:
+      en: [open a teams message, message behind a link, what does this post say]
+      de: [Teams-Nachricht öffnen, Nachricht hinter einem Link, was steht in diesem Beitrag]
+    docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-get
+    changes: false
+    right: ChannelMessage.Read.All
+    right_with: { chat: Chat.Read }
+    bounds: &bound_talk { channel: { of: values }, chat: { of: values } }
+    input: &one_message
+      type: object
+      properties: &place_of_message
+        channel: *channel
+        chat: *or_chat
+        message: &which_message { type: string, title: 'Number of the message, or its address from "Copy link"', maxLength: 1000 }
+        answerTo: &its_beginning { type: string, title: "For an answer in a channel: number of the message that begins the talk. An address says it too", maxLength: 1000 }
+      required: [message]
+    output:
+      type: object
+      properties: { <<: *message_fields, channel: &its_channel { type: string, title: Number of the channel, nullable: true }, chat: &its_chat { type: string, title: Number of the chat, nullable: true } }
+      required: *message_needed
+    personal: { writtenBy: name }
+    code: read-message
+
+  read-message-picture:
+    version: "1"
+    part: talks
+    added: 2026-12-30
+    title: { en: Read a picture in a message, de: Ein Bild in einer Nachricht lesen }
+    about:
+      en: "One that somebody has pasted into the text. A file that hangs on the message is read with its address by \"Read a file\"."
+      de: "Eines, das jemand in den Text eingefügt hat. Eine angehängte Datei liest „Eine Datei lesen“ mit ihrer Adresse."
+    words:
+      en: [picture in teams, screenshot in a message, pasted image, photo from a chat]
+      de: [Bild in Teams, Bildschirmfoto in einer Nachricht, eingefügtes Bild, Foto aus einem Chat]
+    docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-list-hostedcontents
+    changes: false
+    right: ChannelMessage.Read.All
+    right_with: { chat: Chat.Read }
+    bounds: *bound_talk
+    input: { type: object, properties: { <<: *place_of_message, picture: { type: string, title: "Number of the picture, as the message gives it", maxLength: 1000 } }, required: [message, picture] }
+    output: { type: object, properties: { picture: { type: string, format: file, title: The picture } }, required: [picture] }
+    code: read-message-picture
+
+  find-messages:
+    version: "1"
+    part: talks
+    added: 2026-12-30
+    title: { en: Search the messages of Teams, de: Die Nachrichten von Teams durchsuchen }
+    about:
+      en: "In all channels and chats that the account can read, the newest first. A message is found some minutes after it was written."
+      de: "In allen Kanälen und Chats, die das Konto lesen kann, die neuesten zuerst. Eine Nachricht wird einige Minuten nach dem Schreiben gefunden."
+    words:
+      en: [find a message in teams, who wrote about this invoice, where did we talk about it, messages that name me]
+      de: [Nachricht in Teams finden, wer hat über diese Rechnung geschrieben, wo haben wir darüber gesprochen, 'Nachrichten, die mich nennen']
+    docs: https://learn.microsoft.com/en-us/graph/search-concept-chat-messages
+    changes: false
+    right: [Chat.Read, ChannelMessage.Read.All]
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Words in the message, maxLength: 200 }
+        from: { type: string, title: Written by this person, maxLength: 320 }
+        namesMe: { type: boolean, title: Only those that name the account }
+        hasFiles: { type: boolean, title: Only those with files }
+        since: { type: string, format: date-time, title: Written since }
+        until: { type: string, format: date-time, title: Written before }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          message: *talk_message
+          answerTo: *talk_answers
+          channel: *its_channel
+          chat: *its_chat
+          writtenBy: { type: string, title: Who wrote it, nullable: true }
+          writtenAt: *talk_at
+          subject: { type: string, title: Subject, nullable: true }
+          text: { type: string, title: What was found of the text }
+          link: { type: string, title: Link, nullable: true }
+        required: [message, writtenAt, text]
+    personal: { writtenBy: name }
+    code: find-messages
+    answer: { list: messages }
+
+  post-in-channel:
+    version: "2"
+    part: messages
+    title: { en: Write into a channel of Teams, de: In einen Kanal von Teams schreiben }
+    about:
+      en: "In the name of the account. It goes once. To look for it after a lost answer, the account needs the right to read there."
+      de: "Im Namen des Kontos. Es geht einmal hinaus. Um nach einer verlorenen Antwort nachzusehen, braucht das Konto das Recht, dort zu lesen."
+    words:
+      en: [post a message in teams, tell the team, announce, card with facts, post a file in a channel, call a whole channel]
+      de: [Nachricht in Teams veröffentlichen, dem Team sagen, ankündigen, Karte mit Angaben, Datei in einem Kanal teilen, einen ganzen Kanal ansprechen]
     docs: https://learn.microsoft.com/en-us/graph/api/channel-post-messages
     changes: true
-    undo: null
-    repeat: never
+    undo: take-message-back
+    repeat: key
+    unseen: true
+    asks_first: [{ because: many, when: { field: call, given: true } }]
+    shows: channel-message
     right: [ChannelMessage.Send, User.ReadBasic.All]
+    right_with:
+      call: &right_for_call [ChannelMessage.Send, User.ReadBasic.All, Team.ReadBasic.All, Channel.ReadBasic.All]
+      files: &right_for_files [ChannelMessage.Send, User.ReadBasic.All, Files.ReadWrite.All]
     input:
       type: object
       properties:
-        channel: { type: string, title: 'Number of the channel, or its address from "Copy link"', maxLength: 1000 }
+        channel: *channel
         subject: { type: string, title: Subject, maxLength: 255 }
         text: &talk_text { type: string, title: "Text, in Markdown. [@Name](mention:name@example.com) names somebody", minLength: 1, maxLength: 20000 }
+        call: &call_channel { type: string, title: Call everybody who follows the channel or is in the team, enum: [channel, team] }
+        card: &talk_card
+          type: object
+          title: Card under the text
+          properties:
+            title: { type: string, title: Title, maxLength: 200 }
+            facts:
+              type: array
+              title: Facts
+              maxItems: 20
+              items: { type: object, properties: { name: { type: string, title: Name, minLength: 1, maxLength: 100 }, value: { type: string, title: Value, maxLength: 500 } }, required: [name, value] }
+            link: { type: string, format: uri, title: Address behind its button, maxLength: 2000 }
+            linkTitle: { type: string, title: Words on its button, maxLength: 50 }
         answerTo: { type: string, title: 'Number of the message that this answers, or its address from "Copy link"', maxLength: 1000 }
-      required: [channel, text]
-    output:
+        files: &talk_files { type: array, title: "Files. In a channel they lie in its folder afterwards, and else in the OneDrive of the account", maxItems: 10, items: { type: string, format: file, title: File } }
+      required: [channel]
+    output: &message_there
       type: object
       properties:
-        message: &talk_message { type: string, title: Number of the message }
+        message: *talk_message
         channel: { type: string, title: Number of the channel }
-        answerTo: { type: string, title: Number of the message that it answers, nullable: true }
-        writtenAt: &talk_at { type: string, format: date-time, title: Written at }
+        answerTo: *talk_answers
+        writtenBy: { type: string, title: In whose name, nullable: true }
+        writtenAt: *talk_at
+        text: { type: string, title: "What stands there, in Markdown" }
+        files: { type: array, title: Names of its files, items: { type: string } }
         link: { type: string, title: Link, nullable: true }
-      required: [message, channel, writtenAt]
-    bounds: { channel: { of: values } }
-    code: post-in-channel
+      required: [message, channel, writtenAt, text]
+    bounds: *bound_channel
+    code: write-in-channel
 
-  write-in-chat:
+  answer-in-thread:
     version: "1"
-    part: teams
-    title: { en: Write into a chat of Teams, de: In einen Chat von Teams schreiben }
-    about: { en: "Into a chat that is there, or to one person of the company. In the name of the account. It goes once.", de: "In einen Chat, den es gibt, oder an eine Person der Firma. Im Namen des Kontos. Es geht einmal hinaus." }
+    part: messages
+    added: 2026-12-30
+    title: { en: Answer in a talk of a channel, de: In einer Unterhaltung eines Kanals antworten }
+    about:
+      en: "It stands under the message that began the talk, also when it answers another answer. In the name of the account, once."
+      de: "Es steht unter der Nachricht, mit der die Unterhaltung begann, auch wenn es eine andere Antwort beantwortet. Im Namen des Kontos, einmal."
     words:
-      en: [send a teams message to somebody, chat message, ping somebody, tell a colleague]
-      de: [jemandem eine Teams-Nachricht schicken, Chatnachricht, jemanden anschreiben, einem Kollegen Bescheid geben]
-    docs: https://learn.microsoft.com/en-us/graph/api/chat-post-messages
+      en: [reply in a thread, answer a post in teams, reply to a message, write under a message]
+      de: [in einem Thread antworten, auf einen Beitrag in Teams antworten, auf eine Nachricht antworten, unter eine Nachricht schreiben]
+    docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-post-replies
     changes: true
-    undo: null
-    repeat: never
-    right: [ChatMessage.Send, User.ReadBasic.All]
-    right_with: { person: [Chat.Create, ChatMessage.Send, User.ReadBasic.All] }
+    undo: take-message-back
+    repeat: key
+    unseen: true
+    asks_first: [{ because: many, when: { field: call, given: true } }]
+    shows: thread-answer
+    right: [ChannelMessage.Send, User.ReadBasic.All]
+    right_with: { call: *right_for_call, files: *right_for_files }
     input:
       type: object
       properties:
-        chat: { type: string, title: "Number of the chat, or its address", maxLength: 1000 }
-        person: { type: string, format: email, title: To this person }
+        channel: *channel
+        message: { type: string, title: 'Number of the message that begins the talk. Of an answer in it only the address from "Copy link"', maxLength: 1000 }
         text: *talk_text
-      required: [text]
+        call: *call_channel
+        card: *talk_card
+        files: *talk_files
+      required: [channel, message]
+    output: *message_there
+    bounds: *bound_channel
+    code: answer-in-thread
+
+  write-in-chat:
+    version: "2"
+    part: messages
+    title: { en: Write into a chat of Teams, de: In einen Chat von Teams schreiben }
+    about:
+      en: "Into a chat that is there, or to one person of the company, in the name of the account. It goes once. To look for it after a lost answer, the account needs the right to read there."
+      de: "In einen Chat, den es gibt, oder an eine Person der Firma, im Namen des Kontos. Es geht einmal hinaus. Um nach einer verlorenen Antwort nachzusehen, braucht das Konto das Recht, dort zu lesen."
+    words:
+      en: [send a teams message to somebody, chat message, ping somebody, tell a colleague, send a file in a chat]
+      de: [jemandem eine Teams-Nachricht schicken, Chatnachricht, jemanden anschreiben, einem Kollegen Bescheid geben, Datei in einem Chat schicken]
+    docs: https://learn.microsoft.com/en-us/graph/api/chat-post-messages
+    changes: true
+    undo: take-message-back
+    repeat: key
+    unseen: true
+    asks_first: [{ because: many, when: { field: call, given: true } }]
+    right: [ChatMessage.Send, User.ReadBasic.All]
+    right_with:
+      person: [Chat.Create, ChatMessage.Send, User.ReadBasic.All]
+      files: [ChatMessage.Send, Chat.ReadBasic, User.ReadBasic.All, Files.ReadWrite]
+    input:
+      type: object
+      properties:
+        chat: *chat
+        person: { type: string, format: email, title: Or to this person }
+        text: *talk_text
+        call: { type: string, title: Call everybody in the chat, enum: [chat] }
+        card: *talk_card
+        files: *talk_files
     output:
       type: object
-      properties: { message: *talk_message, chat: { type: string, title: Number of the chat }, writtenAt: *talk_at, link: { type: string, title: Link, nullable: true } }
-      required: [message, chat, writtenAt]
+      properties:
+        message: *talk_message
+        chat: { type: string, title: Number of the chat }
+        writtenBy: { type: string, title: In whose name, nullable: true }
+        writtenAt: *talk_at
+        text: { type: string, title: "What stands there, in Markdown" }
+        files: { type: array, title: Names of its files, items: { type: string } }
+        link: { type: string, title: Link, nullable: true }
+      required: [message, chat, writtenAt, text]
     bounds: { chat: { of: values }, person: { of: mail_domains } }
-    code: write-in-chat
+    code: write-to-chat
+
+  change-message:
+    version: "1"
+    part: messages
+    added: 2026-12-30
+    title: { en: Change an own message, de: Eine eigene Nachricht ändern }
+    about:
+      en: "Only one that the account has written. Teams marks it as edited. Its card and its files stay."
+      de: "Nur eine, die das Konto geschrieben hat. Teams kennzeichnet sie als bearbeitet. Ihre Karte und ihre Dateien bleiben."
+    words:
+      en: [edit a teams message, correct a post, put another text into a message]
+      de: [Teams-Nachricht bearbeiten, Beitrag korrigieren, anderen Text in eine Nachricht schreiben]
+    docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-update
+    changes: true
+    undo: put-message-back
+    repeat: key
+    right: &right_to_change [ChannelMessage.ReadWrite, User.ReadBasic.All]
+    right_with: &right_to_change_chat { chat: [Chat.ReadWrite, User.ReadBasic.All] }
+    input:
+      type: object
+      properties:
+        <<: *place_of_message
+        text: *talk_text
+        was: { type: string, title: "The text that stands there now. When it is another one, nothing is changed", maxLength: 100000 }
+      required: [message, text]
+    output:
+      type: object
+      properties:
+        message: *talk_message
+        channel: *its_channel
+        chat: *its_chat
+        answerTo: *talk_answers
+        before: { type: string, title: Text before }
+        now: { type: string, title: Text now }
+        link: { type: string, title: Link, nullable: true }
+      required: [message, before, now]
+    bounds: *bound_talk
+    code: change-message
+
+  put-message-back:
+    version: "1"
+    part: messages
+    added: 2026-12-30
+    title: { en: Put the text of a message back, de: Den Text einer Nachricht zurücksetzen }
+    about: { en: "Only when nobody has changed the message since.", de: "Nur wenn seither niemand die Nachricht geändert hat." }
+    words: { en: [undo the change of a message, old text of a teams message], de: [Änderung einer Nachricht rückgängig machen, alter Text einer Teams-Nachricht] }
+    docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-update
+    changes: true
+    undo: null
+    repeat: key
+    right: *right_to_change
+    right_with: *right_to_change_chat
+    input:
+      type: object
+      properties:
+        <<: *place_of_message
+        before: { type: string, title: Text that comes back, maxLength: 100000 }
+        now: { type: string, title: Text that stands there now, maxLength: 100000 }
+      required: [message, before, now]
+    output: &where_message { type: object, properties: { message: *talk_message, channel: *its_channel, chat: *its_chat, answerTo: *talk_answers }, required: [message] }
+    bounds: *bound_talk
+    code: put-message-back
+
+  take-message-back:
+    version: "1"
+    part: messages
+    added: 2026-12-30
+    title: { en: Take an own message back, de: Eine eigene Nachricht zurücknehmen }
+    about:
+      en: "Only one that the account has written. Others see that a message was deleted, and its files stay where they lie."
+      de: "Nur eine, die das Konto geschrieben hat. Andere sehen, dass eine Nachricht gelöscht wurde, und ihre Dateien bleiben, wo sie liegen."
+    words:
+      en: [delete a teams message, remove a post, unsend a message, it was sent by mistake]
+      de: [Teams-Nachricht löschen, Beitrag entfernen, Nachricht zurückrufen, versehentlich gesendet]
+    docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-softdelete
+    changes: true
+    undo: bring-message-back
+    repeat: key
+    right: ChannelMessage.ReadWrite
+    right_with: { chat: Chat.ReadWrite }
+    input: *one_message
+    output: *where_message
+    bounds: *bound_talk
+    code: take-message-back
+
+  bring-message-back:
+    version: "1"
+    part: messages
+    added: 2026-12-30
+    title: { en: Bring an own message back, de: Eine eigene Nachricht wiederherstellen }
+    about: { en: "One that the account has taken back before.", de: "Eine, die das Konto vorher zurückgenommen hat." }
+    words: { en: [undelete a teams message, restore a post], de: [gelöschte Teams-Nachricht wiederherstellen, Beitrag zurückholen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-undosoftdelete
+    changes: true
+    undo: take-message-back
+    repeat: key
+    right: ChannelMessage.ReadWrite
+    right_with: { chat: Chat.ReadWrite }
+    input: *one_message
+    output: *where_message
+    bounds: *bound_talk
+    code: bring-message-back
+
+  react-to-message:
+    version: "1"
+    part: messages
+    added: 2026-12-30
+    title: { en: React to a message, de: Auf eine Nachricht reagieren }
+    about: { en: "With one emoji, in the name of the account.", de: "Mit einem Emoji, im Namen des Kontos." }
+    words: { en: [like a message, thumbs up in teams, emoji on a post, say that it was seen], de: [Nachricht mit Gefällt mir, Daumen hoch in Teams, Emoji an einem Beitrag, zeigen dass es gesehen wurde] }
+    docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-setreaction
+    changes: true
+    undo: take-reaction-back
+    repeat: key
+    unseen: true
+    right: ChannelMessage.Send
+    right_with: { chat: ChatMessage.Send }
+    input: &message_and_sign { type: object, properties: { <<: *place_of_message, sign: { type: string, title: "One emoji, such as 👍", minLength: 1, maxLength: 40 } }, required: [message, sign] }
+    output: &message_with_sign { type: object, properties: { message: *talk_message, channel: *its_channel, chat: *its_chat, answerTo: *talk_answers, sign: { type: string, title: The emoji } }, required: [message, sign] }
+    bounds: *bound_talk
+    code: react-to-message
+
+  take-reaction-back:
+    version: "1"
+    part: messages
+    added: 2026-12-30
+    title: { en: Take a reaction back, de: Eine Reaktion zurücknehmen }
+    about: { en: "Only the one of the account.", de: "Nur die des Kontos." }
+    words: { en: [remove a like, remove an emoji from a message], de: [Gefällt mir entfernen, Emoji von einer Nachricht entfernen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-unsetreaction
+    changes: true
+    undo: react-to-message
+    repeat: key
+    unseen: true
+    right: ChannelMessage.Send
+    right_with: { chat: ChatMessage.Send }
+    input: *message_and_sign
+    output: *message_with_sign
+    bounds: *bound_talk
+    code: take-reaction-back
+
+  make-team:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Make a team, de: Ein Team anlegen }
+    about:
+      en: "The account owns it. Microsoft needs some moments for it, and the action ends only when the team is there."
+      de: "Es gehört dem Konto. Microsoft braucht dafür einige Augenblicke, und die Aktion endet erst, wenn das Team da ist."
+    words:
+      en: [create a team, new team in microsoft teams, team for a customer, team for a project, team from a template]
+      de: [Team erstellen, neues Team in Microsoft Teams, Team für einen Kunden, Team für ein Projekt, Team aus einer Vorlage]
+    docs: https://learn.microsoft.com/en-us/graph/api/team-post
+    changes: true
+    undo: archive-team
+    repeat: key
+    asks_first: [{ because: rights }]
+    right: [Team.Create, Team.ReadBasic.All]
+    input:
+      type: object
+      properties:
+        name: { type: string, title: Name, minLength: 1, maxLength: 256 }
+        about: { type: string, title: What it is for, maxLength: 1024 }
+        kind: { type: string, title: "Kind that Microsoft offers. Without it, standard", enum: [standard, class, staff, learning_community, shop, shop_managers, ward, hospital] }
+        isPublic: { type: boolean, title: "Everybody in the company can come in. Without it, only those who are added" }
+        firstChannel: { type: string, title: 'Name of its first channel. Without it, "General"', minLength: 1, maxLength: 50 }
+        sameName: { type: string, title: When the account is in a team with this name already, enum: [refuse, keep_both] }
+      required: [name]
+    output:
+      type: object
+      properties: { team: *team_number, name: { type: string, title: Name }, isPublic: { type: boolean, title: Everybody in the company can come in }, link: { type: string, title: Its page, nullable: true } }
+      required: [team, name, isPublic]
+    code: make-team
+
+  change-team:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Change a team, de: Ein Team ändern }
+    about: { en: "Its name, what it is for, who can come in and what its members may do. An owner of the team can do that.", de: "Seinen Namen, wofür es ist, wer hineinkommt und was seine Mitglieder dürfen. Das kann ein Besitzer des Teams." }
+    words:
+      en: [rename a team, make a team public, make a team private, settings of a team, who may make channels]
+      de: [Team umbenennen, Team öffentlich machen, Team privat machen, Einstellungen eines Teams, wer darf Kanäle anlegen]
+    docs: https://learn.microsoft.com/en-us/graph/api/team-update
+    changes: true
+    undo: put-team-back
+    repeat: key
+    asks_first: [{ because: public, when: { field: isPublic, is: [true] } }, { because: rights, when: { field: may, given: true } }]
+    right: [TeamSettings.ReadWrite.All, Team.ReadBasic.All]
+    input:
+      type: object
+      properties:
+        team: *team
+        name: { type: string, title: New name, minLength: 1, maxLength: 256 }
+        about: { type: string, title: What it is for, maxLength: 1024 }
+        isPublic: { type: boolean, title: Everybody in the company can come in }
+        may: *team_may
+      required: [team]
+    output:
+      type: object
+      properties: { team: *team_number, before: &team_facts { type: object, title: Its settings, properties: { name: { type: string, title: Name }, about: { type: string, title: What it is for }, isPublic: { type: boolean, title: Everybody in the company can come in }, may: *team_may } }, now: *team_facts }
+      required: [team, before, now]
+    bounds: &bound_team { team: { of: values } }
+    code: change-team
+
+  put-team-back:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Put the settings of a team back, de: Die Einstellungen eines Teams zurücksetzen }
+    about: { en: "Only when nobody has changed them since.", de: "Nur wenn sie seither niemand geändert hat." }
+    words: { en: [undo the change of a team, old name of a team], de: [Änderung eines Teams rückgängig machen, alter Name eines Teams] }
+    docs: https://learn.microsoft.com/en-us/graph/api/team-update
+    changes: true
+    undo: null
+    repeat: key
+    right: [TeamSettings.ReadWrite.All, Team.ReadBasic.All]
+    input:
+      type: object
+      properties: { team: *team, before: *team_facts, now: *team_facts }
+      required: [team, before, now]
+    output: { type: object, properties: { team: *team_number }, required: [team] }
+    bounds: *bound_team
+    code: put-team-back
+
+  archive-team:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Archive a team, de: Ein Team archivieren }
+    about:
+      en: "Everything in it can be read, and nobody writes any more. It ends only when Microsoft has done it."
+      de: "Alles darin bleibt lesbar, und niemand schreibt mehr. Die Aktion endet erst, wenn Microsoft es erledigt hat."
+    words:
+      en: [close a team, project is over, make a team read only, end a team]
+      de: [Team schließen, Projekt ist vorbei, Team nur noch lesen, Team beenden]
+    docs: https://learn.microsoft.com/en-us/graph/api/team-archive
+    changes: true
+    undo: bring-team-back
+    repeat: key
+    asks_first: [{ because: many }]
+    shows: team-there
+    right: [TeamSettings.ReadWrite.All, Team.ReadBasic.All]
+    input: { type: object, properties: { team: *team, filesToo: { type: boolean, title: Its members can also change no more files } }, required: [team] }
+    output: &team_named { type: object, properties: { team: *team_number, name: { type: string, title: Name } }, required: [team, name] }
+    bounds: *bound_team
+    code: archive-team
+
+  bring-team-back:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Bring an archived team back, de: Ein archiviertes Team wieder öffnen }
+    words: { en: [unarchive a team, open a team again, project goes on], de: [Archivierung aufheben, Team wieder öffnen, Projekt geht weiter] }
+    docs: https://learn.microsoft.com/en-us/graph/api/team-unarchive
+    changes: true
+    undo: archive-team
+    repeat: key
+    right: [TeamSettings.ReadWrite.All, Team.ReadBasic.All]
+    input: *one_team
+    output: *team_named
+    bounds: *bound_team
+    code: bring-team-back
+
+  make-channel:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Make a channel, de: Einen Kanal anlegen }
+    about:
+      en: "Open for the whole team, private for some of it, or shared with other teams and companies. The account owns a private and a shared one."
+      de: "Offen für das ganze Team, privat für einen Teil davon oder geteilt mit anderen Teams und Firmen. Ein privater und ein geteilter gehören dem Konto."
+    words:
+      en: [create a channel, new channel in teams, channel for a customer, private channel, shared channel]
+      de: [Kanal erstellen, neuer Kanal in Teams, Kanal für einen Kunden, privater Kanal, geteilter Kanal]
+    docs: https://learn.microsoft.com/en-us/graph/api/channel-post
+    changes: true
+    undo: delete-channel
+    repeat: key
+    right: [Channel.Create, Channel.ReadBasic.All]
+    input:
+      type: object
+      properties:
+        team: *team
+        name: { type: string, title: "Name, at most 50 signs and without / \\ : and the like", minLength: 1, maxLength: 50 }
+        about: { type: string, title: What it is for, maxLength: 1024 }
+        kind: { type: string, title: "For whom. Without it, for the whole team", enum: [open, private, shared] }
+      required: [team, name]
+    output:
+      type: object
+      properties:
+        channel: { type: string, title: Number of the channel }
+        name: { type: string, title: Name }
+        kind: { type: string, title: For whom, enum: [open, private, shared] }
+        about: { type: string, title: What it is for, nullable: true }
+        link: { type: string, title: Its page, nullable: true }
+      required: [channel, name, kind]
+    bounds: *bound_team
+    code: make-channel
+
+  change-channel:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Change a channel, de: Einen Kanal ändern }
+    about: { en: "Its name and what it is for.", de: "Seinen Namen und wofür er ist." }
+    words: { en: [rename a channel, description of a channel], de: [Kanal umbenennen, Beschreibung eines Kanals] }
+    docs: https://learn.microsoft.com/en-us/graph/api/channel-patch
+    changes: true
+    undo: put-channel-back
+    repeat: key
+    right: [ChannelSettings.ReadWrite.All, Channel.ReadBasic.All]
+    input:
+      type: object
+      properties: { channel: *channel, name: { type: string, title: New name, minLength: 1, maxLength: 50 }, about: { type: string, title: What it is for, maxLength: 1024 } }
+      required: [channel]
+    output:
+      type: object
+      properties: { channel: { type: string, title: Number of the channel }, before: &channel_facts { type: object, title: Name and purpose, properties: { name: { type: string, title: Name }, about: { type: string, title: What it is for } } }, now: *channel_facts }
+      required: [channel, before, now]
+    bounds: *bound_channel
+    code: change-channel
+
+  put-channel-back:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Put the name of a channel back, de: Den Namen eines Kanals zurücksetzen }
+    about: { en: "Only when nobody has changed it since.", de: "Nur wenn ihn seither niemand geändert hat." }
+    words: { en: [undo the change of a channel, old name of a channel], de: [Änderung eines Kanals rückgängig machen, alter Name eines Kanals] }
+    docs: https://learn.microsoft.com/en-us/graph/api/channel-patch
+    changes: true
+    undo: null
+    repeat: key
+    right: [ChannelSettings.ReadWrite.All, Channel.ReadBasic.All]
+    input:
+      type: object
+      properties: { channel: *channel, before: *channel_facts, now: *channel_facts }
+      required: [channel, before, now]
+    output: { type: object, properties: { channel: { type: string, title: Number of the channel } }, required: [channel] }
+    bounds: *bound_channel
+    code: put-channel-back
+
+  delete-channel:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Delete a channel, de: Einen Kanal löschen }
+    about:
+      en: "With everything that was written in it. For 30 days an owner of the team can bring it back in Teams."
+      de: "Mit allem, was darin geschrieben wurde. 30 Tage lang kann ihn ein Besitzer des Teams in Teams wiederherstellen."
+    words: { en: [remove a channel, channel is not needed any more], de: [Kanal entfernen, Kanal wird nicht mehr gebraucht] }
+    docs: https://learn.microsoft.com/en-us/graph/api/channel-delete
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: going-channel
+    right: [Channel.Delete.All, Channel.ReadBasic.All, Team.ReadBasic.All]
+    input: { type: object, properties: { channel: *channel }, required: [channel] }
+    output: { type: object, properties: { channel: { type: string, title: Number of the channel }, name: { type: string, title: Name } }, required: [channel, name] }
+    bounds: *bound_channel
+    code: delete-channel
+
+  make-chat:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Begin a chat with people, de: Einen Chat mit Personen beginnen }
+    about:
+      en: "The account is in it too. With one person it is the chat that they have already. Nobody sees it before something is written in it."
+      de: "Das Konto ist auch darin. Mit einer Person ist es der Chat, den es schon gibt. Niemand sieht ihn, bevor etwas darin steht."
+    words: { en: [create a group chat, chat with several people, talk with these people], de: [Gruppenchat erstellen, Chat mit mehreren Personen, mit diesen Personen sprechen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/chat-post
+    changes: true
+    undo: null
+    repeat: key
+    right: [Chat.Create, Chat.ReadBasic, User.ReadBasic.All]
+    input:
+      type: object
+      properties:
+        people: { type: array, title: Mail addresses of the others, minItems: 1, maxItems: 100, items: { type: string, format: email } }
+        name: { type: string, title: "Name, for a chat with several people", minLength: 1, maxLength: 250 }
+      required: [people]
+    output:
+      type: object
+      properties: { chat: { type: string, title: Number of the chat }, name: { type: string, title: Name, nullable: true }, people: { type: array, title: Mail addresses of the others, items: { type: string } } }
+      required: [chat, people]
+    bounds: { people: { of: mail_domains } }
+    code: make-chat
+
+  add-member:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Add somebody to a team, de: Jemanden in ein Team aufnehmen }
+    about:
+      en: "Or to a private or shared channel, or to a chat with several people. They read then what is written there."
+      de: "Oder in einen privaten oder geteilten Kanal, oder in einen Chat mit mehreren Personen. Dann lesen sie, was dort geschrieben wird."
+    words:
+      en: [new member of a team, invite somebody to a channel, let somebody read a channel, add a colleague to a chat, make somebody owner]
+      de: [neues Mitglied im Team, jemanden in einen Kanal einladen, jemanden einen Kanal lesen lassen, Kollegen in einen Chat holen, jemanden zum Besitzer machen]
+    docs: https://learn.microsoft.com/en-us/graph/api/team-post-members
+    changes: true
+    undo: remove-member
+    repeat: key
+    asks_first: [{ because: rights }]
+    shows: member-there
+    right: [TeamMember.ReadWrite.All, Team.ReadBasic.All, User.ReadBasic.All]
+    right_with: &right_for_members { channel: [ChannelMember.ReadWrite.All, Channel.ReadBasic.All, User.ReadBasic.All], chat: [ChatMember.ReadWrite, Chat.ReadBasic, User.ReadBasic.All] }
+    input:
+      type: object
+      properties:
+        team: *team
+        channel: *or_channel
+        chat: *or_chat
+        person: &who_member { type: string, format: email, title: Mail address of the person }
+        isOwner: { type: boolean, title: As an owner of the team or the channel }
+        seesBefore: { type: boolean, title: "In a chat: they also see what was written before. Without it, no" }
+      required: [person]
+    output: &member_there
+      type: object
+      properties:
+        team: { type: string, title: Number of the team, nullable: true }
+        channel: *its_channel
+        chat: *its_chat
+        person: { type: string, title: Mail address of the person }
+        name: { type: string, title: Name, nullable: true }
+        isOwner: { type: boolean, title: Is or was an owner }
+      required: [person, isOwner]
+    personal: { name: name }
+    bounds: &bound_members { team: { of: values }, channel: { of: values }, chat: { of: values }, person: { of: mail_domains } }
+    code: add-member
+
+  remove-member:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Remove somebody from a team, de: Jemanden aus einem Team entfernen }
+    about: { en: "Or from a private or shared channel, or from a chat. They read nothing there any more.", de: "Oder aus einem privaten oder geteilten Kanal, oder aus einem Chat. Sie lesen dort nichts mehr." }
+    words: { en: [take a member out of a team, somebody has left the project, remove a guest from a channel], de: [Mitglied aus einem Team nehmen, jemand hat das Projekt verlassen, Gast aus einem Kanal entfernen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/team-delete-members
+    changes: true
+    undo: add-member
+    repeat: key
+    asks_first: [{ because: rights }]
+    shows: member-there
+    right: [TeamMember.ReadWrite.All, Team.ReadBasic.All, User.ReadBasic.All]
+    right_with: *right_for_members
+    input: { type: object, properties: { team: *team, channel: *or_channel, chat: *or_chat, person: *who_member }, required: [person] }
+    output: *member_there
+    personal: { name: name }
+    bounds: *bound_members
+    code: remove-member
+
+  make-online-meeting:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Make an online meeting with its link, de: Eine Online-Besprechung mit Link anlegen }
+    about:
+      en: "It stands in no calendar, and nobody is told: the link goes to them in a mail or a message. For a meeting in the calendar, make an event."
+      de: "Sie steht in keinem Kalender, und niemand erfährt davon: Der Link geht per E-Mail oder Nachricht hinaus. Für eine Besprechung im Kalender legen Sie einen Termin an."
+    words:
+      en: [teams meeting link, video call link, join link, online meeting without an event]
+      de: [Link zu einer Teams-Besprechung, Link zu einem Videogespräch, Teilnahmelink, Online-Besprechung ohne Termin]
+    docs: https://learn.microsoft.com/en-us/graph/api/onlinemeeting-createorget
+    changes: true
+    undo: cancel-online-meeting
+    repeat: key
+    right: OnlineMeetings.ReadWrite
+    input:
+      type: object
+      properties:
+        title: { type: string, title: Title, minLength: 1, maxLength: 255 }
+        start: { type: string, format: date-time, title: Begins at }
+        end: { type: string, format: date-time, title: "Ends at. Without it, half an hour later" }
+        people: { type: array, title: Mail addresses of those who are invited, maxItems: 100, items: { type: string, format: email } }
+      required: [title, start]
+    output:
+      type: object
+      properties:
+        meeting: &meeting_number { type: string, title: Number of the meeting }
+        title: { type: string, title: Title }
+        start: { type: string, format: date-time, title: Begins at }
+        end: { type: string, format: date-time, title: Ends at }
+        joinLink: { type: string, format: uri, title: Link with which people come in }
+        chat: { type: string, title: Number of its chat, nullable: true }
+        code: { type: string, title: Number to come in without the link, nullable: true }
+        passcode: { type: string, title: Passcode for that number, nullable: true }
+      required: [meeting, title, start, end, joinLink]
+    bounds: { people: { of: mail_domains } }
+    code: make-online-meeting
+
+  cancel-online-meeting:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Delete an online meeting, de: Eine Online-Besprechung löschen }
+    about: { en: "Its link leads nowhere afterwards. Nobody is told.", de: "Ihr Link führt danach ins Leere. Niemand erfährt davon." }
+    words: { en: [cancel a teams meeting, remove a meeting link], de: [Teams-Besprechung absagen, Besprechungslink entfernen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/onlinemeeting-delete
+    changes: true
+    undo: null
+    repeat: key
+    right: OnlineMeetings.ReadWrite
+    input: { type: object, properties: { meeting: { type: string, title: Number of the meeting, maxLength: 1000 } }, required: [meeting] }
+    output: { type: object, properties: { meeting: *meeting_number }, required: [meeting] }
+    code: cancel-online-meeting
+
+  read-meeting-notes:
+    version: "1"
+    part: teams
+    added: 2026-12-30
+    title: { en: Read what was said in a meeting, de: "Lesen, was in einer Besprechung gesagt wurde" }
+    about:
+      en: "What Teams has written down while people talked, by the names of those who spoke. An area gets it only when its settings name it."
+      de: "Was Teams mitgeschrieben hat, mit den Namen derer, die gesprochen haben. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words:
+      en: [transcript of a meeting, notes of a teams meeting, what was said in the call, minutes of a meeting]
+      de: [Transkript einer Besprechung, Notizen einer Teams-Besprechung, was wurde im Gespräch gesagt, Protokoll einer Besprechung]
+    docs: https://learn.microsoft.com/en-us/graph/api/calltranscript-get
+    changes: false
+    when_named: true
+    right: [OnlineMeetings.Read, OnlineMeetingTranscript.Read.All]
+    input:
+      type: object
+      properties:
+        meeting: { type: string, title: "Number of the online meeting, or the link with which people come in", maxLength: 2000 }
+        note: { type: string, title: "Which notes, when there are several. Without it, the newest", maxLength: 1000 }
+      required: [meeting]
+    output:
+      type: object
+      properties:
+        meeting: *meeting_number
+        title: { type: string, title: Title, nullable: true }
+        note: { type: string, title: Number of the notes, nullable: true }
+        startedAt: { type: string, format: date-time, title: Began at, nullable: true }
+        endedAt: { type: string, format: date-time, title: Ended at, nullable: true }
+        hasNames: { type: boolean, title: It says who has said what }
+        text: { type: string, title: What was said, nullable: true }
+        others: { type: array, title: Other notes of this meeting, items: { type: object, properties: { note: { type: string, title: Number of the notes }, startedAt: { type: string, format: date-time, title: Began at } }, required: [note, startedAt] } }
+      required: [meeting, hasNames, others]
+    code: read-meeting-notes
 
 starts:
   workbook-changed:
     version: "1"
+    part: tables
     title: { en: A workbook was changed, de: Eine Arbeitsmappe wurde geändert }
     about:
       en: "It starts when nobody has changed the workbook for some minutes, once for all changes until then. A new workbook in the folder counts too."
@@ -3101,6 +5630,7 @@ starts:
 
   row-added:
     version: "1"
+    part: tables
     title: { en: A row was added to a table, de: Eine Zeile kam in eine Tabelle }
     about:
       en: "Once for each new row that somebody has filled in, when nobody has changed the workbook for some minutes. A workflow that adds rows to this table starts itself again."
@@ -3143,8 +5673,105 @@ starts:
       id: "{entry}"
       time: at
 
+  file-came:
+    version: "1"
+    part: files
+    title: { en: A file came or was changed, de: Eine Datei kam oder wurde geändert }
+    about:
+      en: "In a library of a site or in the own OneDrive, when nobody has changed the file for some minutes. With a folder, a file that somebody moves into it counts as new."
+      de: "In einer Bibliothek einer Website oder in der eigenen OneDrive, wenn einige Minuten lang niemand die Datei geändert hat. Mit einem Ordner zählt auch eine Datei als neu, die jemand hineinschiebt."
+    words:
+      en: [new file in sharepoint, when a document is uploaded, a file in a folder was changed, scan came in]
+      de: [neue Datei in SharePoint, wenn ein Dokument hochgeladen wird, Datei in einem Ordner geändert, Scan ist da]
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-delta
+    right: *files_read
+    right_with: *library_right
+    input:
+      type: object
+      properties:
+        library: *library
+        folder: { type: string, title: 'Only what lies right in this folder: its path, such as "Incoming", or its number', maxLength: 1000 }
+        ending: { type: string, title: 'Only files that end like this, such as "pdf"', maxLength: 20 }
+        changes: { type: boolean, title: "Also when a file that was there is changed" }
+        quiet: *quiet
+        own: { type: boolean, title: "Also what the account of the connection does. Then a workflow that puts files there starts itself again" }
+    output:
+      type: object
+      properties:
+        entry: { type: string, title: Number of this event }
+        at: { type: string, format: date-time, title: When it happened }
+        isNew: { type: boolean, title: It was not there before }
+        file: { type: string, title: Number of the file }
+        name: { type: string, title: Its name }
+        type: { type: string, title: Its kind, nullable: true }
+        size: { type: integer, title: Bytes, nullable: true }
+        path: { type: string, title: 'Its path, such as "Incoming/4711.pdf"', nullable: true }
+        folder: { type: string, title: Number of its folder, nullable: true }
+        library: { type: string, title: Number of the library, nullable: true }
+        changedAt: { type: string, format: date-time, title: When it was changed last }
+        changedBy: { type: string, title: Who changed it last, nullable: true }
+        link: { type: string, title: Its page, nullable: true }
+      required: [entry, at, isNew, file, name, changedAt]
+    personal: { changedBy: name }
+    ask:
+      every: 1m
+      remembers: true
+      code: file-came
+      answer: { list: told }
+      id: "{entry}"
+      time: at
+
+  list-item-came:
+    version: "1"
+    part: lists
+    title: { en: An entry of a list came or was changed, de: Ein Eintrag einer Liste kam oder wurde geändert }
+    about:
+      en: "When nobody has changed the entry for some minutes. It brings what stands in its columns."
+      de: "Wenn einige Minuten lang niemand den Eintrag geändert hat. Es bringt mit, was in seinen Spalten steht."
+    words:
+      en: [new row in a sharepoint list, when somebody fills in a list, status in a list was changed, new request in a list]
+      de: [neue Zeile in einer SharePoint-Liste, wenn jemand eine Liste ausfüllt, Status in einer Liste geändert, neuer Antrag in einer Liste]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-delta
+    right: Sites.Selected
+    input:
+      type: object
+      properties:
+        list: *list
+        changes: { type: boolean, title: "Also when an entry that was there is changed" }
+        quiet: *quiet
+        own: { type: boolean, title: "Also what the account of the connection does. Then a workflow that writes into the list starts itself again" }
+      required: [list]
+    output:
+      type: object
+      properties:
+        entry: { type: string, title: Number of this event }
+        at: { type: string, format: date-time, title: When it happened }
+        isNew: { type: boolean, title: It was not there before }
+        list: { type: string, title: Number of the list }
+        item: { type: string, title: Number of the entry }
+        title: { type: string, title: Its title, nullable: true }
+        link: { type: string, title: Link to it, nullable: true }
+        madeAt: { type: string, format: date-time, title: Made at }
+        madeBy: { type: string, title: Made by, nullable: true }
+        changedAt: { type: string, format: date-time, title: Changed at }
+        changedBy: { type: string, title: Changed by, nullable: true }
+        fields:
+          type: array
+          title: What stands in its columns
+          items: { type: object, properties: { field: { type: string, title: Its field }, name: { type: string, title: Name of the column }, value: { type: string, title: What stands there } }, required: [field, name, value] }
+      required: [entry, at, isNew, list, item, madeAt, changedAt, fields]
+    personal: { madeBy: name, changedBy: name }
+    ask:
+      every: 1m
+      remembers: true
+      code: list-item-came
+      answer: { list: told }
+      id: "{entry}"
+      time: at
+
   mail-came:
     version: "1"
+    part: mail
     title: { en: A mail came, de: Eine E-Mail ist gekommen }
     about:
       en: "It counts when the mail came into the mailbox. One that somebody moves into the folder later starts nothing."
@@ -3184,3 +5811,136 @@ starts:
       answer: { list: mails }
       id: "{mail}"
       time: at
+
+  message-came:
+    version: "1"
+    part: talks
+    title: { en: Somebody wrote in a channel, de: Jemand hat in einem Kanal geschrieben }
+    about:
+      en: "Once for each new message, also an answer. It can wait for a word, for a person who writes, or for one who is named. A message of the account itself starts nothing."
+      de: "Einmal für jede neue Nachricht, auch für eine Antwort. Es kann auf ein Wort warten, auf eine Person, die schreibt, oder auf eine, die genannt wird. Eine Nachricht des Kontos selbst startet nichts."
+    words:
+      en: [new message in teams, when somebody writes order in a channel, on a new post, when I am mentioned, answer in a channel]
+      de: [neue Nachricht in Teams, wenn jemand Bestellung in einen Kanal schreibt, bei einem neuen Beitrag, wenn ich erwähnt werde, Antwort in einem Kanal]
+    docs: https://learn.microsoft.com/en-us/graph/api/channel-list-messages
+    right: [ChannelMessage.Read.All, User.ReadBasic.All]
+    input:
+      type: object
+      properties:
+        channel: *channel
+        words: { type: string, title: 'Only with these whole words in it, such as "order"', maxLength: 200 }
+        from: { type: string, format: email, title: Only from this person }
+        names: { type: string, title: 'Only when it names this person, by mail address, or "channel" or "team" for one that calls everybody', maxLength: 320 }
+        answers: { type: boolean, title: "Also answers. Without it, yes" }
+        own: { type: boolean, title: "Also what the account of the connection writes. Then a workflow that writes there starts itself again" }
+      required: [channel]
+    output:
+      type: object
+      properties:
+        message: *talk_message
+        channel: { type: string, title: Number of the channel }
+        talk: { type: string, title: 'Number of the message that begins the talk, for "answer-in-thread"' }
+        answerTo: *talk_answers
+        writtenBy: { type: string, title: Who wrote it, nullable: true }
+        writer: { type: string, title: Number of whoever wrote it, nullable: true }
+        isBot: { type: boolean, title: A program wrote it }
+        writtenAt: *talk_at
+        subject: { type: string, title: Subject, nullable: true }
+        text: { type: string, title: "Text, in Markdown" }
+        files: { type: array, title: Files, items: { type: object, properties: { name: { type: string, title: Name, nullable: true }, address: { type: string, title: 'Address, for "read-file"', nullable: true } } } }
+        pictures: { type: array, title: 'Numbers of its pictures, for "read-message-picture"', items: { type: string } }
+        mentions: { type: array, title: Whom it names, items: { type: object, properties: { name: { type: string, title: Name }, kind: { type: string, title: Kind, enum: [person, bot, channel, team, tag, everybody] } }, required: [name, kind] } }
+        link: { type: string, title: Link, nullable: true }
+      required: [message, channel, talk, isBot, writtenAt, text]
+    personal: { writtenBy: name }
+    ask:
+      every: 1m
+      code: message-came
+      answer: { list: messages }
+      id: "{channel}/{message}"
+      time: writtenAt
+
+older:
+  read-file:
+    - version: "1"
+      part: files
+      title: { en: Read a file, de: Eine Datei lesen }
+      about: { en: "It comes into the case. At most 50 MB.", de: "Sie kommt in den Fall. Höchstens 50 MB." }
+      words:
+        en: [download a file, open a document, get a file from onedrive, get a file from sharepoint, content of a file]
+        de: [Datei herunterladen, Dokument öffnen, Datei aus OneDrive holen, Datei aus SharePoint holen, Inhalt einer Datei]
+      docs: https://learn.microsoft.com/en-us/graph/api/driveitem-get-content
+      changes: false
+      right: *files_read
+      right_with: *library_right
+      record: "file/{file}"
+      input: *one_file
+      output:
+        type: object
+        properties:
+          <<: *file_fields
+          content: { type: string, format: file, title: The file }
+        required: [file, name, kind, content]
+      code: read-file
+      answer: { version: version }
+
+  post-in-channel:
+    - version: "1"
+      part: teams
+      title: { en: Write into a channel of Teams, de: In einen Kanal von Teams schreiben }
+      about: { en: "In the name of the account. It goes once.", de: "Im Namen des Kontos. Es geht einmal hinaus." }
+      words:
+        en: [post a message in teams, tell the team, answer in a channel, announce]
+        de: [Nachricht in Teams veröffentlichen, dem Team sagen, in einem Kanal antworten, ankündigen]
+      docs: https://learn.microsoft.com/en-us/graph/api/channel-post-messages
+      changes: true
+      undo: null
+      repeat: never
+      right: [ChannelMessage.Send, User.ReadBasic.All]
+      input:
+        type: object
+        properties:
+          channel: { type: string, title: 'Number of the channel, or its address from "Copy link"', maxLength: 1000 }
+          subject: { type: string, title: Subject, maxLength: 255 }
+          text: *talk_text
+          answerTo: { type: string, title: 'Number of the message that this answers, or its address from "Copy link"', maxLength: 1000 }
+        required: [channel, text]
+      output:
+        type: object
+        properties:
+          message: *talk_message
+          channel: { type: string, title: Number of the channel }
+          answerTo: { type: string, title: Number of the message that it answers, nullable: true }
+          writtenAt: *talk_at
+          link: { type: string, title: Link, nullable: true }
+        required: [message, channel, writtenAt]
+      bounds: { channel: { of: values } }
+      code: post-in-channel
+
+  write-in-chat:
+    - version: "1"
+      part: teams
+      title: { en: Write into a chat of Teams, de: In einen Chat von Teams schreiben }
+      about: { en: "Into a chat that is there, or to one person of the company. In the name of the account. It goes once.", de: "In einen Chat, den es gibt, oder an eine Person der Firma. Im Namen des Kontos. Es geht einmal hinaus." }
+      words:
+        en: [send a teams message to somebody, chat message, ping somebody, tell a colleague]
+        de: [jemandem eine Teams-Nachricht schicken, Chatnachricht, jemanden anschreiben, einem Kollegen Bescheid geben]
+      docs: https://learn.microsoft.com/en-us/graph/api/chat-post-messages
+      changes: true
+      undo: null
+      repeat: never
+      right: [ChatMessage.Send, User.ReadBasic.All]
+      right_with: { person: [Chat.Create, ChatMessage.Send, User.ReadBasic.All] }
+      input:
+        type: object
+        properties:
+          chat: { type: string, title: "Number of the chat, or its address", maxLength: 1000 }
+          person: { type: string, format: email, title: To this person }
+          text: *talk_text
+        required: [text]
+      output:
+        type: object
+        properties: { message: *talk_message, chat: { type: string, title: Number of the chat }, writtenAt: *talk_at, link: { type: string, title: Link, nullable: true } }
+        required: [message, chat, writtenAt]
+      bounds: { chat: { of: values }, person: { of: mail_domains } }
+      code: write-in-chat

@@ -6,9 +6,12 @@
  *
  * `there` gives the page when something else has fetched it already (`shell/read-ahead.ts`): it is then drawn at once. A `lazy` waits
  * for its promise in any case, and what stands there meanwhile, a menu and a grey outline, would be drawn for nothing.
+ *
+ * A page of a project (`projectKey`) begins with its project: that is asked for as it is opened, not once its code is there.
  */
 import { lazy, useState, type ComponentType } from 'react'
 import { fetchCode } from '@nexgile/ui/lazy-part'
+import { openReadAhead } from '../../shell/read-ahead'
 
 const failed = new Set<() => void>()
 
@@ -28,7 +31,10 @@ export function lazyPage<P extends object>(load: () => Promise<PageModule<P>>, t
   let Page = make()
   return function LazyPage(props: P) {
     // decided once for each time it is opened: another component in its place would begin the page anew
-    const [Shown] = useState<ComponentType<P>>(() => there()?.default ?? Page)
+    const [Shown] = useState<ComponentType<P>>(() => {
+      if ('projectKey' in props) openReadAhead()
+      return there()?.default ?? Page
+    })
     return <Shown {...props} />
   }
 }

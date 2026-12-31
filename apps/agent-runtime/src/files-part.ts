@@ -9,7 +9,7 @@ import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL
 import type { ShownToModels } from '@nexgile/agent-runtime/people'
 import { createPageShower, type PageShower, PapersOfFiles, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
 import type { ForgettingEngine, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { type FileGiver, listAreas, settleTroubles, type Store } from '@nexgile/agent-runtime/store'
+import { type FileGiver, listAreas, settleTroubles, type Store, type WholeRoom } from '@nexgile/agent-runtime/store'
 import { fileOfSheet, type SheetFile, type SheetFileKind, type SheetToFile } from '@nexgile/agent-runtime/sheets'
 import { createFileWriter, type Look } from '@nexgile/agent-runtime/written-files'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -62,7 +62,7 @@ export type FileDesk = Files & {
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
-export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of' | 'onChange'>; engine: ForgettingEngine; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response> }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch, room }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of' | 'onChange'>; engine: ForgettingEngine; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response>; /** The storage of the whole Runtime, where it has a limit. */ room?: WholeRoom | undefined }): { part: Part; files: FileDesk } {
   const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
@@ -79,7 +79,7 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     mostOf: (area) => spaces.get(area) ?? null,
     onError: (area, error) => log.error('files_not_deleted_yet', { area, ...errorWords(error) }),
   })
-  const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, hasRoom: (area, size) => ofArea.hasRoom(area, size), onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
+  const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, hasRoom: (area, size) => ofArea.hasRoom(area, size), room, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     ofArea,
     lookOf: (areaId: string): Look => settings.areas.find(({ id }) => id === areaId)?.files.look ?? {},

@@ -28,6 +28,41 @@ describe('the gate of a system', () => {
     expect(inside).toEqual([0, 1, 2, 3, 4])
   })
 
+  test('of a thing that it takes only once in some time, the next call waits for its turn, also of other work, and what is asked beside it does not', async () => {
+    const gate = new Gate('the system')
+    const begun: [string, number][] = []
+    const from = performance.now()
+    const enter = async (name: string, of: string | null) => {
+      const leave = await gate.enter(open, never, Infinity, {}, '', of === null ? null : { of, ms: 60 })
+      begun.push([name, performance.now() - from])
+      leave()
+    }
+    await Promise.all([enter('a1', 'a'), enter('a2', 'a'), enter('b1', 'b'), enter('a3', 'a'), enter('other', null)])
+    expect(begun.map(([name]) => name)).toEqual(['a1', 'b1', 'other', 'a2', 'a3'])
+    const at = new Map(begun)
+    for (const one of ['a1', 'b1', 'other']) expect(at.get(one)!).toBeLessThan(50)
+    expect(at.get('a2')! - at.get('a1')!).toBeGreaterThanOrEqual(59)
+    expect(at.get('a3')! - at.get('a2')!).toBeGreaterThanOrEqual(59)
+    // it is the beginning that counts, and after the time nobody waits
+    await Bun.sleep(70)
+    const again = performance.now()
+    await enter('a4', 'a')
+    expect(performance.now() - again).toBeLessThan(30)
+  })
+
+  test('whoever cannot wait so long for that thing hears it, and its turn goes to the next', async () => {
+    const gate = new Gate('the system')
+    const spaced = { of: 'a', ms: 120 }
+    ;(await gate.enter(open, never, Infinity, {}, '', spaced))()
+    const short = gate.enter(open, never, 20, {}, '', spaced).catch((error: unknown) => error)
+    const from = performance.now()
+    const long = gate.enter(open, never, Infinity, {}, '', spaced)
+    expect(await short).toMatchObject({ kind: 'not_sent', code: 'too_many_calls' })
+    ;(await long)()
+    expect(performance.now() - from).toBeLessThan(200)
+    expect(performance.now() - from).toBeGreaterThan(90)
+  })
+
   /** Several pieces of work at once, each with so many calls one after the other. The names of the calls, in the order in which they had their turn. */
   async function turnsOf(calls: readonly number[]): Promise<string[]> {
     const gate = new Gate('the system')
@@ -95,6 +130,36 @@ describe('the gate of a system', () => {
     expect(await missed()).toMatchObject({ code: 'day_used_up' })
     gate.pause(11 * 60_000)
     expect(await missed()).toMatchObject({ code: 'too_many_calls' })
+  })
+
+  test.each([3_000, 1_800_000])('a part with a limit of its own pauses alone when the system asks for %p ms, and the others go on', async (ms) => {
+    const gate = new Gate('the system "mails"')
+    const one = { atOnce: 1, perSecond: null }
+    const place = {}
+    ;(await gate.enter(one, never, Infinity, place, 'lists'))()
+    gate.refused(place, ms, 'lists', true)
+    const waits = gate.enter(one, never, 30, {}, 'lists').catch((error: unknown) => error)
+    for (let count = 0; count < 3; count++) (await gate.enter(one, never, 30, {}, ''))()
+    expect(await waits).toMatchObject({ kind: 'not_sent', code: 'too_many_calls' })
+    if (ms > 5_000) expect(String(((await waits) as Error).message)).toBe('The system "mails" has asked for a pause with calls of this kind that lasts 1800 more seconds, so it was not called.')
+    // without a limit of its own, everybody pauses
+    gate.refused(place, 60_000, 'lists')
+    await expect(gate.enter(one, never, 30, {}, '')).rejects.toThrow('a pause that lasts 60 more seconds')
+  })
+  test('when only the day of one part is used up, that part rests, also for whoever waits there, and the calls to the others go on', async () => {
+    const gate = new Gate('the system "videos"')
+    const one = { atOnce: 1, perSecond: null }
+    const leave = await gate.enter(one, never, Infinity, {}, 'searches')
+    const waits = gate.enter(one, never, Infinity, {}, 'searches').catch((error: unknown) => error)
+    gate.pause(10 * 60_000, 'day_used_up', 'searches')
+    const missed = { kind: 'not_sent', code: 'day_used_up', message: 'The system "videos" takes no more calls of this kind today, so it was not called. It is asked again in 10 minutes. Its other calls go on.' }
+    expect(await waits).toMatchObject(missed)
+    leave()
+    expect(await gate.enter(one, never, Infinity, {}, 'searches').catch((error: unknown) => error)).toMatchObject(missed)
+    for (let count = 0; count < 3; count++) (await gate.enter(one, never, 30, {}, 'comments'))()
+    // a pause for everybody still holds for everybody
+    gate.pause(60_000)
+    await expect(gate.enter(one, never, 30, {}, 'comments')).rejects.toThrow('a pause that lasts 60 more seconds')
   })
 
   test('whoever does not come to the turn in time is told so, and takes no place', async () => {

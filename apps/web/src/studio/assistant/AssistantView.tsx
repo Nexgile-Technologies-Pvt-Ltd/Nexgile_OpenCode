@@ -245,7 +245,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
           <div className="flex w-full max-w-full min-w-0 flex-col gap-4">
             {chatError !== null && <Problem error={chatError} onRetry={() => void store.readChat()} />}
             {!chat && chatError === null && <Reading text={t('studio.assistant.readingChat')} />}
-            {chat && <Conversation messages={messages} isSending={doing === 'send'} versionPath={(to) => comparisonPath(org.slug, project.id, { from: to > 1 ? to - 1 : null, to })} onAnswer={(answers) => void send({ answers })} onGoOn={() => void send({ text: t('studio.assistant.goOnText') })}
+            {chat && <Conversation place={{ orgId: org.orgId, projectId: project.id, chatId: chat.chat.id }} messages={messages} isSending={doing === 'send'} versionPath={(to) => comparisonPath(org.slug, project.id, { from: to > 1 ? to - 1 : null, to })} onAnswer={(answers) => void send({ answers })} onGoOn={() => void send({ text: t('studio.assistant.goOnText') })}
               proposals={hasSystems ? { files, ownHref: studioProjectPath(org.slug, project.id, 'map', { page: 'service' }), onUse: (words) => void send({ text: words }) } : null} />}
             {isSaved && (
               <div ref={savedLine} tabIndex={-1} className="rounded-md outline-none" data-assistant-saved={saved.version.version}>

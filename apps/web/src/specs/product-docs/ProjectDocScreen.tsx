@@ -14,9 +14,11 @@ import { useTranslation } from 'react-i18next'
 import type { FeatureRetirement, ProjectDocumentSummary, SkillSummary, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatRelative } from '../../format'
 import { nameProps } from '../../shell/display'
+import { useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { AgentWritesNote } from '../agent/chat/AgentWorks'
 import { ItemActions } from '../components/ItemActions'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
@@ -37,6 +39,7 @@ import { FeatureFacts } from '../features/FeatureFacts'
 import { useQuietRead, type ReadState } from '../feature-rules/useQuietRead'
 import { forgetRecentHref } from '../home/recent'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { WorkItemFromText } from '../items/WorkItemFromText'
 import { seesLess } from '../permissions'
 import { RetirementPanel } from '../retirement/RetirementPanel'
 import { SkillActions } from '../skills/SkillActions'
@@ -65,6 +68,7 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onR
   const { t, i18n } = useTranslation()
   const { session } = useSession()
   const part = seesLess(project)
+  const isInDepth = useSetFlag('specs.full_depth', org.orgId)
   const ready = doc.status === 'ready' ? doc.value : null
   const [firstHeading, setFirstHeading] = useState<string | null>(null)
   const isNameInText = ready !== null && firstHeading !== null && isSameName(firstHeading, ready.title)
@@ -157,6 +161,7 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onR
                 />
               </InFrame>
             )}
+            {!part && ready.kind === 'feature' && isInDepth && <WorkItemFromText org={org} project={project} client={client} spec={null} documentId={ready.id} />}
             <div data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
               <DocumentName title={ready.title} isInText={isNameInText} />
               {session && (
@@ -186,7 +191,12 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onR
                       ? undefined
                       : {
                           isInText: isNameInText,
-                          children: ready.kind === 'feature' ? <FeatureFacts {...place} document={ready} retirement={retirement} /> : <ProjectDocFacts {...place} document={ready} skill={skill} isSkillRead={skills.state.status !== 'loading'} />,
+                          children: (
+                            <>
+                              <AgentWritesNote orgId={place.orgId} projectId={project.id} documentId={ready.id} />
+                              {ready.kind === 'feature' ? <FeatureFacts client={client} org={org} project={project} document={ready} retirement={retirement} /> : <ProjectDocFacts {...place} document={ready} skill={skill} isSkillRead={skills.state.status !== 'loading'} />}
+                            </>
+                          ),
                         }
                   }
                 />

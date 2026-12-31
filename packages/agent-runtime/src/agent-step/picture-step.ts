@@ -8,7 +8,7 @@
  * the words, the agent hears it and says so. No other words are tried in their place, in the whole of its step.
  */
 import {
-  type Actor, type ContentAbout, type ContentAllowed, type ContentChecks, type ContentRequest, type DurableContext, type Json, type JsonObject, NotNow, notNowPauseMs, type RunEvent, type RunRecord, type RunScope, type Stops,
+  type Actor, type ContentAbout, type ContentAllowed, type ContentChecks, type ContentRequest, type DurableContext, type Json, type JsonObject, NotNow, notNowPauseMs, RunCanceled, type RunEvent, type RunRecord, type RunScope, type Stops,
 } from '../contracts/index.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { SIGN, signsIn } from '../content-checks/signs.ts'
@@ -23,6 +23,7 @@ import { whyAnswerHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { asMoney, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
 import { CROWDED_MS, GRACE_MS, LONGEST_WATCHED_MS, plus } from './model-step.ts'
+import type { CallsAtWork } from './calls-at-work.ts'
 import { type CallRoom, roomSignal } from './room.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import type { ToolOutcome } from './tool-step.ts'
@@ -69,6 +70,8 @@ export interface PictureCall {
   shared: readonly SharedBudget[]
   /** The budgets of the area that are asked before each call. Left out: none is. */
   room?: CallRoom
+  /** Keeps the call while it is on its way. Left out: nobody does. */
+  callsAtWork?: CallsAtWork
   scope: RunScope
   actor: Actor
   workflowId: string
@@ -186,7 +189,7 @@ async function oneCall(call: PictureCall, name: string, held: Held, before: Befo
     const started = performance.now()
     const ended = (end: End): Json => ({ ...end, ...spent, ms: Math.round(performance.now() - started) }) as unknown as Json
     try {
-      return ended(await once(call, held, before, { ...spent, countAsLost, wasCut: interrupted > 0 }, leftMs, AbortSignal.any([signal, timer.signal])))
+      return ended(await once(call, name, held, before, { ...spent, countAsLost, wasCut: interrupted > 0 }, leftMs, { ends: signal, either: AbortSignal.any([signal, timer.signal]) }))
     } catch (error) {
       if (timer.signal.aborted && !signal.aborted) return ended({ is: 'over', files: [], problem: outOfTime(limits).message, leftOut: false })
       if (NotNow.is(error)) return ended({ is: 'away', message: (error as Error).message })
@@ -212,8 +215,8 @@ interface Before {
   hasWaitedForRoom: boolean
 }
 
-async function once(call: PictureCall, held: Held, { isAgain, hasWaitedForRoom }: Before, spent: Pick<Saved, 'used' | 'taken'> & { countAsLost(calls: number): void; wasCut: boolean }, leftMs: number, signal: AbortSignal): Promise<End> {
-  const { writtenFiles, content, record, stops, scope, actor, workflowId, agentId, calledBy, key, input, pictures, asks, budgets, shared, room, use, limits, allowed, forChecks, isWatched } = call
+async function once(call: PictureCall, name: string, held: Held, { isAgain, hasWaitedForRoom }: Before, spent: Pick<Saved, 'used' | 'taken'> & { countAsLost(calls: number): void; wasCut: boolean }, leftMs: number, { ends, either: signal }: { /** The run is canceled. */ ends: AbortSignal; /** That, or the time of the agent is over. */ either: AbortSignal }): Promise<End> {
+  const { writtenFiles, content, record, stops, scope, actor, workflowId, agentId, calledBy, key, input, pictures, asks, budgets, shared, room, callsAtWork, use, limits, allowed, forChecks, isWatched } = call
   const over = (problem: string | null, files: DrawnFile[] = []): End => ({ is: 'over', files, problem, leftOut: held.leftOut })
   /** A stop of the area, of what runs here, or of the model that draws. The run is written down as one that waits for its end. */
   const stopHere = async (again: boolean): Promise<End | null> => {
@@ -258,18 +261,34 @@ async function once(call: PictureCall, held: Held, { isAgain, hasWaitedForRoom }
       return may.kind === 'waits' ? { is: 'no_room', until: may.until.toISOString() } : over(may.message)
     }
     const endTurn = async () => void (may?.isCounted && (await room!.endCall(turn)))
+    const id = crypto.randomUUID()
+    const eventKey = `model.called:${key}:${id}`
+    const usage = { input: most.tokens - wanted.number * TOKENS_OF_ONE, output: wanted.number * TOKENS_OF_ONE, cacheRead: 0, cacheWrite: 0, estimated: true }
+    /** Of a call that was cut off, nobody says what it cost. */
+    const cut: RunEvent = { ...calledWith({ connection: call.model.connection, model: call.model.model, version: null }), v: 1, usage, costUsd: asMoney(most.cost), failure: 'canceled' }
+    if (callsAtWork && !(await callsAtWork.begins(scope, { key: name, eventKey, actor, most: cut }))) {
+      if (own) Object.assign(own, NOTHING)
+      await endTurn().catch(() => {})
+      throw new RunCanceled(scope.runId, 'The run is over.')
+    }
     let made: PicturesMade
     try {
       made = await pictures.make(asks, { words: checked.words, size: wanted.size, number: wanted.number }, signal)
     } catch (error) {
-      // when this fails too, its place is free after its time
-      await endTurn().catch(() => {})
-      // it was cut off, so nobody says what it cost
       spent.countAsLost(1)
+      // of a canceled run, its end writes the call down and gives back its place
+      const isTold = ends.aborted && ((await callsAtWork?.tells(scope, name, [{ key: eventKey, event: cut }]).catch(() => true)) ?? false)
+      if (!ends.aborted && signal.aborted) {
+        held.calls.set(id, cut)
+        await tellCalls()
+      }
+      // when this fails too, its place is free after its time
+      if (!isTold) await endTurn().catch(() => {})
       throw error
     }
     if (made.kind === 'stopped') {
       if (own) Object.assign(own, NOTHING)
+      await callsAtWork?.tells(scope, name, [])
       await endTurn()
       // it was set a moment ago, or is over by now
       return (await stopHere(false)) ?? { is: 'away', message: 'Somebody has stopped the model that makes pictures.' }
@@ -281,7 +300,7 @@ async function once(call: PictureCall, held: Held, { isAgain, hasWaitedForRoom }
       spent.used.tokens += used.tokens
       if (own) Object.assign(own, used)
     }
-    held.calls.set(crypto.randomUUID(), calledOf(made))
+    held.calls.set(id, calledOf(made))
     if (made.kind === 'made') held.made = made
     await tellCalls()
     await endTurn()
@@ -325,8 +344,12 @@ async function once(call: PictureCall, held: Held, { isAgain, hasWaitedForRoom }
     }
   }
 
+  /** Nothing is measured of these calls, so their line is the first one there was. */
+  function calledWith(model: Exclude<PicturesMade, { kind: 'stopped' }>['model']) {
+    return { type: 'model.called', step: stepOf(call.step), role: PICTURE_ROLE, model } as const
+  }
   function calledOf(made: Exclude<PicturesMade, { kind: 'stopped' }>): RunEvent {
-    const of = { type: 'model.called', step: stepOf(call.step), role: PICTURE_ROLE, model: made.model } as const
+    const of = calledWith(made.model)
     if (made.kind === 'made') return { ...of, v: 1, usage: made.usage, costUsd: made.costUsd, failure: null }
     return { ...of, v: 1, usage: null, costUsd: made.kind === 'failed' && made.mayHaveCost ? null : '0', failure: made.kind === 'refused' ? 'filtered' : made.code }
   }

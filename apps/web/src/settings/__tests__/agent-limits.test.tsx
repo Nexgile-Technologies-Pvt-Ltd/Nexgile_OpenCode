@@ -10,10 +10,10 @@ import { agentLimitProblems, agentLimitsBody, agentLimitsChanged, agentLimitsFor
 
 const limits = (own: Partial<AgentLimits['own']> = {}, o: Partial<AgentLimits> = {}): AgentLimits =>
   AgentLimits.parse({
-    own: { specsDayUsd: null, recoveryDayUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: null, answersPerPerson: null, ...own },
-    defaults: { specsDayUsd: 25, recoveryDayUsd: 25, runsDayUsd: 200, runUsd: 50, runsAtOnce: 20, jobsAtOnce: 3, answersPerPerson: 60 },
-    min: { specsDayUsd: 1, recoveryDayUsd: 0.01, runsDayUsd: 0.01, runUsd: 0.01, runsAtOnce: 1, jobsAtOnce: 1, answersPerPerson: 1 },
-    max: { specsDayUsd: 1000, recoveryDayUsd: 1000, runsDayUsd: 5000, runUsd: 500, runsAtOnce: 100, jobsAtOnce: 10, answersPerPerson: 500 },
+    own: { specsDayUsd: null, recoveryDayUsd: null, requestUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: null, answersPerPerson: null, ...own },
+    defaults: { specsDayUsd: 25, recoveryDayUsd: 25, requestUsd: 10, runsDayUsd: 200, runUsd: 50, runsAtOnce: 20, jobsAtOnce: 3, answersPerPerson: 60 },
+    min: { specsDayUsd: 1, recoveryDayUsd: 0.01, requestUsd: 0.01, runsDayUsd: 0.01, runUsd: 0.01, runsAtOnce: 1, jobsAtOnce: 1, answersPerPerson: 1 },
+    max: { specsDayUsd: 1000, recoveryDayUsd: 1000, requestUsd: 200, runsDayUsd: 5000, runUsd: 500, runsAtOnce: 100, jobsAtOnce: 10, answersPerPerson: 500 },
     today: { specsDayUsd: 20, recoveryDayUsd: 0, runsDayUsd: 260, runsAtOnce: 4, jobsAtOnce: 0, runsHeld: 0, resetsAt: '2026-12-28T00:00:00.000Z' },
     withoutPrice: [],
     version: 3,
@@ -34,7 +34,7 @@ describe('the form', () => {
     expect(agentLimitsChanged(form, stored)).toBe(false)
     const next = { ...form, runsDayUsd: ' ', specsDayUsd: ' 40.50 ', jobsAtOnce: '５' }
     expect(agentLimitProblems(next, stored, 'en')).toEqual({})
-    expect(agentLimitsBody(next, stored.version)).toEqual({ expectedVersion: 3, own: { specsDayUsd: 40.5, recoveryDayUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: 5, answersPerPerson: null } })
+    expect(agentLimitsBody(next, stored.version)).toEqual({ expectedVersion: 3, own: { specsDayUsd: 40.5, recoveryDayUsd: null, requestUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: 5, answersPerPerson: null } })
     expect(agentLimitsChanged({ ...form, runsDayUsd: '500.00' }, stored)).toBe(false)
   })
 

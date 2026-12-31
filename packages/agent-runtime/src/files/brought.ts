@@ -156,7 +156,7 @@ const WHY_NOT: Record<string, string> = {
 const problemAt = ({ path }: FilePlace, code: FileFieldCode, message: string): FileFieldProblem => ({ path, code, message })
 const tooLarge = (most: number) => ({ code: 'file_too_large' as const, message: `This file is larger than ${mostOf(most)}.` })
 const asProblem = ({ reason, message }: FileRefused, most: number): { code: FileFieldCode; message: string } =>
-  reason === 'more_than_said' ? tooLarge(most) : reason === 'file_too_large' || reason === 'file_empty' || reason === 'too_many_files' || reason === 'area_full' ? { code: reason, message } : { code: 'file_wrong', message }
+  reason === 'more_than_said' ? tooLarge(most) : reason === 'file_too_large' || reason === 'file_empty' || reason === 'too_many_files' || reason === 'area_full' || reason === 'runtime_full' ? { code: reason, message } : { code: 'file_wrong', message }
 
 function bytesOf(base64: string): Uint8Array | null {
   try {

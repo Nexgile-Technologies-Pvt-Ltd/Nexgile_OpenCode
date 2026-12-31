@@ -1,0 +1,46 @@
+/**
+ * Browser fixture of ../run-report.browser.test.ts, and the page with the made-up report to look at: the page below its frame with a service in
+ * memory. `?lines=1000`: a report of that size; `?as=viewer`, `?as=part`; `?early=budget`; `?empty`; `?order=guessed`;
+ * `?past=read`, `?past=refused`. `window.service` is the service.
+ */
+import { createRoot } from 'react-dom/client'
+import { initReactI18next } from 'react-i18next'
+import { setupI18n } from '@nexgile/shared/i18n'
+import type { SpecProjectDetail } from '@nexgile/platform-client'
+import { flagsStore } from '../../../../shell/flags'
+import type { CurrentOrg } from '../../../../shell/OrgRoute'
+import { SideSheetHost } from '../../../components/SideSheet'
+import { RunReportHere } from '../../RunReportPage'
+import { bigReport, partReport, report, ReportService } from '../report-fixtures'
+import { treeId } from '../tree-fixtures'
+
+setupI18n([initReactI18next])
+flagsStore.isOn = () => true
+
+const query = new URLSearchParams(window.location.search)
+const size = Number(query.get('lines') ?? 0)
+const early = query.get('early')
+const isPart = query.get('as') === 'part'
+const first = {
+  ...(size > 0 ? bigReport(size) : query.has('empty') ? report({ lines: [], before: null }) : isPart ? partReport() : report()),
+  ...(query.get('as') === 'viewer' ? { allowed: [] } : {}),
+  ...(early ? { early: early as never, state: 'stopped' as const, missing: [{ what: 'areas_waiting' as const, count: 14, names: ['src/basket', 'src/search'] }] } : {}),
+  ...(query.has('order') ? { order: { state: query.get('order') as never, error: null } } : {}),
+}
+const service = new ReportService(first)
+if (query.has('past')) service.past = query.get('past') === 'read' ? { reading: { state: 'done' }, allowed: ['start'] } : { reading: null, allowed: [] }
+const org = { orgId: treeId(0xa1), slug: 'acme-dev' } as CurrentOrg
+const project = { id: treeId(0xa2), key: 'SHOP', name: 'Outdoor shop', allowed: ['document.read', 'document.edit'], myRole: 'editor', ...(isPart ? { areas: [{}] } : {}) } as unknown as SpecProjectDetail
+Object.assign(window, { service })
+
+createRoot(document.getElementById('root')!).render(
+  <main style={{ height: '100vh', overflow: 'auto' }}>
+    <div style={{ position: 'relative' }}>
+      <SideSheetHost />
+      <div style={{ padding: 24 }}>
+        <h1 className="sr-only">Report of the run</h1>
+        <RunReportHere org={org} project={project} client={service.client} />
+      </div>
+    </div>
+  </main>,
+)

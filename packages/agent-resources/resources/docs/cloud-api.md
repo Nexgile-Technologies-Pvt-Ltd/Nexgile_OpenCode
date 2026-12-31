@@ -36,8 +36,8 @@ When you make a token you choose its scopes. A scope never adds a right the role
 | `org:read` | The organisation, its members and activity | Viewer |
 | `members:write` | Invite, change and remove members | Admin |
 | `repos:read` | The organisation's repositories | Viewer |
-| `workspaces:read` | The organisation's workspaces | Viewer |
-| `workspaces:write` | Create, start and stop workspaces | Editor |
+| `workspaces:read` | The organisation's workspaces, and its environments with their builds | Viewer |
+| `workspaces:write` | Create, start and stop workspaces; add, change and build environments (Admin) | Editor |
 | `audit:read` | Read and export the audit log | Admin |
 | `usage:read` | Usage, the plan and storage | Admin |
 | `specs:read`, `specs:write` | The Specs MCP endpoint, for a coding agent (personal tokens only) | Viewer; the spec project's role decides |

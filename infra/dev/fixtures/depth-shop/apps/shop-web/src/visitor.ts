@@ -36,5 +36,5 @@ export async function visitorOf(request: Request, { accounts }: Services): Promi
 
 export const asCustomer = (customer: Customer): Record<string, string> => ({ 'x-customer-id': customer.id })
 
-/** The pages for customers only. After the sign-in the person comes back to where they were. */
-export const toSignIn = (url: URL): Response => goTo(`/sign-in?back=${encodeURIComponent(url.pathname)}`, 'Please sign in first.')
+/** The pages for customers only. After the sign-in the person comes back to this page. */
+export const toSignIn = (page: string): Response => goTo(`/sign-in?back=${encodeURIComponent(page)}`, 'Please sign in first.')

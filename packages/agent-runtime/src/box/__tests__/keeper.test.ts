@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { frameOf } from '../frames.ts'
+import { BenchKeeper } from '../benches.ts'
 import { BoxKeeper, type KeeperOptions } from '../keeper.ts'
 import type { BoxCall, BoxEnd } from '../../contracts/boxes.ts'
 import { type Behave, callOf, LIMITS, MadeUpMaker, prints, until } from '../testing/index.ts'
@@ -312,6 +313,13 @@ describe('boxes with a browser', () => {
 describe('boxes of workbenches', () => {
   const call = (more: Partial<BoxCall> = {}) => callOf('{}', { language: 'workbench', writtenBy: 'agent', ...more })
   const over = { output: () => {}, ended: () => {} }
+
+  test('whatever asks for a workbench, a container without a kernel of its own is refused', async () => {
+    const weak = await keeperOf(new MadeUpMaker(prints, 'container'), { runs: 'workbench' })
+    const benches = new BenchKeeper({ boxes: weak, images: { general: 'general' }, limits: LIMITS, processors: 4, fetch: async () => new Response(null, { status: 404 }), log: { info: () => {} } })
+    const asked = { id: 'one', image: 'general', sites: [], never: [], packages: [], repositories: [], author: null, limits: { memory: LIMITS.memory, disk: LIMITS.disk, processes: 5, processors: 1 }, keepSeconds: 60 } as const
+    expect(await benches.open(asked)).toMatchObject({ kind: 'refused', code: 'too_weak' })
+  })
 
   test('they need the kernel of gVisor, and run no single program', async () => {
     const weak = await keeperOf(new MadeUpMaker(prints, 'container'), { runs: 'workbench' })

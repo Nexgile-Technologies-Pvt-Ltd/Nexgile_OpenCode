@@ -51,13 +51,14 @@ try a text or the text of a file, with the version that holds, with the draft, o
 - **A text of up to 500,000 characters.** One of 5,000 takes less than a tenth of a second and one of 500,000 about three seconds, on a server with four cores. An
   organization has one text of more than 50,000 characters at a time, and four more wait.
 - **Whether each sentence has a source,** when somebody also gives what the agent has read ([Try it](sources-of-answers.md#try-it)).
+- **What the agent does with it,** where a rule names [topics or stops texts without sense](only-these-topics.md#try-it), also after what was said before.
 - **What an area adds is not seen here:** its own settings are in its Runtime, and only a text that is tried there counts them.
 
 ## Examples that must stay right
 
 An example is a text of up to 5,000 characters with what has to become of it: which parts must be hidden, whether it goes on, waits for a person or stops, and
 whether the next change waits for a person. Everything that is not named must stay as it is, so an example finds a rule that hides too much as well as one that
-hides too little: "My order 4711 of 4 May" holds no date of birth.
+hides too little: "My order 4711 of 4 May" holds no date of birth. It can also say [what an agent does](only-these-topics.md#try-it) with the text: answer it, answer a part of it, or not answer.
 
 - **They run with each change of the draft,** and the page says which one is broken and why. 1,000 examples take less than a second.
 - **A version with a broken example is approved only with a reason.** Whoever approves it says why it holds all the same. The reason stays with the
@@ -67,7 +68,7 @@ hides too little: "My order 4711 of 4 May" holds no date of birth.
   write or approve the rules. Everybody else sees that it is there and whether it is right. In the database it is encrypted with the key of the organization.
 - **Limits:** 1,000 examples and a million characters in an organization.
 
-What only a Runtime can look for is not part of an example: it could be answered differently in each area.
+What only a Runtime can look for is not part of an example: it could be answered differently in each area. An example that says what an agent does is judged by the search by meaning, and without a model for it the example counts as not tried.
 
 ## Ready beginnings
 
@@ -96,6 +97,8 @@ place that says what each of them does.
 | `content.readable` | Names that may stay readable where the organization hides names, addresses, emails or phone numbers |
 | `content.shownToPeople` | What people who decide may read behind a sign |
 | `content.harm` | [Hate, threats, sexual content and self-harm](harmful-content.md) |
+| `content.onlyTopics` | [The topics that agents may speak about](only-these-topics.md), and what follows for everything else. An area needs the part `organization_rules` for it, and a `judge` model or one for the search by meaning |
+| `content.sense` | [Texts by which nobody means anything](only-these-topics.md#texts-without-sense), such as random letters. An area needs the part `organization_rules` for it |
 | `content.outsideCheckFails` | What follows when a check outside cannot answer |
 | `content.sources` | [Every sentence of an answer rests on a source](sources-of-answers.md#for-all-agents), for all agents: `least`, how many of them need one, and `below`, what follows with fewer. Without the two words 80 %, and a person decides. An area needs the part `answer_sources` for it: without it, the page and `rules status` name the area as one where this rule does not hold |
 | `checks` | Which servers are asked, by their id in the settings file or by their kind, such as `azure-content-safety` |
@@ -114,6 +117,8 @@ takes the strictest of them for each kind and each place, every time it looks at
 | --- | --- |
 | A kind in a place, a mark, a level of harmful content | the stricter word: `let_through`, `note`, `hide`, `ask`, `refuse` |
 | Own words and topics | those of all. The same one in a stricter form counts once |
+| Topics that agents may speak about | a text has to belong to a topic of each list. The person reads the words of the package first |
+| Texts without sense | the smaller chance from which on it counts, and the stricter word: `note`, then `say` and `ask_again`, then `refuse` |
 | `readable`, `shownToPeople` | what both let through. Where the organization hides nothing of the kind, only the area says it |
 | Sources of answers | the higher share, and the stricter word: `say_so`, `try_again`, `person` |
 | Servers that are asked | those of both, at the places of both, with the stricter word for when one is away |
@@ -147,6 +152,8 @@ content_rules:
     - { name: Price list, words: [price list 2027], pattern: 'K-[0-9]{6}', places: [to_system], then: ask }
   topics:
     - { name: Legal advice, about: Whether somebody has a right or how a lawsuit would end., then: approval }
+  only_topics: { topics: [{ name: Orders, about: Orders and their delivery. }] }
+  sense: {}
   harm:
     - { kinds: [hate, threats], level: medium, places: [input], then: refuse }
   orders_wait: true
@@ -158,6 +165,8 @@ content_rules:
 | `own` | Words, a pattern, or both, with a name that the record shows |
 | `topics` | Subjects that a model looks for, in what goes out unless `places` says more. The area needs a [`judge` model](models.md): a release that names a subject says so when it is installed |
 | `harm` | [Harmful content](harmful-content.md), from `level` on: `note`, `ask` or `refuse` |
+| `only_topics` | [What its agents speak about](only-these-topics.md), and what a person reads who writes about something else |
+| `sense` | Texts [by which nobody means anything](only-these-topics.md#texts-without-sense) do not go on |
 | `orders_wait` | After a sign of a [hidden order](content-checks.md) the next change of the run waits for a person, also where the area only notes it |
 
 - **A package can only add.** Nothing that it says lets a text through that the area or the organization holds back. There is no word for
@@ -198,6 +207,12 @@ switch is only for the page.
 **A version is held as far as it can be.** When a newer Studio writes a word that this program does not know, a server is not in the settings, or an
 area has no model for topics, the Runtime holds everything else and says what is missing: on the page, as the problem `rules.not_held`, and to
 Studio.
+
+## Programs that are no agents of ours
+
+A chat of another team, with a model of its own, can hold the same rules: it asks before a text goes to its model, and before the answer goes out. What it asks with is a policy of the
+area, which can only add to what stands here. [Checks for programs](checks-for-programs.md) says how, and the section **Programs with a model of their own** on the page **Content rules** of the
+Console says how often they asked, and what was found.
 
 ## When something is away
 

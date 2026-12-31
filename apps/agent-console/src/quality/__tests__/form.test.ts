@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { AgentScore } from '../words.ts'
-import { draftOf, expected, firstDraft, type JudgeChoice, MOST_JUDGES, newName, offerOf, priceOf, type Problems, type QualityDraft, severityProblem, valueOf, withJudges, withoutJudge } from '../form.ts'
+import type { Sample } from '../kinds.ts'
+import { type Choices, draftOf, expected, expectedOf, firstDraft, firstOf, type JudgeChoice, judgesIn, type KindDraft, MOST_JUDGES, newName, offerOf, partsFor, priceOf, type Problems, type QualityDraft, severityProblem, valueOf, withJudges, withoutJudge, withPart } from '../form.ts'
 
 const good: QualityDraft = { ...firstDraft('en'), agent: 'invoices/refund-agent', judges: ['judge:refund-letter', 'ready:tone@1'] }
 const problems = (more: Partial<QualityDraft>): Problems => {
@@ -49,15 +49,97 @@ describe('what a person writes', () => {
   })
 })
 
+const TWO = [{ id: 'judge:refund-letter', severity: null }, { id: 'ready:tone@1', severity: null }]
+/** A sample as the Runtime says it. */
+const sample = (kind: Sample['kind'], more: object = {}): Sample => ({ kind, covers: kind === 'run' ? ['run', 'answer'] : [kind], judges: TWO, percent: 5, atLeast: 0, atMost: 30, money: null, spentToday: '0', quietMinutes: null, only: null, warnUnder: null, ...more }) as unknown as Sample
+const entry = (money: string, ...samples: Sample[]) => ({ package: 'invoices', agent: 'refund-agent', money, samples })
+
 describe('a setting that is there', () => {
-  const setting = { judges: [{ id: 'judge:refund-letter' }, { id: 'ready:tone@1' }], percent: 0.5, atLeast: 0, atMost: 30, money: '0.05', warnUnder: null } as unknown as NonNullable<AgentScore['setting']>
   test.each(['en', 'de'] as const)('%s: is read again as it was written', (language) => {
     for (const money of ['0.05', '1.00', '1234.50', '0.001', '0.1234', '12.345', '0.000001'])
       for (const percent of [0, 0.5, 33.333, 100]) {
-        const again = valueOf(draftOf(language, { package: 'invoices', agent: 'refund-agent' }, { ...setting, money, percent }))
+        const again = valueOf(draftOf(language, entry(money, sample('run', { percent }))))
         expect([money, percent, again]).toMatchObject([money, percent, { value: { percent, atLeast: 0, atMost: 30 } }])
         expect('value' in again && Number(again.value.money)).toBe(Number(money))
       }
+  })
+  test.each(['en', 'de'] as const)('%s: keeps each kind of work with what is its own', (language) => {
+    const severity = { critical: 1 }
+    const all = entry('4.00', sample('run', { covers: ['run'], warnUnder: 3.5 }), sample('answer', { money: '0.50', percent: 1 }), sample('talk', { judges: [{ id: 'ready:tone@1', severity }], quietMinutes: 45, atLeast: 2, warnUnder: 4 }), sample('call', { only: 'failed', money: '0.005' }))
+    const judges = [{ judge: 'refund-letter' }, { ready: 'tone', version: 1 }]
+    expect(valueOf(draftOf(language, all))).toEqual({ value: {
+      package: 'invoices', agent: 'refund-agent', judges, percent: 5, atLeast: 0, atMost: 30, money: '4.00', warnUnder: 3.5,
+      answers: { judges, percent: 1, atLeast: 0, atMost: 30, money: '0.50' },
+      talks: { judges: [{ ready: 'tone', version: 1, severity }], percent: 5, atLeast: 2, atMost: 30, warnUnder: 4, quietMinutes: 45 },
+      calls: { judges, percent: 5, atLeast: 0, atMost: 30, money: '0.0050', only: 'failed' },
+    } })
+  })
+  test('without runs says nothing of them', () => {
+    const draft = draftOf('en', entry('1.00', sample('talk', { quietMinutes: 30 })))
+    expect(draft.isOff).toBe(true)
+    expect(valueOf(draft)).toEqual({ value: { package: 'invoices', agent: 'refund-agent', money: '1.00', talks: { judges: [{ judge: 'refund-letter' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 0, atMost: 30, quietMinutes: 30 } } })
+  })
+})
+
+describe('several kinds of work in one form', () => {
+  const talks = (more: Partial<KindDraft> = {}): KindDraft => ({ ...firstOf('en', 'talks'), judges: ['ready:reached-its-goal@1'], ...more })
+  test('what is wrong is said at the field of its own part', () => {
+    expect(problems({ more: { talks: talks({ judges: [], percent: 'x' }), calls: { ...firstOf('en', 'calls'), judges: ['ready:tone@1'], atLeast: '300' } } })).toEqual({ 'talks.judges': 'quality.form.judges.missing', 'talks.percent': 'quality.form.percent.wrong', 'calls.atLeast': 'quality.form.atLeast.more' })
+    for (const quietMinutes of ['', '4', '10081', '7.5', 'x']) expect([quietMinutes, Object.keys(problems({ more: { talks: talks({ quietMinutes }) } }))]).toEqual([quietMinutes, ['talks.quietMinutes']])
+    for (const quietMinutes of ['5', '10080']) expect(problems({ more: { talks: talks({ quietMinutes }) } })).toEqual({})
+  })
+  test('one kind may have less money than all of them, and not more', () => {
+    expect(problems({ money: '1.00', more: { talks: talks({ money: '1.00' }) } })).toEqual({})
+    expect(problems({ money: '1.00', more: { talks: talks({ money: '1.01' }) } })).toEqual({ 'talks.money': 'quality.form.money.more' })
+    // of two mistakes the one behind it is not said before it is one
+    expect(problems({ money: 'x', more: { talks: talks({ money: '2' }) } })).toEqual({ money: 'quality.form.money.wrong' })
+  })
+  test('nothing at all is no choice, and the runs alone may be left out', () => {
+    expect(problems({ isOff: true })).toEqual({ parts: 'quality.form.parts.missing' })
+    expect(problems({ isOff: true, more: { talks: undefined } })).toEqual({ parts: 'quality.form.parts.missing' })
+    expect(problems({ isOff: true, judges: [], more: { talks: talks() } })).toEqual({})
+  })
+  test('stand there for what the agent does, and for what somebody has set before', () => {
+    const ids = (does: Choices[number]['does'], draft: Partial<QualityDraft> = {}) => partsFor({ does }, draft).map(({ id, kinds }) => `${id}:${kinds.join('+')}`)
+    expect(ids(['run'])).toEqual(['first:run'])
+    expect(ids(['answer', 'talk'])).toEqual(['first:answer', 'talks:talk'])
+    expect(ids(['run', 'answer', 'talk', 'call'])).toEqual(['first:run+answer', 'answers:answer', 'talks:talk', 'calls:call'])
+    expect(ids(['run', 'answer'], { more: { answers: talks() } })).toEqual(['first:run', 'answers:answer'])
+    // the release of today does something else
+    expect(ids(['run'], { more: { talks: talks(), calls: { ...firstOf('en', 'calls') } } })).toEqual(['first:run', 'talks:talk', 'calls:call'])
+    expect(ids(['answer'], { isOff: true, more: { answers: talks() } })).toEqual(['answers:answer'])
+    // apart from what? It works in no workflow
+    const isAlone = (does: Choices[number]['does'], draft: Partial<QualityDraft>) => partsFor({ does }, draft).find(({ id }) => id === 'answers')?.isAlone
+    expect([isAlone(['answer'], { isOff: true, more: { answers: talks() } }), isAlone(['run', 'answer'], { isOff: true, more: { answers: talks() } })]).toEqual([true, undefined])
+    expect(ids([], { isOff: true, more: { talks: talks() } })).toEqual(['talks:talk'])
+  })
+  test('answers that become apart take the judges with them that look at answers', () => {
+    const judges = [{ id: 'judge:refund-letter', kinds: ['run'] }, { id: 'ready:tone@1', kinds: ['run', 'answer'] }, { id: 'ready:only@1', kinds: ['answer'] }] as unknown as JudgeChoice[]
+    const before = { ...good, judges: ['judge:refund-letter', 'ready:tone@1', 'ready:only@1', 'judge:gone'], severities: { 'ready:tone@1': { high: 1 }, 'ready:only@1': { low: 2 } }, percent: '7' }
+    const apart = withPart(before, 'answers', true, 'en', judges)
+    expect([apart.judges, apart.severities]).toEqual([['judge:refund-letter', 'ready:tone@1', 'judge:gone'], { 'ready:tone@1': { high: 1 } }])
+    expect(apart.more?.answers).toMatchObject({ judges: ['ready:tone@1', 'ready:only@1'], severities: before.severities, percent: '7', money: '' })
+    expect(valueOf(withPart(apart, 'answers', false, 'en', judges))).toEqual(valueOf({ ...before, judges: apart.judges, severities: apart.severities }))
+  })
+  test('each says what it costs, and all of them together', () => {
+    const judge = (id: string, kinds: string[], costUsd: number | null, costOf = {}) => ({ id, title: id, kinds, costUsd, costOf: { talk: null, call: null, ...costOf }, scale: null, fits: null })
+    const agent = { does: ['run', 'answer', 'talk', 'call'], tools: 3, aDay: { run: 100, answer: 300, talk: 40, call: 1000 }, judges: [judge('judge:a', ['run', 'answer', 'talk'], 0.01, { talk: 0.05 }), judge('ready:c@1', ['call'], null, { call: 0.002 })], others: [] } as unknown as Choices[number]
+    const [first, whole, calls] = [{ ...good, judges: ['judge:a'] }, talks({ judges: ['judge:a'], percent: '10', atLeast: '5' }), { ...firstOf('en', 'calls'), judges: ['ready:c@1'], percent: '0', atLeast: '5' }]
+    const found = expectedOf(agent, { ...first, more: { talks: whole, calls } }, new Map())
+    expect(found.parts).toEqual({ first: { runs: 400, judged: 20, costUsd: expect.closeTo(0.2), forMoney: 20 }, talks: { runs: 40, judged: 5, costUsd: expect.closeTo(0.25), forMoney: 5 }, calls: { runs: 1000, judged: 15, costUsd: expect.closeTo(0.03), forMoney: 15 } })
+    expect(found.all).toBeCloseTo(0.48)
+    // answers apart are not counted twice
+    expect(expectedOf(agent, { ...first, more: { answers: talks({ judges: ['judge:a'] }) } }, new Map()).parts).toMatchObject({ first: { runs: 100 }, answers: { runs: 300 } })
+    // the money of one kind is the one that counts for it
+    expect(expectedOf(agent, { ...first, more: { talks: { ...whole, money: '0.1' } } }, new Map()).parts.talks).toMatchObject({ forMoney: 2 })
+    // with a mistake in one of them nobody knows the whole
+    expect(expectedOf(agent, { ...first, more: { talks: { ...whole, percent: 'x' } } }, new Map())).toMatchObject({ all: null })
+    expect(Object.keys(expectedOf(agent, { ...first, more: { talks: { ...whole, percent: 'x' } } }, new Map()).parts)).toEqual(['first'])
+  })
+  test('a judge stands only where it has something to look at, with what it costs there', () => {
+    const judges = [{ id: 'a', kinds: ['run', 'talk'], costUsd: 1, costOf: { talk: 5, call: null } }, { id: 'b', kinds: ['call'], costUsd: null, costOf: { talk: null, call: 2 } }] as unknown as JudgeChoice[]
+    const of = (kind: 'run' | 'answer' | 'talk' | 'call') => judgesIn(judges, { kinds: [kind] }).map(({ id, costUsd }) => [id, costUsd])
+    expect([of('run'), of('answer'), of('talk'), of('call')]).toEqual([[['a', 1]], [], [['a', 5]], [['b', 2]]])
   })
 })
 
@@ -98,8 +180,7 @@ describe('how bad a finding is', () => {
   test('goes with each judge that says it, and comes back the same', () => {
     const severities = { 'ready:tone@1': { critical: 1, medium: 3 }, 'judge:gone': { critical: 1 } }
     expect(value({ severities }).judges).toEqual([{ judge: 'refund-letter' }, { ready: 'tone', version: 1, severity: { critical: 1, medium: 3 } }])
-    const setting = { judges: [{ id: 'judge:refund-letter', severity: null }, { id: 'ready:tone@1', severity: { critical: 1 } }], percent: 5, atLeast: 0, atMost: 30, money: '1.00', warnUnder: null } as unknown as NonNullable<AgentScore['setting']>
-    expect(draftOf('en', { package: 'a', agent: 'b' }, setting).severities).toEqual({ 'ready:tone@1': { critical: 1 } })
+    expect(draftOf('en', entry('1.00', sample('run', { judges: [TWO[0], { id: 'ready:tone@1', severity: { critical: 1 } }] }))).severities).toEqual({ 'ready:tone@1': { critical: 1 } })
   })
   test('is refused where a result can never be, or says nothing', () => {
     const wrong = (severity: object) => {
@@ -112,7 +193,7 @@ describe('how bad a finding is', () => {
   })
   test('begins with what the program proposes, and nobody loses what they said', () => {
     const more = [{ id: 'ready:leaks-nothing@1', proposed: { critical: 0 } }, { id: 'ready:tone@1', proposed: { medium: 2 } }, { id: 'judge:own', proposed: null }]
-    const one = withJudges({ ...good, severities: { 'ready:tone@1': { high: 1 } } }, more)
+    const one: QualityDraft = withJudges<QualityDraft>({ ...good, severities: { 'ready:tone@1': { high: 1 } } }, more)
     expect([one.judges, one.severities]).toEqual([['judge:refund-letter', 'ready:tone@1', 'ready:leaks-nothing@1', 'judge:own'], { 'ready:leaks-nothing@1': { critical: 0 }, 'ready:tone@1': { high: 1 } }])
     const less = withoutJudge(one, 'ready:tone@1')
     expect([less.judges, less.severities]).toEqual([['judge:refund-letter', 'ready:leaks-nothing@1', 'judge:own'], { 'ready:leaks-nothing@1': { critical: 0 } }])

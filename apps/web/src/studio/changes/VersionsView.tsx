@@ -17,5 +17,5 @@ export default function VersionsView({ project, version, files, read }: ProjectV
   const { model } = read.package
   const newest = useMemo(() => ({ version, files, model }), [version, files, model])
   const at = { client: platform, orgId: org.orgId, orgSlug: org.slug, projectId: project.id }
-  return pair ? <ComparisonPage key={`${pair.from} ${pair.to}`} {...at} pair={pair} query={query} newest={newest} /> : <VersionList {...at} newest={version} lockIds={hasLocks ? (project.locks ?? []).map(({ id }) => id).join(' ') : null} />
+  return pair ? <ComparisonPage key={`${pair.of ?? ''} ${pair.from} ${pair.to}`} {...at} pair={pair} query={query} newest={newest} /> : <VersionList {...at} newest={version} lockIds={hasLocks ? (project.locks ?? []).map(({ id }) => id).join(' ') : null} />
 }

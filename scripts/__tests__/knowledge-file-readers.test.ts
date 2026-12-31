@@ -18,6 +18,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   // jobs: nobody waits for their answer
   'knowledge/attachments.ts': 'job: makes the files of an email, with the readers of the email',
   'knowledge/connections/removal.ts': 'job: deletes the files of a connection that went',
+  'specs/connection-tries/service.ts': 'whether a try with a real account brought its first meeting, mail, chat or folder, and how many: a number for the operator of Nexgile, who is an Owner or Admin there too; neither a name nor a word of a file (SWI-2)',
   'knowledge/copies/compare-job.ts': 'job: compares files; a pair is shown to who reads both',
   'knowledge/documents.ts': 'job: indexes a document of Specs',
   'knowledge/embed/fill.ts': 'job: makes vectors of passages; the search checks its reader',
@@ -90,6 +91,8 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/agent-chat/proposals.ts': 'whether the name of a proposed note is taken',
   'specs/old-system-files/collect.ts': 'what is published of an old system: where the handbook says the same as a rule, and whether the publisher reads all of it; words and names only of the files that they may open',
   'specs/publishing/store.ts': 'how many sources of a spec not everybody reads, before it is published: the same number for everyone',
+  'specs/recovery/source-store.ts': 'takes the words of a file that is refused or deleted out of the long recovery runs, by its id (SOU-1); nothing of a file is answered',
+  'specs/recovery/source-view.ts': 'how many files of the project the person who opens a run may not open, and how many of these it read: numbers, no name (SOU-1)',
   'specs/requirement-sources.ts': 'locks the files of sources, so that none is deleted meanwhile',
   'specs/source-changes/rows.ts': 'which places have a source that changed, and how many: the same for everyone, so nobody approves past one; `sourcesFor` leaves the words and names out',
   'specs/source-changes/validity.ts': 'whether a place is asked about because its file ends, the same for everyone; `sourcesFor` leaves the days out',

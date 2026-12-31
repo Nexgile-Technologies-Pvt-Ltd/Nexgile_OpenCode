@@ -41,6 +41,7 @@ whole step, with counts and never with titles.
 | Reviews | the person asked, while the review is open |
 | Absences they stand in for | the deputy of somebody who is away, until the last day ([deputies.md](deputies.md)). Owners and admins of the organisation give them on: the new deputy has the rest of the days, in the same projects |
 | Demands, terms, feedback themes, bugs, test cases, test runs, tests to run | the person named on it, while something is to do |
+| Security findings of the code | who looks after it, while it is open. The list says only its repository |
 | Urgent fixes | who owes the spec |
 | Parity checks | who checks the element |
 | Steps of a switch-over | who does the step, until the switch-over is done ([switch-over.md](switch-over.md)) |

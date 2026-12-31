@@ -52,7 +52,7 @@ export async function readAreaStanding(tx: AreaTx, now: Date): Promise<AreaStand
     with ages as (select ${now}::timestamptz as now)
     select json_build_object(
       'runs', (select coalesce(json_object_agg(state, n), '{}') from (select state, count(*) as n from runs where area_id = ${tx.area} and ended_at is null group by state) x),
-      'approvals', (select json_build_object('waiting', count(*), 'oldest', extract(epoch from now - min(created_at))) from approvals where area_id = ${tx.area} and state = 'open'),
+      'approvals', (select json_build_object('waiting', count(*), 'oldest', extract(epoch from now - min(created_at))) from approvals where area_id = ${tx.area} and state = 'open' and goes_at is null),
       'questions', (select json_build_object('waiting', count(*), 'oldest', extract(epoch from now - min(created_at))) from questions where area_id = ${tx.area} and state = 'open'),
       'unknownActions', (select json_build_object('open', count(*), 'oldest', extract(epoch from now - min(claimed_at))) from action_attempts where area_id = ${tx.area} and state = 'unknown'),
       'troubles', (select coalesce(json_object_agg(code, n), '{}') from (select code, count(*) as n from troubles where area_id = ${tx.area} and noted_at is null group by code) x),

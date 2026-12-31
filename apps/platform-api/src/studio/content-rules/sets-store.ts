@@ -27,9 +27,9 @@ export interface ProjectGroupsRow {
 export const groupsOfProjects = (tx: OrgTx, limit: number): Promise<ProjectGroupsRow[]> =>
   tx.named('studio.rule_sets.projects')<ProjectGroupsRow>`
     select n.id, n.title, n.version, coalesce(t.numbers->'fairness', '[]'::jsonb) as verdicts
-    from (select distinct on (r.project_id) r.project_id as id, p.title, r.version, r.report_id
+    from (select distinct on (coalesce(p.branch_of, p.id)) p.id, p.title, r.version, r.report_id
       from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
-      where r.org_id = ${tx.orgId} and r.state = 'published' and not r.for_tests order by r.project_id, r.published_at desc, r.id desc) n
+      where r.org_id = ${tx.orgId} and r.state = 'published' and not r.for_tests order by coalesce(p.branch_of, p.id), r.published_at desc, r.id desc) n
       left join studio_test_numbers t on t.org_id = ${tx.orgId} and t.id = n.report_id
     order by n.title, n.id limit ${limit}`
 

@@ -79,6 +79,7 @@ It needs the role `operator` or `builder` in the area, or for a person [one that
 | `package` | Only needed when two packages of the area have a workflow of this name |
 | `trigger` | Only needed when the workflow has several starts of this kind |
 | `inMyName` | The run acts in the name and with the rights of the person who calls. Without it, the agents act as themselves, and what [needs a person](person-access.md#who-the-person-is) is refused. This person reads [what is theirs](database.md#who-reads-what-was-read) in the run, also without a role for the values. It always holds for somebody who may use the start only because of `open_to`. Not for an access key |
+| `tryAgain` | When the run fails, [it is tried again as a whole](tries.md): `{ "times": 3, "pause": "30m", "longer": true }`. Needs the part [`schedules`](schedules.md) |
 | `trial` | Only in [development](dev.md), for an operator or a builder: a case that has a run begins anew, with new actions, and every kind of start will do. Everywhere else it is refused |
 
 The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case had it already. Whoever made an access key counts as the one who started what the key starts, so they cannot approve it.
@@ -93,6 +94,7 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `content_refused` | 400 | The rules of the area do not let this input in. When it is [a text that hurts people](harmful-content.md), `say` holds the words of the area for whoever sent it |
 | `header_wrong` | 400 | [A header that goes on to a system](#headers-that-go-on-to-the-systems) has a line break or another sign that no header holds, more than 1,000 characters, or something that the area hides |
 | `say_which` | 400 | Name `package` or `trigger` |
+| `tries_wrong` | 400 | What `tryAgain` says is not possible here: the area has not the part, or the package does not call it safe |
 | `no_such_workflow` | 404 | No active release has it, or it has no start for you |
 | `not_open` | 403 | You see the workflow, and its start is for operators, builders and the roles of `open_to` |
 | `case_taken` | 409 | The case has a run that is not in your name. An operator can say more |

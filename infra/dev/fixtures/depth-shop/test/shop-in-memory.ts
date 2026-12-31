@@ -31,6 +31,8 @@ import { listenToRefundReasons } from '../services/payments/src/refunds.ts'
 import { paymentRoutes } from '../services/payments/src/routes.ts'
 import { madeUpBrackenpay } from '../tools/made-up-brackenpay.ts'
 
+process.env.SHOP_ADDRESS = 'http://shop.test'
+
 export const GOOD_CARD = { number: '4242 4242 4242 4242', expires: '08/29', code: '123' }
 export const REFUSED_CARD = { ...GOOD_CARD, number: '4000 0000 0000 0002' }
 export const SILENT_CARD = { ...GOOD_CARD, number: '4000 0000 0000 0119' }

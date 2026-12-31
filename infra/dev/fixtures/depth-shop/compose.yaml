@@ -17,6 +17,8 @@ x-program: &program
     BRACKENPAY_URL: http://brackenpay:3000
     BRACKENPAY_KEY: made-up-key
     DESK_CODE: greenhouse
+    # For the links in emails
+    SHOP_ADDRESS: http://localhost:8800
     # How long a customer can change their mind
     GRACE_MINUTES: '1'
   depends_on:

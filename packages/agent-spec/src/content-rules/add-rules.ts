@@ -1,4 +1,5 @@
 /** One set of rules on top of another one: of each kind the stricter holds, and nothing gets looser. For a ready beginning (SAF-2) or a ready set for a law (SAF-8) that somebody puts into the draft of an organisation. */
+import { joinSenseRules, senseRuleOf } from './fit.ts'
 import type { OrganizationRules } from './rules.ts'
 import { joinSourcesRules, sourcesRuleOf } from './sources.ts'
 import {
@@ -38,13 +39,20 @@ function joinHarm(a: Content['harm'], b: Content['harm']): Content['harm'] {
   }) as Harm | undefined ?? {}
 }
 
+/** The words that somebody has written stay: they are for the people of this company. */
+function senseOf(a: NonNullable<Content['sense']>, b: NonNullable<Content['sense']>): NonNullable<Content['sense']> {
+  const { says: _, ...rule } = joinSenseRules(senseRuleOf(b as never), senseRuleOf(a as never))!
+  const says = a.says ?? b.says
+  return { ...rule, ...(says !== undefined && { says }) }
+}
+
 /**
  * `more` adds to `rules`. A rule or a subject whose name is there already stays as it is: somebody may have changed it on purpose. What would let more
  * through (`readable`, `shownToPeople`) and what belongs to one company alone (`checks`, `models`, `memory`) is not taken from `more`.
  */
 export function addRules(rules: OrganizationRules, more: OrganizationRules): OrganizationRules {
   const [a, b]: [Content, Content] = [rules.content ?? {}, more.content ?? {}]
-  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, notKept: ________, ...others } = a
+  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, ...others } = a
   const content = said({
     places: each(CONTENT_PLACES, (place) => each(CONTENT_SHAPES, (kind) => stricter(CONTENT_RULES, a.places?.[place]?.[kind], b.places?.[place]?.[kind]))),
     marks: each(ORDER_MARKS, (mark) => stricter(MARK_RULES, a.marks?.[mark], b.marks?.[mark])),
@@ -53,6 +61,9 @@ export function addRules(rules: OrganizationRules, more: OrganizationRules): Org
     notKept: a.notKept || b.notKept ? CONTENT_SHAPES.filter((kind) => a.notKept?.includes(kind) || b.notKept?.includes(kind)) : undefined,
     outsideCheckFails: stricter(OUTSIDE_FAILS, a.outsideCheckFails, b.outsideCheckFails),
     harm: joinHarm(a.harm, b.harm),
+    // a version has one list of topics, and two of them would say something else than either
+    onlyTopics: a.onlyTopics ?? b.onlyTopics,
+    sense: a.sense && b.sense ? senseOf(a.sense, b.sense) : (a.sense ?? b.sense),
     sources: a.sources && b.sources ? joinSourcesRules(sourcesRuleOf(a.sources), sourcesRuleOf(b.sources))! : (a.sources ?? b.sources),
   }) as Content | undefined
   return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }), ...(rules.memory && { memory: rules.memory }) }

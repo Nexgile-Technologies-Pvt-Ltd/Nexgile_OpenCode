@@ -42,7 +42,7 @@ import * as Y from 'yjs'
 import { kindIsSource, SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { Notice } from '../../pages/page-parts'
 import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
-import { useFlag } from '../../shell/flags'
+import { flagsStore, useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useShellHash } from '../../shell/router'
 import { ConnectionStatus } from './ConnectionStatus'
@@ -57,6 +57,7 @@ import { TextMenu } from './TextMenu'
 import { useTellsRights } from '../hooks/use-own-rights'
 import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { DocumentBars } from './DocumentBars'
+import { PageCasesProvider } from '../depth/use-page-cases'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { followPlace } from './follow-place'
 import { usePlaceAsked } from './place-asked'
@@ -94,6 +95,8 @@ import { GoalsHost } from '../goals/GoalsHost'
 import { useDocumentGoals } from '../goals/useDocumentGoals'
 import { useRequirementSources } from '../sources/useRequirementSources'
 import { NO_RECORDS, suggestionRecordsFor } from '../suggestions/records'
+import { OpenQuestions } from '../comments/OpenQuestions'
+import { CompleteCard } from '../depth-check/CompleteCard'
 import { attachComments } from '../comments/attach'
 import { PlaceFollower } from '../connections/PlaceFollower'
 import { useHasAgent } from '../agent/chat/drawer-state'
@@ -544,6 +547,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     <>
       {underTitle && underName && createPortal(underTitle.children, underName)}
       <CheckAtCaret editor={editor} />
+      <OpenQuestions ctx={ctx} client={platform} />
+      <CompleteCard ctx={ctx} client={platform} />
       {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} isOpen={checkedEditor === editor} />}
       {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
       {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
@@ -559,7 +564,10 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // Whoever approved the document hears that, and not also that it can be read only now
   const said = <div className="sr-only" role="status" data-aside={shownReason && announcement === t(shownReason) ? '' : undefined} data-editor-announcement="">{announcement}</div>
 
-  if (frame) return (
+  // DPH-6: what is open on a page of requirements, for its bar and its panel
+  const withCases = (page: ReactNode) => <PageCasesProvider client={platform} ctx={ctx} editor={checkedEditor === editor ? editor : null}>{page}</PageCasesProvider>
+
+  if (frame) return withCases(
     <div className="flex min-w-0 flex-col gap-3" data-spec-editor={documentInfo.kind} data-editor-mode={mode}>
       {bar && (
         <InFrame part="bar">
@@ -585,7 +593,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         approval={{ words: approvedWords, key: `approved:${documentInfo.id}:${approvedAt ?? ''}`, isOwn: isOwnApproval }}
         onSuggest={mode !== 'suggesting' && usable.includes('suggesting') ? () => chooseMode('suggesting') : null}
       />
-      <InFrame part="outline">{!source && hasOutline && <EditorOutline editor={editor} onClose={() => frame.showOutline(false)} />}</InFrame>
+      <InFrame part="outline">{!source && hasOutline && <EditorOutline editor={editor} kind={ctx.kind} onClose={() => frame.showOutline(false)} />}</InFrame>
       {/* they hold for the text itself, not for an old version of it */}
       <InFrame part="work">{isLiveShown && besideText}</InFrame>
       <SideSections ctx={ctx} />
@@ -605,9 +613,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {hosts}
       </div>
       {said}
-    </div>
+    </div>,
   )
-  return (
+  return withCases(
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start" data-spec-editor={documentInfo.kind} data-editor-mode={mode} data-grouped-editor={props.groupedControls ? '' : undefined}>
       <section aria-label={documentInfo.title} className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3" data-editor-controls="">
@@ -659,11 +667,11 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:-mx-1 lg:max-h-[calc(100dvh-5.5rem)] lg:w-[16.5rem] lg:overflow-y-auto lg:px-1 lg:pb-1 lg:[&>*]:shrink-0"
         data-editor-sidebar=""
       >
-        {!source && <EditorOutline editor={editor} />}
+        {!source && <EditorOutline editor={editor} kind={ctx.kind} />}
         <SidePanel ctx={ctx} onReveal={expand} />
       </div>
       {said}
-    </div>
+    </div>,
   )
 }
 
@@ -796,7 +804,7 @@ function WithheldAlert({ why, approval, onSuggest }: { why: 'locked' | 'rights' 
  * heading's level or text changes, not when typing moves the headings below the caret; a heading's position is read
  * when it is chosen.
  */
-const EditorOutline = memo(function EditorOutline({ editor, onClose }: { editor: Editor | null; onClose?: () => void }) {
+const EditorOutline = memo(function EditorOutline({ editor, kind, onClose }: { editor: Editor | null; kind: string; onClose?: () => void }) {
   const [entries, setEntries] = useState<OutlineEntry[]>([])
   useEffect(() => {
     if (!editor) {
@@ -808,7 +816,7 @@ const EditorOutline = memo(function EditorOutline({ editor, onClose }: { editor:
     const read = () => {
       timer = null
       if (editor.isDestroyed) return
-      const next = outlineOf(editor.state.doc)
+      const next = outlineOf(editor.state.doc, kind)
       const key = next.map(e => `${e.level}:${e.text}`).join('\n')
       if (key === last) return
       last = key
@@ -828,16 +836,16 @@ const EditorOutline = memo(function EditorOutline({ editor, onClose }: { editor:
       editor.off('update', onUpdate)
       if (timer !== null) clearTimeout(timer)
     }
-  }, [editor])
+  }, [editor, kind])
   const go = useCallback(
     (index: number) => {
       if (!editor || editor.isDestroyed) return
-      const entry = outlineOf(editor.state.doc)[index]
+      const entry = outlineOf(editor.state.doc, kind)[index]
       if (!entry) return
       const inside = Math.min(entry.pos + 1, editor.state.doc.content.size)
       revealRange(editor, { from: inside, to: inside }, { toTop: true })
     },
-    [editor],
+    [editor, kind],
   )
   return <Outline entries={entries} onGo={go} onClose={onClose} />
 })
@@ -902,6 +910,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
         user: { name: user.name, color: '#4b5563' },
         selfId: user.id,
         documentId: ctx.documentId,
+        fullDepth: () => flagsStore.isSetOn(ctx.orgId, 'specs.full_depth'),
         // SPC-17: pasted, dropped and inserted images are uploaded; attachment images load once known to be this project's.
         // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out;
         // so does an API contract (DSI-1).
@@ -1096,14 +1105,14 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
           pos = null
         }
         if (pos === null) continue
-        carets.push({ id: person.user.id, name: typeof person.user.name === 'string' ? person.user.name : '?', section: sectionAt((outline ??= outlineOf(editor.state.doc)), pos) })
+        carets.push({ id: person.user.id, name: typeof person.user.name === 'string' ? person.user.name : '?', section: sectionAt((outline ??= outlineOf(editor.state.doc, kind)), pos) })
       }
       const next = nextAnnouncement(announcer, carets, Date.now())
       if (next) onAnnounce(t('specs.editor.presence.editingIn', next))
     }
     awareness.on('change', onChange)
     return () => awareness.off('change', onChange)
-  }, [editor, onAnnounce, provider, t, user.id])
+  }, [editor, onAnnounce, provider, t, user.id, kind])
 
   // ?perf=1: input-to-paint and the first synced paint
   useEffect(() => {

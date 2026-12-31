@@ -17,6 +17,10 @@ export interface RunnerQuota {
   beforeRun(tx: OrgTx, ws: WorkspaceRow): Promise<void>
   /** Whether one more may run beside those that run now; `except` is the workspace to start. */
   mayRun(tx: OrgTx, except: string | null): Promise<boolean>
+  /** The most that may run at once; null: the plan has no limit. `lock: false` only to show it. */
+  runningMax(tx: OrgTx, opts?: { lock?: boolean }): Promise<number | null>
+  /** The limits of a start that no waiting changes (the size, the hours of the month): what `beforeRun` checks besides how many run. */
+  beforeLine(tx: OrgTx, ws: Pick<WorkspaceRow, 'resourceClass'>): Promise<void>
   /** A workspace is given this resource class. */
   beforeResize(tx: OrgTx, resourceClass: string): Promise<void>
 }
@@ -33,6 +37,10 @@ export function settingsRunnerQuota(config: Pick<RunnersConfig, 'maxWorkspaces' 
     async mayRun(tx, except) {
       return (await countRunning(tx, except)) < config.maxRunning
     },
+    async runningMax() {
+      return config.maxRunning
+    },
+    async beforeLine() {},
     async beforeResize() {},
   }
 }

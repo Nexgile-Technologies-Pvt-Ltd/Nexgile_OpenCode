@@ -247,7 +247,7 @@ export type TrySheetAbout = z.infer<typeof sheetAbout>
 /** The answer of a chat, as far as it is written. */
 const talk = z.object({
   text: z.string().max(L.answer),
-  /** `area`: no model wrote it, because the message can hurt somebody (SAF-4). */
+  /** `area`: no model wrote it, because the message can hurt somebody (SAF-4), or because it is nothing for the agent (GRD-5): then `fit` of a step says why. */
   by: z.enum(['agent', 'area']),
   sources: list(source),
   /** From the moment the Runtime had the message until the person could have read the first word, without `waitedMs`. Null: there is none yet. */
@@ -297,6 +297,15 @@ export const TryStep = z.object({
     without: z.string().max(40).nullable(),
     /** `sentence`: of the case, which says it. `as`: what would become of it, such as `try` or `left_out` with `why`. */
     facts: z.array(z.object({ kind: Name, text: Text, sentence: Text, as: z.string().max(40), why: z.string().max(40).nullable() })).max(10),
+  }).optional(),
+  /** Whether what came in was something for the agent (GRD-5). Never a word of it: the topics are named as the rules name them. A Runtime from before #2183 does not say it. */
+  fit: z.object({
+    /** `goes_on`, `part`: the agent worked on what belongs to its topics alone, `held`: it was not asked. */
+    became: z.string().max(40),
+    /** Null: nothing that looks like a text without sense. `why`: `random`, `repeated`, `broken`, `signs`, `pictures` */
+    sense: z.object({ why: z.string().max(40), sure: z.string().max(10) }).nullable(),
+    /** Null: no rule names topics. `is`: `talk`, `all`, `part`, `none`, `unknown`. `by`: `program`, `model`, `meaning`. `without`: why the model that judges has not said it. */
+    topics: z.object({ is: z.string().max(40), names: z.array(Name).max(40), by: z.string().max(40).nullable(), sure: z.string().max(10).nullable(), without: z.string().max(100).nullable() }).nullable(),
   }).optional(),
   /** Whether a source says each sentence of the newest answer of an agent. A Runtime from before #2037 does not say it. */
   sentences: z.object({
@@ -455,6 +464,7 @@ export function loadOf({ about }: Pick<TryAsk, 'about'>): TryLoad | null {
 }
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryProposed = NonNullable<TryStep['proposed']>
+export type TryFit = NonNullable<TryStep['fit']>
 export type TrySentences = NonNullable<TryStep['sentences']>
 export type TryComputer = NonNullable<TryStep['computer']>
 export type TryWorkbench = NonNullable<TryStep['workbench']>

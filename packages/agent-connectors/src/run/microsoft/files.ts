@@ -7,13 +7,14 @@
  * Graph knows no key against repeats, but nothing gets a name that is there already (`fail`). So the name is looked for first and written down, and
  * what has it in the next try is ours when we have made it.
  */
-import { BadInput, ChangedThere } from '../../calls/fill.ts'
+import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, AskHow, FunctionParts } from '../index.ts'
-import { type Asks, got, isAddress, sent, timeIn } from '../asking.ts'
+import { type Asks, got, isAddress, refusalIn, sent, timeIn } from '../asking.ts'
 import { isText, squeezed } from '../common.ts'
-import { wholeOf } from '../files.ts'
+import { base64Of, wholeOf } from '../files.ts'
 import { listed, sentInParts, timeOf } from './common.ts'
+import { siteAt } from './sites.ts'
 
 export interface Who { id?: string | null; displayName?: string; email?: string }
 export interface By { user?: Who; application?: Who; group?: Who; siteGroup?: Who; siteUser?: Who }
@@ -37,8 +38,10 @@ export interface DriveItem {
   lastModifiedBy?: By
   lastModifiedDateTime?: string
   '@microsoft.graph.downloadUrl'?: string
+  /** Only when somebody asks for it: https://learn.microsoft.com/en-us/graph/api/resources/publicationfacet */
+  publication?: { level?: string; versionId?: string; checkedOutBy?: By }
 }
-interface Permission {
+export interface Permission {
   id: string
   roles?: string[]
   link?: { type?: string; scope?: string; webUrl?: string }
@@ -51,7 +54,7 @@ interface Permission {
 
 const MB = 1024 * 1024
 /** As much as one file of a case can have. */
-const MOST = 50 * MB
+export const MOST = 50 * MB
 /** Up to here a file goes in one request: https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession */
 const MOST_AT_ONCE = 4 * MB
 export const LISTED = 'id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime'
@@ -75,13 +78,13 @@ export function placeIn(input: JsonObject, what: Json | undefined): Place {
 }
 /** What belongs to it: https://learn.microsoft.com/en-us/graph/onedrive-addressing-driveitems */
 export const below = ({ path, isPath }: Place, rest: string): string => `${path}${isPath ? ':' : ''}${rest}`
-const byNumber = (input: JsonObject, item: string): Place => {
+export const byNumber = (input: JsonObject, item: string): Place => {
   const { path, values } = driveOf(input)
   return { path: `${path}/items/{item}`, values: { ...values, item } }
 }
 
 /** Null: it is not there. */
-async function itemAt(parts: Asks, place: Place, query: string | null = null): Promise<DriveItem | null> {
+export async function itemAt(parts: Asks, place: Place, query: string | null = null): Promise<DriveItem | null> {
   const { status, value } = await parts.ask({ method: 'GET', path: place.path, ...(query !== null && { query: { $select: query } }) }, place.values, { takes: [404] })
   if (status === 404) return null
   const item = value as unknown as DriveItem
@@ -103,7 +106,7 @@ export async function folderIn(parts: Asks, input: JsonObject): Promise<DriveIte
 
 // ── How it looks ──────────────────────────────────────────────────────────────────────
 
-const kindOf = ({ file, folder, package: bundle, remoteItem }: DriveItem): string => (remoteItem !== undefined ? 'shortcut' : bundle !== undefined ? 'other' : folder !== undefined ? 'folder' : file !== undefined ? 'file' : 'other')
+export const kindOf = ({ file, folder, package: bundle, remoteItem }: DriveItem): string => (remoteItem !== undefined ? 'shortcut' : bundle !== undefined ? 'other' : folder !== undefined ? 'folder' : file !== undefined ? 'file' : 'other')
 export const nameOfWho = ({ user, application, group, siteGroup, siteUser }: By = {}): string | null => user?.email ?? siteUser?.email ?? group?.email ?? user?.displayName ?? group?.displayName ?? siteGroup?.displayName ?? siteUser?.displayName ?? application?.displayName ?? null
 /** `/drives/b!x/root:/Invoices/2026` is "Invoices/2026". Null: Graph does not say it, as in the answer to a search. */
 function pathIn(path: string | undefined): string | null {
@@ -126,26 +129,11 @@ export function shown(item: DriveItem, input: JsonObject, folder = pathIn(item.p
 
 // ── Finding ───────────────────────────────────────────────────────────────────────────
 
-const SITE = /^(?:https:\/\/)?([\w-]+(?:\.[\w-]+)+)(?:\/(sites|teams)\/([^/?#]+))?(?:[/?#].*)?$/i
-/** A site by its address. The one of a page in it, a list or a library works too. */
-export async function siteAt(parts: Asks, address: Json | undefined): Promise<{ id: string; displayName?: string }> {
-  const [, host, kind, name] = SITE.exec(String(address).trim()) ?? []
-  if (host === undefined || !/\.sharepoint\.(com|us|cn)$/i.test(host)) throw new BadInput('This is no address of a site. It is such as https://acme.sharepoint.com/sites/finance.')
-  return (await got(parts, name === undefined ? '/sites/{host}' : `/sites/{host}:/${kind!.toLowerCase()}/{name}`, { values: { host, ...(name !== undefined && { name: decoded(name) }) }, query: { $select: 'id,displayName,webUrl' } })) as unknown as { id: string; displayName?: string }
-}
 const findLibraries: AppFunction = async (parts) => {
   const site = await siteAt(parts, parts.input.site)
   const { all } = await listed<{ id: string; name?: string; webUrl?: string }>(parts, '/sites/{site}/drives', parts.limit + 1, { values: { site: site.id }, query: { $select: 'id,name,webUrl' }, page: null })
   return { libraries: all.map(({ id, name: title, webUrl }) => ({ library: id, name: title ?? '', site: site.displayName ?? '', link: webUrl ?? null })) }
 }
-export function decoded(text: string): string {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
-}
-
 /** A page of a library has 200 entries, and nobody waits longer than for so many pages. */
 const MOST_PAGES = 25
 const findFiles: AppFunction = async (parts) => {
@@ -168,7 +156,7 @@ const findFiles: AppFunction = async (parts) => {
   const start = isText(input.folder) ? await folderIn(parts, input) : null
   const drive = driveOf(input)
   const { all, more } = await listed<DriveItem>(parts, `${drive.path}/root/delta`, Number.POSITIVE_INFINITY, { values: drive.values, query: { $select: `${LISTED},root,deleted` }, page: 200, isSome: true, stop: (pages) => pages >= MOST_PAGES })
-  if (more) parts.note(`This library has more than ${MOST_PAGES * 200} things, and not all were looked through. Say the folder and leave "words" out to see what lies in it.`)
+  if (more) parts.note(`This library has more than ${MOST_PAGES * 200} things, and not all were looked through. Say the folder and leave "words" out to see what lies in it, or look with "find-in-site", which finds a file in a library of any size.`)
   // something can come twice, and then the last one counts
   const there = new Map(all.map((item) => [item.id, item]))
   const wanted = words.toLowerCase().split(' ')
@@ -188,19 +176,19 @@ function wayTo(item: DriveItem, there: ReadonlyMap<string, DriveItem>): DriveIte
 
 // ── Reading ───────────────────────────────────────────────────────────────────────────
 
-const permissionsOf = async (parts: Asks, input: JsonObject, item: string): Promise<Permission[]> => {
+export const permissionsOf = async (parts: Asks, input: JsonObject, item: string): Promise<Permission[]> => {
   const place = byNumber(input, item)
   return (await listed<Permission>(parts, `${place.path}/permissions`, 1_000, { values: place.values, page: null })).all
 }
-const isForAll = ({ link }: Permission, scope: string): boolean => link?.scope === scope
-const whoOf = (one: Permission): string => {
+export const isForAll = ({ link }: Permission, scope: string): boolean => link?.scope === scope
+export const whoOf = (one: Permission): string => {
   if (isForAll(one, 'anonymous')) return 'everybody with the link'
   if (isForAll(one, 'organization')) return 'everybody in the company with the link'
   const names = [one.grantedToV2, ...(one.grantedToIdentitiesV2 ?? [])].flatMap((by) => nameOfWho(by) ?? [])
   return names.length > 0 ? names.join(', ') : (one.invitation?.email ?? 'somebody')
 }
 const RANK = ['read', 'write', 'owner']
-const roleOf = ({ roles = [] }: Permission): string => RANK.filter((role) => roles.includes(role)).at(-1) ?? roles[0] ?? 'read'
+export const roleOf = ({ roles = [] }: Permission): string => RANK.filter((role) => roles.includes(role)).at(-1) ?? roles[0] ?? 'read'
 const MAY: Readonly<Record<string, string>> = { read: 'read', write: 'change', owner: 'own' }
 
 const readFacts: AppFunction = async (parts) => {
@@ -216,6 +204,9 @@ const readFacts: AppFunction = async (parts) => {
 /** The bytes of a file as they are there now, and what Graph says about it. */
 export async function fetched(parts: Asks, input: JsonObject, what: Json | undefined): Promise<{ item: DriveItem; bytes: Uint8Array }> {
   const item = await itemIn(parts, input, what)
+  return { item, bytes: await bytesOf(parts, item) }
+}
+async function bytesOf(parts: Asks, item: DriveItem): Promise<Uint8Array> {
   const kind = kindOf(item)
   if (kind === 'folder') throw new BadInput(`"${item.name}" is a folder. Find the files in it, and read those.`)
   if (kind === 'shortcut') throw new BadInput(`"${item.name}" only leads to a place in another drive. Its link opens it.`)
@@ -226,11 +217,30 @@ export async function fetched(parts: Asks, input: JsonObject, what: Json | undef
   const link = item['@microsoft.graph.downloadUrl']
   if (!isText(link)) throw new TypeError('Graph did not say where the file lies.')
   const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link, asFile: MOST })
-  return { item, bytes: file!.bytes }
+  return file!.bytes
 }
 const readFile: AppFunction = async (parts) => {
   const { item, bytes } = await fetched(parts, parts.input, parts.input.file)
   return { ...shown(item, parts.input), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes }) }
+}
+/** https://learn.microsoft.com/en-us/graph/api/shares-get#encoding-sharing-urls */
+const sharedAt = (address: string): string => `u!${base64Of(new TextEncoder().encode(address)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}`
+/** By its path or number in the OneDrive or a library, or by its address, as a message gives it. */
+const readFileAnywhere: AppFunction = async (parts) => {
+  const { file, library, address } = parts.input
+  if (isText(file) === isText(address)) throw new BadInput('Say either in "file" which file, or in "address" where it lies.')
+  if (!isText(address)) return readFile(parts)
+  if (isText(library)) throw new BadInput('An address says by itself in which library it is. Leave "library" out.')
+  const text = address.trim()
+  if (!/^https:\/\//i.test(text) || !URL.canParse(text) || !/\.sharepoint\.(?:com|us|cn)$/i.test(new URL(text).hostname)) throw new BadInput('This is no address of a file in OneDrive or SharePoint. It begins such as https://acme.sharepoint.com/.')
+  const { value } = await parts.ask({ method: 'GET', path: '/shares/{share}/driveItem' }, { share: sharedAt(text) }).catch((error: unknown) => {
+    if (refusalIn(error) === 'not_allowed') throw new NotAllowed('The account cannot open this file. Either it is not there any more, or nobody has let the account read it.')
+    throw error
+  })
+  const item = value as unknown as DriveItem
+  if (!isText(item?.id)) throw new TypeError('This is no file.')
+  const drive = item.parentReference?.driveId
+  return { ...shown(item, isText(drive) ? { library: drive } : {}), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes: await bytesOf(parts, item) }) }
 }
 
 // ── Making ────────────────────────────────────────────────────────────────────────────
@@ -246,7 +256,7 @@ export function nameIn(name: Json | undefined, usual = ''): string {
   return wanted
 }
 /** Behind the folder: `/items/{item}:/{name}`. */
-const inside = (input: JsonObject, folder: string, name: string): Place => {
+export const inside = (input: JsonObject, folder: string, name: string): Place => {
   const { path, values } = byNumber(input, folder)
   return { path: `${path}:/{name}`, values: { ...values, name }, isPath: true }
 }
@@ -263,7 +273,7 @@ export async function isOurs(parts: Pick<FunctionParts, 'isProgram' | 'me'>, by:
   return parts.isProgram ? id === null : id === (await parts.me())
 }
 /** Where the new thing goes, and what the try before this one has made there. It is written down when nothing has this name yet. */
-async function roomFor(parts: FunctionParts, name: string): Promise<{ folder: string; name: string; made: DriveItem | null }> {
+export async function roomFor(parts: FunctionParts, name: string): Promise<{ folder: string; name: string; made: DriveItem | null }> {
   const { input, known } = parts
   if (isText(known?.folder) && isText(known.name)) {
     const made = await itemAt(parts, inside(input, known.folder, known.name))
@@ -279,8 +289,8 @@ async function roomFor(parts: FunctionParts, name: string): Promise<{ folder: st
   await parts.writeDown({ folder: folder.id, name: free })
   return { folder: folder.id, name: free, made: null }
 }
-const taken = (name: string): BadInput => new BadInput(`This folder has something with the name "${name}" already. Take another name, or say in "sameName" that both can be there.`)
-const FAIL = '@microsoft.graph.conflictBehavior'
+export const taken = (name: string): BadInput => new BadInput(`This folder has something with the name "${name}" already. Take another name, or say in "sameName" that both can be there.`)
+export const FAIL = '@microsoft.graph.conflictBehavior'
 /** Somebody was faster, between our look and our request. */
 function madeOf({ status, value }: AskedAnswer, name: string): DriveItem {
   if (status === 409) throw taken(name)
@@ -317,14 +327,57 @@ async function uploaded(parts: FunctionParts, place: Place, content: FileToPut, 
   if (!isText(uploadUrl)) throw new TypeError('Graph did not say where the file goes.')
   return sentInParts(parts, 'files', uploadUrl, content, how)
 }
-const isOpen = (name: string): BadInput => new BadInput(`Somebody has "${name}" open, and nobody else can change it as long. Try it again later.`)
+/** The label with which the company keeps a file as it is: https://learn.microsoft.com/en-us/graph/api/driveitem-get-retentionlabel */
+async function keptBy(parts: Asks, input: JsonObject, { id, name }: Named): Promise<BadInput | null> {
+  const place = byNumber(input, id)
+  const { status, value } = await parts.ask({ method: 'GET', path: `${place.path}/retentionLabel` }, place.values, { takes: [400, 403, 404, 501] })
+  const label = status === 200 ? (value as unknown as { name?: string; retentionSettings?: { isContentUpdateAllowed?: boolean; isDeleteAllowed?: boolean } } | undefined) : undefined
+  if (!isText(label?.name) || (label.retentionSettings?.isContentUpdateAllowed !== false && label.retentionSettings?.isDeleteAllowed !== false)) return null
+  return new BadInput(`The company keeps "${name}" as it is, with the label "${label.name}". Nobody can change it as long as it has this label.`)
+}
+type Named = Pick<DriveItem, 'id' | 'name'>
+type Asker = Asks & Pick<FunctionParts, 'isProgram' | 'me'>
+/** Why nobody can change it now: somebody has it checked out, the library asks for a check-out, the company keeps it as it is, or somebody has it open. Graph says 423 to all of them. */
+export async function whyLocked(parts: Asker, input: JsonObject, item: Named, answer?: Json): Promise<BadInput> {
+  const { id, name } = item
+  const its = await itemAt(parts, byNumber(input, id), 'id,name,publication')
+  if (its?.publication?.level === 'checkout') {
+    const by = its.publication.checkedOutBy
+    if (await isOurs(parts, by)) return new BadInput(`This account has "${name}" checked out. Check it in first with "check-in-file".`)
+    return new BadInput(`"${name}" is checked out by ${nameOfWho(by) ?? 'somebody'}, and nobody else can change it as long. Ask them to check it in.`)
+  }
+  const kept = await keptBy(parts, input, item)
+  if (kept) return kept
+  // no field says it, only these words of SharePoint: https://support.microsoft.com/en-us/office/set-up-a-library-to-require-check-out-of-files-0c73792b-f727-4e19-a1f9-3173899e695b
+  if (/not checked out|first check out/i.test(wordsOf(answer))) return new BadInput(`This library asks that "${name}" is checked out before somebody changes it. Do that with "check-out-file", then the change, then "check-in-file".`)
+  return new BadInput(`Somebody has "${name}" open, and nobody else can change it as long. Try it again later.`)
+}
+export const wordsOf = (answer: Json | undefined): string => String((answer as { error?: { message?: Json } } | null | undefined)?.error?.message ?? '')
+/** A change of a file, which says in words why it is refused when something holds the file. */
+export async function changed(parts: Asker, input: JsonObject, item: Named, change: () => Promise<AskedAnswer>): Promise<AskedAnswer> {
+  const answer = await change().catch(async (error: unknown) => {
+    // Microsoft does not write which status a label gives
+    throw (refusalIn(error) === 'not_allowed' ? await keptBy(parts, input, item) : null) ?? error
+  })
+  if (answer.status === 423) throw await whyLocked(parts, input, item, answer.value)
+  return answer
+}
 
 /** Puts a new file where the input says it: `folder`, `library`, `sameName`. `contentOf` is only asked when it is not there from the try before. */
 export async function placed(parts: FunctionParts, wanted: string, contentOf: () => FileToPut | Promise<FileToPut>): Promise<JsonObject> {
   const { input } = parts
   const { folder, name, made } = await roomFor(parts, wanted)
-  if (made !== null) return shown(made, input)
-  return shown(madeOf(await uploaded(parts, inside(input, folder, name), await contentOf()), name), input)
+  const item = made ?? madeOf(await uploaded(parts, inside(input, folder, name), await contentOf()), name)
+  if (isLibrary(input)) await letSee(parts, item)
+  return shown(item, input)
+}
+/** In a library that asks for a check-out, a new file is checked out to whoever puts it there, and nobody else sees it before it is checked in. */
+async function letSee(parts: FunctionParts, { id, name }: DriveItem): Promise<void> {
+  const place = byNumber(parts.input, id)
+  const its = await itemAt(parts, place, 'id,name,publication')
+  if (its?.publication?.level !== 'checkout' || !(await isOurs(parts, its.publication.checkedOutBy))) return
+  const { status, value } = await sent(parts, 'POST', `${place.path}/checkin`, { values: place.values, body: { comment: '', checkInAs: 'published' }, how: { mayRepeat: true, takes: [400, 423] } })
+  if (status === 400 || status === 423) parts.note(`"${name}" lies there, but it is still checked out to this account, and nobody else sees it. SharePoint did not take the check-in: ${wordsOf(value) || 'it does not say why'}`)
 }
 const putFile: AppFunction = async (parts) => {
   const content = parts.file(parts.input.content)
@@ -332,7 +385,7 @@ const putFile: AppFunction = async (parts) => {
 }
 
 /** Holds the version against the one that the agent has read, and gives the one that is there now. */
-function versionOf({ run }: Pick<FunctionParts, 'run'>, { eTag }: DriveItem): string {
+export function versionOf({ run }: Pick<FunctionParts, 'run'>, { eTag }: DriveItem): string {
   if (!isText(eTag)) throw new TypeError('Graph does not say which version this is.')
   if (isText(run.version ?? undefined) && run.version !== eTag) throw new ChangedThere()
   return eTag
@@ -349,9 +402,7 @@ const replaceFile: AppFunction = async (parts) => {
   }
   const version = versionOf(parts, item)
   if (known === null) await writeDown({ version })
-  const answer = await uploaded(parts, byNumber(input, item.id), content, version)
-  if (answer.status === 423) throw isOpen(item.name)
-  const now = madeOf(answer, item.name)
+  const now = madeOf(await changed(parts, input, item, () => uploaded(parts, byNumber(input, item.id), content, version)), item.name)
   return { ...shown(now, input), version: now.eTag ?? null }
 }
 
@@ -369,8 +420,7 @@ const deleteFile: AppFunction = async (parts) => {
   const version = versionOf(parts, item!)
   if (known === null) await writeDown({ file: id, name })
   const place = byNumber(input, id)
-  const { status } = await sent(parts, 'DELETE', place.path, { values: place.values, how: { mayRepeat: true, takes: [404, 423], ifVersion: version } })
-  if (status === 423) throw isOpen(name)
+  await changed(parts, input, { id, name }, () => sent(parts, 'DELETE', place.path, { values: place.values, how: { mayRepeat: true, takes: [404, 423], ifVersion: version } }))
   return { name }
 }
 
@@ -453,6 +503,6 @@ const unshareFile: AppFunction = async (parts) => {
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-libraries': findLibraries, 'find-files': findFiles, 'read-file-facts': readFacts, 'read-file': readFile, 'make-folder': makeFolder, 'put-file': putFile, 'replace-file': replaceFile, 'delete-file': deleteFile, 'share-file': shareFile,
+  'find-libraries': findLibraries, 'find-files': findFiles, 'read-file-facts': readFacts, 'read-file': readFile, 'read-file-anywhere': readFileAnywhere, 'make-folder': makeFolder, 'put-file': putFile, 'replace-file': replaceFile, 'delete-file': deleteFile, 'share-file': shareFile,
   'share-file-with-company': shareWithCompany, 'unshare-file': unshareFile,
 }

@@ -128,7 +128,7 @@ describe('a search for a decision', () => {
     await w.approve('Rules.txt')
     await w.find(scope)
     const done = (await w.events(scope.runId)).find((event) => event.type === 'action.done')
-    expect(done).toMatchObject({ v: 5, documents: [{ title: 'Rules.txt', version: '1.0', why: null, approval: { owner: 'finance-lead', until: '2030-12-31' } }, { title: 'Old.txt', why: 'not_approved', approval: null }] })
+    expect(done).toMatchObject({ v: 6, documents: [{ title: 'Rules.txt', version: '1.0', why: null, approval: { owner: 'finance-lead', until: '2030-12-31' } }, { title: 'Old.txt', why: 'not_approved', approval: null }] })
     expect(JSON.stringify(done)).not.toContain('99 days')
     // what a document is called can say something about a case, so it is encrypted as the answer is
     const [row] = (await w.people.sql`select details::text from run_events where run_id = ${scope.runId} and type = 'action.done'`) as [{ details: string }]

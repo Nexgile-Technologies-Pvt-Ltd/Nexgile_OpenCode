@@ -90,7 +90,7 @@ const MOST_SIGNS = 2_000
 const MOST_LISTED = 20
 /** Nothing there, or something that is no card: then the card can lie where the protocol puts it. */
 const NO_CARD = ['no_card', 'bad_card']
-const needsSecret = (row: ShownConnection | undefined): boolean => row?.secret?.source === 'stored' && row.secret.kept === null
+const needsSecret = (row: ShownConnection | undefined): boolean => (row?.secret?.named ? !row.secret.named.isGiven : row?.secret?.source === 'stored' && row.secret.kept === null)
 const cut = (text: string): string => (text.length > MOST_SIGNS ? `${text.slice(0, MOST_SIGNS).toWellFormed()}…` : text)
 const orNull = (text: string): string | null => (text.trim() === '' ? null : cut(text))
 const refused = (field: string, message: string) => ({ kind: 'refused' as const, field, message })

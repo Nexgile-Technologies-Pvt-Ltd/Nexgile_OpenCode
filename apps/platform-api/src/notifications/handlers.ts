@@ -29,6 +29,18 @@ function userOf(ctx: RequestContext): string {
 
 const prefJson = (p: PreferenceRow) => ({ orgId: p.orgId, type: p.type, channel: p.channel, enabled: p.enabled })
 
+/** Somebody turns an email on: they want emails again, also when they had said once that they want none. */
+export async function resubscribe(deps: Pick<AppDeps, 'db' | 'auditSink'>, userId: string): Promise<void> {
+  await deps.db.system(
+    'email.send',
+    async (tx) => {
+      const [person] = await tx.named('notifications.person_address')<{ primary_email: string | null }>`select primary_email::text as primary_email from users where id = ${userId}`
+      if (person?.primary_email) await unsuppressIn(tx, deps.auditSink, person.primary_email, 'preferences', { type: 'user', id: userId }, 'unsubscribed_all')
+    },
+    { name: 'notifications.resubscribe' },
+  )
+}
+
 export function notificationHandlers(deps: AppDeps): {
   'me.notifications.list': HandlerDef<Routes['me.notifications.list']>
   'me.notifications.unreadCount': HandlerDef<Routes['me.notifications.unreadCount']>
@@ -39,7 +51,8 @@ export function notificationHandlers(deps: AppDeps): {
   'me.notificationPreferences.reset': HandlerDef<Routes['me.notificationPreferences.reset']>
   'me.notifications.stream': HandlerDef<Routes['me.notifications.stream']>
 } {
-  const inbox = new Inbox(deps.db)
+  const inbox = new Inbox(deps.db, deps.push.queue)
+  const preferencesJson = async (userId: string) => ({ items: (await inbox.preferences(userId)).map(prefJson), fixed: await inbox.fixed(userId) })
   const now = () => new Date(deps.now())
 
   return {
@@ -92,7 +105,7 @@ export function notificationHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: (await inbox.preferences(userOf(ctx))).map(prefJson) }
+        return preferencesJson(userOf(ctx))
       },
     },
 
@@ -124,16 +137,9 @@ export function notificationHandlers(deps: AppDeps): {
         if (r.notMember.length > 0) throw new ApiError('not_found')
         // Turning an email back on lifts an "unsubscribe from every email" of the person's address.
         if (body.items.some((i) => i.channel === 'email' && i.enabled)) {
-          await deps.db.system(
-            'email.send',
-            async (tx) => {
-              const [person] = await tx.named('notifications.person_address')<{ primary_email: string | null }>`select primary_email::text as primary_email from users where id = ${userId}`
-              if (person?.primary_email) await unsuppressIn(tx, deps.auditSink, person.primary_email, 'preferences', { type: 'user', id: userId }, 'unsubscribed_all')
-            },
-            { name: 'notifications.resubscribe' },
-          )
+          await resubscribe(deps, userId)
         }
-        return { items: (await inbox.preferences(userId)).map(prefJson) }
+        return preferencesJson(userId)
       },
     },
 
@@ -162,7 +168,7 @@ export function notificationHandlers(deps: AppDeps): {
         })
         // Another organisation's id is the same as one that does not exist.
         if (removed === null) throw new ApiError('not_found')
-        return { items: (await inbox.preferences(userId)).map(prefJson) }
+        return preferencesJson(userId)
       },
     },
 

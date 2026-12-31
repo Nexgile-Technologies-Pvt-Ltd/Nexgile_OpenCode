@@ -2,14 +2,17 @@
  * The jobs that keep projects and their folders in step (STU-11).
  *
  * - `studio.git.sync` (payload `{ projectId, crowded? }`): one project (`sync.ts`). Queued with each change here or there.
+ * - `studio.git.branches` (`outside.ts`): the branches that somebody made in the repository of a project.
  * - `studio.git.sweep`, every five minutes: projects whose job was lost, folders on a host that did not tell of a push for a day (every
  *   `lookMinutes`), and every folder once a day, because a host's message can be lost too.
  */
 import { STUDIO_GIT_LIMITS as L } from '@nexgile/platform-client'
 import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import type { StudioGitEnv } from './env.ts'
 import { askGit, queueSync, SYNC_JOB } from './links.ts'
-import { syncProject, type StudioGitEnv } from './sync.ts'
+import { BRANCHES_JOB, lookForBranches, type PushedBranch } from './outside.ts'
+import { syncProject } from './sync.ts'
 
 export const SWEEP_JOB = 'studio.git.sweep'
 const SWEEP_SECONDS = 300
@@ -23,7 +26,7 @@ export async function sweepProjects(env: Pick<StudioGitEnv, 'enabled' | 'queue'>
     (tx) => tx.named('studio.git.due')<{ orgId: string; projectId: string; left: boolean }>`
       select l.org_id as "orgId", l.project_id as "projectId", l.asked <> l.done as left
       from studio_git_links l
-        join studio_projects p on p.org_id = l.org_id and p.id = l.project_id and p.deleted_at is null
+        join studio_projects p on p.org_id = l.org_id and p.id = l.project_id and (p.deleted_at is null or l.start = 'delete')
         join repositories r on r.org_id = l.org_id and r.id = l.repository_id
       where (l.lease_until is null or l.lease_until < ${now}) and coalesce((l.problem->>'retryAt')::timestamptz, ${now}) <= ${now}
         and case when l.asked <> l.done then true
@@ -50,6 +53,14 @@ export function registerStudioGitJobs(registry: JobRegistry, env: () => StudioGi
     async handler(payload, ctx) {
       if (!ctx.orgId) throw new Error(`${SYNC_JOB} needs the job's organisation`)
       await syncProject(env(), ctx.orgId, String(payload.projectId), Number(payload.crowded ?? 0))
+    },
+  })
+  registry.register(BRANCHES_JOB, {
+    samplePayload: { projectId: '00000000-0000-4000-8000-000000000001' },
+    maxAttempts: 5,
+    async handler(payload, ctx) {
+      if (!ctx.orgId) throw new Error(`${BRANCHES_JOB} needs the job's organisation`)
+      await lookForBranches(env(), ctx.orgId, String(payload.projectId), (payload.pushed as PushedBranch | undefined) ?? null)
     },
   })
   registry.register(SWEEP_JOB, {

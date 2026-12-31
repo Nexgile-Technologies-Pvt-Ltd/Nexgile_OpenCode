@@ -14,6 +14,7 @@ import { replacedText } from './replaced.ts'
 import { someAct, someWork } from './act-words.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
+import { fitFacts, fitText } from './fitted.ts'
 import { sentenceFacts, sentencesText } from './sentenced.ts'
 import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
@@ -158,6 +159,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         : sentence('runs.story.fileDeletedByTime', { ...values, count: days ?? 0 })
       return say('plain', text, fact('runs.fact.file', name || null), fact('runs.fact.reason', reason || null))
     }
+    case 'results.left':
+      return leftSentence(event, words)
     case 'file.made': {
       const { name, mediaType, size, lookedBy, replaces } = event
       const values = { agent: 'id' in actor ? words.agent(actor.id) : '', kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
@@ -246,6 +249,12 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const changed = event.changed.length > 0 ? words.list(event.changed.map((name) => words.quoted(name))) : null
       return say('plain', sentence(asked.repeats === event ? 'runs.story.repeats' : 'runs.story.repeated', values), fact('runs.fact.reason', event.reason), fact('runs.fact.changed', changed), fact('runs.fact.input', event.input))
     }
+    case 'run.tried_again': {
+      const [step] = event.from
+      const values = { number: event.number, step: step === undefined ? '' : words.step(step) }
+      const text = asked.repeats === event ? (step === undefined ? 'runs.story.tries' : 'runs.story.tries.from') : step === undefined ? 'runs.story.tried' : 'runs.story.tried.from'
+      return say('plain', sentence(text, values), fact('runs.fact.begunBy', actor.kind === 'person' ? words.person(actor.id) : null))
+    }
     case 'steps.taken': {
       const names = [...new Set(event.steps.map(({ step }) => words.step(step)))]
       const more = names.length - MOST_TAKEN
@@ -296,6 +305,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     }
     case 'sentences.checked':
       return say(event.became === 'asks' ? 'waiting' : event.became === 'stopped' ? 'bad' : 'plain', sentencesText(event, words.agent('id' in actor ? actor.id : ''), words), ...sentenceFacts(event, words))
+    case 'fit.checked':
+      return say('plain', fitText(event, words.agent('id' in actor ? actor.id : ''), words), ...fitFacts(event, words))
     case 'sources.compared': {
       const texts = { decided: 'runs.story.sourcesDecided', not_known: 'runs.story.sourcesNotKnown', conflict: 'runs.story.sourcesConflict', not_compared: 'runs.story.sourcesNotCompared' } as const
       const text = event.result === 'decided' && event.person !== null ? sentence('runs.story.sourcesByPerson', { who: words.person(event.person) }) : sentence(texts[event.result])
@@ -371,6 +382,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', sentence('runs.story.codeKept', { agent: 'id' in actor ? words.agent(actor.id) : '' }))
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
+      if (event.failure === 'canceled') return say('plain', sentence('runs.story.modelCut', { model }))
       const { passedOver = [] } = 'passedOver' in event ? event : {}
       if (passedOver.length > 0) {
         const { asked: other, reasons } = insteadOf(event, passedOver, words)
@@ -403,7 +415,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const request = asked.action(event.requestKey)
       const tool = toolOf(event.requestKey)
       const { receipt } = event
-      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), ...('documents' in event ? documentFacts(event.documents, words) : []), 'used' in event && event.used ? usedFact(event.used, words) : null, fact('runs.fact.notes', event.v !== 1 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
+      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), ...('documents' in event ? documentFacts(event.documents, words) : []), 'used' in event && event.used ? usedFact(event.used, words) : null, 'leaves' in event && event.leaves ? leavesFact(event.leaves, words) : null, fact('runs.fact.notes', event.v !== 1 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
       if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more, request && maySeeValues(view.values) ? searchFact(request.tool.id, receipt, words) : null)
       if (actor.kind === 'person' && isSeen(event.requestKey)) return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
       if (request && request.undoes !== null) {
@@ -433,14 +445,16 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', sentence('runs.story.actionLookedFor', { who: words.person(event.person), tool: toolOf(event.requestKey) }), fact('runs.fact.lookedAt', event.where), fact('runs.fact.seen', event.words))
     case 'approval.asked': {
       const values = { tool: toolOf(event.requestKey), rule: words.rule(event.askedBy), role: words.role(event.role), deadline: words.times.moment(event.deadline) }
-      const text = event.v === 3 && event.peopleNeeded > 1 ? sentence('runs.story.approvalAskedOfMany', { ...values, number: String(event.peopleNeeded) }) : sentence('runs.story.approvalAsked', values)
-      return say('waiting', text, fact('runs.fact.request', titleOfApprovalIn(words.texts.language, event.title)), words.version())
+      const text = (event.v === 3 || event.v === 4) && event.peopleNeeded > 1 ? sentence('runs.story.approvalAskedOfMany', { ...values, number: String(event.peopleNeeded) }) : sentence('runs.story.approvalAsked', values)
+      return say('waiting', text, fact('runs.fact.request', titleOfApprovalIn(words.texts.language, event.title)), fact('runs.fact.outsideNeeded', event.v === 4 ? event.outsideNeeded : null), words.version())
     }
     case 'approval.said': {
       const values = { who: words.person(event.person), tool: toolOf(event.requestKey) }
-      const more = [fact('runs.fact.reason', event.reason), fact('runs.fact.channel', event.v === 2 ? words.channels([event.channel]) : null), fact('runs.fact.saw', event.saw), words.version()]
+      const more = [fact('runs.fact.reason', event.reason), fact('runs.fact.channel', event.v === 1 ? null : words.channels([event.channel])), fact('runs.fact.saw', event.saw), words.version()]
+      const at = event.v === 3 && event.goesAt !== null ? words.times.moment(event.goesAt) : null
       if (event.answer === 'no') return say('bad', sentence('runs.story.saidNo', values), ...more)
-      return event.moreNeeded > 0 ? say('plain', sentence('runs.story.saidYesFirst', { ...values, count: event.moreNeeded }), ...more) : say('good', sentence('runs.story.saidYes', values), ...more)
+      if (event.moreNeeded > 0) return say('plain', sentence('runs.story.saidYesFirst', { ...values, count: event.moreNeeded }), fact('runs.fact.goesAt', at), ...more)
+      return at !== null ? say('good', sentence('runs.story.saidYesLater', { ...values, at }), ...more) : say('good', sentence('runs.story.saidYes', values), ...more)
     }
     case 'approval.decided': {
       const tool = toolOf(event.requestKey)
@@ -470,9 +484,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return missing(event)
     case 'outside.asked': {
       const who = words.person(`outside:${event.outsideId}`)
-      const about = [fact('runs.fact.address', event.address)]
+      const about = [fact('runs.fact.address', event.address), fact('runs.fact.group', event.v === 2 ? event.group : null)]
       if (event.refused !== null) return say('bad', sentence('runs.story.outsideRefused', { who }), fact('runs.fact.reason', words.t(`outside.why.${event.refused}`)), ...about)
       const until = words.times.moment(event.until)
+      if (event.by !== null && event.link === 1) return say('waiting', sentence('runs.story.outsideAdded', { by: words.person(event.by), who, until }), ...about)
       return event.by === null ? say('waiting', sentence('runs.story.outsideAsked', { who, until }), ...about) : say('waiting', sentence('runs.story.outsideRenewed', { by: words.person(event.by), who, until }), ...about)
     }
     case 'outside.sent':
@@ -480,6 +495,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'outside.opened':
       return say('plain', sentence('runs.story.outsideOpened', { who: words.person(`outside:${event.outsideId}`) }))
     case 'outside.answered':
+      if (event.v === 2) {
+        const question = event.about === 'question' ? asked.questionOf?.(event.askedId) : undefined
+        return say(event.said === 'yes' ? 'good' : 'bad', sentence(`runs.story.outsideSaid.${event.said}`, { who: words.person(`outside:${event.outsideId}`) }), fact('runs.fact.answer', event.answer === null ? null : (answerInWords(words.texts, question, event.answer) as Json)), fact('runs.fact.reason', event.reason), fact('runs.fact.saw', event.saw))
+      }
       return say('good', sentence('runs.story.outsideAnswered', { who: words.person(`outside:${event.outsideId}`) }), fact('runs.fact.address', event.address), fact('runs.fact.saw', event.saw))
     case 'outside.ended': {
       const who = words.person(`outside:${event.outsideId}`)
@@ -599,7 +618,7 @@ function keptSentence({ step, base, what, count, change, documents, isTry }: Eve
   return { text: words.sentence(key, values), tone: change === null ? 'plain' : 'good', facts: fact ? [{ ...fact, ...(more > 1 && { more: words.t('runs.story.taken.more', { count: more }) }) }] : [] }
 }
 
-function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 | 5 }>['documents'], words: Words): Array<Fact | null> {
+function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 | 5 | 6 }>['documents'], words: Words): Array<Fact | null> {
   return [
     withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null }, words) }))), documents.filter(({ why }) => why === null)),
     notUsedFact(documents.flatMap(({ title, why }) => (why === null ? [] : [{ title, why }])), words),
@@ -607,13 +626,37 @@ function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 | 5
 }
 
 /** What a read took over at a system where each question costs money: what the system said before, what it has read, and how long it took. */
-function usedFact({ statedBytes, readBytes, ms }: NonNullable<Extract<EventOf<'action.done'>, { v: 5 }>['used']>, words: Words): Fact | null {
+function usedFact({ statedBytes, readBytes, ms }: NonNullable<Extract<EventOf<'action.done'>, { v: 5 | 6 }>['used']>, words: Words): Fact | null {
   const bytes = (of: number | null) => (of === null ? words.t('runs.used.notSaid') : sizeOf(words.texts.language, of))
   return named(words, 'runs.fact.used', [
     { name: words.t('runs.used.stated'), value: bytes(statedBytes) },
     { name: words.t('runs.used.read'), value: bytes(readBytes) },
     { name: words.t('runs.used.time'), value: words.t('runs.code.seconds', { seconds: new Intl.NumberFormat(words.texts.language, ms < 1000 ? { maximumSignificantDigits: 1 } : { maximumFractionDigits: 1 }).format(ms / 1000) }) },
   ])
+}
+
+/** How long the answer of a system stays, whose terms do not allow to keep it, with the way to these terms. */
+function leavesFact({ system, docs, hours }: NonNullable<Extract<EventOf<'action.done'>, { v: 6 }>['leaves']>, words: Words): Fact {
+  const url = onWeb(docs)
+  const value = hours === 0 ? words.t('runs.leaves.run') : hours % 24 === 0 && hours > 48 ? words.t('runs.leaves.days', { count: hours / 24 }) : words.t('runs.leaves.hours', { count: hours })
+  return { label: words.t('runs.fact.leaves'), values: [{ name: '', value }], ...(url && { outside: [{ name: words.t('runs.leaves.terms', { system }), url }] }) }
+}
+/** What left the record after the run, and what stays of it, such as the numbers of places. */
+function leftSentence({ systems, answers, events, steps, files, stays }: EventOf<'results.left'>, words: Words): Sentence {
+  const terms = systems.flatMap(({ name, docs }) => {
+    const url = onWeb(docs)
+    return url ? [{ name: words.t('runs.leaves.terms', { system: name }), url }] : []
+  })
+  const kept = stays.flatMap(({ values }) => values)
+  const numbers = [
+    ...(answers > 0 ? [{ name: words.t('runs.left.answers'), value: words.number(String(answers)) }] : []),
+    ...(events.length > 0 ? [{ name: words.t('runs.left.events'), value: words.number(String(events.length)) }] : []),
+    ...(steps.length > 0 ? [{ name: words.t('runs.left.steps'), value: words.list(steps.map((step) => words.step(step))) }] : []),
+    ...(files.length > 0 ? [{ name: words.t('runs.left.files'), value: words.number(String(files.length)) }] : []),
+  ]
+  const facts = words.facts(named(words, 'runs.fact.left', numbers), kept.length > 0 ? words.fact('runs.fact.stays', kept) : null)
+  const [first, ...others] = facts
+  return { text: words.sentence('runs.story.resultsLeft', { systems: words.list(systems.map(({ name }) => name)) }), tone: 'plain', facts: first ? [{ ...first, ...(terms.length > 0 && { outside: terms }) }, ...others] : [] }
 }
 
 /** What was decided and by which sources, what another one says, and what was found and not used. */

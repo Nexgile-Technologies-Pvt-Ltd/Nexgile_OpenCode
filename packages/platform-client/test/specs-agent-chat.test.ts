@@ -103,6 +103,7 @@ describe('the routes', () => {
       ['specs.agentChats.events', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/events', 200],
       ['specs.agentChats.cancel', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/cancel', 200],
       ['specs.agentChats.removeQueued', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId/queued/:messageId', 204],
+      ['specs.agentChats.changeWaiting', 'PATCH', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId', 200],
       ['specs.agentChats.delete', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId', 204],
       ['specs.agentChats.update', 'PATCH', '/api/v1/orgs/:orgId/agent-chats/:chatId', 200],
       ['specs.agentChats.memory', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/memory', 200],
@@ -137,7 +138,7 @@ describe('the routes', () => {
     const r = SPECS_AGENT_CHAT_ROUTES
     expect([r['specs.agentChats.create'].idempotency, r['specs.agentChats.send'].idempotency, r['specs.agentChats.apply'].idempotency]).toEqual(['supported', 'supported', 'supported'])
     // AGT-4: a question carries up to 64 KB of passages, which JSON may write six bytes to a character
-    expect([r['specs.agentChats.create'].maxBodyBytes, r['specs.agentChats.send'].maxBodyBytes, r['specs.agentChats.apply'].maxBodyBytes]).toEqual([4096, 524_288, 1024])
+    expect([r['specs.agentChats.create'].maxBodyBytes, r['specs.agentChats.send'].maxBodyBytes, r['specs.agentChats.apply'].maxBodyBytes]).toEqual([4096, 524_288, 1_048_576])
   })
 
   test('the answer stream is Server-Sent Events, resumed from `<messageId>:<seq>`', () => {
@@ -288,7 +289,7 @@ describe('an answer', () => {
     }
     expect(AgentChatMessage.parse(message)).toEqual(message as never)
     expect(AgentChatMessage.safeParse({ ...message, errorCode: 'quota' }).success).toBe(false)
-    expect([...AGENT_CHAT_ERROR_CODES]).toEqual(['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable', 'context_full'])
+    expect([...AGENT_CHAT_ERROR_CODES]).toEqual(['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable', 'context_full', 'model_away'])
   })
 })
 

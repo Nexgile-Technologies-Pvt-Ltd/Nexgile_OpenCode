@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { pageScroller } from '../support/page-scroller.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, guardOf, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -162,7 +163,7 @@ test('Work: 230 items, more than one call of the server takes, changed at once a
   await readAgain
   // the rows come while somebody goes down, and only those near the window are drawn
   await expect(async () => {
-    await page.locator('main').evaluate((main) => main.scrollTo(0, main.scrollHeight))
+    await pageScroller(page).evaluate((scroller) => scroller.scrollTo(0, scroller.scrollHeight))
     expect(Number(await page.locator('[role$="grid"] [role="row"]:has([data-select-row])').last().getAttribute('aria-rowindex'))).toBeGreaterThanOrEqual(230)
   }).toPass({ timeout: 30_000 })
   await boxes.last().click({ modifiers: ['Shift'] })
@@ -193,12 +194,18 @@ test('Test cases: 130, changed on the second page of the list, which stays as lo
   const ticks = page.locator('[data-case-tick]')
   const bar = page.locator('[data-tests-bulk]')
   await openShown(page, team, `${path}/tests`, ticks.first())
+  const scroll = page.locator('.project-page-scroll')
+  expect(await topOf(scroll)).toBe(await page.locator('.project-page-list > .specs-project-header').evaluate(header => Math.round(header.getBoundingClientRect().bottom)))
   await page.locator('[data-tests-more]').click()
   await expect(ticks).toHaveCount(130)
 
   await tickFarDown(page, ticks.nth(125), bar)
   await ticks.nth(126).click()
   await expect(bar).toContainText(en('specs.tests.bulk.selected_other', { count: 2 }))
+  await scroll.evaluate(el => { el.scrollTop = el.scrollHeight })
+  const last = page.locator('[data-case-row]').last()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  expect(await last.evaluate(row => row.getBoundingClientRect().bottom)).toBeLessThanOrEqual(await topOf(bar))
   await expectNoSeriousViolations(page)
   await fitsSmall(page, bar)
   await bar.locator('[data-bulk-status]').selectOption('draft')

@@ -215,7 +215,7 @@ test('Salesforce, in XML: the page reads what somebody pastes, the key stands in
 ${ids.map((id) => `<Notification><Id>${id}</Id><sObject xsi:type="sf:Order" xmlns:sf="urn:sobject.enterprise.soap.sforce.com"><sf:Id>801-${id}</sf:Id><sf:OrderNumber>${id.toUpperCase()}</sf:OrderNumber></sObject></Notification>`).join('\n')}</notifications></soapenv:Body></soapenv:Envelope>`
   await its.getByRole('combobox', { name: 'What starts' }).selectOption('Take back an order')
   await its.getByRole('combobox', { name: 'How it signs' }).selectOption('Salesforce: outbound message')
-  await its.getByRole('textbox', { name: 'Id of the organisation' }).fill('00D000000000001AAA')
+  await its.getByRole('textbox', { name: 'Id of the organization' }).fill('00D000000000001AAA')
   const pasted = its.getByRole('textbox', { name: 'Message to try it with' })
   await pasted.fill('<notifications><Id>')
   await expect(its).toContainText('The Runtime cannot read this. JSON begins with { and XML with <.')

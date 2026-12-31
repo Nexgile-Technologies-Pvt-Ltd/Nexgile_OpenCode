@@ -86,6 +86,21 @@ export async function isDecider(tx: OrgTx, projectId: string, userId: string): P
   return rows.length > 0
 }
 
+/** A new branch gets the test sets of the one that it is made from (BLD-8), with their cases and what people decided about each. */
+export async function copySets(tx: OrgTx, from: string, to: string): Promise<void> {
+  const sets = await tx.named('studio.tests.sets_to_copy')<{ id: string }>`select id from studio_test_sets where org_id = ${tx.orgId} and project_id = ${from} order by created_at, id`
+  if (sets.length === 0) return
+  const pairs = sets.map(({ id }) => ({ old: id, id: Bun.randomUUIDv7() }))
+  await tx.named('studio.tests.copy_sets')`
+    insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, reading, created_by, created_at, updated_at)
+    select r.id, s.org_id, ${to}, s.title, s.tests_kind, s.tests_id, s.owner_id, s.secret, s.reading, s.created_by, s.created_at, s.updated_at
+    from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid) join studio_test_sets s on s.org_id = ${tx.orgId} and s.id = r.old`
+  await tx.named('studio.tests.copy_cases')`
+    insert into studio_test_cases (org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at)
+    select c.org_id, ${to}, r.id, c.case_id, c.state, c.because, c.locked, c.revision, c.input, c.start, c.day, c.said, c.right_answer, c.who_was_right, c.decided_by, c.decided_at, c.note, c.added_by, c.added_at
+    from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid) join studio_test_cases c on c.org_id = ${tx.orgId} and c.set_id = r.old`
+}
+
 // ── cases ────────────────────────────────────────────────────────────────────
 
 export interface CaseCount {

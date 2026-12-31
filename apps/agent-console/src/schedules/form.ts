@@ -3,6 +3,7 @@ import type { ObjectData } from '@nexgile/agent-spec/schema'
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { type Draft, inputOf, missingIn, needs, takesFiles } from '../starts/input.ts'
+import { readTries, type SafeAgain, type TriesDraft, triesDraft, type TryAgain, wholeTries } from './tries.ts'
 import { linesOf, USUAL_WHEN, type When, whenOf, type WhenProblem } from './when.ts'
 
 export type OneSchedule = Answer<'schedules.get'>
@@ -36,6 +37,7 @@ export interface ScheduleDraft {
   /** With `all`: so many at most. */
   most: string
   whileRunning: 'start' | 'wait' | 'leave_out'
+  tries: TriesDraft
   fields: Readonly<Record<string, FieldDraft>>
   eachTime: boolean
 }
@@ -48,6 +50,7 @@ export interface ScheduleValue {
   leaveOut?: { holidays?: string; days?: string[] }
   catchUp?: 'none' | 'last' | { all: number }
   whileRunning?: 'start' | 'wait' | 'leave_out'
+  tryAgain?: TryAgain
   input?: Record<string, { value: unknown } | { time: TimeValue }>
   case?: 'each_time'
 }
@@ -55,17 +58,17 @@ export interface ScheduleValue {
 export const MOST_CAUGHT_UP = 100
 /** With the values that the page has drawn (`docs/gaps/FLW-1.webp`): a new one makes up for one start, and does not begin while the last one works. */
 export const emptyDraft = (timeZone: string, workflow = ''): ScheduleDraft => ({
-  workflow, title: '', when: USUAL_WHEN, timeZone, isHolidays: false, place: '', isDays: false, days: [], catchUp: 'last', most: '10', whileRunning: 'leave_out', fields: {}, eachTime: false,
+  workflow, title: '', when: USUAL_WHEN, timeZone, isHolidays: false, place: '', isDays: false, days: [], catchUp: 'last', most: '10', whileRunning: 'leave_out', tries: triesDraft(null), fields: {}, eachTime: false,
 })
 
 /** What is saved, as a form. `input`: the fields of the workflow. */
 export function draftOf({ schedule, ofPackage, setting }: Pick<OneSchedule, 'schedule' | 'ofPackage' | 'setting'>, input: ObjectData): ScheduleDraft {
-  const { at, timeZone, leaveOut, catchUp, whileRunning, title, package: name, workflow } = schedule
+  const { at, timeZone, leaveOut, catchUp, whileRunning, tryAgain, title, package: name, workflow } = schedule
   const value = (setting?.value ?? {}) as ScheduleValue
   const days = leaveOut?.days ?? []
   return {
     workflow: `${name}/${workflow}`, title: title ?? '', when: whenOf(at), timeZone, isHolidays: leaveOut?.holidays !== undefined, place: leaveOut?.holidays ?? '', isDays: days.length > 0, days,
-    catchUp: typeof catchUp === 'object' ? 'all' : catchUp, most: typeof catchUp === 'object' ? String(catchUp.all) : '10', whileRunning, eachTime: value.case === 'each_time',
+    catchUp: typeof catchUp === 'object' ? 'all' : catchUp, most: typeof catchUp === 'object' ? String(catchUp.all) : '10', whileRunning, tries: triesDraft(tryAgain), eachTime: value.case === 'each_time',
     fields: Object.fromEntries(Object.entries(value.input ?? {}).map(([field, given]) => [field, 'time' in given ? { from: 'time' as const, value: undefined, time: given.time } : { time: 'day' as const, from: 'value' as const, value: writtenOf(input.properties[field], given.value) }])),
   }
 }
@@ -87,7 +90,7 @@ function writtenOf(schema: FieldSchema | undefined, value: unknown): Draft | und
 }
 const localOf = (at: Date): string => new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 
-/** What is wrong, by its place: `when`, `timeZone`, `title`, `workflow`, `leaveOut`, `days`, `catchUp`, `whileRunning`, `case`, and `input.order` for a field. */
+/** What is wrong, by its place: `when`, `timeZone`, `title`, `workflow`, `leaveOut`, `days`, `catchUp`, `whileRunning`, `case`, `tryAgain.notAfter`, and `input.order` for a field. */
 export type Problems = ReadonlyMap<string, TextKey>
 
 const OF_WHEN: Record<WhenProblem, TextKey> = { times: 'schedules.form.times.missing', days: 'schedules.form.days.missing', minute: 'schedules.form.minute.wrong', hours: 'schedules.form.hours.wrong', text: 'schedules.form.text.missing' }
@@ -101,8 +104,8 @@ export interface Read {
   lines: string[]
 }
 
-/** `ofPackage`: null for one of the area. A field with a problem is left out of `value`, so the next starts can be shown while somebody still writes. */
-export function read(draft: ScheduleDraft, input: ObjectData, ofPackage: OneSchedule['ofPackage']): Read {
+/** `ofPackage`: null for one of the area. `safe`: what the package says about doing its workflow again. A field with a problem is left out of `value`, so the next starts can be shown while somebody still writes. */
+export function read(draft: ScheduleDraft, input: ObjectData, ofPackage: OneSchedule['ofPackage'], safe: SafeAgain = null): Read {
   const problems = new Map<string, TextKey>()
   const isOwn = ofPackage === null
   const title = draft.title.trim()
@@ -117,6 +120,8 @@ export function read(draft: ScheduleDraft, input: ObjectData, ofPackage: OneSche
   const isMost = Number.isInteger(most) && most >= 1 && most <= MOST_CAUGHT_UP
   if (draft.catchUp === 'all' && !isMost) problems.set('catchUp', 'schedules.form.most.wrong')
   if (draft.catchUp === 'all' && draft.whileRunning === 'leave_out') problems.set('whileRunning', 'schedules.form.all.leavesOut')
+  const { value: tryAgain, problems: ofTries } = readTries(draft.tries, safe, ofPackage?.tryAgain ?? null)
+  for (const [place, text] of ofTries) problems.set(place, text)
   const { fields, problems: ofFields } = fieldsOf(draft, input, ofPackage)
   for (const [place, text] of ofFields) problems.set(`input.${place}`, text)
 
@@ -129,6 +134,7 @@ export function read(draft: ScheduleDraft, input: ObjectData, ofPackage: OneSche
     ...(Object.keys(leaveOut).length > 0 && { leaveOut }),
     ...((isOwn || catchUp !== ofPackage.catchUp) && { catchUp }),
     ...((isOwn || draft.whileRunning !== 'start') && { whileRunning: draft.whileRunning }),
+    ...(tryAgain && { tryAgain }),
     ...(Object.keys(fields).length > 0 && { input: fields }),
     ...(isOwn && draft.eachTime && { case: 'each_time' as const }),
   }
@@ -166,6 +172,8 @@ function fieldsOf({ fields }: ScheduleDraft, input: ObjectData, ofPackage: OneSc
 export function placeOf(field: string): string {
   const [first = '', ...rest] = field.replace(/^value\.?/, '').split('.')
   if (first === 'at') return 'when'
+  // one that failed at `errors.0` is said at the group
+  if (first === 'tryAgain') return ['tryAgain', rest[0] ?? 'times'].join('.')
   if (first === 'leaveOut') return rest[0] === 'days' ? 'days' : 'leaveOut'
   // `input.order.value` is the field `order`, and `input.papers.value.0` its first row
   if (first === 'input') return ['input', rest[0], ...rest.slice(1).filter((part, at) => at > 0 || (part !== 'value' && part !== 'time'))].filter(Boolean).join('.')
@@ -185,10 +193,10 @@ export const idOf = (name: string): string => {
 
 /** Whether both drafts would keep the same. */
 export const isSame = (a: ScheduleDraft, b: ScheduleDraft): boolean => JSON.stringify(whole(a)) === JSON.stringify(whole(b))
-const whole = ({ when, fields, place, days, isHolidays, isDays, most, ...draft }: ScheduleDraft): unknown => {
+const whole = ({ when, tries, fields, place, days, isHolidays, isDays, most, ...draft }: ScheduleDraft): unknown => {
   const lines = linesOf(when)
   return {
-    ...draft, title: draft.title.trim(), when: 'lines' in lines ? lines.lines : when, place: isHolidays && place, days: isDays && days.toSorted(), most: draft.catchUp === 'all' && most.trim(),
+    ...draft, title: draft.title.trim(), when: 'lines' in lines ? lines.lines : when, tries: wholeTries(tries), place: isHolidays && place, days: isDays && days.toSorted(), most: draft.catchUp === 'all' && most.trim(),
     fields: Object.entries(fields).filter(([, { from }]) => from === 'value' || from === 'time').map(([name, { from, value, time }]) => [name, from === 'time' ? time : (value ?? '')]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
   }
 }

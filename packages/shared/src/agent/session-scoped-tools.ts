@@ -40,8 +40,9 @@ import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { getArtifactsPolicyState, getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
 import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { isCodeHistoryOffered } from '../code-history/index.ts';
+import { isRepositoryWikiOffered } from '../repository-wiki/offered.ts';
 import { isLargeFileFetchOffered } from '../large-files/index.ts';
-import { isComputerUseOffered } from '../computer-use/settings.ts';
+import { computerUseOffer } from '../computer-use/settings.ts';
 import { runComputerUseTool } from '../computer-use/tool.ts';
 import { runDevServerTool } from '../dev-servers/tool.ts';
 import { isDecisionFeatureActive } from '../decisions/resolve.ts';
@@ -358,10 +359,11 @@ export function getSessionScopedTools(
       // Computer use is off unless the user turned it on (Settings > App > Computer use, or `/computer-use`
       // in this chat), and is not offered while the desktop app knows it cannot work here (no
       // X11/xdotool, macOS permissions).
-      includeComputerUse: isComputerUseOffered(sessionId),
+      includeComputerUse: computerUseOffer(sessionId),
       // The nxgraph_* tools while this host keeps code graphs (Settings > App > Code graph).
       includeCodeGraph: isCodeGraphOffered(),
       includeCodeHistory: isCodeHistoryOffered(),
+      includeRepositoryWiki: isRepositoryWikiOffered(),
       // fetch_large_file where this host fetches files kept in Git LFS (the cloud runner, RPO-11).
       includeLargeFiles: isLargeFileFetchOffered(),
       // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
@@ -423,7 +425,7 @@ export function getSessionScopedTools(
 
     // Add computer_use — backend-specific (the desktop app captures the screen and sends input)
     if (visible.has('computer_use')) {
-      const def = SESSION_TOOL_REGISTRY.get('computer_use')!;
+      const def = defs.find(def => def.name === 'computer_use')!;
       const sessionPath = getSessionPath(workspaceRootPath, sessionId);
       // `as any`: the same Zod generic-variance bridge as registryTool() above.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

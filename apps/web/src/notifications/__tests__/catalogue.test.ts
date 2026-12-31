@@ -6,10 +6,10 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
-import { descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
+import { FOR_OTHERS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 /** The payload that platform-api renders the sample email of each type with. */
@@ -39,19 +39,19 @@ describe('the catalogue and its words', () => {
     }
   })
 
-  test('invitation.received, setup.step_received and setup.step_ending (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6), org.deletion_scheduled (OPS-07), feedback.live (FDB-3), studio.all_runtimes.weekly (OBS-5) and studio.given.waits (LIB-4) are the email-only types; mandatory types are read from the catalogue', () => {
-    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'setup.step_ending', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled', 'feedback.live', 'studio.given.waits', 'studio.all_runtimes.weekly'])
+  test('invitation.received, setup.step_received and setup.step_ending (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6), org.deletion_scheduled (OPS-07), feedback.live (FDB-3), studio.all_runtimes.weekly (OBS-5), studio.hosted.elsewhere and studio.hosted.help_open (RDY-8), studio.hosted.operators (RDY-7) and studio.given.waits (LIB-4) are the email-only types; mandatory types are read from the catalogue', () => {
+    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'setup.step_ending', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled', 'feedback.live', 'studio.hosted.elsewhere', 'studio.hosted.help_open', 'studio.hosted.operators', 'studio.given.waits', 'studio.all_runtimes.weekly'])
     expect(notificationTypeInfo('api_token.expiring')?.mandatory).toBe(true)
     expect(notificationTypeInfo('nope')).toBeUndefined()
   })
 
   test('the notices of Studio are listed only where Studio is open (#1580)', () => {
     const ofStudio = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter(type => type.startsWith('studio.'))
-    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
+    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
     // so are the notes on the pictures (FLW-8)
-    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
+    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
     // who answers for an agent is a new part of Studio, with a switch of its own (LIB-1)
-    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
+    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
     // and the units of an organisation (ORG-3)
     expect(ofStudio({ studio: true, studioOrg: false })).not.toContain('studio.unit.no_administrator')
     // and a trial (HST-1), and a hosted Runtime (RDY-6)
@@ -66,19 +66,20 @@ describe('the catalogue and its words', () => {
     // a part that they asked for and that is open now is not on yet, so no switch of it hides the notice (RDY-1)
     expect(ofStudio({ studio: true, studioHst: false, studioObs: false, studioGiven: false, personal: true })).toEqual(['studio.part.opened'])
     // whoever has a space of their own can have a trial too, and Runtimes; nobody else is there that the other notices speak of
-    expect(ofStudio({ studio: true, personal: true })).toEqual(['studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
+    expect(ofStudio({ studio: true, personal: true })).toEqual(['studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly'])
     // projects that organisations give to each other (LIB-4)
     expect(ofStudio({ studio: true, studioGiven: false })).toEqual(ofStudio({ studio: true }).filter(type => !type.startsWith('studio.given.')))
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 20)
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 30)
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {
     for (const type of NEVER_IN_A_PERSONAL_SPACE) expect({ type, known: notificationTypeInfo(type) !== undefined }).toEqual({ type, known: true })
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 1)
-    // what the people at Nexgile get who check projects for other organisations is in nobody's list (LIB-4)
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, undefined)).toEqual(NOTIFICATION_TYPES_PUBLIC.filter(({ type }) => type !== 'studio.given.waits'))
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size)
+    // what goes to people at Nexgile (LIB-4, RDY-8) or to an address outside is in nobody's list
+    expect([...FOR_OTHERS].filter((type) => notificationTypeInfo(type) === undefined)).toEqual([])
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, undefined)).toEqual(NOTIFICATION_TYPES_PUBLIC.filter(({ type }) => !FOR_OTHERS.has(type)))
     const listed = typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal: true })
-    expect(listed).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - NEVER_IN_A_PERSONAL_SPACE.size - 1)
+    expect(listed).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - NEVER_IN_A_PERSONAL_SPACE.size - FOR_OTHERS.size)
 
     // An invitation is into an organisation by its nature, and it is all that is left of its category, whose
     // caption for a personal space says so.
@@ -162,7 +163,7 @@ describe('linesOf', () => {
 
   test('every type says what it is about, except the ones about the space itself, which the row names', () => {
     const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'join_request.accepted', 'role_request.accepted', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_ending', 'setup.step_received']
-    const silent = NOTIFICATION_TYPES_PUBLIC.map(info => info.type).filter(type => {
+    const silent = NOTIFICATION_TYPES_PUBLIC.map(info => info.type).filter(type => !FOR_OTHERS.has(type) || type === 'studio.given.waits').filter(type => {
       const { subject, detail } = linesOf({ type, payload: SAMPLE_PAYLOADS[type] }, WORDS)
       return !subject && !detail
     })
@@ -482,11 +483,25 @@ describe('detailOf (RPO-7.3)', () => {
     expect(said('ended', { kind: 'check', state: 'done', done: 0, failed: 0, documents: 0, rules: { agree: 9, person: 3 } })).toEqual({ key: 'web.notifications.inbox.recoveryRules', values: { count: 3 } })
     for (const rules of [{ agree: 9, person: 0 }, { agree: 9 }, null, 'x', undefined]) expect(said('ended', { state: 'done', done: 0, failed: 0, documents: 0, rules })).toBeNull()
     expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 0 })).toBeNull()
+    // WHL-5: what its report has to decide comes before the rest
+    expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2, report: { differs: 9, nobody: 5 } })).toEqual({ key: 'web.notifications.inbox.recoveryReport', values: { count: 14 } })
+    for (const report of [{ differs: 0, nobody: 0 }, { differs: '9' }, null]) expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2, report })).toEqual({ key: 'web.notifications.inbox.recoveryEnded', values: { count: 2 } })
     for (const reason of RECOVERY_PAUSES) expect(Object.hasOwn(en, said('paused', { reason })!.key)).toBe(true)
   })
 
   test('a newer server, or a payload without what it needs, shows only the title', () => {
     for (const [type, payload] of [['paused', { reason: 'constructor' }], ['paused', {}], ['budget_low', { spentUsd: '4' }], ['areas_ready', {}], ['moved', { documents: 2 }]] as const) expect(said(type, payload)).toBeNull()
+  })
+})
+
+describe('the end of longer work of the agent (TIM-1)', () => {
+  const said = (payload: unknown) => detailOf({ type: 'specs.agent_work.ended', payload }, { somebody: 'somebody', locale: 'en' })
+
+  test('how many pages it wrote, or why it stopped', () => {
+    expect(said({ why: 'done', pages: 2, left: 0 })).toEqual({ key: 'web.notifications.inbox.agentWork.done', values: { count: 2 } })
+    expect(said({ why: 'done', pages: 0, left: 0 })).toBeNull()
+    for (const why of ['asks', ...AGENT_WORK_ENDS]) if (why !== 'done' && why !== 'stopped') expect(Object.hasOwn(en, said({ why, pages: 1 })!.key), why).toBe(true)
+    for (const payload of [{ why: 'constructor' }, {}, { why: 'done', pages: '2' }]) expect(said(payload)).toBeNull()
   })
 })
 

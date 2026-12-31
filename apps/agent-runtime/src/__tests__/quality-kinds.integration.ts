@@ -230,6 +230,26 @@ test('one purse holds for all kinds together, and what one kind may cost at most
   expect(agent.samples.map(({ kind, spentToday }: { kind: string; spentToday: string }) => [kind, Number(spentToday) > 0])).toEqual([['answer', true], ['talk', true], ['call', false]])
 })
 
+test('a night that is cut off after its first four pieces has seen every kind of work', async () => {
+  await allOver()
+  await Promise.all(Array.from({ length: 4 }, () => talk(jonas, ['Is INV-3 paid?', 'Thank you.'])))
+  await allOver()
+  let goOn = (): void => {}
+  const held = new Promise<void>((resolve) => (goOn = resolve))
+  const { before } = judges
+  judges.before = () => held
+  try {
+    nextMorning()
+    const taken = async () => (await t.owner`select kind from quality_pieces where taken_by is not null union all select kind from quality_runs where taken_by is not null order by kind`) as Array<{ kind: string }>
+    await until('four are looked at', async () => (await taken()).length === 4, 30_000)
+    expect([...new Set((await taken()).map(({ kind }) => kind))]).toEqual(['answer', 'call', 'talk'])
+  } finally {
+    judges.before = before
+    goOn()
+  }
+  await until('the others follow', async () => (await t.owner`select 1 from quality_pieces where state = 'waits' union all select 1 from quality_runs where state = 'waits'`).length === 0, 30_000)
+})
+
 test('the form hears which judge looks at what, and that a whole conversation costs more than one call', async () => {
   const { agents: [agent] } = await get(people.ada, '/quality/choices')
   expect(agent).toMatchObject({ agent: 'refunds', does: ['answer', 'talk', 'call'], aDay: { run: 0 } })

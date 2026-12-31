@@ -4,6 +4,7 @@
  * with the way back to the settings file. No answer, no event and no line of the log ever holds a secret.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { SECRET_NAME } from '@nexgile/agent-runtime/secrets'
 import { z } from 'zod'
 import { eventsAddress } from '../channel-programs.ts'
 import { hasFeature } from '../features.ts'
@@ -48,7 +49,7 @@ export const channelSettingRoutes = [
       /** As the settings file writes them, without the places of the secrets. */
       settings: Settings.nullable(),
       /** `elsewhere`: the settings file names its place, and nobody gives it here. `until`: until when it holds, where it says so itself. */
-      secrets: z.array(z.object({ name: z.string(), state: z.enum(['kept', 'missing', 'elsewhere']), changedBy: ChangedBy.nullable(), changedAt: Time.nullable(), until: Time.nullable() })),
+      secrets: z.array(z.object({ name: z.string(), state: z.enum(['kept', 'missing', 'elsewhere']), /** The secret of the area that the bot uses in place of one of its own. */ named: z.string().nullable(), changedBy: ChangedBy.nullable(), changedAt: Time.nullable(), until: Time.nullable() })),
       /** Whether the bot can sign in with the secrets that are there. */
       isReady: z.boolean(),
       /** Whose yes lets texts go through the company behind this chat program. Both null: nobody has given it, and the bot does nothing. Null: it needs none. */
@@ -97,6 +98,8 @@ export const channelSettingRoutes = [
       settings: Settings,
       /** By their names. What is not here stays as it is. */
       secrets: z.record(z.string().max(40), Secret).default({}),
+      /** Those that are secrets of the area (`secrets.list`) in place of its own. Null: its own again. What is not here stays. */
+      named: z.record(z.string().max(40), z.string().regex(SECRET_NAME, 'is not the name of a secret: small letters, digits and "-", at most 63').nullable()).default({}),
       /** You say yes to this chat program: what people write there goes through the company behind it. The record keeps who said so, when and why. */
       agrees: z.boolean().default(false),
       /** The number of its newest change. Null: nobody has set it up. */
@@ -154,6 +157,7 @@ export const channelSettingRoutes = [
       const by = personOf(caller).id
       const answer: SecretAnswer = await runtime.savedChannels.putSecret(area, channel, secret, value, by)
       if (answer.kind === 'no_channel') throw noChannel()
+      if (answer.kind === 'named') throw new HttpError('conflict', `The bot uses the secret "${answer.secret}" of the area here. Renew that one, or give the bot its own with its settings.`, { reason: 'named' })
       if (answer.kind === 'elsewhere') throw new HttpError('conflict', 'The settings file of the installation says where this secret lies. Change it there.', { reason: 'not_stored' })
       if (answer.kind === 'wrong_secret') throw wrongSecret('value', answer.message)
       runtime.log.info('channel_secret_stored', { area, channel, secret, by })

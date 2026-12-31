@@ -40,16 +40,29 @@ export interface OpenWorld extends SkillsWorld {
   takeNewer(id: string, body: Partial<StudioSkillTakeNewer>, who?: Person): Promise<Answer>
 }
 
+/** Made-up Git hosts that platform-api asks in place of the internet. */
+export async function openHosts(clock: { now: number }): Promise<{ hosts: OpenRepositories; server: SourceServer; close(): Promise<void> }> {
+  const net = createFakeNetwork()
+  const hosts = new OpenRepositories([...OPEN_HOSTS, OWN_HOST])
+  const server = await serveSources([hosts], { now: () => clock.now })
+  for (const host of [...OPEN_HOSTS, OWN_HOST]) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
+  net.route('git.inside.test', { addresses: ['10.1.2.3'], port: server.port })
+  setOpenGitRulesForTests({ resolve: net.resolve, fetch: net.fetch })
+  return {
+    hosts, server,
+    async close() {
+      setOpenGitRulesForTests(null)
+      await server.stop()
+      hosts.clean()
+    },
+  }
+}
+
 export async function openWorld(tag: string): Promise<OpenWorld> {
   const s = await skillsWorld(tag)
   const { w, base } = s
   const { editor, admin, viewer } = s.c.members.A
-  const net = createFakeNetwork()
-  const hosts = new OpenRepositories([...OPEN_HOSTS, OWN_HOST])
-  const server = await serveSources([hosts], { now: () => w.clock.now })
-  for (const host of [...OPEN_HOSTS, OWN_HOST]) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
-  net.route('git.inside.test', { addresses: ['10.1.2.3'], port: server.port })
-  setOpenGitRulesForTests({ resolve: net.resolve, fetch: net.fetch })
+  const { hosts, server, close } = await openHosts(w.clock)
   const ok = <T>(schema: { parse: (value: unknown) => T }, answer: Answer, status = 200): T => {
     expect([answer.status, answer.text.slice(0, 600)]).toEqual([status, expect.any(String)])
     return schema.parse(answer.body)
@@ -92,9 +105,7 @@ export async function openWorld(tag: string): Promise<OpenWorld> {
       return w.call(who, 'POST', `${base}/skills/${id}/newer`, { base: number, commit, ...body })
     },
     async close() {
-      setOpenGitRulesForTests(null)
-      await server.stop()
-      hosts.clean()
+      await close()
       await s.close()
     },
   }

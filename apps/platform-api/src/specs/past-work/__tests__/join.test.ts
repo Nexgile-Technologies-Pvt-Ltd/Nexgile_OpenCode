@@ -83,6 +83,14 @@ describe('what belongs together', () => {
     expect(out).toEqual({ e: 'says_nothing' })
   })
 
+  test('one that says nothing but names a ticket stays with what is known of the ticket', () => {
+    const list = works({ title: 'Keep the basket on the server', tickets: ['SHP-3'], repository: null, sha: null }, { title: 'SHP-3 wip', tickets: ['SHP-3'], files: ['basket/a.ts'] }, { title: 'SHP-4 wip', tickets: ['SHP-4'], files: ['x.ts'] })
+    const { one, main, out } = joined(list)
+    expect(one).toEqual(['ab'])
+    expect(main).toEqual(['a'])
+    expect(out).toEqual({ c: 'says_nothing' })
+  })
+
   test('a whole history that says nothing tells nothing', () => {
     expect(joined(works('fix', 'wip', '.', 'updates', 'asdf')).out).toEqual({ a: 'says_nothing', b: 'says_nothing', c: 'says_nothing', d: 'says_nothing', e: 'says_nothing' })
   })

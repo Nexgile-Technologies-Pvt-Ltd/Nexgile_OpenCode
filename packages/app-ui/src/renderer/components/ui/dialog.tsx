@@ -47,6 +47,9 @@ DialogOverlay.displayName = "DialogOverlay"
  * A dialog never grows past the window: taller content (a long form in a small window)
  * scrolls inside it, so its buttons stay reachable. With `scrollBody`, only its `DialogBody`
  * scrolls: the header and footer stay in place.
+ *
+ * Closed, it gives the focus back to what had it when it opened. Radix does that only for a dialog with a `DialogTrigger`; most of
+ * ours are opened by a state of the page, and the focus was lost with them.
  */
 function DialogContent({
   className,
@@ -54,6 +57,8 @@ function DialogContent({
   showCloseButton = true,
   scrollBody = false,
   onInteractOutside,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -61,6 +66,7 @@ function DialogContent({
   scrollBody?: boolean
 }) {
   const { t } = useTranslation()
+  const openedFrom = React.useRef<Element | null>(null)
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -79,6 +85,16 @@ function DialogContent({
           // A toast shown over the dialog (its ✕, its action) is not a click outside: the dialog stays open
           if ((event.target as Element | null)?.closest?.('[data-sonner-toaster]')) event.preventDefault()
           onInteractOutside?.(event)
+        }}
+        onOpenAutoFocus={(event) => {
+          openedFrom.current = document.activeElement
+          onOpenAutoFocus?.(event)
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          // what closed it may have put the focus somewhere already
+          const isLost = document.activeElement === null || document.activeElement === document.body
+          if (!event.defaultPrevented && isLost && openedFrom.current instanceof HTMLElement && openedFrom.current.isConnected) openedFrom.current.focus()
         }}
       >
         {children}

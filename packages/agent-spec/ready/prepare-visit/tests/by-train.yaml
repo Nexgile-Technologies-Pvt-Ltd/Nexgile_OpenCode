@@ -1,0 +1,23 @@
+id: by-train
+title: By train, being there five minutes before is enough
+workflow: visit
+input:
+  visitId: v-7
+  company: Northwind Lamps
+  domain: northwind.test
+  address: Industriestraße 12, 53721 Siegburg
+  begins: 2030-04-04T07:00:00.000Z
+  from: Hafenstraße 4, 50676 Köln
+  by: train_and_bus
+recorded:
+  - { read: saved-companies, with: { name: Northwind Lamps }, gave: [{ name: Northwind Lamps, domain: northwind-lamps.test, account: acc-2 }, { name: Northwind Lamps, domain: northwind.test, account: acc-1 }] }
+  - { read: address, gave: [{ address: "Industriestraße 12, 53721 Siegburg, Germany", exactness: building }] }
+  - { read: company, with: { account: acc-1 }, gave: { name: Northwind Lamps, domain: northwind.test, about: Lamps for halls and offices., employees: 420 } }
+  - { read: open-deals, with: { account: acc-1 }, gave: [{ name: Lamps for the hall, amount: "9150.00", currency: EUR, stage: Offer }] }
+  - { read: saved-people, gave: [{ name: Somebody Else, title: Shop Assistant, account: acc-2, phones: [] }, { name: Otto Outside, title: Head of Purchasing, account: acc-1, phones: [] }] }
+  - { read: way, with: { by: train_and_bus, arriveAt: 2030-04-04T08:55:00+02:00 }, gave: { isFound: true, minutes: 38, leavesAt: 2030-04-04T08:12:00+02:00, arrivesAt: 2030-04-04T08:50:00+02:00, line: abc } }
+  - { read: map, refused: { code: not_known, message: Google Maps gives no answer. } }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})", "is_missing(${output.map})"]
+  actions: [{ action: learn-about-company, times: 0 }]

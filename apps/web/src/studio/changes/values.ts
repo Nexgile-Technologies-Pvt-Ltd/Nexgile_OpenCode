@@ -38,6 +38,8 @@ export const bound: Phrase = (value) => {
   if (/^\d{4}-\d\d-\d\d$/.test(text)) return dayWords(text)
   return /^\d{4}-\d\d-\d\dT/.test(text) ? formatDateTime(text) || text : numberWords(text)
 }
+/** Until when: a time of the day as it is written, or how long after the time for which it was planned. */
+export const until: Phrase = (value, say) => (typeof value === 'string' && !value.includes(':') ? say.t('studio.changes.value.afterPlanned', { time: durationWords(say.t, value) }) : raw(value))
 export const duration: Phrase = (value, say) => (typeof value === 'string' ? durationWords(say.t, value) : raw(value))
 /** Two sizes never read the same: a rounded one names its bytes too. */
 export const bytes: Phrase = (value) => {
@@ -99,6 +101,15 @@ export const textRule: Phrase = (value, say) => {
     then: word('textRule')(then, say),
   })
 }
+/** A topic that an agent speaks about: "Computers": Laptops, screens and printers. */
+export const topic: Phrase = (value, say) => {
+  const { name, about } = fieldsOf(value)
+  return say.t('studio.changes.value.topic', { name: raw(name), about: raw(about) })
+}
+export const topicNames: Phrase = (value) => formatList(itemsOf(fieldsOf(value).topics).map((one) => `“${raw(fieldsOf(one).name)}”`))
+/** What a person reads, one text for all or one for each language. */
+export const saidByLanguage = (value: Json | undefined, say: Speaker): string | null =>
+  value === undefined ? null : typeof value === 'string' ? value : Object.entries(fieldsOf(value)).map(([language, text]) => say.t('studio.changes.value.inLanguage', { language, text: raw(text) })).join('\n')
 const isHarm = (value: Json): value is string => typeof value === 'string' && (CONTENT_HARMS as readonly string[]).includes(value)
 
 /** Whatever stands there: a text with values in it, a number, a list, or fields with their values. */
@@ -135,6 +146,18 @@ export const outsidePerson: Phrase = (value, say) => {
   return has(name) ? say.t('studio.changes.value.outsidePerson', { name: any(name, say), email: any(email, say) }) : any(email, say)
 }
 export const outside: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).people).map((one) => outsidePerson(one, say))) || MISSING
+/** How many of those outside have to say yes: "3 of them", "one of each group". */
+export const enough: Phrase = (value, say) => (typeof value === 'number' ? say.t('studio.changes.value.enough', { number: numberWords(value) }) : wordOf('enough', raw(value), say))
+/** Which answer of a form is a yes. */
+export const yesAnswer: Phrase = (value, say) => {
+  const { field, is } = fieldsOf(value)
+  return say.t('studio.changes.value.yesAnswer', { field: any(field, say), answer: any(is, say) })
+}
+/** One line of an email that says what the question is about. */
+export const mailFact: Phrase = (value, say) => {
+  const { label, value: own } = fieldsOf(value)
+  return `${any(label, say)}: ${any(own, say)}`
+}
 /** The subject of an email in the first of its languages. */
 export const mail: Phrase = (value, say) => {
   const texts = fieldsOf(fieldsOf(value).texts)
@@ -447,10 +470,20 @@ export const reachedOf: Phrase = (value, say) => {
   const said = [...(itemsOf(sites).length > 0 ? [names(sites, say)] : []), ...(has(packages) ? [packagesOf(packages, say)] : [])]
   return said.length > 0 ? said.join('; ') : say.t('studio.changes.value.reachesNothing')
 }
+/** Which repository an agent works in, where that is, and with which branches. */
+export const repositoryOf: Phrase = (value, say) => {
+  const { connection, repository, from, branch } = fieldsOf(value)
+  return [
+    say.t('studio.changes.value.repository', { name: any(repository, say), connection: raw(connection) }),
+    ...(has(from) ? [say.t('studio.changes.value.repositoryFrom', { branch: any(from, say) })] : []),
+    ...(has(branch) ? [say.t('studio.changes.value.repositoryBranch', { branch: any(branch, say) })] : []),
+  ].join(', ')
+}
 /** What a workbench is like: what is installed on it, and what it reaches. */
 export const workbenchOf: Phrase = (value, say) => {
-  const { image, network } = fieldsOf(value)
-  return say.t('studio.changes.value.workbench', { image: word('image')(image, say), reaches: reachedOf(network, say) })
+  const { image, network, repositories } = fieldsOf(value)
+  const said = say.t('studio.changes.value.workbench', { image: word('image')(image, say), reaches: reachedOf(network, say) })
+  return itemsOf(repositories).length === 0 ? said : say.t('studio.changes.value.workbenchIn', { said, repositories: itemsOf(repositories).map((one) => repositoryOf(one, say)).join('; ') })
 }
 /** Of a script: what is not written is the usual one. */
 export const scriptLimits: Phrase = (value, say) => {

@@ -33,7 +33,7 @@ import { usePastVersionTable } from '../past-versions/TableDialog'
 import { specsProblem } from '../specs-errors'
 import { EverythingDone } from './EverythingDone'
 import { historyGroups, KIND_KEYS } from './history-model'
-import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
+import { KindBadge, useVersionTimes, useVersionTitle, VersionBy, VersionChats } from './parts'
 import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } from './store'
 import {
   activityFiltersOfSearch,
@@ -313,8 +313,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                         <KindBadge kind={version.kind} />
                         {version.name !== null && <span className="min-w-0 break-words text-label-sm font-medium" data-history-name="">{version.name}</span>}
-                        <Authors version={version} />
-                        <SourceBadges sources={version.sources} />
+                        <VersionBy version={version} />
                         <VersionChats version={version} orgSlug={org.slug} projectKey={project.key} />
                       </div>
                     </div>

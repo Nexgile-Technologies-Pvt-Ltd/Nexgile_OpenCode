@@ -6,10 +6,10 @@
  * and merges of the planning skills) are applied together with Apply changes. FB-3's `feedback` proposals triage an
  * item, change a theme or merge themes (`feedbackLine`).
  */
-import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType, type RaisedFlags } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { contentsPath, designDocPath, featurePath, knowledgeFilePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath, workItemPath } from '../../paths'
-import { cardSentence, isChange } from '../../new-change/change-card'
+import { cardSentence, isChange, isThere } from '../../new-change/change-card'
 import type { ChatPlace } from './answer'
 import { countsLine, structureCounts } from './structure'
 import { formatList } from '../../../format'
@@ -50,6 +50,9 @@ const DELETE_WHAT_KEYS: Record<AgentChatTargetType, string> = {
 const isKnowledgeMove = (p: ConfirmedProposal): boolean => p.kind === 'move' && (p.target.type === 'knowledge_file' || p.target.type === 'knowledge_folder')
 
 export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }>
+/** BIG-2: whether **Create** makes a page of the agent's text, as the platform decides (`isWrittenPage` of agent-chat/with-text.ts): a note and a one-page summary always had theirs, and a new change is written later. */
+export const isWrittenPage = (p: AgentChatProposal): boolean => p.kind === 'document' && p.documentType !== 'note' && !p.onePage && !isChange(p)
+
 export type ConfirmedProposal = Extract<AgentChatProposal, { kind: 'move' | 'delete' }>
 
 /** Whether the proposal is applied only after a confirmation dialog. */
@@ -188,7 +191,7 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
     case 'work_items':
       return t('specs.agent.chat.proposal.create')
     case 'document':
-      if (isChange(p)) return t(p.change.existing ? 'specs.newChange.card.agreeThere' : 'specs.newChange.card.agree')
+      if (isChange(p)) return t(isThere(p) ? 'specs.newChange.card.agreeThere' : 'specs.newChange.card.agree')
       return t('specs.agent.chat.proposal.createDocument')
     case 'rename':
       return t('specs.agent.chat.proposal.renameButton')
@@ -214,6 +217,10 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
       return t('specs.agent.chat.proposal.structureCreate')
   }
 }
+
+/** SOU-2: what became of the flags of a page that was made: at their sentences, and still to come. */
+export const raisedLine = (flags: RaisedFlags | undefined, t: T): string =>
+  flags ? [flags.made > 0 ? t('specs.agent.chat.proposal.flags.made', { count: flags.made }) : '', flags.waiting > 0 ? t('specs.agent.chat.proposal.flags.waiting', { count: flags.waiting }) : ''].filter(Boolean).join(' ') : ''
 
 /** What happened once the proposal was applied. */
 export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string {
@@ -242,8 +249,8 @@ function doneLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string
       return duplicates.length > 0 ? `${created} ${t('specs.agent.chat.proposal.duplicates', { count: duplicates.length, keys: duplicates.map((d) => d.key).join(', ') })}` : created
     }
     case 'document':
-      if (isChange(p) && p.change.existing) return t('specs.newChange.made.there', { name: p.title })
-      return [t('specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested(), applied.sourcesLeft ? t('specs.agent.chat.proposal.sourcesLeft', { count: applied.sourcesLeft }) : ''].filter(Boolean).join(' ')
+      if (isChange(p) && isThere(p)) return t('specs.newChange.made.there', { name: p.title })
+      return [t(applied.textChanged ? 'specs.agent.chat.proposal.pageCreatedOwn' : applied.withText ? 'specs.agent.chat.proposal.pageCreated' : 'specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested(), applied.sourcesLeft ? t('specs.agent.chat.proposal.sourcesLeft', { count: applied.sourcesLeft }) : '', raisedLine(applied.flags, t)].filter(Boolean).join(' ')
     case 'rename':
       return t('specs.agent.chat.proposal.renamed', { title: p.title })
     case 'move':

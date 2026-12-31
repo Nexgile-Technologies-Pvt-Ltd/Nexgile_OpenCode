@@ -10,7 +10,7 @@ import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { MayAnswer, Seen } from '../people/index.ts'
 import type { MayNot } from '../people/who.ts'
-import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowState, Store } from '../store/index.ts'
+import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowState, Store, WholeRoom } from '../store/index.ts'
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
 import type { HeldPart } from './held.ts'
@@ -66,6 +66,8 @@ export type TalkRefusal =
   | 'busy'
   /** A budget of the area has nothing free, and it says that new runs are refused then. */
   | 'budget_over'
+  /** The storage of the whole Runtime is full, where it has a limit. */
+  | 'runtime_full'
   /** It has to stay for a legal case, so nobody deletes it. */
   | 'held'
 
@@ -231,6 +233,8 @@ export interface ApprovalPart extends AskedPart {
   /** Null also for who may not see it. */
   amount: { value: string; currency: string } | null
   state: ApprovalRowState
+  /** Enough people have said yes for this time. It is `open` until then, and waits for nobody. */
+  goesAt: Date | null
   peopleNeeded: number
   /** Who has said yes or no. */
   decisions: Array<{ person: string; isMine: boolean; answer: 'yes' | 'no'; at: Date }>
@@ -261,7 +265,7 @@ export type AnswerState = 'in_line' | 'works' | 'waits' | 'held' | 'answered' | 
 
 /** Why there is no answer: a word for a page, and a sentence for a person. */
 export interface AnswerProblem {
-  code: 'costs_too_much' | 'limit_reached' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'not_sourced' | 'result_unknown' | 'overdue' | 'failed'
+  code: 'costs_too_much' | 'limit_reached' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'off_topic' | 'no_sense' | 'not_sourced' | 'result_unknown' | 'overdue' | 'failed'
   message: string
 }
 
@@ -430,8 +434,12 @@ export interface ConversationsOptions {
   settingsOf(areaId: string): AreaOfTalks
   /** The budgets of the areas (ORG-2). Left out: no area has one. */
   budgets?: BudgetDesk
+  /** The storage of the whole Runtime, where it has a limit. */
+  room?: WholeRoom | undefined
   /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
+  /** Whether anybody looks at how good the work of the area is. Then it is written down when somebody asks the same once more or wants a person (EVA-7). Left out: nobody does. */
+  looksAtWork?(areaId: string): boolean
   /** Gets a run whose rows are written and that may begin now. */
   onReady(start: RunStart): void
   /** A message waits in the line. */

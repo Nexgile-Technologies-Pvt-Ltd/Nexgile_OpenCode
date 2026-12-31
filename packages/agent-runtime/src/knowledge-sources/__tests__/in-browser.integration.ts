@@ -8,7 +8,7 @@ import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, startFakeWebsite 
 import { ownBrowser, type OwnReaders, ownReaders } from '../../box/testing/index.ts'
 import { systemClock } from '../../clock/index.ts'
 import { Gates } from '../gates.ts'
-import { InBrowser, type InBrowserRules, isLeftOut, NoBrowser, type Opened } from '../in-browser.ts'
+import { InBrowser, type InBrowserRules, leftOut, NoBrowser, type Opened } from '../in-browser.ts'
 import { type ReadPage, readPage } from '../page.ts'
 import { hostsOf, Site, type SiteRules } from '../site.ts'
 
@@ -145,7 +145,7 @@ describe.skipIf(ownBrowser() === null)('a page that needs its scripts', () => {
     expect(broken!.opened.lacks).toEqual({ how: 'broken', why: 'status', status: 500 })
     expect(soft!.opened.lacks).toEqual({ how: 'gone', why: 'not_found', status: 404 })
     expect(fine!.opened.lacks).toBeNull()
-    expect([signIn!, broken!, soft!].map(({ text, opened }) => isLeftOut(opened.lacks!, text))).toEqual([true, true, true])
+    expect([signIn!, broken!, soft!].map(({ text, opened }) => leftOut(opened.lacks!, text)?.how)).toEqual(['closed', 'broken', 'gone'])
   }, 60_000)
 
   test('a page that needs more memory than it may have, or whose script has no end, is given up, and the next page is read', async () => {
@@ -190,12 +190,14 @@ describe.skipIf(ownBrowser() === null)('a page that needs its scripts', () => {
     site.robots = 'User-agent: *\nDisallow: /api/\nCrawl-delay: 0.05'
     const { read } = reading()
     const closed = await read('/app/faq/4')
+    // it would ask for six at the same time
+    expect((await read('/odd/many')).text).toContain('Part 5')
     expect(closed.opened.lacks).toEqual({ how: 'closed', why: 'robots', status: null })
     expect(closed.text).toContain('Something went wrong')
     expect(site.asked('/api/faq/4')).toBe(0)
     // one at a time, with the pause between the end of the one and the beginning of the next
     const ofPages = site.log.filter(({ path }) => path !== '/robots.txt')
-    expect(ofPages.length).toBeGreaterThanOrEqual(2)
+    expect(ofPages.length).toBeGreaterThanOrEqual(9)
     expect(Math.max(...ofPages.map(({ atOnce }) => atOnce))).toBe(1)
     expect(ofPages.slice(1).every(({ at }, i) => at - ofPages[i]!.endedAt >= 45)).toBe(true)
 

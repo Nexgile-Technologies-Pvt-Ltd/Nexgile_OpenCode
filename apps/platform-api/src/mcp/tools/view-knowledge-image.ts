@@ -24,6 +24,7 @@ import { humanBytes, imageInfo, type ImageInfo } from '@nexgile/file-readers/ima
 import { OriginalAway, readOriginal } from '../../knowledge/originals.ts'
 import { ANSWER_MS, pictureReader, pictureSource } from '../../knowledge/pictures/bytes.ts'
 import { describePicturesAllowed, pictureFile } from '../../knowledge/pictures/store.ts'
+import { notePictureForRun } from '../run-reads.ts'
 import { mayReadKnowledgeFile } from '../work-project.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
 import { findOne, organisationsOf, requireScope } from './lookup.ts'
@@ -150,6 +151,7 @@ export const viewKnowledgeImageTool = defineSpecsTool('view_knowledge_image', as
     shown: bytes !== null,
     notShown,
   }
+  if (bytes) await notePictureForRun(deps, ctx, found.org, file.fileId)
   const pixels = width && height ? `, ${width} × ${height} pixels` : ''
   const lines = [`${file.name} (${file.contentType}${pixels}, ${humanBytes(sizeBytes)}), version ${file.version}.`]
   if (file.description) lines.push('', `Its uploader's description: ${file.description}`)

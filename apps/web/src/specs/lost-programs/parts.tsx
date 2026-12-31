@@ -6,6 +6,7 @@ import { Bot, Check, ChevronDown, CircleDashed, Eye, EyeOff, Hourglass, ImageOff
 import { isAttachmentVideoType, type AttachmentSummary, type LostProgram, type ProgramNote, type ProgramScreenJson, type ProgramTryJson, type WantedThingJson } from '@nexgile/platform-client'
 import { formatDateTime, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useProjectWorkInLine } from '../../cloud/line/JobInLine'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { JobTrouble } from '../agent/JobTrouble'
@@ -74,10 +75,11 @@ function MarkBadge({ mark }: { mark: Mark }) {
 // ── the agent ───────────────────────────────────────────────────────────────
 
 /** Whether the agent may go through it, where it is, and how its last time ended. */
-export function SessionPanel({ projectId, program, busy, onStart, onStop }: { projectId?: string; program: Pick<LostProgram, 'kind' | 'session' | 'mayStart' | 'mostUsd' | 'mayEdit' | 'onProduction' | 'enabled'>; busy: boolean; onStart(): void; onStop(): void }) {
+export function SessionPanel({ projectId, program, busy, onStart, onStop, onChanged }: { projectId?: string; program: Pick<LostProgram, 'id' | 'kind' | 'session' | 'mayStart' | 'mostUsd' | 'mayEdit' | 'onProduction' | 'enabled'>; busy: boolean; onStart(): void; onStop(): void; /** The agent was taken out of the line: the page reads again. */ onChanged?: () => void }) {
   const { t } = useTranslation()
   const { session } = program
   const live = sessionLive(session)
+  const waits = useProjectWorkInLine({ projectId: projectId ?? '', work: projectId && session?.status === 'queued' ? { type: 'program', projectId, programId: program.id, sessionId: session.id } : null, ...(onChanged ? { onChanged } : {}) })
   const isUnpriced = useWithoutPrice(projectId ?? null)
   const words = session && sessionWords(session)
   return (
@@ -88,12 +90,14 @@ export function SessionPanel({ projectId, program, busy, onStart, onStop }: { pr
           <p className="text-foreground/70">{t(program.kind === 'web' ? 'specs.lostPrograms.session.text' : 'specs.lostPrograms.session.textPictures')}</p>
           {!live && program.mayStart && (isUnpriced || program.mostUsd !== undefined) && <p className="text-foreground/70">{isUnpriced ? <WithoutPrice of="cost" /> : <MostCost usd={program.mostUsd!} />}</p>}
         </div>
-        {live && program.mayEdit && <SecondaryButton className="gap-2" disabled={busy} onClick={onStop} data-lost-stop=""><Square aria-hidden="true" className="size-4 shrink-0" />{t('specs.lostPrograms.session.stop')}</SecondaryButton>}
+        {live && program.mayEdit && !waits.card && <SecondaryButton className="gap-2" disabled={busy} onClick={onStop} data-lost-stop=""><Square aria-hidden="true" className="size-4 shrink-0" />{t('specs.lostPrograms.session.stop')}</SecondaryButton>}
         {!live && program.mayStart && <PrimaryButton className="gap-2" disabled={busy} aria-disabled={busy} onClick={onStart} data-lost-start=""><Bot aria-hidden="true" className="size-4 shrink-0" />{t(session ? 'specs.lostPrograms.session.again' : 'specs.lostPrograms.session.start')}</PrimaryButton>}
       </div>
       {program.enabled && program.mayEdit && !live && !program.mayStart && program.kind === 'web' && !program.onProduction && <p className="text-foreground/70" data-lost-no-start="">{t('specs.lostPrograms.session.notNow')}</p>}
+      {waits.card}
+      {waits.live}
       <div role="status" className="empty:hidden">
-        {session && words && (
+        {session && words && !waits.card && (
           <div className={`flex min-w-0 flex-col gap-0.5 rounded-md px-3 py-2 ${session.status === 'done' || live ? 'border border-border bg-foreground/[0.03]' : NOTE}`} data-lost-session-said={session.error ?? session.status}>
             <p>{t(words.key, words.values)}</p>
             <p className="text-foreground/70">

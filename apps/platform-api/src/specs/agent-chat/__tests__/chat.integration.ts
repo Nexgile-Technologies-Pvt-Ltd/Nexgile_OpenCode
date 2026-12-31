@@ -101,7 +101,7 @@ let repoFullName = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2' | 'features' | 'planFirst' | 'race' | 'cards', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
-const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
+const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatRequestTimeoutMs: 3_600_000, chatRequestMaxCostUsd: 10, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
 const started: AgentChatTurnStart[] = []
 const stopped: Array<{ chatId: string; messageId: string }> = []
@@ -240,7 +240,8 @@ beforeAll(async () => {
     ...base,
     config: cfg,
     now: () => w.clock.now,
-    flagEnabled: (key) => (key === 'specs.knowledge' ? flag.knowledge : key === 'specs.agent_chat_references' ? flag.references : key === 'specs.knowledge_folders' ? flag.folders : flag.on),
+    // BIG-2: with `specs.full_depth` a new page arrives with its text (with-text.integration.ts); these are the tests of the suggestions
+    flagEnabled: (key) => (key === 'specs.full_depth' ? false : key === 'specs.knowledge' ? flag.knowledge : key === 'specs.agent_chat_references' ? flag.references : key === 'specs.knowledge_folders' ? flag.folders : flag.on),
     get startTurn() {
       return runnerOn ? (t: AgentChatTurnStart) => void started.push(t) : undefined
     },

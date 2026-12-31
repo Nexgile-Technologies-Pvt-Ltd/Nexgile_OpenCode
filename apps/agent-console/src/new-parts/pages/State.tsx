@@ -43,7 +43,7 @@ function sinceDay(language: Language, at: number, timeZone: string): string {
 }
 
 function wordsOfState({ state, from }: PartNow, since: string | null, t: ReturnType<typeof useTexts>['t']): string {
-  if (state === 'on') return from === 'file' ? t('newParts.on.file') : since === null ? t('newParts.on') : t('newParts.on.since', { day: since })
+  if (state === 'on') return from === 'file' ? t('newParts.on.file') : from === 'start' ? t('newParts.on.start') : since === null ? t('newParts.on') : t('newParts.on.since', { day: since })
   return since === null ? t('newParts.off') : t('newParts.off.since', { day: since })
 }
 

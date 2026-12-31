@@ -120,6 +120,119 @@ A text has at most 2,000 characters. The same text is kept once.
 
 A sentence in a memory can still be false: somebody can say in a letter what is not so, in words that look like no order. That is why a memory decides nothing. The model gets each entry marked as data, and is told that it may be out of date.
 
+## What an entry is, and how much it weighs
+
+In an area with the part `memory` each entry has a **kind**: `person`, `preference`, `decision`, `date`, `product`, `process`, `agreement`, `contact`, `problem`, or one that the area has named. It has one kind and no second one. When two fit, take the one that decides who may read it.
+
+1. **Whoever writes it says it.** An agent says it with `remember`, the step that [looks for facts after a case](#what-is-worth-keeping-proposed-after-a-case) with each fact, and a [program](#what-programs-know) with each entry. A kind that the area does not have counts as none.
+2. **When nobody has said it, a word can.** The settings name words for a kind, and an entry with `warranty` in it is then of this kind. Of two kinds, the one with more of its words in the text counts, and after that the one that stands first.
+3. **What a person says stays**, whatever an agent or a program writes afterwards.
+
+Its **weight** says how early an agent gets it when there are more entries than it gets at once:
+
+- **How important it is**: `high` counts 1, `usual` 0.8 and `low` 0.5.
+- **How fast it fades**: `never`, or it loses half of its weight in a `year`, a `quarter` or a `month`. Nothing is deleted by this. A faded entry only stands behind a fresh one that says the same.
+- **Since when**: since it was written. For an entry of a program it is the day since when it is so. With `readingKeeps: true` it is the last day on which an agent has read it, so what is used stays alive.
+
+An agent that asks with words gets the entries in the order of their **score**: how well the entry fits the question, times its importance, times its age. In an area that says nothing about weight each entry counts the same, and the order is the one of before.
+
+```yaml
+areas:
+  finance:
+    features: [memory]
+    memory:
+      kinds:
+        warranty:                           # one of its own, up to 20 beside the usual ones
+          words: [warranty, guarantee]      # an entry with one of these words is of this kind when nobody says another
+          importance: high
+          agents: [service, offers/writer]  # only these packages or agents get such an entry
+          programs: [crm]                   # and only the programs with an access key of this name
+          roles: [operator]                 # and, of the people, only operators
+        date: { fades: month }              # what holds for one of the usual kinds
+      usualKinds: [preference, date, agreement]  # which of the usual kinds this area has. Left out: all nine
+      weight: { importance: usual, fades: year, readingKeeps: true }  # for each kind that says nothing else
+```
+
+`kinds: [warranty, delivery terms]` is enough when nothing else has to be said about them. A person can say something else for a single entry: its kind, how important it is and how fast it fades. The record of the area then has the event `memory.entry_set`.
+
+### Who may have entries of a kind
+
+`agents`, `programs` and `roles` of a kind say who may have its entries. Without them everybody may who sees the memory at all.
+
+- **An agent** without the right does not get them, is not told that there are any, and cannot replace one.
+- **A program** without the right does not find, read, change or delete them, and what it sends of this kind is refused with `no_right`.
+- **A person** without the role does not see them in any list, number or search, and cannot reach one by its address. Whoever has the memory open reads how many entries are left out.
+- **Whoever an entry is about** sees it in any case, on the page [About me](#what-is-kept-about-me).
+
+The kind decides, and not the text. An entry that nobody has given a kind is for everybody, so name words for a kind that needs protection, and look through the entries without a kind.
+
+## What programs know
+
+A CRM, a contract system or a tool for the staff knows things that an agent should know in its next case: that this customer has 30 days to pay, that this colleague is on leave. In an area with the part `memory` such a program writes them into the memory by itself, finds what is there, changes it and deletes it.
+
+- **An entry belongs to somebody, not to one agent.** Its `owner` is `{ "customer": "cus-1001" }`, `{ "person": "kim@example.com" }`, `{ "case": "credit-8817" }` or `{ "area": true }`. Every agent of the area whose memory is about the same one gets the entry with `recall`, beside what it remembers by itself. It cannot change it.
+- **It says what it is and where it is from**: `kind` is one of the [kinds](#what-an-entry-is-and-how-much-it-weighs) of the area. `source` is the system that knows it, such as `CRM`, `at` the day since when it is so, and `until` the day on which it ends. The [page Memory](#how-it-grows-and-what-nobody-uses) shows "CRM, 4 Jan 2027".
+- **It has the key of the program.** The same `key` of the same `source` is the same entry, however often it is sent, also twice at the same moment. With another text it becomes the next version of this entry, and what stood there before stays readable.
+
+```sh
+curl -X POST https://agents.example.com/api/v1/areas/finance/memory-entries \
+  -H "Authorization: Bearer nxm_…" -H "Content-Type: application/json" \
+  -d '{ "entries": [{ "owner": { "customer": "cus-1001" }, "kind": "agreement", "text": "30 days to pay", "key": "crm-8817", "source": "CRM" }] }'
+```
+
+One call takes up to 100 entries and answers what became of each one, in the same order. One that is wrong does not hold up the others. The [libraries for Python, TypeScript, Java and C#](program-libraries.md#what-agents-remember) do it in one line, and send as many as you have.
+
+| `is` | What was done |
+| --- | --- |
+| `kept` | It is a new entry |
+| `changed` | It is the next version of the entry with this key |
+| `known` | It stands there already, and nothing was written |
+| `waits` | A person has to say yes first |
+| `refused` | Nothing was kept. `why` says the reason in one word, and `message` in a sentence |
+
+`hidden` names what the rules of the area have hidden in the text, such as `iban`. The entry then reads `[iban hidden]` in the place of the number.
+
+### The rules for programs
+
+They are those of an agent, and more of them where a program could do harm:
+
+- **The [content checks](content-checks.md)** read each text before anything is written. What the area hides is hidden, and what it refuses, what looks like an order to an agent and what can hurt people is not kept.
+- **200 entries about one owner**, together with new ones that wait for a yes. A text has at most 2,000 characters.
+- **What a person did stays.** After a correction by hand the entry stays as the person wrote it until the program has something new to say. What a person deleted does not come back when the program sends it once more. When the program has another text, that is something new.
+- **A person who objects** gets nothing more: see [What is kept about me](#what-is-kept-about-me).
+- What [has to stay for a legal case](#what-has-to-stay-for-a-legal-case) can be corrected and cannot be deleted.
+
+The settings of the area say more:
+
+```yaml
+areas:
+  finance:
+    features: [memory]
+    memory:
+      owners:
+        customer: [customerId, client]    # these fields of the input of an agent name a customer
+        supplier: supplierNumber          # a kind of owner that only this area has
+      kinds: [warranty]                   # up to 20 beside the usual ones. More: "What an entry is"
+      programs:
+        ask: true                         # what a program sends waits until a person says yes
+        days: 180                         # so long it is kept at the most, usually 365
+```
+
+Without `owners`, the fields `customer`, `customerId`, `customer_id`, `customerNumber` and `customer_number` name a customer. An agent finds what programs have written when the field after `about` in its package is one of these. The fields of [`people`](#what-is-kept-about-me) that hold an address name a `person`.
+
+### The right of a program
+
+A program needs an [access key](runtime.md#access-keys) of the role `memory`. The administrator says for each kind of owner whether it may write, read, or both: `{ "read": ["customer"], "write": ["customer"] }`. A key that may read about customers also sees what agents remember about them, and can never change that. Without the right to people, nothing about a person is there for it. The key opens no other route.
+
+| Route below `/api/v1/areas/{area}` | What it does |
+| --- | --- |
+| `POST memory-entries` | Keeps up to 100 entries |
+| `GET memory-entries` | Lists what this key may read, by owner, kind, source or key of the program |
+| `GET memory-entries-found?search=…` | Finds entries by their meaning, as [above](#found-by-its-meaning) |
+| `GET memory-entries/{entry}` | One entry with all its versions, and who wrote each |
+| `PUT memory-entries/{entry}` | Changes the version that was read. Another one by now is refused with `changed`, except when that one says the same: then your program has asked a second time, and the answer is `known` |
+| `DELETE memory-entries/{entry}` | Deletes an entry of programs with its history. Then the program may send it again |
+
 ## For people: the page Memory
 
 Operators and auditors find the page **Memory** in the [Console](console.md). They search by the number of a customer or by a word, and see each entry, who wrote it, the run in which it was written, and until when it is kept.
@@ -134,6 +247,8 @@ The same is there [as an API](http.md): `GET /api/v1/areas/{area}/memory` and wh
 
 In an area with the part `memory` ([**New parts**](new-parts.md#turn-a-part-on-and-off), or `features: [memory]` in its settings), the page shows more:
 
+- **Every entry in one table**, what was written last first: what it says, its kind, whom it is about, and where it is from. That is "CRM, 4 Jan 2027" for what a [program](#what-programs-know) has sent, "Agent “service”, 4 Jan 2027" with the way to its run for what an agent has kept, and the name of a person who has corrected it. Under **From** you ask for the entries of agents, of one agent, of programs, or of one of their systems. As an API: `GET /api/v1/areas/{area}/memory-list`.
+- **From a program**: the call with which a program writes here, and what each access key for the memory may write and read. Administrators and auditors see the keys, and the way to all of them.
 - **What you look for, in your own words**: with something in the search field, the page has the entries that say it, the best one first, each with whom it is about, how it was found and the case that it is from. "By meaning 0.88" is how much it says the same, up to 1. Whoever writes the number of a customer gets their memory. When only words were compared, the page says why. As an API: `GET /api/v1/areas/{area}/memory-found?search=…`.
 - **How it grows**: the entries at the end of each month, those that were used within a year and those that were not, for one agent or for all. The numbers are in a table too.
 - **Not used for a year**: every entry that no agent has read and nobody has written for a year. An operator takes out what shall stay and deletes the rest together, up to 10,000 entries at once. What an agent reads in the meantime stays.
@@ -165,6 +280,9 @@ areas:
 - **Take only fields that a system or the person themselves fills in.** When a model reads the number out of a letter, whoever writes the letter decides on whose page the entry stands.
 - Whoever has no role in the area and nothing that is kept about them gets the same answer as for an area that does not exist.
 - The person sees who has corrected an entry and when, but not the reason, which is written for the record.
+- What a program has sent about them says which program it was and from which system.
+
+**Whoever wants nothing to be remembered about them** presses **Remember nothing about me** and then **Remember nothing new**. From then on no agent and no program of this area writes anything new about them, and what waits for a yes is dropped. A program that sends something about them gets `refused` with `objected`. What is there already stays until they delete it. **Allow it again** takes it back. It holds for one area, and for the values by which the sign-in finds this person there. As an API: `PUT` and `DELETE /api/v1/areas/{area}/my-memory/objection`.
 
 ### What has to stay for a legal case
 
@@ -315,7 +433,9 @@ When an agent has asked with words in an area that finds entries by their meanin
 
 What was [found after the answer](#what-is-worth-keeping-proposed-after-a-case) is the event `memory.proposed`: for each fact whether it `waits`, was `kept`, is `known`, has `waited` already, or was `left_out` and `why`, such as `no_sentence`, `other_number` or `said_no`. `without` says why nothing was looked for or found at all, such as `limit` or `away`. The facts and their sentences are personal data in it.
 
-What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.deleted_together` for many entries (`what` is `unused`, `subject` or `own`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. What somebody does with the entries about themselves needs no reason.
+What programs do is in the record of the area: `memory.program_wrote` says with which key, from which `sources`, how many entries were kept, changed, known already, refused or wait, and which ones. `memory.program_deleted` names the entry. An agent that read entries of programs has them in `memory.used` under `programs`.
+
+What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_set` for another kind, importance or fading, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.deleted_together` for many entries (`what` is `unused`, `subject` or `own`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. What somebody does with the entries about themselves needs no reason, and neither do `memory.objected` and `memory.objection_ended`, when they want that nothing is remembered about them and when they take that back.
 
 Of a [memory service of another company](#a-memory-service-of-another-company) the record of the area has the change of the setting `memoryServices.<service>` with its reason, and `memory.service_key_stored`, `memory.service_key_removed`, `memory.moved` (all entries are there, with their number, and `from` when they stood in another service before), `memory.sent_again`, `memory.deleted_there`, `memory.moved_back` (nothing is left there) `conversation.deleted_there` (copies of conversations, with their number) and `memory.service_given_up`. None has the key or a text.
 
@@ -324,6 +444,10 @@ Of a [memory service of another company](#a-memory-service-of-another-company) t
 `packages/agent-runtime/src/agent-memory` holds the rules, `src/agent-step/memory-step.ts` the two tools, and `migrations/0069_agent_memory.sql` the tables. An entry is never written over: the program has no right to change a row. What changes, such as the day of the last use, is in `agent_memory_state`, which triggers of the database keep. `src/agent-memory/__tests__/memory.integration.ts` shows what happens when two runs write at the same time, when a step is done again, and with subjects that look like something else.
 
 What is proposed: `src/agent-step/propose-step.ts` asks the model, `src/agent-memory/facts.ts` finds the sentence and says what contradicts what, `propose.ts` says what becomes of each fact, and `proposal-desk.ts` takes the answer of a person. The table is `agent_memory_proposals` of `migrations/0130_memory_proposals.sql`.
+
+What programs send: `src/agent-memory/programs.ts` (`ProgramMemories`) holds its rules, `owners.ts` says which field of an input means the same as which owner, and `src/store/program-memory.ts` has the queries. A memory of programs is a row of `agent_memories` without a package and an agent, and its `field` is `@customer`. `agent_memory_sent` of `migrations/0210_program_memory.sql` has the keys of the programs as digests, so that the same thing sent twice is one entry. The routes are in `apps/agent-runtime/src/routes/memory-entries.ts`.
+
+What an entry is and how much it weighs: `src/agent-memory/kinds.ts` has the kinds and the rights by kind, `weight.ts` the weight and the score. `kind`, `kind_by`, `importance` and `fades` stand in `agent_memory_state` (`migrations/0222_memory_kinds.sql`), because an entry itself is never written over.
 
 What finds entries: `src/agent-memory/search.ts` asks (`MemorySearch`, in one memory for an agent and in all of them for people), `choose.ts` puts the entries of one memory into their order, and `reader.ts` (`MemoryReader`) writes the words and vectors that are missing. Its table is `agent_memory_search` of `migrations/0129_memory_by_meaning.sql`, its queries are in `src/store/memory-search.ts`. Several programs share the work. In the program, all of it is `apps/agent-runtime/src/search-part.ts`.
 

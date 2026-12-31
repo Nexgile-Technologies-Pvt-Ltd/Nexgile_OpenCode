@@ -8,6 +8,8 @@ export type WhyGivenUp =
   | 'refused'
   /** What somebody has chosen there is not there any more. */
   | 'place_gone'
+  /** There is no browser in which its pages could be opened (KNW-3). */
+  | 'no_browser'
   /** The program itself has failed at the same place again and again. */
   | 'program'
 /** How the reading has ended. `rest`: later there is more of it. */
@@ -31,9 +33,9 @@ export const LONGEST_REST_MS = 3_600_000
 export const RESTS_MS = [60_000, 300_000, 900_000] as const
 export const LONGEST_READING_MS = 86_400_000
 
-/** `again`: addresses that got no good answer, and are asked for once more. */
+/** `again`: addresses that got no good answer, and are asked for once more. `isCounted` false: it only waits for its turn here, and says nothing about the site. */
 export class Rest extends Error {
-  constructor(readonly why: 'busy' | 'no_answer', readonly aboutWhy: string | null, readonly ms: number | null, readonly again: readonly string[]) {
+  constructor(readonly why: 'busy' | 'no_answer' | 'no_browser', readonly aboutWhy: string | null, readonly ms: number | null, readonly again: readonly string[], readonly isCounted = true) {
     super('The site is left alone for a while.')
   }
 }
@@ -59,13 +61,13 @@ export async function endingOf(parts: EndingParts, work: Work, run: () => Promis
 
 type EndingParts = { store: Store; clock: Pick<Clock, 'now'> }
 /** Later once more, with a longer pause each time. After the last one the reading is over. */
-export async function restOrEnd({ store, clock }: EndingParts, { areaId, held }: Pick<Work, 'areaId' | 'held'>, { why, aboutWhy, ms, again }: { why: WhyGivenUp; aboutWhy: string | null; ms: number | null; again: readonly string[] }): Promise<Ended> {
+export async function restOrEnd({ store, clock }: EndingParts, { areaId, held }: Pick<Work, 'areaId' | 'held'>, { why, aboutWhy, ms, again, isCounted = true }: { why: WhyGivenUp; aboutWhy: string | null; ms: number | null; again: readonly string[]; isCounted?: boolean }): Promise<Ended> {
   // what came before this rest ends the row of them, and only the database knows that when another program had it
   const rests = await store.inArea(areaId, (tx) => restsOf(tx, held), 'sources.rests')
   if (rests === null) return { kind: 'taken' }
-  if (rests >= RESTS_MS.length) return { kind: 'given_up', why, aboutWhy }
-  const until = new Date(clock.now().getTime() + Math.min(Math.max(ms ?? 0, RESTS_MS[rests]!), LONGEST_REST_MS))
-  await store.inArea(areaId, (tx) => restReading(tx, held, until, again), 'sources.rest')
+  if (isCounted && rests >= RESTS_MS.length) return { kind: 'given_up', why, aboutWhy }
+  const until = new Date(clock.now().getTime() + Math.min(Math.max(ms ?? 0, isCounted ? RESTS_MS[rests]! : 0), LONGEST_REST_MS))
+  await store.inArea(areaId, (tx) => restReading(tx, held, until, again, isCounted), 'sources.rest')
   return { kind: 'rest', until }
 }
 

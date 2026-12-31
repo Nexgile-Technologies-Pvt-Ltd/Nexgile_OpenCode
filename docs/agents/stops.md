@@ -73,6 +73,21 @@ What a business system has received already is not called back. The Runtime read
 
 With 50 runs at work on one machine, the last payment reached the made-up finance system 14 to 91 ms after the moment of the stop (`fifty-runs.integration.ts` prints it).
 
+## A call of a model
+
+A pause waits for the answer of the model, keeps it, and holds what comes after it. A stop of the form `end`, and everybody else who cancels a run, breaks the call off: nobody needs the answer any more, and each word more costs money. The vendor is paid for what it did until then, so the call stands in the record all the same:
+
+- The event `model.called` has the failure `canceled`, the model, the time of the call, its first word, and the tokens that the vendor has told. Most vendors count at the end of an answer. Then the Runtime counts the question and the words that had come by their length, and the event says that this is an estimate.
+- Its cost counts once: for the run, for its step, for the [budgets](budgets.md) and for the [reports](usage.md).
+- It stands before the end of the run. `run.finished` stays the last event, and has the sum with this call.
+- A call that had not gone out yet has no line.
+
+The run ends as fast as before. The end waits for the word of the program that makes the call, which takes some milliseconds, also when that is another program than the one that cancels. When that program does not live any more, or says nothing for two seconds, nobody knows what the call has used: it counts with the most that it can have cost, and its time was not measured.
+
+A call that the time of its own step ends (`timeout` of an agent) is written down in the same way. When a program stops in the middle of a call and the run goes on, the model [is asked again](agent-step.md#limits), and that call is the one in the record.
+
+For this the Runtime keeps each call while it is on its way in the table `calls_at_work`, from just before the request until its event is written, in the transaction of the event. What is there when a run ends is written down by the end of the run (`packages/agent-runtime/src/runs/journal.ts`).
+
 ## Time goes on
 
 A stop does not hold the clock. The deadline of a run and those of its approvals count on, and a run whose time is over during a stop ends as `overdue`; the steps of its `on_failure` wait for the stop too. When an approval was over in the meantime, an operator lets the step go again, and people are asked anew.

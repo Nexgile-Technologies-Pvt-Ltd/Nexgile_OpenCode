@@ -45,11 +45,13 @@ interface LockedRule {
   textKey: string
   gone: boolean
   confirmedKey: string | null
+  /** DPH-1: the title of a requirement whose criteria say what holds. */
+  hasCriteria: boolean
 }
 
 async function lockRule(tx: OrgTx, documentId: string, ruleId: string): Promise<LockedRule> {
   const [rule] = await tx.named('specs.rule_confirmations.lock')<LockedRule>`
-    select text, text_key as "textKey", gone_at is not null as gone, confirmed_key as "confirmedKey"
+    select text, text_key as "textKey", gone_at is not null as gone, confirmed_key as "confirmedKey", has_criteria as "hasCriteria"
     from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId} and id = ${ruleId} for update`
   if (!rule) throw new ApiError('not_found')
   return rule
@@ -93,6 +95,7 @@ export async function confirmRule(tx: OrgTx, events: SpecsEventContext, principa
   const doc = await featureWithRules(tx, documentId, now)
   const rule = await lockRule(tx, doc.id, ruleId)
   if (rule.gone) throw new ApiError('conflict', 'This rule is no longer in the text.', { details: { reason: 'not_in_text' } })
+  if (rule.hasCriteria) throw new ApiError('conflict', 'The criteria of this requirement say what holds. Confirm them.', { details: { reason: 'has_criteria' } })
   if (wordingKey(body.text) !== rule.textKey) throw new ApiError('conflict', 'This rule has other words by now. Read them, then confirm it.', { details: { reason: 'reworded' } })
   if (rule.confirmedKey !== rule.textKey) await writeConfirmation(tx, events, doc, ruleId, actor.userId, actor, now)
   // RUL-3: what waited for them about this rule is answered

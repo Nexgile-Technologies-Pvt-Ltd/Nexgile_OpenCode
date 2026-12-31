@@ -9,11 +9,12 @@ import { countRuns } from './count-runs.ts'
 import { AGREE_AT_LEAST, judgeCheck, sayJudgeCheck } from './judge-check.ts'
 import type { Judge } from './judge.ts'
 import { JUDGE_MODEL, JUDGE_MODELS, modelJudge, type JudgeModel } from './model.ts'
+import { sayValue } from './say.ts'
 import { readExport, readSheet, ShapeError, type AnswerSheet } from './shape.ts'
 import { NUMBER_IDS, type NumberId } from './targets.ts'
 
 /** The answer sheet of the made-up products (MSR-1) */
-const ANSWERS = resolve(import.meta.dir, '..', '..', 'docs', 'test-scenarios', 'depth', 'answers.json')
+export const ANSWERS = resolve(import.meta.dir, '..', '..', 'docs', 'test-scenarios', 'depth', 'answers.json')
 /** US dollars that judging one night may cost, when nobody says otherwise */
 const BUDGET_USD = 1.5
 
@@ -36,33 +37,25 @@ export interface Arguments {
   options: Record<string, string>
 }
 
-const OPTIONS = new Set(['out', 'sheet', 'judge', 'budget', 'no-judge', 'all'])
+const OPTIONS = ['out', 'sheet', 'judge', 'budget', 'no-judge', 'all']
 
-export function parseArguments(argv: readonly string[]): Arguments {
+/** The words and the `--name=value` options of a command; `known` are the options that it has. */
+export function parseArguments(argv: readonly string[], known: readonly string[] = OPTIONS): Arguments {
   const words: string[] = []
   const options: Record<string, string> = {}
   for (const arg of argv) {
     const option = /^--([a-z-]+)(?:=(.+))?$/s.exec(arg)
     if (!option) words.push(arg)
-    else if (!OPTIONS.has(option[1]!)) throw new UsageError(`unknown option ${arg}`)
+    else if (!known.includes(option[1]!)) throw new UsageError(`unknown option ${arg}`)
     else options[option[1]!] = option[2] ?? ''
   }
   return { words, options }
 }
 
-function judgeOf(options: Record<string, string>, env: Readonly<Record<string, string | undefined>>): Judge | null {
+export function judgeOf(options: Record<string, string>, env: Readonly<Record<string, string | undefined>>): Judge | null {
   const model = options.judge || JUDGE_MODEL
   if (!(JUDGE_MODELS as readonly string[]).includes(model)) throw new UsageError(`--judge is ${JUDGE_MODELS.join(' or ')}`)
   return 'no-judge' in options || !env.DEEPSEEK_API_KEY ? null : modelJudge({ apiKey: env.DEEPSEEK_API_KEY, model: model as JudgeModel })
-}
-
-/** A value as a person reads it: `9.4`, `96 %`, `$7.80`, `52 min`. */
-export function sayValue({ unit, value }: Pick<DepthNumber, 'unit' | 'value'>): string {
-  if (value === null) return '-'
-  if (unit === 'share') return `${(value * 100).toFixed(1).replace(/\.0$/, '')} %`
-  if (unit === 'usd') return `$${value.toFixed(2)}`
-  if (unit === 'minutes') return `${value.toFixed(0)} min`
-  return unit === 'average' ? value.toFixed(1) : String(value)
 }
 
 const parted = (n: DepthNumber) => (n.of !== null && n.unit !== 'count' && n.value !== null ? `${n.n} of ${n.of}` : n.kinds && Object.keys(n.kinds).length > 0 ? Object.entries(n.kinds).map(([k, v]) => `${k} ${v}`).join(', ') : '')
@@ -102,6 +95,8 @@ async function count({ words, options }: Arguments): Promise<number> {
   const runs = words.map((folder) => readExport(resolve(folder)))
   const commits = new Set(runs.map((r) => r.commit))
   if (commits.size > 1) throw new UsageError(`these exports are of ${commits.size} commits (${[...commits].join(', ')}): count them one by one`)
+  const switches = new Set(runs.map((r) => r.switches.toSorted().join(', ') || 'none'))
+  if (switches.size > 1) throw new UsageError(`these exports were written with other switches on (${[...switches].join(' / ')}): count them one by one`)
   const budgetUsd = options.budget === undefined ? BUDGET_USD : Number(options.budget)
   if (!(budgetUsd > 0)) throw new UsageError('--budget is a number of dollars')
   const file = options.sheet ? resolve(options.sheet) : ANSWERS

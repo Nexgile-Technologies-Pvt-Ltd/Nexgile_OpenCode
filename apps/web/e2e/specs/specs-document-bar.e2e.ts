@@ -79,10 +79,11 @@ test('the bar says what is open, and the line of the phases leads from one docum
   await expect(bar(page).locator('[data-connections-button]')).toBeVisible()
   await expect(bar(page).locator('[data-document-action="shares.share"]')).toBeVisible()
 
-  // three words on one line of 24 pixels
+  // Each phase has a full-height target and the current phase has a visible background.
   await expect(phases(page)).toHaveText(['Requirements', 'Design', 'Tasks'])
   await expect(page.locator('[data-phase-line] [aria-current="page"]')).toHaveText('Requirements')
-  expect(await page.locator('.frame-phases').evaluate((line) => line.getBoundingClientRect().height)).toBe(24)
+  expect(await page.locator('[data-phase-line] [aria-current="page"]').evaluate((word) => word.getBoundingClientRect().height)).toBeGreaterThanOrEqual(36)
+  await expect(page.locator('[data-phase-line] [aria-current="page"]')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await phases(page).nth(1).getByRole('link').click()
   await expect(page).toHaveURL(new RegExp(`/s/${spec.slug}/design$`))
   await expect(page.locator('[data-phase-line] [aria-current="page"]')).toHaveText('Design')
@@ -432,8 +433,9 @@ test('the bar at selected text leaves the buttons of a change free: above the wo
 test('the bar never lies on the change that has to be decided: not on its first line, and not after the one before it was decided', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, TEAM)
   const LONG = 'The basket of a customer is kept for ninety days, on every device that they sign in with, also when they were away for a long time and come back.'
+  const NEXT = 'Every shop keeps the basket of each customer, also of one who has not signed in yet, for'
   const { url, requirements } = await shop(team, TEXT.replace('## Introduction\n', `## Introduction\n\n${LONG}\n`))
-  for (const [exact, text] of [['come back', 'return'], ['The shop keeps the basket of a customer for', 'Every shop keeps it for']] as const) await clientOf(team).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: requirements }, body: { kind: 'replace', anchor: { quote: { exact } }, text } })
+  for (const [exact, text] of [['come back', 'return'], ['The shop keeps the basket of a customer for', NEXT]] as const) await clientOf(team).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: requirements }, body: { kind: 'replace', anchor: { quote: { exact } }, text } })
   await page.setViewportSize({ width: 1280, height: 800 })
   await openShown(page, team, url(), ready(page))
   const change = page.locator('[data-change-card]')
@@ -451,7 +453,8 @@ test('the bar never lies on the change that has to be decided: not on its first 
 
   // the next change stands lower or higher than the words that are still selected: what stood above it is shorter now
   await change.locator('[data-change-decision="accept"]').click()
-  await expect(framed).toContainText('Every shop keeps it for')
+  await expect(framed).toContainText(NEXT)
+  await expect.poll(async () => (await framed.boundingBox())!.height, 'the next change has several lines too, so the bar can lie on its words without a touch of its card').toBeGreaterThan(50)
   await expect(atText(page)).toBeVisible()
   await expect.poll(isFree).toBe(true)
   await holds(isFree, true, 500, 'the bar beside the next change')
@@ -562,8 +565,15 @@ test('"/" in the text opens the list of what can be added', async ({ page, brows
   await eddie.keyboard.type(' Longer for a guest.')
   await expect(editorContent(page)).toContainText('Longer for a guest.')
   await holds(() => slash(page).isVisible(), true, 1_000, 'the list')
-  const [own, line] = (await Promise.all([slash(page).boundingBox(), editorContent(page).locator('p', { hasText: 'I need not fill it again.' }).boundingBox()])).map((box) => box!)
-  expect(Math.min(Math.abs(own!.y + own!.height - line!.y), Math.abs(own!.y - line!.y - line!.height)), 'the list is at its line, above or below').toBeLessThan(12)
+  // its line is the one with the "/", the last of a paragraph that breaks into two where the letters are wide
+  const lastLine = editorContent(page).locator('p', { hasText: 'I need not fill it again.' }).evaluate((paragraph) => {
+    const words = document.createRange()
+    words.selectNodeContents(paragraph)
+    const { y, height } = [...words.getClientRects()].at(-1)!
+    return { y, height }
+  })
+  const [own, line] = await Promise.all([slash(page).boundingBox(), lastLine])
+  expect(Math.min(Math.abs(own!.y + own!.height - line.y), Math.abs(own!.y - line.y - line.height)), 'the list is at its line, above or below').toBeLessThan(12)
   await slash(page).locator('[data-document-action="design-docs.mention"]').click()
   await expect(slash(page)).toHaveCount(0)
   await expect(page.getByRole('combobox')).toBeFocused()

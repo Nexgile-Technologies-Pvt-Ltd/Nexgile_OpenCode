@@ -52,6 +52,8 @@ export interface PutSecretInput {
   value: string
   kind: SecretKind
   shareWithWorkspaces?: boolean
+  /** The machines that build environments get it (MCH-3): only an environment variable of the organisation. Left out keeps it on a replace. */
+  forBuilds?: boolean
   /** RFC 3339; null removes the expiry; left out keeps it on a replace. */
   expiresAt?: string | null
 }
@@ -66,6 +68,7 @@ interface SecretRow {
   name: string
   kind: SecretKind
   share_with_workspaces: boolean
+  for_builds: boolean
   value_hint: string | null
   created_at: Date
   updated_at: Date
@@ -82,6 +85,7 @@ export function secretMeta(r: SecretRow): SecretMeta {
     name: r.name,
     kind: r.kind,
     shareWithWorkspaces: r.share_with_workspaces,
+    forBuilds: r.for_builds,
     valueHint: r.value_hint,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
@@ -142,7 +146,7 @@ export class SecretsService {
   /** Metadata of every secret of one scope, by name. */
   async list(tx: OrgTx, scope: SecretScope): Promise<SecretMeta[]> {
     const rows = await tx.named('secrets.list')<SecretRow>`
-      select id, name, kind, share_with_workspaces, value_hint, created_at, updated_at, last_used_at, expires_at
+      select id, name, kind, share_with_workspaces, for_builds, value_hint, created_at, updated_at, last_used_at, expires_at
       from secrets where org_id = ${tx.orgId} and scope = ${scope.scope} and workspace_id is not distinct from ${workspaceOf(scope)}
       order by name`
     return rows.map(secretMeta)
@@ -158,6 +162,9 @@ export class SecretsService {
     if (scope.scope === 'workspace' && input.shareWithWorkspaces === true) {
       throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.shareWithWorkspaces', message: 'only organisation secrets can be shared with workspaces' }] })
     }
+    if (input.forBuilds === true && (scope.scope !== 'org' || input.kind !== 'env')) {
+      throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.forBuilds', message: 'only environment variables of the organisation can be given to the builds of environments' }] })
+    }
     let expiresAt: Date | null | undefined
     if (input.expiresAt === null) expiresAt = null
     else if (input.expiresAt !== undefined) {
@@ -170,7 +177,7 @@ export class SecretsService {
     // One writer per scope at a time: the count below and the create stay true until commit.
     await tx.named('secrets.lock')`select pg_advisory_xact_lock(hashtextextended(${`secrets:${tx.orgId}:${scope.scope}:${workspaceId ?? '-'}`}, 0))`
     const [existing] = await tx.named('secrets.find')<SecretRow>`
-      select id, name, kind, share_with_workspaces, value_hint, created_at, updated_at, last_used_at, expires_at
+      select id, name, kind, share_with_workspaces, for_builds, value_hint, created_at, updated_at, last_used_at, expires_at
       from secrets where org_id = ${tx.orgId} and scope = ${scope.scope} and workspace_id is not distinct from ${workspaceId} and name = ${name}
       for update`
     if (existing && opts.createOnly) throw preconditionFailed()
@@ -190,23 +197,24 @@ export class SecretsService {
       const id = Bun.randomUUIDv7()
       const sealed = await this.keyring.encrypt(tx, { label: SECRET_LABEL, id }, plaintext)
       const inserted = await tx.named('secrets.insert')<SecretRow>`
-        insert into secrets (id, org_id, scope, workspace_id, name, kind, share_with_workspaces, ciphertext, iv, tag, key_version, value_hint,
+        insert into secrets (id, org_id, scope, workspace_id, name, kind, share_with_workspaces, for_builds, ciphertext, iv, tag, key_version, value_hint,
           created_by, created_at, updated_at, expires_at)
-        values (${id}, ${tx.orgId}, ${scope.scope}, ${workspaceId}, ${name}, ${input.kind}, ${input.shareWithWorkspaces ?? false},
+        values (${id}, ${tx.orgId}, ${scope.scope}, ${workspaceId}, ${name}, ${input.kind}, ${input.shareWithWorkspaces ?? false}, ${input.forBuilds ?? false},
           ${sealed.ciphertext}, ${sealed.iv}, ${sealed.tag}, ${sealed.keyVersion}, ${hint}, ${actor.userId}, ${now}, ${now}, ${expiresAt ?? null})
         on conflict do nothing
-        returning id, name, kind, share_with_workspaces, value_hint, created_at, updated_at, last_used_at, expires_at`
+        returning id, name, kind, share_with_workspaces, for_builds, value_hint, created_at, updated_at, last_used_at, expires_at`
       if (!inserted[0]) throw preconditionFailed()
       row = inserted[0]
     } else {
       const sealed = await this.keyring.encrypt(tx, { label: SECRET_LABEL, id: existing.id }, plaintext)
       const share = input.shareWithWorkspaces ?? existing.share_with_workspaces
+      const forBuilds = input.forBuilds ?? (existing.for_builds && input.kind === 'env')
       const expiry = expiresAt === undefined ? existing.expires_at : expiresAt
       const [updated] = await tx.named('secrets.update')<SecretRow>`
-        update secrets set kind = ${input.kind}, share_with_workspaces = ${share}, ciphertext = ${sealed.ciphertext}, iv = ${sealed.iv}, tag = ${sealed.tag},
+        update secrets set kind = ${input.kind}, share_with_workspaces = ${share}, for_builds = ${forBuilds}, ciphertext = ${sealed.ciphertext}, iv = ${sealed.iv}, tag = ${sealed.tag},
           key_version = ${sealed.keyVersion}, value_hint = ${hint}, updated_at = ${now}, expires_at = ${expiry}
         where id = ${existing.id}
-        returning id, name, kind, share_with_workspaces, value_hint, created_at, updated_at, last_used_at, expires_at`
+        returning id, name, kind, share_with_workspaces, for_builds, value_hint, created_at, updated_at, last_used_at, expires_at`
       if (!updated) throw new Error('secrets.update: the locked row is gone')
       row = updated
     }
@@ -218,6 +226,7 @@ export class SecretsService {
       kind: input.kind,
       ...(workspaceId ? { workspace_id: workspaceId } : {}),
       share_with_workspaces: row.share_with_workspaces,
+      ...(row.for_builds ? { for_builds: true } : {}),
     })
     this.logger?.info(created ? 'Secret created' : 'Secret replaced', {
       event: 'secret_written',
@@ -264,18 +273,26 @@ export class SecretsService {
   /**
    * PLT-15's `secrets` answer, in the caller's transaction: `env`, `resolveForWorkspace`'s values (the customer's,
    * for commands); `platformEnv`, the platform secrets that are set under the names the engine reads (the platform's,
-   * for the runner's engine only, never for commands); and the `secretsVersion` of that same moment. A workspace or
+   * for the runner's engine only, never for commands; none for the machine of a build); and the `secretsVersion` of that same moment. A workspace or
    * shared organisation secret named like a platform secret is the customer's own and stays in `env`.
    */
   async resolveWithVersion(tx: OrgTx, workspaceId: string): Promise<{ env: Record<string, string>; platformEnv: Record<string, string>; version: string }> {
     const now = new Date(this.now())
     const version = await this.versionIn(tx, workspaceId, now)
     const platformEnv: Record<string, string> = {}
-    for (const name of PLATFORM_SECRET_NAMES) {
+    // No agent works in the machine of a build, so nothing of the platform's own goes there.
+    const [build] = await tx.named('secrets.is_build')`select 1 from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and kind = 'environment_build'`
+    if (!build) for (const name of PLATFORM_SECRET_NAMES) {
       const value = this.platformSecrets[name]
       if (value !== null && value !== '') platformEnv[name] = value
     }
     return { env: await this.resolveIn(tx, workspaceId, now), platformEnv, version }
+  }
+
+  /** What a machine that builds an environment gets (MCH-3), and nothing else: the secrets of the organisation that somebody marked for it. */
+  private ofBuild(tx: OrgTx, workspaceId: string) {
+    return tx.fragment`(s.scope = 'org' and s.kind = 'env' and s.for_builds
+      and exists (select 1 from workspaces b where b.org_id = s.org_id and b.id = ${workspaceId} and b.kind = 'environment_build'))`
   }
 
   private async versionIn(tx: OrgTx, workspaceId: string, now: Date): Promise<string> {
@@ -288,7 +305,8 @@ export class SecretsService {
             and not exists (
             select 1 from secrets w
             where w.org_id = ${tx.orgId} and w.scope = 'workspace' and w.workspace_id = ${workspaceId} and w.name = s.name
-              and (w.expires_at is null or w.expires_at > ${now}))))
+              and (w.expires_at is null or w.expires_at > ${now})))
+          or ${this.ofBuild(tx, workspaceId)})
       order by s.id`
     const hash = createHash('sha256')
     for (const r of rows) hash.update(`${r.id}:${new Date(r.updated_at).toISOString()}\n`)
@@ -333,7 +351,8 @@ export class SecretsService {
               and not exists (
               select 1 from secrets w
               where w.org_id = ${orgId} and w.scope = 'workspace' and w.workspace_id = ${workspaceId} and w.name = s.name
-                and (w.expires_at is null or w.expires_at > ${now}))))
+                and (w.expires_at is null or w.expires_at > ${now})))
+            or ${this.ofBuild(tx, workspaceId)})
       )
       update secrets set last_used_at = ${now} where org_id = ${orgId} and id in (select id from chosen)
       returning id, name, ciphertext, iv, tag, key_version`

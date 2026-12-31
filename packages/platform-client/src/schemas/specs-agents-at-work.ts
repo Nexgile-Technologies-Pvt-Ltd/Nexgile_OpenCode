@@ -61,6 +61,8 @@ const WorkFields = {
   errorCode: z.string().max(64).nullable(),
   /** It failed, and this person may have it done again. */
   mayRetry: z.boolean(),
+  /** `waits`: all workspaces are busy, and it begins by itself once one is free (TIM-4, workspace-line.ts). */
+  inLine: z.literal(true).optional(),
 }
 
 const WorkDocument = z.strictObject({
@@ -77,8 +79,8 @@ export type AgentWorkDocument = z.infer<typeof WorkDocument>
 
 /** What a cloud run waits for: an answer in its thread; or other work, a place among the runs of the organisation, its budget of the day, its turn in the workspace, its AI model, which it asks again by itself. */
 export const CLOUD_RUN_WAITS = ['answer', 'work', 'place', 'budget', 'turn', 'ai'] as const
-/** What a recovery run waits for: that somebody starts it or has it go on, or the next day. */
-export const RECOVERY_RUN_WAITS = ['start', 'person', 'budget', 'failures', 'agent_unavailable', 'next_day'] as const
+/** What a recovery run waits for: that somebody starts it, has it go on or approves the rest of its tree (`part`), or the next day. */
+export const RECOVERY_RUN_WAITS = ['start', 'person', 'budget', 'failures', 'agent_unavailable', 'part', 'model_away', 'next_day'] as const
 
 export const AgentWork = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -138,9 +140,10 @@ export const AgentWork = z.discriminatedUnion('kind', [
     runId: Id,
     /** `check`: it checks rules that are there, and writes nothing. */
     of: z.enum(['write', 'check']),
-    step: z.enum(['planning', 'working']).nullable(),
+    /** `reading`: helpers read the code and the documents for one tree of features (WHL-1). */
+    step: z.enum(['planning', 'reading', 'working']).nullable(),
     waitsFor: z.enum(RECOVERY_RUN_WAITS).nullable(),
-    /** The areas of the code that are done, of those that are not left out. */
+    /** The areas of the code that are done, of those that are not left out; while it reads, the parts that are read. */
     progress: Progress.nullable(),
   }),
   z.strictObject({

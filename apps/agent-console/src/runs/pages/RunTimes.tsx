@@ -203,7 +203,7 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
               ))}</Cell>
               <Cell of="out" className="whitespace-nowrap">{tokens ? count(tokens.output, tokens.estimated) : '–'}</Cell>
               <Cell of="stopped">
-                {failure !== null ? <span className="text-destructive">{t('times.calls.failed', { why: whyText(texts, failure) })}</span> : stopped !== null ? visible(stoppedText(texts, stopped)) : isMeasured ? notTold : notMeasured}
+                {failure === 'canceled' ? t('times.calls.cut') : failure !== null ? <span className="text-destructive">{t('times.calls.failed', { why: whyText(texts, failure) })}</span> : stopped !== null ? visible(stoppedText(texts, stopped)) : isMeasured ? notTold : notMeasured}
               </Cell>
             </Row>
           )

@@ -35,7 +35,7 @@ export interface ReleasesProps {
   /** Only some people see the project (ORG-1). */
   isOfSome?: boolean
   heading: RefObject<HTMLHeadingElement>
-  hrefOf(to: Partial<ReleasesPlace>): string
+  hrefOf(to: Partial<ReleasesPlace>, branch?: string): string
   /** The person goes to another page of the view, so the focus goes to its heading. */
   onMove(): void
   /** The page has what it shows, so the focus can go to its heading. */
@@ -82,7 +82,7 @@ function ReleaseRow({ release, hrefOf, onMove }: { release: StudioRelease } & Pi
   return (
     <li className="flex min-w-0 flex-col gap-0.5 py-2.5" data-release-row={release.id}>
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <ShellLink href={hrefOf({ release: release.id })} onClick={onMove} className={`${LINK} min-w-0 wrap-anywhere`} data-open-release={release.id}>{nameOf(release)}</ShellLink>
+        <ShellLink href={hrefOf({ release: release.id }, release.branch?.id)} onClick={onMove} className={`${LINK} min-w-0 wrap-anywhere`} data-open-release={release.id}>{nameOf(release)}</ShellLink>
         <Marks release={release} />
       </p>
       <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{stateWords(t, release)}</p>
@@ -155,7 +155,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
           <Cases report={report} model={model} testsHref={studioProjectPath(orgSlug, params.projectId, 'tests')} />
           <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3" data-release-part="next">
             <h3 id={id} className="text-title font-semibold">{t('studio.releases.next.heading')}</h3>
-            <p className="text-secondary wrap-anywhere">{named ? t('studio.releases.next.title', { name: named.name, number: named.version, version }) : t('studio.releases.next.titleWithout', { version })} {before && t('studio.releases.next.before', { version: before.version, number: before.projectVersion })}</p>
+            <p className="text-secondary wrap-anywhere">{named ? t('studio.releases.next.title', { name: named.name, number: named.version, version }) : t('studio.releases.next.titleWithout', { version })} {before && (before.branch && before.branch.id !== params.projectId ? t('studio.branches.release.before', { version: before.version, number: before.projectVersion, branch: before.branch.name }) : t('studio.releases.next.before', { version: before.version, number: before.projectVersion }))}</p>
             <Needs needs={needs} {...shared} places={isPersonal ? undefined : page.places} isOnlyForTests={page.tests.places.length > 0} offersTrial={offersTrial} warnings={<Warnings needs={needs} orgSlug={orgSlug} projectId={params.projectId} />} />
           </section>
         </div>

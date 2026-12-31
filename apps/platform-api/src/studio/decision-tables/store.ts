@@ -158,7 +158,7 @@ export const inProjects = (tx: OrgTx, names: readonly string[]): Promise<InProje
     select * from (
       select p.id as "projectId", p.title, ${NAME(tx)} as name, ${VERSION(tx)} as version from studio_projects p
         join studio_files f on f.org_id = ${tx.orgId} and f.project_id = p.id and f.to_version is null and f.path = any(${textList(tx, names.map((name) => `ontology/rules/${name}.yaml`))})
-      where p.org_id = ${tx.orgId} and p.deleted_at is null) h
+      where p.org_id = ${tx.orgId} and p.branch_of is null and p.deleted_at is null) h
     where version is not null order by lower(title), "projectId"`
 
 /** The same as numbers, for all tables of the library. */
@@ -167,7 +167,7 @@ export const countsInProjects = (tx: OrgTx): Promise<Array<{ name: string; versi
     select name, version, count(*)::int as projects from (
       select t.name, ${VERSION(tx)} as version from studio_decision_tables t
         join studio_files f on f.org_id = ${tx.orgId} and f.to_version is null and f.path = 'ontology/rules/' || t.name || '.yaml'
-      where t.org_id = ${tx.orgId} and (select p.deleted_at is null from studio_projects p where p.org_id = ${tx.orgId} and p.id = f.project_id)) h
+      where t.org_id = ${tx.orgId} and (select p.branch_of is null and p.deleted_at is null from studio_projects p where p.org_id = ${tx.orgId} and p.id = f.project_id)) h
     where version is not null group by name, version`
 
 /** The rules of a project that say a version, and those that the library has a table with the name of. */

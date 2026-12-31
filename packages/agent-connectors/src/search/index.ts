@@ -67,16 +67,20 @@ function isOneSlip(short: string, long: string): boolean {
 
 interface Line {
   weight: number
-  words: string[]
+  /** Their places in the list of all words: a search looks at each of them, and there are tens of thousands. */
+  words: readonly number[]
 }
 interface Entry extends Omit<Found, 'score'> {
   /** Null for a system and for a start. */
   changes: boolean | null
   group: Group
-  /** The words of the system's name. */
-  name: string[]
-  lines: Line[]
+  name: Line
+  /** What the system says of itself, the same list for everything that it can do. */
+  own: readonly Line[]
+  lines: readonly Line[]
 }
+/** How well some lines fit: the best place for each word that was asked, and the line that is said most in full. */
+interface Fit { best: number[]; said: number }
 
 const NONE: ReadonlySet<string> = new Set()
 /** Less than the name of a system in the text is worth. */
@@ -84,28 +88,31 @@ const OF_THE_COMPANY = 0.3
 
 export class CatalogueSearch {
   private readonly entries: Entry[]
+  private readonly words: string[] = []
   /** In how many entries a word stands: "task" says little when every action has it. */
-  private readonly common = new Map<string, number>()
+  private readonly common: number[] = []
 
   constructor(apps: readonly AppSummary[]) {
-    const line = (weight: number, text: string): Line => ({ weight, words: wordsIn(text) })
+    const places = new Map<string, number>()
+    const placeOf = (word: string): number => places.get(word) ?? (places.set(word, this.words.length), this.words.push(word) - 1)
+    const line = (weight: number, text: string): Line => ({ weight, words: wordsIn(text).map(placeOf) })
     this.entries = apps.flatMap((app): Entry[] => {
       const { id, group } = app
-      const name = wordsIn(app.name)
+      const name = line(1, app.name)
       // the name of the system decides between two that can do the same
-      const own = [line(1, app.name), ...both(app.words).map((one) => line(0.35, one))]
+      const own = [name, ...both(app.words).map((one) => line(0.35, one))]
       const part = (kind: 'action' | 'start') => ({ id: part, title, words, about }: { id: string; title: AppSummary['short']; words: AppSummary['words']; about?: AppSummary['short'] }): Entry => ({
-        app: id, group, name, id: part, kind,
+        app: id, group, name, id: part, kind, own,
         changes: null,
-        lines: [...own, line(1, title.en), line(1, title.de), ...both(words).map((one) => line(0.95, one)), ...(about ? [line(0.4, about.en), line(0.4, about.de)] : [])],
+        lines: [line(1, title.en), line(1, title.de), ...both(words).map((one) => line(0.95, one)), ...(about ? [line(0.4, about.en), line(0.4, about.de)] : [])],
       })
       return [
-        { app: id, group, name, id: null, kind: 'app', changes: null, lines: [line(1, app.name), ...both(app.words).map((one) => line(0.9, one)), line(0.9, app.short.en), line(0.9, app.short.de)] },
+        { app: id, group, name, id: null, kind: 'app', changes: null, own: [name], lines: [...both(app.words).map((one) => line(0.9, one)), line(0.9, app.short.en), line(0.9, app.short.de)] },
         ...app.actions.map((action) => ({ ...part('action')(action), changes: action.changes })),
         ...app.starts.map(part('start')),
       ]
     })
-    for (const { lines } of this.entries) for (const word of new Set(lines.flatMap(({ words }) => words))) this.common.set(word, (this.common.get(word) ?? 0) + 1)
+    for (const { own, lines } of this.entries) for (const word of new Set([...own, ...lines].flatMap(({ words }) => words))) this.common[word] = (this.common[word] ?? 0) + 1
   }
 
   /**
@@ -117,20 +124,19 @@ export class CatalogueSearch {
     const wanted = meantBy(text.trim())
     if (asked.length === 0) return []
     // most words stand in many entries, so each is compared once
-    const near = new Map(asked.map((word) => [word, this.near(word)]))
-    const like = (word: string, there: string): number => near.get(word)!.get(there) ?? 0
-    const worth = new Map(asked.map((word) => [word, this.worthOf(near.get(word)!)]))
-    const whole = [...worth.values()].reduce((sum, one) => sum + one, 0)
+    const near = asked.map((word) => Float64Array.from(this.words, (there) => likeness(word, there)))
+    const worth = near.map((like) => this.worthOf(like))
+    const whole = worth.reduce((sum, one) => sum + one, 0)
+    let system: { own: readonly Line[]; fit: Fit } | null = null
     return this.entries
       .filter((entry) => (!kinds || kinds.includes(entry.kind)) && (!group || entry.group === group))
-      .map(({ app, id, kind, changes, name, lines }): Found => {
-        let score = 0
-        for (const word of asked) score += worth.get(word)! * Math.max(0, ...lines.map((line) => line.weight * Math.max(0, ...line.words.map((there) => like(word, there)))))
-        // a line that is said in full means more than its words here and there
-        const said = Math.max(0, ...lines.map(({ weight, words }) => (words.length === 0 ? 0 : (weight * words.filter((there) => asked.some((word) => like(word, there) >= 0.6)).length ** 1.5) / words.length)))
+      .map(({ app, id, kind, changes, name, own, lines }): Found => {
+        if (system?.own !== own) system = { own, fit: fitOf(own, near) }
+        const [of, here] = [system.fit, fitOf(lines, near)]
+        const score = worth.reduce((sum, one, i) => sum + one * Math.max(of.best[i]!, here.best[i]!), 0)
         // whoever writes the name of a system means that one
-        const isNamed = name.length > 0 && name.every((there) => asked.some((word) => like(word, there) >= 0.7))
-        return { app, id, kind, score: score / whole + 0.35 * said + (isNamed ? 0.5 : 0) + wanted({ kind, changes }) }
+        const isNamed = name.words.length > 0 && name.words.every((there) => near.some((like) => like[there]! >= 0.7))
+        return { app, id, kind, score: score / whole + 0.35 * Math.max(of.said, here.said) + (isNamed ? 0.5 : 0) + wanted({ kind, changes }) }
       })
       .filter(({ score }) => score > 0.25)
       .map((found) => (connected.has(found.app) ? { ...found, score: found.score + OF_THE_COMPANY } : found))
@@ -138,21 +144,32 @@ export class CatalogueSearch {
       .slice(0, most)
   }
 
-  /** The words of the catalogue that are like this one. */
-  private near(word: string): Map<string, number> {
-    const found = new Map<string, number>()
-    for (const there of this.common.keys()) {
-      const like = likeness(word, there)
-      if (like > 0) found.set(there, like)
-    }
-    return found
-  }
-
-  private worthOf(near: ReadonlyMap<string, number>): number {
+  private worthOf(like: Float64Array): number {
     let count = 0
-    for (const [there, like] of near) if (like >= 0.6) count += this.common.get(there)!
+    for (let there = 0; there < like.length; there++) if (like[there]! >= 0.6) count += this.common[there]!
     return Math.log(1 + this.entries.length / (1 + count)) + 0.1
   }
+}
+
+/** `near`: for each word that was asked, how much of it is in each word of the catalogue. */
+function fitOf(lines: readonly Line[], near: readonly Float64Array[]): Fit {
+  const best = near.map(() => 0)
+  let said = 0
+  for (const { weight, words } of lines) {
+    let some = 0
+    for (const there of words) {
+      let isSaid = false
+      for (let i = 0; i < near.length; i++) {
+        const like = near[i]![there]!
+        if (like * weight > best[i]!) best[i] = like * weight
+        if (like >= 0.6) isSaid = true
+      }
+      if (isSaid) some++
+    }
+    // a line that is said in full means more than its words here and there
+    if (some > 0) said = Math.max(said, (weight * some ** 1.5) / words.length)
+  }
+  return { best, said }
 }
 
 /** How well something fits to the form of the sentence: something that happens, a question, or an order. */

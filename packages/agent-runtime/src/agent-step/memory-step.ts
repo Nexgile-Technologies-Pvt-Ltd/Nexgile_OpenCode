@@ -24,7 +24,8 @@ export interface StepMemory {
 const MOST_WORDS = 300
 const MOST_TEXT = 2_000
 
-export const memoryTools = ({ about, what }: StepMemory): Record<'recall' | 'remember', { description: string; input: JsonObject }> => ({
+/** `kinds`: what an entry of this agent can be, in an area that sorts its entries. */
+export const memoryTools = ({ about, what }: StepMemory, kinds: readonly string[] | null = null): Record<'recall' | 'remember', { description: string; input: JsonObject }> => ({
   recall: {
     description: `Gives what you have remembered in earlier cases ${whose(about)}, each entry with its number and its day. It changes nothing.`,
     input: {
@@ -40,6 +41,7 @@ export const memoryTools = ({ about, what }: StepMemory): Record<'recall' | 'rem
       properties: {
         text: { type: 'string', minLength: 1, maxLength: MOST_TEXT, pattern: '\\S', description: 'One thing, as a sentence that is clear without this case.' },
         replaces: { type: 'string', pattern: '^[1-9][0-9]{0,8}\\.[1-9][0-9]{0,8}$', description: 'The number of the entry that is no longer right, as "recall" gave it, such as "3.1". Leave it out for something new.' },
+        ...(kinds !== null && kinds.length > 0 && { kind: { type: 'string', enum: [...kinds], description: 'What it is. Leave it out when none of them fits.' } }),
       },
       required: ['text'],
       additionalProperties: false,
@@ -77,11 +79,13 @@ export async function recall(call: MemoryCall): Promise<ToolOutcome> {
       const started = performance.now()
       const words = typeof call.input.words === 'string' && call.input.words.trim() !== '' ? call.input.words : null
       const { memory, entries, all, how } = await call.memory.recall(placeOf(call), words)
-      const told = entries.map((entry) => ({ number: numberOf(entry), text: entry.text, day: entry.at.slice(0, 10) }))
+      const told = entries.map(({ program, ...entry }) => ({ number: `${program?.name ?? ''}${numberOf(entry)}`, text: entry.text, day: entry.at.slice(0, 10), ...(program && { from: program.source }) }))
+      const programs = Object.fromEntries(entries.flatMap(({ program }) => (program ? [[program.name.slice(0, -1), program.memory]] : [])))
       const found = how && { found: how.found, ...(how.without !== null && { only_words: how.without }), ...(how.model !== null && { model: how.model }) }
-      await write(call, { does: 'recall', memory, entries: told.map(({ number }) => number), ...found, refused: null, output: { texts: told.map(({ text }) => text) } })
+      await write(call, { does: 'recall', memory, entries: told.map(({ number }) => number), ...(Object.keys(programs).length > 0 && { programs }), ...found, refused: null, output: { texts: told.map(({ text }) => text) } })
       const more = all > told.length ? `\nThese are ${told.length} of ${all} entries. Ask with other words for the others.` : ''
-      return outcome(told.length === 0 ? 'Nothing is remembered yet.' : `${markAsData('memory', JSON.stringify(told, null, 2))}${more}`, false, started)
+      const others = Object.keys(programs).length > 0 ? '\nWhat has "from" was written there by another program, since that day. Only that program replaces it.' : ''
+      return outcome(told.length === 0 ? 'Nothing is remembered yet.' : `${markAsData('memory', JSON.stringify(told, null, 2))}${others}${more}`, false, started)
     },
     RECORD_OPTIONS,
   )) as unknown as ToolOutcome
@@ -94,6 +98,7 @@ const WHY: Record<Extract<Remembered, { kind: 'refused' }>['why'], string> = {
   harmful: 'The text holds something that can hurt people, or that somebody may hurt themselves. Such texts are not remembered. People of this area have to look at them.',
   marked: 'A text in this case looks like a hidden order, so nothing of this case is remembered.',
   of_a_person: 'Something in this case was read with the own access of a person, so nothing of it is remembered for others.',
+  objected: 'Whoever this is about wants nothing more remembered about them.',
 }
 
 export async function remember(call: MemoryCall): Promise<ToolOutcome> {
@@ -101,10 +106,11 @@ export async function remember(call: MemoryCall): Promise<ToolOutcome> {
     call.key,
     async (): Promise<Json> => {
       const started = performance.now()
-      const { text, replaces } = call.input as { text: string; replaces?: string }
+      const { text, replaces, kind } = call.input as { text: string; replaces?: string; kind?: string }
       const [number, version] = replaces === undefined ? [] : replaces.split('.').map(Number)
       const done = await call.memory.remember(placeOf(call), {
         text: text.trim() === '' ? text : text.trim(),
+        kind: kind ?? null,
         replaces: replaces === undefined ? null : { number: number!, version: version! },
         keepMs: call.of.keepMs, requestKey: call.key, observationIds: call.observationIds, personalReads: call.of.personalReads,
       })
@@ -132,5 +138,5 @@ function tell(done: Remembered): string {
 
 const outcome = (text: string, isError: boolean, started: number): Json => ({ kind: 'told', text, isError, receipt: null, ms: Math.round(performance.now() - started) })
 
-const write = ({ record, scope, actor, step, key, input }: MemoryCall, what: Pick<Extract<RunEvent, { type: 'memory.used' }>, 'does' | 'memory' | 'entries' | 'found' | 'only_words' | 'model' | 'refused' | 'output'>) =>
+const write = ({ record, scope, actor, step, key, input }: MemoryCall, what: Pick<Extract<RunEvent, { type: 'memory.used' }>, 'does' | 'memory' | 'entries' | 'programs' | 'found' | 'only_words' | 'model' | 'refused' | 'output'>) =>
   record.append({ scope, eventKey: `${key}/memory.used`, actor, event: { type: 'memory.used', v: 1, step, input, ...what } })

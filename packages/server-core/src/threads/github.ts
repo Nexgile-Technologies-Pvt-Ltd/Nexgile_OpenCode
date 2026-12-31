@@ -146,6 +146,15 @@ function failure(result: CommandResult, what: string): GitHubCliError {
 
 /** A PR as `gh` reaches it: its number, `owner/name` and address. */
 export type PrAddress = Pick<ThreadPr, 'number' | 'repo' | 'url'>
+/** For whom the app opens a pull request, for a host that can do it in their name (PRQ-6): who works in a session, or who pressed the button. */
+export type PullRequestBy = { sessionId: string } | { personId: string }
+export interface PrToCreate {
+  head: string
+  base?: string
+  title: string
+  body: string
+  by?: PullRequestBy
+}
 
 const OWNER_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
@@ -203,7 +212,7 @@ export class ThreadGitHub {
   }
 
   /** **Create PR**: opens a PR from `head` (not a draft); an open one the branch has already is returned instead. */
-  async prCreate(cwd: string, options: { head: string; base?: string; title: string; body: string }): Promise<ThreadPr> {
+  async prCreate(cwd: string, options: PrToCreate): Promise<ThreadPr> {
     const head = branchArg(options.head)
     const existing = await this.prForBranch(cwd, head)
     if (existing && (existing.state === 'open' || existing.state === 'draft')) return existing

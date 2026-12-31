@@ -125,6 +125,9 @@ opens its own chat's server first; a tab you open in the Browser panel opens the
 browser reaches them: not the public network, not another workspace, and not the runner itself. When a port has
 nothing listening, the Browser panel says that nothing listens on it.
 
+People without a place in the workspace, and your own browser, reach such an app at a [preview address](previews.md), where
+that is switched on: whoever may change the workspace makes one for the app, and everybody signs in before they see it.
+
 A server you started in the terminal stops with the shell: when you type `exit`, close or restart the terminal or
 delete the chat, when an operator turns the terminal off, and when the workspace's runner stops. To keep a server
 running after you close the terminal, ask the agent to start it as a dev server.

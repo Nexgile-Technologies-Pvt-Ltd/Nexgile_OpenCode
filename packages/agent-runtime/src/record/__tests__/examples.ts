@@ -34,6 +34,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'step.retried', v: 1, step: 'check-order', person: 'person-4', reason: 'The order of Ada Example was repaired.' },
   { type: 'run.repeated', v: 1, run: 'run-1', as: 'run-2', from: ['check-order'], person: 'person-4', reason: 'Ada Example sent another letter.', changed: ['customer'], input: { customer: 'Ada Example' } },
   { type: 'answers.pinned', v: 1, steps: ['pay>check/2'], reads: ['list-orders'] },
+  { type: 'run.tried_again', v: 1, run: 'run-1', as: 'run-2', from: [], number: 2 },
   { type: 'steps.taken', v: 1, run: 'run-1', steps: [{ step: 'list-orders', kind: 'read', result: 'done', observationIds: ['observation-1'] }, { step: 'ask-again', kind: 'ask', result: 'skipped', observationIds: [] }] },
   { type: 'helper.asked', v: 1, step: 'check-order/clerk/1', helper: 'clerk', input: { customer: 'Ada Example', note: 'Has asked twice.' }, handsOver: ['customer'] },
   {
@@ -54,6 +55,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'memory.proposed', v: 1, step: 'decide', memory: 'memory-1', without: null, facts: [{ as: 'waits', proposal: 'proposal-1', against: '3.1' }, { as: 'left_out', why: 'no_sentence' }], output: { facts: [{ kind: 'How they want to be reached', text: 'Ada Example wants parcels on Mondays.', sentence: 'Please send my parcels on Mondays. Ada Example' }, { kind: 'How they want to be reached', text: 'Ada Example is deaf.', sentence: '' }] } },
   { type: 'kept.found', v: 1, names: ['last-letter', 'customers'], found: ['customers'], values: { customers: ['Ada Example'] } },
   { type: 'knowledge.kept', v: 1, step: 'keep', base: 'solutions', what: 'put', count: 1, change: 7, documents: [{ key: 'ticket-42', title: 'What helped Ada Example', wasThere: true }] },
+  { type: 'fit.checked', v: 1, step: 'answer', sense: { sure: '0.97', why: 'random', then: 'note' }, topics: { is: 'part', sure: '0.94', names: ['Network'], by: 'model', then: 'say', without: null }, became: 'part' },
   {
     type: 'sentences.checked', v: 1, step: 'answer', answer: 1, claims: 3, held: 2, percent: 67, least: '0.8', below: 'person', became: 'asks', person: null, without: null,
     output: {
@@ -185,6 +187,8 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'action.done', v: 3, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list', notes: ['A rule of the system changed the field "to".'], documents: [{ page: 'file/library/1', title: 'Letter of Ada Example', address: 'https://acme.test/letters/ada', version: '3.0', changedAt: '2027-01-04T08:00:00.000Z', why: null, approval: { owner: 'finance-lead', until: '2027-12-31', holdsFor: { country: ['DE'] } } }] },
   { type: 'action.done', v: 4, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list', notes: ['A rule of the system changed the field "to".'], documents: [{ page: 'file/library/1', title: 'Letter of Ada Example', address: 'https://acme.test/letters/ada', version: '3.0', changedAt: '2027-01-04T08:00:00.000Z', why: null, approval: { owner: 'finance-lead', until: '2027-12-31', holdsFor: { country: ['DE'] } } }], used: { statedBytes: 1_200_000, readBytes: 900_000, ms: 1_400 } },
   { type: 'action.done', v: 5, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list', notes: ['A rule of the system changed the field "to".'], documents: [{ page: 'file/library/1', title: 'Letter of Ada Example', address: 'https://acme.test/letters/ada', version: '3.0', changedAt: '2027-01-04T08:00:00.000Z', why: null, approval: { owner: 'finance-lead', until: '2027-12-31', holdsFor: { country: ['DE'] } } }], used: { statedBytes: 1_200_000, readBytes: 900_000, ms: 1_400 }, before: true },
+  { type: 'action.done', v: 6, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list', notes: ['A rule of the system changed the field "to".'], documents: [{ page: 'file/library/1', title: 'Letter of Ada Example', address: 'https://acme.test/letters/ada', version: '3.0', changedAt: '2027-01-04T08:00:00.000Z', why: null, approval: { owner: 'finance-lead', until: '2027-12-31', holdsFor: { country: ['DE'] } } }], used: { statedBytes: 1_200_000, readBytes: 900_000, ms: 1_400 }, before: true, leaves: { system: 'Example Maps', docs: 'https://maps.example.test/terms', hours: 0, stays: ['place'] } },
+  { type: 'results.left', v: 1, systems: [{ name: 'Example Maps', docs: 'https://maps.example.test/terms' }], answers: 2, events: [7, 9, 12], steps: ['find', 'plan'], files: ['file-7'], stays: [{ receipt: 'obs-7', values: ['place-of-Ada-Example'] }] },
   { type: 'action.refused', v: 1, requestKey: 'pay/2', problem },
   { type: 'action.refused', v: 2, requestKey: 'pay/2', problem: said, allowedBy: [] },
   { type: 'action.failed', v: 1, requestKey: 'pay/3', attemptId: null, problem, saw: 'no refund for Ada Example' },
@@ -195,8 +199,10 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   { type: 'approval.asked', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   { type: 'approval.asked', v: 3, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250', peopleNeeded: 2 },
+  { type: 'approval.asked', v: 4, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250', peopleNeeded: 1, outsideNeeded: 3 },
   { type: 'approval.said', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711' },
   { type: 'approval.said', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711', channel: 'teams' },
+  { type: 'approval.said', v: 3, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711', channel: null, goesAt: '2027-01-20T09:00:00.000Z' },
   {
     type: 'approval.decided',
     v: 1,
@@ -228,9 +234,12 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'answered', answer: { address: '1 Example Street' }, person: 'person-3' },
   { type: 'question.answered', v: 2, questionId: 'question-1', result: 'answered', answer: { address: '1 Example Street' }, person: 'person-3', channel: 'slack' },
   { type: 'outside.asked', v: 1, outsideId: 'outside-1', about: 'question', askedId: 'question-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: null, refused: null },
+  { type: 'outside.asked', v: 2, outsideId: 'outside-3', about: 'approval', askedId: 'approval-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: 'person-3', refused: null, group: 'Ada Example', insteadOf: 'outside-1' },
   { type: 'outside.sent', v: 1, outsideId: 'outside-1', kind: 'asked', link: 1, address: 'ada@example.test', subject: 'A question to Ada Example', text: 'Dear Ada Example,\n\nwhich address is right?' },
+  { type: 'outside.sent', v: 2, outsideId: 'outside-3', kind: 'settled', link: 1, address: 'ada@example.test', subject: 'Settled: A question to Ada Example', text: 'Dear Ada Example,\n\nthis is settled.', design: { name: 'customers', number: 3 } },
   { type: 'outside.opened', v: 1, outsideId: 'outside-1', codeSentAt: at },
   { type: 'outside.answered', v: 1, outsideId: 'outside-1', address: 'ada@example.test', openedAt: at, saw: 'Which address of Ada Example is right?' },
+  { type: 'outside.answered', v: 2, outsideId: 'outside-3', address: 'ada@example.test', openedAt: at, saw: 'Which address of Ada Example is right?', about: 'approval', askedId: 'approval-1', said: 'no', answer: null, reason: 'Ada Example does not agree' },
   { type: 'outside.ended', v: 1, outsideId: 'outside-2', result: 'taken_back', by: 'person-3' },
   {
     type: 'content.checked',

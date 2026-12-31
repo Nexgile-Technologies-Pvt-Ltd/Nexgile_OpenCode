@@ -1,4 +1,5 @@
 /** What a package adds to the rules of an area (SAF-1), for whoever reads what holds there: only what is stricter than the area is already. */
+import { looserSense, type OnlyTopics, type SenseRule } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, HARM_RULES, type HarmLevel, type HarmRule, ORDER_MARKS } from '../contracts/index.ts'
 import type { ContentPolicy, Topic } from './policy.ts'
 
@@ -11,6 +12,10 @@ export interface AddedRules {
   harm: Array<{ kinds: ContentHarm[]; level: HarmLevel; places: ContentPlace[]; then: HarmRule }>
   /** After a hidden order the next change waits for a person, and in the area it does not. */
   ordersWait: boolean
+  /** Lists of topics that the agents of the package have to fit too. */
+  onlyTopics: OnlyTopics[]
+  /** What holds of texts without sense, where the package asks for more of it. */
+  sense: SenseRule | null
 }
 
 const joined = (values: readonly string[]): string => values.join()
@@ -43,7 +48,9 @@ export function addedRules(area: ContentPolicy, withIt: ContentPolicy): AddedRul
         return !isStricter(harm, place, level) || (below !== undefined && isStricter(harm, place, below) && harmAt(withIt, harm, place, below) === then) ? null : then
       }).map((line) => ({ ...line, level }))),
     ordersWait: ORDER_MARKS.some((mark) => withIt.marks[mark] !== area.marks[mark]),
+    onlyTopics: withIt.onlyTopics.filter((list) => !area.onlyTopics.includes(list)),
+    sense: withIt.sense && looserSense(withIt.sense, area.sense).length > 0 ? withIt.sense : null,
   }
 }
 
-export const addsNothing = ({ data, own, topics, harm, ordersWait }: AddedRules): boolean => !ordersWait && [data, own, topics, harm].every((list) => list.length === 0)
+export const addsNothing = ({ data, own, topics, harm, ordersWait, onlyTopics, sense }: AddedRules): boolean => !ordersWait && sense === null && [data, own, topics, harm, onlyTopics].every((list) => list.length === 0)

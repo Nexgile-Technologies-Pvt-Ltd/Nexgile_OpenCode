@@ -4,10 +4,11 @@
  */
 import type { StudioLinkAreaBudget } from '@nexgile/agent-spec/studio-link'
 import { type BudgetDesk, windowOfBudget } from '@nexgile/agent-runtime/budgets'
-import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
+import type { CaseSetDesk, CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
+import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { type OrderRunners, StudioLink, type StudioLinkOptions, StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -65,10 +66,10 @@ export async function budgetOfArea(budgets: Pick<BudgetDesk, 'list'>, clock: Clo
 }
 
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, trust, caseTests, clock, log, health }: { settings: Settings; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, mailDesigns, trust, caseTests, caseSets, clock, log, health }: { settings: Settings; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; mailDesigns: MailDesigns; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; caseSets: Pick<CaseSetDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
-    store, clock, health, runners, contentRules, trust, proofs: createAreaProofs({ settings, areaSettings, budgets, store, clock }), keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, get files() { return hasFeature(settings, area.id, 'files') }, get chat() { return hasFeature(settings, area.id, 'chat') }, databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
+    store, clock, health, runners, contentRules, mailDesigns: () => (settings.areas.some(({ id }) => hasFeature(settings, id, 'flows')) ? mailDesigns : null), trust, proofs: createAreaProofs({ settings, areaSettings, budgets, store, clock }), keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, get files() { return hasFeature(settings, area.id, 'files') }, get chat() { return hasFeature(settings, area.id, 'chat') }, databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
     async codeOf(area) {
       const off = await code.whyOff(area)
       return off === null ? 'on' : off.code === 'not_allowed' ? 'off' : 'not_here'
@@ -76,13 +77,15 @@ export function createStudio({ settings, connectionsNow, areaSettings, store, ne
     agentsOf: async (area) => (await releases.inUse(area, { active: true })).flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))),
     budgetOf: (area) => budgetOfArea(budgets, clock, area),
     limits: () => budgets.limitsNow(),
+    useOf: (area) => (hasFeature(settings, area, 'usage') ? { tells: areaSettings.of(area, 'tellsUse'), saves: areaSettings.of(area, 'usage').saves } : { tells: 'no', saves: [] }),
     keepsBack: settings.studio.keepsBack,
     console: settings.studio.tellsConsole ? `${settings.address.origin}${settings.address.path}` : null,
     async onTakenBack(digests) {
       for (const { id: area } of settings.areas) for (const release of await releases.takeBack(area, digests)) log.warn('release_taken_back', { area, release: release.id, package: release.package, version: release.version })
     },
     sendCases: (post) => caseTests.sendAll(post),
-    say: ({ event, ...fields }) => log[['studio_away', 'studio_case_waits', 'studio_refused', 'studio_clock_wrong', 'studio_numbers_left_out', 'studio_content_rules_not_taken'].includes(event) ? 'warn' : 'info'](event, fields),
+    sendCaseSets: (post) => caseSets.sendAll(post),
+    say: ({ event, ...fields }) => log[['studio_away', 'studio_case_waits', 'studio_case_set_waits', 'studio_refused', 'studio_clock_wrong', 'studio_numbers_left_out', 'studio_content_rules_not_taken', 'studio_mail_design_not_taken'].includes(event) ? 'warn' : 'info'](event, fields),
     onError: (err) => log.error('studio_failed', errorWords(err)),
   })
 }

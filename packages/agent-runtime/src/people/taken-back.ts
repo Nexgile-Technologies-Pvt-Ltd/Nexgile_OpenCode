@@ -1,6 +1,6 @@
 /** Takes back what one part of a run has asked people for (FLW-7): a person has ended this part alone, and the rest of the run goes on. */
 import { type ApprovalRow, getApproval, getQuestion, holdLiveInbox, type InboxKind, lockInboxOfRun, type AreaTx, type QuestionRow } from '../store/index.ts'
-import { finishApproval, finishQuestion, tellYes } from './change.ts'
+import { finishApproval, finishQuestion, hasYes, tellYes } from './change.ts'
 import type { PeopleDeps } from './deps.ts'
 
 export interface HeldAsked {
@@ -31,7 +31,7 @@ export async function heldFor(tx: AreaTx, runId: string, key: string): Promise<H
 export async function takeBack(deps: PeopleDeps, tx: AreaTx, { approvals, questions }: HeldAsked, reason: string, now: Date): Promise<Array<{ kind: InboxKind; id: string }>> {
   for (const row of approvals) {
     await finishApproval(deps, tx, row, 'withdrawn', reason, now, true)
-    if (row.state === 'given') await tellYes(tx, row, now)
+    if (hasYes(row)) await tellYes(tx, row, now)
   }
   for (const row of questions) await finishQuestion(deps, tx, row, { state: 'withdrawn', reason, isHeard: true }, now)
   return [...approvals.map(({ id }) => ({ kind: 'approval' as const, id })), ...questions.map(({ id }) => ({ kind: 'question' as const, id }))]

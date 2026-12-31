@@ -133,6 +133,8 @@ export function startWeaviate({ port, key = 'made-up-weaviate-key', isOld = fals
   }
   const put = (one: Fields): string | null => {
     const { class: name, id, vector, vectors, tenant, properties = {} } = one
+    // to write makes the collection, without a word
+    if (!collections.has(name)) collections.set(name, { definition: { class: name, properties: [], vectorizer: 'none', vectorIndexConfig: { distance: 'cosine' } }, tenants: new Map([['', new Map()]]) })
     const collection = there(name)
     if (!UUID.test(id)) return `invalid UUID ${String(id)}`
     const names = Object.keys(vectorsOf(collection))

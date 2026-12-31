@@ -8,14 +8,14 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
-import { isText } from '../common.ts'
+import { asHtml, isText } from '../common.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
 import { textOfPage } from '../texts/page.ts'
 import { boxOf, listed, quoted, sentInParts, timeOf } from './common.ts'
 
-interface Somebody { emailAddress?: { name?: string; address?: string } }
+export interface Somebody { emailAddress?: { name?: string; address?: string } }
 export interface Mail {
   id: string
   conversationId?: string
@@ -32,11 +32,11 @@ export interface Mail {
   body?: { contentType?: string; content?: string }
   attachments?: Attached[]
 }
-interface Attached { '@odata.type'?: string; id: string; name?: string | null; contentType?: string | null; size?: number; isInline?: boolean }
-interface Folder { id: string; displayName: string; childFolderCount?: number; totalItemCount?: number; unreadItemCount?: number }
-type Box = ReturnType<typeof boxOf>
+export interface Attached { '@odata.type'?: string; id: string; name?: string | null; contentType?: string | null; size?: number; isInline?: boolean }
+export interface Folder { id: string; displayName: string; parentFolderId?: string; childFolderCount?: number; totalItemCount?: number; unreadItemCount?: number }
+export type Box = ReturnType<typeof boxOf>
 
-const MB = 1024 * 1024
+export const MB = 1024 * 1024
 /** A company can allow more, and many do not: https://learn.microsoft.com/en-us/office365/servicedescriptions/exchange-online-service-description/exchange-online-limits#message-limits */
 export const MOST_SENT = 25 * MB
 /** "This operation limits the size of the attachment you can add to under 3 MB": https://learn.microsoft.com/en-us/graph/api/message-post-attachments */
@@ -47,7 +47,7 @@ const ATTACHED = 'id,name,contentType,size,isInline'
 /** Only programs see it: https://learn.microsoft.com/en-us/graph/api/resources/extended-properties-overview */
 const MARK = 'String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall'
 
-const mailsOf = (all: readonly Somebody[] | undefined): string[] => (all ?? []).flatMap(({ emailAddress }) => (isText(emailAddress?.address) ? [emailAddress.address] : []))
+export const mailsOf = (all: readonly Somebody[] | undefined): string[] => (all ?? []).flatMap(({ emailAddress }) => (isText(emailAddress?.address) ? [emailAddress.address] : []))
 
 export function shown(mail: Mail): JsonObject {
   const from = mail.from?.emailAddress
@@ -61,11 +61,11 @@ export function shown(mail: Mail): JsonObject {
 // ── Folders ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Graph knows them by these names in every language: https://learn.microsoft.com/en-us/graph/api/resources/mailfolder */
-const OF_OUTLOOK = ['inbox', 'drafts', 'sentitems', 'deleteditems', 'archive', 'junkemail', 'outbox']
+export const OF_OUTLOOK = ['inbox', 'drafts', 'sentitems', 'deleteditems', 'archive', 'junkemail', 'outbox']
 const MOST_FOLDERS = 500
 
 /** All of them with their whole names, "Invoices/2026". */
-async function foldersOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box): Promise<Array<Folder & { path: string }>> {
+export async function foldersOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box): Promise<Array<Folder & { path: string }>> {
   const all: Array<Folder & { path: string }> = []
   const query = { $select: 'id,displayName,childFolderCount,totalItemCount,unreadItemCount' }
   const below: Array<Folder & { path: string }> = []
@@ -87,7 +87,7 @@ async function foldersOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box): 
   return all
 }
 
-const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 /** By its number, by the name that Outlook gives it in every language, or by the name that the person sees. */
 export async function folderNamed(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box, asked: string): Promise<string> {
   const name = asked.trim()
@@ -287,8 +287,15 @@ async function attach(parts: FunctionParts, box: Box, draft: string, file: AppFi
   await sentInParts(parts, 'mail-files', (value as { uploadUrl: string }).uploadUrl, file, { prepares: true })
 }
 
+/** What this mail comes from. Null: it is a new one. */
+export interface From { mail: Json; as: 'createReply' | 'createReplyAll' | 'createForward' }
+/** Our text above the mail that goes on, as Outlook writes it. */
+const above = (text: string, { contentType = 'text', content = '' }: NonNullable<Mail['body']>): Mail['body'] =>
+  contentType.toLowerCase() === 'html'
+    ? { contentType: 'html', content: /<body[^>]*>/i.test(content) ? content.replace(/<body[^>]*>/i, (tag) => `${tag}<div>${asHtml(text)}</div><br>`) : `<div>${asHtml(text)}</div><br>${content}` }
+    : { contentType: 'text', content: `${text}\n\n${content}` }
 /** Nobody but its owner sees a draft, so when something goes wrong here, nothing has happened. */
-async function makeDraft(parts: FunctionParts, box: Box, answered: Json | undefined): Promise<Made> {
+async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Promise<Made> {
   const { input } = parts
   const [to, cc, bcc] = [addressesIn(input.to), addressesIn(input.cc), addressesIn(input.bcc)]
   const files = await filesFor(parts)
@@ -299,18 +306,21 @@ async function makeDraft(parts: FunctionParts, box: Box, answered: Json | undefi
   }
   const how = { prepares: true } as const
   // Graph writes the old mail below its answer. Only what somebody has seen before goes out, so our text takes the place of all of it.
-  const asked = isText(answered)
-    ? sent(parts, 'POST', `${box.path}/messages/{answered}/createReply`, { values: { ...box.values, answered }, body: { message: marks }, how })
+  const asked = from !== null
+    ? sent(parts, 'POST', `${box.path}/messages/{from}/${from.as}`, { values: { ...box.values, from: from.mail }, body: { message: marks }, how: { ...how, asFile: MOST_PAGE } })
     : sent(parts, 'POST', `${box.path}/messages`, { values: box.values, body: { subject: String(input.subject ?? ''), ...content }, how })
-  const { value } = await asked.catch(async (error: unknown) => {
+  const answer = await asked.catch(async (error: unknown) => {
     // perhaps only the answer was lost, and the next try is another call that does not know of this draft
     if (refusalIn(error) === null) await cleared(parts, box).catch(() => undefined)
     throw error
   })
-  const { id, conversationId = '' } = value as unknown as Mail
+  const value = (answer.file === null ? answer.value : jsonIn(answer)) as unknown as Mail
+  const { id, conversationId = '', body: old = {} } = value
   if (!isText(id)) throw new TypeError('This is no draft.')
   try {
-    if (isText(answered)) await sent(parts, 'PATCH', `${box.path}/messages/{id}`, { values: { ...box.values, id }, body: content, how: { ...how, mayRepeat: true } })
+    // only a mail that goes on as a whole keeps the old one below
+    const body = from?.as === 'createForward' ? { ...content, body: above(String(input.text ?? ''), old) as Json } : content
+    if (from !== null) await sent(parts, 'PATCH', `${box.path}/messages/{id}`, { values: { ...box.values, id }, body, how: { ...how, mayRepeat: true } })
     for (const file of files) await attach(parts, box, id, file)
   } catch (error) {
     await thrownAway(parts, box, id).catch(() => undefined)
@@ -328,18 +338,18 @@ async function cleared(parts: FunctionParts, box: Box): Promise<void> {
 }
 
 /** The draft of this call, whole and with its files. It is made once, however often the call runs. */
-async function readyDraft(parts: FunctionParts, box: Box, answered: Json | undefined): Promise<Made & { isNew: boolean }> {
+async function readyDraft(parts: FunctionParts, box: Box, from: From | null): Promise<Made & { isNew: boolean }> {
   const { known, writeDown } = parts
   if (known !== null && isText(known.draft)) return { draft: known.draft, conversation: String(known.conversation), isNew: false }
   if (known === null) await writeDown({ begun: true })
   else await cleared(parts, box)
-  const made = await makeDraft(parts, box, answered)
+  const made = await makeDraft(parts, box, from)
   await writeDown({ ...made })
   return { ...made, isNew: true }
 }
 
 const draftMail: AppFunction = async (parts) => {
-  const { draft, conversation } = await readyDraft(parts, boxOf(parts.input), parts.input.answerTo)
+  const { draft, conversation } = await readyDraft(parts, boxOf(parts.input), isText(parts.input.answerTo) ? { mail: parts.input.answerTo, as: 'createReply' } : null)
   return { draft, conversation }
 }
 
@@ -365,11 +375,12 @@ const deleteDraft: AppFunction = async (parts) => {
 }
 
 const GONE = 'The draft of this mail is gone: the try before this one has sent it, or somebody has deleted it. Look among the sent mails.'
-const sendMail = (isAnswer: boolean): AppFunction => async (parts) => {
+/** `as`: how it comes from the mail that the input names. Null: it is a new one. */
+export const sendMail = (as: From['as'] | null): AppFunction => async (parts) => {
   const { input, writeDown } = parts
   if (addressesIn(input.to).length === 0) throw new BadInput('Say to whom it goes.')
   const box = boxOf(input)
-  const { draft, conversation, isNew } = await readyDraft(parts, box, isAnswer ? input.mail : undefined)
+  const { draft, conversation, isNew } = await readyDraft(parts, box, as === null ? null : { mail: input.mail!, as })
   const answer = { mail: draft, conversation }
   if (!isNew) {
     const mail = await mailWith(parts, box, draft, 'id,isDraft')
@@ -390,7 +401,7 @@ const sendMail = (isAnswer: boolean): AppFunction => async (parts) => {
 // ── Moving and marking ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Gives the folder where it was, so the same action puts it back. A mail keeps its number here when it is moved. */
-const moveMail: AppFunction = async (parts) => {
+export const moveMail: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
   const box = boxOf(input)
   const mail = String(input.mail)
@@ -426,6 +437,6 @@ const markMail: AppFunction = async (parts) => {
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-mails': findMails, 'read-mail': readMail, 'read-conversation': readConversation, 'find-folders': findFolders, 'draft-mail': draftMail, 'delete-draft': deleteDraft, 'send-mail': sendMail(false), 'answer-mail': sendMail(true),
+  'find-mails': findMails, 'read-mail': readMail, 'read-conversation': readConversation, 'find-folders': findFolders, 'draft-mail': draftMail, 'delete-draft': deleteDraft, 'send-mail': sendMail(null), 'answer-mail': sendMail('createReply'),
   'move-mail': moveMail, 'mark-mail': markMail,
 }

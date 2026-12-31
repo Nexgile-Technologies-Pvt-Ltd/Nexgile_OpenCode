@@ -30,7 +30,7 @@ test('a grower hears about its own plants, and nothing about the customer', asyn
 
 test('three tries, then the desk is told', async () => {
   const { queue, outbox, bodies } = growers([500, 500, 500])
-  await queue.send('order.cancelled', { orderId: 'QF-1', email: 'nela@quillfern.test', reason: '', lines: LINES })
+  await queue.send('order.paid', { orderId: 'QF-1', email: 'nela@quillfern.test', lines: LINES })
   await queue.settled()
   expect(bodies).toHaveLength(3)
   expect((await outbox.to('desk@quillfern.test'))[0]?.subject).toBe('Dellbrook Nursery was not told about QF-1')

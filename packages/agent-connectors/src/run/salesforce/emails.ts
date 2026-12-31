@@ -84,7 +84,7 @@ function sortedOut(there: readonly Somebody[], missing: readonly string[]): { pe
   }
   return { people, leftOut }
 }
-const WHY = { wants_none: 'want no mail', no_address: 'have no address', bounced: 'have an address from which mail comes back', not_there: 'are not there, or the account of the connection may not see them', twice: 'have the address of somebody before them', closed: 'are leads that have become customers: take the contact', not_allowed: 'may not be written to', is_so_already: 'have it already' } as const
+const WHY: Readonly<Record<string, string>> = { wants_none: 'want no mail', no_address: 'have no address', bounced: 'have an address from which mail comes back', not_there: 'are not there, or the account of the connection may not see them', twice: 'have the address of somebody before them', closed: 'are leads that have become customers: take the contact', not_allowed: 'may not be written to', is_so_already: 'have it already' }
 
 /** In whose name it goes out: that of the account, or an address that the company has set up for all. */
 async function senderOf(parts: ShowParts): Promise<NonNullable<ShownBefore['as']>> {

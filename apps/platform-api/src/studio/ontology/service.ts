@@ -20,7 +20,7 @@ import type { z } from 'zod'
 import type { ProjectStanding } from '../../authz/studio-project.ts'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
-import { refuseLocked } from '../locks/check.ts'
+import { refuseChange } from '../branches/check.ts'
 import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
 import { approvesIn, releaseApprovalOf } from '../rights.ts'
@@ -126,7 +126,7 @@ export async function mapReviewers(tx: OrgTx, projectId: string): Promise<Studio
 
 export async function setMap(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, to: StudioMapSettings): Promise<StudioMapSettings> {
   const head = await holdMap(tx, await holdProject(tx, projectId))
-  await refuseLocked(env, tx, projectId, 'project')
+  await refuseChange(env, tx, actor, projectId, 'project')
   if (head.peopleForFinal !== to.peopleForFinal) {
     await setHead(tx, projectId, to)
     await record(env, tx, actor, 'studio.map.settings_changed', projectId, { peopleForFinal: { from: head.peopleForFinal, to: to.peopleForFinal } })
@@ -314,7 +314,7 @@ export async function decide(env: StudioEnv, tx: OrgTx, actor: MapActor, caller:
   const head = await holdMap(tx, project)
   const row = known(await readEntry(tx, projectId, key))
   // also a decision that changes the map alone: it would change the file the next time
-  await refuseLocked(env, tx, projectId, [fileOf(key.kind, key.id)])
+  await refuseChange(env, tx, actor, projectId, [fileOf(key.kind, key.id)])
   const at = new Date(env.now())
   const now: Situation = { env, tx, actor, caller, project, head, key, row, at }
   await sameAsSeen(now, body.revision)
@@ -381,7 +381,7 @@ const decisionOf = ({ key, row, actor, at }: Situation, decision: NewDecision['d
 export async function approveTogether(env: StudioEnv, tx: OrgTx, actor: MapActor, caller: Caller, projectId: string, body: z.output<typeof StudioMapApprove>): Promise<StudioMapApproved> {
   const project = await holdProject(tx, projectId)
   const head = await holdMap(tx, project)
-  await refuseLocked(env, tx, projectId, body.entries.map(({ kind, id }) => fileOf(kind, id)))
+  await refuseChange(env, tx, actor, projectId, body.entries.map(({ kind, id }) => fileOf(kind, id)))
   const at = new Date(env.now())
   const rows = new Map((await readEntries(tx, projectId, body.entries.map(({ kind, id }) => ({ kind, id })))).map((row) => [fileOf(row.entry.kind, row.entry.content.id), row]))
   const refused: Array<StudioMapKey & { reason: StudioMapRefusal }> = []

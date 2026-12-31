@@ -169,7 +169,7 @@ export async function startSingleStore({ port = 0, user = 'reader', password = '
   const at = (server.address() as AddressInfo).port
   const cut = (): void => { for (const socket of sockets) socket.destroy() }
   return {
-    url: `mysql://${user}:${password}@127.0.0.1:${at}/`, port: at, questions,
+    url: `mysql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@127.0.0.1:${at}/`, port: at, questions,
     fail: (how, times = 1) => void faults.push(...new Array<Fault>(times).fill(how)),
     answers(does) {
       isThere = does

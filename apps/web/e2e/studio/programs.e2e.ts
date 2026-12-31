@@ -16,11 +16,11 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { INSTALL_LINES, librariesFor, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, programExample, type ProgramLibrary } from '@nexgile/agent-spec/program-libraries'
+import { GUARD_GUIDE, guardExample, INSTALL_LINES, librariesFor, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, programExample, type ProgramLibrary } from '@nexgile/agent-spec/program-libraries'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { freshOwner } from '../support/notifications.ts'
-import { STAGING_DIR } from '../support/people.ts'
+import { atProvider, STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
@@ -300,6 +300,8 @@ test('the ticked rights and the open example are still there after a sign-in aga
   await dialog(page).locator('[data-create-token-submit]').click()
   const back = new URL((await signIn).url()).searchParams.get('returnTo')!
   await page.unroute(/\/me\/api-tokens$/)
+  // a tab that is still on its way there cannot go elsewhere in Firefox
+  await atProvider(page)
 
   const second = await context.newPage()
   for (const one of [page, second]) {
@@ -547,6 +549,68 @@ test('the libraries for programs that start runs: a run in each language, to cop
       }
       if (width < 400) expect(await tooSmall(card), `the libraries at ${width} px`).toEqual([])
       await shot(page, `libraries-${colorScheme}-${width}`)
+    }
+    await expectNoSeriousViolations(page)
+  }
+})
+
+test('how a program tells agents what it knows stands beside each language, and only with the part Memory', async ({ page, org, browserName, context }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+  const memory = page.locator('[data-programs-memory]')
+  await setGaps(page.request, org, 'mem', false)
+  await openPrograms(page, org)
+  await expect(page.locator('[data-programs-library]')).toBeVisible()
+  await expect(memory).toHaveCount(0)
+  await setGaps(page.request, org, 'mem', true)
+  await page.reload()
+  await expect(memory.getByRole('heading', { level: 3, name: en('studio.programs.libraries.memory'), exact: true })).toBeVisible()
+  const card = page.locator('[data-programs-libraries]')
+  for (const name of PROGRAM_LIBRARIES) {
+    await card.getByRole('tab', { name: PROGRAM_LIBRARY_NAMES[name], exact: true }).click()
+    expect(await memory.locator('[data-programs-memory-example]').evaluate((element) => element.textContent)).toBe(memoryExample(name))
+    await memory.locator('[data-programs-copy="memory"]').press('Enter')
+    await expect(card.getByRole('status')).toHaveText(en('studio.programs.build.wasCopied'))
+    if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(memoryExample(name))
+  }
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    for (const [width, height] of [[1440, 900], [390, 844], [320, 568]] as const) {
+      await page.setViewportSize({ width, height })
+      await expect(() => expectNoSidewaysScroll(page, `the memory at ${width} px`)).toPass({ timeout: 5_000 })
+      if (width < 400) expect(await tooSmall(card), `the memory at ${width} px`).toEqual([])
+      await shot(page, `libraries-memory-${colorScheme}-${width}`)
+    }
+    await expectNoSeriousViolations(page)
+  }
+})
+
+test('the checks for a program with a model of its own: the request in five ways, to copy, and the way to the guide (GRD-6)', async ({ page, org, browserName, context }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+  await openPrograms(page, org)
+  const card = page.locator('[data-programs-checks]')
+  await expect(card.getByRole('heading', { level: 2, name: en('studio.programs.checks.title'), exact: true })).toBeVisible()
+  const hands = new Hands(page, false)
+  await hands.reach(card.getByRole('tab', { name: 'cURL', exact: true }))
+  for (const [way, name] of [['curl', 'cURL'], ['python', 'Python'], ['typescript', 'TypeScript'], ['java', 'Java'], ['csharp', 'C#']] as const) {
+    const tabOf = card.getByRole('tab', { name, exact: true })
+    await expect(tabOf).toBeFocused()
+    await expect(tabOf).toHaveAttribute('aria-selected', 'true')
+    expect(await card.locator('[data-programs-check]').evaluate((element) => element.textContent)).toBe(guardExample(way, 'prompt'))
+    await page.keyboard.press('ArrowRight')
+  }
+  // behind the last one the first one comes again
+  await expect(card.getByRole('tab', { name: 'cURL', exact: true })).toBeFocused()
+  await card.locator('[data-programs-copy="checks"]').click()
+  await expect(card.getByRole('status')).toHaveText(en('studio.programs.build.wasCopied'))
+  await expect(page.locator('[data-programs-libraries] [data-programs-copied]')).toHaveText('')
+  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(guardExample('curl', 'prompt'))
+  await expect(card.locator('[data-programs-checks-guide]')).toHaveAttribute('href', GUARD_GUIDE)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    for (const [width, height] of [[1440, 900], [390, 844], [320, 568]] as const) {
+      await page.setViewportSize({ width, height })
+      await expect(() => expectNoSidewaysScroll(page, `the checks at ${width} px`)).toPass({ timeout: 5_000 })
+      if (width < 400) expect(await tooSmall(card), `the checks at ${width} px`).toEqual([])
     }
     await expectNoSeriousViolations(page)
   }

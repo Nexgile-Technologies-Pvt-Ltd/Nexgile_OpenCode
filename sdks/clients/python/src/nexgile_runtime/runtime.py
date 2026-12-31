@@ -16,11 +16,13 @@ from urllib.parse import quote
 
 from ._line import BROKEN, Line, Time
 from .api import ROUTES
-from .errors import FileRefused, NotReached, Refused, RunFailed
+from .errors import FileRefused, NexgileError, NotReached, Refused, RunFailed
+from .memory import Memory
 
 if TYPE_CHECKING:
     from .agents import Agent
     from .api import FileInfo, RunInfo, Starts
+    from .guard import Guard
 
 PIECE = 1024 * 1024
 """So many bytes of a file go in one request."""
@@ -81,8 +83,7 @@ class Run:
     """A run that was started. Nothing is asked before a method is called."""
 
     def __init__(self, area: Area, run_id: str, started: dict[str, Any] | None = None) -> None:
-        self._area = area
-        self.id = run_id
+        self._area, self.id = area, run_id
         self.started = started or {}
         """What the start has answered: `isNew`, and `waitsFor` when a budget lets it wait."""
 
@@ -156,6 +157,8 @@ class Area:
 
     def __init__(self, line: Line, name: str) -> None:
         self.line, self.name = line, name
+        self.memory = Memory(self)
+        """What agents remember about a customer, a person, a case or the area."""
 
     def __repr__(self) -> str:
         return f"Area({self.name!r} of {self.line.address!r})"
@@ -321,6 +324,18 @@ class Area:
         from .agents import Agent
 
         return Agent(self, name)
+
+    def guard(self, *policies: str, when_away: Callable[[NexgileError], None] | None = None, limit: float = 10) -> Guard:
+        """
+        Checks for a program with a model of its own (docs/agents/checks-for-programs.md), by one or several policies of the area: `finance.guard("shop").prompt(text)`.
+
+        So many seconds an answer is waited for. When the Runtime does not answer in time, or with a 500, the call raises, and nothing goes on
+        unchecked. With `when_away` what was given goes on as it is, with `not_checked` among its `gaps`, and this function hears why, so that somebody
+        can note it. A no of the Runtime always raises.
+        """
+        from .guard import Guard
+
+        return Guard(self, policies, when_away, limit)
 
 
 _BYTES = {"Content-Type": "application/octet-stream"}

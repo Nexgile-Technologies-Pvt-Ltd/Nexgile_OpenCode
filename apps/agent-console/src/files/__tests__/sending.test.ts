@@ -331,7 +331,7 @@ describe('a file on its way', () => {
 
   test('is refused by the Runtime, with the reason that it gives', async () => {
     const cases: Array<[Error, string, string | null]> = [
-      [no(429, 'too_many', 'too_many_files'), 'too_many', 'r-7'], [no(409, 'conflict', 'area_full'), 'full', 'r-7'], [no(400, 'bad_request', 'file_name'), 'name', 'r-7'], [no(403, 'forbidden'), 'may_not', 'r-7'],
+      [no(429, 'too_many', 'too_many_files'), 'too_many', 'r-7'], [no(409, 'conflict', 'area_full'), 'full', 'r-7'], [no(409, 'conflict', 'runtime_full'), 'runtime_full', 'r-7'], [no(400, 'bad_request', 'file_name'), 'name', 'r-7'], [no(403, 'forbidden'), 'may_not', 'r-7'],
       [no(404, 'not_found'), 'may_not', 'r-7'], [no(400, 'bad_request'), 'other', 'r-7'], [no(400, 'bad_request', 'of_a_newer_runtime'), 'other', 'r-7'], [no(500, 'internal'), 'other', 'r-7'],
     ]
     for (const [error, problem, requestId] of cases) {

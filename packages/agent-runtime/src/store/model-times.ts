@@ -1,4 +1,4 @@
-/** How long the models of an area take, from their calls in `model_calls` (SEE-1). Only calls that were measured are there. */
+/** How long the models of an area take, from their calls in `model_calls` (SEE-1). Only calls that were measured are there. One that was broken off with its run says nothing about a model, and is left out. */
 import { all, type AreaTx, sqlOf } from './internal.ts'
 
 /** Of all numbers the one that 50, 95 and 99 of 100 do not go over. `of`: from so many calls, because the others say nothing about it. */
@@ -50,7 +50,7 @@ export async function timesOfModels(tx: AreaTx, { days, now }: { days: number; n
     with found as (
       select c.connection, c.model, (c.at at time zone a.time_zone)::date as day, c.failure, c.ms, c.first_word_ms, c.thinking, case when c.failure is null and c.writing_ms > 0 then c.words / c.writing_ms * 1000 end as speed
       from areas a join model_calls c on c.area_id = a.id
-      where a.id = ${tx.area} and c.at >= ((${now}::timestamptz at time zone a.time_zone)::date - (${days}::int - 1))::timestamp at time zone a.time_zone and c.at <= ${now}
+      where a.id = ${tx.area} and c.at >= ((${now}::timestamptz at time zone a.time_zone)::date - (${days}::int - 1))::timestamp at time zone a.time_zone and c.at <= ${now} and c.failure is distinct from 'canceled'
     )
     select connection, model, day::text as day, count(*)::int as calls, count(failure)::int as failed, count(first_word_ms)::int as "firstWords", count(thinking)::int as told,
       array_to_json(percentile_disc(string_to_array(${at}, ',')::float8[]) within group (order by first_word_ms))::text as "firstWord",

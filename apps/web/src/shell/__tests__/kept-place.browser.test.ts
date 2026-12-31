@@ -42,6 +42,14 @@ describe.skipIf(fixture.isMissing)('the place of a page', () => {
     })
   }, 60_000)
 
+  test('a link to another page: what the two have in common begins at the top, also where the page scrolls in a part of `main`; the menu stays', async () => {
+    await atList(async (page) => {
+      for (const [of, to] of [['#below-the-bar', 90], ['nav', 70]] as const) await page.locator(of).evaluate((one, top) => { one.scrollTop = top }, to)
+      await follow(page, 30)
+      expect([await down(page), await down(page, '#below-the-bar'), await down(page, 'nav')]).toEqual([0, 0, 70])
+    })
+  }, 60_000)
+
   test('something new stands above: the same row is at the edge; where that row is another one, the same number of pixels', async () => {
     await atList(async (page) => {
       const seen = await page.locator('#row-30').evaluate((row) => Math.round(row.getBoundingClientRect().top))

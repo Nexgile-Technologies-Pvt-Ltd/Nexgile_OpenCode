@@ -14,6 +14,7 @@
  *
  * Development and tests only; it listens on 127.0.0.1, calls nothing, and what is in it is gone when it stops.
  */
+import { drawnSite } from './fake-drawn-site.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export interface FakePage {
@@ -242,6 +243,7 @@ async function ofDevelopers(site: FakeWebsite, request: Request, url: URL): Prom
 if (import.meta.main) {
   refuseOutsideDevelopment('fake-website')
   const at = process.argv.indexOf('--port')
-  const site = startFakeWebsite({ port: at < 0 ? 4166 : Number(process.argv[at + 1]), robots: ODD_ROBOTS })
-  console.log(`[fake-website] a made-up help site with ${site.pages.size} pages is at ${site.origin}; what to change on it: ${site.origin}/_dev`)
+  const pages = new Map([...helpSite(), ...drawnSite()])
+  const site = startFakeWebsite({ port: at < 0 ? 4166 : Number(process.argv[at + 1]), robots: ODD_ROBOTS, pages })
+  console.log(`[fake-website] a made-up help site with ${site.pages.size} pages is at ${site.origin}, and pages that need their scripts at ${site.origin}/app, /shop and /parts/0; what to change on it: ${site.origin}/_dev`)
 }

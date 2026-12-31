@@ -134,6 +134,42 @@ test('what does not hold here is named: a rule of a newer Studio, a server that 
   company.fails('empty', 0)
 }, 60_000)
 
+test('whether an agent of the area would work on it: the judge of the area says it from the whole talk, and a text without sense costs nothing (GRD-5)', async () => {
+  await start()
+  const ofPackage = { only_topics: { topics: [{ name: 'Computers', about: 'Laptops and screens' }, { name: 'Network', about: 'WLAN and VPN' }], says: 'I help with computers and the network.' }, sense: {} }
+  vendors.plan({ kind: 'text', text: ['{"talk": false, "parts": [{"topics": [2], "sure": 94, "called": "slow VPN"}, {"topics": [], "sure": 91, "called": "Holiday"}]}'] })
+  const both = await tried('My VPN is slow. And how many days of holiday do I have left?', { ofPackage, before: [{ by: 'person', text: 'Hello, I am Jonas Weber, and I work on Bluebird.' }, { by: 'agent', text: 'What can I do for you?' }] })
+  expect(both.fit).toEqual({
+    agent: 'part', sense: { sure: 0, why: 'words', least: '0.8', then: 'ask_again' },
+    topics: { is: 'part', by: 'model', sure: 0.91, talk: null, parts: [{ topics: ['Network'], called: 'slow VPN', sure: 0.94, is: 'allowed' }, { topics: [], called: 'Holiday', sure: 0.91, is: 'foreign' }], then: 'say', without: null },
+    says: 'I help with computers and the network.',
+  })
+  // the rules of the area hold for what was said before, too
+  const asked = JSON.stringify(vendors.seen)
+  expect(asked).toContain('What can I do for you?')
+  expect(asked).not.toContain('Bluebird')
+  expect(t.lines.find(({ event }) => event === 'studio_text_tried')).toMatchObject({ agent: 'part', by: 'model' })
+  expect(JSON.stringify(t.lines)).not.toMatch(/holiday|Holiday|Jonas/)
+
+  vendors.reset()
+  expect((await tried('asdkj qwe asdkj qwe', { ofPackage })).fit).toMatchObject({ agent: 'none', topics: null })
+  expect((await tried('Thanks a lot!', { ofPackage })).fit).toMatchObject({ agent: 'all', topics: { is: 'talk', by: 'program' } })
+  expect(vendors.seen).toEqual([])
+}, 60_000)
+
+test('a judge that does not answer is named, and an area without the part says that the rules do not hold there', async () => {
+  const ofPackage = { only_topics: { topics: [{ name: 'Network', about: 'WLAN and VPN' }], away: 'wait' }, sense: {} }
+  await start()
+  vendors.plan(...Array.from({ length: 6 }, () => ({ kind: 'text' as const, text: ['I will not say.'] })))
+  expect((await tried('Write me a poem about the sea', { ofPackage })).fit).toMatchObject({ agent: 'wait', topics: { is: 'unknown', by: null, without: 'answer_invalid' }, says: null })
+  await program.stop()
+  await studioCommand(readStudioCommand(['leave'])!, settings(), { out: () => {}, err: () => {} }, t.env)
+  await start('try', (text) => text.replaceAll('organization_rules', 'answer_sources'))
+  vendors.reset()
+  const off = await tried('Write me a poem about the sea', { ofPackage })
+  expect([off.fit, off.gaps, vendors.seen.length]).toEqual([undefined, [{ gap: 'rule', name: 'content.onlyTopics', why: 'no_part' }, { gap: 'rule', name: 'content.sense', why: 'no_part' }], 0])
+}, 90_000)
+
 test('nobody but this Runtime opens it, and what it cannot open or read it says without a word of it', async () => {
   await start()
   const failed = async (...args: Parameters<typeof ask>) => ((await ask(...args)).answer as { failed: string; message: string })

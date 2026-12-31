@@ -11,7 +11,7 @@ export async function cancelOrder(deps: { orders: Table<Order>; queue: Queue; cl
   let before: Order['status'] = 'cancelled'
   const order = need(await deps.orders.change(orderId, o => {
     before = o.status
-    if (CHARGED.includes(o.status)) throw new Refused('already_paid', 'This order is paid and can no longer be cancelled. You can send it back when it has arrived.')
+    if (CHARGED.includes(o.status)) throw new Refused('already_paid', 'This order is paid and can no longer be cancelled. When it has arrived, you can send back everything but live plants.')
     return o.status === 'cancelled' ? o : { ...moved(o, 'cancelled', deps.clock.now(), why), waitsUntil: null }
   }), 'order')
   if (before === 'cancelled') return order

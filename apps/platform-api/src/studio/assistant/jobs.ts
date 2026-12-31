@@ -7,8 +7,10 @@ import type { Db } from '@nexgile/db'
 import { STUDIO_ASSISTANT_LIMITS as L } from '@nexgile/platform-client'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { purgeDocuments } from './documents.ts'
-import { finish, STUDIO_WATCHDOG_JOB, type AssistantEnv } from './service.ts'
+import { dueOfWaiting, registerStudioLineJob } from './in-line.ts'
+import { finish, STUDIO_WATCHDOG_JOB, WATCHDOG_AFTER_MS, type AssistantEnv } from './service.ts'
 import { purgeChats } from './store.ts'
+import { isAnswerHere } from './turns.ts'
 
 export const STUDIO_CHAT_PURGE_JOB = 'studio.assistant.purge'
 const BATCH = 500
@@ -37,12 +39,24 @@ export async function purgeAssistantChats(db: Db, nowMs: number, retentionDays: 
 
 export function registerStudioAssistantJobs(registry: JobRegistry, retentionDays: number, env: () => AssistantEnv): void {
   if (registry.has(STUDIO_WATCHDOG_JOB)) return
+  registerStudioLineJob(registry, env, isAnswerHere)
   registry.register(STUDIO_WATCHDOG_JOB, {
     samplePayload: { messageId: '01a2273d-97a2-7000-9e62-918f72541c99' },
     maxAttempts: 3,
     async handler(payload, ctx) {
       const messageId = String(payload.messageId ?? '')
       if (!ctx.orgId || !UUID.test(messageId)) return
+      const waits = await ctx.db.withOrg(
+        ctx.orgId,
+        async (tx) => {
+          const due = await dueOfWaiting(tx, messageId, ctx.now(), env().config.chatWorkflowTimeoutMs + WATCHDOG_AFTER_MS)
+          if (!due || due <= ctx.now()) return false
+          await ctx.queue.enqueue({ kind: STUDIO_WATCHDOG_JOB, payload: { messageId }, dedupeKey: `${STUDIO_WATCHDOG_JOB}:${messageId}:${due.getTime()}`, maxAttempts: 3, runAt: due }, tx)
+          return true
+        },
+        { name: 'studio.assistant.watchdog' },
+      )
+      if (waits) return
       const ended = await finish(env(), ctx.orgId, messageId, { status: 'failed', errorCode: 'lost' })
       if (ended) ctx.log.warn('Studio assistant: an answer was ended because the instance that wrote it went away', { event: 'studio.assistant.lost', org_id: ctx.orgId, chat_id: ended.chatId, message_id: messageId })
     },

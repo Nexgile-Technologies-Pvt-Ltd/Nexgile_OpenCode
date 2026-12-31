@@ -1,0 +1,8 @@
+version: "1.0"
+areas: [files]
+needs: { writes: [docx] }
+en: { title: Word files, line: "Documents with a clear build", when: "A document in Word has to be written, changed or read" }
+de: { title: Word-Dateien, line: "Dokumente mit klarem Aufbau", when: "Ein Dokument in Word soll geschrieben, geändert oder gelesen werden" }
+words: word document docx report concept paper text headings contents dokument bericht konzept überschriften inhaltsverzeichnis schriftstück
+changes:
+  - { version: "1.0", what: The first version }

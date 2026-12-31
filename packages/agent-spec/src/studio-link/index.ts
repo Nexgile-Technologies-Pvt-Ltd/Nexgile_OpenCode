@@ -11,12 +11,15 @@
  *                                                    says 404
  * POST /api/v1/studio-link/proofs                    what the record of each area held on a day that proves a rule of a ready set for a
  *                                                    standard (GRD-1); an older Studio says 404
+ * POST /api/v1/studio-link/use                       the use of agents on whole days, of areas that let Studio know it (SEE-4); an older
+ *                                                    Studio says 404
  * POST /api/v1/studio-link/cases                     a test out of a real case, with made-up data in it, to which two people of the Runtime
  *                                                    have agreed (QUA-3); an older Studio says 404
  * POST /api/v1/studio-link/tests                     somebody of the Runtime wants the tests of a package again, because the models of an area
  *                                                    are other ones now (CNX-2); an older Studio says 404
  * GET  /api/v1/studio-link/releases/:digest          the file of a release that stands in the list
  * GET  /api/v1/studio-link/content-rules/:digest     the signed file of the newest version of the organisation's content rules (SAF-1)
+ * GET  /api/v1/studio-link/mail-designs/:digest      the signed file of a design for emails that is in use (STP-3)
  * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
  * GET  /api/v1/studio-link/orders/:orderId/files/:fileId   a file with which somebody tries it (FIL-1)
  * POST /api/v1/studio-link/orders/:orderId/progress  how far a try is (`tries.ts`), or a round of simulated users (`../simulate/round.ts`)
@@ -30,13 +33,13 @@
  * installed and activated, the operators of the Runtime decide. The rules can only take something away: a Runtime whose settings take them
  * holds them beside its own settings, and the stricter of the two counts. Beside them stands the newest version of the organisation's content
  * rules (`contentRules`): whether the Runtime takes such versions by itself, an administrator there or its settings decide, and it takes only one
- * with the signature of a key that it trusts. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
+ * with the signature of a key that it trusts. The same holds for the designs of emails (`mailDesigns`), and which of them an area uses is said there. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
- * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers`, `StudioLinkAgents`, `StudioLinkNow` and `StudioLinkProofDays`: its version, whether it is
+ * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers`, `StudioLinkAgents`, `StudioLinkNow`, `StudioLinkUse` and `StudioLinkProofDays`: its version, whether it is
  * ready, the ids of its areas, packages and agents, times and counts. No input and no output has a place in them, and its administrator can keep each of
- * the numbers back (`STUDIO_LINK_NUMBERS`). The name of who changed a setting stands in them where an administrator of the area has said so. Two messages hold more: the result of an
- * order, because somebody in Studio asked for it with a made-up case, and `StudioLinkCase`, a test that two people of the Runtime have looked
+ * the numbers back (`STUDIO_LINK_NUMBERS`). The name of who changed a setting, and of the people who use agents, stands in them where an administrator of the area has said so (`tellsWhoChanged`, `tellsUse`). Two messages hold more: the result of an
+ * order, because somebody in Studio asked for it with a made-up case, and `StudioLinkCase` and `StudioLinkCaseSet`, tests that two people of the Runtime have looked
  * through. Studio cannot ask for one: there is no order for it. `StudioLinkTestsWanted` names a package, and nothing of a case.
  *
  * **Old and new.** A field that the other side does not know is left out of what it reads and is no error, so a field may be added at any
@@ -52,6 +55,7 @@ import { FieldsWork, SystemWithFields } from './fields.ts'
 import { KeptBackOfDay, StudioLinkQuality, Usd } from './numbers.ts'
 import { TryPins } from './pins.ts'
 import { known } from './known.ts'
+import { StudioLinkMailDesigns, StudioLinkMailDesignsHeard } from './mail-designs.ts'
 import { STUDIO_LINK_RULE_LIMITS, StudioLinkLimitNow, StudioLinkRules, StudioLinkShare } from './rules.ts'
 import { TablesWork } from './tables.ts'
 import { LockedAnswer, LockedText, TextKey } from './texts.ts'
@@ -59,6 +63,7 @@ import { StudioLinkFile, TryChat, TRY_LIMITS, TryProgress } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from '../file-places/index.ts'
 export * from './fields.ts'
+export * from './mail-designs.ts'
 export * from './numbers.ts'
 export * from './proofs.ts'
 export * from './rules.ts'
@@ -66,9 +71,10 @@ export * from './pins.ts'
 export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
+export * from './use.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). */
-export const STUDIO_LINK_VERSION = 13
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). 14: a look at one agent and at more signs, and what a change can say of a tool (EVA-7). */
+export const STUDIO_LINK_VERSION = 14
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -111,6 +117,13 @@ export const STUDIO_LINK_LIMITS = {
   resultBytes: 16 * 1024 * 1024,
   /** Characters of a test out of a real case: as many as a file of a package has bytes. */
   caseChars: 1024 * 1024,
+  /** Tests of one set out of real cases, and how many of them come in one message, with how many bytes. A single one can be larger than what a message usually holds. */
+  setTests: 500,
+  setRows: 50,
+  setBytes: 4 * 1024 * 1024,
+  /** Characters of what people wrote beside a case, and of one made-up value in it. */
+  noteChars: 8_000,
+  madeChars: 2_000,
   /** Characters of a sentence that says why an order was not done. */
   messageChars: 2_000,
   /** Answers of one order `judge`, and how often each of them is judged. */
@@ -258,6 +271,8 @@ export const StudioLinkAsk = z.object({
   heard: z.array(z.object({ order: Uuid, number: z.int().min(1) })).max(L.atOnce + L.waiting).optional(),
   /** Not there: the program is from before the content rules of the organisation. */
   contentRules: StudioLinkContentRules.optional(),
+  /** Not there: the program is from before the designs of emails, or its settings do not take them. */
+  mailDesigns: StudioLinkMailDesignsHeard.optional(),
   /** With which Studio locks a text that somebody tries here (`texts.ts`). Not there: the program is from before the order `text`. */
   textKey: TextKey.optional(),
   /** Whether the request stays open until there is something new. */
@@ -297,7 +312,17 @@ export type StudioLinkTold = z.infer<typeof StudioLinkTold>
  * One agent on one day. A run counts for each agent that worked in it, once, on the day on which it ended first after that; one that fails, once
  * too. What the models cost counts on the day of each answer, also that of the questions of `StudioLinkAgent.asked`.
  */
-export const StudioLinkAgentDay = z.object({ day: z.iso.date(), area: AreaId, package: Id, agent: Id, runs: Count, failed: Count, costUsd: StudioLinkDay.shape.costUsd })
+export const StudioLinkAgentDay = z.object({
+  day: z.iso.date(),
+  area: AreaId,
+  package: Id,
+  agent: Id,
+  runs: Count,
+  failed: Count,
+  costUsd: StudioLinkDay.shape.costUsd,
+  /** As in `StudioLinkDay`, of the runs of this agent. Null: kept back. Not there: the program is from before it told this. */
+  quality: StudioLinkQuality.nullable().optional(),
+})
 export type StudioLinkAgentDay = z.infer<typeof StudioLinkAgentDay>
 
 const Moment = z.iso.datetime({ offset: true })
@@ -310,6 +335,8 @@ export const StudioLinkAgent = z.object({
   asked: z.object({ at: Moment, answers: z.boolean(), since: Moment, tookMs: Count }).nullable(),
   /** Why it did not answer, or why it is not asked: the code of a failure of a model, `price_unknown`, `too_dear`, `content_held`, `too_late`. */
   problem: z.string().max(60).regex(/^[a-z][a-z0-9_]*$/).nullable(),
+  /** How many of its answers got a low mark from a judge that no look at what goes wrong has read yet (EVA-7). Only of an area whose work may be used to improve agents. */
+  lowWaiting: Count.optional(),
 })
 export type StudioLinkAgent = z.infer<typeof StudioLinkAgent>
 /**
@@ -345,6 +372,40 @@ export type StudioLinkCaseProblem = (typeof STUDIO_LINK_CASE_PROBLEMS)[number]
 /** `problem` null: Studio has it. A word that this program does not know is a problem too. */
 export const StudioLinkCaseTaken = z.object({ problem: Word.nullable() })
 export type StudioLinkCaseTaken = z.infer<typeof StudioLinkCaseTaken>
+
+/** What a person of the Runtime has said about how a case ended. `open`: nothing, so somebody has to look at it. */
+export const STUDIO_LINK_SAYS = ['confirmed', 'corrected', 'wrong', 'taken_back', 'open'] as const
+/**
+ * Many real cases as tests in one go (EVA-6), or a part of them: like `StudioLinkCase`, with made-up values that are the same in all of them, and agreed to by two people. The set comes in parts, one
+ * after the other, and each says what holds for all of it. The same part can come twice: `id` says which set it is, and the one of a row which test. Studio shows nothing of a set before `isLast`.
+ */
+export const StudioLinkCaseSet = z.object({
+  id: Uuid,
+  name: z.string().min(1).max(200),
+  package: Id,
+  /** How many different values of each kind became made-up ones, in how many places, and two of those that stand there now. */
+  replaced: z.array(z.object({ kind: Word, values: z.int().min(0), places: z.int().min(0), made: z.array(z.string().max(100)).max(2) })).max(50),
+  /** By so many days the dates of most cases moved. Null: they stay. */
+  moved: z.int().nullable(),
+  /** So many the whole set has. One whose case was deleted on the way does not come. */
+  tests: z.int().min(1).max(L.setTests),
+  rows: z.array(z.object({
+    id: z.string().regex(/^[0-9a-f]{16}$/),
+    /** The release with which the case ran. */
+    version: PackageVersion,
+    digest: Digest,
+    /** A word that this program does not know means the same as `open`. */
+    says: Word,
+    /** What people wrote beside the case, with made-up values. */
+    note: z.string().max(L.noteChars).nullable(),
+    /** The made-up values that stand in it, so that whoever reads it sees which ones they are. */
+    made: z.array(z.string().max(L.madeChars)).max(2_000),
+    /** A file of `tests/`. */
+    test: z.string().min(1).max(L.caseChars),
+  })).max(L.setRows),
+  isLast: z.boolean(),
+})
+export type StudioLinkCaseSet = z.infer<typeof StudioLinkCaseSet>
 
 /**
  * Somebody of the Runtime wants the tests of a package again, because the models of an area are other ones now (CNX-2). Studio orders them as if
@@ -532,6 +593,8 @@ export const StudioLinkNews = z.object({
   shares: known(StudioLinkShare, STUDIO_LINK_RULE_LIMITS.limits).optional(),
   /** The newest signed version of the organisation's content rules, when the Runtime has heard of another one. */
   contentRules: z.object({ number: z.int().min(1), digest: Digest }).nullable().optional(),
+  /** The designs of emails that are in use, all of them each time, when the Runtime has heard of other ones. */
+  mailDesigns: StudioLinkMailDesigns.optional(),
 })
 export type StudioLinkNews = z.infer<typeof StudioLinkNews>
 

@@ -232,8 +232,15 @@ describe('what somebody has said about the pages of a site', () => {
     const { markdown } = readWebPage(html, { leavesOut: 'nav, footer, .advice' })
     expect(markdown).not.toContain('Buy a lamp.')
     expect(markdown).toContain('| Germany | 5 |')
+    for (const alone of ['.advice', 'div']) expect(readWebPage(html, { leavesOut: alone }).markdown).not.toContain('Buy a lamp.')
     // what does not say anything takes nothing away
     for (const leavesOut of ['.nowhere', 'main >', '']) expect(readWebPage(html, { leavesOut }).markdown).toContain('Buy a lamp.')
+  })
+
+  test('a menu that is left out still leads to the other pages, and nobody leaves out what the page asks of programs', () => {
+    const html = `<!doctype html><html><head><title>A</title><meta name="robots" content="noindex"><link rel="canonical" href="/one"></head><body><nav><a href="/two">Two</a></nav><main>${RETURNS}</main></body></html>`
+    for (const leavesOut of ['nav', 'nav, meta, link', 'head, nav', 'meta[name="robots"]']) expect(readWebPage(html, { leavesOut })).toMatchObject({ links: expect.arrayContaining(['/two']), isClosed: true, canonical: '/one' })
+    expect(readWebPage(html, { leavesOut: 'nav' }).markdown).not.toContain('Two')
   })
 
   test('the whole page stays when somebody leaves out everything', () => {
@@ -249,7 +256,7 @@ describe('what somebody has said about the pages of a site', () => {
   })
 
   test('says what is a selector', () => {
-    for (const one of ['main article', 'nav, footer, .cookie', '#content > .answer:not(.old)', '[data-part="text"]', 'main:has(h1)']) expect(isSelector(one)).toBe(true)
+    for (const one of ['nav', '.cookie', '#content', 'main article', 'nav, footer, .cookie', '#content > .answer:not(.old)', '[data-part="text"]', 'main:has(h1)']) expect(isSelector(one)).toBe(true)
     for (const one of ['', '  ', 'main >', '..', '<main>', 'main{', ':nothing(x)', 'a'.repeat(501)]) expect(isSelector(one)).toBe(false)
   })
 })

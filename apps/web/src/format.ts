@@ -7,7 +7,7 @@
  * - `formatDate`, `formatDateTime`, `formatDateTimeRange`, `formatRelative`, `formatNumber`, `formatMoney`, `formatBytes`: what a page shows.
  *   Server times arrive as ISO strings or epoch numbers and are formatted here, in the browser.
  * - `formatLanguageName`: the name of a language in the person's language ("German" for `de`).
- * - `dateTimeFormat`, `numberFormat`, `relativeTimeFormat`, `listFormat`: the formatters themselves, for a page with
+ * - `dateTimeFormat`, `numberFormat`, `relativeTimeFormat`, `listFormat`, `collator`: the formatters themselves, for a page with
  *   its own rule (the usage meters, an export's size). One per language and options: making an `Intl` formatter costs
  *   far more than using one (500 secrets took over 500 ms to render in WebKit, most of it making formatters). A
  *   language `Intl` does not know falls back to English.
@@ -36,6 +36,7 @@ const caches = {
   relative: new Map<string, Intl.RelativeTimeFormat>(),
   list: new Map<string, Intl.ListFormat>(),
   names: new Map<string, Intl.DisplayNames>(),
+  order: new Map<string, Intl.Collator>(),
 }
 
 /**
@@ -54,6 +55,11 @@ function cached<T>(cache: Map<string, T>, locale: string, options: object, make:
     cache.set(key, found)
   }
   return found
+}
+
+/** Puts a long list in the order of a language: `localeCompare` with a language looks its rules up again for each pair. */
+export function collator(locale: string, options: Intl.CollatorOptions = {}): Intl.Collator {
+  return cached(caches.order, locale, options, l => new Intl.Collator(l, options))
 }
 
 export function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions = {}): Intl.DateTimeFormat {

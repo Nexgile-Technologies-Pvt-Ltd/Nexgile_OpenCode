@@ -92,7 +92,8 @@ const me = async (browser: TestBrowser): Promise<{ status: number; name?: string
 const sessions = async (): Promise<number> => (await t.owner`select count(*)::int as n from sign_ins where ended_at is null and ends_at > ${clock.now()}`)[0].n
 /** Time goes by, half a minute at a time, and the programs do what they do in it: each asks for the sessions that are due, and waits again. */
 async function pass(ms: number, programs = 1): Promise<void> {
-  const wait = () => until('the programs wait again', () => clock.open >= programs)
+  // for the sessions, and for the indexes of the search
+  const wait = () => until('the programs wait again', () => clock.open >= programs * 2)
   await wait()
   for (let left = ms; left > 0; left -= 30_000) {
     await clock.advance(Math.min(left, 30_000))
@@ -782,5 +783,64 @@ describe('while somebody is signed in', () => {
     expect(await role(lea)).toEqual({ sales: ['administrator'] })
     const [{ refresh_token }] = await t.owner`select s.refresh_token from sign_ins s join people p on p.id = s.person_id where p.email = 'lea@acme.test' and s.ended_at is null order by s.started_at desc limit 1`
     expect(Buffer.from(refresh_token).toString('latin1')).toStartWith('key-2\0')
+  })
+})
+
+describe('a Runtime that has places for so many people', () => {
+  const DAY = 24 * HOUR
+  const people = 2
+  let own: TestInstallation
+  let small: Program
+  const text = (value: string) => value.replace('https://tools.example.com/agents', address).replace('https://sign-in.example.com', service.issuer)
+  beforeAll(async () => {
+    own = await createInstallation(text)
+    const none = async () => 0
+    small = await own.start({ clock, fetch: askService, parts: () => [], whole: { limits: { runs: 1, bytes: 1_000, people, callsInAMinute: 100 }, without: [], measure: { database: none, files: none } } })
+  })
+  afterAll(() => own?.drop())
+  beforeEach(() => void (behind.url = small.url))
+  const later = (ms: number) => new Date(clock.now().getTime() + ms)
+  const rows = async () => (await own.owner`select email from people where issuer = ${service.issuer} order by email`).map(({ email }: { email: string }) => email)
+  const used = async () => (await small.runtime.whole!.used(service.issuer)).people
+
+  test('the next one reads that there is no place, whoever was here comes in again, and an administrator always does', async () => {
+    const [ann, ben, cem] = [newBrowser(), newBrowser(), newBrowser({ 'accept-language': 'de' })]
+    await signIn(ann, 'ann@acme.test')
+    await signIn(ben, 'ben@acme.test')
+    expect(await used()).toEqual({ now: 2, limit: people })
+    const visit = await signIn(cem, 'cem@acme.test')
+    expect([visit.status, visit.text]).toEqual([403, expect.stringContaining('Für eine weitere Person ist kein Platz')])
+    expect((await signIn(newBrowser(), 'cem@acme.test')).text).toContain('There is no place for another person')
+    expect((await me(cem)).status).toBe(401)
+    // nothing of them stays, not even that they came
+    expect(await rows()).toEqual(['ann@acme.test', 'ben@acme.test'])
+    expect(own.lines.filter(({ event }) => event === 'whole_no_place_for_person')).toEqual([expect.not.objectContaining({ person: expect.anything() }), expect.not.objectContaining({ email: expect.anything() })])
+    await signIn(ann, 'ann@acme.test')
+    expect((await me(ann)).status).toBe(200)
+    const owner = newBrowser()
+    await signIn(owner, 'owner@acme.test')
+    expect((await me(owner)).roles).toEqual({ finance: ['administrator'] })
+    expect(await used()).toEqual({ now: 3, limit: people })
+  })
+
+  test('a place is free again thirty days after the last visit, and at once when somebody was turned off', async () => {
+    const [ann] = await small.runtime.store.asAdministrator((tx) => findPeople(tx, 'ann@acme.test'))
+    await clock.jump(later(20 * DAY))
+    const ben = newBrowser()
+    await signIn(ben, 'ben@acme.test')
+    expect((await signIn(newBrowser(), 'cem@acme.test')).status).toBe(403)
+    await clock.jump(later(10 * DAY + HOUR))
+    expect(await used()).toEqual({ now: 1, limit: people })
+    const dan = newBrowser()
+    await signIn(dan, 'dan@acme.test')
+    expect((await me(dan)).status).toBe(200)
+    expect((await signIn(newBrowser(), 'cem@acme.test')).status).toBe(403)
+    const [row] = await small.runtime.store.asAdministrator((tx) => findPeople(tx, 'dan@acme.test'))
+    await small.runtime.store.asAdministrator((tx) => deactivatePerson(tx, row!.id, clock.now()))
+    expect(ann).toBeDefined()
+    // of two who come at the same moment, one gets the place
+    const both = await Promise.all(['eva@acme.test', 'fay@acme.test'].map((email) => signIn(newBrowser(), email)))
+    expect(both.map(({ status }) => status === 403).sort()).toEqual([false, true])
+    expect(await used()).toEqual({ now: 2, limit: people })
   })
 })

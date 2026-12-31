@@ -20,14 +20,14 @@ export class FallingPrograms {
     await killProcess(program, signal)
   }
 
-  /** Two of them fall one after the other while this work goes on, and until there were at least so many falls. Answers how many there were. */
-  async while(work: ReadonlyArray<Promise<unknown>>, atLeast: number): Promise<number> {
+  /** Two of them fall one after the other while this work goes on, and until there were at least so many falls. Answers how many there were. `lifeMs`: how long each one lives. */
+  async while(work: ReadonlyArray<Promise<unknown>>, atLeast: number, lifeMs = () => 100 + Math.random() * 900): Promise<number> {
     let falls = 0
     let working = true
     const loops = [0, 400].map(async (wait) => {
       await Bun.sleep(wait)
       for (let program = await this.start(); ; program = await this.start()) {
-        await Bun.sleep(100 + Math.random() * 900)
+        await Bun.sleep(lifeMs())
         if (!working && falls >= atLeast) return
         await this.end(program, falls++ % 4 === 3 ? 'SIGTERM' : 'SIGKILL')
       }

@@ -56,6 +56,8 @@ export interface AddressDraft {
   perMinute: string
   keepDays: string
   eachEvent: boolean
+  /** The secret of the area with which the other system signs. Empty: the address has its own. */
+  named: string
 }
 
 type Given = { from: string; or?: unknown } | { value: unknown }
@@ -70,15 +72,18 @@ export interface AddressValue {
   most?: { kilobytes?: number; perMinute?: number }
   keepDays?: number
   case?: 'workflow' | 'each_event'
+  secret?: { named: string }
 }
 
 /** The ways that no system has a name for: the message does not say where the event and its id stand. */
 export const BY_HAND: readonly string[] = ['hmac', 'header', 'basic', 'certificate']
+/** Whether the other system shows who it is with a secret of this address. */
+export const needsSecret = ({ form, byCertificate }: Pick<AddressDraft, 'form' | 'byCertificate'>): boolean => form !== '' && form !== 'access_key' && form !== 'certificate' && !(form === 'salesforce' && byCertificate)
 export const showsPlaces = ({ form, event, id }: Pick<AddressDraft, 'form' | 'event' | 'id'>): boolean => BY_HAND.includes(form) || event !== '' || id !== ''
 
 export const emptyDraft = (form: AddressDraft['form'] = ''): AddressDraft => ({
   workflow: '', title: '', givenTitle: '', form, organization: '', byCertificate: false, certificates: '', names: '', header: '', before: '', hash: 'sha256', encoding: 'hex', signs: '', time: '', user: '', event: '', id: '',
-  isOnly: false, take: '', isMapped: true, fields: {}, kilobytes: '', perMinute: '', keepDays: '', eachEvent: false,
+  isOnly: false, take: '', isMapped: true, fields: {}, kilobytes: '', perMinute: '', keepDays: '', eachEvent: false, named: '',
 })
 
 const textOf = (value: unknown): string => (typeof value === 'string' || typeof value === 'number' ? String(value) : '')
@@ -101,7 +106,7 @@ export function draftOf({ address, value: given }: Pick<OneAddress, 'address' | 
     organization: textOf(sign.organization), byCertificate: inSalesforce !== undefined, certificates: certificates.map((one) => one.trim()).join('\n'), names: names.join(LIST),
     header: textOf(sign.header), before: textOf(sign.before), hash: (sign.hash as AddressDraft['hash'] | undefined) ?? 'sha256', encoding: (sign.encoding as AddressDraft['encoding'] | undefined) ?? 'hex', signs: textOf(sign.signs), time: textOf(sign.time), user: textOf(sign.user),
     event: value.event ?? '', id: value.id ?? '', isOnly: value.take !== undefined, take: (value.take ?? []).join(LIST), isMapped: value.input !== undefined, fields: Object.fromEntries(fields),
-    kilobytes: textOf(value.most?.kilobytes), perMinute: textOf(value.most?.perMinute), keepDays: textOf(value.keepDays), eachEvent: value.case === 'each_event',
+    kilobytes: textOf(value.most?.kilobytes), perMinute: textOf(value.most?.perMinute), keepDays: textOf(value.keepDays), eachEvent: value.case === 'each_event', named: value.secret?.named ?? '',
   }
 }
 
@@ -167,6 +172,7 @@ export function read(draft: AddressDraft, input: ObjectData, isOwn: boolean): Re
     ...((kilobytes !== undefined || perMinute !== undefined) && { most: { ...(kilobytes !== undefined && { kilobytes }), ...(perMinute !== undefined && { perMinute }) } }),
     ...(keepDays !== undefined && { keepDays }),
     ...(isOwn && draft.eachEvent && { case: 'each_event' as const }),
+    ...(draft.named !== '' && needsSecret(draft) && { secret: { named: draft.named } }),
   }
   if (!isOwn) {
     const isAsPackage = Object.keys(rest).length === 0 && (draft.form === 'standard' || draft.form === 'access_key')

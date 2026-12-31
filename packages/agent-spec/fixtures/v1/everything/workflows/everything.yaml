@@ -6,7 +6,7 @@ case: { key: "${input.orderId}", keep: 7d }
 triggers:
   - { id: by-hand, title: By hand, kind: manual, open_to: [role:shop-lead], case_key: "${run.id}", limit: { at_once: 1, per_hour: 10 } }
   - { id: by-program, title: By a program, kind: api, case_key: "${run.id}", limit: { at_once: 1 } }
-  - { id: by-event, title: By an event, kind: event, proof: access_key, case_key: "${run.id}", limit: { at_once: 1 } }
+  - { id: by-event, title: By an event, kind: event, proof: access_key, case_key: "${run.id}", limit: { at_once: 1 }, try_again: { times: 2 } }
   - id: at-night
     title: At night
     kind: schedule
@@ -16,6 +16,7 @@ triggers:
     input: { orderId: all }
     case_key: ${run.id}
     limit: { at_once: 1 }
+    try_again: { times: 5, pause: 30m, longer: true, not_after: "06:00", errors: [system_away, time_up], tell_each: true }
 input: { type: object, properties: { orderId: { type: string } } }
 steps:
   - { id: think, title: Think, description: First., after: [], when: "true", kind: agent, agent: helper, sources: { every_sentence: true, least: "1", below: say_so, model: small }, with: { orderId: a }, retry: { attempts: 2, wait: 1s, errors: any_error }, timeout: 1m, on_failure: continue }
@@ -114,3 +115,4 @@ steps:
 output: { text: "${steps.think.output.text}" }
 deadline: 30d
 on_failure: { steps: [{ id: failed, title: Failed, kind: end, result: failed, state: failed }] }
+safe_again: from_failed_step

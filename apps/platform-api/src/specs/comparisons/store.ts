@@ -3,7 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { AgentJobStatus, ComparedEvidence, ComparedFeature, COMPARISON_REASONS } from '@nexgile/platform-client'
 import { COMPARISON_LIMITS } from '@nexgile/platform-client'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
-import { CODE_OF_RULES, RULES } from '../rule-certainty.ts'
+import { CODE_OF_RULES, HOLDS, RULES } from '../rule-certainty.ts'
 import { readableComparison, type ComparisonReader } from './access.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
@@ -206,12 +206,12 @@ export interface RuleRow {
   textKey: string
 }
 
-/** The rules in the texts of these documents, in their order (their rows read up to the texts by the caller). */
+/** The rules in the texts of these documents that say what holds, in their order (their rows read up to the texts by the caller). */
 export async function rulesIn(tx: OrgTx, documentIds: readonly string[]): Promise<RuleRow[]> {
   if (documentIds.length === 0) return []
   return tx.named('specs.comparisons.rules')<RuleRow>`
     select id, document_id as "documentId", left(ref, 80) as ref, text, coalesce(text_key, '') as "textKey" from feature_rules
-    where org_id = ${tx.orgId} and document_id = any(${uuidArray(documentIds)}::uuid[]) and gone_at is null order by document_id, position, id`
+    where org_id = ${tx.orgId} and document_id = any(${uuidArray(documentIds)}::uuid[]) and gone_at is null and ${HOLDS(tx, tx.fragment`feature_rules`)} order by document_id, position, id`
 }
 
 export interface NewRow {

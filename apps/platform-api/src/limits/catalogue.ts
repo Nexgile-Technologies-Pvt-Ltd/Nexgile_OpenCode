@@ -15,6 +15,7 @@ import { listenerOf, type Listener } from '../http/bind-routes.ts'
 import { createDeps } from '../http/deps.ts'
 import type { RateLimitKey, RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { GATEWAY_ROUTE, UPGRADES_PER_MINUTE_PER_IP, UPGRADES_PER_MINUTE_PER_USER } from '../modules/gateway/index.ts'
+import { PER_ADDRESS_MINUTE } from '../modules/own-machines/doors.ts'
 import { WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE } from '../modules/git/github/webhooks.ts'
 import { INSTALLS_PER_ORG_HOUR } from '../modules/git/handlers.ts'
 import { CONNECTION_CREATES_PER_ORG_HOUR, REPOSITORY_ADDS_PER_ORG_HOUR, TOKEN_ROTATIONS_PER_ORG_HOUR, WEBHOOK_SETUPS_PER_ORG_HOUR } from '../modules/git/connection-handlers.ts'
@@ -25,13 +26,16 @@ import { EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_DAY, EMAIL_CODES_PER_A
 import { ACCOUNTS_PER_IP_HOUR, EXHAUSTED_CODES_LIMIT, EXPECTED_ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS, STARTS_PER_IP_MINUTE } from '../modules/identity/one-address.ts'
 import { SECRET_WRITES_PER_ORG_HOUR, SECRET_WRITES_PER_USER_MINUTE } from '../modules/keys/handlers.ts'
 import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/orgs/invitation-counts.ts'
-import { START_STOPS_PER_WORKSPACE_HOUR, WORKSPACE_CREATES_PER_ORG_HOUR } from '../modules/runners/handlers.ts'
+import { WORKSPACE_CREATES_PER_ORG_HOUR } from '../modules/runners/create.ts'
+import { START_STOPS_PER_WORKSPACE_HOUR } from '../modules/runners/handlers.ts'
+import { THREAD_STARTS_PER_WORKSPACE_HOUR } from '../modules/runners/threads/handlers.ts'
 import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
 import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
 import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../modules/sso/handlers.ts'
 import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
 import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
+import { START_MESSAGES, WRONG_ADDRESSES } from '../cowork/task-starts/limits.ts'
 import { ALARM_CALLS, FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, SENDER_FLOOD, SENDER_MESSAGES, TOKEN_POSTS } from '../feedback/limits.ts'
 import { FIGMA_WEBHOOKS_PER_SECOND } from '../specs/frames/webhook.ts'
 import { SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
@@ -55,7 +59,7 @@ export interface RouteLimits {
 }
 
 /** What a hand-counted limit counts per: the rate limit keys, or a workspace, spec project, installation (or connection, or webhook) of a git host or tracker, verified domain, OAuth client id or email address of the path or body. */
-export type CountedKey = RateLimitKey | 'workspace' | 'project' | 'installation' | 'domain' | 'client' | 'repository' | 'email'
+export type CountedKey = RateLimitKey | 'workspace' | 'project' | 'installation' | 'domain' | 'client' | 'repository' | 'email' | 'task_address'
 
 /**
  * What a hand-counted limit counts, so the policy test knows which bound it can keep: `sign_in_failures` and `accounts`
@@ -77,6 +81,7 @@ export type CountedAction =
   | 'webhook_deliveries'
   | 'workspace_creates'
   | 'starts_and_stops'
+  | 'thread_machine_starts'
   | 'billing_sessions'
   | 'git_connection_creates'
   | 'git_token_rotations'
@@ -94,6 +99,8 @@ export type CountedAction =
   | 'feedback_application_requests'
   | 'feedback_application_messages'
   | 'specs_searches'
+  | 'task_messages'
+  | 'wrong_task_addresses'
 
 export interface CountedLimit {
   route: string
@@ -317,6 +324,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 3600,
     over: RATE_LIMITED,
   })),
+  { route: 'threadMachines.start', action: 'thread_machine_starts', what: 'starts of the machines of its threads', key: 'workspace', limit: THREAD_STARTS_PER_WORKSPACE_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   ...(
     [
       'sso.domains.create',
@@ -407,6 +415,25 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: ALARM_CALLS.windowSeconds,
     over: `${RATE_LIMITED}; counted in \`feedback_alarm_rejected_total{reason="rate_limited"}\``,
   },
+  // AUT-1: any tool, with the secret in the address of a task
+  {
+    route: 'starts.receive',
+    action: 'task_messages',
+    what: 'messages to the address of a scheduled task, from wherever they come',
+    key: 'task_address',
+    limit: START_MESSAGES.limit,
+    windowSeconds: START_MESSAGES.windowSeconds,
+    over: `${RATE_LIMITED}; counted in \`cowork_task_messages_total{outcome="rate_limited"}\``,
+  },
+  {
+    route: 'starts.receive',
+    action: 'wrong_task_addresses',
+    what: 'messages to an address that starts nothing, then 429 instead of 404 for the next ones; an address that is right works all the same',
+    key: 'ip',
+    limit: WRONG_ADDRESSES.limit,
+    windowSeconds: WRONG_ADDRESSES.windowSeconds,
+    over: RATE_LIMITED,
+  },
   { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items sent with one API token', key: 'token', limit: TOKEN_POSTS.limit, windowSeconds: TOKEN_POSTS.windowSeconds, over: RATE_LIMITED },
   { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items a member sends in the app', key: 'user', limit: MEMBER_POSTS.limit, windowSeconds: MEMBER_POSTS.windowSeconds, over: RATE_LIMITED },
   {
@@ -472,6 +499,8 @@ export function routeLimits(routes: RouteTable = ROUTES, handlers: Record<string
         ]
         return { ...base, rules, countedBy: 'gateway' as const }
       }
+      // MCH-9: the WebSocket of a machine, counted by its own door (own-machines/doors.ts)
+      if (id === 'machines.line') return { ...base, rules: [{ key: 'ip', limit: PER_ADDRESS_MINUTE, windowSeconds: 60 }], countedBy: 'gateway' as const }
       if (id === 'specs.collab.socket') {
         // SPC-02's co-editing WebSocket: no rule of its own (test/limits-exemptions.ts says why); the socket counts
         // its connections and messages, which the Specs area of the page lists.

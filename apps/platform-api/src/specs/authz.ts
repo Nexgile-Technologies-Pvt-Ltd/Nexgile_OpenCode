@@ -62,7 +62,7 @@
 import type { OrgTx, SpecProjectKind, Tx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type GuestRole, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
-import { callerOf, decide, decideGuest, defaultResourceGrants, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { callerOf, decide, decideGuest, defaultResourceGrants, deniedError, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { guestDocument, guestProjectRole, guestStay } from '../authz/guest.ts'
 import { roleAllows } from '../authz/policy.ts'
 import { scopesCover } from '../authz/scopes.ts'
@@ -486,6 +486,12 @@ export async function findLiveProject(tx: OrgTx, projectId: string): Promise<Spe
   return project && project.kind !== 'org_knowledge' && project.kind !== 'private' ? project : null
 }
 
+/** Whether a project was deleted, and is kept for a while: no work begins in it. */
+export async function isArchived(tx: OrgTx, projectId: string): Promise<boolean> {
+  const rows = await tx.named('specs.authz.archived')`select 1 from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is not null`
+  return rows.length > 0
+}
+
 /** KNW-3: a live project, or a private area that this transaction sees: where knowledge files, notes and folders of a project are. */
 export async function findLiveKnowledgePlace(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
   const project = await findLiveDocumentProject(tx, projectId)
@@ -829,6 +835,12 @@ export type SpecsCheck = (tx: OrgTx, actor: SpecsActor, action: SpecsAction, tar
 export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check' | 'checkGuest'> }): SpecsCheck {
   const via = deps?.authorizer ?? defaultResourceGrants
   return (tx, actor, action, target) => authorizeSpecs(tx, actor, action, target, via)
+}
+
+/** For a route of a person that then works in one of their organisations (SWI-2): whether they may do `action` there; 403 with `message`, or 404, when not. */
+export async function requireInOrg(deps: { authorizer: Pick<Authorizer, 'inOrg'> }, principal: Principal, action: Action, orgId: string, message: string): Promise<void> {
+  const result = await deps.authorizer.inOrg(principal, action, { orgId }, async () => undefined, { name: 'specs.require_in_org' })
+  if (!result.allowed) throw deniedError(result.decision, message)
 }
 
 /**

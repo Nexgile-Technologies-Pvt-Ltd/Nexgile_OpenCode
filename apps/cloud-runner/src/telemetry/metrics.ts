@@ -127,7 +127,7 @@ export const METRICS = {
   runner_wake_seconds: { kind: 'histogram', help: 'From process start to serving after a wake.', unit: 's', buckets: START_SECONDS },
   runner_heartbeat_failures_total: { kind: 'counter', help: 'Heartbeats the platform did not answer.', unit: '{heartbeat}' },
   // RUN-09 (the egress gateway process exports these itself)
-  runner_egress_decisions_total: { kind: 'counter', help: 'Egress gateway decisions.', unit: '{connection}', labels: { allowed: ['true', 'false'], reason: ['none', 'not_allowed', 'private_address', 'metadata', 'port', 'limit', 'other_port', 'unresolved', 'unauthorized'] } },
+  runner_egress_decisions_total: { kind: 'counter', help: 'Egress gateway decisions.', unit: '{connection}', labels: { allowed: ['true', 'false'], reason: ['none', 'not_allowed', 'private_address', 'metadata', 'port', 'limit', 'other_port', 'unresolved', 'unauthorized', 'machine_list'] } },
   runner_egress_bytes_total: { kind: 'counter', help: 'Bytes through the egress gateway.', unit: 'By', labels: { direction: ['up', 'down'] } },
   runner_egress_open_tunnels: { kind: 'gauge', help: 'Open connections through the egress gateway.', unit: '{connection}' },
   // RUN-16 (src/index.ts, the sandbox launcher and the file tools' guard)
@@ -146,6 +146,8 @@ export const METRICS = {
   // refusal for another origin)
   runner_port_router_connects_total: { kind: 'counter', help: 'The browser\'s connections to a dev server\'s port through the port router, by result (origin: refused for another origin, the router not asked).', unit: '{connection}', labels: { result: ['ok', 'no_listener', 'timeout', 'limit', 'origin'] } },
   runner_port_router_connect_seconds: { kind: 'histogram', help: 'From asking the port router to its answer (every result but origin, which never asks it).', unit: 's', buckets: PORT_ROUTER_SECONDS },
+  // SHW-1 (previews.ts: preview.call, logged at debug level for each visitor's request)
+  runner_preview_calls_total: { kind: 'counter', help: 'Requests of visitors to an app behind a preview address, by kind and result (app: the app answered; cut: its answer broke off; the rest: why it did not).', unit: '{request}', labels: { kind: ['http', 'socket'], result: ['app', 'cut', 'refused', 'off', 'no_listener', 'thread_ended', 'busy', 'no_answer', 'error'] } },
   runner_pty_host_restarts_total: { kind: 'counter', help: 'Times the terminal pty host was started again after one exited.', unit: '{restart}' },
   // RUN-11 (src/providers: provider.setup, provider.signin and provider.endpoint_refused; the limiter sets the gauge)
   runner_provider_setup_total: { kind: 'counter', help: 'Connections set up or saved, by provider and result.', unit: '{setup}', labels: { provider: 'code', result: RESULT } },
@@ -403,6 +405,7 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
     m.inc('runner_port_router_connects_total', { result: f.result })
     if (typeof f.ms === 'number') m.observe('runner_port_router_connect_seconds', undefined, f.ms / 1000)
   },
+  'preview.call': (m, f) => m.inc('runner_preview_calls_total', { kind: f.kind, result: f.result }),
   'pty_host.started': (m, f) => {
     if (typeof f.restarts === 'number' && f.restarts > 0) m.inc('runner_pty_host_restarts_total')
   },

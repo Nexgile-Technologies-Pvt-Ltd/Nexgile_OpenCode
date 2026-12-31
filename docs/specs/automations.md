@@ -48,6 +48,48 @@ says **Waiting for an answer**. Runs are kept for 90 days, so older months are n
 Below the lines are your other automations, one row each with the same facts, and the [Recommended](#recommended) ones that are none of the
 six lines. From eight automations on, the rows have a **search** over their names and what starts them.
 
+### Offered at the right moment
+
+Three of the lines are offered on the project's home at the moment when they would have helped (SWI-1), so that nobody has to find the
+switch first. Nothing is ever switched on without a person.
+
+| Offer | It comes when | What **Switch it on** does at once |
+|---|---|---|
+| **Compare code and documents** | A repository was connected and nobody was asked about its checks yet; or code was merged that a page names or on whose lines a rule rests | Compares that merge, and starts the first check of the designs that name code |
+| **Keep the design in step** | Requirements, or a feature page, were changed after their design was written | Looks at that design |
+| **Sort new feedback** | The third message has arrived and none has a theme | Sorts the messages that nobody sorted, the ten newest at the most |
+
+- **Who is asked:** Editors, Admins and Owners of the project. The question about a connected repository also switches the check of pull
+  requests, a setting of the project, so only Owners and Admins get it. A Viewer or a Commenter is offered nothing.
+- **One answer counts for everybody in the project.** **Not now** is quiet for two weeks; then the offer is there again. **Never here** is
+  for ever, and so is **Switch it on**: who switches the automation off later is not asked again. Somebody who presses after somebody else
+  answered is told who it was. The answer is in the project's history.
+- **At most one new offer in 24 hours** for a person, in all projects of the organisation together, and none in their first ten minutes in a
+  project. The newest moment comes first. What a person was shown stays on their page until somebody answers it, so several can
+  stand beside each other.
+- **Try it once first** does the same work as a [Test](#test-on-a-real-record): nothing is switched on, nothing is changed, and the offer
+  stays. Of the messages it sorts the three newest.
+- **Why now, and what it costs** stand on each offer ([what a month costs](#what-a-month-costs)). After a press the card says what became
+  of the first work, and why, when it could not start or failed. The automation stays on then: it is an ordinary one, on the page Automations.
+- **Nothing is offered** while no automation could run: the organisation [paused all](#where-they-are), a switch is off, no AI is connected, or
+  the project is archived. A line that somebody switched before, or an automation of your own that does the same, is known already and not offered.
+- The same question at other places (under a repository, on the page Designs) follows the same rules and the same answer.
+
+A moment is over after 14 days. Of a push to the main branch only its commits, the repository and the number of pages are kept for that,
+for 90 days; never a path. The switch is `specs.full_depth`; without it only the question about a connected repository is asked, as before.
+
+### What a month costs
+
+Beside each of the three lines stands what a month of it costs, and while it is off what it would have done since the first of the month:
+"Would have sorted 14 messages this month, about $0.14".
+
+- **How often** is counted from the project: its messages, its merges that touch named files, and its edited requirements and designs (an edit
+  counts as the automation sees it: once a page was quiet for ten minutes, and once an hour at the most) of the last four weeks. While there
+  is less than a week to count, a usual month stands there instead, with the number of runs that it speaks of.
+- **What one costs** is what the project's own runs of the line cost, once there are three. Before that it is what such a run needs, at the
+  price of the model that would do it. When nobody entered a price and nothing was paid yet, the page says that it does not know.
+- **The limit of a month** ([Restrictions](#restrictions)) is the most it can be, whatever the estimate says.
+
 ## Where they are
 
 - **A project's automations**: the project's page **Automations** (`/o/<organisation>/specs/<KEY>/automations`). Every

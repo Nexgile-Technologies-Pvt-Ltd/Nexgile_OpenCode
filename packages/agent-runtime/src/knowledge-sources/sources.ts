@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto'
 import { cronProblem } from '@nexgile/agent-spec/schema'
+import { isSelector } from '@nexgile/file-readers/web-page'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import { type InsideRules, wayTo } from '../http/index.ts'
 import { baseFor, BaseRefused, standsOutside } from '../knowledge-bases/allowed.ts'
@@ -20,12 +21,17 @@ import {
 } from '../store/index.ts'
 import { isPattern, pageAddress } from './addresses.ts'
 import { Choosing, type GivenSystem, type PlacesThere, titleOfPlace, usualRepeat } from './choosing.ts'
+import type { WhyNoBrowser } from './in-browser.ts'
 import { hostsToAsk, nextReading } from './keeper.ts'
-import { DEEPEST, MOST_PAGES, MOST_PATTERNS, MOST_STARTS, USUAL_WEBSITE, type WebsiteSettings, websiteOf } from './settings.ts'
+import { addressesOf, DEEPEST, LONGEST_SELECTOR, MOST_PAGES, MOST_PATTERNS, MOST_PLACES, MOST_STARTS, saidOfWebsite, USUAL_WEBSITE, WAYS_TO_READ, type WebsiteSettings, websiteOf } from './settings.ts'
 import type { SiteSignIn } from './site.ts'
 import { isSystem, systemOf, type SystemSource } from './there.ts'
+import { type PageTries, type TriedPage, tryPage } from './try-page.ts'
+import { whyNoBrowser } from './words.ts'
 
 export const MOST_SOURCES = 20
+/** So many pages of an area are tried at the same moment. The readings want the browsers too. */
+export const MOST_TRIES = 2
 const LONGEST_TITLE = 200
 /** Every night at two, when few people look at the site. */
 export const USUAL_REPEAT = '0 2 * * *'
@@ -78,6 +84,8 @@ export interface SourcesParts {
   signInOf(areaId: string, connection: string): Promise<SiteSignIn | null>
   /** The document systems that sources can read, and who may read there. Null: there are none. */
   documents?: { systems: OpensSystems; rights: RightsThere } | null
+  /** For "Try it with one page", and for sources that open pages in a browser. Null, or left out: neither of them is there. */
+  pages?: (PageTries & { isStopped(areaId: string): Promise<boolean> }) | null
   /** There is a reading to begin, or one has ended. */
   ring(): void
   /** There is a change to be read. */
@@ -87,6 +95,8 @@ export interface SourcesParts {
 export class KnowledgeSources {
   private readonly choosing: Choosing | null
   private readonly there: RightsThere
+  /** So many pages are tried now, for each area. */
+  private readonly tries = new Map<string, number>()
 
   constructor(private readonly parts: SourcesParts) {
     this.there = parts.documents?.rights ?? ONLY_HERE
@@ -145,6 +155,44 @@ export class KnowledgeSources {
     if (!asker.roles.has('administrator')) throw new BaseRefused('not_allowed', 'Only an administrator chooses what a source reads in a document system: the account of the connection sees more there than each person may.')
     if (!this.choosing) throw new BaseRefused('system_wrong', 'This Runtime reads no document systems.')
     return this.choosing
+  }
+
+  /** Why no source of this area can open pages in a browser. Null: they can. */
+  async withoutBrowser(areaId: string): Promise<WhyNoBrowser | null> {
+    const browsers = this.parts.pages?.browsers
+    return browsers ? browsers.missing(areaId) : 'no_service'
+  }
+
+  /**
+   * Reads one page as a source with these settings would, and shows what it takes. `source`: what is left out is as in this one. Nothing is kept of it
+   * but a line in the record: who has tried which website.
+   */
+  async tryPage(areaId: string, asker: Asker, base: string, { address, source: id = null, ...given }: Partial<Omit<GivenWebsite, 'title' | 'repeats'>> & { address: string; source?: string | null }, signal: AbortSignal): Promise<TriedPage> {
+    const { pages, store, clock } = this.parts
+    if (!pages) throw new BaseRefused('no_browser', 'This Runtime tries no pages.')
+    const old = await store.inArea(areaId, async (tx) => {
+      await baseFor(tx, asker, base, 'set')
+      const source = id === null ? null : await sourceOf(tx, base, id)
+      if (source && isSystem(source.kind)) throw new BaseRefused('bad_source', 'This source reads a document system. Only a page of a website can be tried.')
+      return source && websiteOf(source.settings)
+    }, 'sources.may_try')
+    if (await pages.isStopped(areaId)) throw new BaseRefused('area_stopped', 'This area is stopped, so no website is asked for it.')
+    const website = await this.checked(areaId, asker, { ...USUAL_WEBSITE, start: [address], ...old, ...given }, old)
+    const addresses = addressesOf(website.start, website.read !== 'plain')
+    const url = asTyped(address, website.read !== 'plain')
+    const page = url && addresses.asWritten(url.href)
+    if (!page || !addresses.hosts.has(page.host)) throw new BaseRefused('bad_source', `"${address}" is no page of this source. Take one of ${[...addresses.hosts].join(', ')}.`)
+    const signIn = website.connection === null ? null : await this.parts.signInOf(areaId, website.connection)
+    if (website.connection !== null && signIn === null) throw new BaseRefused('bad_sign_in', `The connection "${website.connection}" is not there, or its secret cannot be used.`)
+    const going = this.tries.get(areaId) ?? 0
+    if (going >= MOST_TRIES) throw new BaseRefused('too_many_tries', `This area tries ${MOST_TRIES} pages already. Wait until one of them is there.`)
+    this.tries.set(areaId, going + 1)
+    try {
+      await store.inArea(areaId, (tx) => addAreaEvent(tx, clock, { type: 'base.source_tried', v: 1, actor: actorOf(madeByOf(asker)), details: { base, ...(id !== null && { source: id }), host: page.host, read: website.read, connection: website.connection } }), 'sources.tried')
+      return await tryPage(pages, { areaId, address: page.href, settings: website, inside: this.parts.insideOf(areaId), signIn }, signal)
+    } finally {
+      this.tries.set(areaId, this.tries.get(areaId)! - 1)
+    }
   }
 
   /** A website. It is read at once, and then as often as it says. */
@@ -207,7 +255,8 @@ export class KnowledgeSources {
       const { base: row } = await baseFor(tx, asker, base, 'set', { holds: true })
       const source = await sourceOf(tx, base, id, { holds: true })
       const { title, repeats } = saidOf({ title: changed.title ?? source.title, repeats: changed.repeats === undefined ? source.repeats : changed.repeats })
-      const isOtherContent = !Bun.deepEquals(settings, source.settings)
+      // what a program of before has written has no word of what is new since, and means the usual
+      const isOtherContent = !Bun.deepEquals(isSystem(kind) ? settings : websiteOf(settings), isSystem(kind) ? source.settings : websiteOf(source.settings))
       if (!isOtherContent && title === source.title && repeats === source.repeats) return false
       if (seen !== undefined && seen !== tokenOf(source)) throw new BaseRefused('changed', 'Somebody else has changed this source since you have opened it. Look at it once more, and then change it.')
       if (tokenOf(source) !== tokenOf(before)) throw new BaseRefused('changed', 'Somebody else has changed this source at the same moment. Look at it once more, and then change it.')
@@ -348,11 +397,10 @@ export class KnowledgeSources {
   // --- What somebody has written ------------------------------------------------------------------------------------------------------------
 
   /** `before`: a connection that is there already stays, whoever changes something else. */
-  private async checked(areaId: string, asker: Asker, { start, take, leave, depth, most, files, connection }: WebsiteSettings, before: WebsiteSettings | null): Promise<WebsiteSettings> {
+  private async checked(areaId: string, asker: Asker, { start, take, leave, depth, most, files, connection, read, waitsFor, leavesOut, places }: WebsiteSettings, before: WebsiteSettings | null): Promise<WebsiteSettings> {
     const wrong = (message: string) => new BaseRefused('bad_source', message)
     const starts = start.map((one) => {
-      // whoever types "help.example.com" means the site
-      const url = pageAddress(/^[a-z][a-z0-9+.-]*:/i.test(one.trim()) && !/^[^/]+:\d+(?:\/|$)/.test(one.trim()) ? one : `https://${one.trim()}`)
+      const url = asTyped(one, read !== 'plain')
       if (!url || !one.trim() || (!url.hostname.includes('.') && url.hostname !== 'localhost' && !url.hostname.startsWith('['))) throw wrong(`"${one}" is no address of a website. Write one such as https://help.example.com/.`)
       return url
     })
@@ -382,9 +430,38 @@ export class KnowledgeSources {
       if (signIn === null) throw new BaseRefused('bad_sign_in', `There is no connection "${connection}" that signs in with a header, a key or a name and a password.`)
       if (!starts.some(({ href }) => signIn.isFor(href.endsWith('/') ? `${href}a` : href))) throw new BaseRefused('bad_sign_in', `The sign-in of the connection "${connection}" is for another site than these first pages.`)
     }
-    return { start: all, take: taken, leave: left, depth, most, files, connection }
+    if (!WAYS_TO_READ.includes(read)) throw wrong(`Say how the pages are read with one of ${WAYS_TO_READ.join(', ')}.`)
+    if (read !== 'plain' && read !== (before?.read ?? 'plain')) {
+      const missing = await this.withoutBrowser(areaId)
+      if (missing !== null) throw new BaseRefused('no_browser', `Pages cannot be opened in a browser here. ${whyNoBrowser(missing)}`)
+    }
+    const selector = (text: string | null): string | null => {
+      const said = text?.trim() ?? ''
+      if (said !== '' && (said.length > LONGEST_SELECTOR || !isSelector(said))) throw wrong(`"${said.slice(0, 100)}" names no element. Write it as a style sheet does, such as main article or .cookie, and with a comma between several of them.`)
+      return said === '' ? null : said
+    }
+    return { start: all, take: taken, leave: left, depth, most, files, connection, read, waitsFor: selector(waitsFor), leavesOut: selector(leavesOut), places: await this.placesOf(areaId, places, before) }
+  }
+
+  /** Where a page may take its scripts from. Nothing of the own network is among them: what stands there would answer to every script of a website. */
+  private async placesOf(areaId: string, places: readonly string[], before: WebsiteSettings | null): Promise<string[]> {
+    const all = [...new Set(places.map((one) => one.trim()).filter((one) => one !== '').map((one) => {
+      const url = asTyped(one)
+      if (!url || !url.hostname.includes('.') || one.includes('*')) throw new BaseRefused('bad_source', `"${one}" is no place on the internet. Write one such as cdn.example.com.`)
+      return url.host
+    }))]
+    if (all.length > MOST_PLACES) throw new BaseRefused('bad_source', `There can be ${MOST_PLACES} of these places.`)
+    for (const host of all) {
+      if (before?.places.includes(host)) continue
+      const way = await wayTo(new URL(`https://${host}/`), { ...this.parts.insideOf(areaId), insideHosts: [] })
+      if (way.kind === 'closed' && way.why !== 'unknown') throw new BaseRefused(way.why === 'never' ? 'host_never' : 'host_inside', `"${host}" is in your own network. A page may take its scripts from the internet only, and from its own website.`)
+    }
+    return all
   }
 }
+
+/** Whoever types "help.example.com" means the site. */
+const asTyped = (text: string, withRoutes = false): URL | null => pageAddress(/^[a-z][a-z0-9+.-]*:/i.test(text.trim()) && !/^[^/]+:\d+(?:\/|$)/.test(text.trim()) ? text : `https://${text.trim()}`, undefined, withRoutes)
 
 function saidOf({ title, repeats }: { title: string; repeats: string | null }): { title: string; repeats: string | null } {
   const name = title.trim()
@@ -409,10 +486,10 @@ function viewOf({ settings, fromNew: _new, messageId: _message, readings: _readi
   const system = isSystem(row.kind) ? { connection, place, placeKind, names, url, rights } : null
   return { ...row, ...now, website: system ? null : websiteOf(settings), system, seen: tokenOf({ ...row, settings }), may: { change, set } }
 }
-const tokenOf = ({ kind, title, settings, repeats }: Pick<SourceRow, 'kind' | 'title' | 'settings' | 'repeats'>): string => createHash('sha256').update(JSON.stringify([title, isSystem(kind) ? settings : websiteOf(settings), repeats])).digest('hex').slice(0, 24)
+const tokenOf = ({ kind, title, settings, repeats }: Pick<SourceRow, 'kind' | 'title' | 'settings' | 'repeats'>): string => createHash('sha256').update(JSON.stringify([title, isSystem(kind) ? settings : saidOfWebsite(settings), repeats])).digest('hex').slice(0, 24)
 /** The record keeps the hosts, and not each address: one can have the name of a person in it. For the same reason it has the id of a place, and not its name. */
 function recorded({ kind, settings, repeats }: Pick<SourceRow, 'kind' | 'settings' | 'repeats'>): JsonObject {
   if (isSystem(kind)) return (({ connection, place, rights }) => ({ connection, place, rights, repeats }))(systemOf(settings))
   const website = websiteOf(settings)
-  return { hosts: [...new Set(website.start.map((one) => new URL(one).host))], depth: website.depth, most: website.most, files: website.files, connection: website.connection, repeats }
+  return { hosts: [...new Set(website.start.map((one) => new URL(one).host))], depth: website.depth, most: website.most, files: website.files, connection: website.connection, repeats, ...(website.read !== 'plain' && { read: website.read }), ...(website.waitsFor !== null && { waitsFor: website.waitsFor }), ...(website.leavesOut !== null && { leavesOut: website.leavesOut }), ...(website.places.length > 0 && { places: [...website.places] }) }
 }

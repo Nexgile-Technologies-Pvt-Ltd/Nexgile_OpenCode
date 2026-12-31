@@ -1,0 +1,110 @@
+/**
+ * SOU-3: which values, names and rules of a page are other ones than before. Two texts of one document give each of them once, with the
+ * sentences in which it changed: "5,000 euros" is "10,000 euros" now, "Finance Lead" is "Head of Finance", REQ-APR-004 is gone. What was only
+ * worded otherwise, moved or numbered anew is none of them, and neither is a value that somebody took out without another in its place.
+ *
+ * Whoever wants to know where else the old one stands gives the `facts` to `value-places.ts` and `name-places.ts`. Pure and browser-safe.
+ */
+import { splitRuleRef } from './feature-rules.ts';
+import { swappedNames } from './name-places.ts';
+import { sourceAnchorsOf } from './source-anchors.ts';
+import { changedPieces, likeness, refsOf, sentenceAt, stemsIn, swappedValues, textPieces, valueLanguageOf, type TextPiece } from './value-places.ts';
+import { termKey } from './terms.ts';
+import { valueKey, type ValueLanguage, type WrittenValue } from './written-values.ts';
+
+/** What changed, as it was read: enough to look for it. */
+export type ChangeFacts =
+  | { kind: 'value'; was: WrittenValue; now: WrittenValue }
+  | { kind: 'name'; was: string; now: string; language: ValueLanguage }
+  /** `ref`: its number; null when it has none, or one that only counts inside of its page ("2.1"). */
+  | { kind: 'rule'; ref: string | null; text: string };
+
+export interface WhatChanged {
+  facts: ChangeFacts;
+  /** As they are written; of a rule its words. */
+  was: string;
+  now: string | null;
+  /** What was and what is, however they are written: the same change has the same key. */
+  key: string;
+  /** The number of the criterion in which it changed first, and its sentence before and after. */
+  ref: string | null;
+  before: string;
+  after: string | null;
+}
+
+/** More of them in one go were not decided one by one: the page was written anew. */
+const CHANGES_MAX = 8;
+const RULES_MAX = 5;
+const WORDS_CHARS = 400;
+const RULE_WORDS = 4;
+
+const cut = (text: string): string => {
+  const signs = [...text];
+  return text.length <= WORDS_CHARS ? text : `${signs.slice(0, WORDS_CHARS / 2 - 1).join('')}…`;
+};
+export const changeKeyOf = (facts: ChangeFacts, page = ''): string =>
+  JSON.stringify(facts.kind === 'value' ? ['value', valueKey(facts.was), facts.was.unit === '' ? facts.was.counted.join(' ') : '', valueKey(facts.now)] : facts.kind === 'name' ? ['name', termKey(facts.was), termKey(facts.now)] : ['rule', facts.ref ?? page, facts.ref ? '' : cut(facts.text)]);
+
+/** The other way round: what somebody does who changes it back. A rule that is there again has none. */
+export const turnedFacts = (facts: ChangeFacts): ChangeFacts | null => (facts.kind === 'value' || facts.kind === 'name' ? ({ ...facts, was: facts.now, now: facts.was } as ChangeFacts) : null);
+
+/** The sentence of a piece around what changed in it; the whole piece where it cannot be told. */
+function sentenceWith(piece: TextPiece, words: string): string {
+  if (piece.kind !== 'text') return cut(piece.text);
+  const at = piece.text.indexOf(words);
+  if (at === -1) return cut(piece.text);
+  const s = sentenceAt(piece.text, at, at + words.length);
+  return cut(piece.text.slice(s.from, s.to));
+}
+
+/** The sentence without the number of its rule, which is said beside it. */
+const said = (piece: TextPiece, written: string): string => splitRuleRef(sentenceWith(piece, written)).rest;
+
+export function whatChanged(before: string, after: string, { kind, known = [], language }: { kind: string; known?: readonly string[]; language?: ValueLanguage | null }): WhatChanged[] {
+  if (before === after) return [];
+  const [old, next] = [textPieces(before), textPieces(after)];
+  const changed = changedPieces(old, next);
+  if (changed.length === 0) return [];
+  const [refWas, refNow] = [refsOf(before, kind), refsOf(after, kind)];
+  const written = language ?? valueLanguageOf(after.slice(0, 20_000)) ?? 'en';
+  const out = new Map<string, WhatChanged>();
+  const add = (facts: ChangeFacts, one: Omit<WhatChanged, 'facts' | 'key'>) => {
+    const key = changeKeyOf(facts);
+    if (!out.has(key)) out.set(key, { facts, key, ...one });
+  };
+  for (const { before: was, after: now } of changed) {
+    if (!was || !now) continue;
+    const ref = refNow(now.line) ?? refWas(was.line);
+    for (const swap of swappedValues(was.text, now.text)) {
+      // the day on which something was written, a number of nothing: a page has another one every day
+      if (!swap.now || swap.was.written.trim() === '' || valueKey(swap.was) === valueKey(swap.now)) continue;
+      add({ kind: 'value', was: swap.was, now: swap.now }, { was: swap.was.written.trim(), now: swap.now.written.trim(), ref, before: said(was, swap.was.written), after: said(now, swap.now.written) });
+    }
+    if (was.kind === 'code' || was.kind === 'drawing') continue;
+    for (const name of swappedNames(was.text, now.text, { known, language: written })) add({ kind: 'name', ...name, language: written }, { was: name.was, now: name.now, ref, before: said(was, name.was), after: said(now, name.now) });
+  }
+  // a name that took over a number with it ("Limit 5" to "Limit 6") is the value alone
+  const found = [...out.values()].slice(0, CHANGES_MAX);
+  return [...found, ...goneRules(before, after, kind, next, changed.flatMap((c) => (c.before && !c.after ? [c.before] : [])))];
+}
+
+/** The numbered rules that stand nowhere in the page any more. */
+function goneRules(before: string, after: string, kind: string, next: readonly TextPiece[], gone: readonly TextPiece[]): WhatChanged[] {
+  const rules = gone.filter((p) => p.kind === 'text');
+  if (rules.length === 0) return [];
+  const anchorAt = new Map(sourceAnchorsOf(before, kind).flatMap((a) => (a.kind === 'heading' ? [] : [[a.line, a.id.replace(/~\d+$/, '')] as const])));
+  const still = new Set(sourceAnchorsOf(after, kind).map((a) => a.id.replace(/~\d+$/, '').toLowerCase()));
+  const there = next.map((p) => stemsIn(p.text));
+  const out = rules.flatMap((p): WhatChanged[] => {
+    const id = anchorAt.get(p.line) ?? splitRuleRef(p.text).ref;
+    if (id === null) return [];
+    const text = p.text.replace(new RegExp(`^\\W*${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\W*`, 'i'), '').trim();
+    const words = stemsIn(text);
+    if (words.length < RULE_WORDS || there.some((other) => likeness(words, other) >= 0.8)) return [];
+    // the numbers below a requirement are counted anew, and so they name nothing outside of the page
+    const ref = /\p{L}/u.test(id) && !still.has(id.toLowerCase()) ? id : null;
+    const facts: ChangeFacts = { kind: 'rule', ref, text: cut(text) };
+    return [{ facts, key: changeKeyOf(facts, id), was: cut(text), now: null, ref: id, before: cut(text), after: null }];
+  });
+  return out.length > RULES_MAX ? [] : out;
+}

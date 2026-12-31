@@ -51,6 +51,10 @@ const ROUTES = [
   'specs.contents.tree',
   'specs.contents.search',
   'specs.features.tree',
+  // EAS-1: the numbers of the features that they see
+  'specs.features.numbers',
+  // DPH-7: what comes next for a feature of theirs
+  'specs.features.next',
   'specs.features.ofSpec',
   'specs.features.changes',
   'specs.featureDesigns.list',
@@ -63,6 +67,8 @@ const ROUTES = [
   // which goals it serves: the product documents that have them are not of a part, so there are none to name
   'specs.goals.document',
   'specs.caseStates.get',
+  // DPH-5: how complete a page of theirs is; nobody looks at it for them (specs/depth/check-start.ts)
+  'specs.depthCheck.ofDocument',
   'specs.designDocs.links',
   'specs.designDocs.backlinks',
   'specs.designDocs.mentions',
@@ -111,6 +117,13 @@ const ROUTES = [
   'specs.suggestions.decide',
   'specs.suggestions.undo',
   'specs.suggestions.withdraw',
+  // SOU-3: what changed on their pages; a place on another page is a number, and lines of code are not shown
+  'specs.valueChanges.list',
+  'specs.valueChanges.get',
+  'specs.valueChanges.change',
+  'specs.valueChanges.flag',
+  'specs.valueChanges.other',
+  'specs.valueChanges.back',
 
   // DFT-1: the differences with a passage in their parts; no repository is of a part, so what the code says is not there
   'specs.differences.list',
@@ -227,12 +240,20 @@ const ROUTES = [
   'specs.agentChats.send',
   'specs.agentChats.cancel',
   'specs.agentChats.removeQueued',
+  // TIM-4: their own requests in the line for a workspace, and how many wait; a guest learns nothing of who is busy
+  'specs.projects.workspaceLine',
+  'specs.agentChats.changeWaiting',
   'specs.agentChats.changes',
   'specs.agentChats.steps',
   'specs.agentChats.helper',
   'specs.agentChats.stopHelper',
   'specs.agentChats.decideChanges',
   'specs.agentChats.apply',
+  'specs.pagesToTake.ofChat',
+  'specs.pagesToTake.get',
+  // WHL-5: of a long run the pages that they may open, and what is to be decided about these
+  'specs.recovery.report.runs',
+  'specs.recovery.report.get',
   'specs.agentChats.takeBack',
   'specs.agentChats.attachments',
   'specs.agentChats.attachment',

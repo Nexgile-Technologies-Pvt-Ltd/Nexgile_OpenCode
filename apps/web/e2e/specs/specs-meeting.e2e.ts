@@ -23,7 +23,8 @@ test('notifications are paused for an hour in every tab of the browser and over 
   const second = await first.context().newPage()
   const bells = [first, second].map((page) => page.locator('[data-notification-bell]'))
   const [bell, other] = bells as [typeof bells[0], typeof bells[0]]
-  const toasts = [first, second].map((page) => page.locator('[data-sonner-toast]'))
+  // the owner is in the tests that run beside this one too: a notice from there names its organisation, "E2E 0 1a2b3c4d"
+  const toasts = [first, second].map((page) => page.locator('[data-sonner-toast]').filter({ hasNotText: /E2E \d+ [\da-f]{8}/ }))
   const give = async (title: string) => {
     const unread = Number(await bell.getAttribute('data-unread'))
     await clientOf(team, editor).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title, assigneeId: userIdOf(team, 'owner@acme.test') } }, { idempotencyKey: randomUUID() })
@@ -127,10 +128,10 @@ test('on a very wide screen a page keeps to a width that the eye can follow, and
   const base = specsPaths.project(team.orgSlug, project.key)
   const context = await browser.newContext({ storageState: await team.owner.page.context().storageState(), viewport: { width: 1920, height: 1080 } })
   const page = await context.newPage()
-  /** How wide what stands under the page's bar is, and the room for it. */
-  const widths = () => page.locator('[data-project-page]').evaluate((frame) => {
+  /** How wide what stands under the page's bar is, and the room for it: the page scrolls below its bar. */
+  const widths = () => page.locator('[data-project-page] > [data-page-scroll] > div').evaluate((frame) => {
     const { paddingLeft, paddingRight } = getComputedStyle(frame)
-    const parts = [...frame.children].filter((one) => !one.matches('.specs-project-header')).map((one) => one.getBoundingClientRect()).filter((box) => box.width > 1)
+    const parts = [...frame.children].map((one) => one.getBoundingClientRect()).filter((box) => box.width > 1)
     return { widest: Math.round(Math.max(...parts.map((box) => box.width))), room: Math.round(frame.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)), start: Math.round(Math.min(...parts.map((box) => box.left)) - frame.getBoundingClientRect().left - parseFloat(paddingLeft)) }
   })
   const KEPT = 112 * 16

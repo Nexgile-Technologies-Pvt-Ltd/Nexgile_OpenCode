@@ -75,6 +75,14 @@ describe('the three kinds of history', () => {
     expect(people).toContain('bo@acme.test')
   })
 
+  test('a customer whose address stands beside the name is one of the people to leave out', async () => {
+    const repo = built()
+    repo.commit('Fix the bill of Rosalind Quist, rosalind.quist@guest-mail.test (#16)', { 'bill.ts': '1' })
+    const { works, people } = answered(await ask(cloned(repo)))
+    expect(works[0]!.message).toBe('Fix the bill of Rosalind Quist, <email> (#16)')
+    expect(people).toContain('Rosalind Quist')
+  })
+
   test('works that a release or a shared branch joined are told one by one, each commit once', async () => {
     const repo = built()
     repo.commit('Start', { 'a.ts': '1' })

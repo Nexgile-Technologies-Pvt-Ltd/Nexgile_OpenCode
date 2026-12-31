@@ -9,6 +9,10 @@
  * `workspace.manage` from their role but no `workspace.connect` unless the owner adds them. Nobody connects to a
  * `specs_agent` workspace (SAG-01): platform services reach it through PLT-15's `callRunner`.
  *
+ * The machine of a thread (`kind: 'thread'`, MCH-1) has no list of its own: the list of the workspace that the thread belongs
+ * to is read each time, so whoever loses that workspace loses the machines of its threads in the same moment. Nobody has more
+ * than `workspace.connect` there.
+ *
  * For later issues:
  * - the `workspace` resource grant resolver (registered below) answers `authorize()` for `workspace.connect` and
  *   `workspace.secret.manage`;
@@ -20,7 +24,7 @@
  *   the people on its access list.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, WorkspaceKind, WorkspaceMemberRole, WorkspaceRole } from '@nexgile/platform-client'
+import type { MachineKind, OrgRole, WorkspaceMemberRole, WorkspaceRole } from '@nexgile/platform-client'
 import { WORKSPACE_ACCESS_MAX } from '@nexgile/platform-client'
 import { registerActivityVisibility } from '../../audit/activity.ts'
 import type { Action } from '../../authz/actions.ts'
@@ -37,23 +41,33 @@ export function effectiveRole(role: WorkspaceRole | null, orgRole: OrgRole | nul
   return role
 }
 
-const OWNER_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect', 'workspace.secret.manage'])
-const MEMBER_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect'])
+/** AUT-1: who may do what with the scheduled tasks is as in the workspace itself: everybody there sees them, only the owner makes and changes them. */
+const VIEWER_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect', 'workspace.tasks.read'])
+const EDITOR_GRANTS: ReadonlySet<Action> = new Set<Action>([...VIEWER_GRANTS, 'workspace.tasks.run'])
+const OWNER_GRANTS: ReadonlySet<Action> = new Set<Action>([...EDITOR_GRANTS, 'workspace.tasks.manage', 'workspace.secret.manage'])
+/** MCH-1: on the machine of a thread there is nothing to manage: its secrets and its tasks are those of its workspace. */
+const THREAD_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect'])
 const NO_GRANTS: ReadonlySet<Action> = new Set<Action>()
 
 interface RoleRow {
-  kind: WorkspaceKind
-  state: string
-  desired_state: string
+  kind: MachineKind
+  is_deleted: boolean
+  is_going: boolean
   role: WorkspaceRole | null
   org_role: OrgRole | null
 }
 
+/** A workspace that people open, or the machine of a thread of one. */
+const isOpenToPeople = (kind: MachineKind): boolean => kind === 'interactive' || kind === 'thread'
+
 async function roleRow(tx: OrgTx, workspaceId: string, userId: string): Promise<RoleRow | null> {
   const rows = await tx.named('runners.access_role')<RoleRow>`
-    select w.kind, w.state, w.desired_state, a.role, m.role as org_role
+    select w.kind, a.role, m.role as org_role,
+      w.state = 'deleted' or coalesce(p.state = 'deleted', false) as is_deleted,
+      'deleted' in (w.desired_state, coalesce(p.desired_state, '')) or w.state in ('deleting', 'deleted') or coalesce(p.state in ('deleting', 'deleted'), false) as is_going
     from workspaces w
-      left join workspace_access a on a.workspace_id = w.id and a.user_id = ${userId}
+      left join workspaces p on p.id = w.thread_of
+      left join workspace_access a on a.workspace_id = coalesce(w.thread_of, w.id) and a.user_id = ${userId}
       left join memberships m on m.org_id = w.org_id and m.user_id = ${userId}
     where w.id = ${workspaceId}`
   return rows[0] ?? null
@@ -65,7 +79,7 @@ async function roleRow(tx: OrgTx, workspaceId: string, userId: string): Promise<
  */
 export async function workspaceRoleFor(tx: OrgTx, workspaceId: string, userId: string): Promise<WorkspaceRole | null> {
   const r = await roleRow(tx, workspaceId, userId)
-  if (!r || r.kind !== 'interactive' || r.state === 'deleted' || r.state === 'deleting' || r.desired_state === 'deleted') return null
+  if (!r || !isOpenToPeople(r.kind) || r.is_going) return null
   return effectiveRole(r.role, r.org_role)
 }
 
@@ -86,11 +100,11 @@ export const workspaceGrantResolver: ResourceGrantResolver = {
     const userId = memberIdOf(principal)
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref.id)) return null
     const r = await roleRow(tx, ref.id, userId ?? '00000000-0000-0000-0000-000000000000')
-    if (!r || r.state === 'deleted') return null
-    if (!userId || r.kind !== 'interactive' || r.state === 'deleting' || r.desired_state === 'deleted') return NO_GRANTS
+    if (!r || r.is_deleted) return null
+    if (!userId || !isOpenToPeople(r.kind) || r.is_going) return NO_GRANTS
     const role = effectiveRole(r.role, r.org_role)
-    if (role === 'owner') return OWNER_GRANTS
-    return role ? MEMBER_GRANTS : NO_GRANTS
+    if (r.kind === 'thread') return role ? THREAD_GRANTS : NO_GRANTS
+    return role === 'owner' ? OWNER_GRANTS : role === 'editor' ? EDITOR_GRANTS : role ? VIEWER_GRANTS : NO_GRANTS
   },
 }
 
@@ -200,15 +214,33 @@ export async function accessOfUser(tx: OrgTx, userId: string): Promise<Array<{ w
   return rows.map((r) => ({ workspaceId: r.workspace_id, role: r.role }))
 }
 
-/** Make `toUserId` the owner: their editor or viewer row (if any) becomes the owner row; any old owner row goes. */
+/** Make `toUserId` the owner, of the machines of its threads too: their editor or viewer row (if any) becomes the owner row; any old owner row goes. */
 export async function setOwner(tx: OrgTx, workspaceId: string, toUserId: string, addedBy: string, at: Date): Promise<void> {
-  await tx.named('runners.owner_set')`update workspaces set owner_user_id = ${toUserId} where id = ${workspaceId}`
+  await tx.named('runners.owner_set')`update workspaces set owner_user_id = ${toUserId} where org_id = ${tx.orgId} and (id = ${workspaceId} or (thread_of = ${workspaceId} and state <> 'deleted'))`
   await tx.named('runners.owner_rows_clear')`delete from workspace_access where workspace_id = ${workspaceId} and (role = 'owner' or user_id = ${toUserId})`
   await tx.named('runners.owner_row_insert')`
     insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${workspaceId}, ${tx.orgId}, ${toUserId}, 'owner', ${addedBy}, ${at})`
 }
 
-/** The `workspace_access` notification, sent when the transaction commits. */
+/** What hears of a change of somebody's access, in the transaction of the change. */
+export type AccessListener = (tx: OrgTx, workspaceId: string, userId: string, role: WorkspaceRole | null) => Promise<void>
+const accessListeners = new Map<string, AccessListener>()
+
+/** Adds a listener, once for each name; the answer takes it away again. */
+export function onAccessChanged(name: string, listener: AccessListener): () => void {
+  accessListeners.set(name, listener)
+  return () => {
+    if (accessListeners.get(name) === listener) accessListeners.delete(name)
+  }
+}
+
+/**
+ * The `workspace_access` notifications for the workspace and the machines of its threads, sent when the transaction commits; what
+ * listens here hears of the workspace at once.
+ */
 export async function notifyAccess(tx: OrgTx, workspaceId: string, userId: string, role: WorkspaceRole | null): Promise<void> {
-  await tx.named('runners.access_notify')`select pg_notify(${WORKSPACE_ACCESS_CHANNEL}, ${JSON.stringify({ org_id: tx.orgId, workspace_id: workspaceId, user_id: userId, role })})`
+  for (const listener of accessListeners.values()) await listener(tx, workspaceId, userId, role)
+  await tx.named('runners.access_notify')`
+    select pg_notify(${WORKSPACE_ACCESS_CHANNEL}, json_build_object('org_id', ${tx.orgId}::text, 'workspace_id', m.id, 'user_id', ${userId}::text, 'role', ${role}::text)::text)
+    from (select ${workspaceId}::text as id union select id::text from workspaces where org_id = ${tx.orgId} and thread_of = ${workspaceId} and state <> 'deleted') m`
 }

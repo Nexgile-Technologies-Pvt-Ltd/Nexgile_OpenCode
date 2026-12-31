@@ -20,11 +20,14 @@ const asked = (page: Page): Record<string, string> => Object.fromEntries(new URL
 const count = (page: Page): Locator => main(page).getByText(/^[\d,]+ (of [\d,]+ )?runs?$/)
 const chooser = (page: Page): Locator => page.getByRole('dialog', { name: /^Choose six of/ })
 
-/** Two weeks, of which the second one had more runs, more failures and a shorter time, and the week a year ago. */
+/**
+ * Two weeks, of which the second one had more runs, more failures and a shorter time, and the week a year ago. The last 7 days begin at the midnight before the last six
+ * times 24 hours, so what is not older than that is in them at each time of the day.
+ */
 const WEEKS = [
-  { name: 'now', count: 40, from: 6.4, to: 0.01, failed: 12, workedMs: 3_000, firstWordMs: 900, tokens: 1_500, costUsd: '0.05', personMs: 90_000, calls: 3, savedUsd: '0.01', talks: 10, scores: [5, 4, 4, 5, 4, 5, 4, 5, 4, 5, 5, 4] },
-  { name: 'before', count: 32, from: 13.4, to: 7.1, failed: 8, workedMs: 4_000, firstWordMs: 900, tokens: 1_000, costUsd: '0.05', personMs: 60_000, calls: 3, savedUsd: '0.01', talks: 8, scores: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4] },
-  { name: 'year', count: 20, from: 371.4, to: 365.1, failed: 0, workedMs: 6_000, tokens: 500, costUsd: '0.01' },
+  { name: 'now', count: 40, from: 5.9, to: 0.01, failed: 12, workedMs: 3_000, firstWordMs: 900, tokens: 1_500, costUsd: '0.05', personMs: 90_000, calls: 3, savedUsd: '0.01', talks: 10, scores: [5, 4, 4, 5, 4, 5, 4, 5, 4, 5, 5, 4] },
+  { name: 'before', count: 32, from: 12.9, to: 7.1, failed: 8, workedMs: 4_000, firstWordMs: 900, tokens: 1_000, costUsd: '0.05', personMs: 60_000, calls: 3, savedUsd: '0.01', talks: 8, scores: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4] },
+  { name: 'year', count: 20, from: 370.9, to: 365.1, failed: 0, workedMs: 6_000, tokens: 500, costUsd: '0.01' },
 ]
 async function filled(bench: Bench, area: string, groups: readonly object[] = WEEKS): Promise<void> {
   const { releaseId } = await bench.tell('bookings', { area, looks: true, pays: true })
@@ -129,7 +132,7 @@ test('each of the twelve cards opens the runs that it counts, and the list has a
       await card(page, name).click()
       if (name !== 'runs') await expect(count(page)).toHaveText(/ of 47 runs$|^47 runs$/)
       found[name] = await count(page).textContent()
-      if (name === 'people') await expect(main(page).getByRole('region', { name: 'List of runs' }).getByRole('listitem')).toHaveCount(0)
+      if (name === 'people') await expect(main(page).getByRole('region', { name: 'List of runs' }).locator('[data-row]')).toHaveCount(0)
     }
   }
   expect(found).toEqual({
@@ -169,6 +172,11 @@ test('the choice: none and seven are not taken, a second window sees it, and wit
   await expect(page.getByRole('status').filter({ hasText: 'Your choice is kept.' })).toHaveCount(1)
   await expect.poll(() => names(page)).toEqual(['cost'])
   await expect(button).toBeFocused()
+  // one card keeps no room for six, also on a phone, where these would stand in three rows
+  for (const [width, height] of [[390, 800], [900, 800], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(async () => { const [all, one] = [(await cards(page).boundingBox())!, (await card(page, 'cost').boundingBox())!]; return all.y + all.height - one.y - one.height }).toBeLessThan(30)
+  }
   await second.bringToFront()
   await second.reload()
   await expect.poll(() => names(second)).toEqual(['cost'])
@@ -300,8 +308,8 @@ test('an area without the part has none of it, on no page', async ({ bench, cont
 })
 
 test('light and dark, wide and on a phone, in both languages, and within a second with a thousand runs', async ({ bench, context, browserName }) => {
-  await filled(bench, 'tachometer', [{ name: 'many', count: 600, from: 6, to: 0.02, failed: 30, tokens: 12_345_678, costUsd: '1234.5', personMs: 400_000_000, talks: 200 }, { name: 'old', count: 400, from: 13, to: 7.1, failed: 33, tokens: 2_345_678, costUsd: '2.5', personMs: 4_000 }])
-  const page = await open(bench, context, 'tachometer', ['operator'], '/runs', 'Nora')
+  await filled(bench, 'hygrometer', [{ name: 'many', count: 600, from: 6, to: 0.02, failed: 30, tokens: 12_345_678, costUsd: '1234.5', personMs: 400_000_000, talks: 200 }, { name: 'old', count: 400, from: 13, to: 7.1, failed: 33, tokens: 2_345_678, costUsd: '2.5', personMs: 4_000 }])
+  const page = await open(bench, context, 'hygrometer', ['operator'], '/runs', 'Nora')
   const took: number[] = []
   for (let time = 0; time < 5; time += 1) {
     await page.reload({ waitUntil: 'commit' })

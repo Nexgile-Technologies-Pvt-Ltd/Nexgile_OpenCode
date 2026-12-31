@@ -300,6 +300,38 @@ describe('a PDF', () => {
     expect((entry as { details: unknown }).details).toMatchObject({ format: 'pdf', documents: 1 })
   })
 
+  test('of more text than its maker can hold comes in volumes, in one zip; a link into another volume leads to the web app', async () => {
+    const project = await newProject()
+    const prose = (word: string) => Array.from({ length: 1_900 }, (_, i) => `Paragraph ${i + 1} of ${word}: the shop keeps each entry for ${i + 1} days, and says so to whoever asks.\n`).join('\n')
+    const last = await newSpec(project.id, 'Refunds', { requirements: `# Requirements\n\n${prose('refunds')}` })
+    const first = await newSpec(project.id, 'Baskets', { requirements: `# Requirements\n\nSee [the refunds](../refunds/requirements.md) and [the plan](design.md).\n\n${prose('baskets')}`, design: `# Design\n\n${prose('the plan')}` })
+    await followLinks(first.docs.requirements!)
+    const asked = await w.call(P.owner, 'POST', `${org()}/spec-projects/${project.id}/document-files`, { format: 'pdf', of: { module: 'specs' }, include: ['approvals'] })
+    const { file, bytes, contentType } = await finished(P.owner, asked)
+    const name = `${project.key.toLowerCase()}-specs`
+    // the starter texts of the documents that were not given count too
+    expect(file).toMatchObject({ format: 'pdf', fileName: `${name}.zip`, documents: 6 })
+    expect(contentType).toBe('application/zip')
+    const volumes = unzipSync(bytes)
+    expect(Object.keys(volumes)).toEqual([`${name}-1.pdf`, `${name}-2.pdf`])
+    const [one, two] = [await pdfFile(volumes[`${name}-1.pdf`]!), await pdfFile(volumes[`${name}-2.pdf`]!)]
+    const flat = (text: string) => text.replace(/\s+/g, ' ')
+    expect(flat(one.pages[0]!.text)).toContain('Volume 1 of 2, from “Baskets” to “Baskets”')
+    expect(flat(two.pages[0]!.text)).toContain('Volume 2 of 2, from “Refunds” to “Refunds”')
+    expect(flat(one.pages[0]!.text)).toContain('3 documents')
+    // the documents of a spec stay together, each once
+    expect([flat(one.text).includes('of baskets'), flat(one.text).includes('of the plan'), flat(one.text).includes('of refunds')]).toEqual([true, true, false])
+    expect([flat(two.text).includes('of baskets'), flat(two.text).includes('of refunds')]).toEqual([false, true])
+    const links = one.pages.flatMap((p) => p.links)
+    expect(links.some((l) => String(l).endsWith(`/specs/${project.key}/s/refunds/requirements`))).toBe(true)
+    expect(links.some((l) => String(l).endsWith('/s/baskets/design'))).toBe(false)
+    // what stands at the end of a file is about its own documents
+    expect(flat(one.text)).toContain('Nobody has approved this yet.')
+    // a Word file of the same is one
+    expect((await made(P.owner, await ofSet(P.owner, project.id, { module: 'specs' }))).file).toMatchObject({ fileName: `${name}.docx`, documents: 6 })
+    expect(last.id).not.toBe(first.id)
+  })
+
   test('with letters that have no font fails at once and says so; the Word file is made', async () => {
     const project = await newProject()
     const spec = await newSpec(project.id, 'Letters', { requirements: '# Requirements\n\nภาษาไทย\n' })

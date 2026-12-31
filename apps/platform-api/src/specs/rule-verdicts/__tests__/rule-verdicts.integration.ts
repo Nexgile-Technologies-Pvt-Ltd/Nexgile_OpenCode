@@ -22,9 +22,11 @@ import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-mode
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { allowModels, HAIKU, offerModels, OPUS, SONNET } from '../../../../test/helpers/offered-models.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { readAllRules } from '../../../../test/helpers/skills-read.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -81,6 +83,7 @@ let runner: FakeRunnerCalls
 let runners: RunnerServices
 let collab: CollabService | null = null
 let stops: Array<() => void> = []
+let aiSlug = ''
 let A = ''
 let B = ''
 const on: Record<string, boolean> = {}
@@ -298,7 +301,7 @@ beforeAll(async () => {
   off = w.app({ deps: { flags: killed } })
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
   queue = createJobQueue(w.t.db)
-  await shareAiConnection(app, P.owner, A)
+  aiSlug = (await shareAiConnection(app, P.owner, A)).slug
   await ensureInternalAgentClient(w.t.db)
   const now = new Date()
   const installation = Bun.randomUUIDv7()
@@ -820,6 +823,87 @@ describe('the rules of a project', () => {
 })
 
 // ---- when nothing goes on ----
+
+describe('with a word for its models (TIM-3)', () => {
+  const RULES: Rule[] = [AGE, [FEE_WRONG, { path: PROGRAM, from: 18 }], ['A reminder is sent after 14 days.', { path: PROGRAM, from: 21, to: 23 }]]
+  const NO_ANSWER = { ok: false, error: 'provider_error', detail: 'model_away', reply: undefined, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } } as unknown as Said
+  /** What each job was about, and with which model. */
+  const jobs = () => requests.map((r) => [stepOf(r.prompt), r.model])
+  beforeEach(async () => {
+    on['specs.full_depth'] = true
+    await offerModels(w.t.admin, A, aiSlug)
+  })
+  afterAll(() => offerModels(w.t.admin, A, aiSlug, ['deepseek-chat'], null))
+
+  test('Recommended reads with the quick one, and writes again and looks a last time with the strong one; Quick takes the quick one for all of it', async () => {
+    const s = await scene()
+    await feature(s, RULES)
+    const done = await checked(s)
+    expect(done).toMatchObject({ state: 'done', rules: { agree: 2, toAccept: 1 }, model: { word: 'recommended', models: { strong: OPUS, quick: HAIKU }, away: [] } })
+    expect(jobs()).toEqual([['check', HAIKU], ['rewrite', OPUS], ['check', OPUS]])
+    expect(done.model!.did).toEqual([{ step: 'check', model: HAIKU, insteadOf: null, count: 1 }, { step: 'rewrite', model: OPUS, insteadOf: null, count: 1 }, { step: 'last_check', model: OPUS, insteadOf: null, count: 1 }])
+
+    requests.length = 0
+    const other = await scene()
+    await feature(other, RULES)
+    const { id } = ok(await createCheck(other, { budgetUsd: 20, model: 'quick' }), RecoveryRun, 201)
+    ok(await act(other, id, 'start'), RecoveryRun)
+    await settleLater()
+    expect((await get(other, id)).model).toMatchObject({ word: 'quick', did: [{ step: 'check', model: HAIKU, count: 2 }, { step: 'rewrite', model: HAIKU, count: 1 }] })
+    expect(jobs().map(([, model]) => model)).toEqual([HAIKU, HAIKU, HAIKU])
+  })
+
+  test('the estimate before the start is the one of its word', async () => {
+    const highs: number[] = []
+    for (const model of ['quick', 'recommended', 'strong']) {
+      const s = await scene()
+      await feature(s, RULES)
+      const run = ok(await createCheck(s, { budgetUsd: 20, model }), RecoveryRun, 201)
+      highs.push(run.estimate!.highUsd)
+      expect(Object.values(run.model!.estimates!).map((e) => e.highUsd)).toContain(run.estimate!.highUsd)
+    }
+    expect([highs[0]! <= highs[1]!, highs[1]! < highs[2]!]).toEqual([true, true])
+  })
+
+  test('the strong one does not answer: the rules that only need the quick one go on, the wrong one waits without a try, and is written once it answers', async () => {
+    const s = await scene()
+    const f = await feature(s, RULES)
+    let isAway = true
+    script = (r) => (isAway && r.model === OPUS ? NO_ANSWER : undefined)
+    const id = await started(s)
+    await settleLater(3)
+    const waits = await get(s, id)
+    expect(waits).toMatchObject({ state: 'running', rules: { agree: 2, open: 1 }, model: { away: [{ model: OPUS, kind: 'strong', why: 'no_answer', other: SONNET, isReplaced: false }] }, spentUsd: 0.25 })
+    expect(requests.every((r) => r.model === HAIKU || r.model === OPUS)).toBe(true)
+    isAway = false
+    await settleLater()
+    expect(await get(s, id)).toMatchObject({ state: 'done', rules: { agree: 2, toAccept: 1, person: 0 }, model: { away: [] } })
+    expect((await verdicts(s, id)).find((v) => v.ref === f.ref(2))!.versions).toHaveLength(2)
+    expect(failed).toEqual([])
+  })
+
+  test('the quick one does not answer: a larger one reads at once, and says for which; the strong one is forbidden: the check pauses, and goes on by itself when it is allowed again', async () => {
+    const s = await scene()
+    await feature(s, RULES)
+    script = (r) => {
+      if (r.model === HAIKU) return NO_ANSWER
+      if (r.model === SONNET) void allowed.push(allowModels(w.t.admin, A, [HAIKU, SONNET]))
+      return undefined
+    }
+    const allowed: Array<Promise<void>> = []
+    // the strong one is known by its first job, so that somebody could forbid what the check waits for
+    const id = await started(s)
+    await settleLater(3)
+    await Promise.all(allowed)
+    const waits = await get(s, id)
+    expect(waits.model!.did).toEqual([{ step: 'check', model: SONNET, insteadOf: HAIKU, count: 1 }])
+    expect(waits).toMatchObject({ state: 'paused', pause: 'model_away', rules: { agree: 2, open: 1 } })
+    expect(waits.model!.away).toEqual(expect.arrayContaining([expect.objectContaining({ model: HAIKU, why: 'no_answer', other: SONNET, isReplaced: true }), expect.objectContaining({ model: OPUS, kind: 'strong', why: 'not_offered', isReplaced: false })]))
+    await allowModels(w.t.admin, A, null)
+    await settleLater(8)
+    expect(await get(s, id)).toMatchObject({ state: 'done', rules: { agree: 2, toAccept: 1 } })
+  })
+})
 
 describe('answers without use, money, and runs that end early', () => {
   test('an answer that leaves a rule out: it is asked about once more, with fewer others, then a person decides', async () => {
@@ -1490,8 +1574,8 @@ async function proposed(s: Scene, rules: Rule[], o: { title?: string; into?: str
   const title = o.title ?? 'Fees of a policy'
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${s.projectId}, ${P.editor.userId})`
   await w.t.admin`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5,
-      (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${s.projectId} and d.kind = 'skill' and d.deleted_at is null))`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+  await readAllRules(w.t.db, A, s.projectId, { chatId, messageId })
   const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: P.editor.userId, orgId: A, projectId: s.projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
   const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))

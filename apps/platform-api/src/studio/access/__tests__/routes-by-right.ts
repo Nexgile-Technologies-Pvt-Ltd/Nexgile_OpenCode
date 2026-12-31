@@ -8,27 +8,29 @@ import type { Action } from '../../../authz/actions.ts'
 /** The right on the project that each route below a project needs, as docs/agents/project-members.md says it. */
 export const NEEDS: Record<StudioProjectRight, string> = {
   look: `
-    access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject decisionTables.ofProject decisionTables.effect git.get
-    map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk improve.page improve.get classes.list classes.get classes.case answers.ofChat answers.notRight examples.list tables.asked tables.places tables.work systems.places systems.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release trial.release`,
+    access.get locks.list branches.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject readySkills.inProject readySkills.readers decisionTables.ofProject decisionTables.effect git.get
+    map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk improve.page improve.get findings.get findings.people watches.list classes.list classes.get classes.case answers.ofChat answers.notRight examples.list tables.asked tables.places tables.work systems.places systems.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release trial.release`,
   change: `
-    answers.mark answers.unmark locks.ask projects.update versions.save versions.restore store.take texts.take decisionTables.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop systems.ask systems.stop documents.read
+    answers.mark answers.unmark locks.ask branches.make branches.rename branches.delete branches.bringBack branches.takeIn projects.update versions.save versions.restore store.take texts.take readySkills.takeInto readySkills.newerIn readySkills.takeNewerIn decisionTables.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop systems.ask systems.stop documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
-    judges.use judges.measure judges.stop judges.setSeverity judges.takeAll rounds.start rounds.stop rounds.judge improve.look improve.start improve.stop improve.take improve.refuse improve.allow classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
+    judges.use judges.measure judges.stop judges.setSeverity judges.takeAll rounds.start rounds.stop rounds.judge improve.look improve.start improve.stop improve.take improve.refuse improve.allow findings.state findings.give watches.set classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
     tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete tryPins.add tryPins.delete releases.ask releases.signAgain releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check trial.send`,
   release: `
     answers.done locks.lock locks.unlock map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
-  manage: `access.open access.find access.add access.change access.remove units.placeProject git.connect git.disconnect projects.delete projects.bringBack`,
+  manage: `access.open access.find access.add access.change access.remove units.placeProject git.connect git.disconnect git.owners git.make branches.rules projects.delete projects.bringBack`,
 }
 /** A route that asks for more when its request does, as the one of the isolation suite: the locked cases are for whoever may approve. */
 export const FOR_MORE: Record<string, { right: StudioProjectRight; action: Action }> = { 'studio.tests.files': { right: 'release', action: 'studio.entry.approve' } }
 const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.${id}`)
 export const BELOW = STUDIO_PROJECT_RIGHTS.flatMap((right) => idsOf(NEEDS[right]).map((id) => ({ id, needs: right })))
-/** The routes of the whole organisation. None of them tells of a project that is shut to whoever asks, but these three: Owners and Admins find one with them, and see which ones somebody else sees and manages (FIN-3). */
-export const FINDS: readonly string[] = ['studio.access.shut', 'studio.access.person', 'studio.access.personProjects']
+/** The routes of the whole organisation. None of them tells of a project that is shut to whoever asks, but these: Owners and Admins find one with them, see which ones somebody else sees and manages (FIN-3), and read how many findings it has and how bad they are, without a word of them (EVA-8). */
+export const FINDS: readonly string[] = ['studio.access.shut', 'studio.access.person', 'studio.access.personProjects', 'studio.findings.audit', 'studio.findings.auditFile']
 export const OF_THE_ORGANISATION = idsOf(`
   access.shut access.person access.personProjects access.people access.letIn access.settings access.updateSettings groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove
-  home.get projects.list projects.create agents.list progress.list texts.list texts.create texts.get texts.write texts.version texts.delete
+  home.get projects.list projects.create agents.list progress.list texts.list texts.create texts.get texts.write texts.version texts.delete readySkills.list readySkills.get readySkills.take readySkills.try readySkills.newer readySkills.takeNewer
   decisionTables.list decisionTables.create decisionTables.get decisionTables.change decisionTables.delete decisionTables.write decisionTables.version decisionTables.decide
+  mailDesigns.list mailDesigns.create mailDesigns.get mailDesigns.delete mailDesigns.version mailDesigns.file mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use
+  mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront
   skills.list skills.create skills.look skills.get skills.change skills.write skills.file skills.decide
   skills.addresses skills.allow skills.take skills.decideAll skills.together skills.lookAgain skills.newer skills.takeNewer
   judges.severity judges.list judges.create judges.get judges.write judges.version judges.delete judges.answers judges.addAnswers judges.answer judges.mark judges.deleteAnswer
@@ -42,6 +44,10 @@ export const OF_THE_ORGANISATION = idsOf(`
   contentRules.refuse contentRules.statement contentRules.sign contentRules.try contentRules.tryFile contentRules.tryInRuntime contentRules.examples contentRules.addExample contentRules.changeExample
   contentRules.deleteExample contentRules.runExamples contentRules.begin contentRules.setsSeen contentRules.setReport contentRules.timeReport contentRules.timeFile
   runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update
-  hosted.allow hosted.disallow hosted.end hosted.export hosted.exportKeys hosted.get hosted.leave hosted.lookAtDomain hosted.order hosted.renewKey hosted.resize hosted.setDomain hosted.setKey hosted.setSettings hosted.setSignIn hosted.settings hosted.stay hosted.useDomain
-  allRuntimes.get allRuntimes.csv tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter
-  parts.list parts.stops parts.turn parts.ask`)
+  allRuntimes.get allRuntimes.csv findings.list findings.agents findings.lookAtMany findings.report findings.reportFile findings.audit findings.auditFile findings.told findings.setTold
+  findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat allRuntimes.use allRuntimes.useFile builders.get builders.file builders.setPeople tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter
+  parts.list parts.stops parts.turn parts.ask
+  hosted.get hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings
+  hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys
+  hosted.state hosted.breaks hosted.measurements hosted.setTold hosted.tryTold hosted.doors hosted.askHelp hosted.endHelp
+  hosted.copies hosted.copiesHistory hosted.askRestore hosted.answerRestore hosted.useRestore hosted.dropRestore hosted.setWindow hosted.updateNow hosted.makeExport hosted.takeExport`)

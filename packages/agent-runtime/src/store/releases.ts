@@ -244,6 +244,11 @@ export async function getActiveRelease(tx: AreaTx, packageName: string): Promise
   )
 }
 
+/** Whether a release of this package was ever active here, also one that is deleted by now. */
+export async function wasPackageActive(tx: AreaTx, packageName: string): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from area_events where area_id = ${tx.area} and type = 'release.activated' and details ->> 'package' = ${packageName} limit 1`).length > 0
+}
+
 /** The digest of the release that new runs of this package take. */
 export async function findActiveDigest(tx: AreaTx, packageName: string): Promise<string | null> {
   const [row] = await sqlOf(tx)<{ digest: string }>`

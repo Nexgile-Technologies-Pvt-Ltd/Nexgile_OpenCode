@@ -3,7 +3,7 @@ import type { Actor, NewerEvent, RunEvent } from '@nexgile/agent-runtime/contrac
 import { type PageEvent, type PageSize, personalFieldsOf, withoutPersonal } from '@nexgile/agent-runtime/record'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { readName } from '@nexgile/agent-runtime/stops'
-import { namesOfIds } from '@nexgile/agent-runtime/store'
+import { eventsThatLeft, namesOfIds, outsidePerson } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { namesOutside } from '../inbox/outside-view.ts'
@@ -27,10 +27,11 @@ const EventView = z.object({
    * - `other_person`: they rest on what was read with the own access of a person, who is not the caller
    * - `conversation`: they were said in the conversation of another person with an agent, and only this person reads them
    * - `deleted`: the personal data of the case was deleted
+   * - `left`: they left the record after the run, because the terms of a system do not allow to keep them. An event `results.left` says which system
    * - `too_large`: they are too large for a page with other events. Ask for this event alone, with the number before it as `after` and 1 as
    *   `limit`, or take the export
    */
-  values: z.enum(['shown', 'hidden', 'other_person', 'conversation', 'deleted', 'too_large']),
+  values: z.enum(['shown', 'hidden', 'other_person', 'conversation', 'deleted', 'left', 'too_large']),
   /** How large the values are, when they are `too_large`. */
   bytes: z.int().optional(),
 })
@@ -62,6 +63,8 @@ function idsIn(event: RunEvent | NewerEvent, actor: Actor): { people: string[]; 
   if ('people' in event) people.push(...event.people)
   if ('role' in event) people.push(personIn(event.role))
   if ('agreedBy' in event) people.push(event.askedBy, event.agreedBy)
+  // also one who has done nothing yet: of eight suppliers, the record says who was asked and who does not have to answer any more
+  if ('outsideId' in event) people.push(outsidePerson(event.outsideId))
   if ('decisions' in event) people.push(...event.decisions.map(({ person }) => person))
   const known = people.filter((id) => id !== null)
   return { people: known, keys: [...keys, ...known.flatMap(keyOf)] }
@@ -79,6 +82,8 @@ export async function toldOf(runtime: Runtime, { area, runId }: { area: string; 
   const own = !seesValues && kept.length > 0 ? await ownDataOf(runtime, area, runId, readerOf(caller, area).person) : null
   const ids = kept.map(({ event, actor }) => idsIn(event, actor))
   const everybody = [...new Set(ids.flatMap(({ people }) => people))]
+  const without = kept.filter(({ personalDataDeleted }) => personalDataDeleted).map(({ number }) => number)
+  const left = without.length === 0 ? new Set<number>() : await runtime.store.inArea(area, (tx) => eventsThatLeft(tx, runId, without), 'runs.told')
   const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: everybody, keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.told')
   for (const person of everybody) for (const key of keyOf(person)) if (names.keys[key] !== undefined) names.people[person] = names.keys[key]
   // the name of somebody outside the company is a value of the case
@@ -88,7 +93,7 @@ export async function toldOf(runtime: Runtime, { area, runId }: { area: string; 
       // its values are for no page, whatever their size
       if (event.type === 'newer') return { number, at, actor, event: { type: event.type, v: event.v, wrote: event.wrote, fields: event.fields }, values: 'shown' } as const
       const isPersonal = personalFieldsOf(event.type, event.v).length > 0
-      const values = personalDataDeleted ? 'deleted' : !isPersonal ? 'shown' : !seesValues ? (own?.isIn(event, number) ? 'shown' : 'hidden') : others?.isIn(event, number) ? (others.isTalk ? 'conversation' : 'other_person') : 'shown'
+      const values = personalDataDeleted ? (left.has(number) ? 'left' : 'deleted') : !isPersonal ? 'shown' : !seesValues ? (own?.isIn(event, number) ? 'shown' : 'hidden') : others?.isIn(event, number) ? (others.isTalk ? 'conversation' : 'other_person') : 'shown'
       if (values === 'shown' && leftOutBytes !== undefined) return { number, at, actor, event: { ...event }, values: 'too_large', bytes: leftOutBytes } as const
       return { number, at, actor, event: { ...(values === 'hidden' || values === 'other_person' || values === 'conversation' ? withoutPersonal(event) : event) }, values } as const
     }),

@@ -442,13 +442,15 @@ count_again = script(
     triggers=[
         start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),
         start.api("by-program", title="By a program", case_key=lambda c: c.run.id, at_once=1),
-        start.event("by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, at_once=1),
+        start.event("by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, at_once=1, try_again=start.try_again(2)),
         start.schedule(
-            "at-night", "30 2 * * *", title="At night", time_zone="UTC", when_missed="once", input={"orderId": "all"}, case_key=lambda c: c.run.id, at_once=1
+            "at-night", "30 2 * * *", title="At night", time_zone="UTC", when_missed="once", input={"orderId": "all"}, case_key=lambda c: c.run.id, at_once=1,
+            try_again=start.try_again(5, pause="30m", longer=True, not_after="06:00", errors=["system_away", "time_up"], tell_each=True),
         ),
     ],
     input=ORDER_ID,
     deadline="30d",
+    safe_again="from_failed_step",
 )  # fmt: skip
 def everything(w: Steps) -> Mapping[str, Value]:
     a: Mapping[str, Value] = {"orderId": "a"}
@@ -649,6 +651,15 @@ package = agent_package(
         ],
         harm=[content.harm("threats", "hate", level="medium", places=["input"], then="note")],
         orders_wait=True,
+        only_topics=content.only_topics(
+            [
+                content.allowed("Orders", about="Orders, what they cost and when they come", examples=["Where is my order?", "Wo ist meine Bestellung?"]),
+                content.allowed("Returns", about="Sending something back"),
+            ],
+            sure="strict", several="refuse", then="ask_again", away="wait",
+            says={"de": "Ich helfe Ihnen bei Bestellungen und Rückgaben.", "any": "I can help you with orders and returns."},
+        ),
+        sense=content.sense(least="0.9", then="say", says="I did not understand that."),
     ),
     keep_files="90d",
     parts=[

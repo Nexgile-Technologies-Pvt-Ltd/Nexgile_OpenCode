@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { MergeChoice, MergeRisk, MergeSide, ParityState } from '@nexgile/platform-client'
+import { HOLDS } from '../rule-certainty.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
 export interface MergeRow {
@@ -216,7 +217,7 @@ export interface RuleText {
   /** The first place in the code that it rests on. */
   code: string | null
 }
-/** The rules with these ids, or of these features, that are in their feature's text now. */
+/** The rules with these ids, or of these features, that are in their feature's text now; of a feature without the titles of requirements that have criteria. */
 export async function rulesOf(tx: OrgTx, by: { ids: readonly string[] } | { features: readonly string[] }): Promise<RuleText[]> {
   const ids = 'ids' in by ? by.ids : by.features
   if (ids.length === 0) return []
@@ -225,7 +226,7 @@ export async function rulesOf(tx: OrgTx, by: { ids: readonly string[] } | { feat
       select c.path || ':' || c.line_from from requirement_sources s join requirement_source_code c on c.org_id = s.org_id and c.source_id = s.id
       where s.org_id = r.org_id and s.document_id = r.document_id and s.anchor = r.ref and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null and c.state <> 'wrong'
       order by s.activated_at, s.id limit 1) as code
-    from feature_rules r where r.org_id = ${tx.orgId} and ${'ids' in by ? tx.fragment`r.id` : tx.fragment`r.document_id`} = any(${uuidArray(ids)}::uuid[]) and r.gone_at is null
+    from feature_rules r where r.org_id = ${tx.orgId} and ${'ids' in by ? tx.fragment`r.id` : tx.fragment`r.document_id`} = any(${uuidArray(ids)}::uuid[]) and r.gone_at is null${'ids' in by ? tx.fragment`` : tx.fragment` and ${HOLDS(tx, tx.fragment`r`)}`}
     order by r.document_id, r.position, r.id`
 }
 

@@ -253,6 +253,11 @@ export const ERROR_CODES = {
   chat_empty: { status: 409, i18nKey: 'specs.agent.chat.errors.chatEmpty' },
   /** LIV-6: the first question after the summary was asked: the agent has read it, and it is not changed any more. */
   summary_closed: { status: 409, i18nKey: 'specs.agent.chat.errors.summaryClosed' },
+  // AUT-1: messages to a task's address.
+  /** The task is switched off: it takes no message, and is started from none. */
+  task_off: { status: 409, i18nKey: 'cloud.errors.taskOff' },
+  /** A message that can be read and is not taken: too many levels in its JSON (`details.reason`: `too_deep`). */
+  message_refused: { status: 422, i18nKey: 'cloud.errors.messageRefused' },
   // SAG-08: agent checks and status proposals.
   /** A check against code of more than 100 work items (`details.max`, `details.count`): choose fewer. */
   too_many_items: { status: 422, i18nKey: 'specs.agent.check.errors.tooManyItems' },
@@ -380,7 +385,7 @@ export const ERROR_CODES = {
   path_not_allowed: { status: 422, i18nKey: 'specs.repo.errors.pathNotAllowed' },
   /** An import's apply left a conflicting file without a usable resolution (`details.paths`, `details.reason`: missing, markers, regions, changed). */
   unresolved_conflicts: { status: 422, i18nKey: 'specs.repo.errors.unresolvedConflicts' },
-  /** An import would read more than 2,000 files, 200 specs or 50 MB of text (`details.limit`, `details.max`). */
+  /** An import would read more than 5,000 files, 200 specs or 50 MB of text (`details.limit`, `details.max`). */
   import_too_large: { status: 422, i18nKey: 'specs.repo.errors.importTooLarge' },
   // SPC-17: attachments of spec documents, comments and work items (their files are deleted).
   /** The bytes are not of the declared type, or of no type attachments take (HTML declared as PNG, a ZIP declared as PDF, an empty file). */

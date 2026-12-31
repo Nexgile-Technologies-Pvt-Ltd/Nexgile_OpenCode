@@ -22,8 +22,12 @@ export const FLAG_KEYS = [
   'cloud.ai',
   'cloud.workspace.create',
   'cloud.cowork.direct',
+  'cloud.findings',
+  'cloud.environments',
   'cloud.runner.wake',
   'cloud.tasks.start',
+  // AUT-1: something from outside starts a task of a Cowork workspace
+  'cloud.task_starts',
   'cloud.browser_tool',
   'cloud.terminal',
   'cloud.signin',
@@ -32,6 +36,18 @@ export const FLAG_KEYS = [
   'cloud.azure_devops',
   'cloud.bitbucket',
   'cloud.git_relay',
+  // PRQ-6: commits and pull requests in the person's name
+  'cloud.person_commits',
+  'cloud.own_machines',
+  // EVR-1: messages on phones and computers
+  'cloud.push',
+  // CTL-1: budgets in money for a person and for the organisation
+  'cloud.person_budgets',
+  'cloud.previews',
+  'cloud.private_network',
+  // WIS-3: a wiki for each repository that keeps itself up to date
+  'cloud.repository_wiki',
+  'cloud.thread_machines',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',
@@ -246,9 +262,15 @@ export const FLAG_KEYS = [
   'specs.run_check',
   // CWK-7: Recommended, Strong and Quick in place of the names of models
   'specs.model_words',
+  // PRQ-1: pull requests are reviewed by themselves, in the repositories that an owner or admin chose
+  'cloud.auto_review',
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',
+  // DOR-1: threads of Cowork that are started from outside the app
+  'cloud.start_outside',
+  // MCH-7: a workspace's screen for programs that are no web page
+  'cloud.desktop_screen',
   // STU-1: the Studio area and every route of it, off until the owner opens it
   'studio.enabled',
   'studio.given_projects',

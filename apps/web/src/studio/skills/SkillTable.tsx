@@ -7,6 +7,7 @@ import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import { useFirstNew } from '../first-new'
+import { sourceMark } from './from/from-words'
 import { UnitMark } from '../units/parts'
 import { Badge, PHONE_BODY, PHONE_CELL, PHONE_HEAD, PHONE_NAME, PHONE_ROW, PHONE_TABLE, VersionWord } from './parts'
 import { holds, ownerName } from './skill-words'
@@ -41,6 +42,7 @@ function Row({ skill, all, isShown, href }: { skill: StudioSkillInfo; all: numbe
   const { id, title, version, waiting, source, owner } = skill
   /** Nothing of it was ever approved, and nothing waits any more. */
   const isRefused = version === null && waiting === null
+  const mark = sourceMark(skill)
   return (
     <tr role="row" className={`group relative border-t border-border ${PHONE_ROW} ${isShown ? 'bg-accent-tint' : 'hover:bg-sunken'} focus-within:bg-accent-tint`} data-skill-row={id} data-skill-name={skill.name}>
       <th role="rowheader" scope="row" className={`min-w-0 px-2 py-3 text-start align-top font-normal ${PHONE_NAME}`}>
@@ -48,6 +50,7 @@ function Row({ skill, all, isShown, href }: { skill: StudioSkillInfo; all: numbe
         <ShellLink href={href} dir="auto" aria-current={isShown ? 'true' : undefined} className="text-label font-semibold outline-none wrap-anywhere after:absolute after:inset-0 group-hover:text-accent focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-inset">{written(title)}</ShellLink>
         {waiting !== null && source !== 'hand' && <span className="mt-1 block"><Badge look="plain" data-skill-source={source}>{t(source === 'zip' ? 'studio.skills.source.zip' : 'studio.skills.source.git')}</Badge></span>}
         <span dir="auto" className="mt-0.5 block text-label-sm text-secondary wrap-anywhere">{t('studio.skills.row', { owner: ownerName(t, owner), holds: holds(t, skill) })}</span>
+        {mark !== null && <span className="mt-1 block"><Badge look={mark.is === 'newer' ? 'wait' : 'bad'} data-skill-mark={mark.is}>{t(mark.word)}</Badge></span>}
         <span className="mt-1 block empty:hidden"><UnitMark unit={skill.unit} /></span>
         {waiting !== null && <span className="block text-label-sm text-secondary" data-skill-waits={waiting}>{version === null ? t('studio.skills.waits') : t('studio.skills.waitsNewer', { version: formatNumber(waiting) })}</span>}
         {isRefused && <span className="block text-label-sm text-secondary" data-skill-refused="">{t('studio.skills.isRefused')}</span>}

@@ -13,9 +13,9 @@ import { port } from './ports.ts'
 import { containerPorts } from './runners-mode.ts'
 import { otelProfileOn, platformApiOtelEnv, runnerOtelEnv } from './otel-profile.ts'
 
-export type DevServiceId = 'fake-github' | 'fake-gitlab' | 'fake-llm' | 'fake-oauth-mcp' | 'fake-documents' | 'fake-azure-devops' | 'fake-bitbucket' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
+export type DevServiceId = 'fake-github' | 'fake-gitlab' | 'fake-llm' | 'fake-oauth-mcp' | 'fake-documents' | 'fake-azure-devops' | 'fake-bitbucket' | 'fake-open-git' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
 
-export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'fake-azure-devops', 'fake-bitbucket', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
+export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'fake-azure-devops', 'fake-bitbucket', 'fake-open-git', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
 
 export interface DevContext {
   paths: StackPaths
@@ -263,6 +263,18 @@ export const DEV_SERVICES: DevService[] = [
     env: () => ({}),
   },
   {
+    id: 'fake-open-git',
+    command: ctx => ['bun', '--watch', 'infra/dev/fake-open-git.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_OPEN_GIT_PORT'))],
+    requires: 'infra/dev/fake-open-git.ts',
+    addedBy: 'BLD-7',
+    logPrefix: '[open-git]',
+    port: env => port(env, 'NEXGILE_DEV_OPEN_GIT_PORT'),
+    url: env => localhost(port(env, 'NEXGILE_DEV_OPEN_GIT_PORT'), '/_dev'),
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_OPEN_GIT_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+  },
+  {
     id: 'dev-oidc',
     command: ctx => ['bun', 'apps/platform-api/scripts/dev-oidc.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_OIDC_PORT')), '--users', 'infra/dev/seed/users.json'],
     requires: 'apps/platform-api/scripts/dev-oidc.ts',
@@ -290,6 +302,8 @@ export const DEV_SERVICES: DevService[] = [
       // --profile=otel (OPS-04): request spans to the local collector, JSON lines for its file reader
       ...(otelProfileOn(ctx.flags.profiles) ? platformApiOtelEnv(ctx.env) : {}),
       ...platformApiGitLabEnv(ctx),
+      // EVR-1: messages for the browsers of tests go to the made-up push service, beside the real ones
+      PLATFORM_PUSH_TEST_ORIGIN: localhost(port(ctx.env, 'NEXGILE_DEV_DOCUMENTS_PORT')),
     }),
     withheldEnv: (ctx, env) => ({ keys: platformApiWithheld(ctx.paths.repoRoot, env), reason: 'platform-api does not read them yet; the issue that adds one to KNOWN_PLATFORM_VARIABLES gets it' }),
   },

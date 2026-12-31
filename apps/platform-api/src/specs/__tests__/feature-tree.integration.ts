@@ -9,6 +9,7 @@
  * test/isolation-fixtures.ts; the pure parts (order, keys) in feature-tree.test.ts.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { OrgTx } from '@nexgile/db'
 import { FeaturePlace, FeatureTree, ProjectDocumentSummary } from '@nexgile/platform-client'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
@@ -210,6 +211,27 @@ describe('the feature tree', () => {
     await moved(other.id, { parentId: null, before: top.id })
     expect((await w.call(P.owner, 'DELETE', `${org()}/documents/${top.id}`)).status).toBe(204)
     expect(await shape(projectId)).toEqual(['other@1', 'first@1', 'saved-cards@1', 'payments@1', 'last@1'])
+  })
+
+  test('a feature is deleted while the text of a sub-feature is stored: both are done, whoever comes first', async () => {
+    const projectId = await aProject()
+    const [parent, sub] = [await aFeature(projectId, 'pay'), await aFeature(projectId, 'card')]
+    expect((await w.call(P.editor, 'PATCH', positionOf(sub.id), { parentId: parent.id })).status).toBe(200)
+    // a version of the sub-feature writes its row twice in one transaction; the second time PostgreSQL looks whether its parent is there
+    const rowOf = (tx: OrgTx) => tx.named('test.version')`update spec_documents set updated_at = now() where id = ${sub.id}`
+    const waits = async () => {
+      const [found] = await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%lifted_from%'`
+      return (found as { n: number }).n > 0
+    }
+    let deleted: Promise<{ status: number }> | undefined
+    await w.t.db.withOrg(A, async (tx) => {
+      await rowOf(tx)
+      deleted = w.call(P.owner, 'DELETE', `${org()}/documents/${parent.id}`)
+      while (!(await waits())) await Bun.sleep(10)
+      await rowOf(tx)
+    }, { userId: P.owner.userId })
+    expect((await deleted!).status).toBe(204)
+    expect(await shape(projectId)).toEqual(['card@1'])
   })
 
   test('sub-features lifted into a place with no room between two keys: the keys there are spread again, in order', async () => {

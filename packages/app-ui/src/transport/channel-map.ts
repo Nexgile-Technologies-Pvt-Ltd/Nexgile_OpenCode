@@ -845,6 +845,20 @@ export const CHANNEL_MAP = {
   'browserPane.setViewSize': invoke(RPC_CHANNELS.browserPane.SET_VIEW_SIZE),
   'browserPane.onFrame': listener(RPC_CHANNELS.browserPane.FRAME),
 
+  // The screen of a cloud workspace (MCH-7), for the web app's Screen panel; the desktop answers none
+  'screen.state': invoke(RPC_CHANNELS.screen.STATE),
+  'screen.start': invoke(RPC_CHANNELS.screen.START),
+  'screen.stop': invoke(RPC_CHANNELS.screen.STOP),
+  'screen.takeover': invoke(RPC_CHANNELS.screen.TAKEOVER),
+  'screen.setSize': invoke(RPC_CHANNELS.screen.SET_SIZE),
+  'screen.copy': invoke(RPC_CHANNELS.screen.COPY),
+  'screen.watch': invoke(RPC_CHANNELS.screen.WATCH),
+  'screen.unwatch': invoke(RPC_CHANNELS.screen.UNWATCH),
+  'screen.frameAck': invoke(RPC_CHANNELS.screen.FRAME_ACK),
+  'screen.input': invoke(RPC_CHANNELS.screen.INPUT),
+  'screen.onStateChanged': listener(RPC_CHANNELS.screen.STATE_CHANGED),
+  'screen.onFrame': listener(RPC_CHANNELS.screen.FRAME),
+
   // Cookie import into the built-in browser
   'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),
   'browserCookies.import': invoke(RPC_CHANNELS.browserCookies.IMPORT),

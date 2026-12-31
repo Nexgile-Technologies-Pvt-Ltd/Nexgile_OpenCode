@@ -1,0 +1,15 @@
+id: two-bases
+title: Each document stands in a base of its own, and one search finds both
+workflow: look-up
+at: 2027-02-01T09:00:00Z
+start:
+  service:
+    - { base: repairs, title: Repairs of printers, text: "A printer that is offline is switched off for ten seconds." }
+    - { base: refund-rules, title: Rules for refunds, text: "A customer gets the money for a broken printer back within 14 days." }
+input: { question: What do we do about a printer? }
+expect:
+  result: answered
+  output:
+    - contains(pick(${output.found}, "title"), "Repairs of printers")
+    - contains(pick(${output.found}, "title"), "Rules for refunds")
+    - contains(pick(${output.found}, "base"), "repairs")

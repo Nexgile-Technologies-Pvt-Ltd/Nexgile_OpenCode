@@ -20,6 +20,8 @@ import type { AppCall } from '../schema/calls.ts'
 import { looseData, withoutLimits } from '../schema/data.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { isFileCall } from '../schema/file-calls.ts'
+import type { Workbench } from '../schema/workbench.ts'
+import { askShape } from '../schema/asks.ts'
 import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
 import { personFieldsOf, withoutPerson } from '../schema/person-fields.ts'
@@ -41,12 +43,14 @@ import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/outpu
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
 import { checkFileCall, placesOfFileCall } from './file-calls.ts'
+import { checkGitCall } from './git-calls.ts'
 import { checkHttpCall } from './http.ts'
 import { checkMeanings } from './meanings.ts'
 import { checkDatabaseRead } from './reads.ts'
 import { checkXml } from './xml.ts'
 
 export { checkFileCall, folderProblem } from './file-calls.ts'
+export { checkGitCall } from './git-calls.ts'
 export { checkHttpCall, sentAs } from './http.ts'
 export { checkRowsOfRoles } from './meanings.ts'
 export { linksFiles, movesFiles } from './moves-files.ts'
@@ -89,6 +93,8 @@ const CONDITION = ['boolean'] as const
 const ONE_VALUE = ['text', 'whole', 'decimal', 'money', 'date', 'time'] as const
 /** The key of an action can be a whole list too, such as the cells that it changes: the same ones are the same work. */
 const KEY_OF_ACTION = [...ONE_VALUE, 'list', 'object'] as const
+/** One name, or a list of them. */
+const ONE_OR_SEVERAL = ['text', 'list'] as const
 /** Behind "?" a list is the same name several times. */
 const IN_ADDRESS = [...ONE_VALUE, 'boolean', 'list'] as const
 const AMOUNT = ['decimal', 'money', 'whole', 'text'] as const
@@ -112,10 +118,13 @@ function placesOfMail({ mail, outside }: { mail?: AskMail; outside?: Outside }, 
   const place = (at: PlacePath, text: string, more?: { types?: ExprTypes; mayLack?: true }): Place => ({ form: 'template', path: [...path, ...at], text, types, result: ONE_VALUE, ...more })
   return [
     ...Object.entries(mail?.texts ?? {}).flatMap(([language, words]) =>
-      (['subject', 'text', 'page'] as const).flatMap((name) => (words?.[name] === undefined ? [] : [place(['mail', 'texts', language, name], words[name], { types: inWords })]))),
+      [
+        ...(['subject', 'text', 'page'] as const).flatMap((name) => (words?.[name] === undefined ? [] : [place(['mail', 'texts', language, name], words[name], { types: inWords })])),
+        ...(words?.facts ?? []).map(({ value }, index) => place(['mail', 'texts', language, 'facts', index, 'value'], value, { types: inWords, mayLack: true })),
+      ]),
     ...(outside?.people ?? []).flatMap((person, index) =>
       (['email', 'name', 'language'] as const).flatMap((name) => (person[name] === undefined ? [] : [place(['outside', 'people', index, name], person[name], name === 'email' ? {} : { mayLack: true })]))),
-    ...(outside?.files ?? []).map((text, index) => place(['outside', 'files', index], text)),
+    ...(outside?.files ?? []).map((text, index) => place(['outside', 'files', index], text, { mayLack: true })),
   ]
 }
 
@@ -332,7 +341,8 @@ class WorkflowPlaces {
       case 'workbench': {
         const agent = own(this.known.agents, step.agent)
         input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
-        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfWorkbench(agent)) : UNKNOWN))
+        this.places.push(...placesOfRepositories(step.workbench, [...path, 'workbench'], types))
+        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfWorkbench(agent, step.workbench)) : UNKNOWN))
         return
       }
       case 'workflow': {
@@ -348,7 +358,7 @@ class WorkflowPlaces {
       }
       case 'ask':
         this.places.push({ form: 'template', path: [...path, 'question'], text: step.question, types, result: ONE_VALUE }, ...placesOfMail(step, path, types))
-        this.outputs.set(step.id, surely(typeOfData(formShape(step.form))))
+        this.outputs.set(step.id, surely(typeOfData(askShape(step))))
         return
       case 'choose': {
         // the first branch that fits is taken, so at each one those before it were false
@@ -700,8 +710,18 @@ const placesOfSkill = ({ message, data }: Extract<Action['call'] | Read['call'],
 const textsIn = (values: Readonly<Record<string, string>>, path: PlacePath, types: ExprTypes): Place[] =>
   Object.entries(values).map(([name, text]) => ({ form: 'template', path: [...path, name], text, types, result: ONE_VALUE, mayLack: true }))
 
-/** What an agent gives to the prompts in its instructions, and to the templates that it fills. */
-export function placesOfAgent({ prompts = [], write_files, input }: Pick<Agent, 'prompts' | 'write_files' | 'input'>): Place[] {
+/** Which repositories lie on a workbench, and the names of their branches. A list of names gives several. */
+const placesOfRepositories = ({ repositories = [] }: Workbench, path: PlacePath, types: ExprTypes): Place[] =>
+  repositories.flatMap(({ repository, from, branch }, index): Place[] => {
+    const at = [...path, 'repositories', index]
+    return [
+      { form: 'template', path: [...at, 'repository'], text: repository, types, result: ONE_OR_SEVERAL },
+      ...Object.entries({ from, branch }).flatMap(([name, text]): Place[] => (text === undefined ? [] : [{ form: 'template', path: [...at, name], text, types, result: ONE_VALUE, mayLack: true }])),
+    ]
+  })
+
+/** What an agent gives to the prompts in its instructions, to the templates that it fills, and to its workbench. */
+export function placesOfAgent({ prompts = [], write_files, workbench, input }: Pick<Agent, 'prompts' | 'write_files' | 'workbench' | 'input'>): Place[] {
   const types = typesForFilesOf({ input })
   return [
     // a server is asked with these, and it is told nothing of the run
@@ -710,6 +730,7 @@ export function placesOfAgent({ prompts = [], write_files, input }: Pick<Agent, 
       { form: 'template', path: ['write_files', 'templates', index, 'name'], text: name, types, result: ONE_VALUE },
       { form: 'value', path: ['write_files', 'templates', index, 'with'], value: given as Json, types },
     ]),
+    ...(workbench ? placesOfRepositories(workbench, ['workbench'], types) : []),
   ]
 }
 /** What the name of a file and the places of a template can be filled with when an agent writes it: its input and the run, such as the day on which it began. */
@@ -985,10 +1006,12 @@ export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { fil
     add(filePath('reads', id), checkHttpCall(read))
     add(filePath('reads', id), checkAddress(read))
     add(filePath('reads', id), checkFileCall(read, pkg.connections))
+    add(filePath('reads', id), checkGitCall(read))
   }
   for (const [id, action] of Object.entries(pkg.actions)) {
     add(filePath('actions', id), checkHttpCall(action))
     add(filePath('actions', id), checkFileCall(action, pkg.connections))
+    add(filePath('actions', id), checkGitCall(action))
   }
   found.push(...checkMeanings(pkg))
   for (const place of placesOf(pkg, apps)) {

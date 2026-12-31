@@ -13,6 +13,7 @@ import { onSpecsActivity } from '../../specs/activity.ts'
 import type { AutomationsEnv } from '../service.ts'
 import type { AutomationActionsEnv, AutomationRunEnv } from './env.ts'
 import { RETENTION_JOB, RUN_JOB, RUN_JOB_ATTEMPTS, STOP_JOB, WATCHDOG_JOB, WEBHOOK_RETRY_JOB } from './queue.ts'
+import { sweepChances } from '../offers/chances.ts'
 import { sweepAutomationRuns, sweepLabelStarts } from './retention.ts'
 import { failRun, onAgentJobFinished, runRunJob, runStopJob, runWatchdogJob, runWebhookRetryJob } from './run.ts'
 
@@ -105,7 +106,8 @@ export function registerAutomationActionJobs(registry: JobRegistry, envOf: () =>
       async handler(_payload, ctx) {
         const deleted = await sweepAutomationRuns(ctx.db, ctx.now().getTime())
         const labels = await sweepLabelStarts(ctx.db, ctx.now().getTime())
-        ctx.log.info('Automation run retention done', { event: 'automations.retention', deleted, labels })
+        const chances = await sweepChances(ctx.db, ctx.now().getTime())
+        ctx.log.info('Automation run retention done', { event: 'automations.retention', deleted, labels, chances })
       },
     })
   }

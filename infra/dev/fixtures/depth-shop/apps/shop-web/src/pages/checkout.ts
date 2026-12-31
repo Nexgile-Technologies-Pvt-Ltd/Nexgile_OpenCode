@@ -16,7 +16,7 @@ export const cardFields: Html = html`
   <label>Ends in (MM/YY) <input name="expires" autocomplete="cc-exp" required></label><label>Code on the card <input name="code" inputmode="numeric" autocomplete="cc-csc" required></label>`
 
 export const checkout: PageOf = async ({ url }, visitor, { basket }) => {
-  if (!visitor.customer) return toSignIn(url)
+  if (!visitor.customer) return toSignIn('/checkout')
   const b = await basket.ask<PricedBasket>('GET', `/baskets/${visitor.basketId}`)
   if (b.lines.length === 0) return goTo('/basket')
   return show(url, visitor, 'Checkout', html`
@@ -26,7 +26,7 @@ export const checkout: PageOf = async ({ url }, visitor, { basket }) => {
 
 export const orderNow: PageOf = async ({ request, url }, visitor, { orders, payments, accounts }) => {
   const { customer, session } = visitor
-  if (!customer) return toSignIn(url)
+  if (!customer) return toSignIn('/checkout')
   const { name, street, postcode, town, number, expires, code, total, request: requestId } = await typed(request)
   const address = { name, street, postcode, town }
   const card = await payments.ask<{ id: string }>('POST', '/cards', { number, expires, code }, asCustomer(customer))

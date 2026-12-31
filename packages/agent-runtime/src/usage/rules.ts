@@ -1,9 +1,11 @@
 /** What an area says about the reports of its use (OBS-3, #2049): how long the sums stay, whether they name people, and its cost centres. docs/agents/usage.md is the page. */
+import { IdSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { CentreRules } from '../store/index.ts'
 
 export const USAGE_MONTHS = 24
 const MOST_CENTRES = 1_000
+const MOST_SAVES = 1_000
 const NOBODY_SEES = 'has signs in it that nobody can see'
 
 const text = (most: number) => z.string({ error: 'has to be a text, in quotation marks' }).trim().min(1, 'is empty').max(most).regex(/^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]*$/u, NOBODY_SEES)
@@ -17,6 +19,18 @@ const centreSchema = z.strictObject({
 })
 export type CostCentre = z.output<typeof centreSchema>
 
+const saveSchema = z
+  .strictObject({
+    package: IdSchema,
+    /** Each run of it that ends well. */
+    workflow: IdSchema.optional(),
+    /** Each conversation with it. */
+    agent: IdSchema.optional(),
+    /** Of a person, whose work it would be. */
+    minutes: z.number({ error: 'has to be a number of minutes, such as 12' }).positive('has to be more than 0').max(10_000),
+  })
+  .refine(({ workflow, agent }) => (workflow === undefined) !== (agent === undefined), 'names either a "workflow" or an "agent"')
+
 export const usageSchema = z
   .strictObject({
     /** How long the sums stay, also when the runs are deleted. */
@@ -28,15 +42,19 @@ export const usageSchema = z
     costCentre: text(40).optional(),
     /** The field in the input of a workflow that names the cost centre of the case, such as `order.cost_centre`. */
     costCentreFrom: z.string().max(200).regex(/^[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*){0,4}$/, 'is not the name of a field such as cost_centre or order.cost_centre').optional(),
+    /** How many minutes of a person something saves. Nobody can measure this, so only what stands here is in the reports. */
+    saves: z.array(saveSchema).max(MOST_SAVES).default([]),
   })
-  .superRefine(({ costCentres, costCentre, costCentreFrom }, ctx) => {
+  .superRefine(({ costCentres, costCentre, costCentreFrom, saves }, ctx) => {
     const ids = costCentres.map(({ id }) => id)
     for (const [index, id] of ids.entries()) if (ids.indexOf(id) !== index) ctx.addIssue({ code: 'custom', message: 'is there twice', path: ['costCentres', index, 'id'] })
     if (costCentre !== undefined && !ids.includes(costCentre)) ctx.addIssue({ code: 'custom', message: 'is none of "costCentres"', path: ['costCentre'] })
     if (costCentreFrom !== undefined && ids.length === 0) ctx.addIssue({ code: 'custom', message: 'needs "costCentres": what a case says counts only when it is one of them', path: ['costCentreFrom'] })
+    const about = saves.map(({ package: name, workflow, agent }) => JSON.stringify([name, workflow, agent]))
+    for (const [index, one] of about.entries()) if (about.indexOf(one) !== index) ctx.addIssue({ code: 'custom', message: 'is there twice', path: ['saves', index] })
   })
 export type UsageRules = z.output<typeof usageSchema>
-export const USUAL_USAGE: UsageRules = { months: USAGE_MONTHS, byPerson: true, costCentres: [] }
+export const USUAL_USAGE: UsageRules = { months: USAGE_MONTHS, byPerson: true, costCentres: [], saves: [] }
 
 export function centreRulesOf({ costCentres, costCentre, costCentreFrom }: UsageRules): CentreRules {
   return {

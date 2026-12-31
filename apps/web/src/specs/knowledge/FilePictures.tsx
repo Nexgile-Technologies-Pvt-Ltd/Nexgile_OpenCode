@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { ImageOff } from 'lucide-react'
 import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, type KnowledgeFile, type KnowledgePicture, type KnowledgePictures, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { JobInLine, waitingJob } from '../../cloud/line/JobInLine'
 import { SettingsDialog, type SettingsDialogProps } from '../../settings/components/SettingsDialog'
 import { settingsPath } from '../../settings/registry'
 import { AgentSetupCard } from '../agent/AgentSetupCard'
@@ -205,7 +206,9 @@ export function DescribeDrawings({ data, settingsHref, busy, problem, setup, onD
   return (
     <div className="flex flex-col items-start gap-2" data-knowledge-describe-drawings="ready">
       {active ? (
-        <p role="status" className="text-label-sm" data-knowledge-describing="">{t('specs.knowledge.pictures.working')}</p>
+        <JobInLine projectId={job!.projectId} jobId={waitingJob(job)}>
+          <p role="status" className="text-label-sm" data-knowledge-describing="">{t('specs.knowledge.pictures.working')}</p>
+        </JobInLine>
       ) : (
         <>
           {last && <p role="status" className="text-label-sm" data-knowledge-described={job?.status ?? ''}>{t(last.key, last.values)}</p>}

@@ -1,0 +1,13 @@
+connections:
+  company:
+    kind: knowledge
+    bases: [travel, it-help, purchasing]
+    title: Rules of the company
+    description: Travel, help with computers, and purchasing.
+    access: person
+    test_documents: [night-trains]
+  service:
+    kind: knowledge
+    label: service
+    title: Everything that the service knows
+    access: itself

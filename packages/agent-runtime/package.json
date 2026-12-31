@@ -41,6 +41,7 @@
     "marked": "17.0.6",
     "mongodb": "8.0.0",
     "mysql2": "3.27.0",
+    "neo4j-driver-lite": "6.3.2",
     "nodemailer": "10.6.1",
     "oracledb": "26.2.0",
     "pg": "8.16.3",

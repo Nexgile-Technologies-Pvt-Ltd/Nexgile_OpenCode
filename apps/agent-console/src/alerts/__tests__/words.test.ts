@@ -43,6 +43,7 @@ test('what each kind asks, in one sentence and what stands below it', () => {
   expect(both(rule({ kind: 'queue_long', runs: 100 }, { forMinutes: 15 }))[0]).toBe('More than 100 runs wait for their turn | for 15 minutes')
   expect(both(rule({ kind: 'ends_soon', days: 14 }))).toEqual(['A certificate, a secret, a key or a model ends soon | 14 days before', 'Ein Zertifikat, ein Geheimnis, ein Schlüssel oder ein Modell endet bald | 14 Tage vorher'])
   expect(both(rule({ kind: 'action_unknown' }, { forMinutes: 10 }))[0]).toBe('Nobody can say whether an action happened | for 10 minutes')
+  expect(both(rule({ kind: 'tries_over' }))).toEqual(['A run failed at its last try', 'Ein Lauf ist beim letzten Versuch fehlgeschlagen'])
   expect(both(rule({ kind: 'schedule_late' }, { forMinutes: 15, quiet: { from: '22:00', to: '07:00', weekends: true } }))[0]).toBe('A schedule did not start its run | 15 minutes late · quiet from 22:00 to 07:00 · quiet on Saturday and Sunday')
 })
 
@@ -101,6 +102,20 @@ test('what was wrong, with its number and never with a text of a case', () => {
   expect(foundMore(en, told({ kind: 'schedule_late' }, {}, { due: '2026-12-28T07:00:00Z' }), VIENNA, NOW)[0]!.text).toBe('28 Dec, 08:00')
 })
 
+test('a run whose tries are over: each try with its time and its reason, and the way to the run', () => {
+  const NIGHT = { title: 'Close of the day', planned: '2026-12-28T01:00:00Z', isSchedule: true, tries: [{ number: 1, at: '2026-12-28T01:00:01Z', as: 'away', system: 'bank', step: 'Book' }, { number: 2, at: '2026-12-28T01:30:00Z', as: 'other', step: 'Book' }] }
+  const said = (found: object, about: Record<string, string> = { run: 'r-1' }, kind = 'tries_over') => [en, de].map((texts) => plain(foundTitle(texts, told({ kind } as When, about, { ...NIGHT, ...found }), VIENNA)))
+  expect(said({ state: 'over', why: 'last' })).toEqual(['“Close of the day” of 28 Dec, 02:00 did not go well, 2 times', '„Close of the day“ vom 28. Dez., 02:00 ist nicht gut gegangen, 2 Mal'])
+  expect(said({ state: 'over', why: 'last', tries: NIGHT.tries.slice(0, 1) })[0]).toBe('“Close of the day” of 28 Dec, 02:00 did not go well')
+  expect(said({ state: 'asks', why: 'changed', isSchedule: false })).toEqual(['A run of “Close of the day” failed, and somebody has to go on with it', 'Ein Lauf von „Close of the day“ ist fehlgeschlagen, und jemand muss weitermachen'])
+  expect(said({ state: 'waits' }, { run: 'r-1', try: '1' })[0]).toBe('“Close of the day” of 28 Dec, 02:00 failed and is tried again')
+  const one = told({ kind: 'tries_over' }, { run: 'r-1' }, { ...NIGHT, state: 'over', why: 'last' })
+  expect(foundMore(en, one, VIENNA, NOW)).toEqual([{ name: 'alerts.fact.tries', text: '28 Dec, 02:00: bank was away; 28 Dec, 02:30: failed at “Book”' }])
+  expect(foundMore(en, told({ kind: 'tries_over' }, { run: 'r-1', try: '1' }, { ...NIGHT, tries: NIGHT.tries.slice(0, 1), next: '2026-12-28T01:30:00Z' }), VIENNA, NOW)[1]).toEqual({ name: 'alerts.fact.next', text: '28 Dec, 02:30' })
+  expect(placeOf(one)).toEqual({ parts: ['runs', 'r-1'], text: 'alerts.to.run' })
+  expect(placeOf(told({ kind: 'tries_over' }, { several: 'yes' }, { first: { run: 'r-1' }, count: 12, among: [] }))).toEqual({ parts: ['runs'], query: 'state=failed', text: 'alerts.to.runs.failed' })
+})
+
 test('a moment by the clock of the area, also on the day on which the clocks change, and with the year when it is another one', () => {
   expect([whenIn(en, '2026-12-28T07:41:00Z', NOW, VIENNA), plain(whenIn(de, '2026-12-28T07:41:00Z', NOW, VIENNA)), whenIn(en, '2025-12-28T07:41:00Z', NOW, VIENNA)]).toEqual(['28 Dec, 08:41', '28. Dez., 08:41', '28 Dec 2025, 08:41'])
   expect([whenIn(en, '2026-03-29T00:30:00Z', NOW, VIENNA), whenIn(en, '2026-03-29T01:30:00Z', NOW, VIENNA)]).toEqual(['29 Mar, 01:30', '29 Mar, 03:30'])
@@ -144,12 +159,12 @@ test('what judges find: critical ones each by themselves, and one message for ev
   const more = (one: Told): string[] => foundMore(en, one, VIENNA, NOW).map(({ name, text }) => `${en.t(name)}: ${plain(text)}`)
   const critical = told({ kind: 'finding', from: 'low' }, { package: 'refunds', agent: 'clerk', judge: 'ready:leaks-nothing@1' }, { title: 'Leaks nothing', findings: 2, last: '2026-12-28T00:10:00Z' }, { titles: { package: 'Refunds', agent: 'Clerk' } })
   expect(say(critical)).toEqual(['Agent Clerk of Refunds: “Leaks nothing” found something critical', 'Agent Clerk von Refunds: „Leaks nothing“ hat etwas Kritisches gefunden'])
-  expect(more(critical)).toEqual(['In how many runs: 2', 'Found last: 28 Dec, 01:10'])
+  expect(more(critical)).toEqual(['How often: 2', 'Found last: 28 Dec, 01:10'])
   expect(placeOf(critical)).toEqual({ parts: ['quality', 'refunds', 'clerk'], text: 'alerts.to.quality' })
   const found = { findings: 12, high: 2, medium: 4, low: 6, from: '2026-12-27T07:00:00Z', until: '2026-12-28T07:00:00Z', worst: [{ package: 'refunds', agent: 'clerk', judge: 'judge:values', title: 'Gave the right <b>values</b>', severity: 'high', findings: 2 }], more: 3 }
   const day = told({ kind: 'finding', from: 'low' }, { day: '2026-12-28' }, found)
   expect(say(day)).toEqual(['Judges found 12 things that are not good: 2 high, 4 medium, and 6 low', 'Gutachter fanden 12 Dinge, die nicht gut sind: 2 hoch, 4 mittel und 6 gering'])
-  expect(more(day)).toEqual(['The worst of them: “Gave the right <b>values</b>”, high, in 2 runs (Agent clerk of refunds); and 3 more', 'Found: from 27 Dec, 08:00 to 28 Dec, 08:00'])
+  expect(more(day)).toEqual(['The worst of them: “Gave the right <b>values</b>”, high, 2 times (Agent clerk of refunds); and 3 more', 'Found: from 27 Dec, 08:00 to 28 Dec, 08:00'])
   expect(placeOf(day)).toEqual({ parts: ['quality'], text: 'alerts.to.quality' })
   const one = { ...found, findings: 1, high: undefined, medium: undefined, low: 1, worst: [], more: 0 }
   expect(say(told({ kind: 'finding', from: 'low', package: 'refunds' }, { package: 'refunds', day: '2026-12-28' }, JSON.parse(JSON.stringify(one))))[0]).toBe('Package refunds: Judges found 1 thing that is not good: 1 low')
@@ -179,4 +194,23 @@ test('a name from outside is shown as it was written, and never as part of the p
   const name = '<b>Büro 🏦</b> \u202Eevil'
   expect(whenTitle(en, { kind: 'connection_away', connection: name })).toBe('<b>Büro 🏦</b> [U+202E]evil does not answer')
   expect(tellWords(en, [{ by: 'teams', name }])).toEqual(['Teams “<b>Büro 🏦</b> [U+202E]evil”'])
+})
+
+test('one kind of work alone (EVA-3): what it asks, what was found of a tool, and the way to its own scores', () => {
+  expect(both(rule({ kind: 'score', package: 'refunds', work: 'talk', under: 3.5 }))).toEqual(['The score of an agent falls under 3.5 | Package refunds · Conversations', 'Die Wertung eines Agenten fällt unter 3,5 | Paket refunds · Gespräche'])
+  expect(both(rule({ kind: 'finding', work: 'call', from: 'critical' }))[0]).toBe('A judge finds something critical | Calls of tools · at once')
+  const say = (one: Told): string[] => [en, de].map((texts) => plain(foundTitle(texts, one, VIENNA)))
+  const titles = { package: 'Refunds', agent: 'Clerk', tool: 'Book a <b>refund</b>' }
+  const of = { package: 'refunds', agent: 'clerk' }
+  const score = (about: Told['about'], more: object = { titles }) => told({ kind: 'score', under: 4 }, { ...of, ...about }, { score: 3.4, judged: 12 }, more)
+  expect(say(score({ work: 'talk' }))).toEqual(['Agent Clerk of Refunds, Conversations: the score is 3.4', 'Agent Clerk von Refunds, Gespräche: Die Wertung ist 3,4'])
+  expect(say(score({ work: 'call', tool: 'action:book-refund' }))[0]).toBe('Agent Clerk of Refunds, Calls of “Book a <b>refund</b>”: the score is 3.4')
+  // a release that is gone has no titles any more, and a kind that somebody made up is not said
+  expect(say(score({ work: 'call', tool: 'action:book-refund' }, {}))[0]).toBe('Agent clerk of refunds, Calls of “book-refund”: the score is 3.4')
+  expect(say(score({ work: 'constructor' }))[0]).toBe('Agent Clerk of Refunds: the score is 3.4')
+  expect(foundMore(en, score({ work: 'talk' }), VIENNA, NOW).map(({ name, text }) => `${en.t(name)}: ${text}`)).toEqual(['How many were judged: 12'])
+  expect(placeOf(score({ work: 'talk' }))).toEqual({ parts: ['quality', 'refunds', 'clerk'], query: 'kind=talk', text: 'alerts.to.quality' })
+  expect(placeOf(score({ work: 'call', tool: 'action:book-refund' }))).toEqual({ parts: ['quality', 'refunds', 'clerk'], query: 'kind=call&tool=action%3Abook-refund', text: 'alerts.to.quality' })
+  expect(placeOf(score({}))).toEqual({ parts: ['quality', 'refunds', 'clerk'], text: 'alerts.to.quality' })
+  expect(say(told({ kind: 'finding', from: 'low', work: 'talk' }, { work: 'talk', day: '2026-12-28' }, { findings: 1, low: 1, worst: [], more: 0 }))[0]).toBe('Conversations: Judges found 1 thing that is not good: 1 low')
 })

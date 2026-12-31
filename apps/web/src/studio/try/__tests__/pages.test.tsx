@@ -240,6 +240,25 @@ describe('a step', () => {
     expect(words(open({ more: 1 }))).toContain('1 more sentence is not shown.')
     expect(words(open({ without: 'provider_down' }))).toContain('could not be asked about every sentence')
   })
+  test('says whether what came in was something for its agent (GRD-5)', () => {
+    const open = (fit: object) => words(card({ key: 'read-letter', kind: 'agent', state: 'running', fit: { became: 'goes_on', sense: null, topics: null, ...fit } as never }))
+    const topics = (is: string, more: object = {}) => ({ topics: { is, names: ['Parcels', 'Invoices'], by: null, sure: null, without: null, ...more } })
+    expect(open(topics('all', { by: 'model' }))).toContain('about a topic of the agent: Parcels and Invoices. Judged by the model of the area.')
+    expect(open(topics('all', { by: 'meaning' }))).toContain('184 of the 200')
+    expect(open(topics('talk', { names: [] }))).toContain('That always goes on.')
+    expect(open({ ...topics('part'), became: 'part' })).toContain('The agent answers this part alone.')
+    expect(open({ ...topics('part'), became: 'held' })).toContain('takes no such text')
+    expect(open(topics('part'))).toContain('works on all of it')
+    expect(open({ ...topics('none'), became: 'held' })).toContain('about none of the topics of the agent, so it was not asked.')
+    expect(open(topics('none'))).toContain('The rule only notes it')
+    expect(open(topics('unknown', { without: 'not_set_up' }))).toContain('lets the agent answer it all the same')
+    expect(open({ ...topics('unknown'), became: 'held' })).toContain('The rule wants to know it')
+    expect(open({ sense: { why: 'broken', sure: '0.96' }, became: 'held' })).toContain('What came in says nothing: broken letters (0.96). So the agent was not asked.')
+    expect(open({ sense: { why: 'something_new', sure: '0.96' } })).toContain('something_new (0.96)')
+    // a newer Runtime knows more words
+    expect(open({ ...topics('something_new'), became: 'held' })).toContain('nothing for the agent, so it was not asked')
+    expect(open(topics('something_new'))).toContain('What came in is something for the agent.')
+  })
   const RULE = { rule: 'refund-allowed', by: 'table', row: 'paid', output: { value: { allowed: true, reason: 'The invoice is paid.' } } } as const
   const TOOL = { key: 't', kind: 'read', id: 'get-invoice', input: { value: { invoiceId: 'INV-7' } }, state: 'done', output: { value: { status: 'paid', amount: '1200.00' } }, problem: null } as const
   test('that is done is one line with what came of it, its time and its cost', () => {
@@ -368,6 +387,8 @@ describe('a question of a try', () => {
     for (const kind of SHOWN_FACTS) show({ ask: approval({ shows: { ...shows, facts: [{ kind, value: '2027-01-21T08:00:00Z' }] } }) })
     // a post stands under the name of the account
     expect(words(show({ ask: approval({ shows: { ...shows, as: { name: 'Acme lamps', handle: '@acme-lamps' } } }) }))).toContain('It goes out as @acme-lamps.')
+    const isNow = words(show({ ask: approval({ shows: { ...shows, parts: [{ to: null, title: 'Policy.docx', text: null, files: [] }], others: [], versions: [{ version: '5.0', by: 'Mia', at: null, comment: null, isNow: true }, { version: '4.0', by: 'Lee', at: null, comment: null, isNow: false }], rights: { rows: [{ who: 'Everybody', about: null, before: 'read', after: null }, { who: 'Finance', about: null, before: 'Approve', after: 'Approve' }], more: 2, moreChanges: 1 } } }) }))
+    for (const part of ['What it changes', 'Policy.docx', 'Version 5.0 by Mia, the one of now', 'Version 4.0 by Lee', 'Everybody: may read, afterwards nothing', 'Finance: Approve, as before', 'And 2 more. A right changes for 1 of them.']) expect(isNow, part).toContain(part)
     expect(show({ ask: approval() })).not.toContain('data-try-comes')
   })
   test('whether an agent may press something on its computer: what, why a person is asked, the form, and where it goes, and nothing of the page is markup', () => {

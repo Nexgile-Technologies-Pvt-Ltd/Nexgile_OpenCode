@@ -22,7 +22,7 @@ import {
 import { keyOfSecret } from '../triggers/signature.ts'
 import { type Cause, type Causes, causesOf, isOfDay } from './causes.ts'
 import { isQuiet } from './quiet.ts'
-import { type AlertRule, type AlertRules, type AlertWay, type AlertWhen, type EmailWay, wayKey } from './rule.ts'
+import { type AlertRule, type AlertRules, type AlertWay, type AlertWhen, type EmailWay, ONCE_KINDS, wayKey } from './rule.ts'
 import { emailOf, headOf, isUsedUp, type Said, sayingOf, slackBodyOf, teamsBodyOf, testSaying } from './words.ts'
 
 const SECOND = 1000
@@ -110,6 +110,10 @@ interface Around {
   rules: AlertRules
 }
 
+/** Both are about the same named secret, which was not renewed in between. */
+const isLaterNotice = (one: Pick<AlertTimeRow, 'about'>, before: Pick<AlertTimeRow, 'about'>): boolean =>
+  one.about.what === 'named_secret' && before.about.what === 'named_secret' && one.about.named === before.about.named
+
 export class AlertDesk {
   constructor(private readonly options: AlertDeskOptions) {}
 
@@ -168,7 +172,9 @@ export class AlertDesk {
       const open = await listAlertTimesNow(tx)
       const left = open.some(({ takenBy }) => takenBy !== null) ? await listTakenByNobody(tx) : new Set<string>()
       for (const time of open) {
-        if (time.overAt !== null) await this.tellEnd(tx, time, around)
+        // the notice of 7 days before takes the place of the one of 30 days before: the secret waits as it did
+        if (time.overAt !== null && open.some((one) => one.overAt === null && one.alert === time.alert && isLaterNotice(one, time))) await putAlertTime(tx, { ...time, endTold: true })
+        else if (time.overAt !== null) await this.tellEnd(tx, time, around)
         else if (time.openedAt !== null) await this.tell(tx, time, left.has(time.id), around)
       }
     }, 'alerts.round')
@@ -306,8 +312,10 @@ export class AlertDesk {
 
   /** Whom an email goes to: people with their account, so that they may open the alert, and addresses that belong to none. Never somebody who has left. */
   private async readersOf(tx: AreaTx, { roles = [], people = [], owner = false, group = false }: Omit<EmailWay, 'by' | 'onlyIfFailed'>, { about }: Pick<AlertTimeRow, 'about'>): Promise<Array<{ personId: string | null; target: string }>> {
-    const owners = owner ? await this.ownersOf(tx, about) : []
-    const found = await listPeopleFor(tx, { roles: [...roles, ...(group && about.role !== undefined ? [about.role] : [])], people: [...people, ...owners] })
+    // a role looks after a named secret, and a person answers for an agent
+    const its = owner && about.what === 'named_secret' && about.owner !== undefined ? [about.owner] : []
+    const owners = owner && its.length === 0 ? await this.ownersOf(tx, about) : []
+    const found = await listPeopleFor(tx, { roles: [...roles, ...its, ...(group && about.role !== undefined ? [about.role] : [])], people: [...people, ...owners] })
     const known = new Set(found.map(({ email }) => email?.toLowerCase()))
     const others = [...new Set(people.map((one) => one.toLowerCase()))].filter((one) => !known.has(one))
     const left = others.length === 0 ? new Set<string>() : await addressesOfLeft(tx, others)
@@ -362,11 +370,12 @@ export class AlertDesk {
     if (isQuiet(rule?.quiet, now, timeZone)) return
     // what is on its way at this moment may still arrive: then its reader has to hear of the end too
     if ((await endAlertMessages(tx, time.id, now)) > 0) return
+    const when = (time.asked as unknown as { when: AlertWhen }).when
+    if (ONCE_KINDS.has(when.kind)) return await putAlertTime(tx, { ...time, endTold: true })
     const ways = new Set(rule?.tell.map(wayKey) ?? [])
     const sent = (await listAlertMessages(tx, [time.id])).filter(({ state, by, way }) => state === 'sent' && (by === 'email' || ways.has(way)))
     const each = [...new Map(sent.map((one) => [`${one.by} ${one.personId ?? one.target}`, one])).values()]
     const telling = time.telling + 1
-    const when = (time.asked as unknown as { when: AlertWhen }).when
     const says = sayingOf('over', when, time, { at: now, timeZone, area, alert: time.alert, againMinutes: null }) as unknown as JsonObject
     await addAlertMessages(tx, each.map(({ way, place, by, target, personId }) => ({ id: Bun.randomUUIDv7(), timeId: time.id, kind: 'over', telling, way, place, by, target, personId, says, at: now })))
     await putAlertTime(tx, { ...time, telling: each.length > 0 ? telling : time.telling, endTold: true })

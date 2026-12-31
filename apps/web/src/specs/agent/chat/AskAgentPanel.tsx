@@ -51,7 +51,7 @@ import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { copiedFiles } from '@nexgile/ui/copied-files'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../../format'
-import { useFlag } from '../../../shell/flags'
+import { useFlag, useSetFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
 import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
 import { allMembers } from '../../every-page'
@@ -60,10 +60,10 @@ import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { pasteQuestion } from '../../markdown-paste'
 import { KeepQuestions } from '../../open-points/KeepQuestions'
 import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
-import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { DangerButton, Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { STATUS_KEYS } from '../../items/model'
-import { automationRunPath, workItemPath } from '../../paths'
+import { automationRunPath, takeOverPath, workItemPath } from '../../paths'
 import { CommentMarkdown } from '../../comments/markdown'
 import { askForDraft } from '../../new-change/ask-agent'
 import { isChange } from '../../new-change/change-card'
@@ -75,7 +75,7 @@ import type { SpecDocumentContext } from '../../editor/registries'
 import { HeldTexts } from '../../restricted/HeldTexts'
 import { AgentChangesCard } from './AgentChangesCard'
 import { AnswerMarkdown } from './AnswerMarkdown'
-import { AnswerCost, AnswerProgress, useAnswerProgressWords, type ChatProgress } from './AnswerProgress'
+import { AnswerCost, AnswerProgress, useAnswerProgressWords, useWorkWords, type ChatProgress } from './AnswerProgress'
 import { AnswerWaiting } from './AnswerWaiting'
 import { ChatFull, GoOnOffer, MemoryLine, MemoryRing, WentOn, type ChatMemoryPart } from './ChatMemory'
 import { isChatFull, shownSummary } from './chat-memory'
@@ -88,12 +88,14 @@ import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { useWithoutPrice } from '../without-price'
 import { ConnectionTrouble } from './ConnectionTrouble'
+import { useLineInChat, type LineInChat } from './LineInChat'
 import { askAgain } from './ask-again'
 import { useAssigneesApart } from './assignees-apart'
 import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, plainClick } from './answer-changes'
-import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, isWrittenPage, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
+import { ProposalFlags } from './ProposalFlags'
 import { ProposedStructure } from './ProposedStructure'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
@@ -101,7 +103,7 @@ import { fileStatusKey, referenceKindKey, refOfMember, refOfTarget } from './ref
 import { filesBusy, filesFailed, memoryKey, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import type { CodeReads } from '../../code/CodeReadState'
 import { useReads } from '../../code/use-code-reads'
-import { codeReadKey, isGettingCode, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
+import { codeReadKey, isGettingCode, isInLine, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
 import { useDockSpace, useKeepPlace } from './keep-place'
 import { KnowledgeRead } from './KnowledgeRead'
@@ -112,6 +114,7 @@ import { QuestionBox, SuggestedSkills, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
 import { skillsSourceFor, skillTitles, suggestedSkills, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { SpecStarters } from './SpecStarters'
+import { begunAt } from './progress'
 import { cardsInOrder, createdTogether } from './structure'
 import { canShareChat } from './share'
 import { writtenOf } from './written-documents'
@@ -119,6 +122,10 @@ import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
 import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from './chat-models'
 import { ModelPicker } from './ModelPicker'
 import { NothingWritten } from './NothingWritten'
+import { WorkEnd } from './WorkCard'
+import { LookLine } from '../../depth-check/LookLine'
+import { useLookOfChat, type ChatLook } from '../../depth-check/useLookOfChat'
+import { endedEarly, endWords, isNothingWritten, workNow } from './work'
 
 export const CHAT_PANEL_ID = 'agent-chat'
 
@@ -143,10 +150,16 @@ export interface AskAgentViewProps {
   onApply(messageId: string, proposalId: string): void
   /** DOC-7: **Create all**: these proposals of an answer one after the other, until one is refused. */
   onApplyAll?(messageId: string, proposalIds: readonly string[]): void
+  /** BIG-2 (`specs.full_depth`): Create makes a new page with its text, and the page can be read whole before that. */
+  withText?: boolean
+  /** DPH-5: what a person can do about the check of an answer's pages; absent: its line is read only. */
+  look?: ChatLook | undefined
   /** Takes back what a card made or changed, where nobody worked on it since. */
   onTakeBack?(messageId: string, proposalId: string): void
   /** DOC-7: sends this request of a button of an answer. */
   onAsk?(text: string): void
+  /** TIM-1: brings the person to the question box, to say what the agent should do differently. */
+  onTell?(): void
   /** DOC-7: a new chat offers to write, order or update the specification. */
   starters?: boolean
   /** GRN-2: the answers to the open Questions card, or its skip. */
@@ -229,6 +242,8 @@ export interface AskAgentViewProps {
   progress?: ChatProgress | undefined
   /** LIV-6: how much of the chat the agent still knows, and going on in a new one. */
   memory?: ChatMemoryPart | undefined
+  /** TIM-4: the place in line of what waits for a workspace. */
+  line?: LineInChat | undefined
 }
 
 /** AGT-7: what the Model picker needs. */
@@ -697,21 +712,25 @@ function ProposalCard({
   testsWrite,
   problem,
   locale,
+  orgId,
   onApply,
   onTakeBack,
   onAskConfirm,
   onFollow,
   onWrite,
+  withText = false,
 }: {
   message: AgentChatMessage
   proposal: AgentChatProposal
   busy: boolean
+  withText?: boolean | undefined
   /** Why this proposal's button was refused just now. */
   problem?: AgentProblem | null
   place: ChatPlace | null
   /** TST-2: the person may create test cases (Create drafts). */
   testsWrite?: boolean | null | undefined
   locale: string
+  orgId?: string | undefined
   onApply(messageId: string, proposalId: string): void
   onTakeBack?: AskAgentViewProps['onTakeBack']
   onAskConfirm?: AskAgentViewProps['onAskConfirm']
@@ -723,6 +742,7 @@ function ProposalCard({
   const applied = proposal.applied
   const line = proposalLine(proposal, t)
   const href = createdHref(proposal, place)
+  const readHref = withText && place && !applied && isWrittenPage(proposal) ? takeOverPath(place.orgSlug, place.projectKey, { chat: message.chatId, answer: message.id }, { messageId: message.id, proposalId: proposal.id }) : null
   const back = takenBackLine(proposal, t, locale)
   const backId = useId()
   const links = place ? madeLinks(proposal, place) : NO_LINKS
@@ -765,6 +785,11 @@ function ProposalCard({
           {t(proposal.phase.id ? 'specs.agent.chat.proposal.phase' : 'specs.agent.chat.proposal.newPhase', { name: proposal.phase.name })}
         </p>
       )}
+      {proposal.kind === 'document' && proposal.feature && (
+        <p className="break-words text-label-sm text-foreground/70" data-proposal-feature={proposal.feature.id}>
+          {t('specs.agent.chat.proposal.changesFeature', { feature: proposal.feature.title })}
+        </p>
+      )}
       {proposal.kind === 'document' && proposal.folder && !proposal.change && (
         <p className="break-words text-label-sm text-foreground/70" data-proposal-folder="">
           {t('specs.agent.chat.proposal.inFolder', { path: proposal.folder.join(' / ') })}
@@ -791,12 +816,13 @@ function ProposalCard({
       {proposal.kind === 'document' && proposal.markdown.trim() !== '' && !applied && (
         <details className="text-label-sm" data-proposal-text="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
-          <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : proposal.onePage ? 'specs.agent.chat.proposal.onePageTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
+          <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : proposal.onePage ? 'specs.agent.chat.proposal.onePageTextNote' : withText && isWrittenPage(proposal) ? 'specs.agent.chat.proposal.pageTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
           <div role="group" aria-label={t('specs.agent.chat.proposal.documentText')} tabIndex={0} className={PROPOSED_TEXT}>
             <AnswerMarkdown text={proposal.markdown} citations={[]} place={place} diagrams files="words" />
           </div>
         </details>
       )}
+      {proposal.kind === 'document' && !applied && orgId && <ProposalFlags message={message} proposal={proposal} orgId={orgId} />}
       {/* KB-4: a note that links work items proposed with it: they are created first for the links to open them */}
       {proposal.kind === 'document' && proposal.documentType === 'note' && !applied && agentChatProposalLinks(proposal.markdown).length > 0 && (
         <p className="text-label-sm text-foreground/70" data-proposal-links="">
@@ -821,9 +847,16 @@ function ProposalCard({
           )}
         </p>
       ) : mayApply(proposal, testsWrite) ? (
-        <Button className="h-7 self-start px-2 text-label-sm" disabled={busy || message.status === 'streaming'} onClick={press} aria-describedby={aboutId} data-proposal-apply={proposal.id}>
-          {applyLabel(proposal, t)}
-        </Button>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Button className="h-7 px-2 text-label-sm" disabled={busy || message.status === 'streaming'} onClick={press} aria-describedby={aboutId} data-proposal-apply={proposal.id}>
+            {applyLabel(proposal, t)}
+          </Button>
+          {readHref && (
+            <ShellLink href={readHref} className={`${SECONDARY_BUTTON_CLASS} h-7 px-2 text-label-sm`} aria-describedby={aboutId} onClick={(event) => plainClick(event) && onFollow?.()} data-proposal-read={proposal.id}>
+              {t('specs.agent.chat.proposal.readPage')}
+            </ShellLink>
+          )}
+        </div>
       ) : null}
       {onTakeBack && mayTakeBack(proposal, Date.now(), testsWrite) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -904,25 +937,41 @@ export function inChatOrder(messages: readonly AgentChatMessage[]): AgentChatMes
   return [...out, ...waiting]
 }
 
+/** What the agent did already stays in sight, whatever it waits for now. An answer that only waits, for the code or in line, says that alone. */
+const isProgressShown = (message: AgentChatMessage): boolean =>
+  !(message.status === 'streaming' && isGettingCode(message)) || message.todo != null || (message.stepCount ?? 0) > 0 || (message.helpers?.length ?? 0) > 0
+
 function Message({ message, props }: { message: AgentChatMessage; props: AskAgentViewProps }) {
   const { t } = useTranslation()
   if (message.role === 'person') return <PersonMessage message={message} props={props} />
   const streaming = message.status === 'streaming'
-  const problem = answerProblemKey(message)
+  const problem = endedEarly(message) === null ? answerProblemKey(message) : null
   const note = toolsNoteKey(message)
-  const again = props.onAskAgain && !props.setup ? questionToAskAgain(props.state.messages, message.id) : null
+  // TIM-1: a request to write says itself why it ended, and has its own way on
+  const isEarly = endedEarly(message) !== null
+  const again = props.onAskAgain && !props.setup && !isEarly ? questionToAskAgain(props.state.messages, message.id) : null
   const text = visibleAnswerText(message.text, streaming)
   const gettingCode = streaming && isGettingCode(message)
-  // what the agent did already stays in sight, whatever it waits for now
-  const hasProgress = !gettingCode || message.todo != null || (message.stepCount ?? 0) > 0 || (message.helpers?.length ?? 0) > 0
+  const lineCard = streaming && isInLine(message) ? props.line?.own : null
+  const hasProgress = isProgressShown(message)
   const together = createdTogether(message)
-  const createAll = together.length > 0 && props.onApplyAll && (
-    <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
-      {t('specs.agent.chat.proposal.createAll', { count: together.length })}
-    </PrimaryButton>
+  const pages = props.withText && props.place ? message.proposals.filter(isWrittenPage).length : 0
+  const createAll = ((together.length > 0 && props.onApplyAll) || pages > 1) && (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {together.length > 0 && props.onApplyAll && (
+        <PrimaryButton className="h-7 px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
+          {t('specs.agent.chat.proposal.createAll', { count: together.length })}
+        </PrimaryButton>
+      )}
+      {pages > 1 && props.place && (
+        <ShellLink href={takeOverPath(props.place.orgSlug, props.place.projectKey, { chat: message.chatId, answer: message.id })} className={`${SECONDARY_BUTTON_CLASS} h-7 px-2 text-label-sm`} onClick={(event) => plainClick(event) && props.onFollow?.()} data-proposals-read-all={pages}>
+          {t('specs.agent.chat.proposal.readPages', { count: pages, pages: formatNumber(pages) })}
+        </ShellLink>
+      )}
+    </div>
   )
   return (
-    <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
+    <li className={`flex flex-col gap-1.5 ${lineCard && !hasProgress ? '' : 'rounded-md border border-border px-2 py-1.5'}`} data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
       <span className="sr-only">{t('specs.agent.chat.agent')}</span>
       {props.progress && hasProgress && (
         <AnswerProgress message={message} messages={props.state.messages} hasText={text.trim() !== ''} progress={props.setup ? { ...props.progress, onGoOn: undefined } : props.progress} place={props.place} busy={props.state.busy} locale={props.locale} onFollow={props.onFollow} />
@@ -930,17 +979,26 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       {text.trim() ? (
         <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} diagrams={!streaming} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
       ) : streaming && !gettingCode && !props.progress ? (
-        <AnswerWaiting since={message.createdAt} />
+        <AnswerWaiting since={begunAt(message)} />
       ) : null}
-      {isEmptyAnswer(message) && <p className="text-label-sm text-foreground" data-answer-empty="">{t('specs.agent.chat.noAnswer')}</p>}
-      {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
+      {isEmptyAnswer(message) && !isEarly && <p className="text-label-sm text-foreground" data-answer-empty="">{t('specs.agent.chat.noAnswer')}</p>}
+      {message.status === 'canceled' && !problem && !isEarly && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
       {problem && (
         <p className="text-label-sm text-destructive" data-answer-problem={message.errorCode ?? ''}>
           {t(problem)}
         </p>
       )}
-      {problem && props.state.messages.at(-1)?.id === message.id && props.trouble?.(message)}
-      {!streaming && !!(message.nothingWritten ?? message.lastWritesFailed) && (
+      {(problem || message.work?.endedWhy === 'failed') && props.state.messages.at(-1)?.id === message.id && props.trouble?.(message)}
+      {isEarly && (
+        <WorkEnd
+          message={message}
+          busy={props.state.busy}
+          locale={props.locale}
+          onGoOn={props.setup || props.state.messages.at(-1)?.id !== message.id ? undefined : props.progress?.onGoOnWork}
+          onTell={props.setup || props.state.messages.at(-1)?.id !== message.id ? undefined : props.onTell}
+        />
+      )}
+      {!streaming && !isEarly && !!(message.nothingWritten ?? message.lastWritesFailed) && (
         <NothingWritten messageId={message.id} tries={message.nothingWritten ?? message.lastWritesFailed!} isPart={!message.nothingWritten} hasSteps={!!props.progress} />
       )}
       {again && (
@@ -953,7 +1011,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t(note)}
         </p>
       )}
-      <AnswerCode message={message} locale={props.locale} />
+      {lineCard || <AnswerCode message={message} locale={props.locale} />}
       <QuotedCode message={message} />
       <KnowledgeRead message={message} place={props.place} />
       {(message.keptFiles ?? 0) > 0 && (
@@ -994,6 +1052,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
         </p>
       )}
+      {!streaming && message.depth && <LookLine check={message.depth} actions={props.look?.(message.id)} locale={props.locale} />}
       {!streaming && <AnswerChanges message={message} place={props.place} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />}
       {cardsInOrder(message.proposals).map((p) => (
         <Fragment key={p.id}>
@@ -1005,9 +1064,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
             testsWrite={props.state.testsWrite}
             problem={problemIsAt(props.state.problem, message.id, p.id) ? props.state.problem : null}
             locale={props.locale}
+            orgId={props.orgId}
             onApply={props.onApply}
             onTakeBack={props.onTakeBack}
             onAskConfirm={props.onAskConfirm}
+            withText={props.withText}
             onWrite={props.onAsk && props.state.messages.at(-1)?.id === message.id ? () => props.onAsk?.(t('specs.agent.chat.proposal.structureWriteRequest')) : undefined}
             {...(props.onFollow ? { onFollow: props.onFollow } : {})}
           />
@@ -1086,11 +1147,15 @@ function summaryWords(summary: AgentChatMessage, t: (key: string) => string): st
 }
 
 /** The live region's words: the last whole sentence of the streaming answer, then that it ended. */
-export function liveWords(messages: readonly AgentChatMessage[], t: (key: string, values?: Record<string, unknown>) => string): string {
+export function liveWords(messages: readonly AgentChatMessage[], t: (key: string, values?: Record<string, unknown>) => string, locale = 'en'): string {
   const last = [...messages].reverse().find((m) => m.role === 'agent')
   if (!last) return ''
   // LIV-6: a summary is read whole once it is there, and not as it is written
   if (last.summary) return summaryWords(last, t)
+  // TIM-1: longer work is read out once a minute (`useWorkWords`)
+  if (workNow(last)) return ''
+  const early = endedEarly(last)
+  if (early && last.work) return `${isNothingWritten(last) ? `${t('specs.agent.chat.work.nothing')} ` : ''}${endWords(early, last.work, { organisation: null }, t, locale)}`
   if (last.status === 'streaming') return sentencesOf(visibleAnswerText(last.text, true), false).at(-1) ?? ''
   const problem = answerProblemKey(last)
   if (problem) return t(problem)
@@ -1231,6 +1296,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const { questionId, hintId } = ids
   const keepsPlace = useKeepPlace(props.progress !== undefined)
   const linesDone = useAnswerProgressWords(state.messages, props.progress !== undefined)
+  const minutes = useWorkWords(state.messages, props.locale)
   const fileInput = useRef<HTMLInputElement>(null)
   const refsOn = !!props.onOpenPicker && props.referencesOn !== false
   const filesOn = !!props.onAddFiles && props.filesOn !== false
@@ -1267,13 +1333,17 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const dockSpace = useDockSpace(isDocked)
   // there it says what is wrong and how much room is left, and what everybody read before the first question is for screen readers
   const isQuiet = isDocked && isUnderWay && !tooLong && !waiting && !failed && !gone && chars < AGENT_CHAT_LIMITS.messageChars * 0.8
-  const working = streaming && (
+  // TIM-4: the card of an answer that waits in line has the way to end it
+  const inLine = streaming !== null && isInLine(streaming) && !!props.line?.own
+  // TIM-1: the card of longer work says it, with its own Stop right above the box. Once there is text under the card it may have scrolled away
+  const isSaidOnCard = streaming !== null && workNow(streaming) !== null && isProgressShown(streaming) && props.progress?.onStop !== undefined && streaming.text === '' && !props.progress.connectingAgain
+  const working = streaming && !isSaidOnCard && !(inLine && !props.progress?.connectingAgain) && (
     <div className="flex items-center gap-2" data-chat-streaming="">
       <span className="text-label-sm text-foreground/70" role={props.progress ? 'status' : undefined} data-chat-connecting-again={props.progress?.connectingAgain || undefined}>
         {t(props.progress?.connectingAgain ? 'specs.agent.chat.progress.connectingAgain' : streaming.summary ? 'specs.agent.chat.summary.writing' : 'specs.agent.chat.answering')}
       </span>
       <SecondaryButton className="h-7 px-2 text-label-sm" disabled={state.busy} onClick={props.onCancel} data-chat-cancel="">
-        {t('specs.agent.chat.cancel')}
+        {t(workNow(streaming) ? 'specs.agent.chat.work.stop' : 'specs.agent.chat.cancel')}
       </SecondaryButton>
     </div>
   )
@@ -1358,6 +1428,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           ))}
         </ol>
       )}
+      {/* before the long list of an empty chat, else nobody sees it there */}
+      {props.line?.below}
       {props.starters && !props.setup && !state.opening && state.chatId === null && state.messages.length === 0 && (
         <SpecStarters
           draft={state.draft}
@@ -1374,7 +1446,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         />
       )}
       <p className="sr-only" aria-live="polite" data-chat-live="">
-        {liveWords(state.messages, t)}
+        {liveWords(state.messages, t, props.locale)}
       </p>
       <p className="sr-only" aria-live="polite" data-chat-queue-live="">
         {queueWords(state.messages, t)}
@@ -1382,8 +1454,12 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       <p className="sr-only" aria-live="polite" data-chat-todo-live="">
         {linesDone}
       </p>
+      <p className="sr-only" aria-live="polite" data-chat-work-live="">
+        {minutes}
+      </p>
       <p className="sr-only" aria-live="polite" data-chat-code-live="">
-        {openingLiveWords(state.messages, t)}
+        {/* the place in line is read out from beside its card */}
+        {inLine ? '' : openingLiveWords(state.messages, t)}
       </p>
       {!isDocked && working}
       {goOn && memory?.memory?.continuedIn && <WentOn chat={memory.memory.continuedIn} onOpen={props.onOpen} />}
@@ -1458,6 +1534,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                 ? t('specs.agent.chat.queue.full', { max: formatNumber(AGENT_CHAT_LIMITS.queuedPerChat, { locale: props.locale }) })
                 : streaming?.summary
                 ? t('specs.agent.chat.summary.queueHint')
+                : inLine
+                ? t('specs.agent.chat.line.queueHint')
                 : `${t('specs.agent.chat.queue.hint')}${!steerable(state) ? ` ${t('specs.agent.chat.queue.steerTextOnly')}` : ''}`}
             </p>
           )}
@@ -1467,7 +1545,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                 <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} aria-describedby={`${ids.hintId}-queue`} data-chat-queue="">
                   {t('specs.agent.chat.queue.queue')}
                 </PrimaryButton>
-                {!streaming?.summary && (
+                {!streaming?.summary && !inLine && (
                   <SecondaryButton className="h-7 px-2 text-label-sm" disabled={!queue.canSteer} aria-describedby={`${ids.hintId}-queue`} onClick={() => props.onSend('steer')} data-chat-steer="">
                     {t('specs.agent.chat.queue.steer')}
                   </SecondaryButton>
@@ -1756,6 +1834,9 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // GRN-7: the Plan first switch while its kill switch is on
   const planOn = useFlag('specs.agent_plan_first', readiness?.orgId ?? pick?.orgId ?? share?.orgId ?? null)
   // AGT-6: Share, for a person whose role may comment, while sharing is on
+  // BIG-2: a page arrives with its text
+  const withText = useSetFlag('specs.full_depth', changes?.orgId ?? pick?.orgId ?? null)
+  const look = useLookOfChat(store, state, withText ? changes?.client : undefined, changes?.orgId ?? null)
   const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
   const [sharing, setSharing] = useState<string | null>(null)
   const [picking, setPicking] = useState<{ at: number | null } | null>(null)
@@ -1826,7 +1907,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   }, [modelRefused, loadModels])
   const { setup, setupDone } = useSetupCard(readiness)
   // LIV-2: what an answer does while it is written
-  const progress: ChatProgress | undefined = { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, helpers: { notes: state.helperNotes ?? NO_HELPER_NOTES, onRead: store.readHelper, onStop: store.stopHelper }, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
+  const progress: ChatProgress | undefined = { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, helpers: { notes: state.helperNotes ?? NO_HELPER_NOTES, onRead: store.readHelper, onStop: store.stopHelper }, onGoOn: (request) => void store.ask(request), onGoOnWork: () => void store.ask(t('specs.agent.chat.work.goOnRequest'), { task: 'go_on' }), onStop: () => void store.cancel(), connectingAgain: state.connectingAgain === true }
   // LIV-6: how much of the chat the agent knows, read again when the chat changes
   const memoryState = memoryKey(state)
   useEffect(() => {
@@ -1842,6 +1923,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     },
     [store, clearActionProblem],
   )
+  const line = useLineInChat(readiness ? { client: readiness.client, orgId: readiness.orgId, projectId: readiness.projectId } : null, store, state, () => question.current?.focus())
   const memory: ChatMemoryPart | undefined = {
       memory: state.memory,
       goingOnFrom: state.goingOnFrom ?? null,
@@ -2013,12 +2095,16 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onDelete={onDelete}
         onApply={(messageId, proposalId) => void create(messageId, proposalId)}
         onApplyAll={(messageId, proposalIds) => void createAll(messageId, proposalIds)}
+        withText={withText}
+        look={look}
         onTakeBack={(messageId, proposalId) => void store.takeBack(messageId, proposalId)}
         onAsk={(text) => void store.ask(text)}
+        onTell={() => question.current?.focus()}
         starters={starters}
         onAnswer={(answers) => void store.answer(answers)}
         progress={progress}
         memory={memory}
+        line={line}
         onAskConfirm={(messageId, proposal) => setConfirming({ messageId, proposal })}
         {...(onCiteHere ? { onCiteHere } : {})}
         setup={setup}
@@ -2035,7 +2121,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
         questionRef={boxRef}
         {...(layout ? { layout } : {})}
-        {...(pick ? { orgId: pick.orgId } : {})}
+        {...(pick || changes ? { orgId: (pick ?? changes)!.orgId } : {})}
         referencesOn={referencesOn}
         filesOn={filesOn}
         onOpenPicker={(at) => setPicking({ at })}

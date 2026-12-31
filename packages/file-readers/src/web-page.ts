@@ -83,7 +83,8 @@ export function isSelector(text: string): boolean {
 /** Null: this is no selector. */
 function elementsFor(page: HtmlElement, selector: string): HtmlElement[] | null {
   try {
-    return [...page.ownerDocument.querySelectorAll(selector)]
+    const found = page.ownerDocument.querySelectorAll(selector)
+    return Array.from({ length: found.length }, (_, n) => found.item(n))
   } catch {
     return null
   }
@@ -93,10 +94,9 @@ export function readWebPage(html: string, { waitsFor = null, leavesOut = null }:
   // a sign that no text can have, and that no browser shows
   const page = parseHtml(withoutMarks(html).replaceAll('\0', ''))
   const hasAwaited = waitsFor === null ? null : (elementsFor(page, waitsFor) ?? []).some((el) => hasWords(el.textContent) || HOLDS.has(el.localName) || elementsOf(el).some(({ localName }) => HOLDS.has(localName)))
-  for (const el of leavesOut === null ? [] : (elementsFor(page, leavesOut) ?? [])) if (el !== page && el.localName !== 'html' && el.parentNode) remove(el)
   const head = page.parentNode && isElement(page.parentNode) ? page.parentNode : page
-  const all = elementsOf(head)
-  const named = Map.groupBy(all, ({ localName }) => localName)
+  let all = elementsOf(head)
+  let named = Map.groupBy(all, ({ localName }) => localName)
   const of = (name: string): HtmlElement[] => named.get(name) ?? []
   const meta = (...names: string[]): string => of('meta').flatMap((el) => (names.includes((attribute(el, 'name') || attribute(el, 'property') || attribute(el, 'itemprop')).toLowerCase()) ? [attribute(el, 'content')] : [])).find((content) => content !== '') ?? ''
 
@@ -110,6 +110,15 @@ export function readWebPage(html: string, { waitsFor = null, leavesOut = null }:
     goesTo: of('meta').flatMap((el) => (attribute(el, 'http-equiv').toLowerCase() === 'refresh' ? (/^\s*0*(?:\.\d+)?\s*[;,]\s*(?:url\s*=\s*)?["']?([^"']+)/i.exec(attribute(el, 'content'))?.[1]?.trim() ?? []) : []))[0] ?? null,
     isClosed: says('noindex'), isEnd: says('nofollow'),
     changedOn: meta('article:modified_time', 'og:updated_time', 'datemodified', 'last-modified', 'dcterms.modified') || null,
+  }
+  // what is left out is no text. A menu among it still says where the other pages are, and what the page asks of programs holds
+  const without = leavesOut === null ? [] : (elementsFor(page, leavesOut) ?? []).filter((el) => el !== page && el.localName !== 'html' && el.parentNode)
+  if (without.length > 0) {
+    without.forEach(remove)
+    all = elementsOf(head)
+    named = Map.groupBy(all, ({ localName }) => localName)
+  }
+  const shown = {
     asksForPassword: of('input').some((el) => attribute(el, 'type').toLowerCase() === 'password'),
     hasPictures: [...of('img'), ...of('svg'), ...of('canvas'), ...of('picture')].length > 0,
   }
@@ -134,9 +143,9 @@ export function readWebPage(html: string, { waitsFor = null, leavesOut = null }:
   const { markdown, notes } = convertPage(text, { hasStyleSheet: hasStyles(html) })
   const count = words(markdown)
   return {
-    ...about, links, markdown, notes, headings,
+    ...about, ...shown, links, markdown, notes, headings,
     title: (ones.length === 1 ? ones[0]! : titles.shown || titles.site || ones[0]) || null,
-    needsScripts: hasScripts && (count === 0 ? isDrawn || !about.hasPictures : isDrawn && count < 10),
+    needsScripts: hasScripts && (count === 0 ? isDrawn || !shown.hasPictures : isDrawn && count < 10),
     comesEmpty: (isElsewhere && count < NEARLY_EMPTY) || (hasScripts && (count === 0 || (count < NEARLY_EMPTY && (isDrawn || places.length > 0 || WAITS.test(markdown))) || (count < HARDLY_ANY && places.some(isForTheText)))),
     hasAwaited, hidden,
   }
@@ -150,8 +159,8 @@ const FEW = 8
 /** Something to see or to fill in, so a place with it is not empty. */
 const HOLDS = new Set(['img', 'picture', 'video', 'audio', 'iframe', 'object', 'embed', 'input', 'select', 'textarea', 'button', 'svg', 'form'])
 const isForTheText = (el: HtmlElement): boolean => ['main', 'article', 'app-root'].includes(el.localName) || attribute(el, 'role').toLowerCase() === 'main' || DRAWN_INTO.has(attribute(el, 'id')) || ['content', 'main'].includes(attribute(el, 'id').toLowerCase())
-/** "Loading…", in a line of its own, or that a page needs scripts. */
-const WAITS = /^\W*(?:(?:loading|please wait|one moment|just a moment|lädt|laden|wird geladen|inhalte? wird|bitte warten|einen moment|chargement|cargando|caricamento|carregando|ładowanie|laddar|načítání)(?!\p{L})(?:\s+\S+){0,3}\W*|.{0,80}enable javascript.{0,80})$/imu
+/** "Loading…", in a line of its own, or that a page needs scripts. Each line is looked at once: a page of empty lines would take long otherwise. */
+const WAITS = /^[^\w\r\n]*(?:(?:loading|please wait|one moment|just a moment|lädt|laden|wird geladen|inhalte? wird|bitte warten|einen moment|chargement|cargando|caricamento|carregando|ładowanie|laddar|načítání)(?!\p{L})(?:\s+\S+){0,3}[^\w\r\n]*|.{0,80}enable javascript.{0,80})$/imu
 
 /** A page of the same website that is shown in a part of this one. */
 const isOwnFrame = (el: HtmlElement): boolean => ['iframe', 'frame'].includes(el.localName) && !isHiddenHere(el) && /^(?!\s*(?:[a-z][a-z\d+.-]*:|\/\/|#|$))/i.test(attribute(el, 'src'))

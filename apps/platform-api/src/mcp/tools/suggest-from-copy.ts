@@ -11,7 +11,6 @@
  */
 import { SPECS_MCP_LIMITS, type SpecsMcpToolInput, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { isValueName, type CopyComparison, type CopyDifference } from '@nexgile/spec-model/variant-copies'
-import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { cutText } from '../../specs/feature-rechecks/findings.ts'
 import { suggestionJson } from '../../specs/suggestions.ts'
 import { copyDifferences, suggestDifferences, type NotSuggested, type SuggestedDifferences } from '../../specs/variants/copies.ts'
@@ -19,7 +18,7 @@ import { VARIANTS_FLAG } from '../../specs/variants/flag.ts'
 import { projectVariants } from '../../specs/variants/store.ts'
 import { withTurnWrite } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
-import { checkTurnRules } from '../turn-rules.ts'
+import { checkTurnRules, writingOf } from '../turn-rules.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findVisibleDocument, inOrg } from './lookup.ts'
 import { turnPlace } from './propose.ts'
@@ -139,7 +138,7 @@ export const suggestFromCopyTool = defineSpecsTool('suggest_from_copy', async (d
 
   let made: Awaited<ReturnType<typeof suggestDifferences>> = { made: [], not: [] }
   if (wanted.length > 0) {
-    await checkTurnRules(deps, ctx, { orgId: place.org.id, projectId: place.projectId, action: skillRuleActionOfKind(document.kind) })
+    await checkTurnRules(deps, ctx, { orgId: place.org.id, projectId: place.projectId, action: writingOf(deps, ctx, place.org.id, document.kind) })
     const actor = changeActorOf(ctx)
     made = await suggestDifferences(
       suggestionsEnvOf(deps),

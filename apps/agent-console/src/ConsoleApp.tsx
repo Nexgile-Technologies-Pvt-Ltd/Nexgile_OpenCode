@@ -2,7 +2,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Answer } from './api/client.ts'
 import { withLateTexts } from './i18n/index.ts'
-import { beginsAtWork, hasWork, mayOpen, PAGES, type AreaOfMe } from './pages/index.ts'
+import { areaToStartIn, beginsAtWork, hasWork, mayOpen, PAGES, type AreaOfMe } from './pages/index.ts'
 import { NoSuchPage } from './shell/NoSuchPage.tsx'
 import { Frame, LanguageChoice } from './shell/Frame.tsx'
 import { Notices, SignedOutDialog } from './shell/Notices.tsx'
@@ -19,12 +19,12 @@ import { VoiceBox } from './ui/Voice.tsx'
 type Me = Answer<'me.get'>
 
 /** The page behind the link in an email to somebody outside. */
-const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'inbox.problem', 'inbox.question', 'runs.head')).AnswerPage }
+const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'inbox.done', 'inbox.problem', 'inbox.question', 'runs.head')).AnswerPage }
 
 /** The pages for employees: they have a frame of their own, with nothing in it for whoever looks after an area. */
 const WORK = { path: 'work', load: async () => (await withLateTexts(import('./work/WorkApp.tsx'), 'work')).WorkApp }
 /** What is kept about somebody, in an area in which they have no role. */
-const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'documents', 'inbox.problem', 'memories', 'memory')).MyMemory }
+const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MyMemory }
 const NO_ROLE = { path: 'no-role', load: async () => (await withLateTexts(import('./memory/pages/NoRole.tsx'), 'memories')).NoRole }
 /** Where somebody begins in an area. */
 const homeOf = (area: AreaOfMe): string => (beginsAtWork(area) ? workPath(area.id) : areaPath(area.id))
@@ -136,7 +136,7 @@ function ForPerson({ me }: { me: Me }) {
 
   // The start goes on to an area: the last one here, or the only one. The address without a page goes to the first page
   const last = memory.get('area')
-  const start = place.kind === 'start' ? (areas.find((one) => one.id === last) ?? (areas.length === 1 ? areas[0] : undefined)) : undefined
+  const start = place.kind === 'start' ? areaToStartIn(areas, last) : undefined
   const first = area && wanted === '' ? pages[0] : undefined
   // an email or a bookmark leads whoever works on the pages for employees to the same thing there
   const atWork = area && beginsAtWork(area) ? pathAtWork(address.here(), area.id) : null

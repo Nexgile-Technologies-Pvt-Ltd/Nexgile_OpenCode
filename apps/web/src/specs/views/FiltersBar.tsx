@@ -34,6 +34,7 @@ import { CONTEXT_KIND_KEYS, targetWords } from '../items/context-model'
 import { ITEM_TYPE_KEYS, parseLabels, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { BOARD_FIELDS, boardField, LANE_KEYS, type BoardField } from './model/board-model'
 import { COLUMNS, type ColumnChoice, type TableColumnId } from './model/columns'
+import { withoutFilters } from './model/from-past'
 import { withFilter, type Lanes, type ViewFilters, type ViewKind, type ViewState } from './model/query-url'
 import { statusChoices } from '../items/statuses'
 
@@ -98,7 +99,7 @@ function ChoiceMenu({ name, label, choices, selected, onChange }: { name: string
 /** From where to where a menu in `element` is seen: every box around it that scrolls or cuts off takes its part, as the page below the title of a phone does. */
 function roomAround(element: Element): { top: number; bottom: number } {
   let [top, bottom] = [0, document.documentElement.clientHeight]
-  for (let box = element.parentElement; box && box !== document.body; box = box.parentElement) {
+  for (let box = element.parentElement; box && !box.matches('body'); box = box.parentElement) {
     if (getComputedStyle(box).overflowY === 'visible') continue
     const edges = box.getBoundingClientRect()
     top = Math.max(top, edges.top)
@@ -354,7 +355,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
   const set = <K extends keyof ViewFilters>(key: K, value: ViewFilters[K] | undefined) => onChange({ ...withFilter(state, key, value), view: state.view })
   const columnsRef = useFilterMenu('end')
   const optionsRef = useFilterMenu('end')
-  const filterCount = Object.keys(f).filter((key) => key !== 'q').length
+  const filterCount = Object.entries(f).filter(([key, value]) => key !== 'q' && value !== 'with').length
   const any = filterCount > 0 || Boolean(f.q)
   return (
     <div className={quiet ? 'views-filters-quiet min-w-0' : 'min-w-0 rounded-lg border border-border bg-sunken'} data-views-filters={quiet ? 'quiet' : ''}>
@@ -374,7 +375,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
             {filterCount > 0 && <span className="rounded-full bg-accent-tint px-1.5 text-label-sm font-semibold text-accent">{filterCount}</span>}
             <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 ${filtersOpen ? 'rotate-180' : ''}`} />
           </SecondaryButton>
-          {any && <SecondaryButton className={`${quiet ? 'h-8 pointer-coarse:h-11' : 'h-9'} !px-2.5 text-label-sm`} onClick={() => onChange({ ...state, filters: {} })} data-clear-filters="">{t('specs.views.filters.clear')}</SecondaryButton>}
+          {any && <SecondaryButton className={`${quiet ? 'h-8 pointer-coarse:h-11' : 'h-9'} !px-2.5 text-label-sm`} onClick={() => onChange({ ...state, filters: withoutFilters(f) })} data-clear-filters="">{t('specs.views.filters.clear')}</SecondaryButton>}
         </div>
         {quiet && (
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ms-auto">

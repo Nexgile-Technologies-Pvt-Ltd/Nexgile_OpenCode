@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'bun:test';
 import { differingWords, type SaidSide } from '../difference-words.ts';
+import { holdsValue, numbersOf, sameValue } from '../differences.ts';
+import { valueKey, valuesIn } from '../written-values.ts';
 
 const requirement = (says: string | null, value: string | null): SaidSide => ({ kind: 'requirement', says, value });
 const design = (says: string | null, value: string | null): SaidSide => ({ kind: 'design', says, value });
@@ -80,5 +82,45 @@ describe('the words that differ', () => {
 
   test('signs of a pattern in a value are only signs', () => {
     expect(marked(requirement('Send (a+b)* to $1.', '(a+b)*'), code('x = "c"', 'c'))).toEqual([['(a+b)*'], ['c']]);
+  });
+});
+
+// SOU-3: the comparison with the code and the search of a changed value say the same of one value, however it is written.
+describe('one value in both functions', () => {
+  const SAME: ReadonlyArray<readonly [string, string]> = [
+    ['5,000 euros', '5.000 €'],
+    ['5,000 euros', 'EUR 5k'],
+    ['5,000 euros', '5 000 euros'],
+    ['5,000 euros', 'five thousand euros'],
+    ['5,000 euros', 'fünftausend Euro'],
+    ['2.5 million dollars', '$2,500,000'],
+    ['two weeks', '14 Tage'],
+    ['90 days', '2160 hours'],
+    ['30 seconds', 'dreißig Sekunden'],
+    ['12.5 hours', '12,5 Stunden'],
+    ['1.5 percent', '1,5 %'],
+    ['3 months', 'drei Monate'],
+    ['1 GB', '1024 MB'],
+  ];
+  const keyOf = (text: string): string => valuesIn(text).map(valueKey).join();
+  test.each([...SAME])('%s is %s', (a, b) => {
+    expect(keyOf(a)).toBe(keyOf(b));
+    expect([sameValue(a, b), sameValue(b, a)]).toEqual([true, true]);
+    expect([holdsValue(`The limit is ${b} at the most.`, a), holdsValue(`The limit is ${a} at the most.`, b)]).toEqual([true, true]);
+  });
+  test.each([
+    ['5,000 euros', '5.00 euros'],
+    ['5,000 euros', 'EUR 50k'],
+    ['5,000 euros', '5.000 Zeilen'],
+    ['14 days', '14 weeks'],
+    ['3 months', '90 days'],
+  ])('%s is not %s', (a, b) => {
+    expect(keyOf(a)).not.toBe(keyOf(b));
+    expect([sameValue(a, b), sameValue(b, a)]).toEqual([false, false]);
+  });
+  test('the numbers of a sentence in another language', () => {
+    expect(numbersOf('Ab 5.000 € zahlt der Kunde $7 und zwölf Prozent.', 'requirement')).toEqual(['5000', '7', '12']);
+    // in code a dollar and a digit are a name
+    expect(numbersOf('values ($1, 12)', 'code')).toEqual(['12']);
   });
 });

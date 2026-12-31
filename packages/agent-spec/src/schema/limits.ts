@@ -157,6 +157,10 @@ export const PACKAGE_LIMITS = {
   workbenchDiskMb: 32_768,
   /** Files that an agent hands out from it. */
   filesOfWorkbench: 50,
+  /** Places in which one names repositories, all repositories that lie on it, and how often red checks may be repaired. */
+  repositoriesOfWorkbench: 20,
+  repositoriesAtOnce: 30,
+  triesOfChecks: 10,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
   results: 50,
   resultFields: 100,
@@ -178,7 +182,9 @@ export const PACKAGE_LIMITS = {
   tokens: 100_000_000,
 
   /** People outside the company whom one approval or one question asks, and the files that they may open. */
-  outsidePeople: 5,
+  outsidePeople: 20,
+  /** Lines of an email that say what the question is about. */
+  mailFacts: 10,
   outsideFiles: 20,
 
   /** Fields of one object, one input or one output. */
@@ -189,6 +195,8 @@ export const PACKAGE_LIMITS = {
   conditions: 20,
   /** Sites that a connection to the web names. */
   sites: 100,
+  /** Knowledge bases that one connection names, to search in them as in one. */
+  basesAsOne: 50,
   keyParts: 10,
   /** Limits of one action. */
   limitsOfAction: 5,
@@ -226,6 +234,11 @@ export const PACKAGE_LIMITS = {
   contentRuleWords: 500,
   contentRuleWord: 200,
   contentRulePattern: 500,
+  /** Topics that an agent speaks about, what people write about one of them, and what everybody else reads. */
+  onlyTopics: 20,
+  onlyTopicExamples: 10,
+  onlyTopicExample: 300,
+  fitWords: 2_000,
   /** Messages of a person in a test of a conversation. */
   talk: 50,
   /** Simulated users of one package, its wishes, and what one of them has: the characters of a text and of a line, and how many lines. */

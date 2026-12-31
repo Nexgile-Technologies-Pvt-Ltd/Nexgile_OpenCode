@@ -13,12 +13,14 @@ import { forgetEventMessages } from './event-addresses.ts'
 import { forgetConnectionWaits } from './connection-tests.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
 import { isCaseHeld } from './area-files.ts'
+import { deleteSetRuns, forgetSetRuns } from './case-sets.ts'
 import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
 import { eraseDocumentsOfCase } from './knowledge-bases.ts'
 import { forgetStepsInBases } from './knowledge-from-runs.ts'
 import { deleteWrongCases } from './wrong.ts'
 import { forgetScores } from './quality.ts'
+import { forgetLeaving } from './leaving.ts'
 import { forgetReadPages } from './read-pages.ts'
 import { forgetComputers } from './computers.ts'
 import { forgetWorkbenches } from './workbenches.ts'
@@ -69,6 +71,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetAskedTasks(tx, runIds)
   await forgetConnectionWaits(tx, runIds)
   await forgetNotes(tx, runIds)
+  await forgetLeaving(tx, runIds)
   await forgetReadPages(tx, runIds)
   await forgetFileLinks(tx, runIds)
   await forgetRunFiles(tx, runIds)
@@ -77,6 +80,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetTurns(tx, runIds)
   await forgetScores(tx, runIds)
   await deleteCaseTests(tx, runIds)
+  await deleteSetRuns(tx, runIds)
   await deleteWrongCases(tx, runIds)
   await forgetKeptChanges(tx, runIds)
   await forgetStepsInBases(tx, runIds)
@@ -107,7 +111,7 @@ export async function listRunsDeletedBy(tx: AreaTx, areaEvent: number): Promise<
  */
 export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: { erase?: Date | null } = {}): Promise<{ runs: string[]; wasForgotten: boolean; erased: Array<{ base: string; texts: number }> } | 'open' | 'held' | null> {
   const sql = sqlOf(tx)
-  const before = one(await sql<{ was: boolean }>`select data_key_destroyed_at is not null as was from cases where area_id = ${tx.area} and id = ${caseId}`)
+  const before = one(await sql<{ was: boolean; key: string }>`select data_key_destroyed_at is not null as was, key from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
   await holdConversationOfCase(tx, caseId)
   // the actions before their runs, as in the ledger: something can still be found out about one of them after the end of its run
@@ -125,6 +129,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: {
   await forgetAskedTasks(tx, runs)
   await forgetConnectionWaits(tx, runs)
   await forgetNotes(tx, runs)
+  await forgetLeaving(tx, runs)
   await forgetReadPages(tx, runs)
   await forgetFileLinks(tx, runs)
   await forgetRunFiles(tx, runs)
@@ -133,7 +138,8 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: {
   await forgetTurns(tx, runs)
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
-  await forgetMemoryOf(tx, caseId, runs)
+  await forgetSetRuns(tx, runs)
+  await forgetMemoryOf(tx, caseId, runs, before.key)
   await forgetKeptChanges(tx, runs)
   await forgetKeptOfTry(tx, caseId)
   const erased = erase === null ? [] : await eraseDocumentsOfCase(tx, caseId, erase)
@@ -160,6 +166,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetAskedTasks(tx, runs)
   await forgetConnectionWaits(tx, runs)
   await forgetNotes(tx, runs)
+  await forgetLeaving(tx, runs)
   await forgetReadPages(tx, runs)
   await forgetFileLinks(tx, runs)
   await forgetRunFiles(tx, runs)
@@ -168,6 +175,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetTurns(tx, runs)
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
+  await forgetSetRuns(tx, runs)
   await forgetMemoryOf(tx, caseId, runs)
   await forgetStepsInBases(tx, runs)
   return runs

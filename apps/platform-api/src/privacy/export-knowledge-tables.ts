@@ -45,7 +45,7 @@ export const KNOWLEDGE_TABLE_FILES: Record<string, TableFile> = {
   },
   knowledge_files: {
     columns: [
-      'id', 'org_id', 'project_id', 'folder_id', 'position', 'kind', 'name', 'description', 'language', 'status', 'refused_reason', 'failed_reason',
+      'id', 'org_id', 'project_id', 'folder_id', 'position', 'kind', 'name', 'added_as', 'description', 'language', 'status', 'refused_reason', 'failed_reason',
       'current_version', 'document_id', 'attached_to', 'source_id', 'external_id', 'source_url', 'source_state', 'created_by', 'created_at',
       'updated_at', 'document_state', 'state_set', 'state_set_version', 'state_set_by', 'state_set_at', 'superseded_by', 'superseded_at',
       'withdrawn_at', 'withdrawn_reason', 'withdrawn_by', 'withdrawn_note', 'valid_from', 'valid_to', 'valid_set_by', 'valid_set_at', 'owner_user_id',
@@ -53,7 +53,7 @@ export const KNOWLEDGE_TABLE_FILES: Record<string, TableFile> = {
       'label_id', 'label_set_by', 'label_set_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_knowledge_files')<Row>`
-        select t.id, t.org_id, t.project_id, t.folder_id, t.position, t.kind, t.name, t.description, t.language, t.status, t.refused_reason,
+        select t.id, t.org_id, t.project_id, t.folder_id, t.position, t.kind, t.name, t.added_as, t.description, t.language, t.status, t.refused_reason,
           t.failed_reason, t.current_version, t.document_id, t.attached_to, t.source_id, t.external_id, t.source_url, t.source_state, t.created_by,
           t.created_at, t.updated_at, t.document_state, t.state_set, t.state_set_version, t.state_set_by, t.state_set_at, t.superseded_by,
           t.superseded_at, t.withdrawn_at, t.withdrawn_reason, t.withdrawn_by, t.withdrawn_note, t.valid_from::text as valid_from,
@@ -295,14 +295,29 @@ export const KNOWLEDGE_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'reading_id', 'file_id', 'part', 'position', 'kind', 'document_id', 'at', 'title', 'folder', 'found', 'was',
       'text', 'short', 'not_before', 'phase_id', 'quote', 'heading', 'second', 'ticked', 'state', 'dropped_second', 'result_type', 'result_id',
-      'problem', 'speaker', 'who', 'done_by', 'done_at', 'asked_user_id', 'asked_by', 'asked_at',
+      'problem', 'speaker', 'who', 'done_by', 'done_at', 'asked_user_id', 'asked_by', 'asked_at', 'decision_id', 'case_id', 'question_id', 'why',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_meeting_points')<Row>`
         select t.id, t.org_id, t.project_id, t.reading_id, t.file_id, t.part, t.position, t.kind, t.document_id, t.at, t.title, t.folder, t.found, t.was,
           t.text, t.short, t.not_before, t.phase_id, t.quote, t.heading, t.second, t.ticked, t.state, t.dropped_second, t.result_type, t.result_id,
           t.problem, case when p.speaker_names then t.speaker end as speaker, case when p.speaker_names then t.who end as who, t.done_by, t.done_at,
-          t.asked_user_id, t.asked_by, t.asked_at
+          t.asked_user_id, t.asked_by, t.asked_at, t.decision_id, t.case_id, t.question_id, t.why
         from spec_meeting_points t join spec_projects p on p.org_id = t.org_id and p.id = t.project_id
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id)
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  // What a decision left open, and what people answered (SOU-4)
+  spec_meeting_questions: {
+    columns: [
+      'id', 'org_id', 'project_id', 'reading_id', 'file_id', 'decision_id', 'position', 'case_id', 'document_id', 'at', 'text', 'answers', 'own', 'state',
+      'words', 'answered_by', 'answered_at', 'set_id',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_meeting_questions')<Row>`
+        select t.id, t.org_id, t.project_id, t.reading_id, t.file_id, t.decision_id, t.position, t.case_id, t.document_id, t.at, t.text, t.answers, t.own, t.state,
+          t.words, t.answered_by, t.answered_at, t.set_id
+        from spec_meeting_questions t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id)
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

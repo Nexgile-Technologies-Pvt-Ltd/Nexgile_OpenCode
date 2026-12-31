@@ -1460,6 +1460,27 @@ export interface ElectronAPI {
     onFrame(callback: (id: string, frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
   }
 
+  /**
+   * The screen of a cloud workspace for programs that are no web page (MCH-7), which the web app's Screen panel draws.
+   * The desktop's main process answers none of these: its agent uses the person's own screen.
+   */
+  screen: {
+    state(): Promise<import('@nexgile/shared/protocol').ScreenState>
+    start(): Promise<import('@nexgile/shared/protocol').ScreenState>
+    /** Ends the screen and the programs on it */
+    stop(): Promise<import('@nexgile/shared/protocol').ScreenState>
+    takeover(action: import('@nexgile/shared/protocol').ScreenTakeoverAction): Promise<void>
+    setSize(size: import('@nexgile/shared/protocol').ScreenSize): Promise<import('@nexgile/shared/protocol').ScreenState>
+    /** The text that was copied or marked last on the screen; null without any */
+    copy(): Promise<string | null>
+    watch(options: import('@nexgile/shared/protocol').BrowserPanelWatchOptions): Promise<import('@nexgile/shared/protocol').BrowserPanelWatchResult>
+    unwatch(): Promise<void>
+    frameAck(seq: number): Promise<void>
+    input(events: import('@nexgile/shared/protocol').BrowserPanelInput | import('@nexgile/shared/protocol').BrowserPanelInput[]): Promise<import('@nexgile/shared/protocol').BrowserPanelInputResult>
+    onStateChanged(callback: (state: import('@nexgile/shared/protocol').ScreenState) => void): () => void
+    onFrame(callback: (frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
+  }
+
   // Cookie import into the built-in browser (issue #74)
   browserCookies: {
     listSources(): Promise<CookieImportSource[]>

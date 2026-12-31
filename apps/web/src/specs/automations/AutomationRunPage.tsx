@@ -13,7 +13,8 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AgentJob, Automation, AutomationPendingCall, AutomationRun, AutomationsPause, CloudRun, SpecProjectDetail, SpecsRole } from '@nexgile/platform-client'
+import type { AgentJob, Automation, AutomationPendingCall, AutomationRun, AutomationsPause, CloudRun, SpecProjectDetail, SpecsRole, WorkspaceWorkRef } from '@nexgile/platform-client'
+import { ProjectWorkInLine, waitingJob } from '../../cloud/line/JobInLine'
 import { serverNow } from '../../server-clock'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -48,9 +49,9 @@ export function jobDocumentHref(orgSlug: string, projectKey: string, job: Pick<A
 
 /** What the run's work became, once read: the agent job (and its spec's slug), or the cloud run. */
 export interface RunWork {
-  job: Pick<AgentJob, 'status' | 'target'> | null
+  job: Pick<AgentJob, 'id' | 'status' | 'target'> | null
   specSlug: string | null
-  cloudRun: (Pick<CloudRun, 'status' | 'itemKey' | 'threadId' | 'workspaceId' | 'workspaceName' | 'mayOpen' | 'runnerProjectId'> & Partial<Pick<CloudRun, 'errorMessage'>>) | null
+  cloudRun: (Pick<CloudRun, 'id' | 'status' | 'itemKey' | 'threadId' | 'workspaceId' | 'workspaceName' | 'mayOpen' | 'runnerProjectId'> & Partial<Pick<CloudRun, 'errorMessage'>>) | null
 }
 
 export interface RunDetailViewProps {
@@ -67,6 +68,17 @@ export interface RunDetailViewProps {
   /** AUTO-1.3: an agent prompt run's calls that waited for a person, and its conversation (null for another run). */
   calls?: PendingCallsProps | null
   conversation?: RunConversationProps | null
+  /** Reads the run again, after its work was taken out of the line. */
+  onRead?: () => void
+}
+
+/** TIM-4: what of the run may wait in line for a free workspace: its job, its task in the cloud, or the answer of the agent. */
+export function runWorkInLine(projectId: string, work: Pick<RunWork, 'job' | 'cloudRun'>, conversation: Pick<RunConversationProps, 'chatId' | 'chat'> | null | undefined): WorkspaceWorkRef | null {
+  const jobId = waitingJob(work.job)
+  if (jobId) return { type: 'job', projectId, jobId }
+  if (work.cloudRun?.status === 'queued') return { type: 'cloud_run', projectId, runId: work.cloudRun.id }
+  const answer = conversation?.chat.status === 'ready' ? conversation.chat.messages.findLast((m) => m.role === 'agent') : undefined
+  return conversation && answer?.status === 'streaming' && answer.text === '' ? { type: 'chat', projectId, chatId: conversation.chatId, messageId: answer.id } : null
 }
 
 function Line({ label, children, field }: { label: string; children: ReactNode; field: string }) {
@@ -78,7 +90,7 @@ function Line({ label, children, field }: { label: string; children: ReactNode; 
   )
 }
 
-export function RunDetailView({ orgSlug, projectKey, programme = false, run, automation, orgPause, work, repositories, calls, conversation }: RunDetailViewProps) {
+export function RunDetailView({ orgSlug, projectKey, programme = false, run, automation, orgPause, work, repositories, calls, conversation, onRead }: RunDetailViewProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const deleted = t('specs.automations.person.deleted')
@@ -105,6 +117,7 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
           <RunReason run={run} />
         </div>
       )}
+      {onRead && <ProjectWorkInLine projectId={automation.projectId} work={runWorkInLine(automation.projectId, work, conversation)} onChanged={onRead} />}
       {run.status === 'failed' && run.errorCode === 'turn_failed' && <JobTrouble projectId={automation.projectId} errorCode={run.errorCode} at={run.startedAt ?? run.createdAt} />}
       <dl className={`${SPECS_PANEL} divide-y divide-border px-4 py-1.5 sm:px-5`} aria-label={t('specs.automations.run.label')}>
         <Line label={t('specs.automations.run.fired')} field="fired">
@@ -365,6 +378,7 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
           orgPause={loaded.orgPause}
           repositories={repositories}
           work={work}
+          onRead={() => void load()}
           calls={
             loaded.automation.action.type === 'agent_prompt' || loaded.pendingCalls.length > 0
               ? {

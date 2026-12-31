@@ -1,6 +1,9 @@
 # Check a connection with a real account
 
-A [ready connection](ready-connections.md) is built from the documents of the vendor and tried against a made-up copy of the system. Only a real account shows whether both are right. This command finds out, in a few minutes, without anybody writing code:
+A [ready connection](ready-connections.md) is built from the documents of the vendor and tried against a made-up copy of the system. Only a real account shows whether both are right. There are two ways to find out, in a few minutes, without anybody writing code:
+
+- **The command** `bun run connection:prove`, for whoever builds the connections. Most of this page is about it.
+- **The button "Check everything"** in the Console, for an administrator who wants to know whether a connection of their area works. See [From the page of a connection](#from-the-page-of-a-connection).
 
 ```sh
 bun run connection:prove                    # the systems that can be checked, and how each signs in
@@ -9,7 +12,9 @@ bun run connection:prove todoist --reads-only
 bun run connection:prove telegram-bot       # a bot in Telegram, Slack or Microsoft Teams
 ```
 
-It signs in, says whose account it is, tries each action that reads, each action that changes something, each [start](starts.md) and each choice of the catalogue, and takes everything that it made away again. At the end stands a report without anything of the account, which can go into an issue.
+The command signs in, says whose account it is, tries each action that reads, each action that changes something, each [start](starts.md) and each choice of the catalogue, and takes everything that it made away again. At the end stands a report without anything of the account, which can go into an issue.
+
+With `--reads-only` it makes nothing. It looks at what the account has: a list gives it the tasks, it reads one of them, then its comments. What the account does not have, such as a file, it cannot try, and the report says so.
 
 ## Before you begin
 
@@ -25,10 +30,12 @@ It signs in, says whose account it is, tries each action that reads, each action
 | The settings of the connection, such as the subdomain | The same fields as in the [settings of an area](connections.md) |
 | The key or the secret | It is not shown while you type or paste it. It stays in the memory of the program: no file, no log, no report and no list of programs has it, and it is not taken as an argument, because the history of the shell would keep it |
 | Where it may work, such as a channel, a project or a repository | Only for systems where a place cannot be made by an action. Enter alone leaves out what needs the place, and the report says so |
-| Whether it may make what nobody can take away | A few things stay for good, such as a message in Teams or a booking link in Calendly. With "no" they are not made |
+| Whether it may make what nobody can take away | A few things stay for good, such as a chat of several people in Teams or a booking link in Calendly. With "no" they are not made |
 | To do something over there yourself | Book a date, order in the test shop, write as a customer. The check says what to write, waits up to ten minutes, and goes on without it when you answer "n" |
 
 **Sign-in in the browser.** Enter `http://localhost:4177/signed-in` as a redirect address of your program at the vendor. The command shows the address of the page, and goes on by itself after you have agreed. A vendor that takes only `https` addresses, or a browser on another computer: name one with `--redirect https://…`, and paste the address of the page that does not open into the terminal.
+
+**SharePoint takes a sign-in of its own.** For `microsoft-365`, say the name of your company in the addresses of SharePoint. In the browser you agree once, and the check gets a second access for SharePoint by itself. A program needs `--with certificate`: with a secret, SharePoint refuses it, and the report says for each of these actions that it needs another way to sign in. The site that you name has to [say yes](microsoft-sharepoint.md#what-a-site-has-to-allow) with the role `fullcontrol`, so take one that is there for tests.
 
 **Behind a proxy.** The variables `HTTPS_PROXY` and `NO_PROXY` hold. When the proxy opens TLS with a certificate of the company, name its file: `--certificate company-ca.pem`.
 
@@ -87,6 +94,33 @@ The exit code is 0 when everything is as it should be, 1 when something differs 
 - **The system is away or takes no more calls:** the check waits up to ten minutes and goes on. When it does not come back, the check ends by itself.
 - Two checks can run at the same time, also with the same account. Each one takes away only its own things.
 
+## From the page of a connection
+
+An administrator of the area opens the ready connection in the Console and presses **Check everything**. The Runtime does the same round with the account that the connection has, and the page shows each action as it comes. It needs no terminal and no new secret.
+
+- **It only reads**, unless somebody allows more. It changes nothing over there, so it can be done with a connection for real work.
+- **"Also make, change and delete things"** can be allowed only in an area that is there for tests (`forTests: true`) and with a connection that is there for tests (`test: true`). Whoever allows it types the name of the account. What nobody can take away again needs a tick of its own.
+- **What the settings do not allow stays forbidden.** An action that the connection may not use, a channel that is not in its list, a limit of calls: the check hears the same no as an agent, and writes "refused, and right so". There is one exception: what the check itself has made, it may take away, also when the settings let nobody delete.
+- **It goes on without the page.** Close it, and come back later. For each connection there is one check at a time: whoever else opens the page sees the same one, and may stop it.
+- **The day stands on the page.** When a check came to its end, the page and the list of connections say "Tried with this account on 4 January 2027". It goes away as soon as the settings, the secret or the account are others.
+- **"Save the report" and "Test that shows the difference"** give the two files of the command. No secret and no text of people is in them.
+
+| What happens meanwhile | What the check does |
+| --- | --- |
+| Somebody presses **Stop** on the page | It ends after the request that is on its way, and takes away what it has made |
+| An operator [stops](stops.md) the area or the connection | Nothing goes out any more. What it has made is taken away when the stop is lifted |
+| The settings change, or whoever began it loses the role | It ends. What it has made is still taken away, with the settings of now |
+| The program ends, also with `kill -9` | Another one goes on within half a minute: it takes away what is there, and begins anew. What is about to be made stands in the database before the request goes out |
+| The database comes from a [backup](restore.md) | It waits until the area is open, then takes away what the copy of the database knows |
+| The system is away, or takes no more calls | It waits up to ten minutes and goes on. When the system does not come back, the check ends, and says so |
+| The sign-in ends | It ends at once. What it has made stands on the page until **Try again** can take it away |
+| It cannot take something away | The page names it with its address over there. **Try again** tries only that |
+| The connection is to be removed | That waits until the check is over |
+
+The record of the area says who began and who stopped one, and how it ended: `connection.check_started`, `connection.check_stopped` and `connection.checked`, with the numbers of what works, was refused, differs and was not tried. The names of what is left and of the account are encrypted in the database like a secret, and the log has neither.
+
+Programs use the same routes, below `/api/v1/areas/<area>/connections/<connection>/check`, in the name of an administrator. An access key cannot.
+
 ## Try it without an account
 
 Every system has a made-up copy, so the command can be tried without a vendor:
@@ -104,6 +138,8 @@ For a bot, that page is also the chat program: write there as one of its people.
 | --- | --- |
 | `packages/agent-connectors/src/proof/rounds/<system>.ts` | The round of a system: which action comes when, with what, what has to be in the answer, and how each thing is taken away |
 | `packages/agent-connectors/src/proof/check.ts` | What drives a round: the order, waiting, the journal, taking away, and holding each answer against the copy |
+| `packages/agent-connectors/src/proof/around.ts` | With what a check that only reads asks: what one action shows is what another one needs |
+| `packages/agent-runtime/src/connection-checks/` | The check from the page: `checks.ts` is what an administrator does with it, `checker.ts` works on it in the background. Its calls go through the gateway (`gateway/of-check.ts`), like those of an agent |
 | `packages/agent-connectors/src/proof/copies/<system>.json` | What our copy answers to each request: the fields and their types, without values. `bun run connection:copies` writes them |
 | `scripts/connection-prove/` | The command: the terminal, the ways to sign in, the journal on this disk |
 | `scripts/connection-prove/chat/` | The check of a bot: `bots.ts` has what differs between the chat programs, `chat-check.ts` drives the steps, and `copies/` holds what our copies answer and send |
@@ -111,7 +147,7 @@ For a bot, that page is also the chat program: write there as one of its people.
 
 **A new system needs a round.** A test is red while an action, a start or a choice of the catalogue is in no round.
 
-1. Write `rounds/<system>.ts` and add it to `rounds/index.ts`. `make` is for what stands by itself, and `back` says how it goes away. What nobody can take away stands in `lasts`. `change` is for something that the round has made. What a person makes at the word of the check has a line in `finds`, so that it is found again after a sudden end.
-2. Say in `scripts/connection-prove/__tests__/copies.ts` how to sign in to the copy.
+1. Write `rounds/<system>.ts` and add it to `rounds/index.ts`. `make` is for what stands by itself, and `back` says how it goes away. What nobody can take away stands in `lasts`. `change` is for something that the round has made. What a person makes at the word of the check has a line in `finds`, so that it is found again after a sudden end. `there` helps a check that only reads, where the names of the fields do not say with what to ask.
+2. Say in `infra/dev/connection-copies/accounts.ts` how to sign in to the copy.
 3. Run `bun run connection:copies`, and look at the record that it writes.
 4. Run `bun test ./scripts/connection-prove`. After a change of a round, run once with every request: `MOST=1000 bun test ./scripts/connection-prove/__tests__/stopped.test.ts -t "^todoist"`.

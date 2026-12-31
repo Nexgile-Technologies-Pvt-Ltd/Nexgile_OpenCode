@@ -8,6 +8,7 @@ import type { FindingsEnv } from '../feature-rechecks/findings.ts'
 import { weaknessEnv, type WeaknessEnv } from '../job-weaknesses.ts'
 import { openPointsEnv } from '../open-points/routes.ts'
 import type { OpenPointsEnv } from '../open-points/service.ts'
+import { wordsCount } from '../recovery/step-models.ts'
 import { ruleChecksEnv } from '../rule-checks/service.ts'
 import { codeCheckEnv } from '../rule-evidence/env.ts'
 import { suggestionsEnv } from '../suggestions.ts'
@@ -23,6 +24,8 @@ export interface SecondLookEnv extends FindingsEnv {
   /** BRN-4: what a person may have the agent read. */
   personScope: PersonScopeCheck
   flagEnabled: (who: { orgId: string; userId?: string }) => boolean
+  /** TIM-3: the look has a word for its model. */
+  hasWords: (who: { orgId: string; userId: string }) => boolean
 }
 
 let own: { deps: AppDeps; env: AgentJobsEnv } | null = null
@@ -40,6 +43,7 @@ export const secondLookEnv = (deps: AppDeps): SecondLookEnv => ({
   weaknesses: weaknessEnv(deps),
   personScope: personScopeCheck({ db: deps.db, git: deps.git }),
   flagEnabled: (who) => deps.flags.isEnabled(SECOND_LOOK_FLAG, who),
+  hasWords: ({ orgId, userId }) => wordsCount((key, who) => deps.flags.isEnabled(key, who), orgId, userId),
 })
 
 /** The agent job's kind (API and worker roles). Returns the function that removes it. */

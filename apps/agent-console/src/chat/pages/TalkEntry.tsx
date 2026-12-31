@@ -32,8 +32,9 @@ const MADE = { path: 'files/made', load: async () => (await withLateTexts(import
 const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateTexts(import('./SheetCards.tsx'), 'figures', 'sheet')).SheetCards }
 /** Loaded with the first answer that was judged. */
 const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
-/** Loaded with the first thing that somebody is asked: most answers ask nothing. */
-const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.data', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'runs.content')).AskedCard }
+/** Loaded with the first thing that somebody is asked: most answers ask nothing, and hardly one asks for a yes and for something to know. */
+const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'inbox.when', 'runs.content')).ApprovalCard }
+const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.done', 'inbox.problem', 'inbox.question', 'inbox.when')).QuestionCard }
 
 export interface TalkEntryProps {
   entry: Entry
@@ -145,8 +146,10 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
         {blocks.map((block, index) =>
           block.kind === 'text' ? (
             <AnswerText key={index} text={block.text} from={block.from} held={held} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
+          ) : block.asked.kind === 'approval' ? (
+            <OpenPage key={block.asked.id} page={APPROVAL} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
           ) : (
-            <OpenPage key={block.asked.id} page={CARD} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
+            <OpenPage key={block.asked.id} page={QUESTION} place={place} asked={block.asked} times={times} />
           ),
         )}
         {isLast && held && <p className="text-label text-secondary">{heldInWords(texts, held)}</p>}

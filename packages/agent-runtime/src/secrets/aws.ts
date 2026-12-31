@@ -1,10 +1,10 @@
 /** Secrets in AWS Secrets Manager, with the library of AWS: it finds the identity of the machine in each place where it can be. */
-import { GetSecretValueCommand, SecretsManagerClient, type SecretsManagerClientConfig } from '@aws-sdk/client-secrets-manager'
+import { GetSecretValueCommand, PutSecretValueCommand, SecretsManagerClient, type SecretsManagerClientConfig } from '@aws-sdk/client-secrets-manager'
 import type { Fetch } from '../http/index.ts'
 import type { SecretSource } from './local.ts'
 import { type AwsSettings, splitReference } from './places.ts'
 import { ASK_WITHIN_MS, codeOf, jsonOf, type KeyService } from './service.ts'
-import { fieldOf, SecretUnreadable, textOfSecret } from './unreadable.ts'
+import { fieldOf, SecretUnreadable, textOfSecret, withField } from './unreadable.ts'
 import { readOwn } from './vault.ts'
 
 const SERVICE = 'AWS Secrets Manager'
@@ -32,25 +32,38 @@ export function awsService(settings: AwsSettings, { fetch, own }: { fetch: Fetch
         }),
   })
 
+  /** One question, within the limit of time. `does`: what the service would not let the Runtime do. */
+  async function within<Answer>(path: string, does: 'read' | 'write', work: (abortSignal: AbortSignal) => Promise<Answer>, signal?: AbortSignal): Promise<Answer> {
+    const limit = AbortSignal.timeout(ASK_WITHIN_MS)
+    try {
+      return await work(signal ? AbortSignal.any([signal, limit]) : limit)
+    } catch (error) {
+      signal?.throwIfAborted()
+      throw failureOf(error, { place: `"${path}" in ${SERVICE}`, path, does, isLate: limit.aborted })
+    }
+  }
+  async function whole(path: string, signal?: AbortSignal): Promise<string> {
+    const { SecretString: text, SecretBinary: bytes } = await within(path, 'read', (abortSignal) => client.send(new GetSecretValueCommand({ SecretId: path }), { abortSignal }), signal)
+    const value = text ?? (bytes ? textOfSecret(bytes, `"${path}" in ${SERVICE}`) : undefined)
+    if (value === undefined) throw new SecretUnreadable('not_usable', `"${path}" in ${SERVICE} has no value.`)
+    return value
+  }
+
   return {
     async read(reference, signal) {
       const { path, field } = splitReference(reference)
       const place = `"${path}" in ${SERVICE}`
-      const limit = AbortSignal.timeout(ASK_WITHIN_MS)
-      let text: string | undefined
-      let bytes: Uint8Array | undefined
-      try {
-        ;({ SecretString: text, SecretBinary: bytes } = await client.send(new GetSecretValueCommand({ SecretId: path }), { abortSignal: signal ? AbortSignal.any([signal, limit]) : limit }))
-      } catch (error) {
-        signal?.throwIfAborted()
-        throw failureOf(error, { place, path, isLate: limit.aborted })
-      }
-      const value = text ?? (bytes ? textOfSecret(bytes, place) : undefined)
-      if (value === undefined) throw new SecretUnreadable('not_usable', `${place} has no value.`)
+      const value = await whole(path, signal)
       if (field === null) return value
       const values = jsonOf(value)
       if (typeof values !== 'object' || values === null) throw new SecretUnreadable('not_usable', `${place} is no JSON, so it has no field "${field}".`)
       return fieldOf(values, field, place)
+    },
+    // the one before stays there as the version "AWSPREVIOUS"
+    async write(reference, value, signal) {
+      const { path, field } = splitReference(reference)
+      const text = field === null ? value : withField(jsonOf(await whole(path, signal)), field, value, `"${path}" in ${SERVICE}`)
+      await within(path, 'write', (abortSignal) => client.send(new PutSecretValueCommand({ SecretId: path, SecretString: text }), { abortSignal }), signal)
     },
   }
 }
@@ -96,7 +109,7 @@ const throughNetwork = (fetch: Fetch): NonNullable<SecretsManagerClientConfig['r
   },
 })
 
-function failureOf(error: unknown, { place, path, isLate }: { place: string; path: string; isLate: boolean }): SecretUnreadable {
+function failureOf(error: unknown, { place, path, does, isLate }: { place: string; path: string; does: 'read' | 'write'; isLate: boolean }): SecretUnreadable {
   if (error instanceof SecretUnreadable) return error
   if (isLate) return new SecretUnreadable('away', `${SERVICE} did not answer within ${ASK_WITHIN_MS / 1000} seconds.`)
   const { name = '', $metadata } = (typeof error === 'object' && error !== null ? error : {}) as { name?: string; $metadata?: { httpStatusCode?: number } }
@@ -107,5 +120,5 @@ function failureOf(error: unknown, { place, path, isLate }: { place: string; pat
   if (name === 'CredentialsProviderError') return new SecretUnreadable('not_allowed', `The Runtime has no access to ${SERVICE}: this machine has no identity. Look at "secrets.aws.access" in the settings.`)
   if (status === undefined || status < 400) return new SecretUnreadable('away', `${SERVICE} cannot be reached (${codeOf(error)}).`)
   if (AWAY.test(name) || status >= 500 || status === 429) return new SecretUnreadable('away', `${SERVICE} has a problem (${name || `HTTP ${status}`}).`)
-  return new SecretUnreadable('not_allowed', `${SERVICE} does not let the Runtime read "${path}" (${/^\w{1,60}$/.test(name) ? name : `HTTP ${status}`}).`)
+  return new SecretUnreadable('not_allowed', `${SERVICE} does not let the Runtime ${does} "${path}" (${/^\w{1,60}$/.test(name) ? name : `HTTP ${status}`}).`)
 }

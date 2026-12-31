@@ -9,6 +9,7 @@ import { createFakeMeetings, type FakeLine, type FakeMeeting, type FakeMeetingPe
 import { createFakeNetwork, type FakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../../test/fakes/source-server.ts'
 import { addMember, type Answer, BASE, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import type { PlatformConfig } from '../../../config.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { MemoryRateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../../specs/store.ts'
@@ -62,16 +63,25 @@ async function flagsWith(on: boolean): Promise<FlagService> {
   return flags
 }
 
-export async function openMeetingsWorld(slug: string): Promise<void> {
+/** `flags`: the switches of the database in place of one that is on for all; `config`: other settings, once the people are there. */
+export interface MeetingsWorldOptions {
+  flags?(): FlagService
+  config?(): Partial<PlatformConfig>
+}
+
+export async function openMeetingsWorld(slug: string, options: MeetingsWorldOptions = {}): Promise<void> {
   await openSyncWorld(slug)
   fakes = createFakeMeetings({ now: () => w.clock.now })
   server = await serveSources([{ answersFor: (h, p) => fakes.answersFor(h, p), handle: (r) => fakes.handle(r), failure: (s, r) => fakes.failure(s, r) }], { now: () => w.clock.now })
   net = createFakeNetwork()
   for (const host of MEETING_HOSTS) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
-  const [on, without] = [await flagsWith(true), await flagsWith(false)]
-  const of = (flags: FlagService): ConnectionDeps => ({ ...w.deps.knowledgeConnections, logger: log.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 2000 }, meetings: (orgId) => flags.isEnabled('specs.arriving_meetings', { orgId }) })
+  const own = options.flags?.()
+  await own?.start()
+  if (own) services.push(own)
+  const [on, without] = [own ?? (await flagsWith(true)), await flagsWith(false)]
+  const of = (flags: FlagService): ConnectionDeps => ({ ...w.deps.knowledgeConnections, logger: log.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 2000 }, meetings: (orgId, kind) => (kind ? flags.isPlaceOn('specs.arriving_meetings', kind, { orgId }) : flags.isEnabled('specs.arriving_meetings', { orgId })) })
   connections = of(on)
-  const appOf = (flags: FlagService) => w.app({ deps: { flags, knowledgeConnections: of(flags), logger: log.logger, rateLimitStore: new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 }) } })
+  const appOf = (flags: FlagService) => w.app({ config: options.config?.(), deps: { flags, knowledgeConnections: of(flags), logger: log.logger, rateLimitStore: new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 }) } })
   app = appOf(on)
   off = appOf(without)
   mia = await w.signIn(`${slug}-mia-${crypto.randomUUID().slice(0, 8)}@a.test`)

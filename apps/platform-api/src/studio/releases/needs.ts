@@ -44,6 +44,8 @@ export interface ReleaseFacts {
   /** A second person has approved exactly these files. It stays so when they leave or lose the right: it is about what they saw. */
   isApproved: boolean
   hasKey: boolean
+  /** The branch from which it would come (BLD-8). Null: the project has one alone. */
+  branch: { name: string; mayRelease: boolean } | null
 }
 
 const NUMBER = /^(\d+)\.(\d+)\.(\d+)$/
@@ -58,13 +60,20 @@ export function compareNumbers(a: string, b: string): number {
 /** In the order in which a page shows them. */
 export function needsFor(facts: ReleaseFacts, forTests: boolean): StudioReleaseNeed[] {
   if (forTests) return [checkNeed(facts, true), numberNeed(facts, true), ...connectionsNeed(facts), keyNeed(facts)]
-  return [checkNeed(facts, false), mapNeed(facts), ...knownNeed(facts), testsNeed(facts), ...severityNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), ...connectionsNeed(facts), personNeed(facts), keyNeed(facts)]
+  return [...branchNeed(facts), checkNeed(facts, false), mapNeed(facts), ...knownNeed(facts), testsNeed(facts), ...severityNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), ...connectionsNeed(facts), personNeed(facts), keyNeed(facts)]
 }
 
 /** A request needs everything but the key, which only the signature needs. */
 export const missingFor = (needs: readonly StudioReleaseNeed[], step: 'ask' | 'sign'): StudioReleaseNeed[] => needs.filter(({ ok, code }) => !ok && (step === 'sign' || code !== 'key'))
 
 const count = (number: number, one: string, many: string): string => `${number} ${number === 1 ? one : many}`
+
+/** Not for tests: such a release is how a branch is tried in an area for tests before it goes into one that may be released. */
+function branchNeed({ branch }: ReleaseFacts): StudioReleaseNeed[] {
+  if (!branch) return []
+  const message = branch.mayRelease ? '' : `No release for the real work comes from the branch "${branch.name}". Release it for tests only, or let somebody who manages the project allow it on the page Git.`
+  return [{ code: 'branch', ok: branch.mayRelease, message, branch: branch.name }]
+}
 
 function checkNeed({ errors: own, findings, warnings, warned, notApproved, map }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
   // an entry that nobody approved stands under "map". For tests nobody has to approve one, but no Runtime takes a file that does not say it

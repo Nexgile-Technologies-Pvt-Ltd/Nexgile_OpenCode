@@ -66,6 +66,7 @@ import { startRun, type AutomationsEnv } from '../service.ts'
 import { readAutomation, recentChainDepth, runOfCloudRun } from '../store.ts'
 import { DEBOUNCE_MIN_GAP_MS, enqueueDebounce, enqueueDebounceAfterRun, enqueueEvent } from './queue.ts'
 import {
+  begunBySwitch,
   automationsForEvent,
   creationRunSince,
   documentFacts,
@@ -389,6 +390,7 @@ export async function runEventJob(env: AutomationsEnv, db: Db, orgId: string, pa
       const fired = automation.triggers[index]
       if (!fired) return 'gone'
       if (fired.type === 'work_item_labeled' && buildsLabeledItems(automation)) return (await labelAsked(tx, env, automation, activity)) === 'asked' ? 'started' : 'gone'
+      if (fired.type === 'feedback_created' && (await begunBySwitch(tx, automation.id, { objectId: activity.objectId }))) return 'gone'
       const origin = await eventOrigin(tx, activity)
       await startRun(tx, env, automation, { summary: eventSummary(fired.type, firedIndex(automation.triggers, index), activity), chainDepth: origin.chainDepth, sourceRef: origin.sourceRef })
       return 'started'

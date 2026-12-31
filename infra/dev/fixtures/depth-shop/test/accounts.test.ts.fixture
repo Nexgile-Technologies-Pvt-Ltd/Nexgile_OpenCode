@@ -34,6 +34,7 @@ test('a link for a new password works once, for one hour, and signs out every de
     return /token=([\w-]+)/.exec((await shop.outbox.to('nela@quillfern.test'))[0]!.text)![1]
   }
   const link = await ask()
+  expect((await shop.outbox.to('nela@quillfern.test'))[0]?.text).toStartWith('Open http://shop.test/password/new?token=')
   await accounts.ask('POST', '/password/new', { token: link, password: 'another-path-2' })
   expect(await refusal(me(token))).toBe('not_found')
   expect((await signIn('another-path-2')).token).toBeString()

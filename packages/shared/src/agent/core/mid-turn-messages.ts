@@ -16,6 +16,8 @@ export interface MidTurnMessage {
   message: string;
   /** Who sent it when not the person (a project's coordinator, GitHub, the app) */
   sender?: MessageSender;
+  /** What the model is told beside this message */
+  note?: string;
 }
 
 const FROM_PERSON = 'The user sent the following messages while you were working.';
@@ -30,8 +32,9 @@ export function midTurnMessagesText(messages: readonly MidTurnMessage[]): string
   const one = messages.length === 1;
   const fromPerson = messages.every(m => !m.sender);
   const lead = fromPerson ? (one ? FROM_PERSON_ONE : FROM_PERSON) : (one ? ARRIVED_ONE : ARRIVED);
+  const words = (m: MidTurnMessage): string => m.note ? `(${m.note})\n${m.message}` : m.message;
   const body = one
-    ? [messages[0]!.message]
-    : messages.map((m, index) => `Message ${index + 1}:\n${m.message}`);
+    ? [words(messages[0]!)]
+    : messages.map((m, index) => `Message ${index + 1}:\n${words(m)}`);
   return [`${lead} ${one ? CARRY_ON_ONE : CARRY_ON}`, ...body].join('\n\n');
 }

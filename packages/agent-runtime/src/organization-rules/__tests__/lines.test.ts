@@ -31,6 +31,20 @@ describe('a line comes from the organisation', () => {
     expect(lines({ content: { marks: { coded_part: 'approval' } } }, { sources: {} }).from).not.toContain('sources')
   })
 
+  test('texts without sense, unless the area asks for more, and each list of topics that the organisation has written', () => {
+    const [computers, rooms] = [{ name: 'Computers', about: 'Laptops and screens' }, { name: 'Rooms', about: 'Meeting rooms' }]
+    const rules: OrganizationRules = { content: { sense: { least: '0.8', then: 'say' }, onlyTopics: { topics: [computers, rooms] } } }
+    expect(lines(rules).from).toEqual(['onlyTopics.0', 'sense'])
+    expect(lines(rules, { sense: { least: '0.95', then: 'note' } }).from).toContain('sense')
+    expect(lines(rules, { sense: { least: '0.7' } }).from).not.toContain('sense')
+    // the area has fewer topics, so its list is the one that counts. With another topic, both do
+    expect(lines(rules, { onlyTopics: { topics: [rooms] } }).from).toEqual(['sense'])
+    const other = { onlyTopics: { topics: [rooms, { name: 'Shops', about: 'Shops near the office' }] } }
+    const [of, area] = [held(rules), parseContentPolicy(other)]
+    expect(withRules(of, area).onlyTopics.map(({ topics }) => topics.length)).toEqual([2, 2])
+    expect(lines(rules, other).from.filter((path) => path.startsWith('onlyTopics'))).toHaveLength(1)
+  })
+
   test('words and topics by their place in the list that holds, because both sides can use one name', () => {
     const own = (then: 'note' | 'refuse') => ({ name: 'Projects', words: ['Bluebird'], then })
     const rules: OrganizationRules = { content: { own: [own('refuse')], topics: [{ name: 'Law', about: 'Advice on the law', then: 'refuse' }] } }

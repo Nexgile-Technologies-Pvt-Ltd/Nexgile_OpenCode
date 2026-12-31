@@ -122,6 +122,25 @@ for (const { store, start, settings, ...usual } of HTTP) {
   })
 }
 
+/** These two make an index themselves as soon as something is written: under its name, but not for vectors. */
+describe.each(['opensearch', 'elasticsearch'] as const)('%s: an index that it made by itself', (store) => {
+  test('gets no part of a base', async () => {
+    const authorization = `Basic ${btoa(`reader:${KEY}`)}`
+    const fake = await startLucene(store, { authorization })
+    try {
+      const headers = { authorization, 'content-type': 'application/x-ndjson' }
+      const theirs = await fetch(`${fake.url}/nexgile_handbook/_bulk`, { method: 'POST', headers, body: `${JSON.stringify({ index: { _id: 'a' } })}\n${JSON.stringify({ title: 'written after the index had gone' })}\n` })
+      expect(theirs.ok).toBe(true)
+      const lines = linesTo({ store, url: fake.url, sign_in: 'password', user: 'reader', use: 'write' }, () => KEY)
+      const put = lines.with(store, around({ mayWrite: true }), (one, line, signal) => one.own!.put(line, 'nexgile_handbook', [{ id: 'b', document: 'b', number: 0, vector: question(SIZE), since: 1, until: 2, readers: ['*'] }], signal))
+      expect(await caught(put)).toMatchObject({ code: 'no_index', message: expect.stringContaining('for vectors any more') })
+      lines.close()
+    } finally {
+      await fake.close()
+    }
+  })
+})
+
 describe('mongodb-atlas: faults', async () => {
   const fake = await startMongo({ password: KEY })
   let given = KEY

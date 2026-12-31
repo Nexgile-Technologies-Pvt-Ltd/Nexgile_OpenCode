@@ -33,7 +33,7 @@ type State = Pick<TestDocument, 'title' | 'text' | 'seen_by'> & { version: strin
 
 export interface Shelf {
   /** The kind of its connection. */
-  kind: 'sftp' | 'sharepoint' | 'web'
+  kind: 'git' | 'sftp' | 'sharepoint' | 'web'
   /** Nobody can change a document or a page. What is different at the end are files. */
   system: TestSystem
   /** The settings of the connection in the area of this test. */

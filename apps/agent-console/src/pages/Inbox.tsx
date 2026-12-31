@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import type { Client } from '../api/client.ts'
 import { withLateTexts } from '../i18n/index.ts'
-import { filterOf, queryOf, searchOf, type Filter } from '../inbox/filter.ts'
+import { EVERYTHING, filterOf, queryOf, searchOf, type Filter } from '../inbox/filter.ts'
 import { ApprovalPage } from '../inbox/pages/ApprovalPage.tsx'
 import { InboxList } from '../inbox/pages/InboxList.tsx'
 import type { InboxPlace } from '../inbox/pages/parts.tsx'
@@ -70,9 +70,10 @@ function One({ place, id }: { place: InboxPlace; id: string }) {
 
 /** The first one that this person can do something about, also of those that the filter leaves out when it has no more. */
 async function nextOf(client: Client, area: string, filter: Filter, done: readonly string[]): Promise<string | null> {
-  for (const one of [filter, { search: '', who: '', kind: '', within: '' }]) {
+  for (const one of [filter, EVERYTHING]) {
     const { entries } = await client('inbox.list', { params: { area }, query: queryOf(one, null, Date.now()) })
-    const next = entries.find(({ id, isOwn, hasSaidYes }) => !isOwn && !hasSaidYes && !done.includes(id))
+    // of what goes out later nobody has to do anything. Whoever looks through these goes on to the next of them
+    const next = entries.find(({ id, isOwn, hasSaidYes }) => (one.isLater || (!isOwn && !hasSaidYes)) && !done.includes(id))
     if (next) return next.id
   }
   return null

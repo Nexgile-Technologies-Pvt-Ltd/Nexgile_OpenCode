@@ -219,8 +219,10 @@ export const UpdateProjectDocBody = z
     featureId: Id.optional(),
     exportPath: ExportPathInput.optional(),
     repositoryId: Id.optional(),
+    /** What the page showed when the person began: when somebody else changed the same one since, nothing changes, 409 `stale_revision` with what it is now (`details.title`, `details.name`). */
+    from: z.strictObject({ title: z.string().max(1000).optional(), name: z.string().max(1000).optional() }).optional(),
   })
-  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: 'title, name, scope, categoryId, featureId, exportPath or repositoryId is required' })
+  .refine(({ from: _from, ...body }) => Object.values(body).some((v) => v !== undefined), { message: 'title, name, scope, categoryId, featureId, exportPath or repositoryId is required' })
 
 export type DeletedDocument = z.infer<typeof DeletedDocument>
 export type RestoredDocument = z.infer<typeof RestoredDocument>

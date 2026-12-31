@@ -102,6 +102,20 @@ describe('on the page', () => {
     expect(JSON.stringify([content, body])).not.toContain('Bluebird')
   })
 
+  test('what agents may speak about, and texts without sense, stand there whose they are and who can say it (GRD-5)', async () => {
+    const program = await start()
+    const admin = await everywhere(program)
+    const onlyTopics = { topics: [{ name: 'Parcels', about: 'Where a parcel is.', examples: ['Where is it?'] }], says: 'I help with parcels.' }
+    const pageOf = async (area: string) => (await call(program, admin, 'GET', `/api/v1/areas/${area}`)).body.content
+    expect(await pageOf('sales')).toMatchObject({ onlyTopics: [], sense: null })
+    expect((await upload(program, admin, 8, { content: { onlyTopics, sense: {} } })).status).toBe(200)
+    const { organization, ...content } = await pageOf('sales')
+    expect(content).toMatchObject({
+      onlyTopics: [{ topics: onlyTopics.topics, sure: 'usual', several: 'allowed_part', then: 'say', says: { any: 'I help with parcels.' }, away: 'go_on' }], sense: { least: '0.8', then: 'ask_again', says: null }, topicsBy: null,
+    })
+    expect(organization.from.toSorted()).toEqual(['onlyTopics.0', 'sense'])
+  })
+
   test('and the next page says so, also when another copy of the Runtime answers that has not looked since', async () => {
     const program = await start()
     const second = await t.start({ parts: () => [] }, settings)

@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [letters]
+en: { title: Translation with a list of terms, line: "Your terms, the same everywhere", when: "A text has to be in another language, with the words of the company" }
+de: { title: Übersetzen mit Wortliste, line: "Eure Begriffe, überall gleich", when: "Ein Text soll in eine andere Sprache, mit den Worten des Unternehmens" }
+words: translate translation language glossary terms terminology german english french spanish localisation übersetzen übersetzung glossar begriffe wortliste sprache
+changes:
+  - { version: "1.0", what: The first version }

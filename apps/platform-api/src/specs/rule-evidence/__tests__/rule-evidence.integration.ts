@@ -23,6 +23,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { ConfirmedRule, FeatureRuleList, NumberedRules, OpenPointList, ProjectHome, RequirementSource, RequirementSourceList } from '@nexgile/platform-client'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
+import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
@@ -30,6 +31,7 @@ import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { loadSkillFixture, repositoryFileText } from '../../../../test/skill-harness/fixtures.ts'
 import { evidenceFor, featureMarkdown, SHOP_FEATURES } from '../../../../test/skill-harness/reverse-engineering.ts'
+import { readAllRules } from '../../../../test/helpers/skills-read.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
@@ -58,6 +60,8 @@ let gh: FakeGitHub
 let w: OrgsWorld
 let c: TwoOrgContext
 let off: WorldApp
+/** With `specs.full_depth` on (DPH-1). */
+let deep: WorldApp
 let testsUnmarked: WorldApp
 let collab: CollabService
 let sctx: SpecsContext
@@ -103,6 +107,9 @@ beforeAll(async () => {
   const noTests = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.test_evidence', { enabled: false }]])), logger: w.deps.logger })
   await noTests.start()
   testsUnmarked = w.app({ deps: { flags: noTests } })
+  const depth = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.full_depth', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
+  await depth.start()
+  deep = w.app({ deps: { flags: depth } })
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
   collab = await startCollab({
     db: w.t.db,
@@ -195,14 +202,14 @@ interface Turn {
   token: string
 }
 
-/** A streaming answer of the editor's chat in a project (of `chatId`, when given), with the project's skills read. */
+/** A streaming answer of the editor's chat in a project (of `chatId`, when given), with the project's rules read. */
 async function aTurn(projectId: string, chatId?: string): Promise<Turn> {
   const chat = chatId ?? Bun.randomUUIDv7()
   const messageId = Bun.randomUUIDv7()
   if (!chatId) await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chat}, ${A}, ${projectId}, ${P.editor.userId})`
   await w.t.admin`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chat}, 'agent', 'streaming', 0.5,
-      (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null))`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chat}, 'agent', 'streaming', 0.5)`
+  await readAllRules(w.t.db, A, projectId, { chatId: chat, messageId })
   const issued = await issueInternalAgentToken(w.t.db, { userId: P.editor.userId, orgId: A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId: chat, messageId } })
   return { chatId: chat, messageId, token: issued.accessToken }
 }
@@ -418,6 +425,33 @@ describe('propose_document', () => {
     expect((await tool(turn, 'propose_document', proposal())).isError).toBeUndefined()
   })
 
+  test('DPH-1: with full depth on a requirement with its story and criteria is taken, each criterion with its own lines', async () => {
+    const turn = await aTurn(await aProject())
+    const deepText = (criteria: string) => `## Requirements\n\n### REQ-BIL-001: Large refunds need approval\n\n**User Story:** As a clerk, I want large refunds approved, so that nobody pays by mistake.\n\n#### Acceptance Criteria\n\n${criteria}\n`
+    const markdown = deepText('1. WHEN a refund is over 500 THEN the billing SHALL ask for approval.\n2. WHEN it is not THEN the billing SHALL pay it at once.\n3. WHEN it was paid before THEN the billing SHALL refuse it.')
+    const none = refusal(await tool(turn, 'propose_document', proposal({ markdown: markdown.replace('### REQ-BIL-001: ', '### Requirement 1: '), evidence: [evidence('AC-BIL-001.1')] }), deep))
+    expect(none.code).toBe('source_refused')
+    const right = await tool(turn, 'propose_document', proposal({ markdown, evidence: [evidence('AC-BIL-001.1'), evidence('AC-BIL-001.2', { ...PAID, lineTo: undefined })] }), deep)
+    expect(said(right)).toContain('Its 2 pieces of evidence go with the suggestions that hold their rules. 1 of its 3 rules has no evidence (AC-BIL-001.3).')
+    const [proposed] = await proposalsOf(turn)
+    const { documentId, suggestionIds } = await create(turn, proposed!.id)
+    for (const id of suggestionIds) expect((await accept(id)).status).toBe(200)
+    expect((await list(P.viewer, documentId, '?state=active')).map((x) => x.anchor).sort()).toEqual(['AC-BIL-001.1', 'AC-BIL-001.2'])
+    expect(parseFeatureRules(await markdownOf(documentId)).map((r) => [r.ref, r.kind ?? 'rule'])).toEqual([['REQ-BIL-001', 'requirement'], ['AC-BIL-001.1', 'criterion'], ['AC-BIL-001.2', 'criterion'], ['AC-BIL-001.3', 'criterion']])
+  })
+
+  test('DPH-1: the number of a requirement that another feature has is changed, and its criteria and their evidence go with it', async () => {
+    const projectId = await aProject()
+    await aFeature(projectId, FEATURE('REQ-BIL-001: One.', 'REQ-BIL-002: Two.'), 'Bills', P.owner)
+    const turn = await aTurn(projectId)
+    const markdown = '## Requirements\n\n### REQ-BIL-001: Large refunds\n\n#### Acceptance Criteria\n\n1. WHEN a refund is over 500 THEN the billing SHALL ask for approval.\n'
+    const made = await tool(turn, 'propose_document', proposal({ markdown, evidence: [evidence('AC-BIL-001.1')] }), deep)
+    expect(said(made)).toContain('REQ-BIL-001 is now REQ-BIL-003')
+    const [proposed] = await proposalsOf(turn)
+    expect(proposed!.markdown).toContain('### REQ-BIL-003: Large refunds')
+    expect(proposed!.sources.map((x: { anchor: string }) => x.anchor)).toEqual(['AC-BIL-003.1'])
+  })
+
   test('GitHub silent: the text is taken, the answer says what is not checked yet, and Create queues the check', async () => {
     const turn = await aTurn(await aProject())
     gh.fault({ path: /\/repos\/octo-org\/alpha\//, status: 503, body: { message: 'Unavailable' } })
@@ -560,6 +594,26 @@ describe('Number the rules', () => {
     expect(ruleIdsOf(after)).toEqual(['REQ-PR-005', 'REQ-PR-006', 'REQ-PR-007', 'REQ-PR-008', 'REQ-PR-009', 'REQ-PR-004'])
     expect(after.replace(/REQ-PR-00[5-9]: /g, '')).toBe(before)
     expect(NumberedRules.parse((await number(documentId)).body)).toEqual({ suggestion: null, numbered: 0, waiting: 0 })
+  })
+
+  test('DPH-1: a requirement in full depth gets its id in its heading, and a bullet among its criteria the next number', async () => {
+    const projectId = await aProject()
+    const text = `# Match\n\n## Requirements\n\n- One line.\n\n### Requirement 2: Match a line\n\n**User Story:** As a clerk, I want X\n\n#### Acceptance Criteria\n\n1. One\n2. Two\n\n### REQ-MAT-007: Take it back\n\n#### Acceptance Criteria\n\n- One\n- AC-MAT-007.4: Four\n- Two\n`
+    const documentId = await aFeature(projectId, text, 'Match', P.owner)
+    const before = await markdownOf(documentId)
+    const out = NumberedRules.parse((await number(documentId)).body)
+    expect([out.numbered, out.waiting]).toEqual([4, 0])
+    expect(await markdownOf(documentId)).toBe(before)
+    expect(NumberedRules.parse((await number(documentId)).body)).toEqual({ suggestion: null, numbered: 0, waiting: 4 })
+    expect((await accept(out.suggestion!.id)).status).toBe(200)
+    const after = await markdownOf(documentId)
+    expect(after).toBe(before.replace('- One line.', '- REQ-MAT-008: One line.').replace('Requirement 2: ', 'REQ-MAT-009: ').replace('- One\n', '- AC-MAT-007.5: One\n').replace('- Two\n', '- AC-MAT-007.6: Two\n'))
+    expect(NumberedRules.parse((await number(documentId)).body)).toEqual({ suggestion: null, numbered: 0, waiting: 0 })
+    // refused, the heading is what it was
+    const other = await aFeature(projectId, text.replace('REQ-MAT-007', 'REQ-MAT-020').replace('AC-MAT-007.4', 'AC-MAT-020.4'), 'Match two', P.owner)
+    const had = await markdownOf(other)
+    expect((await reject(NumberedRules.parse((await number(other)).body).suggestion!.id)).status).toBe(200)
+    expect(await markdownOf(other)).toBe(had)
   })
 
   test('eight people number eight features at once: no id twice in the project; two on one document make one suggestion each or one', async () => {

@@ -289,7 +289,7 @@ export interface HttpMetrics {
   runnerStartSeconds: Histogram
   /** Seconds from a wake (or crash restart) to `running` (PLT-07). */
   runnerWakeSeconds: Histogram
-  /** Workspaces that ended `failed`, by reason (`start_timeout`, `crash_loop`, `provider_error`, `quota`) (PLT-07). */
+  /** Workspaces in our cloud that ended `failed`, by reason (`start_timeout`, `crash_loop`, `provider_error`, `quota`) (PLT-07). */
   runnerFailures: Counter
   /** Crash restarts of runners (PLT-07). */
   runnerRestarts: Counter
@@ -301,6 +301,15 @@ export interface HttpMetrics {
   capacityMaxRunningRunners: Gauge
   /** Creates, starts and wakes refused with 503 `capacity_full` (OPS-13). */
   capacityRejected: Counter
+  /** TIM-4: requests that wait in line for a workspace, in every organisation, and how long the oldest one has waited. */
+  lineWaiting: Gauge
+  lineOldestWait: Gauge
+  /** How long each request waited until it had its workspace, by kind of work. */
+  lineWaited: Histogram
+  /** Copies of a workspace's disk for its threads (MCH-1), by outcome: `ready`, `retried` or `failed`. */
+  threadCopies: Counter
+  /** How long a workspace stood still for each of them. */
+  threadCopyHeld: Histogram
   /** Runner provider calls that threw, by method (PLT-07). */
   runnerProviderErrors: Counter
   /** `register` calls by outcome: `ok` or the refusal reason (PLT-15). */
@@ -341,6 +350,7 @@ export interface HttpMetrics {
    * first text and to the end of a turn; what a turn cost; the event streams open on this instance.
    */
   specsAgentChatTurns: Counter
+  specsAgentChatWriting: Counter
   specsAgentChatFirstToken: Histogram
   specsAgentChatTurnSeconds: Histogram
   specsAgentChatCost: Histogram
@@ -353,11 +363,19 @@ export interface HttpMetrics {
   driftChecks: Counter
   driftCheckSeconds: Histogram
   driftGithubRequests: Counter
+  /** PRQ-1: automatic reviews of pull requests that ended, what they found, and their time. */
+  pullRequestReviews: Counter
+  pullRequestReviewSeconds: Histogram
+  pullRequestReviewFindings: Counter
   /** SAG-05: feedback items stored (by source), public form posts refused (by reason), and the public form's answer time. */
   feedbackItems: Counter
   feedbackFormRejected: Counter
   /** BTN-1: messages of customers' own applications refused, by reason. */
   feedbackApplicationRejected: Counter
+  /** AUT-1: messages to addresses of tasks by what became of them, how long an answer took, and from a message to its run. */
+  taskMessages: Counter
+  taskMessageSeconds: Histogram
+  taskStartSeconds: Histogram
   /** BTN-4: what became of each alarm, and the calls that were refused. */
   feedbackAlarms: Counter
   feedbackAlarmsRejected: Counter
@@ -377,6 +395,9 @@ export interface HttpMetrics {
   handoffStepEvents: Counter
   handoffTries: Counter
   handoffBudgetRefusals: Counter
+  coworkThreads: Counter
+  coworkThreadStartSeconds: Histogram
+  coworkThreadEvents: Counter
   /** SPC-05: comments created by source, threads orphaned, comments refused by reason. */
   specsCommentsCreated: Counter
   specsCommentThreadsOrphaned: Counter
@@ -546,6 +567,8 @@ export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.2
 export const AUTOMATION_SCHEDULER_LAG_BUCKETS = [1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600] as const
 /** HND-02: from Run in cloud to the thread running, in seconds (a running runner answers in a few; waking one takes up to its start timeout). */
 export const HANDOFF_START_BUCKETS = [0.5, 1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
+/** AUT-1: from a message to its run: at once in a workspace that is up, a minute or two to wake one, up to a day where it cannot run. */
+export const TASK_START_BUCKETS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 900, 3600, 21_600, 86_400] as const
 export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
 /** `specs_collab_propagation_seconds` (SPC-02, OPS-04's "Specs edit propagation" SLO): the buckets the issue names, 10 ms to 5 s. */
 export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
@@ -615,6 +638,11 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     capacityRunningRunners: registry.gauge('capacity_running_runners', 'Workspaces of every organisation that hold a runner (the count PLATFORM_MAX_RUNNING_RUNNERS caps), recounted every minute.'),
     capacityMaxRunningRunners: registry.gauge('capacity_max_running_runners', 'PLATFORM_MAX_RUNNING_RUNNERS: the most runners the environment runs at once.'),
     capacityRejected: registry.counter('capacity_rejected_total', 'Workspace creates, starts and wakes refused with 503 capacity_full.'),
+    lineWaiting: registry.gauge('runners_line_waiting', 'Requests of every organisation that wait in line for a workspace.'),
+    lineOldestWait: registry.gauge('runners_line_oldest_wait_seconds', 'How long the oldest request has waited in line for a workspace; 0 while nobody waits.'),
+    lineWaited: registry.histogram('runners_line_wait_seconds', 'How long a request waited until it had its workspace, by kind of work.', ['kind'], [1, 5, 15, 60, 120, 300, 600, 900, 1800, 3600]),
+    threadCopies: registry.counter('runner_thread_copies_total', "Copies of a workspace's disk for the machines of its threads, by outcome (ready, retried or failed).", ['outcome']),
+    threadCopyHeld: registry.histogram('runner_thread_copy_hold_seconds', "How long a workspace's programs stood still while its disk was copied.", [], [0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10]),
     runnerProviderErrors: registry.counter('runner_provider_errors_total', 'Runner provider calls that threw, by method.', ['method']),
     runnerRegister: registry.counter('runner_register_total', 'Runner register calls, by outcome (ok or the refusal reason).', ['outcome']),
     runnerCredentialsRefused: registry.counter('runner_credentials_refused_total', 'Runner credentials refused on the runner routes, by reason.', ['reason']),
@@ -638,6 +666,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests, Ask the agent messages and the writes of a turn refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01; chat_turns_daily, chat_daily_cost; SAG-09; chat_suggestions_per_turn, chat_documents_per_turn, chat_comments_per_turn; AGT-2.3; rules_not_read: a write before the skills tied to its kind were read, SSK-2.2).', ['limit']),
     specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
     specsAgentChatTurns: registry.counter('specs_agent_chat_turns_total', 'Ask the agent turns that ended, by outcome (done, failed, canceled, cost_limit, timeout; SAG-09).', ['outcome']),
+    specsAgentChatWriting: registry.counter('specs_agent_chat_writing_total', 'Ask the agent answers with the time to write that ended, by what came of them (written, asked, stopped, nothing; TIM-1).', ['outcome']),
     specsAgentChatFirstToken: registry.histogram('specs_agent_chat_first_token_seconds', "Seconds from a person's message to the first text of the answer (SAG-09).", [], AGENT_CHAT_FIRST_TOKEN_BUCKETS),
     specsAgentChatTurnSeconds: registry.histogram('specs_agent_chat_turn_seconds', "Seconds from a person's message to the end of the answer (SAG-09).", [], AGENT_CHAT_TURN_BUCKETS),
     specsAgentChatCost: registry.histogram('specs_agent_chat_cost_usd', 'US dollars an Ask the agent turn cost, when the runner reported it (SAG-09).', [], AGENT_JOB_COST_BUCKETS),
@@ -648,9 +677,15 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsStatusProposals: registry.counter('specs_status_proposals_total', 'Status proposals of agent checks against code, by state: open when made, then accepted, rejected or stale when decided (SAG-08).', ['state']),
     driftChecks: registry.counter('drift_checks_total', 'Drift checks of pull requests completed on GitHub, by conclusion (success, neutral, failure, cancelled, skipped) and outcome (verdict, could_not_run, limited, off, cancelled; SAG-06).', ['conclusion', 'outcome']),
     driftCheckSeconds: registry.histogram('drift_check_seconds', 'Seconds from a drift check being queued to its check run completed (SAG-06).', [], DRIFT_CHECK_BUCKETS),
+    pullRequestReviews: registry.counter('pull_request_reviews_total', 'Automatic reviews of pull requests that ended, by status (completed, failed, canceled, skipped) and reason (PRQ-1).', ['status', 'reason']),
+    pullRequestReviewSeconds: registry.histogram('pull_request_review_seconds', 'Seconds from the event of a pull request to the end of its automatic review (PRQ-1).', [], DRIFT_CHECK_BUCKETS),
+    pullRequestReviewFindings: registry.counter('pull_request_review_findings_total', 'Findings of automatic reviews, by severity (must, should, note) of those that were written, and dropped for those that the second look did not confirm (PRQ-1).', ['severity']),
     feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application, alarm; SAG-05).', ['source']),
     feedbackFormRejected: registry.counter('feedback_form_rejected_total', 'Public feedback form posts refused or dropped, by reason (honeypot, rate_limited, disabled, origin, validation, csrf, sign_in; SAG-05).', ['reason']),
     feedbackApplicationRejected: registry.counter('feedback_application_rejected_total', "Messages of customers' own applications refused or dropped, by reason (key, origin, signature, off, rate_limited, honeypot, validation; BTN-1).", ['reason']),
+    taskMessages: registry.counter('cowork_task_messages_total', "Messages to the addresses of tasks, by outcome (taken, repeated, started, skipped, refused, expired; and what was not taken: address, off, task_off, rate_limited, signature, unreadable, too_many; AUT-1).", ['outcome']),
+    taskMessageSeconds: registry.histogram('cowork_task_message_seconds', 'Seconds the address of a task took to answer (AUT-1).', [], FEEDBACK_FORM_BUCKETS),
+    taskStartSeconds: registry.histogram('cowork_task_start_seconds', 'Seconds from a message to an address until its workspace took it (AUT-1).', [], TASK_START_BUCKETS),
     feedbackAlarms: registry.counter('feedback_alarms_total', 'Alarms of monitoring tools, by tool (alertmanager, grafana, sentry, datadog, pagerduty, own) and outcome (new, again, back, resolved, many, repeated, unknown; BTN-4).', ['tool', 'outcome']),
     feedbackAlarmsRejected: registry.counter('feedback_alarm_rejected_total', "Calls to a project's address for alarms refused, by reason (secret, off, rate_limited, json, form; BTN-4).", ['reason']),
     feedbackFormSeconds: registry.histogram('feedback_form_request_seconds', 'Seconds the public feedback routes took to answer, by route (read, post: the form; send, file: a customer\'s own application; alarm: a monitoring tool; SAG-05, BTN-1, BTN-4).', ['route'], FEEDBACK_FORM_BUCKETS),
@@ -669,7 +704,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     handoffSyncEvents: registry.counter('handoff_sync_events_total', 'Thread changes of cloud runs (work_item_thread.changed events, and re-reads of quiet runs), by result (applied, duplicate, unknown_run, wrong_workspace, resynced; HND-02).', ['result']),
     handoffStepEvents: registry.counter('handoff_step_events_total', 'Reports of the steps of cloud runs (work_item_thread.steps events), by result (applied, duplicate, no_steps, unknown_run, wrong_workspace; CWK-2).', ['result']),
     handoffTries: registry.counter('handoff_tries_total', 'How the changes of cloud runs were tried out in the running application (work_item_thread.tried events), by result (tried, not_started, not_tried, or why the event was ignored: duplicate, no_steps, unknown_run, wrong_workspace; CWK-4).', ['result']),
-    handoffBudgetRefusals: registry.counter('handoff_budget_refusals_total', 'Cloud run requests refused at a limit (person_rate, active_runs, daily_budget; HND-02).', ['limit']),
+    handoffBudgetRefusals: registry.counter('handoff_budget_refusals_total', 'Cloud run requests and threads from outside refused at a limit (person_rate, active_runs, daily_budget, waiting_runs; HND-02, DOR-1).', ['limit']),
+    coworkThreads: registry.counter('cowork_threads_total', 'Threads started from outside the app that ended, by door (api, mcp, slack, teams, comment, cli), outcome (finished, failed, stopped) and error code (none for one that finished; DOR-1).', ['door', 'outcome', 'error_code']),
+    coworkThreadStartSeconds: registry.histogram('cowork_thread_start_seconds', 'Seconds from the call of a door to the thread working on its runner (DOR-1).', [], HANDOFF_START_BUCKETS),
+    coworkThreadEvents: registry.counter('cowork_thread_events_total', 'Changes of threads from outside (outside_thread.changed events), by result (applied, older, not_followed, stopped_here, unknown_thread, wrong_workspace; DOR-1).', ['result']),
     specsCommentsCreated: registry.counter('specs_comments_created_total', 'Comments written (new threads and replies), by source (person, agent, automation, mcp, api; SPC-05).', ['source']),
     specsCommentThreadsOrphaned: registry.counter('specs_comment_threads_orphaned_total', 'Comment threads whose anchored text was removed from the document (SPC-05).'),
     specsCommentsRefused: registry.counter('specs_comments_refused_total', 'Comments refused, by reason (secret, mention_not_member, too_many_mentions, limit; SPC-05).', ['reason']),

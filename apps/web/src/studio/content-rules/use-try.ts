@@ -2,17 +2,21 @@
 import { useCallback, useRef, useState } from 'react'
 import type { StudioRuleTried, StudioRuleTry } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
+import type { Talk } from './fit-words'
 
-export interface Asked extends Omit<StudioRuleTry, 'read'> {
+export interface Asked extends Omit<StudioRuleTry, 'read' | 'before'> {
   /** What the agent has read (SAF-5). Empty: the page asks about the rules alone. */
   read: string
+  /** What was said before (GRD-5). Empty: the text is the first message. */
+  before: Talk
   /** Another one when somebody changed this version meanwhile. */
   revision: string
 }
 export interface InRuntime { runtimeId: string; area: string; name: string }
 export interface Answered { asked: Asked; answer: StudioRuleTried; /** Null: Studio itself looked. */ in: InRuntime | null }
 
-export const isSameQuestion = (a: Asked, b: Asked): boolean => a.rules === b.rules && a.place === b.place && a.projectId === b.projectId && a.revision === b.revision && a.text === b.text && a.read === b.read
+const isSameTalk = (a: Talk, b: Talk): boolean => a === b || (a.length === b.length && a.every(({ by, text }, at) => by === b[at]!.by && text === b[at]!.text))
+export const isSameQuestion = (a: Asked, b: Asked): boolean => a.rules === b.rules && a.place === b.place && a.projectId === b.projectId && a.revision === b.revision && a.text === b.text && a.read === b.read && isSameTalk(a.before, b.before)
 
 export interface Trying {
   answered: Answered | null
@@ -36,8 +40,8 @@ export function useTry(client: StudioClient, orgId: string): Trying {
     const stop = (running.current = new AbortController())
     setBusy(inRuntime ? 'there' : 'here')
     setError(null)
-    const { rules, place, projectId, text, read } = asked
-    const body = { rules, place, projectId, text, ...(read.trim() !== '' && { read }) }
+    const { rules, place, projectId, text, read, before } = asked
+    const body = { rules, place, projectId, text, ...(read.trim() !== '' && { read }), ...(before.length > 0 && { before }) }
     try {
       const answer = inRuntime && projectId !== null
         ? await client.call('studio.contentRules.tryInRuntime', { params: { orgId }, body: { ...body, projectId, runtimeId: inRuntime.runtimeId, area: inRuntime.area } }, { signal: stop.signal })

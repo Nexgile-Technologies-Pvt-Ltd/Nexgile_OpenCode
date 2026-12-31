@@ -15,15 +15,15 @@ export interface Events {
   'stock.to-release': { orderId: string; lines: OrderedLine[] }
   'stock.answered': { orderId: string; missing: string[] }
   'order.confirmed': { orderId: string; total: Cents; cardId: string }
-  'payment.answered': { orderId: string; paid: boolean; reason: string | null }
+  'payment.answered': { orderId: string; paid: boolean; reason: string | null; triesLeft: number }
   /** The card was charged for an order that had been cancelled in the meantime. */
   'payment.to-return': { orderId: string }
   'order.paid': { orderId: string; email: string; lines: OrderedLine[] }
   'order.cancelled': { orderId: string; email: string; reason: string; lines: OrderedLine[] }
   'order.refused': { orderId: string; email: string; reason: string }
   'order.shipped': { orderId: string; email: string }
-  'return.arrived': { returnId: string; orderId: string; amount: Cents; lines: OrderedLine[]; email: string }
-  'return.refunded': { returnId: string; amount: Cents; email: string }
+  'return.arrived': { returnId: string; orderId: string; amount: Cents; lines: OrderedLine[]; isDamaged: boolean; email: string }
+  'return.refunded': { returnId: string; orderId: string; amount: Cents; email: string }
 }
 export type Topic = keyof Events
 
@@ -37,7 +37,7 @@ export const LISTENERS: Record<Topic, readonly string[]> = {
   'payment.answered': ['orders'],
   'payment.to-return': ['payments'],
   'order.paid': ['growers'],
-  'order.cancelled': ['messages', 'growers', 'payments'],
+  'order.cancelled': ['messages', 'payments'],
   'order.refused': ['messages'],
   'order.shipped': ['messages'],
   'return.arrived': ['payments', 'stock'],

@@ -294,7 +294,7 @@ for (const [name, { path, open }] of Object.entries(LOOKS)) {
         if (width < 1000) await picture(`${language}-${width}`)
         if (width > 400) continue
         const small = await main(page).evaluate((element) => [...element.querySelectorAll<HTMLElement>('button, select, input, summary')].flatMap((one) => {
-          const box = (one.matches('input[type=checkbox]') ? (one.closest('label') ?? one) : one).getBoundingClientRect()
+          const box = (one.matches('input[type=checkbox], input[type=radio]') ? (one.closest('label') ?? one) : one).getBoundingClientRect()
           return box.height === 0 || (box.height >= 44 && box.width >= 44) || one.closest('[aria-hidden=true]') ? [] : [`${one.tagName} ${one.textContent} ${Math.round(box.width)}x${Math.round(box.height)}`]
         }))
         expect({ width, small }).toEqual({ width, small: [] })

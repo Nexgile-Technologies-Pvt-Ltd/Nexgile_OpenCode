@@ -238,8 +238,8 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
   await flags.refresh()
 }
 
-/** LRN-4's tool is a run's of Improve our skills. */
-const NOT_IN_THIS_CHAT = new Set(['read_learning_places'])
+/** LRN-4's tool is a run's of Improve our skills; DPH-6's waits for `specs.full_depth` (`mcp-requirement-cases.integration.ts`). */
+const NOT_IN_THIS_CHAT = new Set(['read_learning_places', 'record_requirement_cases'])
 /** DBR-10: a tool that only a session about a lost program lists and calls. */
 const programOnly = (tool: string): boolean => ([...SPECS_MCP_PROGRAM_ONLY_TOOLS, ...SPECS_MCP_STUDIO_ONLY_TOOLS] as readonly string[]).includes(tool)
 
@@ -253,7 +253,7 @@ describe('the tools of a turn', () => {
         [...new Set([...SPECS_MCP_READ_TOOLS.filter((t) => !programOnly(t)), 'add_comment', 'comment_on_document', 'report_difference', 'file_bug', 'read_ticket_file', 'suggest_spec_change', 'set_workflow_state', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].filter((t) => !NOT_IN_THIS_CHAT.has(t)).sort(),
       )
       // GRN-2's Questions card is the chat's own too, and AGT-8's web search
-      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'check_platform_upgrade', 'list_demands', 'list_topics', 'propose_closing', 'propose_contract', 'propose_cutover', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_difference_reasons', 'propose_document', 'propose_drawing', 'propose_goal_links', 'propose_merge', 'propose_move', 'propose_open_point', 'propose_parity', 'propose_question_sets', 'propose_rename', 'propose_structure', 'propose_summary', 'propose_terms', 'propose_test_cases', 'propose_test_data', 'propose_test_links', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_demand_section', 'read_drawing', 'read_parity_folder', 'read_web_page', 'read_what_waits', 'record_topics', 'search_web', 'suggest_from_copy', 'suggest_measured_targets', 'suggest_quality_targets'])
+      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'check_platform_upgrade', 'list_demands', 'list_topics', 'propose_closing', 'propose_contract', 'propose_cutover', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_difference_reasons', 'propose_document', 'propose_drawing', 'propose_goal_links', 'propose_merge', 'propose_move', 'propose_open_point', 'propose_parity', 'propose_question_sets', 'propose_rename', 'propose_structure', 'propose_summary', 'propose_terms', 'propose_test_cases', 'propose_test_data', 'propose_test_links', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_demand_section', 'read_drawing', 'read_parity_folder', 'read_web_page', 'read_what_waits', 'record_requirement_cases', 'record_topics', 'search_web', 'suggest_from_copy', 'suggest_measured_targets', 'suggest_quality_targets'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)
       // DBR-10: the tools of a session about a lost program are that session's alone
       expect(names.filter(programOnly)).toEqual([])

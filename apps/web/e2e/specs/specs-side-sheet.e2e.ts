@@ -19,6 +19,8 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { tabOpenedBy } from '../support/new-tab.ts'
+import { PAGE_SCROLLER, pageScroller } from '../support/page-scroller.ts'
 import { REPO_ROOT } from '../support/people.ts'
 import { budgetCounts, onDevelopmentServer } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
@@ -42,7 +44,7 @@ const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const drawerEdge = (page: Page) => page.locator('[data-agent-drawer-edge]')
 const query = (page: Page) => new URL(page.url()).searchParams
 const openIn = (page: Page) => query(page).get('sheet')
-const places = (page: Page) => page.evaluate(() => [document.querySelector('[data-table-region]')!.scrollTop, document.querySelector('main')!.scrollTop])
+const places = (page: Page) => page.evaluate((scroller) => [document.querySelector('[data-table-region]')!.scrollTop, document.querySelector(scroller)!.scrollTop], PAGE_SCROLLER)
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 interface Shop {
@@ -95,7 +97,7 @@ test.describe('the side sheet', () => {
     // … and a page that is higher than the window, as with a small window or many filters: its own place is kept too
     await region(page).evaluate((element) => { element.style.marginBlockEnd = '300px' })
     await region(page).evaluate((element) => element.scrollBy(0, 211))
-    await page.locator('main').evaluate((element) => element.scrollBy(0, 97))
+    await pageScroller(page).evaluate((element) => element.scrollBy(0, 97))
     await expect.poll(() => places(page)).toEqual([211, 97])
 
     // A press: how long until its text is there, and what moved
@@ -254,9 +256,8 @@ test.describe('the side sheet', () => {
 
     // Ctrl and a press: the item's page in a new tab, and nothing opens here
     await victor.keyboard.press('Escape')
-    const [tab] = await Promise.all([team.people[VICTOR]!.context.waitForEvent('page'), link(victor, 'SHOP-5').click({ modifiers: ['ControlOrMeta'] })])
-    await expect(tab).toHaveURL((url) => url.pathname === specsPaths.item(team.orgSlug, 'SHOP', 'SHOP-5'))
-    await tab.close()
+    const opened = await tabOpenedBy(victor, () => link(victor, 'SHOP-5').click({ modifiers: ['ControlOrMeta'] }))
+    expect(opened.pathname).toBe(specsPaths.item(team.orgSlug, 'SHOP', 'SHOP-5'))
     await expect(sheet(victor)).toHaveCount(0)
     const second = await context.newPage()
     await openShown(second, team, address, sheet(second))
@@ -491,8 +492,8 @@ test.describe('the side sheet', () => {
     await page.locator('[data-agent-drawer] [data-agent-drawer-close]').click()
     await expect(drawer(page)).toHaveCount(0)
 
-    // A tablet, turned while it is open; a browser at 200 %; phones
-    for (const [width, height, place] of [[820, 1180, 'over'], [1180, 820, 'beside'], [720, 450, 'over'], [640, 400, 'over'], [390, 844, 'page'], [320, 640, 'page']] as const) {
+    // Tablets, a small one beside the project's menu, turned while it is open; a browser at 200 %; phones
+    for (const [width, height, place] of [[1024, 1366, 'over'], [820, 1180, 'page'], [1180, 820, 'beside'], [720, 450, 'over'], [640, 400, 'over'], [390, 844, 'page'], [320, 640, 'page']] as const) {
       await page.setViewportSize({ width, height })
       await expect(sheet(page)).toHaveAttribute('data-sheet-place', place)
       expect(await sideways(page), `sideways at ${width}`).toBeLessThanOrEqual(0)

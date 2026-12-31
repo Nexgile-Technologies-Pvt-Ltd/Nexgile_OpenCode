@@ -68,6 +68,8 @@ let made = 0
 let [current, path, sheets] = ['', '', 0]
 const sheetsNow = (): number => Number((window.history.state as { sheetSteps?: unknown } | null)?.sheetSteps) || 0
 
+/** What a page scrolls in and the next page may keep, however far down the one before was: the shell's `main`, and the part below the bar of a project's page. */
+const PAGE = 'main, [data-page-scroll]'
 const lists = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(LISTS)]
 const nameOf = (list: HTMLElement): string => list.dataset.keepsPlace ?? 'main'
 /** Numbers do not count: "3 minutes ago" is the line that was "2 minutes ago". */
@@ -144,8 +146,7 @@ function arrive(isBack: boolean): void {
   const kept = name !== null && isBack ? entries().get(name) : undefined
   const isSheet = path === window.location.pathname && sheets !== sheetsNow()
   if (kept && !isSheet) bringAgain(kept)
-  // The shell keeps its `main`, however far down the page before was
-  else if (path !== window.location.pathname) document.querySelector('main')?.scrollTo({ top: 0 })
+  else if (path !== window.location.pathname) for (const page of document.querySelectorAll(PAGE)) page.scrollTo({ top: 0 })
   ;[path, sheets] = [window.location.pathname, sheetsNow()]
 }
 

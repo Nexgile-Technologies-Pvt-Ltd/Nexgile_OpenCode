@@ -22,6 +22,7 @@ import { isIP } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
+import { RESOURCE_CLASS_NAMES, type ResourceClassName } from '@nexgile/platform-client'
 import { parseCidr } from './http/safe-fetch.ts'
 import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
@@ -31,6 +32,7 @@ import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-sec
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
+import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
@@ -270,6 +272,7 @@ export interface PlatformConfig {
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
+  ownMachines: OwnMachinesConfig
   /** The abuse detector (OPS-13 step 6, docs/runbooks/abuse.md). */
   abuse: AbuseConfig
   /** Workspace volume snapshots (OPS-06): whether the scheduler runs and where its daily copies go. */
@@ -314,12 +317,22 @@ export interface PlatformConfig {
   hostedModel: HostedModelConfig | null
   /** Runtimes for trials that Nexgile runs (HST-1, STUDIO_TRIALS_*). Null: there are none, and nothing about them is shown. */
   trials: TrialsConfig | null
+  /** Addresses for the apps that run in workspaces (SHW-1, PLATFORM_PREVIEWS_*). Null: there are none, whatever the switch says. */
+  previews: PreviewsConfig | null
   /** Runtimes for real work that Nexgile runs (RDY-6, STUDIO_HOSTED_*). Null: there are none, and nothing about them is shown. */
   hosted: HostedConfig | null
   /** Email addresses of the people at Nexgile who check projects before other organisations get them (LIB-4, STUDIO_GIVEN_CHECKERS). None: no organisation gives any, whatever the switch says. */
   givenCheckers: readonly string[]
+  /** Email addresses of the people who run the product (SWI-2, PLATFORM_OPERATORS): they try connections with a real account and switch them on. Nobody: that page is 404 for everybody. */
+  operators: readonly string[]
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
+  /**
+   * PLATFORM_DIRECT_MODEL_FAKE_URL: development and test only, refused elsewhere: an OpenAI-compatible address (the local stack's
+   * fake model) that is asked in place of the provider where this program asks a model by itself without a workspace: the wikis of
+   * repositories (WIS-3).
+   */
+  directModelFakeUrl: string | null
   /** Single sign-on (PLT-18, docs/cloud/single-sign-on.md): how verified domains are looked up in DNS. */
   sso: SsoConfig
   /** The OAuth authorization server for MCP clients and the desktop app (HND-06, docs/cloud/oauth.md). */
@@ -339,8 +352,13 @@ export interface McpConfig {
   callsPerHourPerGrant: number
   /** MCP_WRITES_PER_HOUR_PER_GRANT: write tool calls of one OAuth grant in an hour (60). */
   writesPerHourPerGrant: number
-  /** MCP_CALLS_PER_HOUR_PER_USER: requests of one person to `/mcp` in an hour, across clients (1200). */
+  /** MCP_CALLS_PER_HOUR_PER_USER: requests of one person to `/mcp` in an hour, across clients (1200); without those of the product's own agents. */
   callsPerHourPerUser: number
+  /**
+   * MCP_AGENT_CALLS_PER_HOUR_PER_USER: requests of the product's own agents that work for one person, all answers together, in an hour (12000).
+   * Up to six helpers write at the same time (WHL-3); each answer has the limit of a grant besides.
+   */
+  agentCallsPerHourPerUser: number
   /**
    * MCP_CONCURRENT_REQUESTS_PER_GRANT: requests of one OAuth grant, personal API token or Ask the agent answer that one
    * instance runs at once (4); the others wait their turn (mcp/inflight.ts).
@@ -456,6 +474,11 @@ export interface NotificationsConfig {
   previousUnsubscribeKeys: readonly Uint8Array[]
   /** PLATFORM_SSE_MAX: open notification streams one instance holds at most (default 10000). */
   sseMax: number
+  /**
+   * PLATFORM_PUSH_TEST_ORIGIN: development and test only, refused elsewhere: the made-up push service of the tests, such as
+   * http://127.0.0.1:4190 (EVR-1). Messages for phones go to its addresses too, beside those of the browsers' own push services.
+   */
+  pushTestOrigin: string | null
 }
 
 export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp'] as const
@@ -539,6 +562,17 @@ export interface AbuseConfig {
   source: AbuseSourceKind | null
 }
 
+/** Machines that organisations connect themselves (MCH-9, docs/cloud/own-machines.md). */
+export interface OwnMachinesConfig {
+  /** OWN_MACHINES_DIR: the folder with the signed release of `nexgile-machine` that this installation serves; null: none. */
+  dir: string | null
+  /**
+   * OWN_MACHINES_PEER_URL: where the other copies of platform-api reach the internal listener of this one (`ws://10.0.3.7:4101`), because a machine's connection
+   * is in one copy. Null: the address of this process in the network that it is in.
+   */
+  peerUrl: string | null
+}
+
 /** Workspaces and runners (PLT-07 step 5). */
 export interface RunnersConfig {
   /** Local API only. The existing staging worker owns all Fly operations. */
@@ -581,6 +615,11 @@ export interface RunnersConfig {
   maxTurnMinutes: number
   /** WORKSPACE_VOLUME_RETENTION_DAYS: a deleted workspace's volume is kept this long, then deleted; default 7. */
   volumeRetentionDays: number
+  /**
+   * RUNNER_HOUR_PRICES_USD (MCH-1), such as `small:0.02,medium:0.04,large:0.08`: what an hour of a machine of each size costs, for the
+   * cost of each thread on the card of the thread and on the usage page. Null (unset): they show the time only.
+   */
+  hourPrices: Readonly<Record<ResourceClassName, number>> | null
   /** RUNNER_OTLP_ENDPOINT: the collector runners send telemetry to (RUN-12, `NEXGILE_RUNNER_OTLP_ENDPOINT`); unset by default. */
   otlpEndpoint: string | null
   /**
@@ -875,7 +914,7 @@ export interface SpecsConfig {
   maxMembersPerProject: number
   /** SPECS_MAX_SPECS_PER_PROJECT: live (not deleted) specs of a project; default 500. */
   maxSpecsPerProject: number
-  /** SPECS_MAX_DOCUMENTS_PER_PROJECT: default 1000. */
+  /** SPECS_MAX_DOCUMENTS_PER_PROJECT: default 5000. */
   maxDocumentsPerProject: number
   /** SPECS_MAX_DOCUMENT_BYTES: the Markdown of one document in UTF-8 bytes, at most 524288 (the database's check); default 524288. */
   maxDocumentBytes: number
@@ -922,6 +961,16 @@ export interface SpecsAgentConfig {
    * minutes).
    */
   chatWorkflowTimeoutMs: number
+  /**
+   * SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS (TIM-1): how long one request to write may go on, over all parts of its answer, each of at most
+   * SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS. Only with the switch `specs.full_depth`. Default 3600000 (an hour).
+   */
+  chatRequestTimeoutMs: number
+  /**
+   * SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD (TIM-1): what such a request may cost, all parts together. An organisation can set its own
+   * (`requestUsd` of its agent limits). At least SPECS_AGENT_CHAT_MAX_COST_USD. Default 10.
+   */
+  chatRequestMaxCostUsd: number
   /** SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: Ask the agent turns one person starts in an organisation in a UTC day. Default 60. */
   chatTurnsPerPersonPerDay: number
   /** SPECS_AGENT_CHAT_RETENTION_DAYS: days a chat not updated is kept before `agent_chat.purge` removes it. Default 180. */
@@ -953,6 +1002,8 @@ export interface AgentLimitsMaxConfig {
   runsDayUsd: number
   /** AGENT_LIMITS_MAX_RUN_USD: the budget of one cloud run. Default 500. */
   runUsd: number
+  /** AGENT_LIMITS_MAX_REQUEST_USD: what one request to write in a chat may cost, all parts of its answer together. Default 200. */
+  requestUsd: number
   /** AGENT_LIMITS_MAX_RUNS_AT_ONCE: cloud runs at work at once. Default 100. */
   runsAtOnce: number
   /** AGENT_LIMITS_MAX_JOBS_AT_ONCE: agent jobs at once. Default 10. */
@@ -1250,6 +1301,8 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_INBOUND_MAIL_DOMAIN',
   'PLATFORM_INBOUND_MAIL_SECRET',
   'PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS',
+  'PLATFORM_PREVIEWS_ADDRESS',
+  'PLATFORM_PREVIEWS_DAYS',
   'PLATFORM_MAX_BODY_BYTES',
   'PLATFORM_LOG_LEVEL',
   'PLATFORM_LOG_FORMAT',
@@ -1298,6 +1351,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_SSE_MAX',
+  'PLATFORM_PUSH_TEST_ORIGIN',
   'PLATFORM_QUOTA_STOPS',
   'PLATFORM_BILLING_PROVIDER',
   'PLATFORM_BILLING_FAKE_SECRET',
@@ -1308,6 +1362,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_HOSTED_MODEL_MODELS',
   'PLATFORM_HOSTED_MODEL_DAILY_COST_USD',
   'PLATFORM_HOSTED_MODEL_FAKE_URL',
+  'PLATFORM_DIRECT_MODEL_FAKE_URL',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   'AZURE_DEVOPS_FAKE_URL',
   'BITBUCKET_FAKE_URL',
@@ -1316,6 +1371,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
   'STUDIO_GIVEN_CHECKERS',
+  'PLATFORM_OPERATORS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -1491,10 +1547,11 @@ const EnvSchema = z.object({
   PLATFORM_ABUSE_SOURCE: z.string().max(100).optional(),
   RUNNER_MAX_TURN_MINUTES: int(1, 1440).default(240),
   WORKSPACE_VOLUME_RETENTION_DAYS: int(0, 3650).default(7),
+  RUNNER_HOUR_PRICES_USD: z.string().max(200).optional(),
   SPECS_MAX_PROJECTS_PER_ORG: int(1, 100_000).default(200),
   SPECS_MAX_MEMBERS_PER_PROJECT: int(1, 100_000).default(500),
   SPECS_MAX_SPECS_PER_PROJECT: int(1, 100_000).default(500),
-  SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(1000),
+  SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(5000),
   SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
   SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
   SPECS_MAX_PENDING_SUGGESTIONS: int(1, 500).default(500),
@@ -1513,12 +1570,15 @@ const EnvSchema = z.object({
   SPECS_AGENT_CHAT_TIMEOUT_MS: int(10_000, 3_600_000).default(180_000),
   SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: usd(100).default(5),
   SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS: int(10_000, 900_000).default(900_000),
+  SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS: int(60_000, 14_400_000).default(3_600_000),
+  SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD: usd(1000).default(10),
   SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
   SPECS_RECOVERY_ORG_DAILY_COST_USD: usd(100_000).default(25),
   AGENT_LIMITS_MAX_SPECS_DAY_USD: usd(1_000_000).default(1000),
   AGENT_LIMITS_MAX_RECOVERY_DAY_USD: usd(1_000_000).default(1000),
   AGENT_LIMITS_MAX_RUNS_DAY_USD: usd(1_000_000).default(5000),
   AGENT_LIMITS_MAX_RUN_USD: usd(10_000).default(500),
+  AGENT_LIMITS_MAX_REQUEST_USD: usd(10_000).default(200),
   AGENT_LIMITS_MAX_RUNS_AT_ONCE: int(1, 10_000).default(100),
   AGENT_LIMITS_MAX_JOBS_AT_ONCE: int(1, 100).default(10),
   AGENT_LIMITS_MAX_ANSWERS_PER_PERSON: int(1, 100_000).default(500),
@@ -1562,6 +1622,8 @@ const EnvSchema = z.object({
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
+  OWN_MACHINES_DIR: z.string().max(500).optional(),
+  OWN_MACHINES_PEER_URL: z.string().max(300).optional(),
   RUNNER_DIAL_PROXY: z.string().max(200).optional(),
   RUNNER_TLS_CA_KEY_FILE: z.string().max(4096).optional(),
   RUNNER_K8S_API: z.string().max(2048).optional(),
@@ -1614,6 +1676,7 @@ const EnvSchema = z.object({
   PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
   PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: z.string().max(4000).optional(),
   PLATFORM_SSE_MAX: int(1, 1_000_000).default(10_000),
+  PLATFORM_PUSH_TEST_ORIGIN: z.string().max(200).optional(),
   PLATFORM_QUOTA_STOPS: z.enum(['on', 'off'], { message: 'must be on or off' }).default('on'),
   PLATFORM_BILLING_PROVIDER: z.enum(BILLING_PROVIDERS, { message: `must be one of ${BILLING_PROVIDERS.join(', ')}` }).default('none'),
   PLATFORM_BILLING_FAKE_SECRET: z.string().min(1).max(512).optional(),
@@ -1624,6 +1687,7 @@ const EnvSchema = z.object({
   PLATFORM_HOSTED_MODEL_MODELS: z.string().max(2000).optional(),
   PLATFORM_HOSTED_MODEL_DAILY_COST_USD: usd(100_000).default(5),
   PLATFORM_HOSTED_MODEL_FAKE_URL: z.string().max(2048).optional(),
+  PLATFORM_DIRECT_MODEL_FAKE_URL: z.string().max(2048).optional(),
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
@@ -1631,6 +1695,7 @@ const EnvSchema = z.object({
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
   STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
+  PLATFORM_OPERATORS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
@@ -1640,6 +1705,7 @@ const EnvSchema = z.object({
   MCP_CALLS_PER_HOUR_PER_GRANT: int(1, 1_000_000).default(600),
   MCP_WRITES_PER_HOUR_PER_GRANT: int(1, 1_000_000).default(60),
   MCP_CALLS_PER_HOUR_PER_USER: int(1, 1_000_000).default(1200),
+  MCP_AGENT_CALLS_PER_HOUR_PER_USER: int(1, 1_000_000).default(12_000),
   MCP_CONCURRENT_REQUESTS_PER_GRANT: int(1, 100).default(4),
 })
 
@@ -1674,6 +1740,20 @@ function parseAbuse(e: z.infer<typeof EnvSchema>, strict: boolean, problems: str
     return { source: null }
   }
   return { source: name as AbuseSourceKind }
+}
+
+/** RUNNER_HOUR_PRICES_USD: all sizes, so that no thread costs nothing only because its size was forgotten. */
+function parseHourPrices(value: string | undefined, problems: string[]): RunnersConfig['hourPrices'] {
+  if (!value?.trim()) return null
+  const parts = value.split(',')
+  const prices = new Map(parts.map((part) => part.split(':').map((text) => text.trim()) as [string, string | undefined]))
+  const of = (name: ResourceClassName) => (/^\d{1,4}(\.\d{1,6})?$/.test(prices.get(name) ?? '') ? Number(prices.get(name)) : null)
+  const [small, medium, large] = [of('small'), of('medium'), of('large')]
+  if (small === null || medium === null || large === null || parts.length !== RESOURCE_CLASS_NAMES.length) {
+    problems.push('RUNNER_HOUR_PRICES_USD must hold a price in US dollars for an hour of every size, such as small:0.02,medium:0.04,large:0.08')
+    return null
+  }
+  return { small, medium, large }
 }
 
 /** The runner section (PLT-07 step 5); relative Docker paths resolve against `cwd`, the folder platform-api runs from. */
@@ -1806,6 +1886,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     maxRunningRunners,
     maxTurnMinutes: e.RUNNER_MAX_TURN_MINUTES,
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
+    hourPrices: parseHourPrices(e.RUNNER_HOUR_PRICES_USD, problems),
     otlpEndpoint,
     tlsCaFile,
     dialProxy,
@@ -2368,6 +2449,14 @@ function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHos
   return { allowPrivateAddresses: Object.freeze(out), ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }), ...(openGit === null ? {} : { openGitFakeUrl: openGit }) }
 }
 
+/** OWN_MACHINES_DIR and OWN_MACHINES_PEER_URL (MCH-9). */
+function parseOwnMachines(e: z.infer<typeof EnvSchema>, problems: string[], cwd: string): OwnMachinesConfig {
+  const dir = e.OWN_MACHINES_DIR?.trim() || null
+  const peerUrl = e.OWN_MACHINES_PEER_URL?.trim().replace(/\/+$/, '') || null
+  if (peerUrl !== null && !/^wss?:\/\/[^\s/@?#]+$/.test(peerUrl)) problems.push('OWN_MACHINES_PEER_URL: must be ws://<host>:<port> or wss://<host>:<port>, the internal listener of this process as other copies of platform-api reach it')
+  return { dir: dir && resolvePath(cwd, dir), peerUrl }
+}
+
 /** A DNS server as `Resolver.setServers` takes it: an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. */
 export function isDnsServer(value: string): boolean {
   if (isIP(value) !== 0) return true
@@ -2425,6 +2514,7 @@ function parseMcp(e: z.infer<typeof EnvSchema>, problems: string[]): McpConfig {
     callsPerHourPerGrant: e.MCP_CALLS_PER_HOUR_PER_GRANT,
     writesPerHourPerGrant: e.MCP_WRITES_PER_HOUR_PER_GRANT,
     callsPerHourPerUser: e.MCP_CALLS_PER_HOUR_PER_USER,
+    agentCallsPerHourPerUser: e.MCP_AGENT_CALLS_PER_HOUR_PER_USER,
     concurrentRequestsPerGrant: e.MCP_CONCURRENT_REQUESTS_PER_GRANT,
   }
 }
@@ -2457,21 +2547,23 @@ function parseBilling(e: z.infer<typeof EnvSchema>, problems: string[], publicOr
 /** The models ACC-5's hosted model offers when PLATFORM_HOSTED_MODEL_MODELS is unset (ADR 0018). */
 export const HOSTED_MODEL_DEFAULT_MODELS: readonly string[] = ['claude-opus-5-5']
 
+/** The address of the fake model in one of its two variables; null without one, and outside development and tests. */
+function fakeModelUrl(e: z.infer<typeof EnvSchema>, name: 'PLATFORM_HOSTED_MODEL_FAKE_URL' | 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems: string[]): string | null {
+  const fake = e[name]?.trim() || null
+  if (fake === null) return null
+  if (e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') {
+    problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the fake model)`)
+    return null
+  }
+  if (!URL.canParse(fake) || !/^https?:$/.test(new URL(fake).protocol)) problems.push(`${name}: must be an http address, such as http://fake-llm:4120/v1`)
+  return fake
+}
+
 /** ACC-5's hosted model (docs/adr/0018-hosted-default-model.md): null without a key. */
 function parseHostedModel(e: z.infer<typeof EnvSchema>, problems: string[]): HostedModelConfig | null {
   const key = e.PLATFORM_HOSTED_MODEL_API_KEY?.trim() ?? ''
   const devOrTest = e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test'
-  const fake = e.PLATFORM_HOSTED_MODEL_FAKE_URL?.trim() || null
-  if (fake !== null && !devOrTest) problems.push(`PLATFORM_HOSTED_MODEL_FAKE_URL: refused in ${e.NEXGILE_ENV} (it is for development and tests: the fake model)`)
-  if (fake !== null) {
-    let url: URL | null = null
-    try {
-      url = new URL(fake)
-    } catch {
-      url = null
-    }
-    if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) problems.push('PLATFORM_HOSTED_MODEL_FAKE_URL: must be an http address, such as http://fake-llm:4120/v1')
-  }
+  const fake = fakeModelUrl(e, 'PLATFORM_HOSTED_MODEL_FAKE_URL', problems)
   const models = [...new Set((e.PLATFORM_HOSTED_MODEL_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean))]
   for (const m of models) {
     if (m.length > 200 || !/^[^\s\u0000-\u001f\u007f]+$/.test(m)) problems.push(`PLATFORM_HOSTED_MODEL_MODELS: "${m.slice(0, 80)}" is not a model id`)
@@ -2484,7 +2576,7 @@ function parseHostedModel(e: z.infer<typeof EnvSchema>, problems: string[]): Hos
     models: Object.freeze(models.length > 0 ? models : [...HOSTED_MODEL_DEFAULT_MODELS]),
     // never above the agent's own day: an operator who lowers SPECS_AGENT_ORG_DAILY_COST_USD lowers this one too
     dailyCostUsd: Math.min(e.PLATFORM_HOSTED_MODEL_DAILY_COST_USD, e.SPECS_AGENT_ORG_DAILY_COST_USD),
-    fakeUrl: devOrTest ? fake : null,
+    fakeUrl: fake,
   }
 }
 
@@ -2511,11 +2603,15 @@ function parseNotifications(e: z.infer<typeof EnvSchema>, problems: string[]): N
     if (k) previous.push(k)
     else problems.push(`PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: entry ${i + 1} is not base64 of 32 bytes`)
   }
+  const pushTest = e.PLATFORM_PUSH_TEST_ORIGIN?.trim() || null
+  if (pushTest !== null && !lax) problems.push(`PLATFORM_PUSH_TEST_ORIGIN: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up push service)`)
+  else if (pushTest !== null && !/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/.test(pushTest)) problems.push('PLATFORM_PUSH_TEST_ORIGIN: must be an origin, such as http://127.0.0.1:4190')
   return {
     unsubscribeKey: unsubscribeKey ?? new Uint8Array(randomBytes(32)),
     unsubscribeKeyGenerated: unsubscribeKey === null,
     previousUnsubscribeKeys: previous,
     sseMax: e.PLATFORM_SSE_MAX,
+    pushTestOrigin: lax ? pushTest : null,
   }
 }
 
@@ -3094,18 +3190,27 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const inboundMail = parseInboundMail(e, problems)
   const billing = parseBilling(e, problems, publicOrigin)
   const hostedModel = parseHostedModel(e, problems)
-  const givenCheckers = [...new Set((e.STUDIO_GIVEN_CHECKERS ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean))]
-  if (givenCheckers.some((one) => !/^[^\s@]+@[^\s@]+$/.test(one))) problems.push('STUDIO_GIVEN_CHECKERS: has something that is not an email address')
+  const addressesOf = (name: 'STUDIO_GIVEN_CHECKERS' | 'PLATFORM_OPERATORS'): string[] => {
+    const all = [...new Set((e[name] ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean))]
+    if (all.some((one) => !/^[^\s@]+@[^\s@]+$/.test(one))) problems.push(`${name}: has something that is not an email address`)
+    return all
+  }
+  const givenCheckers = addressesOf('STUDIO_GIVEN_CHECKERS')
+  const operators = addressesOf('PLATFORM_OPERATORS')
   // the machines of the trials have settings of their own, which are read as those of the workspaces are
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
+  const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
+  const ownMachines = parseOwnMachines(e, problems, process.cwd())
+  const directModelFakeUrl = fakeModelUrl(e, 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems)
   const sso = parseSso(e, problems)
   const oauth = parseOAuth(e, problems)
   const mcp = parseMcp(e, problems)
   const notifications = parseNotifications(e, problems)
   // BRN-1.1: a workflow skill's turn gets more than a turn, never less
   if (e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD < e.SPECS_AGENT_CHAT_MAX_COST_USD) problems.push('SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: must be at least SPECS_AGENT_CHAT_MAX_COST_USD')
+  if (e.SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD < e.SPECS_AGENT_CHAT_MAX_COST_USD) problems.push('SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD: must be at least SPECS_AGENT_CHAT_MAX_COST_USD')
   // RPO-7.2: else no area of a long recovery run would ever fit into a day
   if (e.SPECS_RECOVERY_ORG_DAILY_COST_USD < e.SPECS_RECOVERY_AREA_MAX_COST_USD) problems.push('SPECS_RECOVERY_ORG_DAILY_COST_USD: must be at least SPECS_RECOVERY_AREA_MAX_COST_USD')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
@@ -3184,6 +3289,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       chatTimeoutMs: e.SPECS_AGENT_CHAT_TIMEOUT_MS,
       chatWorkflowMaxCostUsd: e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD,
       chatWorkflowTimeoutMs: e.SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS,
+      chatRequestTimeoutMs: e.SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS,
+      chatRequestMaxCostUsd: e.SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD,
       chatTurnsPerPersonPerDay: e.SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY,
       chatRetentionDays: e.SPECS_AGENT_CHAT_RETENTION_DAYS,
       chatSuggestionsPerTurn: e.SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN,
@@ -3196,6 +3303,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       recoveryDayUsd: e.AGENT_LIMITS_MAX_RECOVERY_DAY_USD,
       runsDayUsd: e.AGENT_LIMITS_MAX_RUNS_DAY_USD,
       runUsd: e.AGENT_LIMITS_MAX_RUN_USD,
+      requestUsd: e.AGENT_LIMITS_MAX_REQUEST_USD,
       runsAtOnce: e.AGENT_LIMITS_MAX_RUNS_AT_ONCE,
       jobsAtOnce: e.AGENT_LIMITS_MAX_JOBS_AT_ONCE,
       answersPerPerson: e.AGENT_LIMITS_MAX_ANSWERS_PER_PERSON,
@@ -3240,9 +3348,13 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     billing,
     hostedModel,
     trials,
+    previews,
     hosted,
     givenCheckers,
+    operators,
     gitHosts,
+    ownMachines,
+    directModelFakeUrl,
     sso,
     oauth,
     mcp,
@@ -3342,6 +3454,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     max_running_runners: config.runners.maxRunningRunners,
     runner_max_turn_minutes: config.runners.maxTurnMinutes,
     workspace_volume_retention_days: config.runners.volumeRetentionDays,
+    runner_hour_prices_usd: config.runners.hourPrices,
     backup_volume_snapshots: config.backups.volumeSnapshots,
     backup_region: config.backups.region,
     specs_max_projects_per_org: config.specs.maxProjectsPerOrg,
@@ -3361,6 +3474,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     agent_limits_max_recovery_day_usd: config.agentLimitsMax.recoveryDayUsd,
     agent_limits_max_runs_day_usd: config.agentLimitsMax.runsDayUsd,
     agent_limits_max_run_usd: config.agentLimitsMax.runUsd,
+    agent_limits_max_request_usd: config.agentLimitsMax.requestUsd,
     agent_limits_max_runs_at_once: config.agentLimitsMax.runsAtOnce,
     agent_limits_max_jobs_at_once: config.agentLimitsMax.jobsAtOnce,
     agent_limits_max_answers_per_person: config.agentLimitsMax.answersPerPerson,
@@ -3422,6 +3536,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     unsubscribe_signing: config.notifications.unsubscribeKeyGenerated ? 'generated' : 'configured',
     unsubscribe_previous_count: config.notifications.previousUnsubscribeKeys.length,
     sse_max: config.notifications.sseMax,
+    push_test_origin: config.notifications.pushTestOrigin,
     quota_stops: config.usage.quotaStops,
     billing_provider: config.billing.provider,
     billing_fake_secret_set: config.billing.fakeSecret !== null,
@@ -3433,10 +3548,14 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     hosted_model_models: config.hostedModel?.models ?? [],
     hosted_model_daily_cost_usd: config.hostedModel?.dailyCostUsd ?? null,
     hosted_model_fake: config.hostedModel?.fakeUrl != null,
+    direct_model_fake: config.directModelFakeUrl !== null,
     // HST-1: never the key of the models or the address of the database
     trials_provider: config.trials?.provider ?? null,
     trials_address: config.trials?.address.host ?? null,
     trials_most: config.trials?.most ?? null,
+    // SHW-1
+    previews_address: config.previews?.address.host ?? null,
+    previews_days: config.previews?.days ?? null,
     // RDY-6: never a key of a region, or a login
     hosted_for: config.hosted?.for ?? null,
     hosted_regions: config.hosted?.regions.map(({ code, provider, address }) => `${code} ${provider} ${address.host}`) ?? [],

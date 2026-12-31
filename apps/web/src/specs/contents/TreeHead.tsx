@@ -31,14 +31,17 @@ export interface TreeHeadProps {
   /** What the person can add; nothing: no button. */
   adds: readonly TreeAdd[]
   addLabel?: string
+  /** How much a long tree has in all. */
+  count?: string | null
 }
 
-export function TreeHead({ title, filterId, isFilterOpen, isFiltered, onFilter, adds, addLabel }: TreeHeadProps) {
+export function TreeHead({ title, count = null, filterId, isFilterOpen, isFiltered, onFilter, adds, addLabel }: TreeHeadProps) {
   const { t } = useTranslation()
   const words = t(isFilterOpen ? 'specs.tree.filter.close' : 'specs.tree.filter.open')
   return (
     <>
       <h2 id={TREE_TITLE_ID}>{title}</h2>
+      {count !== null && <span className="shrink-0 text-label-sm text-muted-foreground" data-tree-count="">{count}</span>}
       <button type="button" className="frame-button" aria-label={words} title={words} aria-expanded={isFilterOpen} aria-controls={isFilterOpen ? filterId : undefined} onClick={onFilter} data-tree-filter-button="" data-on={isFiltered ? '' : undefined}>
         <ListFilter aria-hidden="true" />
       </button>
@@ -96,12 +99,14 @@ export interface TreeFilterFieldsProps {
   onClose(): void
   /** Enter in the search. */
   onEnter?(): void
+  /** It is there without a press: it does not take the focus. */
+  isStanding?: boolean
 }
 
-export function TreeFilterFields({ id, text, only, label, hint, maxChars, choicesLabel, choices, said, onText, onOnly, onClose, onEnter }: TreeFilterFieldsProps) {
+export function TreeFilterFields({ id, text, only, label, hint, maxChars, choicesLabel, choices, said, onText, onOnly, onClose, onEnter, isStanding = false }: TreeFilterFieldsProps) {
   const box = useRef<HTMLDivElement>(null)
   // it stands there already on the next page of a search: the focus is where the person works then
-  const isFirst = useRef(text === '' && only === choices[0]?.id)
+  const isFirst = useRef(!isStanding && text === '' && only === choices[0]?.id)
   useEffect(() => {
     if (isFirst.current) box.current?.querySelector('input')?.focus()
   }, [])

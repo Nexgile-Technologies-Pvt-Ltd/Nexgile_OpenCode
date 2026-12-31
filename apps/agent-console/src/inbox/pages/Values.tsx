@@ -32,10 +32,10 @@ export function OutsideBox({ source, note, children }: { source: string; note?: 
   )
 }
 
-/** One line of a card: what it is called, and what stands there. */
+/** One line of a card: what it is called, and what stands there. The list around it is an `@container`. */
 export function RuledRow({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div className="grid gap-x-3 py-2 sm:grid-cols-[minmax(6rem,10rem)_minmax(0,1fr)]">
+    <div className="grid gap-x-3 py-2 @sm:grid-cols-[minmax(6rem,10rem)_minmax(0,1fr)]">
       <dt className="min-w-0 break-words text-secondary">
         <bdi>{name}</bdi>
       </dt>
@@ -65,19 +65,20 @@ export function Values({ value, fields, times, behind }: ValuesProps) {
   const left = rows.length - visibleRows.length
   return (
     <>
-      <dl className={behind === undefined ? 'space-y-1' : 'divide-y divide-subtle'}>
+      {/* on a page with two columns there is less room than on a phone: a number would break in its middle beside its name */}
+      <dl className={`@container ${behind === undefined ? 'space-y-1' : 'divide-y divide-subtle'}`}>
         {visibleRows.map((row, index) => behind !== undefined ? (
           <RuledRow key={index} name={visible(row.name)}>
             <One row={row} times={times} />
           </RuledRow>
         ) : (
-          <div key={index} className="grid gap-x-3 sm:grid-cols-[minmax(6rem,12rem)_minmax(0,1fr)]">
+          <div key={index} className="grid gap-x-3 @sm:grid-cols-[minmax(6rem,12rem)_minmax(0,1fr)]">
             {row.name !== '' && (
               <dt className="min-w-0 break-words text-secondary">
                 <bdi>{visible(row.name)}</bdi>
               </dt>
             )}
-            <dd className={`min-w-0 ${row.name === '' ? 'sm:col-span-2' : ''}`}>
+            <dd className={`min-w-0 ${row.name === '' ? '@sm:col-span-2' : ''}`}>
               <One row={row} times={times} />
             </dd>
           </div>

@@ -11,7 +11,7 @@ import { canBeTest, handedInOf, idFrom, testOf } from '../as-test'
 import type { StudioTryFile } from '@nexgile/platform-client'
 import type { GivenFile } from '../../given/given'
 import { asJson, draftOf, filesInField, isKeptInput, LONGEST_TYPED, mayStayEmpty, readInput, textInField, withFilesIn, withTyped, type InputDraft } from '../input'
-import { placeOf, queryOf, queryOfStart, startOf } from '../place'
+import { packageOfLink, placeOf, queryOf, queryOfStart, startOf } from '../place'
 import { areasFor, stepToBeginAt, testsLike, thingOf, thingsOf } from '../start'
 import { fieldsOfStep, endedWith, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
 import { approval, area, AT, DONE, EVERYTHING, INPUT, LATER, MODEL, OTHER, ours, question, REFUND, runtime, said, seen, START, step, tried, TRY } from './made-up'
@@ -56,6 +56,10 @@ describe('the start that a link of a Runtime gives (MDL-4)', () => {
     expect(startOf('')).toBeNull()
     expect(startOf('?chat=new')).toBeNull()
     for (const over of [{ agent: '' }, { area: '' }, { models: '' }, { models: 'main,' }, { runtime: 'plant' }, { agent: '<b>' }, { area: '../x' }, { models: 'main,a b' }, { agent: 'x'.repeat(101) }]) expect(startOf(search(over)), JSON.stringify(over)).toBeNull()
+  })
+  test('of a link names the Runtime and the package, and nothing when one of them cannot be', () => {
+    expect(packageOfLink(`?runtime=${TRY.toUpperCase()}&package=helpdesk&more=1`)).toEqual({ runtime: TRY, package: 'helpdesk' })
+    for (const wrong of ['', `?runtime=${TRY}`, '?package=helpdesk', '?runtime=plant&package=helpdesk', `?runtime=${TRY}&package=`, `?runtime=${TRY}&package=Help`, `?runtime=${TRY}&package=%3Cb%3E`, `?runtime=${TRY}&package=${'a'.repeat(101)}`]) expect(packageOfLink(wrong), wrong).toBeNull()
   })
 })
 

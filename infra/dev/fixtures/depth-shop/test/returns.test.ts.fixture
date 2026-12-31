@@ -3,6 +3,7 @@ import { refundFor } from '../services/orders/src/refund-amount.ts'
 import { refusal, shopInMemory } from './shop-in-memory.ts'
 
 const DAY = 86_400_000
+const PICTURE = 'data:image/png;base64,iVBORw0KGgo='
 
 async function shipped(lines: Record<string, number>) {
   const shop = shopInMemory()
@@ -39,9 +40,19 @@ test('a plant comes back only when it arrived damaged, within 7 days and with a 
   const { shop, back } = await shipped({ fern: 1 })
   const lines = [{ productId: 'fern', quantity: 1 }]
   expect(await refusal(back({ lines }))).toBe('plants_stay')
-  expect(await refusal(back({ lines, isDamaged: true }))).toBe('wrong_input')
+  for (const picture of [undefined, '', 'leaf.jpg']) expect(await refusal(back({ lines, isDamaged: true, picture }))).toBe('wrong_input')
   shop.clock.forward(7 * DAY + 1)
-  expect(await refusal(back({ lines, isDamaged: true, picture: 'leaf.jpg' }))).toBe('too_late')
+  expect(await refusal(back({ lines, isDamaged: true, picture: PICTURE }))).toBe('too_late')
+})
+
+test('what arrived damaged is paid back and not sold again', async () => {
+  const { shop, id, back } = await shipped({ rake: 2 })
+  const { id: returnId } = await back({ lines: [{ productId: 'rake', quantity: 1 }], isDamaged: true, picture: PICTURE })
+  await shop.asColleague(`/returns/${returnId}/arrived`)
+  await shop.queue.settled()
+  expect((await shop.see(id)).returns[0]).toMatchObject({ status: 'refunded', picture: PICTURE })
+  expect((await shop.stock.get('rake'))?.pieces).toBe(8)
+  expect((await shop.outbox.to('nela@quillfern.test'))[0]?.text).toBe(`What you sent back from order ${id} is here. We sent 28.40 € to your card.`)
 })
 
 test('a voucher is shared among the goods', () => {

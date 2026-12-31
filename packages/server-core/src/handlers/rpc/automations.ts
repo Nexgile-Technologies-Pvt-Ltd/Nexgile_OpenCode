@@ -10,7 +10,7 @@ import type { HandlerDeps } from '../handler-deps'
 
 // History file name — matches AUTOMATIONS_HISTORY_FILE from @nexgile/shared/automations/constants
 const HISTORY_FILE = 'automations-history.jsonl'
-interface HistoryEntry { id: string; ts: number; ok: boolean; sessionId?: string; threadId?: string; before?: import('@nexgile/shared/threads/scheduled-tasks').ScheduledRunThread; trigger?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string } }
+interface HistoryEntry { id: string; ts: number; ok: boolean; sessionId?: string; threadId?: string; before?: import('@nexgile/shared/threads/scheduled-tasks').ScheduledRunThread; trigger?: string; start?: { id: string; kind: string; number: number; title?: string }; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string } }
 
 // Per-workspace config mutex: serializes read-modify-write cycles on automations.json
 // to prevent concurrent IPC calls from clobbering each other's changes.
@@ -117,6 +117,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.CREATE_SCHEDULE,
   RPC_CHANNELS.automations.UPDATE_SCHEDULE,
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
+  RPC_CHANNELS.automations.START_TASKS,
 ] as const
 
 /** What a failed webhook run of the history needs to be sent again; undefined for one that did not keep it. */
@@ -437,6 +438,12 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     if (typeof taskId !== 'string' || !taskId) throw new Error('Scheduled task not found')
     if (!deps.sessionManager.runScheduledTask) throw new Error('This server runs no scheduled tasks')
     return deps.sessionManager.runScheduledTask({ workspaceId, taskId, trigger: 'run_now' })
+  })
+
+  // AUT-1: what the platform received from outside starts runs, in its order and each once.
+  server.handle(RPC_CHANNELS.automations.START_TASKS, async (_ctx, workspaceId: string, starts: unknown) => {
+    if (!deps.sessionManager.startTasks) throw new Error('This server runs no scheduled tasks')
+    return { results: await deps.sessionManager.startTasks(workspaceId, starts) }
   })
 
   // Automation enabled state management (toggle enabled/disabled in automations.json)

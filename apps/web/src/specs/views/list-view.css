@@ -24,9 +24,40 @@
 }
 .work-apart { padding-block-start: .75rem; }
 
+.work-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1rem;
+
+  &:has(> p[data-offer-phases]) {
+    border: 1px solid var(--border);
+    border-radius: .75rem;
+    background: var(--surface-sunken);
+    padding: .75rem 1rem;
+  }
+
+  & > p { flex: 1 1 28rem; }
+  @media (width < 25rem) {
+    & > p + div { width: 100%; }
+    & [data-make-phases], & [data-next-of-list], & .next-build { flex: 1 1 auto; }
+  }
+  & [data-make-phases], & .next-build {
+    min-height: 2.25rem;
+    height: auto;
+    padding-block: .375rem;
+    white-space: normal;
+    font-size: var(--fs-label-sm);
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+}
+
 /* Above the list: one line of controls without a rule under it, and no more room than it needs, so that the first
    items stand high in the window */
-[data-project-page]:has(.views-filters-quiet) { gap: .75rem; }
+.project-page-list > .project-page-scroll > div:has(.views-filters-quiet) {
+  gap: .75rem;
+  padding-block-start: .75rem;
+}
 
 /* ── A heading ───────────────────────────────────────────────────────────────────────────────────────────────── */
 

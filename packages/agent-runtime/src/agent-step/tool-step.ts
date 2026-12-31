@@ -7,26 +7,7 @@
  * of the tool or of its connection is a refusal that the model reads, because it can go on with other tools.
  */
 
-import {
-  type ActionGateway,
-  type ActionRequest,
-  type ActionResult,
-  approvalSignal,
-  busyPauseMs,
-  callersOf,
-  DAY_USED_UP,
-  isBusy,
-  longestBusyMs,
-  type DurableContext,
-  type Json,
-  NOBODY_ANSWERED,
-  NotNow,
-  notNowPauseMs,
-  questionSignal,
-  type SourceDocument,
-  type Stops,
-  workerSignal,
-} from '../contracts/index.ts'
+import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, isBusy, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, questionSignal, type SourceDocument, type Stops, workerSignal,  } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import type { AnswerFile } from './calculate-step.ts'
 import { markAsData, shorten } from './data-text.ts'
@@ -52,7 +33,7 @@ const longestInTalkMs = (result: ActionResult): number => (result.kind === 'fail
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
-  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** What it was about, when nobody knew that before: the name of a file. */ title?: string; /** What stands beside the chat because of it. */ sheet?: { sheet: number; version: number }; /** What was read for that which it gives, long before this call. */ rests?: string[]; /** Of a program that has printed something and left no file. */ onlyPrints?: true; /** With `keepsFile`. */ file?: AnswerFile; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string }
+  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** What it was about, when nobody knew that before: the name of a file. */ title?: string; /** What stands beside the chat because of it. */ sheet?: { sheet: number; version: number }; /** What was read for that which it gives, long before this call. */ rests?: string[]; /** Of a program that has printed something and left no file. */ onlyPrints?: true; /** With `keepsFile`. */ file?: AnswerFile; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** An action of the package did it for a tool of the workbench: with this input. */ acts?: JsonObject; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string }
   /** `attemptId`: null when it was done for an agent of another package, whose record has it. `message` says so then. */
   | { kind: 'unknown'; attemptId: string | null; message?: string; ms: number }
 
@@ -99,7 +80,8 @@ export interface ToolStepInput {
 const LOOK_FOR_END_MS = 60_000
 
 export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
-  const { ctx, request, until = null, onWait } = input
+  const { ctx, until = null, onWait } = input
+  const request: ActionRequest = input.request.tool.kind === 'action' ? { ...input.request, waitsUntil: until?.toISOString() ?? null } : input.request
   const key = request.requestKey
   let asked = request
   let ms = 0

@@ -11,11 +11,11 @@ import {
   type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, personFieldsOf, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
-import { baseAccount, createStandIn, KNOWLEDGE } from '../connectors/knowledge/index.ts'
+import { baseAccount, createStandIn, groupAccount, KNOWLEDGE } from '../connectors/knowledge/index.ts'
 import { createOwnDocuments, OWN_DOCUMENTS, type OwnIndex } from '../connectors/own-documents/index.ts'
 import { createOwnTables, OWN_TABLES } from '../connectors/own-tables/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
-import { basesIn } from '../knowledge-bases/users.ts'
+import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { type Asks, asksOf } from './asked.ts'
 import { whyNotToday } from './later-days.ts'
@@ -129,7 +129,7 @@ export class PreparedRelease {
     this.title = pkg.manifest.title
     this.itself = new Map<ConnectionKind, ToolConnector>([[OWN_DOCUMENTS, createOwnDocuments(pkg, { searched })], [OWN_TABLES, createOwnTables(pkg, { given })]])
     this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (this.itself.has(kind) ? [name] : []))
-    this.baseConnections = new Map([...basesIn(pkg)].map(([name, base]) => [name, baseAccount(base)]))
+    this.baseConnections = new Map([...[...basesIn(pkg)].map(([name, base]) => [name, baseAccount(base)] as const), ...[...groupsIn(pkg)].map(([name, group]) => [name, groupAccount(group)] as const)])
   }
 
   /** Why this entry cannot be used today. Null: it can, by its own days or by those that the release of new runs gives it. */
@@ -170,6 +170,11 @@ export class PreparedRelease {
       return { tools, mayAct: true, rules: this.rules(rules) }
     })
     return { ...holder, timeZone: workflow.time_zone }
+  }
+
+  /** The actions that go over this connection. */
+  actionsOf(connection: string): string[] {
+    return Object.entries(this.pkg.actions).flatMap(([id, action]) => (action.connection === connection ? [id] : []))
   }
 
   /** Null: the package has no such tool. */
@@ -238,7 +243,7 @@ export class PreparedRelease {
     const connection = own(this.pkg.connections?.connections ?? {}, name)
     const { owner } = this.pkg.manifest
     const made = connection?.kind === KNOWLEDGE && connection.test_documents !== undefined
-      ? createStandIn({ base: connection.base!, documents: connection.test_documents.flatMap((id) => own(this.pkg.documents, id) ?? []), owner: owner.startsWith('role:') ? owner.slice(5) : 'administrator' })
+      ? createStandIn({ base: connection.base ?? connection.bases?.[0] ?? connection.label!, isOneOfMany: connection.base === undefined, documents: connection.test_documents.flatMap((id) => own(this.pkg.documents, id) ?? []), owner: owner.startsWith('role:') ? owner.slice(5) : 'administrator' })
       : null
     this.standIns.set(name, made)
     return made

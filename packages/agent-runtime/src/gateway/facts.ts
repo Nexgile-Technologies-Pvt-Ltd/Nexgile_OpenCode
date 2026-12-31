@@ -1,10 +1,10 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import type { ActionRequest, RunScope, SeenThrough } from '../contracts/index.ts'
-import { baseOfAccount } from '../connectors/knowledge/account.ts'
+import { baseOfAccount, groupOfAccount } from '../connectors/knowledge/account.ts'
 import { Eyes, talkersOf } from '../observations/index.ts'
 import { personIn } from '../people/testers.ts'
-import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, listRunsAround, listStarters, listTalkers, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, basesOfGroup, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, listRunsAround, listStarters, listTalkers, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
 import type { Accounts, DocumentReads, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 export class StoredFacts implements GatewayFacts {
@@ -67,7 +67,10 @@ export class StoredFacts implements GatewayFacts {
 
   async isForTests(areaId: string, connection: string): Promise<boolean> {
     return this.store.inArea(areaId, async (tx) => {
-      const base = baseOfAccount(connection)
+      const [base, group] = [baseOfAccount(connection), groupOfAccount(connection)]
+      // a try would search in all of them
+      const several = group && (await basesOfGroup(tx, group))
+      if (several) return several.length > 0 && several.every(({ forTests }) => forTests)
       return (base === null ? await getConnection(tx, connection) : await getBase(tx, base))?.forTests === true
     }, 'gateway.connection')
   }

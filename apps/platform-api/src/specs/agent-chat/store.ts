@@ -22,14 +22,17 @@ import type {
   AgentChatQuestions,
   AgentChatTurnChange,
 } from '@nexgile/platform-client'
-import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type KnowledgeRead } from '@nexgile/platform-client'
+import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type DepthCheck, type KnowledgeRead } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
+import { countFlags, type WithFlags } from '../flags/stored.ts'
 import type { DraftedFrom } from './drafted-from.ts'
 import type { WithUndo } from './take-back.ts'
 import { helperJson, helpersColumn, type HelperRow } from './helpers.ts'
 import { referenceJson, storedReferencesOf, type StoredReference } from './references.ts'
+import { workJson, workOf, type StoredWork } from './work.ts'
+import { pagesOf, type StoredPage } from './written-pages.ts'
 
 export interface AgentChatRow {
   id: string
@@ -129,6 +132,8 @@ export interface AgentChatMessageRow {
   stepsSeq: number | null
   /** QAL-1: how many of the steps that are kept did not work. */
   failedSteps: number
+  /** TIM-1: how many of them wrote something. */
+  writes: number
   /** QAL-1: how many steps of a finished answer were to write something, when not one of them worked; 0 for any other answer. */
   nothingWritten: number
   /** QAL-1: how many of them failed after the last one that worked, when one did: the end of what it was to write may be missing. */
@@ -136,6 +141,11 @@ export interface AgentChatMessageRow {
   /** LIV-3: the answer's helpers in their order (helpers.ts), and the `seq` of the last one that changed. */
   helpers: HelperRow[]
   helpersSeq: number | null
+  /** TIM-1: how the work of an answer stands that goes on over several parts (work.ts; null: it has one turn), and the pages that it writes (written-pages.ts). */
+  work: StoredWork | null
+  /** DPH-5: how the check of the requirements that it wrote stands (specs/depth/check-store.ts); null: none began. */
+  depth: DepthCheck | null
+  pages: StoredPage[]
   /** The long tool that a question's button asked for (workflow-caps.ts); null for an answer. */
   task: AgentChatTask | null
   /** LIV-6: the question and the answer with which a chat begins that goes on from another one (summary.ts); when the person corrected it. */
@@ -146,7 +156,9 @@ export interface AgentChatMessageRow {
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead' | 'todo' | 'helpers'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead' | 'todo' | 'helpers' | 'work' | 'pages'> & {
+  work: unknown
+  pages: unknown
   todo: unknown
   helpers: unknown
   repositoriesNotRead: unknown
@@ -168,8 +180,10 @@ const chatOf = (r: RawChat): AgentChatRow => ({ ...r, context: chatContextOf(r.c
 
 const num = (v: string | null): number | null => (v === null ? null : Number(v))
 
-const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledgeRead, todo, helpers, ...r }: RawMessage): AgentChatMessageRow => ({
+const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledgeRead, todo, helpers, work, pages, ...r }: RawMessage): AgentChatMessageRow => ({
   ...r,
+  work: workOf(work),
+  pages: pagesOf(pages),
   todo: todoOf(todo),
   helpers: Array.isArray(helpers) ? (helpers as HelperRow[]) : [],
   repositoriesNotRead: storedNotRead(repositoriesNotRead),
@@ -212,9 +226,11 @@ const messageColumns = (tx: OrgTx) =>
               from spec_documents d
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
     delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly", ${taskColumn(tx)},
-    todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
+    work, depth_check as "depth", written_pages as "pages", todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
     case when step_count > 0 then (select count(*)::int from spec_agent_chat_steps s
       where s.org_id = spec_agent_chat_messages.org_id and s.message_id = spec_agent_chat_messages.id and s.state = 'failed') else 0 end as "failedSteps",
+    case when work is not null and step_count > 0 then (select count(*)::int from spec_agent_chat_steps s
+      where s.org_id = spec_agent_chat_messages.org_id and s.message_id = spec_agent_chat_messages.id and s.kind = 'write' and s.state = 'done') else 0 end as "writes",
     case when step_count > 0 and status = 'done' then (select case when bool_and(s.state = 'failed') filter (where s.kind = 'write') and count(*) >= step_count
         then (count(*) filter (where s.kind = 'write'))::int else 0 end from spec_agent_chat_steps s
       where s.org_id = spec_agent_chat_messages.org_id and s.message_id = spec_agent_chat_messages.id) else 0 end as "nothingWritten",
@@ -482,7 +498,9 @@ export function shownProposals(proposals: readonly AgentChatProposal[]): AgentCh
       return shown
     }
     if (p.kind !== 'document') return p
-    const { sources: _sources, ...shown } = p as typeof p & { sources?: unknown }
+    // SOU-2: what a flag says of another place is for who may open that place (`specs.flags.proposed`): here is how many there are
+    const { sources: _sources, flags, ...rest } = p as typeof p & { sources?: unknown } & WithFlags
+    const shown = flags && flags.length > 0 ? { ...rest, flagCounts: countFlags(flags) } : rest
     // PGE-7: what a summary was made from is kept for Create
     return shown.onePage ? { ...shown, onePage: { of: shown.onePage.of, words: shown.onePage.words, sources: shown.onePage.sources } } : shown
   })
@@ -530,6 +548,8 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.nothingWritten > 0 && m.proposals.length === 0 && !changes?.length ? { nothingWritten: m.nothingWritten } : {}),
     ...(m.role === 'agent' && m.lastWritesFailed > 0 ? { lastWritesFailed: m.lastWritesFailed } : {}),
     ...(m.role === 'agent' && m.helpers.length > 0 ? { helpers: m.helpers.map(helperJson) } : {}),
+    ...(m.role === 'agent' && m.work ? { work: workJson(m.work, m) } : {}),
+    ...(m.role === 'agent' && m.depth ? { depth: m.depth } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.task ? { task: m.task } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),

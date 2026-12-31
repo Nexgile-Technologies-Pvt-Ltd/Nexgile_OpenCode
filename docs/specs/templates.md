@@ -28,6 +28,47 @@ opened it, **Save template** saves nothing and says so; your text stays in the b
 section. Under the box, a line shows the size and the limit; past the limit it turns red and **Save template** is turned
 off, and the server refuses a longer text too (422 `limit_reached`).
 
+## The page of a feature
+
+Behind the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth), which is off at first (DPH-2, #2237). While it is off,
+the page above is as described, and a new feature starts with [five sections of its own](features.md#the-features-page).
+
+With it, **Settings**, **Templates** has a tab for each kind of page, in the order in which people write them: **Product page**,
+**Feature**, **Change** (the documents of a spec, with the writing standard above them), **Design**, **Work item** and **Test**. The tab is
+in the address (`?tab=feature`). Beside the tabs, an organisation's Owners and Admins choose **This project** or **The organisation**.
+Test cases have no template: their tab leads to the skill that says how the agent writes them. The Word template is on the first tab.
+
+The tab **Feature** holds the page that each new feature starts with, whoever makes it: a person with **New feature**, a program over
+the [MCP server](mcp.md), the agent in a chat, a run that reads an old program, and a page published from a private area. Ours has five sections:
+
+| Section | What goes in it |
+|---|---|
+| Overview | Who uses it, what for, and where it starts |
+| Words | Terms that a reader could take another way |
+| Requirements | One part like the example for each thing that somebody can do: a number that never changes, a user story, and acceptance criteria |
+| Rules | Limits, amounts, times and rights that hold for all of them |
+| Not part of this | What a reader might expect and will not find |
+
+- **Which text counts**: the project's own, else the organisation's, else ours in the project's language (English, German or French). It is looked
+  up when a page is made, so a text of the organisation also reaches the projects that it had before. A page that exists never changes
+  when a template does.
+- **Page** and **Markdown** show the same text. In **Page** you write as in a document; lines that you do not touch stay as they were typed.
+- `{{title}}` becomes the feature's name and `{{prefix}}` the letters in the numbers of its requirements, a prefix that no other document of the
+  project has. Nothing else is filled in.
+- **What a page made from it will lack** is said under the text while you write, and keeps nobody from saving: no section for requirements
+  (nothing on the page is counted, checked or tested as one), a placeholder that nothing fills in, a broken table, a requirement number that
+  would be the same on each page. **Show the line** goes there.
+- **Try it with a made-up feature** shows the page that the text makes, also before it is saved. Nothing of it is stored.
+- **Take back our text** asks again first. In a project whose organisation has a text, that one comes back. When somebody saved another text
+  meanwhile, that one stays and is shown: nobody takes back a text that they have not seen.
+- **A text that is not saved** waits in the tab for the person who wrote it, also after a reload and when the sign-in ended by itself. Signing
+  out takes it away.
+- It holds up to 32 KB, less than the others: the agent reads it before each page that it writes.
+
+What the agent writes is put into the form of the template: its sections in the template's order under the template's headings, the ones that it
+left out with their line of guidance, and a section of its own after the one that it followed. The agent is told what was added or renamed. A page
+that a person wrote, as one of a private area, keeps every line and its own headings; only missing sections are added.
+
 ## Writing standard for requirements
 
 Above the list, **Writing standard for requirements** (GRN-9, #692) sets how the project's new requirements documents
@@ -93,6 +134,16 @@ in an open question when no source answers it, or in the words "not needed" with
 The list is data, `packages/spec-model/src/requirement-cases.ts`, in English, German and French. A project whose documents
 are in German or French has it in that language.
 
+### How the agent gets it
+
+The server puts the project's list, as it is now, under the requirements writing rules whenever an agent reads them: with
+`read_skill` in a chat, before a question about a requirements document, and in the prompt of Draft and Refine. No copy of
+it stands in a skill's text, so a case that is switched off is not asked any more. Somebody who changes the list while an
+answer is written sends the agent back to it: the next suggestion answers `rules_not_read` until the list was read again.
+A team that untied our requirements rules and tied a skill of its own to `requirements.write` has the list under that one.
+The words of an own case are the project's instructions, as a skill is: they ask about a requirement, and give the agent no
+tool and no right. All of this holds with the switch `specs.full_depth` on.
+
 ### Whose list it is
 
 Nobody has to choose: without a change every project has our list. With the switch `specs.full_depth` on, a project's
@@ -127,6 +178,7 @@ For each requirement of a requirements document and each rule of a feature docum
 - **An agent never overwrites a person.** What each of them said stands in a row of its own. A person's "not needed" always
   counts; a person's question counts until an agent finds the criteria that answer it; taken back, what the agent found
   is there again. Nobody can say "answered" by hand.
+- **What the agent only suggests waits too.** It may name a criterion of a suggestion: the case is `missing` until a person accepts it.
 - **It follows the text**, also when the requirement gets another number or title, or is cut out of one page and pasted
   into another page of the project. A copy gets nothing. `isOutdated` says that the requirement reads differently than
   when the agent looked.
@@ -170,6 +222,7 @@ Each placeholder is replaced wherever it appears, and nothing else in the text c
 | Problem and goals, Users and journeys, Measures of success, Constraints and non-goals (`product-*`) | the starter product documents, the same way |
 | System overview, Service, Module, Decision (`system-design-*`) | a new system design document of that scope; a Decision's template may hold `{{today}}`, the day the document is made (DOC-3) |
 | Work item description (`work-item`) | the Purpose of a new work item created without one |
+| Page of a feature (`feature`) | a new feature, with `specs.full_depth` ([The page of a feature](#the-page-of-a-feature)) |
 
 The built-in text of each is exactly what the code writes when a project has no template of its own, with the
 placeholders where the title and the description go, so a project that never edits a template sees no change. The
@@ -186,7 +239,8 @@ An organisation's Owners and Admins see a choice above the list on the Templates
 **The organisation (for new projects)**. An organisation template is copied into every project created afterwards, when it is
 created, and becomes that project's own template, which the project's Admins can change or reset. Projects that exist
 are not changed, and changing or resetting the organisation's template later does not change the projects that copied
-it. Every member of the organisation may read the organisation's templates.
+it. Every member of the organisation may read the organisation's templates. The [page of a feature](#the-page-of-a-feature) is not copied:
+each project without a text of its own finds the organisation's when it makes a page.
 
 ## Activity and audit
 

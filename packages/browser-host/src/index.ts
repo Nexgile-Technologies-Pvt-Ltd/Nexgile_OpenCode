@@ -51,6 +51,8 @@ export {
   stoppedOnItsOwn,
   VIDEO_MAX,
 } from './recording'
+export { BrowserFilms, type FilmHost } from './film/film'
+export { openFilmPage, type FilmPage } from './film/page'
 export { BrowserTracing, type BrowserTraceLog, type SavedTrace, TRACE_KEPT, TRACE_SHOT_MAX, type TracingHost } from './tracing'
 export {
   type BrowserSignInAction,

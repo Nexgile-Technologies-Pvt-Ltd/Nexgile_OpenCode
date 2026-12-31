@@ -1,10 +1,10 @@
 /** PAS-1: what is kept of a commit's words: a title that says something, tickets, a day that can be; never a person or a secret. */
 import { describe, expect, test } from 'bun:test'
 import { leftOutWithoutReading } from '../left-out.ts'
-import { daysOf, saysNothing, textOf } from '../sources.ts'
+import { daysOf, kept, People, saysNothing, textOf } from '../sources.ts'
 
 const of = (message: string, subjects: string[] = [], request: { title: string; body: string; people?: string[] } | null = null, people: string[] = []) =>
-  textOf({ message, subjects }, request && { people: [], ...request }, people)
+  textOf({ message, subjects }, request, request ? [...people, ...(request.people ?? [])] : people)
 
 describe('the title', () => {
   test('behind what each host writes', () => {
@@ -36,6 +36,12 @@ describe('the title', () => {
     for (const title of ['Fix basket', 'fix: sum of the basket', 'Update prices', 'Login', 'feat: PayPal', 'Test accounts for shops', '決済を追加', '配送料の修正', '修复登录', 'Ads', 'Salad bar', 'Add 3D view', 'Ébauche du panier', 'Rückgaben']) expect([title, saysNothing(title)]).toEqual([title, false])
   })
 
+  test('small steps on the way are not told beside it', () => {
+    expect(of('Merge pull request #4 from harbor/menu\n\nPrint the menu of the week', ['The menu of the week', 'wip', 'typo', 'fix typos', 'fix lint', 'prettier'])).toMatchObject({ title: 'Print the menu of the week', note: 'The menu of the week' })
+    expect(of('Fix a typo in the menu').title).toBe('Fix a typo in the menu')
+    expect(of('Menu\n\nFormat the prices as euros').note).toBe('Format the prices as euros')
+  })
+
   test('a very long title is cut and no text takes long', () => {
     expect(of(`Basket ${'with everything '.repeat(400)}`).title.length).toBeWithin(190, 201)
     const began = performance.now()
@@ -56,6 +62,15 @@ describe('the tickets', () => {
 })
 
 describe('what is never kept', () => {
+  test('the name of a customer whose address stands beside it', () => {
+    const { title, note } = of('Fix the bill of Rosalind Quist, rosalind.quist@guest-mail.test (#16)\n\nQuist, Rosalind paid twice. Rosalind called again.')
+    expect(`${title} ${note}`).not.toMatch(/rosalind|quist/i)
+    expect(title).toStartWith('Fix the bill of ')
+    expect(note).toContain('paid twice')
+    // an address that names no person takes nothing away
+    expect(of('Fix the order service, order.desk@shop.test').title).toStartWith('Fix the order service, ')
+  })
+
   test('names, addresses, telephone numbers and keys', () => {
     const key = ['AKIA', 'IOSFODNN7', 'EXAMPLQ'].join('')
     const { title, note } = of(
@@ -115,4 +130,15 @@ describe('what is not told without asking an agent', () => {
     // more files than could be counted
     expect(work('The whole shop', { fileCount: null, files: [] })).toBeNull()
   })
+})
+
+test('many names cost no more than few, and take the same words out', () => {
+  const names = ['Ada Lovelace', 'j.doe-x', 'Jean-Luc Picard', 'kim@example.test', '123+octo@users.example.test', 'Müller, Eva', 'O’Brien Sean', 'ghost']
+  const many = new People([...names, ...Array.from({ length: 5_000 }, (_, i) => `Person${i} Surname${i}`)])
+  const texts = ['Thanks Ada for the basket', 'As J.Doe-x said', 'Jean-Luc wants a list, and Picard too', 'ask kim or octo', 'Eva Müller, Eva', 'lovelace in lower case', 'by Surname42', 'O’Brien', 'a ghost in the shell', 'nobody here']
+  for (const text of texts) expect(kept(text, many)).toBe(kept(text, many.names))
+  expect(kept(texts[0]!, many)).toBe('Thanks [name] for the basket')
+  const from = performance.now()
+  for (let i = 0; i < 20_000; i++) kept(`Change number ${i} of the basket and its sum for the shop`, many)
+  expect(performance.now() - from).toBeLessThan(4_000)
 })

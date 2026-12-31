@@ -4,30 +4,18 @@
 import { describe, expect, test } from 'bun:test'
 import { CARRY_BYTES, CARRY_FILES, filesThatSpeak, thingOf, thingOfPath, withWords } from '../from-code/carries.ts'
 import { brokenFiles } from '../from-code/containers.ts'
-import { asOneSystem, filesToRead, findParts, partsOfRepository, type FoundPart } from '../from-code/find.ts'
+import { findParts, type FoundPart } from '../from-code/find.ts'
 import { asPeopleCallThem } from '../from-code/names.ts'
+import { asCodeSays } from '../from-code/reached.ts'
+import { FIXTURE_MAPS } from './fixture-maps.ts'
+import { arrowsOf, filesOfFixture, fixtures, readDeep } from './read-deep.ts'
 import { MADE_UP, repositoryOf } from './repositories.ts'
 import { SHOP_SECRETS, SMALL_SHOP, SMALL_SHOP_ARROWS, SMALL_SHOP_PARTS } from './small-shop.ts'
 
 const REPOSITORY = 'acme/summit'
-/** As a run reads a repository: the build files, then the files that speak to others. */
-function read(files: Record<string, string>, repository = REPOSITORY): FoundPart[] {
-  const all = repositoryOf(files)
-  const texts = (paths: readonly string[]) => new Map(paths.flatMap((p) => (all.texts.has(p) ? [[p, all.texts.get(p)!] as const] : [])))
-  const found = findParts([{ name: repository, files: { paths: all.paths, texts: texts(filesToRead(all.paths)) } }])
-  return asPeopleCallThem(withWords(repository, found, texts(filesThatSpeak(repository, all.paths, found))))
-}
+const read = (files: Record<string, string>, repository = REPOSITORY): FoundPart[] => readDeep([{ name: repository, files: repositoryOf(files) }])
 /** The same of several repositories, which are one system. */
-function readAll(repositories: Record<string, Record<string, string>>): FoundPart[] {
-  const all = Object.entries(repositories).map(([name, files]) => ({ name, files: repositoryOf(files) }))
-  let parts = asOneSystem(all.flatMap((r) => partsOfRepository(r.name, r.files)))
-  for (const { name, files } of all) parts = withWords(name, parts, new Map(filesThatSpeak(name, files.paths, parts).flatMap((p) => (files.texts.has(p) ? [[p, files.texts.get(p)!] as const] : []))))
-  return asPeopleCallThem(parts)
-}
-const arrowsOf = (parts: readonly FoundPart[]) => {
-  const names = new Map(parts.map((p) => [p.key, p.name]))
-  return parts.flatMap((p) => p.uses.map((u) => `${p.name} > ${names.get(u)}: ${p.words?.find((w) => w.key === u)?.word ?? '-'}`)).sort()
-}
+const readAll = (repositories: Record<string, Record<string, string>>): FoundPart[] => readDeep(Object.entries(repositories).map(([name, files]) => ({ name, files: repositoryOf(files) })))
 
 describe('the small shop', () => {
   test('every part that a person listed, as people call it and as its files do, and no other', () => {
@@ -39,6 +27,102 @@ describe('the small shop', () => {
   test('no address, user, password or key of a settings file is in it', () => {
     const said = JSON.stringify(read(SMALL_SHOP))
     for (const secret of SHOP_SECRETS) expect(said).not.toContain(secret)
+  })
+})
+
+describe('the sample repositories, against what a person wrote down', () => {
+  for (const [name, map] of Object.entries(FIXTURE_MAPS)) {
+    test(name, () => {
+      const parts = readDeep([{ name: `acme/${name}`, files: filesOfFixture(name) }])
+      expect(parts.map((p) => [p.name, p.kind]).sort()).toEqual(map.parts.map((p) => [...p]).sort())
+      expect(arrowsOf(parts)).toEqual([...map.arrows].sort())
+    })
+  }
+  test('a new sample with a build file needs its list too', () => {
+    const builds = /(^|\/)(package\.json|compose\.ya?ml|pom\.xml|go\.mod|pyproject\.toml)$|\.(sln|cbl|jcl)$/
+    expect(fixtures().filter((f) => !(f in FIXTURE_MAPS) && [...filesOfFixture(f).paths].some((p) => builds.test(p)))).toEqual([])
+  })
+  test('nothing that has the answer lies in the shop’s repository: its texts name no arrow', () => {
+    expect([...filesOfFixture('depth-shop').texts.values()].some((t) => /mermaid|```component/.test(t))).toBe(false)
+  })
+})
+
+describe('one block of settings that every service has', () => {
+  const block = 'x-env: &env\n  STOCK_URL: http://stock:1\n  PAY_URL: http://pay:2\n  MAIL_URL: http://mail:3\nservices:\n'
+  const service = (name: string, files: Record<string, string>) => Object.fromEntries([[`${name}/package.json`, `{"name":"${name}","scripts":{"start":"node a.js"},"dependencies":{"express":"5"}}`], ...Object.entries(files).map(([p, t]) => [`${name}/${p}`, t])])
+  const system = (files: { web?: Record<string, string>; pay?: Record<string, string>; stock?: Record<string, string>; mail?: Record<string, string> }, more: Record<string, string> = {}) => ({
+    'compose.yaml': block + ['web', 'stock', 'pay', 'mail'].map((n) => `  ${n}: { build: ${n}, environment: *env }\n`).join(''),
+    ...service('web', files.web ?? {}), ...service('pay', files.pay ?? {}), ...service('stock', files.stock ?? {}), ...service('mail', files.mail ?? {}), ...more,
+  })
+  const arrows = (...args: Parameters<typeof system>) => arrowsOf(read(system(...args))).map((a) => a.replace(/:.*/, ''))
+  test('an arrow is there where the code names the setting', () => {
+    expect(arrows({ web: { 'src/a.ts': 'fetch(process.env.STOCK_URL)\nfetch(process.env.PAY_URL)' }, pay: { 'src/a.ts': 'fetch(process.env.MAIL_URL)' }, stock: { 'src/a.ts': 'listen()' }, mail: { 'src/a.ts': 'fetch(process.env.STOCK_URL)' } })).toEqual(['Mail > Stock', 'Pay > Mail', 'Stock > Mail', 'Stock > Pay', 'Web > Pay', 'Web > Stock'])
+  })
+  test('also through what a shared file makes of it, and through the one that uses that', () => {
+    const shared = {
+      'common/src/settings.ts': "export const addresses = () => ({ stock: read('STOCK_URL'), pay: read('PAY_URL') })",
+      'common/src/mail.ts': "const address = () => read('MAIL_URL')\nexport async function openMail() {\n  return connect(address())\n}\nexport async function tellPeople(text) {\n  const box = await openMail()\n  await box.send(text)\n}",
+    }
+    expect(arrows({ web: { 'src/a.ts': 'const { stock } = addresses()\nstock.ask()' }, pay: { 'src/a.ts': "import { tellPeople } from 'common'\ntellPeople('paid')" }, stock: { 'src/a.ts': 'const { pay } = addresses()' }, mail: { 'src/a.ts': "import { openMail } from 'common'" } }, shared)).toEqual(['Mail > Pay', 'Mail > Stock', 'Pay > Mail', 'Stock > Pay', 'Web > Stock'])
+  })
+  test('nothing is taken away where no code names a setting, and none from a part without code', () => {
+    const all = ['Mail > Pay', 'Mail > Stock', 'Pay > Mail', 'Pay > Stock', 'Stock > Mail', 'Stock > Pay', 'Web > Mail', 'Web > Pay', 'Web > Stock']
+    expect(arrows({})).toEqual(all)
+    expect(arrows({ web: { 'src/a.ts': 'x' }, pay: { 'src/a.ts': 'y' }, stock: { 'src/a.ts': 'z' } })).toEqual(all)
+  })
+  test('a setting that only one part has stays an arrow, whatever its code says', () => {
+    const parts = [{ name: 'Web', key: 'web', kind: 'service' as const, line: null, code: [{ repository: 'a/b', path: 'web' }], uses: ['pay'], reaches: [{ key: 'pay', setting: 'PAY_URL' }], seenIn: [] }, { name: 'Pay', key: 'pay', kind: 'service' as const, line: null, code: [{ repository: 'a/b', path: 'pay' }], uses: [], seenIn: [] }]
+    expect(asCodeSays('a/b', parts, new Map([['web/a.ts', 'nothing'], ['pay/a.ts', 'process.env.PAY_URL']]))).toEqual(parts)
+  })
+})
+
+describe('a setting that no start file has', () => {
+  const service = (name: string, code: string, more: Record<string, string> = {}) => ({ [`services/${name}/package.json`]: JSON.stringify({ name, scripts: { start: 'node index.js' }, dependencies: { express: '5' } }), [`services/${name}/index.js`]: `const app = require('express')()\n${code}\napp.listen(8080)\n`, ...more })
+  const asks = (setting: string, path = '/books') => `fetch(process.env.${setting} + '${path}')`
+
+  test('its name says whom the code asks, and the call what for', () => {
+    expect(arrowsOf(read({ ...service('stock', ''), ...service('pay', asks('STOCK_URL')), ...service('mail', `${asks('PAY_SERVICE_BASE_URL', '/payments/1')}\n${asks('STOCK_API_HOST')}`) }))).toEqual(['Mail > Pay: payments', 'Mail > Stock: books', 'Pay > Stock: books'])
+  })
+  test('also from the repository of one service into that of another', () => {
+    const only = (name: string, code: string) => Object.fromEntries(Object.entries(service(name, code)).map(([path, text]) => [path.slice(`services/${name}/`.length), text]))
+    expect(arrowsOf(readAll({ 'acme/stock': only('stock-service', ''), 'acme/pay': only('pay', asks('STOCK_URL')) }))).toEqual(['Pay > Stock: books'])
+  })
+  test('nothing is said of itself, of a page, of two that are called alike, in a remark, or when a start file gives another address', () => {
+    expect(arrowsOf(read({ ...service('stock', asks('STOCK_URL')), ...service('pay', '') }))).toEqual([])
+    expect(arrowsOf(read({ 'web/package.json': '{"name":"web","scripts":{"start":"vite"},"dependencies":{"react":"19"}}', ...service('pay', asks('WEB_URL')) }))).toEqual([])
+    expect(arrowsOf(read({ ...service('stock', ''), ...service('stock-api', ''), ...service('pay', asks('STOCK_URL')) }))).toEqual([])
+    expect(arrowsOf(read({ ...service('stock', ''), ...service('pay', `// ${asks('STOCK_URL')}`) }))).toEqual([])
+    const elsewhere = { 'compose.yaml': 'services:\n  pay: { build: services/pay, environment: { STOCK_URL: "https://books.example.test/v1" } }\n  stock: { build: services/stock }\n' }
+    const parts = read({ ...service('stock', ''), ...service('pay', asks('STOCK_URL')), ...elsewhere })
+    expect(arrowsOf(parts)).toEqual([])
+    expect(JSON.stringify(parts)).not.toMatch(/told|example\.test/)
+  })
+  test('of forty services that ask one another in a ring, every arrow is there', () => {
+    const all = Array.from({ length: 40 }, (_, i) => service(`unit-${i + 1}`, asks(`UNIT_${((i + 1) % 40) + 1}_URL`)))
+    expect(arrowsOf(read(Object.assign({}, ...all)))).toEqual(Array.from({ length: 40 }, (_, i) => `Unit ${i + 1} > Unit ${((i + 1) % 40) + 1}: books`).sort())
+  })
+})
+
+describe('what a container starts', () => {
+  const compose = (services: string, files: Record<string, string>) => read({ 'compose.yaml': `services:\n${services}`, ...files })
+  test('the folder of the program is the part, and pages make it an application', () => {
+    const parts = compose('  front: { build: ., command: bun apps/front/src/main.ts }\n  orders: { build: ., command: bun services/orders/src/main.ts }\n  sync: { build: ., command: python -m sync.main }\n', { 'package.json': '{"name":"all","workspaces":["apps/*"]}', 'apps/front/src/main.ts': '', 'apps/front/src/pages/home.tsx': '', 'services/orders/src/main.ts': '', 'services/orders/src/mail/letter.html': '', 'sync/main.py': '' })
+    expect(parts.map((p) => [p.name, p.kind, p.code.map((c) => c.path)])).toEqual([['Front', 'application', ['apps/front']], ['Orders', 'service', ['services/orders']], ['Sync', 'service', ['sync']]])
+  })
+  test('a program that plays a system of others is that system when somebody reaches it, and nothing when nobody does', () => {
+    const files = { 'package.json': '{"name":"all"}', 'services/pay/main.ts': 'fetch(process.env.BANK_URL)', 'tools/fake-bank.ts': '' }
+    const bank = (settings: string) => compose(`  pay: { build: ., command: bun services/pay/main.ts${settings} }\n  bank: { build: ., command: bun tools/fake-bank.ts }\n`, files).map((p) => [p.name, p.kind])
+    expect(bank(', environment: { BANK_URL: "http://bank:9" }')).toEqual([['Pay', 'service'], ['Bank', 'outside']])
+    expect(bank('')).toEqual([['Pay', 'service']])
+  })
+  test('a line of the text at the root says what a folder is for', () => {
+    const parts = compose('  orders: { build: ., command: bun services/orders/main.ts }\n', { 'README.md': '# All\n\n| Folder | What |\n| --- | --- |\n| `services/orders` | Orders until they are shipped |\n', 'services/orders/main.ts': '' })
+    expect(parts[0]!.line).toBe('Orders until they are shipped')
+  })
+  test('values in memory that are called a queue are one, and others are not', () => {
+    const names = (name: string) => compose(`  ${name}: { image: "valkey/valkey:8" }\n`, {}).map((p) => [p.name, p.line, p.product ?? null])
+    expect(names('queue')).toEqual([['Queue', 'Messages between parts', 'Redis']])
+    expect(names('cache')).toEqual([['Redis', 'Values in memory: a cache, a queue', null]])
   })
 })
 
@@ -127,7 +211,7 @@ describe('several repositories', () => {
     const parts = readAll({ 'acme/web': web, 'acme/catalog': catalog, 'acme/ordering': ordering })
     expect(parts.map((p) => p.name)).toEqual(['Storefront', 'Catalog', 'Ordering', 'PostgreSQL', 'RabbitMQ'])
     expect(arrowsOf(parts)).toEqual([
-      'Catalog > PostgreSQL: products, price lists', 'Ordering > Catalog: stock', 'Ordering > PostgreSQL: order lines, orders', 'Ordering > RabbitMQ: order placed', 'Storefront > Catalog: products, price lists', 'Storefront > Ordering: orders',
+      'Catalog > PostgreSQL: products, price lists', 'Ordering > Catalog: stock', 'Ordering > PostgreSQL: orders, order lines', 'Ordering > RabbitMQ: order placed', 'Storefront > Catalog: products, price lists', 'Storefront > Ordering: orders',
     ].sort())
   })
   test('a host that no repository starts is nowhere in the answer, and an address on the internet is no part', () => {

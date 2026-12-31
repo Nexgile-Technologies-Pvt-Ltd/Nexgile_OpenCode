@@ -421,6 +421,8 @@ export interface RedirectMetadata {
   messageId?: string;
   /** Who sent it when not the person (coordinator, GitHub, the app): words the model's note */
   sender?: NonNullable<import('@nexgile/core/types').Message['sender']>;
+  /** What the model is told beside the words (DOR-1: they came from outside the app) */
+  note?: string;
 }
 
 export interface PendingSteer extends RedirectMetadata {

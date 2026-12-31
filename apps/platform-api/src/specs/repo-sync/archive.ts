@@ -5,7 +5,7 @@
  * (`.nexgile/specs`, `.nexgile/steering`) when none is connected.
  *
  * The secret check applies as for an export (422 `secret_in_export`, naming the file and line), an archive holds at
- * most 2,000 files and 50 MB (422 `limit_reached`), and every download is recorded (`specs.repo.downloaded`, with
+ * most 5,000 files and 50 MB (422 `limit_reached`), and every download is recorded (`specs.repo.downloaded`, with
  * counts and bytes, never the text). The zip's entries carry a fixed time, so the same documents give the same bytes.
  * A spec's document images are in its `assets/` folder, as an export writes them (SPC-17). The project's holds the pages of Knowledge too when
  * they are asked for (KNW-2).

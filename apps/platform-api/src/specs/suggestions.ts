@@ -119,6 +119,7 @@ import {
 import { proposeBlocksChange } from '@nexgile/spec-editor/block-changes'
 import { applySuggestionSteps, type SuggestionStepsRefusal } from '@nexgile/spec-editor/suggestion-steps'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
+import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -215,6 +216,8 @@ export interface SuggestionRow {
   authorName: string | null
   source: SuggestionSource
   sourceRef: SuggestionSourceRef | null
+  /** DPH-1: the title of the finished change it comes from, for a reader who may open that. */
+  finishedSpec?: string | null
   sourceKey: string
   kind: SuggestionKindName
   anchor: { quote?: Partial<SpecQuote>; start?: unknown; end?: unknown }
@@ -245,7 +248,8 @@ export interface SuggestionRow {
 
 const ROW_COLUMNS = (tx: OrgTx) => tx.fragment`
   s.id, s.project_id as "projectId", s.document_id as "documentId", s.author_user_id as "authorUserId", ua.display_name as "authorName",
-  s.source, s.source_ref as "sourceRef", s.source_key as "sourceKey", s.kind, s.anchor, s.before_text as "beforeText", s.after_text as "afterText",
+  s.source, s.source_ref as "sourceRef",
+  case when s.source_ref ? 'finishedSpecId' then (select left(f.title, 200) from specs f where f.org_id = s.org_id and f.id = (s.source_ref->>'finishedSpecId')::uuid and f.deleted_at is null) end as "finishedSpec", s.source_key as "sourceKey", s.kind, s.anchor, s.before_text as "beforeText", s.after_text as "afterText",
   s.after_sha256 as "afterSha256", s.accepted_text as "acceptedText", s.truncated, s.note, s.decision_note as "decisionNote", s.status, s.marks_seen_at as "marksSeenAt",
   s.decided_by as "decidedBy", ud.display_name as "decidedByName", s.decided_at as "decidedAt", s.answers_thread_id as "answersThreadId", s.settles_thread_ids as "settlesThreadIds",
   exists (select 1 from spec_comment_threads t where t.org_id = s.org_id and t.id = s.answers_thread_id and t.document_id = s.document_id) as "answersHere",
@@ -271,7 +275,7 @@ export function suggestionJson(r: SuggestionRow) {
     authorUserId: r.authorUserId,
     authorName: r.authorName,
     source: r.source,
-    sourceRef: r.sourceRef ?? {},
+    sourceRef: { ...r.sourceRef, ...(r.finishedSpec ? { finishedSpec: r.finishedSpec } : {}) },
     kind: r.kind,
     quote: { exact: String(quote.exact ?? ''), prefix: String(quote.prefix ?? ''), suffix: String(quote.suffix ?? '') },
     beforeText: r.beforeText,
@@ -941,8 +945,8 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
  */
 export type BlockSuggestionPlace = (doc: ReturnType<CollabDocAdapter['read']>, kind: SpecDocumentKind) => { from: number; to: number; markdown: string } | null
 
-/** A text as its kind of document has it: what agents write beside a task belongs to the task (`plainTaskMetaLines`). */
-const asWritten = (markdown: string, kind: SpecDocumentKind): string => (kind === 'tasks' ? plainTaskMetaLines(markdown) : markdown)
+/** A text as its kind of document has it: what agents write beside a task belongs to the task (`plainTaskMetaLines`), and `1.1.` before a criterion is a number of the list. */
+const asWritten = (markdown: string, kind: SpecDocumentKind): string => (kind === 'tasks' ? plainTaskMetaLines(markdown) : kind === 'requirements' || kind === 'feature' ? countedCriteria(markdown) : markdown)
 
 /** Why a whole-block suggestion was not written: it no longer fits the live document, or SPC-15 cannot put it there. */
 export type BlockSuggestionSkip = 'changed' | SuggestionTargetReason | 'misfit'

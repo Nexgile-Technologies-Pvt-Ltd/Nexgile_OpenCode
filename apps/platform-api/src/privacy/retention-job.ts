@@ -7,6 +7,8 @@
  * - used or expired sign-in state 7 days after it ended: `sign_in_attempts` (PLT-03 deletes them after a day) and
  *   `git_install_attempts` (PLT-05), and `user_git_link_attempts` (BRN-4's "Link your GitHub account");
  * - what it takes to undo a decision on suggestions (`spec_decision_undos`, LIV-5) a day after it;
+ * - threads from outside the app 180 days after they ended (`cowork_threads`, DOR-1), with their states and messages; the thread itself
+ *   stays in its workspace;
  * - webhook payloads after 7 days (`webhook_deliveries.payload`; the row stays for PLT-05's 14-day replay check);
  * - waitlist entries after 12 months (OPS-16);
  * - workspaces nobody opened for 90 days: their owner is warned at 60 and 83 days (`workspace.retention_warning`,
@@ -42,6 +44,8 @@ export const RETENTION_EVERY_SECONDS = 3600
 /** Expired invitations, used sign-in state and webhook payloads. */
 export const SHORT_RETENTION_DAYS = 7
 export const WAITLIST_RETENTION_DAYS = 365
+/** Threads from outside, after they ended. */
+export const COWORK_THREADS_RETENTION_DAYS = 180
 /** A workspace's owner is warned after this many days without it being opened. */
 export const WORKSPACE_WARNING_DAYS = [60, 83] as const
 /** And it is deleted after this many. */
@@ -71,6 +75,7 @@ export interface RetentionSummary {
   installAttempts: number
   gitLinkAttempts: number
   decisionUndos: number
+  coworkThreads: number
   webhookPayloads: number
   waitlist: number
   workspacesWarned: number
@@ -130,6 +135,8 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
         delete from user_git_link_attempts where coalesce(consumed_at, expires_at) < ${short} or expires_at < ${short} returning state_hash`
       const undos = await tx.named('privacy.retention_decision_undos')`
         delete from spec_decision_undos where decided_at < ${new Date(now.getTime() - UNDO_KEPT_MS)} returning id`
+      const threads = await tx.named('privacy.retention_cowork_threads')`
+        delete from cowork_threads where ended_at < ${new Date(now.getTime() - COWORK_THREADS_RETENTION_DAYS * DAY_MS)} returning id`
       const payloads = await tx.named('privacy.retention_webhook_payloads')`
         update webhook_deliveries set payload = null where payload is not null and received_at < ${short} returning delivery_id`
       const waitlist = await tx.named('privacy.retention_waitlist')`delete from waitlist where created_at < ${waitlistBefore} returning id`
@@ -155,6 +162,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
         installs: installs.length,
         links: links.length,
         undos: undos.length,
+        threads: threads.length,
         payloads: payloads.length,
         waitlist: waitlist.length,
         exportsExpired: exportsExpired.length,
@@ -176,6 +184,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
   count('git_install_attempts', deleted.installs)
   count('git_link_attempts', deleted.links)
   count('decision_undos', deleted.undos)
+  count('cowork_threads', deleted.threads)
   count('webhook_payloads', deleted.payloads)
   count('waitlist', deleted.waitlist)
   count('exports_expired', deleted.exportsExpired)
@@ -205,6 +214,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
     installAttempts: deleted.installs,
     gitLinkAttempts: deleted.links,
     decisionUndos: deleted.undos,
+    coworkThreads: deleted.threads,
     webhookPayloads: deleted.payloads,
     waitlist: deleted.waitlist,
     workspacesWarned: warned,
@@ -224,6 +234,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
     install_attempts_deleted: summary.installAttempts,
     git_link_attempts_deleted: summary.gitLinkAttempts,
     decision_undos_deleted: summary.decisionUndos,
+    cowork_threads_deleted: summary.coworkThreads,
     webhook_payloads_emptied: summary.webhookPayloads,
     waitlist_deleted: summary.waitlist,
     workspaces_warned: warned,

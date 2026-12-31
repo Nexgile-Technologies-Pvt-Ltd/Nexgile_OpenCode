@@ -1,7 +1,10 @@
-/** What a person typed into a form, by the names of its fields. */
+const inAnAddress = async (file: File): Promise<string> => (file.size === 0 ? '' : `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`)
+
+/** What a person typed into a form, by the names of its fields. A file comes as an address that holds all of it. */
 export async function typed(request: Request): Promise<Record<string, string>> {
-  const form = new URLSearchParams(await request.text())
-  return Object.fromEntries(form)
+  if (!request.headers.get('content-type')?.startsWith('multipart/form-data')) return Object.fromEntries(new URLSearchParams(await request.text()))
+  const fields = [...(await request.formData())]
+  return Object.fromEntries(await Promise.all(fields.map(async ([name, value]) => [name, typeof value === 'string' ? value : await inAnAddress(value)])))
 }
 
 /** After a form the browser opens a page, so that "Reload" does not send the form again. */

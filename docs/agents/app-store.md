@@ -19,6 +19,7 @@ There are two kinds:
 | Customer service | From the front desk to finance | One agent answers, and hands over to another one with other rights when it is about money | A finance system |
 | Sales | Sort new enquiries | Reads what somebody wants, a table says what happens next, and a second agent drafts the answer | |
 | Sales | Offer from a request | Finds the goods, looks up prices, adds up and takes off the discount. A person agrees to large offers | |
+| Sales | Prepare a visit | Puts one page together before somebody drives to a customer: who the company is, who works there, how to get there and when to leave. What costs money at Apollo is asked only after a yes | [Google Maps and Apollo, and LinkedIn if you like](visit-systems.md#one-page-before-a-visit) |
 | People | Leave request | Says yes at once where the rules are clear, and asks the manager in every other case. It never says no by itself | |
 | Finance | Refund from a letter | Reads a letter, looks at the invoice, decides by a rule and books | A finance system |
 | Finance | The claims of a day | Many claims, five at a time, each result checked by code | A finance system |
@@ -31,7 +32,8 @@ There are two kinds:
 | Law | Somebody asks for their data | Finds out what a person wants, checks the address they write from, and lists what has to be done until when | |
 
 Five of them are also the [templates](templates.md), which show how agents can work together. The help desk stands behind the [switches](new-parts.md) `studio.gaps.cht` and
-`studio.gaps.kbs`, because it begins with a conversation and a knowledge base.
+`studio.gaps.kbs`, because it begins with a conversation and a knowledge base. Prepare a visit stands behind `studio.gaps.cnx`, `studio.gaps.fil` and
+`studio.gaps.flw`, because it needs ready connections, writes a file and has steps that go on beside each other.
 
 ### For one industry
 

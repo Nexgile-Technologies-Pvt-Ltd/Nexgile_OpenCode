@@ -109,8 +109,8 @@ export const ASK_REASONS = ['public', 'many', 'deletes', 'rights', 'costs', 'sta
 export type AskReason = (typeof ASK_REASONS)[number]
 
 /** Why somebody whom an action names gets nothing of it, and what a person reads beside its text. As in the catalogue of ready connections. */
-export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already'] as const
-export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left'] as const
+export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another'] as const
+export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks'] as const
 /**
  * What would come of an action, for the person who says yes to it: the finished text with its values, who gets it and who is left out, what it costs. The
  * system says it, and changes nothing for that.
@@ -118,13 +118,18 @@ export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'w
 export type ShownBefore = {
   /** In whose name everybody sees it. */
   as?: { name: string; handle?: string }
-  /** One for each letter, post or record. `files`: of the case. `raw`: what goes out beside it, such as the text with its layout. The yes holds for it too. */
-  parts: Array<{ to?: string; title?: string; text?: string; files?: string[]; raw?: JsonObject }>
+  /** One for each letter, post or record. `files`: of the case. `raw`: what goes out beside it, such as the text with its layout. The yes holds for it too.
+   *  `described`: what each picture shows, for people who cannot see it, and null where nobody has written that. */
+  parts: Array<{ to?: string; title?: string; text?: string; files?: string[]; described?: Array<string | null>; raw?: JsonObject }>
   /** To how many people it goes, or how many records it changes. */
   people?: number
   records?: number
   leftOut?: Array<{ name: string; why: (typeof LEFT_OUT_BECAUSE)[number] }>
   facts?: Array<{ kind: (typeof SHOWN_KINDS)[number]; value: string }>
+  /** Of a change of rights: everybody who may open it before or after, those with a difference first. Null: nothing. */
+  rights?: Array<{ who: string; about?: string; before: string | null; after: string | null }>
+  /** Of a file: the version of now, and the one that people will see. */
+  versions?: Array<{ version: string; by: string | null; at: string | null; comment: string | null; isNow?: true }>
 }
 
 /** The code of an outcome when the system asks something back before it does the work. `asks` has it, when a person can answer. */
@@ -187,6 +192,15 @@ export interface CallMemory {
    * - Cancel: rejects while it waits.
    */
   turn?(of: { name: string; isOfAccount: boolean }, signal: AbortSignal): Promise<Turn | null>
+  /**
+   * What the other attempts of the same run have written down for this connection, however they ended, and the turn that holds them off meanwhile.
+   * Null: it was not our turn in the time of the call.
+   *
+   * - Repeat: the same attempt has the turn still, and hears what is written down by now.
+   * - Restart: the same attempt goes on with it, and others wait until the time of the turn is over.
+   * - Cancel: rejects while it waits.
+   */
+  inRun?(signal: AbortSignal): Promise<{ turn: Turn; written: JsonObject[] } | null>
 }
 
 /** The time in which nobody else of the Runtime changes the same thing. */
@@ -284,6 +298,18 @@ export interface ReadUse {
   ms: number
 }
 
+/** The terms of a system do not allow to keep what it answered. */
+export interface LeavesRecord {
+  /** The system whose terms these are, as people call it. */
+  system: string
+  /** Where they stand. */
+  docs: string
+  /** For so many hours after the end of the run the answer may stay in its record. 0: it leaves as soon as the run is over. */
+  hours: number
+  /** The fields of the answer, wherever they stand in it, whose values may be kept for ever, such as the number of a place. */
+  stays: string[]
+}
+
 /** Where a file of the case is now, in another system. */
 export interface PlacedFile {
   /** The number of the file of the case. */
@@ -323,6 +349,8 @@ export type ToolOutcome = (
       documents?: FoundDocument[]
       /** What the read took over there, from a system where each question costs money. */
       used?: ReadUse
+      /** From a read: the answer has to leave the record after the run. */
+      leaves?: LeavesRecord
       /** Which fields of the answer say something about a person. */
       personal?: PersonalFields
       /** Files that belong to the answer. */
@@ -527,14 +555,15 @@ export interface ToolConnector {
 
   /**
    * Whether nobody can see in this system afterwards that such a write has happened, such as the message of a bot that cannot read what it has
-   * sent. Then the yes of the system is the whole proof, and after a lost answer a person says it: the check of the package is not asked,
-   * because whatever it reads proves nothing. A connector without this method leaves something that a check can see.
+   * sent, or a post that somebody writes in the own name. Then the yes of the system is the whole proof, and after a lost answer a person says
+   * it: the check of the package is not asked, because whatever it reads proves nothing. A connector without this method leaves something that a
+   * check can see.
    *
    * - Repeat: the same answer.
    * - Restart: ask again.
    * - Cancel: does not concern it.
    */
-  leavesNoTrace?(operation: ToolCall['operation']): boolean
+  leavesNoTrace?(operation: ToolCall['operation'], input: JsonObject): boolean
 
   /**
    * For a system that comes to us, such as an action worker: null when one is there that can take this call. Else the run of `from` waits for

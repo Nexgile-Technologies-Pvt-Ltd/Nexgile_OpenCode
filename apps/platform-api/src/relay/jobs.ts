@@ -5,6 +5,8 @@
  *   organisation's Owners are told, once for each silence. A paused connection is left alone.
  * - Orders that nobody waits for any more, because the process that did ended, and the words of requests that are too old to be
  *   sent again, are deleted. A file that lies in object storage for such an order goes with `storage.sweep`.
+ * - Connections to systems (MCH-12) of a process that ended without a word are deleted, and the record of who used which system is kept for
+ *   90 days.
  */
 import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../jobs/registry.ts'
@@ -13,6 +15,8 @@ import { findConnection } from '../knowledge/connections/store.ts'
 import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import { storeRelayFound } from './service.ts'
+import { SYSTEM_LIMITS } from './systems/rules.ts'
+import { USES_KEPT_MS } from './systems/service.ts'
 import { AWAY_MS, isAway, relayOfConnection } from './store.ts'
 
 export const RELAY_WATCH_JOB = 'relay.watch'
@@ -39,6 +43,8 @@ export async function watchRelays(deps: RelayWatchDeps, db: Db): Promise<{ told:
         order by r.last_seen_at limit ${BATCH}`
       const old = await tx.named('relay.old_orders')`delete from relay_orders where expires_at < ${now} returning 1`
       await tx.named('relay.old_words')`delete from relay_nonces where until < ${now}`
+      await tx.named('systems.old_tunnels')`delete from relay_tunnels where seen_at < ${new Date(now.getTime() - 2 * SYSTEM_LIMITS.staleMs)}`
+      await tx.named('systems.old_uses')`delete from relay_system_uses where hour < ${new Date(now.getTime() - USES_KEPT_MS)}`
       return [silent, old.length] as const
     },
     { name: 'relay.watch' },

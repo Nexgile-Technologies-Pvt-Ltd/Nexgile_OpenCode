@@ -16,23 +16,56 @@
  *   the picker without the browser, so the next click picks an element.
  *   A refusal from the runner is said once and noted as `browser_input_refused` with its reason (no keys or text).
  * - The tab hidden stops the stream; shown again, a new picture comes at once.
+ * - The workspace's screen (MCH-7) is shown and driven the same way, from its own channels and with its own words (`source`).
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import type { BrowserPanelFrame, BrowserPanelInput } from '@nexgile/shared/protocol'
+import type { BrowserPanelFrame, BrowserPanelInput, BrowserPanelInputResult } from '@nexgile/shared/protocol'
 import { cn } from '@/lib/utils'
 import { workspaceBreadcrumb } from '../../../shared/workspace-breadcrumbs'
 import { buttonOf, createClickCounter, createLiveInput, createLiveKeys, fitFrameInArea, modifiersOf, refusalText, toFramePoint, watchBox, type LiveInput, type LiveInputRefusal, type LiveKeys } from './live-input'
-import { createLiveStream, type LiveStream, type LiveStreamState } from './live-stream'
+import { createLiveStream, type LiveStream, type LiveStreamApi, type LiveStreamState } from './live-stream'
 
 /** A resize settles this long before the frame size is asked again. */
 const RESIZE_SETTLE_MS = 150
 const INPUT_TOAST_ID = 'browser-live-input'
 
+/** Where the picture comes from and the input goes, and what the view says about it. */
+export interface LiveViewSource {
+  api: LiveStreamApi & {
+    input(instanceId: string, events: BrowserPanelInput[]): Promise<BrowserPanelInputResult>
+    /** Lays the page out for the view; without it the picture has a size of its own. */
+    setViewSize?(instanceId: string, size: { width: number; height: number }): Promise<unknown>
+  }
+  /** While the person drives, every key is the picture's: the app's own shortcuts rest (Ctrl+K, Ctrl+P). */
+  takesKeys?: boolean
+  words: Record<'label' | 'hint' | 'watching' | 'reconnecting' | 'stalled' | 'tooMany' | 'closed' | 'tooLarge', string>
+}
+
+/** The Browser panel's own: a browser of the workspace. */
+function browserSource(): LiveViewSource {
+  const { watch, unwatch, frameAck, onFrame, input, setViewSize } = window.electronAPI.browserPane
+  return {
+    api: { watch, unwatch, frameAck, onFrame, input, setViewSize },
+    words: {
+      label: 'cloud.browser.liveViewLabel',
+      hint: 'cloud.browser.liveViewHint',
+      watching: 'cloud.browser.liveViewWatching',
+      reconnecting: 'cloud.browser.reconnecting',
+      stalled: 'cloud.browser.stalled',
+      tooMany: 'cloud.browser.tooManyWatchers',
+      closed: 'cloud.browser.closed',
+      tooLarge: 'cloud.browser.inputTooLarge',
+    },
+  }
+}
+
 export interface LiveBrowserViewProps {
   instanceId: string
+  /** Default: the workspace's browser. It must stay the same object while the view shows. */
+  source?: LiveViewSource
   /** The page's title or address, for the view's label. */
   pageName: string
   /** Input goes to the page; otherwise the view only shows it. */
@@ -53,6 +86,8 @@ export interface LiveBrowserViewProps {
   onClosed?: () => void
   /** Escape twice: focus goes back to the panel. */
   onLeave?: () => void
+  /** Gets what pastes the person's clipboard, for a button beside the view. */
+  pasteRef?: { current: (() => void) | null }
   className?: string
 }
 
@@ -68,11 +103,13 @@ function wheelPixels(delta: number, mode: number, page: number): number {
   return mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta
 }
 
-export function LiveBrowserView({ instanceId, pageName, interactive, picking = false, fitted, held = false, withheld, pageRevision, onNotHolder, onClosed, onLeave, className }: LiveBrowserViewProps) {
+export function LiveBrowserView({ instanceId, source, pageName, interactive, picking = false, fitted, held = false, withheld, pageRevision, onNotHolder, onClosed, onLeave, pasteRef, className }: LiveBrowserViewProps) {
   const { t } = useTranslation()
   // The stream lives as long as the browser shown, not as long as one `t` (a new one when translations load)
   const tRef = React.useRef(t)
   tRef.current = t
+  const [own] = React.useState(() => source ?? browserSource())
+  const { api, words, takesKeys = false } = source ?? own
   const areaRef = React.useRef<HTMLDivElement>(null)
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const sinkRef = React.useRef<HTMLTextAreaElement>(null)
@@ -93,10 +130,15 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
       send: event => { if (interactiveRef.current) inputRef.current?.push(event) },
       interactive: () => interactiveRef.current,
       onLeave: () => callbacksRef.current.onLeave?.(),
-      notice: notice => { toast.error(tRef.current(notice === 'pasteDenied' ? 'cloud.browser.pasteDenied' : 'cloud.browser.inputTooLarge'), { id: INPUT_TOAST_ID }) },
+      notice: notice => { toast.error(tRef.current(notice === 'pasteDenied' ? 'cloud.browser.pasteDenied' : words.tooLarge), { id: INPUT_TOAST_ID }) },
     })
   }
   const keys = keysRef.current
+  React.useEffect(() => {
+    if (!pasteRef) return
+    pasteRef.current = () => { void keys.paste().then(() => sinkRef.current?.focus({ preventScroll: true })) }
+    return () => { pasteRef.current = null }
+  }, [keys, pasteRef])
 
   const areaSize = () => {
     const area = areaRef.current
@@ -105,7 +147,6 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
 
   // The stream and the input, for this browser
   React.useEffect(() => {
-    const api = window.electronAPI.browserPane
     const draw = async (frame: BrowserPanelFrame) => {
       const bitmap = await createImageBitmap(new Blob([base64Bytes(frame.data)], { type: 'image/jpeg' }))
       try {
@@ -148,7 +189,7 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
     const refused = (reason: LiveInputRefusal) => {
       workspaceBreadcrumb({ message: 'browser_input_refused', data: { reason } })
       const text = refusalText(reason)
-      if (text) toast.error(tRef.current(text), { id: INPUT_TOAST_ID })
+      if (text) toast.error(tRef.current(words[text]), { id: INPUT_TOAST_ID })
       if (reason === 'not-holder') callbacksRef.current.onNotHolder?.()
       else if (reason === 'unknown-instance') callbacksRef.current.onClosed?.()
     }
@@ -170,7 +211,7 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
       streamRef.current = null
       inputRef.current = null
     }
-  }, [instanceId])
+  }, [instanceId, api, words])
 
   // A new holder, Take over again, or a picker started: input goes again
   React.useEffect(() => {
@@ -190,7 +231,7 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
       const size = areaSize()
       if (size.width < 1 || size.height < 1) return
       streamRef.current?.resize(watchBox(size, window.devicePixelRatio))
-      if (fitted && !held) void window.electronAPI.browserPane.setViewSize(instanceId, size).catch(() => {})
+      if (fitted && !held) void api.setViewSize?.(instanceId, size).catch(() => {})
     }
     const observer = new ResizeObserver(() => {
       if (timer) clearTimeout(timer)
@@ -202,7 +243,7 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
       observer.disconnect()
       if (timer) clearTimeout(timer)
     }
-  }, [instanceId, fitted, held])
+  }, [instanceId, fitted, held, api])
 
   const sendPointer = (event: BrowserPanelInput) => {
     if (pointerRef.current) inputRef.current?.push(event)
@@ -281,13 +322,13 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
   }
 
   const message = state.kind === 'restarting'
-    ? t('cloud.browser.reconnecting')
+    ? t(words.reconnecting)
     : state.kind === 'stalled'
-      ? t('cloud.browser.stalled')
+      ? t(words.stalled)
       : state.kind === 'too-many'
-        ? t('cloud.browser.tooManyWatchers')
+        ? t(words.tooMany)
         : state.kind === 'closed'
-          ? t('cloud.browser.closed')
+          ? t(words.closed)
           : state.kind === 'failed'
             ? state.message
             : null
@@ -300,6 +341,7 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
       data-live-state={state.kind}
       data-interactive={interactive ? '' : undefined}
       data-picking={picking ? '' : undefined}
+      data-takes-keys={interactive && takesKeys ? '' : undefined}
       className={cn('relative min-h-0 flex-1 overflow-hidden bg-background focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent', className)}
       onPointerDown={(event) => {
         sinkRef.current?.focus({ preventScroll: true })
@@ -315,8 +357,8 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
       <canvas ref={canvasRef} aria-hidden="true" className={cn('absolute inset-0 h-full w-full', picking ? 'cursor-crosshair' : interactive ? 'cursor-default' : 'cursor-not-allowed')} />
       <textarea
         ref={sinkRef}
-        aria-label={t('cloud.browser.liveViewLabel', { name: pageName })}
-        aria-description={interactive ? t('cloud.browser.liveViewHint') : t('cloud.browser.liveViewWatching')}
+        aria-label={t(words.label, { name: pageName })}
+        aria-description={interactive ? t(words.hint) : t(words.watching)}
         aria-readonly={!interactive}
         data-browser-live-input=""
         autoCapitalize="off"

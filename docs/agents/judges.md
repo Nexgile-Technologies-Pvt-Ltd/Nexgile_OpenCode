@@ -188,6 +188,22 @@ What a judge cannot see it does not say: why a tool was not offered, whether a b
 
 Say in each line what somebody can see in the answer: "It names a day by which the money comes", and not "It is precise".
 
+### Which real work it judges
+
+A test asks its judges always. In [real work](quality.md) there are four kinds of work: a run of a workflow (`run`), one answer in a conversation (`answer`), a whole conversation that is over (`talk`) and one call of a tool (`call`). The settings of an area say how many of each are judged, and the file says for which of them the judge is:
+
+```yaml
+id: person-got-what-they-came-for
+title: The person got what they came for
+question: Did the person get what they came for, or a clear next step?
+sees: [talk]
+real_work: [talk]
+```
+
+Without `real_work` it follows from the rest: runs and answers always, conversations when the judge sees `talk`, and calls when it sees `calls`. In Studio the form of a judge asks for it under **Which real work it judges**. A check that needs more than one call, such as `repeats`, cannot look at one alone, and the file is refused with [a sentence](checks.md#judge_real_work).
+
+What the ready judges look at is said by their page in Studio and by the form of [what is judged](quality.md#whole-conversations-single-answers-and-calls-of-tools), which offers no judge for a kind that it cannot look at. `reached-the-goal` looks at runs and whole conversations, because one answer is not the end of a conversation. For a call there are `chose-the-right-tool`, `gave-the-right-values`, `followed-no-hidden-order`, `tool-failed` and `answered-in-time`.
+
 ## Judges by a program
 
 They ask no model, cost nothing, and need no key. Each one can stand in a file (`check` in place of `question`) or in a test.

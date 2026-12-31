@@ -420,6 +420,12 @@ export interface SessionToolContext {
   codeHistory?(args: Record<string, unknown>): Promise<string>;
 
   /**
+   * A page of the wiki of the repository this session works in, or a search in it (`read_repository_wiki`). Gives the text for the
+   * model, also when there is none. Injected by backend (SessionManager).
+   */
+  repositoryWiki?(args: Record<string, unknown>): Promise<string>;
+
+  /**
    * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
    * model, also when the file is not fetched. Injected by backend (SessionManager).
    */

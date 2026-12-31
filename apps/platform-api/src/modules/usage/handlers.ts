@@ -1,19 +1,22 @@
 /**
- * The usage routes (PLT-11 step 10): `usage.summary`, `usage.daily`, `usage.export` (owners and admins:
- * `usage.read`) and `plan.get` (every member: `org.read`, so people understand a refusal). Summary and plan 60 a
- * minute per person, daily 30 a minute per person, export 10 an hour per organisation. They read `usage_daily` only.
+ * The usage routes (PLT-11 step 10): `usage.summary`, `usage.daily`, `usage.threads`, `usage.export` (owners and admins:
+ * `usage.read`) and `plan.get` (every member: `org.read`, so people understand a refusal). Summary, threads and plan 60 a
+ * minute per person, daily 30 a minute per person, export 10 an hour per organisation. They read `usage_daily` only, but
+ * `usage.threads` (MCH-1): what each thread's machine did, up to now, is read from its instances.
  */
 import { CSV_BEGIN, csvCell, csvLines } from '@nexgile/shared/audit/csv'
 import type { OrgTx } from '@nexgile/db'
-import { USAGE_WITHOUT_PRICE_MAX, type ROUTES } from '@nexgile/platform-client'
+import { USAGE_THREADS_MAX, USAGE_WITHOUT_PRICE_MAX, type ResourceClassName, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { auditActor } from '../../audit/route-hook.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { costMicroUsd } from '../runners/threads/machines.ts'
 import { isoDay, previousPeriod, type LimitKey, type Period } from './limits.ts'
 import { METER_NAMES, METERS, type Meter } from './meters.ts'
+import { secondsBetweenSql } from './runner-seconds.ts'
 
 type Routes = typeof ROUTES
 
@@ -48,6 +51,7 @@ const lastDay = (p: Period) => isoDay(new Date(p.end.getTime() - DAY))
 export function usageHandlers(deps: AppDeps): {
   'usage.summary': HandlerDef<Routes['usage.summary']>
   'usage.daily': HandlerDef<Routes['usage.daily']>
+  'usage.threads': HandlerDef<Routes['usage.threads']>
   'usage.export': HandlerDef<Routes['usage.export']>
   'plan.get': HandlerDef<Routes['plan.get']>
 } {
@@ -107,6 +111,50 @@ export function usageHandlers(deps: AppDeps): {
     return { period: { start: isoDay(p.start), end: lastDay(p) }, plan: { id: plan.planId, name: plan.planName }, meters }
   }
 
+  async function threads(tx: OrgTx, which: 'current' | 'previous') {
+    const plan = await quotas.planOf(tx)
+    const p = which === 'current' ? plan.period : previousPeriod(plan.period)
+    const rows = await tx.named('usage.threads')<{
+      machineId: string
+      workspaceId: string
+      workspaceName: string
+      userId: string | null
+      displayName: string | null
+      createdAt: Date
+      resourceClass: ResourceClassName
+      isGone: boolean
+      seconds: number
+    }>`
+      select t.workspace_id as "machineId", t.parent_id as "workspaceId", left(w.name, 200) as "workspaceName", t.started_by as "userId", left(u.display_name, 200) as "displayName",
+        t.created_at as "createdAt", m.resource_class as "resourceClass", t.gone_at is not null as "isGone", ran.seconds
+      from thread_machines t
+        join workspaces w on w.id = t.parent_id
+        join workspaces m on m.id = t.workspace_id
+        left join users u on u.id = t.started_by
+        join lateral (
+          select floor(sum(${secondsBetweenSql(tx, p.start, p.end, new Date(deps.now()))}))::float8 as seconds from runner_instances i
+          where i.org_id = t.org_id and i.workspace_id = t.workspace_id and i.started_at < ${p.end} and (i.stopped_at is null or i.stopped_at > ${p.start})) ran on ran.seconds > 0
+      where t.org_id = ${tx.orgId} and t.created_at < ${p.end} and (t.gone_at is null or t.gone_at > ${p.start})
+      order by ran.seconds desc, t.workspace_id`
+    const cost = (list: typeof rows) => costMicroUsd(list, deps.runners.config.hourPrices)
+    return {
+      period: { start: isoDay(p.start), end: lastDay(p) },
+      items: rows.slice(0, USAGE_THREADS_MAX).map((r) => ({
+        machineId: r.machineId,
+        workspaceId: r.workspaceId,
+        workspaceName: r.workspaceName,
+        startedBy: r.userId ? { userId: r.userId, displayName: r.displayName } : null,
+        createdAt: r.createdAt.toISOString(),
+        resourceClass: r.resourceClass,
+        seconds: r.seconds,
+        costMicroUsd: cost([r]),
+        isGone: r.isGone,
+      })),
+      more: Math.max(0, rows.length - USAGE_THREADS_MAX),
+      total: { threads: rows.length, seconds: rows.reduce((sum, r) => sum + r.seconds, 0), costMicroUsd: cost(rows) },
+    }
+  }
+
   return {
     'usage.summary': {
       authz: { action: 'usage.read', orgFrom: 'params.orgId' },
@@ -143,6 +191,17 @@ export function usageHandlers(deps: AppDeps): {
         }
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { series: [...series].map(([key, points]) => ({ key, points })) }
+      },
+    },
+
+    'usage.threads': {
+      authz: { action: 'usage.read', orgFrom: 'params.orgId' },
+      rateLimit: SUMMARY,
+      audit: null,
+      async handle(ctx, { query }) {
+        const { tx } = orgScope(ctx)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return threads(tx, query.period ?? 'current')
       },
     },
 

@@ -2,11 +2,14 @@
  * The library of skills in the database (LIB-2; migration 0512_studio_skills.sql says what the rows mean). Its versions are written by
  * `../texts/store.ts`, because a skill is a shared text with files. Every function runs in the caller's organisation transaction.
  */
+import { copyFrom } from '@nexgile/agent-spec/skills/ready'
 import { forNobody, type OrgTx } from '@nexgile/db'
 import type { StudioSkillInfo, StudioSkillNotice, StudioSkillOwner, StudioSkillSource, StudioSkillVersion, StudioTextRead } from '@nexgile/platform-client'
 import { uuidList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 import { inUse, newestOf, type VersionState } from '../texts/store.ts'
+import { newerThan } from './ready/shelf.ts'
+import { saidIn } from './ready/store.ts'
 import { followColumns, followJoin, followJson, type FollowColumns } from './from/store.ts'
 import { unitColumns, unitJoin, unitOfThing, type InUnit } from '../units/store.ts'
 
@@ -22,7 +25,7 @@ export interface SkillRow extends InUnit, FollowColumns {
   files: number
   programs: number
   sizeBytes: number
-  source: 'hand' | 'zip' | 'git'
+  source: 'hand' | 'zip' | 'git' | 'ready'
   ownerId: string | null
   ownerName: string | null
   ownerRole: string | null
@@ -33,6 +36,8 @@ export interface SkillRow extends InUnit, FollowColumns {
   oldest: number | null
   /** For new projects (LIB-3), with how their agents read it. */
   proposed: StudioTextRead | null
+  /** What the head of its newest version says about the ready skill of which it is a copy (BLD-6). */
+  copyOf: string | null
 }
 
 const ownerOf = ({ ownerId, ownerName, ownerRole }: Pick<SkillRow, 'ownerId' | 'ownerName' | 'ownerRole'>): StudioSkillOwner | null => {
@@ -40,16 +45,23 @@ const ownerOf = ({ ownerId, ownerName, ownerRole }: Pick<SkillRow, 'ownerId' | '
   return ownerRole !== null ? { role: ownerRole } : who && { person: who }
 }
 
+/** One that follows a repository gets its newer versions from there, and no other one is offered. */
+function readyOf({ copyOf, follow }: SkillRow): Pick<StudioSkillInfo, 'ready'> {
+  const copy = copyFrom(copyOf)
+  return copy ? { ready: { ...copy, newer: follow === null ? newerThan(copy) : null } } : {}
+}
+
 export const skillJson = (s: SkillRow): StudioSkillInfo => ({
   id: s.id, name: s.name, title: s.title, description: s.description, version: s.state === 'open' ? s.version : null, waiting: s.waiting,
   files: s.files, programs: s.programs, sizeBytes: Number(s.sizeBytes), source: s.source, owner: ownerOf(s), audience: s.audience, writtenAt: s.writtenAt.toISOString(),
-  projects: s.projects, older: s.older, oldest: s.oldest, ...unitOfThing(s), ...(s.proposed !== null && { proposed: s.proposed }), ...(s.follow !== null && { follows: followJson(s)! }),
+  projects: s.projects, older: s.older, oldest: s.oldest, ...unitOfThing(s), ...(s.proposed !== null && { proposed: s.proposed }), ...(s.follow !== null && { follows: followJson(s)! }), ...readyOf(s),
 })
 
 const skillsWith = (tx: OrgTx) => tx.fragment`
   t.id, t.name, v.title, v.description, t.version, v.state, ${newestOf(tx)} as waiting, v.files, v.programs, coalesce(v.size_bytes, octet_length(v.file)) as "sizeBytes",
   coalesce(v.source->>'kind', 'hand') as source, t.owner_id as "ownerId", o.display_name as "ownerName", t.owner_role as "ownerRole", t.audience, v.written_at as "writtenAt",
-  coalesce(n.projects, 0) as projects, coalesce(n.older, 0) as older, n.oldest, t.proposed, ${unitColumns(tx)}, ${followColumns(tx)}
+  coalesce(n.projects, 0) as projects, coalesce(n.older, 0) as older, n.oldest, t.proposed,
+  (select ${saidIn(tx, tx.fragment`e.file`)} from studio_text_versions e where e.org_id = t.org_id and e.text_id = t.id order by (e.state <> 'refused') desc, e.version desc limit 1) as "copyOf", ${unitColumns(tx)}, ${followColumns(tx)}
   from studio_texts t join studio_text_versions v on v.org_id = t.org_id and v.text_id = t.id and v.version = t.version left join users o on o.id = t.owner_id
     ${unitJoin(tx, tx.fragment`t.unit_id`)} left join ${inUse(tx)} on n.text_id = t.id ${followJoin(tx)}`
 
@@ -66,7 +78,7 @@ export const skillsAmong = (tx: OrgTx, ids: readonly string[]): Promise<SkillRow
 
 /** The projects of the organisation that the person sees. */
 export async function countProjects(tx: OrgTx): Promise<number> {
-  const [row] = await tx.named('studio.skills.projects')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and deleted_at is null`
+  const [row] = await tx.named('studio.skills.projects')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and branch_of is null and deleted_at is null`
   return row!.n
 }
 
@@ -213,7 +225,7 @@ export const sharesOf = (tx: OrgTx, id: string): Promise<Array<{ id: string; tit
 
 /** Those of the wanted projects that the person sees. */
 export const projectsAmong = async (tx: OrgTx, ids: readonly string[]): Promise<Set<string>> =>
-  new Set((await tx.named('studio.skills.projects_among')<{ id: string }>`select id from studio_projects where org_id = ${tx.orgId} and deleted_at is null and id = any(${uuidList(tx, ids)})`).map(({ id }) => id))
+  new Set((await tx.named('studio.skills.projects_among')<{ id: string }>`select id from studio_projects where org_id = ${tx.orgId} and branch_of is null and deleted_at is null and id = any(${uuidList(tx, ids)})`).map(({ id }) => id))
 
 /** From now on these projects may take it, beside those that the person does not see. */
 export async function setShares(tx: OrgTx, id: string, projects: readonly string[], userId: string, at: Date): Promise<void> {

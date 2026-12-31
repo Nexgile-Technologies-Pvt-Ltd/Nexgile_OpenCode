@@ -67,6 +67,24 @@ describe('undo', () => {
     expect(w.finance.writes).toHaveLength(2)
   })
 
+  test('a field of the answer that says nothing is left out, where the undo does not need it. One that it needs is refused', async () => {
+    const note = { type: 'string', nullable: true } as const
+    change(({ actions }) => {
+      Object.assign(actions['book-refund']!.output!, { properties: { refundId: { type: 'string' }, note } })
+      Object.assign(actions['cancel-refund']!.input.properties, { note: { type: 'string' } })
+    })
+    w.finance.words = { note: null }
+    expect((await undo(await receiptOf(book(scope)))).kind).toBe('done')
+    expect(Object.keys(w.finance.writes[1]!.input).sort()).toEqual(['invoiceId', 'refundId'])
+    // the undo takes "nothing", so it is told
+    change(({ actions }) => Object.assign(actions['cancel-refund']!.input.properties, { note }))
+    expect((await undo(await receiptOf(book(scope)))).kind).toBe('done')
+    expect(w.finance.writes[3]!.input).toMatchObject({ note: null })
+    change(({ actions }) => Object.assign(actions['cancel-refund']!.input, { properties: { refundId: { type: 'string' }, invoiceId: { type: 'string' }, note: { type: 'string' } }, required: ['refundId', 'invoiceId', 'note'] }))
+    expect(codeOf(await undo(await receiptOf(book(scope))))).toBe('refused bad_input')
+    expect(w.finance.writes).toHaveLength(5)
+  })
+
   test('a double click, on two workers: it is taken back once', async () => {
     const receipt = await receiptOf(book(scope))
     const second = new Gateway(w.parts)

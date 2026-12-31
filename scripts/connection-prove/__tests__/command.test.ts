@@ -3,15 +3,17 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:tes
 import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { selfSignedClient } from '../../../infra/dev/certificates.ts'
-import { DEV_BOX, DEV_SUCCESSFACTORS, DEV_TODOIST, type FakeApps, PEOPLE, startFakeApps } from '../../../infra/dev/fake-apps.ts'
+import { DEV_BOX, DEV_ENTRA, DEV_SUCCESSFACTORS, DEV_TODOIST, type FakeApps, PEOPLE, startFakeApps } from '../../../infra/dev/fake-apps.ts'
 import { googleOf } from '../../../infra/dev/__tests__/fake-apps/google-help.ts'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { AppDescriptionSchema } from '@nexgile/agent-connectors/schema'
 import { parse } from 'yaml'
 import { hasOpenssl, openCompany } from '../../../packages/agent-runtime/src/testing/index.ts'
-import { between } from './between.ts'
+import { between } from '../../../infra/dev/connection-copies/between.ts'
+import { COPIES } from '../../../infra/dev/connection-copies/accounts.ts'
 import { programs, type Running } from './program.ts'
-import { answers, marksIn, placesIn } from './whoever-sits-there.ts'
+import { marksIn, placesIn } from '../../../infra/dev/connection-copies/marks.ts'
+import { answers } from './whoever-sits-there.ts'
 
 const apps: FakeApps = await startFakeApps({ port: 0 })
 afterAll(() => apps.stop())
@@ -148,6 +150,28 @@ describe('each way to sign in', () => {
     one.type(mailOf('eddie'))
     expect(await one.ended).toBe(0)
     expect(apps.log.filter(({ service, fault }) => service === 'box' && fault === 'token_ended')).toHaveLength(1)
+  }, 30_000)
+  test('a token of Microsoft holds at one interface: SharePoint gets its own, after one page', async () => {
+    const port = free()
+    await COPIES['microsoft-365']!.before!(apps)
+    const one = its.start(['microsoft-365', '--with', 'browser', '--reads-only', '--redirect', `http://localhost:${port}/signed-in`, ...toCopy()])
+    const { tenant, sharepoint } = APPS['microsoft-365']!.settings!
+    await one.says(tenant!.title.en)
+    one.type(DEV_ENTRA.tenantId)
+    // a connection can go without this name. A check that tries everything cannot
+    await one.says(sharepoint!.title.en)
+    one.type('')
+    await one.says(/before \.sharepoint\.com[^]*before \.sharepoint\.com/)
+    one.type('fabrikam')
+    for (const [words, answer] of [['The id of the program', DEV_ENTRA.connections.clientId], ['The secret of the program (', DEV_ENTRA.connections.clientSecret]] as const) {
+      await one.says(words)
+      one.type(answer)
+    }
+    await fetch(`${/^ {2}(http\S+)$/m.exec(await one.says('Else just wait:'))![1]!}&as=mia`)
+    await answers(one, 'microsoft-365', apps)
+    expect(await one.ended).toBe(0)
+    for (const name of ['find-folders', 'find-lists', 'list-folders-in-list']) expect(one.read()).toContain(`✓ ${name}, `)
+    expect(filesOf(its.folder)).not.toContain(DEV_ENTRA.connections.clientSecret)
   }, 30_000)
   test('somebody does not agree: it ends with the word of the service', async () => {
     const port = free()

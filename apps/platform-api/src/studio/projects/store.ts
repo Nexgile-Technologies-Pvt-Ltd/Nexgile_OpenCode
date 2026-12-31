@@ -41,6 +41,10 @@ export interface ProjectRow {
   /** The unit that it belongs to (ORG-3). Null: the whole organisation. The name is null for whoever does not see the unit. */
   unitId: string | null
   unitName: string | null
+  /** The project of its main branch (BLD-8). Null: it is the main one, or the only one. */
+  branchOf: string | null
+  /** Its name. Null for a project that has never had a second branch. */
+  branchName: string | null
 }
 
 export const projectJson = (p: ProjectRow): StudioProject => ({
@@ -63,7 +67,7 @@ const projectsWith = (tx: OrgTx) => tx.fragment`
   p.id, p.title, p.description, p.version, p.file_count as "fileCount", p.size_bytes as "sizeBytes", p.stored_bytes::float8 as "storedBytes",
   p.created_at as "createdAt", p.created_by as "createdBy", c.display_name as "createdByName", p.updated_at as "updatedAt",
   v.created_by as "updatedBy", u.display_name as "updatedByName", p.deleted_at as "deletedAt", p.deleted_by as "deletedBy", d.display_name as "deletedByName",
-  p.access, mine.may::int as entry, (select m.role from memberships m where m.org_id = ${tx.orgId} and m.user_id = studio_reader()) as role, p.unit_id as "unitId", unit.name::text as "unitName"
+  p.access, mine.may::int as entry, (select m.role from memberships m where m.org_id = ${tx.orgId} and m.user_id = studio_reader()) as role, p.unit_id as "unitId", unit.name::text as "unitName", p.branch_of as "branchOf", p.branch_name as "branchName"
   from studio_projects p left join org_units unit on unit.org_id = p.org_id and unit.id = p.unit_id left join studio_project_rights(${tx.orgId}, studio_reader()) mine on mine.project_id = p.id join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
     left join users c on c.id = p.created_by left join users u on u.id = v.created_by left join users d on d.id = p.deleted_by`
 
@@ -79,19 +83,19 @@ export async function countOpenNotes(tx: OrgTx): Promise<Map<string, number>> {
     select p.id, notes.n from studio_projects p cross join lateral (
       select count(*)::int as n from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null and f.path >= 'notes/' and f.path < 'notes0'
         and f.content !~ '(^|\\n)["'']?closed["'']?[ \\t]*:' and not (f.content ~ '^\\s*\\{' and f.content ~ '[{,]\\s*["'']?closed["'']?\\s*:')) notes
-    where p.org_id = ${tx.orgId} and p.deleted_at is null and notes.n > 0`
+    where p.org_id = ${tx.orgId} and p.branch_of is null and p.deleted_at is null and notes.n > 0`
   return new Map(rows.map(({ id, n }) => [id, n]))
 }
 
 /**
- * The organisation's projects, or with `deletedSince` the ones that somebody deleted since then: the last changed first. With `limit` a page
+ * The organisation's projects, each once and without its other branches, or with `deletedSince` the ones that somebody deleted since then: the last changed first. With `limit` a page
  * of them, and `next` is where the page after it begins. A project that somebody changes meanwhile comes to the front.
  */
 export async function listProjects(tx: OrgTx, deletedSince: Date | null, { limit = L.projects, after = null }: { limit?: number; after?: Cursor | null } = {}): Promise<{ rows: ProjectRow[]; next: string | null }> {
   const at = tx.fragment`coalesce(p.deleted_at, p.updated_at)`
   const rows = await tx.named('studio.projects.list')<ProjectRow & { atUs: string }>`
     select (extract(epoch from ${at}) * 1000000)::bigint::text as "atUs", ${projectsWith(tx)}
-    where p.org_id = ${tx.orgId} and (p.deleted_at is not null) = ${deletedSince !== null} and (${deletedSince === null} or p.deleted_at >= ${deletedSince}::timestamptz)
+    where p.org_id = ${tx.orgId} and p.branch_of is null and (p.deleted_at is not null) = ${deletedSince !== null} and (${deletedSince === null} or p.deleted_at >= ${deletedSince}::timestamptz)
       and (${after === null} or (extract(epoch from ${at}) * 1000000)::bigint < ${after?.us ?? '0'}::bigint or ((extract(epoch from ${at}) * 1000000)::bigint = ${after?.us ?? '0'}::bigint and p.id > ${after?.id ?? null}::uuid))
     order by ${at} desc, p.id limit ${limit + 1}`
   const page = rows.slice(0, limit)
@@ -111,12 +115,12 @@ export async function lockProject(tx: OrgTx, id: string): Promise<ProjectRow | n
 }
 
 /**
- * How many projects count for the limit: also those that are shut to the person, of whom the count alone is asked. One new project at a time
+ * How many projects count for the limit, without their branches: also those that are shut to the person, of whom the count alone is asked. One new project at a time
  * in an organisation, so that two of them cannot both be the last.
  */
 export async function countProjects(tx: OrgTx): Promise<number> {
   await tx.named('studio.projects.count_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-projects:${tx.orgId}`}, 0))`
-  const [row] = await forNobody(tx, () => tx.named('studio.projects.count')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and deleted_at is null`)
+  const [row] = await forNobody(tx, () => tx.named('studio.projects.count')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and branch_of is null and deleted_at is null`)
   return row!.n
 }
 
@@ -352,6 +356,13 @@ export async function writeFiles(tx: OrgTx, projectId: string, version: number, 
       select ${tx.orgId}, ${projectId}, r.path, ${version}, r.content, r.sha256, r."sizeBytes"
       from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as r(path text, content text, sha256 text, "sizeBytes" int)`
   }
+}
+
+/** The files of a version of one branch stand in the first version of another (BLD-8), without a way through this process. */
+export async function copyFiles(tx: OrgTx, from: string, version: number, to: string): Promise<void> {
+  await tx.named('studio.files.copy')`
+    insert into studio_files (org_id, project_id, path, from_version, content, sha256, size_bytes)
+    select f.org_id, ${to}, f.path, 1, f.content, f.sha256, f.size_bytes from studio_files f where ${standsIn(tx, from, version)}`
 }
 
 /** Lets the files `paths` of version `from` stand again in version `version`. */

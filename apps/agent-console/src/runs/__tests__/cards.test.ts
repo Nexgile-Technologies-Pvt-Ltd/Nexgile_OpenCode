@@ -129,7 +129,7 @@ describe('what the cards ask for', () => {
     expect(filterOfCard('failed', filter)).toEqual({ ...filter, state: 'failed,overdue' })
     expect(filterOfCard('failed', { ...filter, state: 'overdue' })).toEqual({ ...filter, state: 'overdue' })
     expect(filterOfCard('runs', filter)).toEqual(filter)
-    expect(CARDS.flatMap((name) => filterOfCard(name, {}).has ?? []).toSorted()).toEqual([...HAS].toSorted())
+    expect(CARDS.flatMap((name) => filterOfCard(name, {}).has ?? []).toSorted()).toEqual(HAS.filter((one) => one !== 'file').toSorted())
   })
   test('the time before stands in the address, and a wrong word there is as if it were not', () => {
     const address = addressOf({ last: '30d', has: 'wait' }, { against: 'year_ago', isPale: true })

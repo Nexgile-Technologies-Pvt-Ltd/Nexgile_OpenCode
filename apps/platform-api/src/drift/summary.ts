@@ -23,7 +23,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { DriftCounts, DriftReport } from '@nexgile/platform-client'
-import { DRIFT_EVIDENCE_SHOWN_CHARS } from '@nexgile/spec-model'
+import { DRIFT_EVIDENCE_SHOWN_CHARS } from '@nexgile/spec-model/agent-jobs-drift'
 import type { DriftEnv } from './env.ts'
 import { OUTPUT_MAX_CHARS } from './github-writes.ts'
 import { contractDiffers, type DriftContract } from './contracts.ts'

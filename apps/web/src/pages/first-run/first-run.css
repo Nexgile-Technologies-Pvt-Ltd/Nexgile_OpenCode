@@ -146,7 +146,7 @@
 }
 
 @container auth (width > 58rem) {
-  [data-shell-frame]:has(form:is([data-first-run='create'], [data-first-run='personal'])) > :is(.shell-header, #main) {
+  [data-shell-frame]:has(form[data-first-run='create'], form[data-first-run='personal']) > :is(.shell-header, #main) {
     --auth-width: clamp(26rem, 34cqw, 31rem);
   }
   .auth-page:has(form[data-first-run='create']) {

@@ -16,6 +16,7 @@ import type { QuotePassage } from '@nexgile/spec-model'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import { recordSpecsEvent, type SpecsEventSource } from '../specs/activity.ts'
+import { forgetInRuns } from '../specs/recovery/source-store.ts'
 import { sourceChangesOn } from '../specs/source-changes/switch.ts'
 import { compareMarkdown } from '../specs/versions/compare.ts'
 import { unbreakTags } from './chunker.ts'
@@ -44,8 +45,12 @@ export async function forgetText(tx: OrgTx, at: VersionRef): Promise<void> {
   await replacedDue(tx, [at.fileId])
 }
 
-/** The passages of the file that are kept with the sources of requirements, and what agents found in it: of its chapters, and what a meeting decided (KNW-4). */
+/**
+ * The passages of the file that are kept with the sources of requirements, and what agents found in it: of its chapters, what a
+ * meeting decided (KNW-4), and what a long recovery run found only on paper (SOU-1).
+ */
 export async function forgetPassages(tx: OrgTx, fileId: string): Promise<void> {
+  await forgetInRuns(tx, fileId)
   await forgetCited(tx, fileId)
   await forgetOutline(tx, fileId)
   await forgetDecided(tx, fileId)

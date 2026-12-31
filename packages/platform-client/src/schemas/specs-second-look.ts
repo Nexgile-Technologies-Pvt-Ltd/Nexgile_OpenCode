@@ -18,6 +18,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { ModelWordChoice } from './model-words.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
 import { OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
 import { REQUIREMENT_SOURCE_LIMITS } from './specs-sources.ts'
@@ -101,6 +102,8 @@ export const SecondLookResult = z.strictObject({
   pairs: z.array(SecondLookPair).max(SECOND_LOOK_LIMITS.listed),
   /** Rules that did not fit into the result. */
   left: Count,
+  /** TIM-3: the model that read the code; absent while `specs.full_depth` is off. */
+  model: z.string().optional(),
 })
 export type SecondLookResult = z.infer<typeof SecondLookResult>
 
@@ -124,6 +127,10 @@ export const SecondLook = z.strictObject({
 })
 export type SecondLook = z.infer<typeof SecondLook>
 
+/** TIM-3: how hard the work is; Recommended when absent. It means nothing while the words for the models are switched off. */
+export const StartSecondLookBody = z.strictObject({ model: ModelWordChoice.optional() })
+export type StartSecondLookBody = z.infer<typeof StartSecondLookBody>
+
 export const TakeSecondLookBody = z.strictObject({
   jobId: Id,
   /** `suggestion`: the words of the second look, for the document; `point`: which of the two is right, as an open point about the rule. */
@@ -143,6 +150,6 @@ const session = { params: Params, auth: 'session', scope: 'org' } as const
 
 export const SPECS_SECOND_LOOK_ROUTES = {
   'specs.secondLook.get': defineRoute({ id: 'specs.secondLook.get', method: 'GET', path: PATH, response: SecondLook, ...session }),
-  'specs.secondLook.start': defineRoute({ id: 'specs.secondLook.start', method: 'POST', path: PATH, response: SecondLook, status: 202, idempotency: 'supported', ...session }),
+  'specs.secondLook.start': defineRoute({ id: 'specs.secondLook.start', method: 'POST', path: PATH, body: StartSecondLookBody.optional(), response: SecondLook, status: 202, idempotency: 'supported', ...session }),
   'specs.secondLook.take': defineRoute({ id: 'specs.secondLook.take', method: 'POST', path: `${PATH}/take`, body: TakeSecondLookBody, response: TakenSecondLook, idempotency: 'supported', ...session }),
 } as const

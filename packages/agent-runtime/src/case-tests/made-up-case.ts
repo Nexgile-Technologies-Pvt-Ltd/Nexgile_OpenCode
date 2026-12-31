@@ -8,12 +8,13 @@ import { type AgentPackage, PACKAGE_LIMITS, type PackageTest, type RecordedKind 
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { type BuiltCase, type CaseData, type CaseShape, FILE } from './build.ts'
-import { datesIn, type Day, dayNumber, daysToMove, orderIn } from './dates.ts'
-import type { Finder } from './finder.ts'
+import { type DatesOfCase, datesIn, type Day, dayNumber, daysToMove, moveTogether, type Order, orderIn } from './dates.ts'
+import { type Finder, NotLookedAt } from './finder.ts'
 import { madeUp, mapTexts, partsOf } from './marks.ts'
 import { PackageTexts } from './package-texts.ts'
-import { CaseReplacer, type Known, type ReplacerState } from './replace.ts'
+import { CaseReplacer, type Known, type Looked, type ReplacerState, replaceTogether } from './replace.ts'
 import type { SeenCase } from './seen.ts'
+import { SharedValues } from './shared.ts'
 
 const DAY_MS = 86_400_000
 /** A date so long ago is a birthday, and lies on no side of anything. */
@@ -33,8 +34,16 @@ export interface MakeUpOptions {
   random?: () => number
 }
 
-export async function makeUp(pkg: AgentPackage, seen: SeenCase, { shape, data }: BuiltCase, { find, people, random = Math.random }: MakeUpOptions, signal?: AbortSignal): Promise<MadeUpCase> {
-  const texts = new PackageTexts(pkg)
+/** What the dates of a case have to keep, and how they are written in it. */
+interface DatesKept {
+  near: Day
+  order: Order
+  language: string | null
+  dates: DatesOfCase
+  /** Where the documents of the package leave no room. */
+  withoutDocuments: DatesOfCase
+}
+function datesKept(texts: PackageTexts, pkg: AgentPackage, seen: SeenCase, { shape, data }: BuiltCase): DatesKept {
   const began = seen.runs[0].startedAt
   const near: Day = { y: began.getUTCFullYear(), m: began.getUTCMonth() + 1, d: began.getUTCDate() }
   const timeZone = Object.hasOwn(pkg.workflows, shape.workflow) ? pkg.workflows[shape.workflow]!.time_zone : 'UTC'
@@ -47,21 +56,74 @@ export async function makeUp(pkg: AgentPackage, seen: SeenCase, { shape, data }:
   const [months, days] = [true, false].map((which) => dates.filter(({ isMonth }) => isMonth === which).map(({ number }) => number)) as [number[], number[]]
   const moments = seen.runs.flatMap(({ startedAt, asks, steps }) => [startedAt, ...asks.flatMap(({ askedAt, endedAt }) => (endedAt ? [askedAt, endedAt] : [askedAt])), ...steps.flatMap(({ kind, startedAt: from, endedAt }) => (kind !== 'wait' ? [] : endedAt ? [from, endedAt] : [from]))])
   const named = texts.days(order, near)
-  // the day on which a document of the package begins to hold matters less than that the dates move
-  const all = { days, months, countsInMonths: texts.countsInMonths, moments, timeZone, random }
-  const move = daysToMove({ ...all, fixed: named.all }) ?? daysToMove({ ...all, fixed: named.withoutDocuments })
+  const all = { days, months, countsInMonths: texts.countsInMonths, moments, timeZone }
+  return { near, order, language: languageOf(written.join('\n')), dates: { ...all, fixed: named.all }, withoutDocuments: { ...all, fixed: named.withoutDocuments } }
+}
 
-  const replacer = new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days: move, order, near, language: languageOf(written.join('\n')) })
-  const marked = await replacer.replace(data, [...people, ...knownOf(seen)], signal)
-  return { shape: { ...shape, at: new Date(began.getTime() + (move ?? 0) * DAY_MS).toISOString() }, data: marked as CaseData, state: replacer.state }
+const madeOf = ({ shape }: BuiltCase, { runs }: SeenCase, replacer: CaseReplacer, marked: Json): MadeUpCase =>
+  ({ shape: { ...shape, at: new Date(runs[0].startedAt.getTime() + (replacer.state.days ?? 0) * DAY_MS).toISOString() }, data: marked as CaseData, state: replacer.state })
+
+export async function makeUp(pkg: AgentPackage, seen: SeenCase, built: BuiltCase, { find, people, random = Math.random }: MakeUpOptions, signal?: AbortSignal): Promise<MadeUpCase> {
+  const texts = new PackageTexts(pkg)
+  const { near, order, language, dates, withoutDocuments } = datesKept(texts, pkg, seen, built)
+  // the day on which a document of the package begins to hold matters less than that the dates move
+  const days = daysToMove({ ...dates, random }) ?? daysToMove({ ...withoutDocuments, random })
+  const replacer = new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days, order, near, language })
+  return madeOf(built, seen, replacer, await replacer.replace(built.data, [...people, ...knownOf(seen)], signal))
+}
+
+export interface CaseOfSet {
+  pkg: AgentPackage
+  /** Of the package. Cases of one release share it. */
+  texts: PackageTexts
+  seen: SeenCase
+  built: BuiltCase
+  find: Finder
+  people: readonly Known[]
+}
+/** So many cases are looked through at once. */
+const LOOKED_AT_ONCE = 4
+
+/**
+ * The cases of one set (EVA-6), with the same made-up value for the same real one in all of them, their numbers in one order, and their dates moved by the same days wherever the package lets them.
+ * Null in the place of a case: something in it could not be looked through, and nothing of it is given out. `pause` lets others work between two cases.
+ */
+export async function makeUpTogether(cases: readonly CaseOfSet[], { random = Math.random, pause }: { random?: () => number; pause?: () => Promise<void> } = {}, signal?: AbortSignal): Promise<Array<MadeUpCase | null>> {
+  const shared = new SharedValues()
+  const kept: DatesKept[] = []
+  for (const { texts, pkg, seen, built } of cases) {
+    kept.push(datesKept(texts, pkg, seen, built))
+    await pause?.()
+  }
+  const together = moveTogether(kept.map(({ dates }) => dates), random)
+  const others = moveTogether(kept.map(({ withoutDocuments }) => withoutDocuments), random)
+  const replacers = cases.map(({ texts, find }, at) => {
+    const { near, order, language } = kept[at]!
+    return new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days: together[at] ?? others[at]!, order, near, language, shared })
+  })
+  const looked: Array<Looked | null> = cases.map(() => null)
+  const open = cases.entries()
+  await Promise.all(Array.from({ length: LOOKED_AT_ONCE }, async () => {
+    for (const [at, { built, people, seen }] of open) {
+      try {
+        looked[at] = await replacers[at]!.look(built.data, [...people, ...knownOf(seen)], null, signal)
+      } catch (error) {
+        if (!(error instanceof NotLookedAt)) throw error
+      }
+      await pause?.()
+    }
+  }))
+  const able = looked.flatMap((one, at) => (one ? [{ at, replacer: replacers[at]!, looked: one }] : []))
+  const marked = await replaceTogether(able, shared, pause)
+  const out: Array<MadeUpCase | null> = cases.map(() => null)
+  for (const [index, { at, replacer }] of able.entries()) out[at] = madeOf(cases[at]!.built, cases[at]!.seen, replacer, marked[index]!)
+  return out
 }
 const US_ZONE = /^(?:US\/|America\/(?:New_York|Detroit|Kentucky\/|Indiana\/|Indianapolis|Louisville|Chicago|Menominee|North_Dakota\/|Denver|Boise|Phoenix|Los_Angeles|Anchorage|Juneau|Sitka|Nome)|Pacific\/Honolulu)/
 
 /** The draft as it is changed further: with the same made-up value for what it knows already. */
-export const replacerOf = (pkg: AgentPackage, state: ReplacerState, find: Finder): CaseReplacer => {
-  const texts = new PackageTexts(pkg)
-  return new CaseReplacer({ ...state, find, isInPackage: texts.has, isWordOfPackage: texts.hasWord })
-}
+export const replacerOf = (pkg: AgentPackage, state: ReplacerState, find: Finder, { texts = new PackageTexts(pkg), shared }: { texts?: PackageTexts; shared?: SharedValues } = {}): CaseReplacer =>
+  new CaseReplacer({ ...state, find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, shared })
 
 /** The number of the case itself is one of a real one, whatever stands around it. */
 const knownOf = ({ key, runs }: SeenCase): Known[] => [{ kind: key.includes('@') ? 'email' : 'id', value: key }, ...runs.map(({ id }): Known => ({ kind: 'id', value: id }))]

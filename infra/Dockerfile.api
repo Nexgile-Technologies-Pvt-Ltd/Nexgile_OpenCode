@@ -31,6 +31,7 @@ COPY apps/agent-runtime/package.json apps/agent-runtime/
 COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
+COPY apps/own-machine/package.json apps/own-machine/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
@@ -65,6 +66,7 @@ COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
 COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
+COPY packages/tunnel/package.json packages/tunnel/
 COPY packages/ui/package.json packages/ui/
 
 # Production dependencies of platform-api only: no devDependencies, no optional native packages, no lifecycle scripts.
@@ -173,7 +175,8 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PLATFORM_HOST=0.0.0.0 \
     PLATFORM_PORT=8080 \
-    KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding
+    KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding \
+    BUN_CONFIG_MAX_HTTP_REQUESTS=16384
 
 # LNG-1.2: before the sources, so that a code change does not copy it again
 COPY --from=model /models /app/models
@@ -219,10 +222,11 @@ COPY packages/spec-editor/src packages/spec-editor/src
 COPY packages/spec-model/src packages/spec-model/src
 COPY packages/text-recognition/src packages/text-recognition/src
 COPY packages/text-vectors/src packages/text-vectors/src
+COPY packages/tunnel/src packages/tunnel/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
 # STU-3: the guide of the package format, which Studio's assistant reads
-COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/plans.md docs/agents/computer.md docs/agents/xml.md docs/agents/other-packages.md docs/agents/fairness-tests.md docs/agents/knowledge-bases.md docs/agents/
+COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/plans.md docs/agents/computer.md docs/agents/workbench.md docs/agents/xml.md docs/agents/other-packages.md docs/agents/fairness-tests.md docs/agents/knowledge-bases.md docs/agents/
 # OPS-10: the launch status, run as a one-off task of this image (`bun scripts/launch-status.ts`) for launch:check
 COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch-status.ts
 # OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)
@@ -232,6 +236,7 @@ COPY infra/abuse/blocklist.txt infra/abuse/blocklist.txt
 # (docker-egress-wiring.ts); the kubernetes provider (OPS-11 M2) reads both too, the profile for its pods' security
 # context and the gateway for each sandbox's egress gateway pod
 COPY infra/runner/security/profile.json infra/runner/security/seccomp-runner.json infra/runner/security/docker-egress.ts      infra/runner/security/fly-init.sh \
+     infra/runner/security/provider-hosts.json \
      infra/runner/security/
 COPY NOTICE /app/
 # OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that

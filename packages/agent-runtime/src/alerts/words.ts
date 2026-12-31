@@ -5,10 +5,11 @@
 import { SEVERITIES } from '@nexgile/agent-spec/schema'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import type { JsonObject } from '../contracts/index.ts'
-import { dayOf, momentOf } from '../ledger/index.ts'
+import { dayOf, momentOf, timeOf } from '../ledger/index.ts'
+import { type SeriesWhy, WHY_NO_TRY, wordsOfTry } from '../series/index.ts'
 import type { AlertMessageKind, AlertTimeRow } from '../store/index.ts'
 import { FOUND_WITHIN_MS, isOfDay } from './causes.ts'
-import type { AlertWhen } from './rule.ts'
+import { type AlertWhen, ONCE_KINDS } from './rule.ts'
 
 const MINUTE = 60_000
 
@@ -39,6 +40,7 @@ const bySeverity = (found: JsonObject): string => {
 
 const ENDS: Record<string, (about: Record<string, string>) => string> = {
   secret: ({ connection }) => `The secret of the connection "${connection}"`,
+  named_secret: ({ named }) => `The time of the secret "${named}"`,
   certificate: ({ connection }) => `The certificate of the connection "${connection}"`,
   access_key: ({ key }) => `The access key "${key}"`,
   release_key: ({ name }) => `The release key "${name}"`,
@@ -88,6 +90,11 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
       return `${(ENDS[about.what!] ?? (() => 'Something'))(about)} ${until === null ? 'ends soon' : until <= at ? `ended on ${dayOf(until, timeZone)}` : `ends on ${dayOf(until, timeZone)}`}`
     }
     case 'action_unknown': return `Nobody can say whether ${number('actions') === 1 ? 'an action' : many(number('actions'), 'action')} happened`
+    case 'tries_over': {
+      const name = `${found.isSchedule === true ? `"${text('title')}" of ${momentOf(new Date(text('planned')), timeZone)}` : `A run of "${text('title')}"`}`
+      if (about.try !== undefined) return `${name} failed at ${about.try === '1' ? 'the first run' : `try ${about.try}`} and is tried again`
+      return found.state === 'asks' ? `${name} failed, and somebody has to go on with it` : `${name} did not go well${triesOf(found).length > 1 ? `, ${triesOf(found).length} times` : ''}`
+    }
   }
 }
 
@@ -100,6 +107,7 @@ function factsOf(when: AlertWhen, { found }: Pick<AlertTimeRow, 'found'>, timeZo
     case 'score': return [[`${KINDS[when.work ?? 'run']} that were judged`, String(found.judged)]]
     case 'finding': return [['Findings', Number(found.findings).toLocaleString('en-US')], ['The last one', momentOf(new Date(String(found.last)), timeZone)]]
     case 'schedule_late': return [['It was due', momentOf(new Date(String(found.due)), timeZone)]]
+    case 'tries_over': return triesOf(found).map((one) => [timeOf(new Date(one.at), timeZone), wordsOfTry(one)])
     default: return []
   }
 }
@@ -110,6 +118,17 @@ function factsOfDay({ worst, more, from, until }: JsonObject, timeZone: string):
   return [
     ['The worst of them', [...each, ...(Number(more) > 0 ? [`${Number(more)} more`] : [])].join('; ')], ['Found from', momentOf(new Date(String(from)), timeZone)], ['Until', momentOf(new Date(String(until)), timeZone)],
   ]
+}
+
+/** Every try, with the reason why it failed. */
+const triesOf = (found: JsonObject): Array<{ at: string; failedAs: string; step: string | null; system: string | null }> =>
+  (found.tries as Array<{ at: string; as: string; step?: string; system?: string }>).map(({ at, as, step = null, system = null }) => ({ at, failedAs: as, step, system }))
+
+/** What comes after the tries. */
+function afterTries(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'about' | 'found'>, timeZone: string): string[] {
+  if (when.kind !== 'tries_over' || about.several !== undefined) return []
+  if (about.try !== undefined) return found.next === undefined ? [] : [`The next try is at ${timeOf(new Date(String(found.next)), timeZone)}.`]
+  return [WHY_NO_TRY[found.why as SeriesWhy] || 'It is not tried again.']
 }
 
 /** What one message says, for every way. */
@@ -133,10 +152,10 @@ export function sayingOf(kind: AlertMessageKind, when: AlertWhen, time: AlertTim
   const title = titleOf(when, time, at, timeZone)
   if (isOfDay(time)) return { kind, title, lines: ['Such a message comes once a day at most. What is critical is told at once.'], facts: factsOfDay(time.found, timeZone), area, alert }
   const { among } = time.found
-  const facts: Said['facts'] = [...(Array.isArray(among) ? [['Among them', among.join(', ')] as [string, string]] : factsOf(when, time, timeZone)), ['Since', momentOf(time.since, timeZone)]]
+  const facts: Said['facts'] = [...(Array.isArray(among) ? [['Among them', among.join(', ')] as [string, string]] : factsOf(when, time, timeZone)), ...(ONCE_KINDS.has(when.kind) ? [] : [['Since', momentOf(time.since, timeZone)] as [string, string]])]
   if (kind !== 'over') {
-    const again = againMinutes === null ? 'You hear of it once more when it is over.' : `You hear of it again after ${lasting(againMinutes * MINUTE)}, unless somebody takes it.`
-    return { kind, ...(isWorse && { isWorse: true as const }), ...(isUsedUp(time) && { isUsedUp: true as const }), title, lines: [...endOf(time, timeZone), ...(kind === 'again' && !isWorse ? [`Nobody has taken it, and it lasts for ${lasting(at.getTime() - time.since.getTime())} now.`] : []), again], facts, area, alert }
+    const again = ONCE_KINDS.has(when.kind) && againMinutes === null ? '' : againMinutes === null ? 'You hear of it once more when it is over.' : `You hear of it again after ${lasting(againMinutes * MINUTE)}, unless somebody takes it.`
+    return { kind, ...(isWorse && { isWorse: true as const }), ...(isUsedUp(time) && { isUsedUp: true as const }), title, lines: [...afterTries(when, time, timeZone), ...endOf(time, timeZone), ...(kind === 'again' && !isWorse ? [`Nobody has taken it, and it lasts for ${lasting(at.getTime() - time.since.getTime())} now.`] : []), ...(again === '' ? [] : [again])], facts, area, alert }
   }
   const end = time.overAt ?? at
   const why = time.overWhy === 'off' ? 'The alert was switched off while it lasted.' : time.overWhy === 'removed' ? 'The alert was removed while it lasted.' : when.kind === 'finding' ? `Nothing like it was found for ${lasting(FOUND_WITHIN_MS)}.` : `It lasted ${lasting(end.getTime() - time.since.getTime())}.`

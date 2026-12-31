@@ -74,7 +74,7 @@ function* wrongRequests(route: Route, good: Good): Generator<Wrong> {
 
 let t: TestInstallation
 let program: Program
-let people: Record<'person' | 'worker' | 'outside_agent' | 'anyone', TestCaller>
+let people: Record<'person' | 'worker' | 'outside_agent' | 'memory' | 'anyone', TestCaller>
 beforeAll(async () => {
   // a database of this machine can be tried: the settings file allows it
   t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
@@ -84,6 +84,7 @@ beforeAll(async () => {
     person: await addPerson(program, 'Mia', { finance: ['approver', 'builder', 'operator', 'auditor', 'administrator'] }),
     worker: await addKey(program, 'finance', 'worker', { worker: GRANT }),
     outside_agent: await addKey(program, 'finance', 'agent', { agent: { package: 'no-package', agent: 'no-agent', workflow: 'no-workflow' } }),
+    memory: await addKey(program, 'finance', 'memory'),
     anyone: NOBODY,
   }
 })
@@ -138,7 +139,7 @@ async function untilRead(): Promise<void> {
 describe('a wrong request', () => {
   test.each(ROUTES.filter(({ id }) => id !== 'sign_in.end').map((route) => [route.id, route] as const))('to %s', async (id, route) => {
     const fixture = ROUTE_FIXTURES[id]!
-    const caller = fixture.who === 'anyone' || fixture.who === 'worker' || fixture.who === 'outside_agent' ? people[fixture.who] : people.person
+    const caller = fixture.who === 'anyone' || fixture.who === 'worker' || fixture.who === 'outside_agent' || fixture.who === 'memory' ? people[fixture.who] : people.person
     const good = await fixture.request(program, ['approver'], caller)
     const all = [...wrongRequests(route, good)]
     const bad: string[] = []

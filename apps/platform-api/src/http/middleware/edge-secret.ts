@@ -33,6 +33,11 @@ export function edgeAllows(req: Request, secrets: readonly string[]): boolean {
     }
     if (path !== null && EDGE_EXEMPT_PATHS.includes(path)) return true
   }
+  return showsEdgeSecret(req, secrets)
+}
+
+/** Whether it came through the edge, so that what the edge writes (the caller's address, the host they asked for) is the edge's word. */
+export function showsEdgeSecret(req: Pick<Request, 'headers'>, secrets: readonly string[]): boolean {
   const sent = req.headers.get(EDGE_SECRET_HEADER)
   if (sent === null || sent === '') return false
   const sentDigest = digest(sent)

@@ -10,11 +10,12 @@
  * 127.0.0.1 port 0 that answers 200 for a running, healthy runner. `runnerPlatformUrl` is the internal listener's URL
  * and `reachableFromRunner` returns its input.
  */
+import { checkCopyRef, VolumeCopyError, type VolumeCopies } from '../volume-copies.ts'
 import type { ManagedRunner, RunnerEndpoint, RunnerPhase, RunnerProvider, RunnerSpec, RunnerStatus } from '../provider.ts'
 
-export type FakeProviderMethod = 'ensureVolume' | 'create' | 'start' | 'wake' | 'stop' | 'delete' | 'deleteVolume' | 'status' | 'listManaged' | 'onRunning'
+export type FakeProviderMethod = 'ensureVolume' | 'create' | 'start' | 'wake' | 'stop' | 'delete' | 'deleteVolume' | 'status' | 'listManaged' | 'onRunning' | 'beginCopy' | 'cutCopy' | 'settleCopy' | 'deleteCopy'
 
-const METHODS: readonly FakeProviderMethod[] = ['ensureVolume', 'create', 'start', 'wake', 'stop', 'delete', 'deleteVolume', 'status', 'listManaged', 'onRunning']
+const METHODS: readonly FakeProviderMethod[] = ['ensureVolume', 'create', 'start', 'wake', 'stop', 'delete', 'deleteVolume', 'status', 'listManaged', 'onRunning', 'beginCopy', 'cutCopy', 'settleCopy', 'deleteCopy']
 
 export interface FakeRunner {
   providerRef: string
@@ -38,6 +39,9 @@ export interface FakeRunnerProviderOptions {
    * check `registered` waits for them (default false: they count as registered).
    */
   registers?: boolean
+  /** False: a provider that makes no copies of volumes (MCH-1). */
+  copies?: boolean
+  copiesNeededUntil?: VolumeCopies['neededUntil']
 }
 
 export class FakeProviderError extends Error {
@@ -64,6 +68,10 @@ export class FakeRunnerProvider implements RunnerProvider {
   /** Workspaces with resources besides their runner (an egress gateway on Docker; orphan tests add them). */
   readonly workspaceResources = new Set<string>()
 
+  /** Copies for threads (MCH-1): ref → the files at the cut (null before it). */
+  readonly copied = new Map<string, { createdAt: string; files: Map<string, string> | null }>()
+  readonly copies: VolumeCopies | undefined
+
   private readonly failures = new Map<FakeProviderMethod, number>()
   private unhealthy = 0
   private readonly hangs = new Map<FakeProviderMethod, Array<() => void>>()
@@ -77,6 +85,51 @@ export class FakeRunnerProvider implements RunnerProvider {
     this.registers = options.registers ?? false
     this.endpointOf = options.endpoint
     this.delayMs = options.delayMs ?? 0
+    this.copies = options.copies === false ? undefined : this.volumeCopies(options.copiesNeededUntil ?? 'started')
+  }
+
+  private volumeCopies(neededUntil: VolumeCopies['neededUntil']): VolumeCopies {
+    return {
+      holdMaxMs: 2_000,
+      neededUntil,
+      copiesBlocks: neededUntil === 'started',
+      begin: async (copyRef, source) => {
+        await this.enter('beginCopy')
+        checkCopyRef(copyRef)
+        if (!this.volumes.has(volumeRefOf(source.workspaceId))) throw new VolumeCopyError('no_source', 'fake provider: the workspace has no volume')
+        this.copied.set(copyRef, { createdAt: new Date().toISOString(), files: null })
+        return {
+          cut: async () => {
+            await this.enter('cutCopy')
+            const copy = this.copied.get(copyRef)
+            if (copy) copy.files = new Map(this.volumes.get(volumeRefOf(source.workspaceId)))
+          },
+          settled: () => this.enter('settleCopy'),
+          abandon: async () => {},
+        }
+      },
+      deleteCopy: async (copyRef) => {
+        await this.enter('deleteCopy')
+        checkCopyRef(copyRef)
+        if (neededUntil === 'volume_deleted' && [...this.madeFrom].some(([volumeRef, from]) => from === copyRef && this.volumes.has(volumeRef))) throw new VolumeCopyError('in_use', 'fake provider: a volume needs the copy')
+        this.copied.delete(copyRef)
+      },
+      listCopies: async () => [...this.copied].map(([copyRef, copy]) => ({ copyRef, createdAt: copy.createdAt })),
+    }
+  }
+
+  private readonly madeFrom = new Map<string, string>()
+
+  /** The workspace's volume when it is missing: empty, or from the copy that the spec names. */
+  private makeVolume(spec: RunnerSpec): string {
+    const volumeRef = volumeRefOf(spec.workspaceId)
+    if (this.volumes.has(volumeRef)) return volumeRef
+    const { from } = spec.volume
+    const files = from ? this.copied.get(from.copyRef)?.files : new Map<string, string>()
+    if (!files) throw new VolumeCopyError('copy_missing', 'fake provider: there is no such copy')
+    if (from) this.madeFrom.set(volumeRef, from.copyRef)
+    this.volumes.set(volumeRef, new Map(files))
+    return volumeRef
   }
 
   reachableFromRunner(url: string): string {
@@ -104,6 +157,11 @@ export class FakeRunnerProvider implements RunnerProvider {
   hang(method: FakeProviderMethod): this {
     this.hanging.add(method)
     return this
+  }
+
+  /** Whether a call of `method` hangs now. */
+  waitsAt(method: FakeProviderMethod): boolean {
+    return (this.hangs.get(method)?.length ?? 0) > 0
   }
 
   release(method: FakeProviderMethod): void {
@@ -207,17 +265,14 @@ export class FakeRunnerProvider implements RunnerProvider {
 
   async ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }> {
     await this.enter('ensureVolume')
-    const volumeRef = volumeRefOf(spec.workspaceId)
-    if (!this.volumes.has(volumeRef)) this.volumes.set(volumeRef, new Map())
-    return { volumeRef }
+    return { volumeRef: this.makeVolume(spec) }
   }
 
   async create(spec: RunnerSpec): Promise<{ providerRef: string }> {
     await this.enter('create')
     const providerRef = refOf(spec.runnerInstanceId)
     if (!this.runners.has(providerRef)) {
-      const volumeRef = volumeRefOf(spec.workspaceId)
-      if (!this.volumes.has(volumeRef)) this.volumes.set(volumeRef, new Map())
+      const volumeRef = this.makeVolume(spec)
       this.runners.set(providerRef, { providerRef, spec, phase: 'created', healthy: this.nextHealthy(), startedAt: null, exitCode: null, volumeRef })
     }
     return { providerRef }
@@ -238,8 +293,7 @@ export class FakeRunnerProvider implements RunnerProvider {
     await this.enter('wake')
     const next = refOf(spec.runnerInstanceId)
     if (next !== providerRef) this.runners.delete(providerRef)
-    const volumeRef = volumeRefOf(spec.workspaceId)
-    if (!this.volumes.has(volumeRef)) this.volumes.set(volumeRef, new Map())
+    const volumeRef = this.makeVolume(spec)
     const existing = this.runners.get(next)
     if (!existing) this.runners.set(next, { providerRef: next, spec, phase: 'running', healthy: this.nextHealthy(), startedAt: new Date().toISOString(), exitCode: null, volumeRef })
     else if (existing.phase !== 'running') {

@@ -2,7 +2,7 @@
 import { useCallback, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CARD, SECTION_TITLE } from '../layout'
-import { BadgeCheck, Ban, CircleSlash, Hourglass, PenLine, RefreshCcw, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, Ban, CircleSlash, GitBranch, Hourglass, PenLine, RefreshCcw, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleaseState } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
@@ -40,12 +40,13 @@ const STATES: Readonly<Record<StudioReleaseState | 'outdated', { icon: LucideIco
 
 const MARK = 'inline-flex items-center gap-1 rounded border px-1.5 text-label-sm font-medium'
 /** How far a release is, whether it is only for tests, and whether it signs the files of another one once more. */
-export function Marks({ release: { state, isOutdated, forTests, againOf } }: { release: StudioRelease }) {
+export function Marks({ release: { state, isOutdated, forTests, againOf, branch } }: { release: StudioRelease }) {
   const { t } = useTranslation()
   const { icon: Icon, word, look } = STATES[isOutdated ? 'outdated' : state]
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <span className={`${MARK} ${look}`} data-release-state={state} data-outdated={isOutdated || undefined}><Icon aria-hidden="true" className="size-3.5 shrink-0" />{t(word)}</span>
+      {branch && <span dir="auto" className={`${MARK} max-w-full border-border wrap-anywhere`} data-release-branch={branch.id}><GitBranch aria-hidden="true" className="size-3.5 shrink-0" /><span className="sr-only">{t('studio.branches.release.from')} </span>{branch.name}</span>}
       {forTests && <span className={`${MARK} border-border`} data-for-tests="">{t('studio.releases.onlyForTests')}</span>}
       {againOf !== undefined && <span className={`${MARK} border-border`} data-signs-again="">{t('studio.releases.again.mark')}</span>}
     </span>

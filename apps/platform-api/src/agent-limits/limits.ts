@@ -2,7 +2,7 @@
  * What the agents of an organisation may spend and do at once (docs/cloud/organisation-ai.md, "What agents may spend"): the
  * numbers of its owners and admins (`org_agent_limits`, migration 0408), else the service's own from the environment. Whoever
  * holds a limit reads it here, in the transaction that decides: `specsDayUsd` (specs/agent-jobs/limits.ts, studio/assistant),
- * `recoveryDayUsd` (specs/recovery/work.ts), `runsDayUsd`, `runUsd` and `runsAtOnce` (handoff/limits.ts), `jobsAtOnce`
+ * `recoveryDayUsd` (specs/recovery/work.ts), `requestUsd` (specs/agent-chat/work.ts), `runsDayUsd`, `runUsd` and `runsAtOnce` (handoff/limits.ts), `jobsAtOnce`
  * (specs/agent-jobs/dispatcher.ts) and `answersPerPerson` (specs/agent-chat/service.ts, studio/assistant).
  *
  * The bounds (`agentLimitBounds`: at most `AGENT_LIMITS_MAX_*`) hold when a number is set (handlers.ts).
@@ -20,12 +20,12 @@ export interface StoredAgentLimits {
   updatedAt: Date | null
 }
 
-const NOTHING_SET: OwnAgentLimits = { specsDayUsd: null, recoveryDayUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: null, answersPerPerson: null }
+const NOTHING_SET: OwnAgentLimits = { specsDayUsd: null, recoveryDayUsd: null, requestUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: null, answersPerPerson: null }
 
 /** What the organisation set. */
 export async function readOwnAgentLimits(tx: OrgTx): Promise<StoredAgentLimits> {
   const [row] = await tx.named('agent_limits.read')<OwnAgentLimits & { version: number; updatedAt: Date }>`
-    select specs_day_usd::float8 as "specsDayUsd", recovery_day_usd::float8 as "recoveryDayUsd", runs_day_usd::float8 as "runsDayUsd", run_usd::float8 as "runUsd",
+    select specs_day_usd::float8 as "specsDayUsd", recovery_day_usd::float8 as "recoveryDayUsd", request_usd::float8 as "requestUsd", runs_day_usd::float8 as "runsDayUsd", run_usd::float8 as "runUsd",
       runs_at_once as "runsAtOnce", jobs_at_once as "jobsAtOnce", answers_per_person as "answersPerPerson", version, updated_at as "updatedAt"
     from org_agent_limits where org_id = ${tx.orgId}`
   if (!row) return { own: NOTHING_SET, version: 0, updatedAt: null }
@@ -44,6 +44,7 @@ export function standardAgentLimits(config: Pick<PlatformConfig, 'specsAgent' | 
   return {
     specsDayUsd: specsAgent.orgDailyCostUsd,
     recoveryDayUsd: specsRecovery.orgDailyCostUsd,
+    requestUsd: specsAgent.chatRequestMaxCostUsd,
     runsDayUsd: handoff.orgDailyBudgetUsd,
     runUsd: handoff.maxBudgetUsd,
     runsAtOnce: handoff.activePerOrg,

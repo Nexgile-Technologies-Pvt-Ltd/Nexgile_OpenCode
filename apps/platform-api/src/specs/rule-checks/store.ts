@@ -13,7 +13,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { RuleCheckCounts, RuleCheckState } from '@nexgile/platform-client'
 import type { ProjectPerson } from '../authz.ts'
-import { checkableRules, wordingKey } from '../rule-certainty.ts'
+import { checkableRules, HOLDS, wordingKey } from '../rule-certainty.ts'
 
 export type AnsweredState = Exclude<RuleCheckState, 'waiting'>
 
@@ -61,9 +61,9 @@ const JOINS = (tx: OrgTx) => tx.fragment`
   left join users ue on ue.id = c.expert_user_id left join users us on us.id = c.sent_by left join users up on up.id = c.passed_by
   left join spec_suggestions s on s.org_id = c.org_id and s.id = c.suggestion_id
   left join open_points o on o.org_id = c.org_id and o.id = c.open_point_id`
-/** The rule (`r`) of a check (`c`) in the text of a live feature. */
+/** The rule (`r`) of a check (`c`) in the text of a live feature. A rule that became the title of a requirement with criteria is asked about no more: they say what holds. */
 const LIVE = (tx: OrgTx) => tx.fragment`
-  join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id and r.gone_at is null
+  join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id and r.gone_at is null and ${HOLDS(tx, tx.fragment`r`)}
   join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'`
 /** Whether anybody still has to say something about the rule. */
 const OPEN = (tx: OrgTx) => tx.fragment`(r.confirmed_key is distinct from r.text_key)`

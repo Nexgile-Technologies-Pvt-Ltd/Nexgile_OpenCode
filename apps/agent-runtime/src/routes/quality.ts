@@ -6,7 +6,7 @@
  * goes only to those who may read the values of this run.
  */
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
-import { pricesFor, sum } from '@nexgile/agent-runtime/models'
+import { sum } from '@nexgile/agent-runtime/models'
 import {
   acrossTools, averageOf, costOfJudging, DAYS_LOOKED_AT, fileOfJudge, HIGHEST, howOfJudge, isTogether, judgesFor, keyOfJudge, kindsOfAgent, LONGEST_WHY, lotFor, type LotOfSetting, lotsOf, LOWEST, markRun, marksWithWords, notFor, type QualityWarning, type ReadMark, reasonsOf, round1, scaleOfJudge, toolsOfAgent, warningsOfLot, weekOf,
 } from '@nexgile/agent-runtime/quality'
@@ -22,6 +22,7 @@ import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Day, Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { judgingPrices } from '../judging-prices.ts'
 import type { Runtime } from '../runtime.ts'
 import { runsOf } from '../runs/may-see.ts'
 import { WORDS, wordsFor, wordsForAll } from '../runs/others-data.ts'
@@ -34,7 +35,7 @@ import { changesSomething, isPiece, judgesAcross, Kind, Reason, reasonsIn, Sampl
 import { isThere, noSuchRun, RunPath } from './runs.ts'
 
 /** Whoever sees what an area costs. */
-const READS = { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] } as const
+export const READS = { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] } as const
 const MOST_DAYS = 366
 const USUAL_DAYS = 30
 /** For so long an agent stays on the page after its work is not judged any more. */
@@ -63,20 +64,20 @@ const shownWarning = (warning: QualityWarning, of: { tool: string | null; toolTi
 }
 
 /** Why there is no result, or not yet. A code, so that a page says it in its language. */
-const Problem = z.string().nullable()
-const JudgeNamed = z.object({
+export const Problem = z.string().nullable()
+export const JudgeNamed = z.object({
   /** `judge:<file>` of the package, or `ready:<name>@<version>`. */
   id: z.string(),
   title: z.string(),
 })
 /** `critical: 2, high: 3`: up to this result a finding is how bad. A bad result above all of them is low. */
-const UpTo = z.object({ critical: z.int(), high: z.int(), medium: z.int(), low: z.int() }).partial()
+export const UpTo = z.object({ critical: z.int(), high: z.int(), medium: z.int(), low: z.int() }).partial()
 const REASONS = [...PROPOSAL_REASONS.offered, ...PROPOSAL_REASONS.possible, ...PROPOSAL_REASONS.nothing] as const
 /** How bad one finding is. Null: it is good, or nobody has said how bad a result of this judge is. */
-const Severity = z.enum(SEVERITIES).nullable()
+export const Severity = z.enum(SEVERITIES).nullable()
 /** What a result can be, on the scale of the judge. Good from `goodFrom` on. */
-const Scale = z.object({ least: z.int(), most: z.int(), goodFrom: z.int() })
-const upTo = (severity: JudgeSeverity | null | undefined): z.input<typeof UpTo> | null => (severity ? Object.fromEntries(Object.entries(severity).filter(([, result]) => result !== undefined)) : null)
+export const Scale = z.object({ least: z.int(), most: z.int(), goodFrom: z.int() })
+export const upTo = (severity: JudgeSeverity | null | undefined): z.input<typeof UpTo> | null => (severity ? Object.fromEntries(Object.entries(severity).filter(([, result]) => result !== undefined)) : null)
 const JudgeOfSample = JudgeNamed.extend({
   /** What the setting says about how bad a result is, and what the file of the package says. The worse one counts. Null: nothing. */
   severity: UpTo.nullable(), ofPackage: UpTo.nullable(),
@@ -181,7 +182,7 @@ const DaysOfAgent = z.object({
   people: z.object({ good: z.int(), bad: z.int(), compared: z.int(), agreed: z.int() }),
 })
 
-const JudgedBy = JudgeNamed.extend({
+export const JudgedBy = JudgeNamed.extend({
   /** On the scale of the judge, `least` to `most`. Good from `goodFrom` on. Null: there is none, and `problem` says why. */
   result: z.number().nullable(), least: z.number(), most: z.number(), goodFrom: z.number(), problem: Problem,
   severity: Severity,
@@ -211,7 +212,7 @@ const JudgedRun = z.object({
   version: z.string(),
   /** Where an answer or a whole conversation is to be read. Null: it is no conversation of the caller. */
   conversation: Id.nullable(),
-  /** Of an answer: to the so many-th message. Of a whole conversation: up to this message it was judged. */
+  /** Of an answer, and of a call that it has made: to the so many-th message. Of a whole conversation: up to this message it was judged. */
   message: z.int().nullable(),
   /** The conversation went on after it was judged. */
   goneOn: z.boolean(),
@@ -257,13 +258,13 @@ async function shownRuns(runtime: Runtime, area: string, rows: ReadonlyArray<Jud
   })
 }
 
-interface Titles {
+export interface Titles {
   all: AgentInUse[]
   package(of: AgentOfPackage): string | null
   agent(of: AgentOfPackage): string | null
 }
 /** As the releases in use have them. When they cannot be read now, a page calls everything by its id. */
-async function titlesOf(runtime: Runtime, area: string): Promise<Titles> {
+export async function titlesOf(runtime: Runtime, area: string): Promise<Titles> {
   const all = await agentsInUse(runtime, area).catch(() => [])
   const found = new Map(all.map((one) => [nameOf({ package: one.release.package, agent: one.agent.id }), one]))
   return { all, package: (of) => all.find(({ release }) => release.package === of.package)?.pkg.manifest.title ?? null, agent: (of) => found.get(nameOf(of))?.agent.title ?? null }
@@ -366,7 +367,8 @@ export const qualityRoutes = [
             isUnsure: warnings.length === 0 && warnUnder !== undefined && week.average !== null && week.average < warnUnder,
             newest: last === undefined ? null : { day: last, ...countsOf(newest), problem: problemOf(newest) },
             spentToday: costs.find(isIts)?.usd ?? '0',
-            fitting: lot ? fittingOf(titles, of, kind, lot.judges) : [],
+            // one that looks at its conversations is no news for whoever asks about all of its work
+            fitting: lot ? fittingOf(titles, of, kind, kind === undefined && setting ? lotsOf(setting).flatMap(({ judges }) => judges) : lot.judges) : [],
           }
         }).toSorted((a, b) => (a.agentTitle ?? a.agent).localeCompare(b.agentTitle ?? b.agent, 'en')),
       }
@@ -511,16 +513,12 @@ export const qualityRoutes = [
     async handle({ runtime, area }) {
       const { settings, areaSettings, store, clock } = runtime
       await areaSettings.look()
-      const [models, connections] = [areaSettings.of(area, 'models'), areaSettings.of(area, 'modelConnections')]
+      const models = areaSettings.of(area, 'models')
       const [all, counts] = await Promise.all([
         agentsInUse(runtime, area),
         store.inArea(area, async (tx) => countRunsOfAgents(tx, dayAfter(dayOf(clock.now(), (await getArea(tx))!.timeZone), -7)), 'quality.choices'),
       ])
-      const prices = async (role: string) => {
-        const choice = Object.hasOwn(models, role) ? models[role]! : null
-        const found = choice && (await pricesFor(connections[choice.connection]!, choice)).prices
-        return found && { prices: found, thinks: choice!.thinking !== 'off' }
-      }
+      const prices = judgingPrices(areaSettings, area)
       return {
         agents: await Promise.all(all.map(async ({ agent, pkg, release, workflows }) => {
           const [of, ids] = [{ package: release.package, agent: agent.id }, workflows.map(({ id }) => id)]

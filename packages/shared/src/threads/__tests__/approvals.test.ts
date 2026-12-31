@@ -17,6 +17,7 @@ import {
   threadCommandNeverCovered,
   threadOwnBranches,
   threadQuestionNow,
+  threadWaitNow,
 } from '../approvals.ts'
 import { needsYouKeys, newSnooze, snoozeHolds } from '../overview.ts'
 import { threadState } from '../state.ts'
@@ -199,5 +200,32 @@ describe('questions from threads (G3)', () => {
   it('reaches the coordinator\'s wake with its suggested answers', () => {
     const text = threadReportEventText(asking(), asking().lastReport!.report)
     expect(text).toContain('Asks the person (on its question card): Which payment provider should checkout use? Suggested answers: Stripe; PayPal')
+  })
+
+  it('EVR-1: names what it waits for now: the question with its answers, or that something else waits', () => {
+    const at = '2026-11-10T10:00:00.000Z'
+    expect(threadWaitNow(asking())).toEqual({ id: `question:${at}`, question })
+    // the answers are a copy: nobody changes the record through them
+    threadWaitNow(asking())!.question!.suggestions.push('Barter')
+    expect(threadWaitNow(asking())!.question!.suggestions).toEqual(['Stripe', 'PayPal'])
+    // a question without suggestions still has its text
+    const open = asking()
+    open.lastReport!.report.question = { text: 'Which one?' } as never
+    expect(threadWaitNow(open)).toEqual({ id: `question:${at}`, question: { text: 'Which one?', suggestions: [] } })
+    // the next question of the same thread is another wait
+    const next = asking()
+    next.lastReport!.at = '2026-11-10T11:00:00.000Z'
+    expect(threadWaitNow(next)!.id).not.toBe(threadWaitNow(asking())!.id)
+
+    // answered, gone on, stopped, resolved, or never asked: nothing
+    const none: ThreadRecord[] = [asking({ personSaid: [{ text: 'Stripe', at: '2026-11-10T10:05:00.000Z' }] }), asking({ running: true }), asking({ stopped: { at, reason: 'person' } }), asking({ resolvedAt: at }), thread()]
+    for (const it of none) expect(threadWaitNow(it)).toBeNull()
+
+    // a command to allow never comes with words for an answer, also beside a question that is still open
+    expect(threadWaitNow(thread({ needsYou: true, asks: [ask()] }))).toEqual({ id: 'ask:req_1', question: null })
+    expect(threadWaitNow(asking({ needsYou: true, asks: [ask()] }))).toEqual({ id: 'ask:req_1', question: null })
+    // a second command is another wait, and the id stays short enough for the platform's column however many there are
+    expect(threadWaitNow(thread({ needsYou: true, asks: [ask(), ask({ id: 'req_2' })] }))!.id).toBe('ask:req_1|ask:req_2')
+    expect(threadWaitNow(thread({ needsYou: true, asks: Array.from({ length: 60 }, (_, n) => ask({ id: `req_${n}` })) }))!.id.length).toBeLessThanOrEqual(200)
   })
 })

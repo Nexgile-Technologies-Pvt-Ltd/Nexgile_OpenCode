@@ -219,11 +219,11 @@ const drafted: AppFunction = async (parts) => {
   const found = await draftWith(parts, parts.run.attempt!)
   return { found: found ? [{ draft: found.id, mail: found.message.id }] : [] }
 }
-/** A second time it is gone already, by the first one. */
+/** A second time it is gone already, by the first one. So a request whose answer got lost goes again only as the next try, which knows of the first. */
 const deleteDraft: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
   if (known === null) await writeDown({ begun: true })
-  await sent(parts, 'DELETE', '/users/me/drafts/{draft}', { values: { draft: input.draft! }, how: { mayRepeat: true, ...(known !== null && { takes: [404] }) } })
+  await sent(parts, 'DELETE', '/users/me/drafts/{draft}', { values: { draft: input.draft! }, how: known === null ? {} : { mayRepeat: true, takes: [404] } })
   return {}
 }
 

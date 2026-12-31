@@ -20,10 +20,12 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
+import { useGap } from '../gaps'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { studioPath } from '../paths'
 import { saveAs } from '../save-as'
 import { keepUnsent, unsentOf } from '../unsent'
+import { Checks } from './Checks'
 import { Libraries, LibraryVersions } from './Libraries'
 import { CODE, CopiedLine, CopyButton, ExampleTabs, LINK, type Copied } from './parts'
 import { ANSWER, EXAMPLES, FILES, isExample, OPENAPI_PATH, requestWith, SCRIPT_PATH, studioAddress, VALUES, type Example } from './examples'
@@ -178,6 +180,7 @@ export function BuildServer({ address, open, onOpen }: { address: string; open: 
 export default function ProgramsPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const hasMemory = useGap('mem', org.orgId)
   const heading = usePageHeadingFocus()
   useShellTitle('studio.programs.title')
   const [rights, setRights] = useState(() => chosenRights(window.location.search, org))
@@ -232,13 +235,14 @@ export default function ProgramsPage() {
         </div>
         <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
           <Libraries
-            open={library}
+            open={library} hasMemory={hasMemory}
             onOpen={(next) => {
               setLibrary(next)
               putInAddress('library', next)
             }}
           />
           <LibraryVersions />
+          <Checks />
         </div>
       </div>
       {isMaking && (

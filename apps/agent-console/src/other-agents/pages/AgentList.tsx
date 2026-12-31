@@ -31,7 +31,7 @@ export function AgentList({ area, known, above }: { area: AreaOfMe; known: Shown
   const isAdministrator = maySee({ needs: 'other_agents.save' }, area.roles)
   const nothing = t(all.length === 0 ? 'a2a.none' : 'a2a.nothing')
   return (
-    <Page title={t('a2a.agents')} above={above} known={known}>
+    <Page title={t('connections.agents')} above={above} known={known}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('a2a.what')}</p>
       <div className="max-w-6xl space-y-4">
         {known.data?.canSave === false && isAdministrator && <Notice>{t('mcp.onlyFile')}</Notice>}

@@ -36,7 +36,7 @@ const TOO_SOON_MS = 700
 const EXAMPLES = ['slower', 'errors', 'dearest', 'these'] as const
 /** A rule holds the words themselves back. After everything else the same question can have an answer: in a moment, or when somebody has lifted the stop or raised the money. */
 const NEVER_AGAIN = 'held_back'
-const SETTINGS = { path: 'runs/ask/settings', load: async () => (await withLateTexts(import('./AskSettings.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'runs.ask', 'severity')).AskSettings }
+const SETTINGS = { path: 'runs/ask/settings', load: async () => (await withLateTexts(import('./AskSettings.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'runs.ask', 'severity', 'tries.why')).AskSettings }
 
 /** What somebody has written and not sent, until they leave the Console: they open a run, come back, and it is there. */
 const drafts = new Map<string, string>()

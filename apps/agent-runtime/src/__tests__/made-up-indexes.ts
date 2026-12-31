@@ -1,6 +1,7 @@
 /** For the browser tests of KBS-7 (#2000): a made-up Qdrant of the company, and in it an index for each test, filled as its owner did it long before the Runtime came. */
 import { bringCompany, bringCorpora } from '../../../../infra/dev/fake-indexes/company-at-google.ts'
-import { PROJECT, startQdrant, startRagEngine, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
+import { bringPlantToNeo4j, bringToArango, bringToNeo4j, bringToSingleStore, DATABASE } from '../../../../infra/dev/fake-indexes/company-databases.ts'
+import { PROJECT, startArango, startNeo4j, startQdrant, startRagEngine, startSingleStore, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
 
 /** Each test about an index has an area of its own where it needs one. The buttons are pressed in the first. */
 export const INDEX_AREAS = ['herbarium', 'arboretum', 'rosarium', 'fernery']
@@ -11,6 +12,16 @@ export const indexOfFile = (area: string): string =>
     ? `      old-handbook: { kind: index, settings: { base: handbook, use: read, store: qdrant, url: https://vectors.example.com, sign_in: key, index: handbook-v3, fields: { text: content, vector: embedding, rights: groups }, rights: groups, everybody: all-staff }, secret: { env: NOBODYS_KEY } }\n`
     : ''
 export const KEY_OF_STORE = 'made-up-key-of-the-store'
+
+const [READER, PASSWORD] = ['reader', 'made-up:password "of" the store']
+const LOGIN = `Basic ${Buffer.from(`${READER}:${PASSWORD}`).toString('base64')}`
+/** The made-up databases of the company (KNW-2). */
+const DATABASES = {
+  neo4j: () => startNeo4j({ user: READER, password: PASSWORD }),
+  singlestore: () => startSingleStore({ user: READER, password: PASSWORD }),
+  arangodb: () => startArango({ authorization: LOGIN }),
+} as const
+export type MadeUpDatabase = keyof typeof DATABASES
 
 const TEXTS = [
   ['Refunds', 'The refund is 80 euros for a night.'],
@@ -37,6 +48,8 @@ export class MadeUpIndexes {
   private started: ReturnType<typeof startQdrant> | null = null
   private atGoogle: ReturnType<typeof startVertexAiSearch> | null = null
   private corpora: ReturnType<typeof startRagEngine> | null = null
+  private readonly databases = new Map<MadeUpDatabase, ReturnType<(typeof DATABASES)[MadeUpDatabase]>>()
+  private readonly graphs = new Map<string, Awaited<ReturnType<typeof startNeo4j>>>()
   private count = 0
 
   /** `embed`: the model that made the vectors. */
@@ -64,6 +77,46 @@ export class MadeUpIndexes {
     const more = Object.fromEntries(Array.from({ length: moreFields }, (_, n) => [`custom_${String(n + 1).padStart(4, '0')}`, `value ${n}`]))
     if (parts > 0) await this.send('PUT', `${at}/points?wait=true`, { points: texts.map(([title, content], n) => ({ id: n + 1, vector: vectors[n % TEXTS.length], payload: { title, content, ...(groups && { groups }), url: `https://help.example.test/${n + 1}`, changed: `2026-01-0${(n % 9) + 1}T09:00:00Z`, ...more } })) })
     return { index, url: (await this.store()).url, key: KEY_OF_STORE }
+  }
+
+  private async databaseOf(store: MadeUpDatabase) {
+    if (!this.databases.has(store)) this.databases.set(store, DATABASES[store]())
+    return (await this.databases.get(store))!
+  }
+  /** The same parts in a database of the company, and what somebody types to connect it (KNW-2). Its second part is for the legal desk alone. */
+  async database({ store, groups = ['staff'] }: { store: MadeUpDatabase; groups?: string[] }) {
+    const { url } = await this.databaseOf(store)
+    const own = {
+      name: `help_desk_${++this.count}`, vectors: await this.embed(TEXTS.map(([, text]) => text), 256), words: ['content', 'title'],
+      parts: TEXTS.map(([title, content], n) => ({ title, content, url: `https://help.example.test/${n + 1}`, groups: n === 1 ? ['nobody-here', 'legal'] : groups, changed: `2026-01-0${n + 1}T09:00:00Z` })),
+    }
+    if (store === 'arangodb') await bringToArango(url, LOGIN, own)
+    else await (store === 'neo4j' ? bringToNeo4j : bringToSingleStore)(url, own)
+    const { hostname, port } = new URL(url)
+    return { index: own.name, url: `http://${hostname}:${port}`, host: hostname, port, database: DATABASE, user: READER, password: PASSWORD }
+  }
+  /** A database of the company is away, or there again. */
+  async databaseAnswers(store: MadeUpDatabase, does: boolean): Promise<void> {
+    const fake = await this.databaseOf(store)
+    if ('answers' in fake) fake.answers(does)
+    else if (does) fake.settle()
+    else fake.order({ fault: 'unavailable', times: 100_000 })
+  }
+
+  /** A Neo4j for one test about the facts of a base (KNW-4), with a graph of the company in it, and what somebody types to connect it. */
+  async graph() {
+    const fake = await startNeo4j({ user: READER, password: PASSWORD })
+    this.graphs.set(String(fake.port), fake)
+    await bringPlantToNeo4j(fake.url)
+    return { host: '127.0.0.1', port: String(fake.port), database: DATABASE, user: READER, password: PASSWORD }
+  }
+  /** What somebody of the company types there. */
+  inGraph(port: string, says: string): Promise<Array<Record<string, unknown>>> {
+    return bringPlantToNeo4j(this.graphs.get(port)!.url, { says })
+  }
+  /** It is away, or there again. */
+  graphAnswers(port: string, does: boolean): void {
+    this.graphs.get(port)!.answers(does)
   }
 
   /** What the company has at Google, and what somebody types to connect it (KNW-1). `more`: so many data stores beside the four. */
@@ -121,5 +174,6 @@ export class MadeUpIndexes {
     await (await this.started)?.close()
     await (await this.atGoogle)?.close()
     await (await this.corpora)?.close()
+    for (const fake of [...this.databases.values(), ...this.graphs.values()]) await (await fake).close()
   }
 }

@@ -106,6 +106,24 @@ describe('claiming', () => {
     await t.admin.unsafe(`alter database "${name}" reset enable_nestloop`)
   })
 
+  test('a job of a later turn waits for those of an earlier one, and at most its turns in minutes', async () => {
+    const queue = createJobQueue(await anotherDb())
+    const kinds = ['test.places']
+    await t.admin`delete from jobs`
+    const many: string[] = []
+    for (let turn = 0; turn < 6; turn++) many.push(await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id, turn }))
+    // two of somebody else come after all of them
+    const other = [await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id }), await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id, turn: 1 })]
+    const order: string[] = []
+    for (let i = 0; i < 4; i++) order.push(...(await queue.claim('w', kinds, 1, 60)).map((job) => job.id))
+    expect(order).toEqual([many[0]!, other[0]!, many[1]!, other[1]!])
+    // the last one has waited for five minutes: whoever comes now does not go before it any more
+    await t.admin`update jobs set run_at = run_at - interval '5 minutes 1 second' where id = ${many[5]!}`
+    const late = await queue.enqueue({ kind: 'test.places', payload: {}, orgId: ORG_A.id })
+    expect((await queue.claim('w', kinds, 2, 60)).map((job) => job.id)).toEqual([many[5]!, late])
+    await t.admin`delete from jobs where kind = 'test.places'`
+  })
+
   test('organisations take turns: the jobs that one queued by the thousand hold up nobody else', async () => {
     const queue = createJobQueue(await anotherDb())
     const kinds = ['test.turn', 'test.mail']
@@ -203,6 +221,23 @@ describe('claiming', () => {
     expect(await queue.fail(id, 'dead-worker', new Error('late'))).toBeNull()
     expect(await other.complete(id, 'live-worker')).toBe(true)
     expect((await jobRow(id)).status).toBe('done')
+  })
+
+  test('a claim whose answer was lost: its jobs are put back at once, without an attempt, and no others are', async () => {
+    const queue = createJobQueue(t.db)
+    const ids: string[] = []
+    for (let i = 0; i < 4; i++) ids.push(await queue.enqueue({ kind: 'test.lost', payload: { i }, maxAttempts: 1 }))
+    const [known] = await queue.claim('worker', ['test.lost'], 1, 300)
+    const lost = await queue.claim('worker', ['test.lost'], 2, 300)
+    const [others] = await queue.claim('other', ['test.lost'], 1, 300)
+    expect(await queue.giveBack('worker', [known!.id])).toBe(2)
+    expect(await queue.giveBack('worker', [known!.id])).toBe(0)
+    const again = await queue.claim('worker', ['test.lost'], 4, 300)
+    expect(again.map((j) => [j.id, j.attempt]).sort()).toEqual(lost.map((j) => [j.id, 1] as [string, number]).sort())
+    for (const j of again) expect(await queue.complete(j.id, 'worker')).toBe(true)
+    expect(await queue.complete(known!.id, 'worker')).toBe(true)
+    expect(await queue.complete(others!.id, 'other')).toBe(true)
+    expect(await queue.giveBack('worker', [])).toBe(0)
   })
 
   test('a heartbeat keeps the lock; only the holder can extend it', async () => {

@@ -75,7 +75,7 @@ describe('words', () => {
     expect(['retirement_planned', 'retirement_changed', 'retirement_state', 'retirement_own'].map((reason) => of(refusal('conflict', { reason })).stale ?? false)).toEqual([true, true, true, false])
     expect([of(refusal('feature_disabled')).key, of(refusal('not_found', undefined, 404)).gone, of(refusal('forbidden', undefined, 403)).notAllowed]).toEqual(['specs.retirement.errors.off', true, true])
     for (const [path, key] of [['body.approverId', 'errors.approver'], ['body.replacedById', 'errors.replacement'], ['body.retireOn', 'fault.dayPast']]) expect(of(refusal('validation_failed', [{ path, message: 'no' }], 400)).key).toBe(`specs.retirement.${key}`)
-    expect(of(refusal('limit_reached', { limit: 'features_per_project', max: 200 }, 422))).toEqual({ key: 'specs.features.errors.tooManyFeatures', values: { max: 200 } })
+    expect(of(refusal('limit_reached', { limit: 'features_per_project', max: 1_000 }, 422))).toEqual({ key: 'specs.features.errors.tooManyFeatures', values: { max: '1,000' } })
     expect(of(refusal('internal_error', undefined, 500)).key).not.toStartWith('specs.retirement.')
   })
   test('lines of code', () => {
@@ -225,7 +225,7 @@ describe('the tree', () => {
   const group = (over: Partial<Parameters<typeof RetiredFeatures>[0]> = {}) => render(<RetiredFeatures retired={retired} filter="" orgSlug="acme" projectKey="SHOP" {...over} />)
   test('Retired is closed below it, and open for a filter or the page of one of them', () => {
     expect(group({ retired: [] })).toBe('')
-    expect(textOf(group())).toStartWith('Retired (2) The product no longer has these features. They do not count towards the limit of 200. Till Retired on Dec 31, 2026 · Replaced by Card payments')
+    expect(textOf(group())).toStartWith('Retired (2) The product no longer has these features. They do not count towards the limit of 1,000. Till Retired on Dec 31, 2026 · Replaced by Card payments')
     expect(group()).not.toContain('open=""')
     expect([group({ filter: 'vouch' }).includes('open=""'), textOf(group({ filter: 'vouch' })).includes('Till'), group({ filter: 'search' })]).toEqual([true, false, ''])
     expect(group({ currentFeatureId: TILL.id, compact: true })).toMatch(/open="".*aria-current="page"/)

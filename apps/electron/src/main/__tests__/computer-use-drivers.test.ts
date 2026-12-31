@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 
-import { parseKeyCombo } from '../computer-use/keys'
+import { parseKeyCombo } from '@nexgile/shared/computer-use/keys'
 import { linuxKeysym, parseClientListStacking, parseShellVars, parseWmClass, parseXwininfoTree, parseXwininfoTreeOrder, parseXwininfoWindow, stackWindows, xdotoolEnv } from '../computer-use/driver-linux'
 import { macKeyStatement, appleScriptString } from '../computer-use/driver-darwin'
 import { winKeyArgs } from '../computer-use/driver-win32'

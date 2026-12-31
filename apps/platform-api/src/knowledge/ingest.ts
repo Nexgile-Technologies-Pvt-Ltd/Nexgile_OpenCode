@@ -56,6 +56,7 @@ import type { AuditSink } from '../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
+import { extentOf, storeExtent } from './added.ts'
 import { withChunkPages } from './chunk-pages.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import { MiB, type KnowledgeConfig } from './config.ts'
@@ -364,6 +365,7 @@ export async function storeConversion(
   const report: KnowledgeReadingNote[] = [...whole.report, ...notes]
   if (await isTranscribed(tx, at)) report.push({ code: 'transcribed', count: 1, places: [] })
   await storeReadingReport(tx, { fileId: at.fileId, version: at.version, report, converterVersion: read.converterVersion })
+  await storeExtent(tx, at, extentOf({ markdown: read.markdown, contentType: at.contentType, pages: read.filePages?.starts.length }))
   await storePictures(tx, at, pictures)
   await markInText(tx, at.fileId, own.keys)
   return { chars: whole.text.length, chunks, described: own.keys.length, report, recognised: whole.recognised }
@@ -899,8 +901,9 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
 }
 
 /**
- * Registers `knowledge.ingest`, `knowledge.ingest_synced` and `knowledge.purge` with the worker. A synced file's job waits
- * in the queue, not in one of the worker's places: it is claimed only while a conversion place may be free for it.
+ * Registers `knowledge.ingest`, `knowledge.ingest_synced` and `knowledge.purge` with the worker. A file waits for its conversion
+ * in the queue, not in one of the worker's places: it is claimed only while a conversion place may be free for it. So the file that
+ * somebody else adds while a hundred wait is the next one (EAS-4, `turn` of the job), and a synced one comes after them all.
  */
 export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces): void {
   const get = typeof deps === 'function' ? deps : () => deps
@@ -912,7 +915,9 @@ export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | 
     registry.register(kind, {
       samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001', version: 1 },
       maxAttempts: INGEST_MAX_ATTEMPTS,
-      ...(synced ? { places: { most: (concurrency) => Math.min(get().config.ingestConcurrency, Math.max(1, Math.floor(concurrency / 4))) } } : {}),
+      places: synced
+        ? { most: (concurrency) => Math.min(get().config.ingestConcurrency, Math.max(1, Math.floor(concurrency / 4))) }
+        : { most: () => get().config.ingestConcurrency, isFirst: true },
       async handler(payload, ctx) {
         await handler(payload, ctx)
       },

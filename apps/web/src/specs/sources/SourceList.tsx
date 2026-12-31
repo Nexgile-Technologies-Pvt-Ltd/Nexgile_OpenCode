@@ -23,7 +23,7 @@ import { TrustBadge } from '../knowledge/FileTrust'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
-import { configTablesPath, differencePath, knowledgeFileHref, lostProgramPath, openPointPath, projectOfPath, workItemPath } from '../paths'
+import { configTablesPath, differencePath, knowledgeFileHref, lostProgramPath, meetingQuestionHref, openPointPath, projectOfPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
@@ -57,6 +57,9 @@ export function passageHref(source: Pick<RequirementSource, 'id' | 'kind' | 'fil
   if (source.kind !== 'knowledge' || !source.fileId || source.fileState !== 'here') return null
   return knowledgeFileHref(pathname, source.fileId, { version: source.fileVersion, passage: source.id })
 }
+
+/** SOU-4: the question beside a meeting whose answer a statement rests on; null for any other source, and for who may not open the meeting. */
+export const askedHref = (source: Pick<RequirementSource, 'asked' | 'refId'>, pathname: string): string | null => (source.asked?.fileId && source.refId ? meetingQuestionHref(pathname, source.asked.fileId, source.refId) : null)
 
 /** DBR-2: the page of the configuration table that a source names a cell of; null outside its project. */
 export function configTableHref(source: Pick<RequirementSource, 'configRow'>, pathname: string): string | null {
@@ -141,7 +144,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
   const version = source.fileVersion
   const assumption = assumptionOf(source)
   const newer = version !== null && source.fileCurrentVersion !== null && source.fileCurrentVersion > version
-  const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : (passageHref(source, pathname) ?? openPointHref(source, pathname) ?? observationHref(source, pathname))
+  const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : (passageHref(source, pathname) ?? askedHref(source, pathname) ?? openPointHref(source, pathname) ?? observationHref(source, pathname))
   return (
     <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind} data-source-to-check={toCheck(source) ? '' : undefined}>
       <p className="text-foreground/70">{t(source.point?.kind === 'assumption' ? 'specs.sources.kind.assumption' : kindKeyOf(source))}</p>
@@ -154,7 +157,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
         <ShellLink href={page} className={`${LINK} font-medium`} data-source-name="">
           {name}
         </ShellLink>
-      ) : source.kind !== 'statement' && source.kind !== 'conclusion' ? (
+      ) : source.kind !== 'conclusion' && (source.kind !== 'statement' || source.asked || source.name) ? (
         <p className={`min-w-0 font-medium ${source.code ? 'break-all font-mono' : 'break-words'}`} dir="auto" data-source-name="">
           {name}
         </p>
@@ -251,7 +254,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       )}
       {source.said && (
         <p className="min-w-0 text-foreground/70 wrap-anywhere" data-source-said="">
-          {t('specs.sourceQuestions.said', { name: source.said.byName ?? t('specs.comments.deletedUser'), date: formatDate(source.said.at) })}
+          {t(source.asked ? 'specs.sources.asked.by' : 'specs.sourceQuestions.said', { name: source.said.byName ?? t('specs.comments.deletedUser'), date: formatDate(source.said.at) })}
         </p>
       )}
       {/* TRC-2: it was looked at after a change */}
@@ -272,7 +275,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
             {t('specs.knowledge.versions.download')}
           </a>
         )}
-        {(source.kind === 'comment' || source.said) && source.refId && onOpenComment && (
+        {(source.kind === 'comment' || (source.said && !source.asked)) && source.refId && onOpenComment && (
           <button type="button" className={LINK} onClick={() => onOpenComment(source.refId!)} data-source-comment="">
             {t('specs.sources.showComment')}
           </button>
@@ -320,6 +323,7 @@ export function nameOf(source: RequirementSource, t: Translate): string {
   if (!source.readable) return t(source.notShared ? 'specs.knowledge.notShared.title' : 'specs.sources.notOpen')
   if (source.name) return source.kind === 'comment' ? commentName(source.name, source.comment, t) : source.kind === 'ticket' ? ticketName(source.name, t) : source.name
   if (source.url) return source.url
+  if (source.asked) return t('specs.sources.asked.name')
   if (source.fileState === 'not_in_project') return t('specs.sources.fileNotHere')
   return t(kindKeyOf(source))
 }

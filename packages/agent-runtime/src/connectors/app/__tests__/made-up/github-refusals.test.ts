@@ -63,6 +63,16 @@ describe('refused by what GitHub answers', () => {
       await hub.refused('delete-file', at('vendor/tools'), /is another repository/)
     })
   })
+  // https://docs.github.com/en/repositories/creating-and-managing-repositories/transferring-a-repository: the old name goes on to the new owner
+  test('a repository that belongs to somebody else now is not changed under its old name', async () => {
+    const there = { nameWithOwner: 'globex/shop', url: 'https://github.com/globex/shop', isArchived: false, defaultBranchRef: { name: 'main' } }
+    await hub.between(({ path }) => (path.endsWith('/graphql') ? Response.json({ data: { viewer: { login: 'eddie' }, repository: there } }) : null), async () => {
+      hub.asked()
+      await hub.refused('make-branch', { repo: SHOP, branch: 'agent/price' }, /^"acme\/shop" belongs to somebody else now: it is called "globex\/shop"/)
+      // the one question was answered above, and nothing came after it
+      expect(hub.asked()).toEqual([])
+    })
+  })
   test('an empty repository has no workflow', () => hub.refused('start-workflow', { repo: 'mia/notes', workflow: 'ci.yml' }, /^"mia\/notes" is empty, so there is no workflow in it/))
   test('a pull request from and into an empty repository', () => hub.refused('make-pull-request', { repo: 'mia/notes', from: 'agent/price', title: 'x' }, /^"mia\/notes" is empty/))
   test('a remark without a text, or about no file', async () => {

@@ -11,7 +11,7 @@ import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
 import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
 
-const EXAMPLES = (['refund', 'everything', 'credit', 'claims', 'complaints', 'judges', 'judged-desk', 'severe-desk', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'data-delivery', 'letters', 'offer', 'opening-hours', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders'] as const).map(good)
+const EXAMPLES = (['refund', 'everything', 'credit', 'claims', 'complaints', 'judges', 'judged-desk', 'severe-desk', 'lending', 'talks', 'incoming-letters', 'parts-offer', 'supplier-portal', 'data-delivery', 'small-repair', 'many-repositories', 'letters', 'offer', 'price-check', 'opening-hours', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight', 'parcels', 'helpdesk', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays', 'waiting-orders'] as const).map(good)
 const refund = EXAMPLES[0]!
 const FLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -65,15 +65,16 @@ function filled({ input, value, name }: FormField): Json | undefined {
     case 'name': return input.names.find((one) => one.name !== value)?.name
     case 'text': return {
       line: 'Something else', lines: 'Some words.\nAnd a second line.', expression: 'true', duration: '3h', days: '3d', amount: '12.50', currency: 'USD', date: '2028-02-29', moment: '2028-02-29T10:00:00Z', role: 'role:somebody',
-      owner: 'person:mia', time_zone: 'Asia/Tokyo', schedule: '5 4 * * 1', id: 'another-id', field_name: 'other_name', code: undefined, xml: '<Another><No>${input.no}</No></Another>',
+      owner: 'person:mia', time_zone: 'Asia/Tokyo', schedule: '5 4 * * 1', time_or_duration: '05:45', id: 'another-id', field_name: 'other_name', code: undefined, xml: '<Another><No>${input.no}</No></Another>',
     }[input.form]
     default: return undefined
-    case 'any': return typeof name === 'string' ? 'a fixed text' : undefined
+    // how many of those who are asked have to say yes: a word or a number
+    case 'any': return name === 'enough' ? 'all' : typeof name === 'string' ? 'a fixed text' : undefined
   }
 }
 
 /** What only two fields together make wrong, such as a value and its shape, or a query that is no query: the check says it when both are there. */
-const BETWEEN = /^Here has to be a (?:whole number|list), not a text\.$|^The Runtime writes the .* of the person into this field, and that is no |holds several values in one row|Say which rows .* Here are both|is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|Only a list with a "limit"|There is no "another-id" in "things"|Only a connection of the kind "(?:app|knowledge)"|the same one on both sides|every answer would be good|What is sent is XML|The field is compared with one thing/
+const BETWEEN = /^Here has to be a (?:whole number|list), not a text\.$|^The Runtime writes the .* of the person into this field, and that is no |holds several values in one row|Say which rows .* Here are both|is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|Only a list with a "limit"|There is no "another-id" in "things"|Only a connection of the kind "(?:app|knowledge)"|the same one on both sides|every answer would be good|What is sent is XML|The field is compared with one thing|^This is only for "push"/
 
 describe('every field of the format', () => {
   const shown = new Map(EXAMPLES.map((files) => [files, [...files.keys()].filter((file) => !file.endsWith('.cedar')).map((file) => ({ file, fields: whole(files, file) }))]))

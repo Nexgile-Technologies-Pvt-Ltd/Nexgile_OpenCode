@@ -164,7 +164,7 @@ async function lookThere(env: LookEnv, place: SkillPlace, follows: readonly Foll
         keep(follow, { ...seen, problem: 'unreadable' })
         continue
       }
-      const folder = await incoming(skill, standing.name, licenceNotices(skill.licence))
+      const folder = await incoming(skill, standing.name, licenceNotices(skill))
       const { base, mine } = await env.db.withOrg(orgId, (tx) => db.sidesOf(tx, follow.textId, standing), { name: 'studio.skills.sides' })
       const { files, own } = await versus(standing.name, base, mine, filesOfIncoming(folder))
       if (files.length === 0) {

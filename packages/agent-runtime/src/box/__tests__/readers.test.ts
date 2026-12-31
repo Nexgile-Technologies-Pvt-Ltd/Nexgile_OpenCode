@@ -64,7 +64,7 @@ describe('a browser that reads pages', () => {
     const said = await Promise.all([readers.ask(CALL.id, 'a', BEGIN), ...['b', 'c'].map((page) => readers.ask(CALL.id, page, { do: 'next', ms: 10 }))])
     expect(said[0]).toEqual({ kind: 'said', wants: [], end: END } as never)
     expect(said.slice(1).map((one) => one.kind === 'said' && one.wants[0]!.address)).toEqual(['https://help.example.com/b.js', 'https://help.example.com/c.js'])
-    expect(asked[0]).toMatchObject({ do: 'begin', page: 'a', address: BEGIN.address })
+    expect(asked.find((one) => one.page === 'a')).toMatchObject({ do: 'begin', page: 'a', address: BEGIN.address })
     expect(new Set(asked.map(({ key }) => key)).size).toBe(3)
     expect(await remote.state()).toMatchObject({ readers: { way: 'gvisor', atWork: 1, most: 2 }, computers: null })
     await readers.close(CALL.id)

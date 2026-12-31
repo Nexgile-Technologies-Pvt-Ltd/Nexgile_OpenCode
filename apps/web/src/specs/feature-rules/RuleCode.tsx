@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { openPointKey, type CodeVerdict, type FeatureRuleView, type RuleCodeCheck } from '@nexgile/platform-client'
 import { ShellLink } from '../components/parts'
 import { openPointPath } from '../paths'
+import { holding } from './model'
 import type { DecisionPlace } from './RuleDecision'
 
 const WORDS = {
@@ -19,8 +20,8 @@ const WORDS = {
 const CHANGED = { symbol: '↻', key: 'specs.rules.code.changed' } as const
 
 /** How many rules of the text were read beside their code of now, and how many of them agree; null: none was. */
-export function codeCounts(rules: readonly Pick<FeatureRuleView, 'inText' | 'codeCheck'>[]): { agree: number; checked: number } | null {
-  const checked = rules.filter((r) => r.inText && r.codeCheck && !r.codeCheck.codeChanged)
+export function codeCounts(rules: readonly Pick<FeatureRuleView, 'inText' | 'codeCheck' | 'hasCriteria'>[]): { agree: number; checked: number } | null {
+  const checked = holding(rules).filter((r) => r.inText && r.codeCheck && !r.codeCheck.codeChanged)
   return checked.length === 0 ? null : { agree: checked.filter((r) => r.codeCheck!.verdict === 'agrees').length, checked: checked.length }
 }
 

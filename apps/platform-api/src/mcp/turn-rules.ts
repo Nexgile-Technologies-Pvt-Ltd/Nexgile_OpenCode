@@ -4,7 +4,7 @@
  * work items or `propose_rename` a new title, `checkTurnRules` refuses with the tool error `rules_not_read` while a
  * skill of the chat's project tied to that kind of writing is not read in the turn at its current revision. The
  * refusal names the skills (`details.skills`: name and title), so the agent reads them with `read_skill` and calls
- * again. Which kind each write is: `skillRuleActionOfKind` (`@nexgile/spec-model/skills`).
+ * again. Which kind each write is: `writingOf` (`skillRuleActionOfKind` of `@nexgile/spec-model/skills`).
  *
  * Only a turn's token is held to the rules (a coding agent's MCP client is not: the story leaves those out). An
  * automation's suggestion kept for a person (AUTO-1.2) is checked before it is kept (suggest-spec-change.ts
@@ -14,8 +14,9 @@
  * are never held.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { SkillRuleAction } from '@nexgile/spec-model/skills'
+import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { rulesToHold } from '../specs/agent-chat/skill-rules.ts'
+import { fullDepthOn } from '../specs/full-depth.ts'
 import { recordAnswerUses } from '../specs/skill-uses/record.ts'
 import { agentTurnOf } from './agent-turn.ts'
 import { McpToolFailure } from './errors.ts'
@@ -34,6 +35,13 @@ const ACTION_WORDS: Record<SkillRuleAction, string> = {
 /** Skills a refusal names at most (the agent reads them one by one; the project holds at most 200). */
 const NAMED_MAX = 20
 
+/**
+ * The kind of writing a change to a document of `kind` is in this answer. DPH-4: the page of a feature is written by the requirements rules
+ * while `specs.full_depth` is on, so an agent has read them, with the project's list of cases, before it writes on one.
+ */
+export const writingOf = (deps: Pick<McpToolDeps, 'app'>, ctx: Pick<McpToolContext, 'principal'>, orgId: string, kind: string): SkillRuleAction | null =>
+  skillRuleActionOfKind(kind, fullDepthOn(deps.app.flags, orgId, ctx.principal.userId))
+
 /** Whether skill rules hold for the organisation and person: both kill switches on. */
 export function skillRulesOn(flags: McpToolDeps['app']['flags'], who: { orgId: string; userId: string }): boolean {
   return flags.isEnabled('specs.skill_rules', who) && flags.isEnabled('specs.agent_chat_skills', who)
@@ -47,7 +55,7 @@ export async function requireRulesRead(deps: McpToolDeps, ctx: McpToolContext, t
   const turn = agentTurnOf(ctx)
   if (!turn || !action || tx.orgId !== turn.orgId || turn.automation?.approved) return
   if (!skillRulesOn(deps.app.flags, { orgId: turn.orgId, userId: ctx.principal.userId })) return
-  const { unread, read } = await rulesToHold(tx, turn, projectId, action)
+  const { unread, read } = await rulesToHold(tx, turn, projectId, fullDepthOn(deps.app.flags, turn.orgId, ctx.principal.userId), action)
   // LRN-2: the answer writes something by them
   if (unread.length === 0) return recordAnswerUses(tx, turn, read.map((s) => s.id))
   deps.app.metrics.specsAgentLimitRefusals.inc({ limit: 'rules_not_read' })

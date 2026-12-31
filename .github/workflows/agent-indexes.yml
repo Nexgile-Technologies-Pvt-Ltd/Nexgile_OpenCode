@@ -16,6 +16,8 @@ on:
       - "scripts/test-agent-indexes.ts"
       - "packages/agent-runtime/src/connectors/company-index/**"
       - "packages/agent-runtime/src/search/stores/**"
+      - "packages/agent-runtime/src/connectors/fact-graph/**"
+      - "packages/agent-runtime/src/knowledge-facts/graph/**"
   schedule:
     # Every night, away from the full hour
     - cron: "41 1 * * *"
@@ -45,6 +47,8 @@ jobs:
           - arangodb@3.12.10
           - singlestore
           - singlestore@9.0
+          - neo4j
+          - neo4j@5.26
           - qdrant
           - opensearch
           - elasticsearch
@@ -77,9 +81,10 @@ jobs:
       - name: Run the list of tests that every store passes
         run: bun run test:indexes ${{ matrix.program }}
 
-  # 100,000 parts of our own in each database with a query language, written, searched and compared one by one
+  # Each database with a query language: 100,000 parts of our own, written, searched and compared one by one, and then a whole knowledge
+  # base that is kept there, whose program is killed 50 times and that moves there and back while agents ask
   many:
-    name: ${{ matrix.program }} with 100,000 parts
+    name: ${{ matrix.program }} with 100,000 parts and a whole base
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -90,6 +95,7 @@ jobs:
           - yugabytedb
           - arangodb
           - singlestore
+          - neo4j
 
     steps:
       - name: Checkout
@@ -114,3 +120,43 @@ jobs:
 
       - name: Write and search them
         run: bun run test:indexes ${{ matrix.program }} --parts 100000
+
+      - name: Keep a whole knowledge base there
+        run: bun run test:indexes ${{ matrix.program }} --base
+
+  # The facts of knowledge bases in it (KNW-4, #2158, docs/agents/knowledge-facts.md): 40 known questions with the same answers as in our own
+  # database, everything that somebody can change over there, 50 kills of the program that writes, and four links over 200,000 facts
+  facts:
+    name: ${{ matrix.program }} with the facts of a knowledge base
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        program:
+          - neo4j
+          - neo4j@5.26
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Keep the facts there
+        run: bun run test:indexes ${{ matrix.program }} --facts

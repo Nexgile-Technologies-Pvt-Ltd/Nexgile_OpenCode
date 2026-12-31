@@ -74,8 +74,15 @@ export async function differenceChecks(tx: OrgTx, env: Pick<ChecksEnv, 'automati
   return { hasCode, pullRequests, merges, offer, mayAnswer, people: mayAnswer ? [] : await whoMayTurnOn(tx, projectId, ['owner', 'admin']) }
 }
 
+/** SWI-1: whether somebody was asked about the repository (`repositories.id`) already, or said **Not now** for the project. */
+export async function wasAskedAbout(tx: OrgTx, env: Pick<AutomationsEnv, 'now'>, projectId: string, repositoryId: string): Promise<boolean> {
+  const [row] = await tx.named('drift.differences.was_asked')<{ asked: boolean }>`
+    select exists (select 1 from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId} and git_repository_id = ${repositoryId} and checks_asked_at is not null) as asked`
+  return row!.asked || (await isOfferHidden(tx, env, projectId))
+}
+
 /** Nobody is asked about the repositories that are connected now a second time. */
-async function wereAsked(tx: OrgTx, projectId: string, at: Date): Promise<void> {
+export async function wereAsked(tx: OrgTx, projectId: string, at: Date): Promise<void> {
   await tx.named('drift.differences.checks_asked')`
     update spec_project_repositories set checks_asked_at = ${at} where org_id = ${tx.orgId} and project_id = ${projectId} and checks_asked_at is null`
 }

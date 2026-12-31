@@ -194,13 +194,16 @@ export const roughOf = (tx: AreaTx, ms: SqlFragment): SqlFragment => {
 /**
  * For questions over all runs of a time. PostgreSQL cannot know that few groups come out of so many rows. It would sort them all, on its disk and
  * alone. And from the sixth time on it would take one plan for whatever is asked, which is four times as slow. To compile it takes longer than it saves.
+ * With three helpers in place of the usual two, a question that joins another table to a million runs takes a fifth less. Whoever has switched the helpers
+ * off for the database has none here either.
  */
 export async function withOwnPlan<T>(tx: AreaTx, { asks = [] }: Pick<RunFinder, 'asks'>, work: () => Promise<T>): Promise<T> {
   const sql = sqlOf(tx)
   // of the rows that have no partner in a table that all helpers share, only one of them tells. With a table for each they all do
   const parallelHash = asks.some(({ not }) => not) ? 'off' : 'on'
   await sql`select set_config('enable_sort', 'off', true), set_config('work_mem', '64MB', true), set_config('parallel_setup_cost', '0', true), set_config('parallel_tuple_cost', '0', true), set_config('min_parallel_table_scan_size', '0', true),
-    set_config('enable_parallel_hash', ${parallelHash}, true), set_config('plan_cache_mode', 'force_custom_plan', true), set_config('jit', 'off', true)`
+    set_config('enable_parallel_hash', ${parallelHash}, true), set_config('plan_cache_mode', 'force_custom_plan', true), set_config('jit', 'off', true),
+    set_config('max_parallel_workers_per_gather', case when helpers = 0 then '0' else greatest(helpers, 3)::text end, true) from (select current_setting('max_parallel_workers_per_gather')::int as helpers) now`
   // after a failure the transaction is over, and the settings with it
   const done = await work()
   await sql`set local enable_sort to default`
@@ -211,6 +214,7 @@ export async function withOwnPlan<T>(tx: AreaTx, { asks = [] }: Pick<RunFinder, 
   await sql`set local enable_parallel_hash to default`
   await sql`set local plan_cache_mode to default`
   await sql`set local jit to default`
+  await sql`set local max_parallel_workers_per_gather to default`
   return done
 }
 
@@ -463,6 +467,25 @@ export const sumOldRuns = (tx: AreaTx, runIds: readonly string[], options: { wai
 export async function noteSummed(tx: AreaTx, last: string | null): Promise<void> {
   if (last === null) await sqlOf(tx)`delete from run_sums_left where area_id = ${tx.area}`
   else await sqlOf(tx)`update run_sums_left l set before_at = f.at, before_id = f.run_id from run_facts f where l.area_id = ${tx.area} and f.area_id = l.area_id and f.run_id = ${last} and (f.at, f.run_id) < (l.before_at, l.before_id)`
+}
+
+/** The next runs that do not say yet for whom they were (migration 0202), the newest first. */
+export async function listRunsToPay(tx: AreaTx, most: number): Promise<string[]> {
+  const left = partOf(tx)`from run_payers_left where area_id = ${tx.area}`
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select run_id as id from run_facts where area_id = ${tx.area} and (at, run_id) < ((select before_at ${left}), (select before_id ${left}))
+    order by at desc, run_id desc limit ${most}`
+  return rows.map(({ id }) => id)
+}
+
+/** Looks up for whom these runs were, as `countOldRuns` counts them. Doing it again changes nothing. */
+export const payOldRuns = (tx: AreaTx, runIds: readonly string[], options: { wait?: boolean } = {}): Promise<string[]> =>
+  withHeldRuns(tx, runIds, options, (held) => sqlOf(tx)`select count_payer(${tx.area}, id) from jsonb_array_elements_text(${JSON.stringify(held)}::text::jsonb) id`)
+
+/** Every run until this one says for whom it was. Null: there are no older ones. */
+export async function notePaid(tx: AreaTx, last: string | null): Promise<void> {
+  if (last === null) await sqlOf(tx)`delete from run_payers_left where area_id = ${tx.area}`
+  else await sqlOf(tx)`update run_payers_left l set before_at = f.at, before_id = f.run_id from run_facts f where l.area_id = ${tx.area} and f.area_id = l.area_id and f.run_id = ${last} and (f.at, f.run_id) < (l.before_at, l.before_id)`
 }
 
 /** Every run until this one is counted. Null: there are no older ones. */

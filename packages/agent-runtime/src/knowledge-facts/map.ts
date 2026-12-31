@@ -8,11 +8,12 @@ export const MAP_LIMITS = { kinds: 40, links: 80, title: 80, about: 300, trusted
 /** What people and programs bring themselves, in place of the id of a source. */
 export const BY_HAND = 'hand'
 
-const Name = z.string().regex(/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$/, 'Use small letters, numbers, "_" and "-", and begin with a letter.').max(63)
+/** The id of a kind or a link. */
+export const FactId = z.string().regex(/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$/, 'Use small letters, numbers, "_" and "-", and begin with a letter.').max(63)
 const Title = z.string().trim().min(1).max(MAP_LIMITS.title)
 
 export const KindSchema = z.strictObject({
-  id: Name,
+  id: FactId,
   /** "Part". */
   title: Title,
   /** For the model that reads the documents: what is one, and what is not. */
@@ -21,13 +22,13 @@ export const KindSchema = z.strictObject({
 export type FactKind = z.infer<typeof KindSchema>
 
 export const LinkKindSchema = z.strictObject({
-  id: Name,
+  id: FactId,
   /** Between the two names: "is built into". */
   title: Title,
   /** The other way round: "contains". Empty: there are no words for it. */
   back: z.string().trim().max(MAP_LIMITS.title).default(''),
-  from: Name,
-  to: Name,
+  from: FactId,
+  to: FactId,
   /** On this side there can be only one for each thing on the other: an order has one customer. Then two facts that name two of them cannot both be true. */
   one: z.enum(['from', 'to', 'both']).nullable().default(null),
   about: z.string().trim().max(MAP_LIMITS.about).default(''),

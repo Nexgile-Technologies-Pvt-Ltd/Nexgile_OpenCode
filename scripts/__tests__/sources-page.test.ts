@@ -4,14 +4,14 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
-  addressIn, cronOf, DAYS, FILE_WHYS, givenOf, GROUP_TONES, groupName, GROUPS, LIMITS, newSource, PAGE_WHYS as WORDS, PROBLEM_WHYS as PROBLEM_WORDS, READING_WHYS as READING_WORDS, REPEATS, SYSTEM_ENDED, takenOf, USUAL, type WrittenSource, writtenOf, wrongSource,
+  addressIn, cronOf, DAYS, FILE_WHYS, givenOf, GROUP_TONES, groupName, GROUPS, LIMITS, newSource, NO_BROWSER_WHYS as NO_BROWSER_WORDS, PAGE_WHYS as WORDS, PROBLEM_WHYS as PROBLEM_WORDS, READING_WHYS as READING_WORDS, REPEATS, SYSTEM_ENDED, takenOf, USUAL, type WrittenSource, writtenOf, wrongSource, WAYS_TO_READ as WAYS,
 } from '../../apps/agent-console/src/knowledge/sources.ts'
 import { CLOSED_WHYS as CLOSED_WORDS, movedTo, nameOfPlace } from '../../apps/agent-console/src/knowledge/document-systems.ts'
 import { SYSTEMS } from '../../apps/agent-console/src/knowledge/systems.ts'
 import { textsOf } from '../../apps/agent-console/src/i18n/all.ts'
 import { cronProblem } from '../../packages/agent-spec/src/schema/index.ts'
 import {
-  aboutSystem, CLOSED_WHYS, DEEPEST, isPattern, MOST_PAGES, MOST_PATTERNS, MOST_SOURCES, MOST_STARTS, PAGE_GROUPS, PAGE_WHYS, pageAddress, PROBLEM_WHYS, READING_WHYS, SYSTEM_NAMES, titleOfPlace, USUAL_REPEAT, USUAL_WEBSITE, usualRepeat,
+  aboutSystem, CLOSED_WHYS, DEEPEST, isPattern, LONGEST_SELECTOR, MOST_PAGES, MOST_PATTERNS, MOST_PLACES, MOST_SOURCES, MOST_STARTS, NO_BROWSER_WHYS, PAGE_GROUPS, PAGE_WHYS, pageAddress, PROBLEM_WHYS, READING_WHYS, SYSTEM_NAMES, titleOfPlace, USUAL_REPEAT, USUAL_WEBSITE, usualRepeat, WAYS_TO_READ,
   whyOfPage, whyOfReading,
 } from '../../packages/agent-runtime/src/knowledge-sources/index.ts'
 
@@ -19,7 +19,9 @@ const [en, de] = [textsOf('en'), textsOf('de')]
 const written = (more: Partial<WrittenSource> = {}): WrittenSource => ({ ...newSource(en), start: 'help.example.test', ...more })
 
 test('the page has the limits of the Runtime, and offers what is usual there', () => {
-  expect(LIMITS).toMatchObject({ sources: MOST_SOURCES, starts: MOST_STARTS, patterns: MOST_PATTERNS, deepest: DEEPEST, pages: MOST_PAGES })
+  expect(LIMITS).toMatchObject({ sources: MOST_SOURCES, starts: MOST_STARTS, patterns: MOST_PATTERNS, deepest: DEEPEST, pages: MOST_PAGES, selector: LONGEST_SELECTOR, places: MOST_PLACES })
+  expect([...WAYS].toSorted()).toEqual([...WAYS_TO_READ].toSorted())
+  expect(Object.keys(NO_BROWSER_WORDS).toSorted()).toEqual([...NO_BROWSER_WHYS].toSorted())
   expect(USUAL).toEqual({ depth: USUAL_WEBSITE.depth, most: USUAL_WEBSITE.most, repeats: USUAL_REPEAT })
   for (const texts of [en, de]) {
     const { website, repeats } = givenOf({ ...newSource(texts), start: 'help.example.test' })
@@ -92,6 +94,6 @@ describe('the page says no to the same as the Runtime', () => {
 })
 
 test('what the Runtime has stands in the form as it is, and is sent back as the same', () => {
-  const website = { start: ['https://help.example.test/', 'https://www.example.test/a?b=1'], take: ['/guides/*', '/a,b/*'], leave: ['/guides/old/*', 'https://help.example.test/x;y'], depth: 0, most: 10_000, files: true, connection: 'help-members' }
+  const website = { start: ['https://help.example.test/', 'https://www.example.test/a?b=1'], take: ['/guides/*', '/a,b/*'], leave: ['/guides/old/*', 'https://help.example.test/x;y'], depth: 0, most: 10_000, files: true, connection: 'help-members', read: 'auto' as const, waitsFor: 'main > article', leavesOut: '.a, .b', places: ['cdn.example.test', 'data.example.test:8443'] }
   for (const texts of [en, de]) expect(givenOf(writtenOf(texts, { title: 'Help', repeats: null, website } as Parameters<typeof writtenOf>[1]))).toEqual({ title: 'Help', repeats: null, website })
 })

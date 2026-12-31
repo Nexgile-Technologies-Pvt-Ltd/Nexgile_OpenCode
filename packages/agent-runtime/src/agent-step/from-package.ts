@@ -22,9 +22,12 @@ import {
   type Memory,
   nameOfHelper,
   type ObjectField,
+  type GitAction,
+  isGitCall,
   PACKAGE_LIMITS,
   PICTURE_KIND,
   type Rule,
+  type Workbench,
   toolOf,
   useOf,
   whyNotInUse,
@@ -38,7 +41,7 @@ import { typesForFilesOf } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import { answeredBy, ANSWERS_QUESTION, ANSWERS_QUESTION_SCHEMA } from '@nexgile/agent-spec/a2a'
-import type { Decimal, Json, JsonObject, RunScope, SeenBy, SentencesRule, Time } from '../contracts/index.ts'
+import type { Decimal, FitRules, Json, JsonObject, RunScope, SeenBy, SentencesRule, Time } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
@@ -54,6 +57,7 @@ import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepPrompt, StepTool } from './types.ts'
 import type { StepTemplate } from './write-step.ts'
+import { repositoriesOfWork, type RepositoryOfWork } from '../workbenches/work.ts'
 
 /** What counts when the agent's file says nothing. The descriptions in `agents.ts` of the package format name the same numbers. */
 export const DEFAULTS = { answerTokens: 4_096, toolCalls: 50, activeMs: 600_000, helpersAtOnce: 4 } as const
@@ -98,6 +102,8 @@ export interface AgentRequestInput {
   sources?: AnswerSources
   /** What the rules of the area and of the organisation ask of each answer. What a helper says goes to the agent that asks it, and not on: so not of helpers. */
   sourcesRule?: SentencesRule | null
+  /** What the text of a person has to be. Not for helpers: an agent writes to them. */
+  fitRules?: FitRules | null
 }
 
 export interface AgentRequestOptions {
@@ -129,6 +135,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   const skills = [...always.map((id) => ({ ...skillOf(id), isAlwaysRead: true as const })), ...(agent.skills ?? []).filter((id) => !always.includes(id)).map(skillOf)]
   const { knowledge, withheld } = knowledgeOf(pkg, agent.knows ?? [], day)
   const words = [agent.role, agent.instructions, ...skills.flatMap(({ body, files }) => [body, ...files.flatMap(({ path, content }) => (/\.md$/i.test(path) ? [content] : []))])].join('\n')
+  const valuesOfRun: ExprValues = { input: input.input, run: { id: origin ?? input.scope.runId, caseId: input.scope.caseId, startedAt, timeZone: time.timeZone, ...(input.person && { person: input.person }) } }
   const modelLabels = modelLabelsOf([{ model_labels: [...(input.modelLabels ?? [])] }, agent])
   return {
     key: input.key,
@@ -138,6 +145,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     packageName: pkg.manifest.name,
     forPerson: input.forPerson,
     ...(input.person && { person: input.person }),
+    ...(input.fitRules && { fit: input.fitRules }),
     input: input.input,
     about,
     observationIds: input.observationIds,
@@ -167,11 +175,12 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.memory && { memory: memoryOf(pkg, agent, agent.memory, about) }),
       ...(agent.calculate && { calculate: { seconds: agent.calculate.seconds, ...(agent.calculate.memory_mb !== undefined && { memoryMb: agent.calculate.memory_mb }) } }),
       ...(agent.workbench && { workbench: agent.workbench }),
+      ...(agent.workbench?.repositories && { repositories: repositoriesOf(agent, agent.workbench.repositories, valuesOfRun) }),
       ...(agent.write_files && {
         writes: {
           kinds: (agent.write_files.kinds ?? []).filter((kind) => kind !== PICTURE_KIND),
           ...(agent.write_files.kinds?.includes(PICTURE_KIND) && { pictures: true }),
-          templates: (agent.write_files.templates ?? []).map((one) => templateOf(pkg, agent, one, { input: input.input, run: { id: origin ?? input.scope.runId, caseId: input.scope.caseId, startedAt, timeZone: time.timeZone, ...(input.person && { person: input.person }) } })),
+          templates: (agent.write_files.templates ?? []).map((one) => templateOf(pkg, agent, one, valuesOfRun)),
           ...(agent.write_files.language !== undefined && { language: agent.write_files.language }),
         },
       }),
@@ -180,7 +189,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ helper, ref }) => helper.package === undefined
-            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
+            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
             : otherHelperOf(helper, names.get(ref)!)),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },
@@ -252,6 +261,21 @@ function templateOf(pkg: AgentPackage, agent: Agent, given: TemplateInFile, valu
   const kind = kindOfTemplate(id)!
   const { type, free } = placesFor(pkg, agent, given)
   return { id, kind, words: pkg.templates[id]!, as: as ?? kind, free, given: filledWith(agent, given, type, values) }
+}
+
+/** The repositories on its own workbench, out of its input. */
+function repositoriesOf(agent: Agent, named: NonNullable<Workbench['repositories']>, values: ExprValues): RepositoryOfWork[] | { problem: string } {
+  const types = typesForFilesOf(agent)
+  let problem: string | null = null
+  const all = repositoriesOfWork(named, (index, field) => {
+    const { template } = checkTemplate(named[index]![field]!, types)
+    const read = template === null ? null : evaluateTemplate(template, values)
+    if (read?.ok) return read.value
+    // the main branch, or a name that the agent finds
+    if (field === 'repository' || read?.problem.code !== 'missing') problem ??= `The name in "${field}" of its repositories cannot be read: ${read?.problem.message ?? 'the package has a mistake there.'}`
+    return field === 'repository' ? 'unknown' : null
+  })
+  return problem === null ? all : { problem }
 }
 
 function filledWith(agent: Agent, { name, with: written = {} }: TemplateInFile, type: ExprType, values: ExprValues): StepTemplate['given'] {
@@ -409,7 +433,8 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     const asks = kind === 'read' ? askableAtStart(pkg, pkg.reads[id]!, day) : null
     if (asks) input.properties = { ...(input.properties as JsonObject), query: { ...((input.properties as JsonObject).query as JsonObject), description: QUERY_INPUT } }
     if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
-    tools.push({ ref: { kind, id }, name, title: entry.title, ...(place !== undefined && { place }), description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
+    const git = kind === 'action' && isGitCall(entry.call) ? { does: entry.call.git as GitAction, connection: entry.connection } : null
+    tools.push({ ref: { kind, id }, name, title: entry.title, ...(git && { git }), ...(place !== undefined && { place }), description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
   }
   return { tools, rules }
 }

@@ -7,6 +7,7 @@
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { N } from '@nexgile/spec-editor'
+import { isWholeCriteriaHeading } from '@nexgile/spec-model/requirement-form'
 
 export interface PresentPerson {
   id: string
@@ -70,13 +71,16 @@ function headingText(node: ProseMirrorNode): string {
   return text
 }
 
-/** The document's headings, in order (headings inside lists or quotes are not part of the outline). */
-export function outlineOf(doc: ProseMirrorNode): OutlineEntry[] {
+/**
+ * The document's headings, in order (headings inside lists or quotes are not part of the outline). On the page of a feature
+ * the outline ends at its requirements: the **Acceptance Criteria** below each says the same every time (DPH-1).
+ */
+export function outlineOf(doc: ProseMirrorNode, kind?: string): OutlineEntry[] {
   const entries: OutlineEntry[] = []
   doc.forEach((node, offset) => {
     if (node.type.name !== N.heading) return
     const text = headingText(node).trim()
-    if (text) entries.push({ level: Number(node.attrs.level) || 1, text: text.slice(0, 200), pos: offset })
+    if (text && !(kind === 'feature' && isWholeCriteriaHeading(text))) entries.push({ level: Number(node.attrs.level) || 1, text: text.slice(0, 200), pos: offset })
   })
   return entries
 }

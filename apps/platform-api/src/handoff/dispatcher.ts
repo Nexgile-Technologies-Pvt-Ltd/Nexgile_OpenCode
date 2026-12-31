@@ -43,8 +43,11 @@ import { threadRunStepsSchema, workItemThreadSteps, workItemThreadTry } from '@n
 import { workItemThreadChange, WORK_ITEM_THREAD_REFUSALS, type StartWorkItemThreadRequest, type StartWorkItemThreadResult } from '@nexgile/shared/threads/work-items'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import { BUDGET_ENDED } from '../modules/usage/runner-spending.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
+import { WorkspaceUnavailableError } from '../modules/runners/errors.ts'
+import { cloudSubject, placeOrRest, timeSinceLine, type Place } from '../modules/runners/line/work.ts'
 import type { RunModels } from '../modules/ai-settings/model-words.ts'
 import { workspaceRoleFor } from '../modules/runners/access.ts'
 import { askedOf } from './asked.ts'
@@ -53,6 +56,7 @@ import { runMeetings } from './meetings.ts'
 import { forWorkspace, modelsForRound } from './models.ts'
 import { runProjectDocuments } from './project-documents.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
+import { isArchived } from '../specs/authz.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
 import { dependenciesOf, itemJson, keyOf, readItem } from '../specs/work-items/records.ts'
 import { addLink } from '../specs/work-items/service.ts'
@@ -61,6 +65,7 @@ import {
   DISPATCH_JOB,
   DISPATCH_MAX_ATTEMPTS,
   endRun,
+  enqueueWatchdog,
   finishRun,
   HANDOFF_SERVICE,
   handoffEnv,
@@ -72,6 +77,7 @@ import {
   ROOM_JOB,
   roundKey,
   runTarget,
+  startDeadlineMs,
   stopRunnerThread,
   WAITING_JOB,
   WATCHDOG_JOB,
@@ -218,6 +224,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         return ended(env, tx, run, { status: 'refused', errorCode: 'feature_disabled', commentOnItem: true })
       }
       if (!run.requestedBy) return ended(env, tx, run, { status: 'failed', errorCode: 'requester_gone' })
+      if (await isArchived(tx, run.projectId)) return ended(env, tx, run, { status: 'failed', errorCode: 'repository_gone' })
       if (await workspaceGone(tx, run.workspaceId)) return ended(env, tx, run, { status: 'failed', errorCode: 'workspace_gone', commentOnItem: true })
       const role = await workspaceRoleFor(tx, run.workspaceId, run.requestedBy)
       if (role !== 'owner' && role !== 'editor') {
@@ -281,6 +288,7 @@ export function endForCallError(err: unknown): FinishInput | null {
       if (err.detail && WAKE_REFUSED.has(err.detail)) return { status: 'refused', errorCode: 'workspace_unavailable', errorMessage: err.message, commentOnItem: true }
       return null
     }
+    if (err.detail === BUDGET_ENDED) return { status: 'refused', errorCode: 'quota_exceeded', errorMessage: err.message, commentOnItem: true }
     if (err.reason === 'refused' || err.reason === 'runner_error') return { status: 'failed', errorCode: 'start_failed', errorMessage: err.message, commentOnItem: true }
     return null
   }
@@ -290,11 +298,11 @@ export function endForCallError(err: unknown): FinishInput | null {
 
 /** Puts a starting run back to `queued` (its PLT-02 job will be tried again). */
 async function requeue(env: HandoffEnv, run: RunRow): Promise<void> {
-  await env.db.withOrg(
-    run.orgId,
-    (tx) => tx.named('handoff.runs.requeue')`update work_item_runs set status = 'queued', updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId} and status = 'starting'`,
-    { name: 'handoff.runs.requeue' },
-  )
+  await env.db.withOrg(run.orgId, (tx) => toQueued(env, tx, run.id), { name: 'handoff.runs.requeue' })
+}
+
+async function toQueued(env: HandoffEnv, tx: OrgTx, runId: string): Promise<void> {
+  await tx.named('handoff.runs.requeue')`update work_item_runs set status = 'queued', updated_at = ${new Date(env.now())} where id = ${runId} and org_id = ${tx.orgId} and status = 'starting'`
 }
 
 /** A failed runner call: the run ends when the failure is for good or this was the last attempt, else PLT-02 retries. */
@@ -316,7 +324,52 @@ const isRefusal = (code: unknown): code is (typeof WORK_ITEM_THREAD_REFUSALS)[nu
 /** From the request of a run's round to its thread working on it. */
 const startMs = (row: RunRow, nowMs: number): number => Math.max(0, (row.round > 1 ? nowMs : (row.startedAt?.getTime() ?? nowMs)) - (row.releasedAt ?? roundAskedAt(row)).getTime())
 
+/** TIM-4: a place for the run's workspace, or null: it waits in line, queued as before, and the job of its dispatch goes on with it. */
+async function placeForRun(env: HandoffEnv, run: RunRow): Promise<Place | null> {
+  try {
+    return await placeOrRest(
+      { db: env.db, now: env.now, logger: env.logger, line: env.line },
+      run.orgId,
+      run.workspaceId,
+      {
+        subject: cloudSubject(run.id),
+        kind: 'cloud',
+        rank: run.source === 'automation' ? 3 : 2,
+        userId: run.requestedBy,
+        projectId: run.projectId,
+        resume: { kind: DISPATCH_JOB, payload: { runId: run.id, round: run.round }, maxAttempts: DISPATCH_MAX_ATTEMPTS },
+        reason: 'platform_call',
+        actor: { type: 'system', id: `platform:${HANDOFF_SERVICE}` },
+      },
+      async (tx) => {
+        const current = await readRun(tx, run.id, { lock: true })
+        if (current?.status !== 'starting' || current.round !== run.round) return false
+        await toQueued(env, tx, run.id)
+        return true
+      },
+    )
+  } catch (err) {
+    if (err instanceof WorkspaceUnavailableError) throw new RunnerCallError('workspace_unavailable', `The workspace's runner is not available: ${err.reason}`, err.reason, { cause: err })
+    throw err
+  }
+}
+
 async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
+  let place: Place | null
+  try {
+    place = await placeForRun(env, go.run)
+  } catch (err) {
+    return callFailed(env, ctx, go.run, err)
+  }
+  if (!place) return
+  try {
+    await startInPlace(env, ctx, go, place)
+  } finally {
+    place.stop()
+  }
+}
+
+async function startInPlace(env: HandoffEnv, ctx: JobContext, go: Go, place: Place): Promise<void> {
   const { run } = go
   const target: RunnerCallTarget = { orgId: run.orgId, workspaceId: run.workspaceId }
   const actingFor = actingForOf(run)
@@ -393,6 +446,7 @@ async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
     },
     { name: 'handoff.runs.running' },
   )
+  await place.began()
   if (!out) return
   if (out.late) {
     await stopRunnerThread(env, { ...out.row, threadId, runnerProjectId: projectId })
@@ -411,6 +465,17 @@ async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Prom
   const runId = String(payload.runId ?? '')
   const orgId = ctx.orgId
   if (!orgId || !isUuid(runId)) return
+  const waits = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const since = await timeSinceLine(tx, cloudSubject(runId), new Date(env.now()))
+      if (!since || since.getTime() + startDeadlineMs(env) <= env.now()) return false
+      await enqueueWatchdog(tx, runId, since.getTime() + startDeadlineMs(env), roundOf(payload))
+      return true
+    },
+    { name: 'handoff.watchdog' },
+  )
+  if (waits) return
   const row = await endRun(env, orgId, runId, { status: 'failed', errorCode: 'runner_unavailable', commentOnItem: true }, { onlyIf: (r) => r.round === roundOf(payload) && (r.status === 'queued' || r.status === 'starting') })
   if (row) ctx.log.warn('Cloud run did not start in time', { event: 'handoff.run_unavailable', run_id: runId, org_id: orgId, item: itemKeyOf(row) })
 }

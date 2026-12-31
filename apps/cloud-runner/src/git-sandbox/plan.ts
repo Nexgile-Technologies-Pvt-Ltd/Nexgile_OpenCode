@@ -20,6 +20,9 @@
  * `git worktree list` see the thread worktrees in the hidden config folder instead of pruning them. Files a call
  * names by absolute path (`git apply /tmp/x.patch`) are shown read-only.
  *
+ * A call for a person of the workspace (PRQ-6: the Changes panel) names the credential socket of that person's own folder in place
+ * of the runner's; the folder is shown read-only.
+ *
  * Network: the subcommands that talk to a remote, and those that read file contents (which a partial clone may
  * fetch on demand, `--filter=blob:none`), get the sandbox's `limited` network (the workspace's egress limit, through
  * the session proxy); the rest get none at all.
@@ -42,6 +45,8 @@ export interface GitPlanContext {
    * `<config>/worktrees`): a linked worktree there is shown read-only.
    */
   worktreeRoots: readonly string[]
+  /** The folder of the sessions' and the people's own Git access (`RunnerSandboxPaths.sessionGitDir`). */
+  sessionGitDir?: string
 }
 
 export type GitCallPlan =
@@ -279,6 +284,9 @@ export function planGitCall(call: GitCall, ctx: GitPlanContext): GitCallPlan {
     const path = real(value)
     if (!covered(path) && bindable(path)) readable.add(path)
   }
+
+  const own = dirname(call.env.NEXGILE_GIT_CREDENTIAL_SOCKET ?? '')
+  if (ctx.sessionGitDir && dirname(own) === ctx.sessionGitDir && existsSync(own)) readable.add(own)
 
   const action = subcommand === 'worktree' ? positionals(rest, WORKTREE_WITH_VALUE)[0] : undefined
   const offline = OFFLINE_SUBCOMMANDS.has(subcommand) || (subcommand === 'worktree' && !WORKTREE_ONLINE.has(action ?? ''))

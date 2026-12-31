@@ -81,7 +81,9 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
           from connection_waits where area_id = ${tx.area} and told_at is null and run_id in (select id from asked) order by run_id, connection, since, id)
       ) one
     )
-    select run_id as "runId", 'approval' as about, id, role, case when stand_in_asked_at is null then null else stand_in_role end as "standIn", '[]' as people, null as name, null as key, created_at as since, ends_at as until
+    -- a yes for a later time was said: it waits for that time and for no person
+    select run_id as "runId", case when goes_at is null then 'approval' else 'time' end as about, id, case when goes_at is null then role end as role, case when stand_in_asked_at is not null and goes_at is null then stand_in_role end as "standIn", '[]' as people,
+        null as name, null as key, created_at as since, coalesce(goes_at, ends_at) as until
       from approvals where area_id = ${tx.area} and state = 'open' and run_id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb)))
     union all
     select run_id, 'question', id, role, case when stand_in_asked_at is null then null else stand_in_role end, to_jsonb(coalesce(to_people, '{}'))::text, null, null, created_at, ends_at

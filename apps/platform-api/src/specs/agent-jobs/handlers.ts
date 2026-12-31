@@ -24,6 +24,7 @@ import { cancelJobAndStop } from './cancel.ts'
 import { registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
 import { registerFeatureUpdateKind } from './kinds/feature-update.ts'
+import { registerRequirementFormKind } from './kinds/requirement-form.ts'
 import { agentJobsEnvOf } from './env.ts'
 import { defaultHasNoPrice } from '../../modules/ai-settings/model-words.ts'
 import { agentReadiness } from './readiness.ts'
@@ -39,6 +40,7 @@ export const AGENT_JOB_ACTIONS = {
   check_against_code: 'workItem.write',
   // DOC-1.2: suggestions on the feature document, a project document
   feature_update: 'document.edit',
+  requirement_form: 'document.edit',
 } as const satisfies Record<AgentJobKindName, SpecsAction>
 
 /** Step 11's route rules. */
@@ -65,6 +67,7 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
   registerDocumentJobKinds()
   registerAgentCheckKinds()
   registerFeatureUpdateKind()
+  registerRequirementFormKind()
   // main.ts configures the process's environment (with the worker's); an app built without it uses its own deps
   let own: AgentJobsEnv | null = null
   const envOf = (): AgentJobsEnv => configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps))

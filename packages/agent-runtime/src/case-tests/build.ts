@@ -47,6 +47,8 @@ export type CaseData = {
   kept: KeptData[]
   start: Array<Array<{ address?: string; key?: string; title: string; text: string; changed_at?: string; until?: string; for?: Json }>>
   expect: { actions: Array<{ with?: JsonObject }>; kept: Array<KeptData & { has_not?: Named<Json[]> }> }
+  /** What people have written beside the case, in a set of tests (EVA-6). It goes along as a note. */
+  said?: string[]
 }
 
 /** Where a page of the web is, when a test can have it there. */

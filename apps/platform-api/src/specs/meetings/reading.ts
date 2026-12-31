@@ -15,7 +15,7 @@ import { createAgentJobWith } from '../agent-jobs/service.ts'
 import type { SpecsRequestMeta } from '../activity.ts'
 import type { MeetingsEnv } from './env.ts'
 import { meetingPassages, secondOf } from './passages.ts'
-import { deletePoints, insertReading, jobOf, lockReading, MEETING_POINTS_KIND, pointsOf, readingOf, readingOfJob, updateReading, wordsHash, type ReadingRow } from './store.ts'
+import { deletePoints, insertReading, jobOf, lockReading, MEETING_POINTS_KIND, pointsOf, readingOf, readingOfJob, updateReading, withAnswers, wordsHash, type ReadingRow } from './store.ts'
 
 /** What stands in the way of an agent job, as the reading keeps it. */
 export function refusalOf(err: ApiError): NonNullable<ReadingRow['refusal']> {
@@ -62,7 +62,12 @@ export async function startReading(env: MeetingsEnv, tx: OrgTx, projectId: strin
     return
   }
   // what is a card still is found anew; what became something, or waits for somebody, stays
-  if (there) await deletePoints(tx, (await pointsOf(tx, there.id)).filter((p) => p.state === 'open' || p.state === 'dropped').map((p) => p.id))
+  if (there) {
+    const cards = (await pointsOf(tx, there.id)).filter((p) => p.state === 'open' || p.state === 'dropped').map((p) => p.id)
+    // SOU-4: nor does what somebody answered about a decision go
+    const answered = await withAnswers(tx, cards)
+    await deletePoints(tx, cards.filter((id) => !answered.has(id)))
+  }
   await insertReading(tx, { id: there?.id ?? Bun.randomUUIDv7(), projectId, fileId, fileVersion: text.version, wordsHash: hash, parts: parts.length, ofSecond: lastSecond(text.passages), isCut: left, startedBy: by.userId, startedAt: new Date(env.now()) })
   await startPart(env, tx, (await readingOf(tx, projectId, fileId))!, by, 'person')
 }

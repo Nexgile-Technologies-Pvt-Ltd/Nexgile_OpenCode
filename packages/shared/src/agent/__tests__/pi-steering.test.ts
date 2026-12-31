@@ -105,6 +105,13 @@ describe('PiAgent steering and Stop', () => {
     expect(agent.takePendingSteers()).toEqual([{ message: 'Check the tests first', messageId: 'm1', sender: 'coordinator' }])
   })
 
+  it('tells the model the note that goes with a steer, and gives it back with the steer', () => {
+    const { agent, sent } = runningAgent()
+    agent.redirect('Check the tests first', { messageId: 'm1', note: 'From Slack, #shop' })
+    expect(sent.at(-1).message).toEndWith('(From Slack, #shop)\nCheck the tests first')
+    expect(agent.takePendingSteers()).toEqual([{ message: 'Check the tests first', messageId: 'm1', note: 'From Slack, #shop' }])
+  })
+
   it('tracks nothing for a refused steer', () => {
     const { agent, sent } = runningAgent()
     agent._isProcessing = false

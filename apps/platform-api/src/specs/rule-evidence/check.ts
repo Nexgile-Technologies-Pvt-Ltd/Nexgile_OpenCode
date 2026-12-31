@@ -17,6 +17,8 @@
  *   another try (jobs.ts). After one such answer a repository is not asked again for the rest of the call.
  * - A file of rules (CIX-8: a process, a decision table) is read in words by agents: a quote may be a line of those, as
  *   long as it comes from the lines named (in-words.ts). The file's own lines are kept.
+ * - An agent whose words stand at one place that touches the lines it named, and nowhere else near, meant that place: its lines are kept
+ *   (`placeMeant`). Words that stand elsewhere are refused, with where they are.
  * - Lines of a test are marked as such (DBR-7). A test that its file switches off proves nothing: it is refused, with the line
  *   that switches it off.
  * - The text of a platform's export is its words (DBR-9, file-text.ts), so the lines named and kept are lines of those. The
@@ -303,6 +305,16 @@ export function checkQuote(file: { lines: readonly string[]; written?: readonly 
 }
 
 /**
+ * WHL-3: where the words of an agent stand that miscounted the lines around them. A quote that goes one line past the lines named is the most
+ * frequent mistake, and a helper that is refused for it writes its whole page again. Null when they stand elsewhere, or at two places that
+ * touch those lines: then only the agent knows what it meant.
+ */
+function placeMeant(check: Extract<CodeCheck, { ok: false }>, range: CodeRange): CodeRange | null {
+  const near = check.problem === 'lines_wrong' ? check.places.filter((p) => overlaps(p, range)) : []
+  return near.length === 1 ? near[0]! : null
+}
+
+/**
  * Checks pieces of evidence for documents of a project (see the file comment), an outcome for each in their order.
  * `userId`: the person they are written for; `byAgent`: an agent names them, which reads no file that the repository's
  * `.nexgileignore` keeps from it, nor learns what is in one; `documentId`: the document, for the release it may be about;
@@ -363,15 +375,17 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     if ('silent' in file) return unchecked(head, file.silent)
     if ('refused' in file) return file
     if (n.whole) return { code: { ...code, commit: head, blob: file.sha, text: null, state: 'checked', checkedAt: new Date(env.now()), seen: !n.commit && !release } }
-    const found = checkQuote(file, range, quote)
+    const named = checkQuote(file, range, quote)
+    const at = named.ok || !byAgent ? range : (placeMeant(named, range) ?? range)
+    const found = at === range ? named : checkQuote(file, at, quote)
     const text = found.ok ? found.text : n.masked && quote !== null ? maskedMatch(file.lines, range, quote) : null
     if (!found.ok && text === null) return { refused: { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines, ...(file.export ? { export: true } : {}) } }
     const isTest = isTestPath(n.path) && (env.testsOn?.(orgId) ?? true)
-    const off = isTest ? switchedOff(n.path, file.lines, range.from, range.to) : null
+    const off = isTest ? switchedOff(n.path, file.lines, at.from, at.to) : null
     if (off && !env.keepsTestsThatAreOff) return { refused: { problem: 'test_off', places: [{ from: off.line, to: off.line }] } }
     const words = file.export ? file.inWords() : null
-    const object = words && exportedObject(words, range.from)
-    return { code: { ...code, ...(object ? { routine: object } : {}), commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', ...(isTest ? { test: off ? ('off' as const) : ('on' as const) } : {}), checkedAt: new Date(env.now()), seen: !n.commit && !release } }
+    const object = words && exportedObject(words, at.from)
+    return { code: { ...code, lineFrom: at.from, lineTo: at.to, ...(object ? { routine: object } : {}), commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', ...(isTest ? { test: off ? ('off' as const) : ('on' as const) } : {}), checkedAt: new Date(env.now()), seen: !n.commit && !release } }
   }
 
   try {

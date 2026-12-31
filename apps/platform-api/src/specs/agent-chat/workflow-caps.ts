@@ -41,6 +41,9 @@
  *   searched the documents before it called the tool was stopped all the same, with nothing proposed (#1123).
  * - **Helpers** (LIV-3) neither. An answer whose agent asked helpers has several readings to do and to put together: it has the
  *   caps from the first helper on, for whoever asked, since helpers only read. All of them count inside the one cost cap.
+ * - **A request to write** (TIM-1, only with the switch `specs.full_depth`): its words say so (`asksToWrite`), it goes on with an answer whose work ended
+ *   before all was written, or the agent begins to write: its first call of one of the `WRITING_TOOLS`, or its own list plans pages (`plansToWrite`).
+ *   Such an answer, and every other long run that writes, goes on over several parts when one is not enough (work.ts).
  * - A turn that passes its cap ends as every turn does, `failed` / `cost_limit` or `timeout`; the workflow's progress
  *   is what its last `set_workflow_state` saved (each save commits at once), so the run resumes from the last finished
  *   step.
@@ -48,11 +51,13 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AgentChatTask } from '@nexgile/platform-client/schemas/specs-agent-chat'
 import type { SpecAgentWorkflow } from '@nexgile/platform-client/schemas/specs-workflows'
+import { asksToGoOn, asksToWrite } from '@nexgile/spec-model/writing-request'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { dailyCostDecision, type CostDecision } from '../agent-jobs/limits.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import type { TurnAnswerRef } from './skill-rules.ts'
 import { readableSkill } from './skills.ts'
+import { capOfPart, firstPart, workOf, WORK_PART_MIN_USD, type StoredWork } from './work.ts'
 
 /**
  * The built-in skills that run a guided workflow, by the source of a project's copy (SSK-3's catalogue,
@@ -79,7 +84,7 @@ export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, LongRun>> = Object.
 })
 
 /** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, RPL-1.2's run through a parity plan, SCP-12's check for missing topics, RPO-10's comparison of two releases, SCP-6's questions for each role, a review of a whole document, or the changes of a picked plan, or a tool that goes through a whole project (`LONG_TOOLS`). */
-export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases' | 'questions_for_roles' | 'review' | 'plan' | 'closing' | 'switch_over' | 'platform_upgrade' | 'merge' | 'helpers'
+export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases' | 'questions_for_roles' | 'review' | 'plan' | 'closing' | 'switch_over' | 'platform_upgrade' | 'merge' | 'helpers' | 'writing'
 
 /**
  * The tools whose turn takes long although no skill says so: each is called first to read what it is about, then the agent
@@ -91,8 +96,16 @@ export const LONG_TOOLS = Object.freeze({
   propose_difference_reasons: 'parity',
   check_platform_upgrade: 'platform_upgrade',
   propose_merge: 'merge',
-} as const satisfies Record<Exclude<AgentChatTask, 'new_change'>, LongRun>)
+} as const satisfies Record<Exclude<AgentChatTask, 'new_change' | 'go_on'>, LongRun>)
 export type LongTool = keyof typeof LONG_TOOLS
+
+/** TIM-1: the tools an agent writes pages, requirements and lists of them with: from the first call on the answer has the time of longer work. */
+const WRITING_TOOLS: ReadonlySet<string> = new Set([
+  'propose_document', 'suggest_spec_change', 'propose_structure', 'propose_work_items', 'propose_test_cases', 'propose_test_data', 'propose_contract', 'propose_drawing', 'propose_summary', 'propose_wireframe',
+  'propose_terms', 'propose_demands', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets',
+])
+/** `tool`: as the runner names it in a step, with or without its server. */
+export const isWritingTool = (tool: string): boolean => WRITING_TOOLS.has(tool.replace(/^.*__/, ''))
 
 /** How a called long tool stands in the answer's `skill_reads`, beside the ids of the skills it read. */
 const longToolKey = (tool: AgentChatTask) => `tool:${tool}`
@@ -105,6 +118,8 @@ export interface TurnCaps {
   maxCostUsd: number
   timeoutMs: number
   workflow: LongRun | null
+  /** TIM-1: the answer goes on over several parts: how its work begins. */
+  work?: StoredWork
 }
 
 /** The caps of a turn that runs no workflow skill (`SPECS_AGENT_CHAT_MAX_COST_USD`, `…_TIMEOUT_MS`). */
@@ -142,7 +157,7 @@ export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId
   if (!(await mayRunWorkflow(tx, who))) return null
   if (plans) return 'plan'
   // HLP-2: one card, or one first draft: a turn like another
-  if (task === 'new_change') return null
+  if (task === 'new_change' || task === 'go_on') return null
   if (task !== null) return LONG_TOOLS[task]
   if (chosenSkillId !== null) return workflowOfSkill(tx, who, chosenSkillId)
   const [last] = await tx.named('specs.agent_chat.last_skill')<{ skillId: string }>`
@@ -158,6 +173,19 @@ export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId
   return last ? workflowOfSkill(tx, who, last.skillId) : null
 }
 
+/**
+ * TIM-1: whether a question asks for something to be written, by its words, or because it goes on with an answer whose work ended before all was
+ * written or that asked the person something. `text`: null for one that has no words of its own.
+ */
+export async function asksForWriting(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, { text, answers = false, task = null }: { text: string | null; answers?: boolean; task?: AgentChatTask | null }): Promise<boolean> {
+  if (task === 'new_change' || !(await mayRunWorkflow(tx, who))) return false
+  if (!answers && task !== 'go_on' && text !== null && asksToWrite(text)) return true
+  if (!answers && task !== 'go_on' && (text === null || !asksToGoOn(text))) return false
+  const [last] = await tx.named('specs.agent_chat.last_work')<{ work: unknown }>`
+    select work from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${who.chatId} and role = 'agent' order by created_at desc, id desc limit 1`
+  return workOf(last?.work) !== null
+}
+
 /** Notes that the turn's answer called a tool that takes long, so that the turn gets its time (`longRunRead`). */
 export async function recordLongTool(tx: OrgTx, turn: TurnAnswerRef, tool: LongTool): Promise<void> {
   await tx.named('specs.agent_chat.long_tool')`
@@ -167,16 +195,16 @@ export async function recordLongTool(tx: OrgTx, turn: TurnAnswerRef, tool: LongT
 }
 
 /** How many skills a streaming answer has read and long tools it has called, and one more once it has helpers, or null when it ended: more of them may give the turn more time. */
-export async function readsOfStreaming(tx: OrgTx, messageId: string): Promise<number | null> {
-  const [row] = await tx.named('specs.agent_chat.status')<{ status: string; reads: number }>`
-    select status, cardinality(skill_ids) + (select count(*)::int from jsonb_array_elements_text(${LONG_TOOL_KEYS}::text::jsonb) k where jsonb_exists(coalesce(skill_reads, '{}'::jsonb), k)) + (helpers_seq is not null)::int as reads
+export async function readsOfStreaming(tx: OrgTx, messageId: string): Promise<{ reads: number; part: number } | null> {
+  const [row] = await tx.named('specs.agent_chat.status')<{ status: string; reads: number; part: number }>`
+    select status, coalesce((work ->> 'part')::int, 1) as part, cardinality(skill_ids) + (select count(*)::int from jsonb_array_elements_text(${LONG_TOOL_KEYS}::text::jsonb) k where jsonb_exists(coalesce(skill_reads, '{}'::jsonb), k)) + (helpers_seq is not null)::int as reads
     from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId}`
-  return row?.status === 'streaming' ? row.reads : null
+  return row?.status === 'streaming' ? { reads: row.reads, part: row.part } : null
 }
 
-/** #1346: the workflow whose skill the agent of a streaming answer has read, or that of a long tool it called, `helpers` once it asked any (LIV-3), or null. `workflows`: their kill switches are on. */
-export async function longRunRead(tx: OrgTx, who: { userId: string; projectId: string; messageId: string }, { workflows = true }: { workflows?: boolean } = {}): Promise<LongRun | null> {
-  return (workflows ? await workflowRead(tx, who) : null) ?? ((await hasHelpers(tx, who.messageId)) ? 'helpers' : null)
+/** #1346: the workflow whose skill the agent of a streaming answer has read, or that of a long tool it called, `helpers` once it asked any (LIV-3), or null. `workflows`: their kill switches are on. `writes`: it began to write, or plans to (TIM-1). */
+export async function longRunRead(tx: OrgTx, who: { userId: string; projectId: string; messageId: string }, { workflows = true, writes = false }: { workflows?: boolean; writes?: boolean } = {}): Promise<LongRun | null> {
+  return (workflows ? await workflowRead(tx, who) : null) ?? (writes && (await mayRunWorkflow(tx, who)) ? 'writing' : null) ?? ((await hasHelpers(tx, who.messageId)) ? 'helpers' : null)
 }
 
 async function hasHelpers(tx: OrgTx, messageId: string): Promise<boolean> {
@@ -242,4 +270,20 @@ export function decideTurnCaps(
   }
   const own = turnCapsOf(config)
   return { caps: own, spend: dailyCostDecision(spentUsd, own.maxCostUsd, config.orgDailyCostUsd, nowMs, heldUsd), fellBack: workflow !== null }
+}
+
+/**
+ * TIM-1: the caps of the first part of an answer that goes on over several (work.ts), or null when the day has no room even for a small one. Its share
+ * of the day is smaller when little is left (`capOfPart`), so an answer never falls back to a turn's own time because others are at work.
+ */
+export function capsOfWork(
+  config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatTimeoutMs' | 'chatWorkflowMaxCostUsd' | 'chatWorkflowTimeoutMs' | 'chatRequestTimeoutMs' | 'orgDailyCostUsd'>,
+  workflow: LongRun,
+  { requestUsd, spentUsd, nowMs }: { requestUsd: number; spentUsd: number; nowMs: number },
+): (TurnCaps & { work: StoredWork }) | null {
+  const raised = workflowCapsOf(config, workflow)
+  const cap = capOfPart({ mostUsd: raised.maxCostUsd, leastUsd: Math.max(WORK_PART_MIN_USD, Math.min(config.chatMaxCostUsd, requestUsd)), roomUsd: config.orgDailyCostUsd - spentUsd, requestLeftUsd: requestUsd })
+  if (cap === null) return null
+  const work = firstPart(config, workflow, { nowMs, maxCostUsd: requestUsd, partUsd: cap })
+  return { maxCostUsd: cap, timeoutMs: work.partMs, workflow, work }
 }

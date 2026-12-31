@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { NewItemValues } from './NewWorkItem'
+import { flagsStore } from '../../shell/flags'
 
 export interface TextForItem {
   documentId: string
@@ -29,9 +30,9 @@ const subscribe = (listener: () => void) => {
 
 export const useTextForItem = (): TextForItem | null => useSyncExternalStore(subscribe, () => asked, () => null)
 
-/** Only a document of a spec has a page that asks for the item. */
-export const makesWorkItems = (ctx: Pick<SpecDocumentContext, 'specId' | 'allowed' | 'shared' | 'guest'>): boolean =>
-  ctx.specId !== null && !ctx.shared && !ctx.guest && ctx.allowed.includes('workItem.write')
+/** A document of a spec has a page that asks for the item, and that of a feature where each has one page (DPH-7). */
+export const makesWorkItems = (ctx: Pick<SpecDocumentContext, 'orgId' | 'kind' | 'specId' | 'allowed' | 'shared' | 'guest' | 'part'>, flags: Pick<typeof flagsStore, 'isSetOn'> = flagsStore): boolean =>
+  (ctx.specId !== null || (ctx.kind === 'feature' && !ctx.part && flags.isSetOn(ctx.orgId, 'specs.full_depth'))) && !ctx.shared && !ctx.guest && ctx.allowed.includes('workItem.write')
 
 /** Its first line is the title, cut between two words where it is too long. What the title does not say is what the item is for. */
 export function itemFromText(text: string): Pick<NewItemValues, 'title' | 'purpose'> {

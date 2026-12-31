@@ -11,7 +11,7 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
 import { standingOf } from '../words.ts'
-import { Asked, type CardProps, useNews } from './ApprovalCard.tsx'
+import { Asked, type CardProps, useNews } from './Asked.tsx'
 import { Card } from './Card.tsx'
 
 export function QuestionCard({ place, asked, times }: CardProps<'question'>) {

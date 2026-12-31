@@ -592,6 +592,7 @@ describe('runner settings (PLT-07)', () => {
       maxRunningRunners: 100,
       maxTurnMinutes: 240,
       volumeRetentionDays: 7,
+      hourPrices: null,
       otlpEndpoint: null,
       tlsCaFile: null,
       dialProxy: null,
@@ -767,6 +768,13 @@ describe('runner settings (PLT-07)', () => {
     ] as const) {
       expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(name)])
     }
+  })
+
+  test('RUNNER_HOUR_PRICES_USD (MCH-1): a price for every size, or none at all', () => {
+    expect(loadConfig({ RUNNER_HOUR_PRICES_USD: ' small:0.02, medium:0.04 ,large:0 ' }).runners.hourPrices).toEqual({ small: 0.02, medium: 0.04, large: 0 })
+    expect(loadConfig({ RUNNER_HOUR_PRICES_USD: '' }).runners.hourPrices).toBeNull()
+    for (const value of ['small:0.02', 'small:0.02,medium:0.04', 'small:0.02,medium:0.04,large:-1', 'small:0.02,medium:0.04,large:x', 'small:0.02,medium:0.04,large:', 'small:0.02,medium:0.04,large:1e9', 'small:0.02,medium:0.04,huge:1', 'small:0.02,medium:0.04,large:0.08,huge:1', 'small:0.02,small:0.03,medium:0.04,large:0.08', '0.02'])
+      expect([value, problems({ RUNNER_HOUR_PRICES_USD: value }).join('\n')]).toEqual([value, expect.stringContaining('RUNNER_HOUR_PRICES_USD')])
   })
 
   test('PLATFORM_MAX_RUNNING_RUNNERS (OPS-13): 10 in development and test, required in staging and production', () => {
@@ -1341,7 +1349,7 @@ describe('internal listener transport (PLT-15 step 9)', () => {
 
 describe('the specs limits (SPC-01)', () => {
   test('defaults, overrides, the startup line, and out-of-range values stop startup naming the variable', () => {
-    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200, maxPendingSuggestions: 500 })
+    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 5000, maxDocumentBytes: 524_288, maxTitleChars: 200, maxPendingSuggestions: 500 })
     const c = loadConfig({
       SPECS_MAX_PROJECTS_PER_ORG: '3',
       SPECS_MAX_MEMBERS_PER_PROJECT: '4',
@@ -1569,6 +1577,18 @@ describe('unsubscribe and stream settings (PLT-12)', () => {
     expect(shown).toContain('"unsubscribe_signing":"configured"')
     expect(shown).not.toContain(key('z'))
   })
+
+  test('the made-up push service of the tests (EVR-1): an origin, in development and test only', () => {
+    expect(load(BASE).notifications.pushTestOrigin).toBeNull()
+    expect(load({ ...BASE, PLATFORM_PUSH_TEST_ORIGIN: 'http://127.0.0.1:4190' }).notifications.pushTestOrigin).toBe('http://127.0.0.1:4190')
+    expect(load({ ...BASE, PLATFORM_PUSH_TEST_ORIGIN: ' ' }).notifications.pushTestOrigin).toBeNull()
+    for (const wrong of ['127.0.0.1:4190', 'http://127.0.0.1:4190/push', 'file:///etc', 'http://user@127.0.0.1']) {
+      expect(problems({ PLATFORM_PUSH_TEST_ORIGIN: wrong }).join('\n')).toContain('PLATFORM_PUSH_TEST_ORIGIN: must be an origin')
+    }
+    for (const env of ['staging', 'production']) {
+      expect(problems({ ...prod, NEXGILE_ENV: env, PLATFORM_PUSH_TEST_ORIGIN: 'https://push.example.com' }).join('\n')).toContain(`PLATFORM_PUSH_TEST_ORIGIN: refused in ${env}`)
+    }
+  })
 })
 
 describe('billing settings (PLT-16)', () => {
@@ -1629,10 +1649,11 @@ describe('private Git hosts (PLT-06)', () => {
     expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
   })
 
-  test('the made-up Azure DevOps (RPO-3) and Bitbucket (RPO-4) are for development and tests: refused in staging and production, and only an http address', () => {
+  test('the made-up Azure DevOps (RPO-3), Bitbucket (RPO-4) and open Git hosts (BLD-7) are for development and tests: refused in staging and production, and only an http address', () => {
     for (const [name, field, address] of [
       ['AZURE_DEVOPS_FAKE_URL', 'azureDevOpsFakeUrl', 'http://127.0.0.1:4141'],
       ['BITBUCKET_FAKE_URL', 'bitbucketFakeUrl', 'http://127.0.0.1:4142'],
+      ['OPEN_GIT_FAKE_URL', 'openGitFakeUrl', 'http://127.0.0.1:4143'],
     ] as const) {
       for (const env of ['development', 'test']) expect(loadConfig({ NEXGILE_ENV: env, [name]: ` ${address} ` }).gitHosts).toEqual({ allowPrivateAddresses: [], [field]: address })
       expect(loadConfig({ [name]: ' ' }).gitHosts).toEqual({ allowPrivateAddresses: [] })
@@ -1824,6 +1845,14 @@ describe("Nexgile's model (ACC-5)", () => {
     expect(loadConfig({ ...prod, PLATFORM_HOSTED_MODEL_API_KEY: KEY }).hostedModel).toMatchObject({ fakeUrl: null })
   })
 
+  test('the fake model for what the service asks itself: development and tests only, an http address, and it needs no other setting', () => {
+    expect(loadConfig({}).directModelFakeUrl).toBeNull()
+    expect(loadConfig({ PLATFORM_DIRECT_MODEL_FAKE_URL: ' ' }).directModelFakeUrl).toBeNull()
+    expect(loadConfig({ PLATFORM_DIRECT_MODEL_FAKE_URL: 'http://127.0.0.1:4120/v1' }).directModelFakeUrl).toBe('http://127.0.0.1:4120/v1')
+    for (const env of ['production', 'staging']) expect(problems({ ...prod, NEXGILE_ENV: env, PLATFORM_DIRECT_MODEL_FAKE_URL: 'http://fake-llm:4120/v1' }).join('\n')).toContain(`PLATFORM_DIRECT_MODEL_FAKE_URL: refused in ${env}`)
+    for (const url of ['ftp://fake/v1', 'not a url']) expect(problems({ PLATFORM_DIRECT_MODEL_FAKE_URL: url }).join('\n')).toContain('PLATFORM_DIRECT_MODEL_FAKE_URL: must be an http address')
+  })
+
   test('a key too short, a model id with spaces or controls, more than 10 models: each stops startup naming its variable', () => {
     const p = (env: Record<string, string>) => problems(env).join('\n')
     expect(p({ PLATFORM_HOSTED_MODEL_API_KEY: 'short' })).toContain('PLATFORM_HOSTED_MODEL_API_KEY: too short to be a provider key')
@@ -1843,17 +1872,18 @@ describe("Nexgile's model (ACC-5)", () => {
 
 describe('what agents may spend', () => {
   test('what an organisation may set for its agents at most: defaults, and each variable', () => {
-    expect(loadConfig({}).agentLimitsMax).toEqual({ specsDayUsd: 1000, recoveryDayUsd: 1000, runsDayUsd: 5000, runUsd: 500, runsAtOnce: 100, jobsAtOnce: 10, answersPerPerson: 500 })
+    expect(loadConfig({}).agentLimitsMax).toEqual({ specsDayUsd: 1000, recoveryDayUsd: 1000, runsDayUsd: 5000, runUsd: 500, requestUsd: 200, runsAtOnce: 100, jobsAtOnce: 10, answersPerPerson: 500 })
     const set = loadConfig({
       AGENT_LIMITS_MAX_SPECS_DAY_USD: '1',
       AGENT_LIMITS_MAX_RECOVERY_DAY_USD: '2',
       AGENT_LIMITS_MAX_RUNS_DAY_USD: '3',
       AGENT_LIMITS_MAX_RUN_USD: '4.5',
+      AGENT_LIMITS_MAX_REQUEST_USD: '8.5',
       AGENT_LIMITS_MAX_RUNS_AT_ONCE: '5',
       AGENT_LIMITS_MAX_JOBS_AT_ONCE: '6',
       AGENT_LIMITS_MAX_ANSWERS_PER_PERSON: '7',
     })
-    expect(set.agentLimitsMax).toEqual({ specsDayUsd: 1, recoveryDayUsd: 2, runsDayUsd: 3, runUsd: 4.5, runsAtOnce: 5, jobsAtOnce: 6, answersPerPerson: 7 })
+    expect(set.agentLimitsMax).toEqual({ specsDayUsd: 1, recoveryDayUsd: 2, runsDayUsd: 3, runUsd: 4.5, requestUsd: 8.5, runsAtOnce: 5, jobsAtOnce: 6, answersPerPerson: 7 })
     for (const [name, wrong] of [['AGENT_LIMITS_MAX_RUN_USD', '0'], ['AGENT_LIMITS_MAX_JOBS_AT_ONCE', '101'], ['AGENT_LIMITS_MAX_RUNS_AT_ONCE', 'many']] as const) expect(() => loadConfig({ [name]: wrong })).toThrow(ConfigError)
   })
 })

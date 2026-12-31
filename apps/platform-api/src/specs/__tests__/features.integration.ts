@@ -140,6 +140,11 @@ describe('feature documents', () => {
     expect(renamed.status).toBe(200)
     expect(ProjectDocumentSummary.parse(renamed.body)).toMatchObject({ name: 'checkout-flow', title: 'Checkout flow', kind: 'feature' })
     // a feature has no scope
+    // EAS-1: two people name it at the same moment; the second one is told what it is called now, and nothing changes
+    const late = await w.call(P.admin, 'PATCH', doc(checkout.id), { title: 'Till', from: { title: 'Checkout', name: 'checkout' } })
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'stale_revision', details: { title: 'Checkout flow', name: 'checkout-flow' } } } })
+    expect(await w.call(P.admin, 'PATCH', doc(checkout.id), { title: 'Checkout flow', from: { title: 'Checkout' } })).toMatchObject({ status: 200, body: { title: 'Checkout flow' } })
+    expect((await w.call(P.admin, 'PATCH', doc(checkout.id), { from: { title: 'Checkout flow' } })).status).toBe(400)
     expect(((await w.call(P.editor, 'PATCH', doc(checkout.id), { scope: 'service' })).body as { error: { details: { reason: string } } }).error.details.reason).toBe('not_system_design')
     // an Editor may not delete (a project Admin's right, as for every project document); an Admin may, and the name stays taken
     expect((await w.call(P.editor, 'DELETE', doc(checkout.id))).status).toBe(403)

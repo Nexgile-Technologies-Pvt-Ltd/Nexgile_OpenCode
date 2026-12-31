@@ -17,6 +17,8 @@ export interface IndexToTry {
   /** Without `base`: that one is said beside it. */
   settings: JsonObject
   secret: Readonly<Record<string, string>> | null
+  /** The secret of the area that it uses in place of one of its own (`ConnectionToSave.named`). */
+  named?: Readonly<Record<string, string | null>> | undefined
   replaces: number | null
   by: string
   /** The same person with their roles: only what they may see themself is named. */
@@ -127,13 +129,17 @@ export class IndexDesk {
   async save(areaId: string, base: string, { reason, secretEndsAt, ...asked }: IndexToSave): Promise<IndexSaved> {
     // as somebody typed them: what only a test may leave out is refused here with its field, before anybody asks the store
     const ready = await this.ready(areaId, base, asked, asked.settings)
-    if (ready.kind !== 'ready') return ready
-    const known = this.right.get(ready.key)
-    if (!known || this.parts.clock.now().getTime() - known.at > COUNTS_MS) {
-      const test = await this.ask(areaId, ready, asked.reader)
-      if (!test.ok) return { kind: 'not_usable', test }
+    // a secret of the area goes to a new place when a second administrator has agreed: until then there is nothing to test, and the change waits
+    const waits = ready.kind === 'wrong_secret' && ready.needsTwo === true
+    if (ready.kind !== 'ready' && !waits) return ready
+    if (ready.kind === 'ready') {
+      const known = this.right.get(ready.key)
+      if (!known || this.parts.clock.now().getTime() - known.at > COUNTS_MS) {
+        const test = await this.ask(areaId, ready, asked.reader)
+        if (!test.ok) return { kind: 'not_usable', test }
+      }
     }
-    const answer = await this.parts.saved.save(areaId, { kind: 'index', name: ready.name, settings: { ...asked.settings, base }, secret: asked.secret, secretEndsAt, test: false, replaces: asked.replaces, reason, by: asked.by })
+    const answer = await this.parts.saved.save(areaId, { kind: 'index', name: this.nameOf(areaId, base), settings: { ...asked.settings, base }, secret: asked.secret, named: asked.named, secretEndsAt, test: false, replaces: asked.replaces, reason, by: asked.by })
     if (answer.kind === 'not_right') throw new TypeError('only a database is asked when it is saved')
     if (answer.kind === 'saved' && answer.saved.proposal === null) await this.parts.writer.hurry(areaId, base)
     return answer
@@ -171,13 +177,13 @@ export class IndexDesk {
   }
 
   /** By the rules for settings, with the secret. `form`: what they are held to. */
-  private async ready(areaId: string, base: string, { settings, secret, replaces, by }: IndexToTry, form: JsonObject): Promise<{ kind: 'ready'; key: string; name: string; settings: JsonObject; matched: { fields: boolean; rights: boolean }; secret: string } | NotTried | IndexRefused> {
+  private async ready(areaId: string, base: string, { settings, secret, named, replaces, by }: IndexToTry, form: JsonObject): Promise<{ kind: 'ready'; key: string; name: string; settings: JsonObject; matched: { fields: boolean; rights: boolean }; secret: string } | NotTried | IndexRefused> {
     const documents = settings.use === 'read' ? await this.ownDocuments(areaId, base) : 0
     if (documents > 0) return { kind: 'has_documents', documents }
     const name = this.nameOf(areaId, base)
     const matched = { fields: settings.fields !== undefined, rights: settings.rights !== undefined }
     const whole = { ...form, base }
-    const may = await this.parts.saved.toTry(areaId, { kind: 'index', name, settings: whole, secret, test: false, replaces, by })
+    const may = await this.parts.saved.toTry(areaId, { kind: 'index', name, settings: whole, secret, named, test: false, replaces, by })
     if (may.kind !== 'ready') return may
     // whom it is opened to, and why, says nothing about what a search finds in it
     const { open_to_all: _, texts, ...tested } = settings

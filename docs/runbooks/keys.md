@@ -65,6 +65,9 @@ Start [security-incident.md](security-incident.md) (SEV2 at least) at the same t
 - **A signing key:** `bun scripts/keys.ts rotate-signing --immediate`. The new key signs at once and the old ones leave
   the JWKS; runner tokens live at most 60 seconds, so a leaked key is useless a minute after runners fetched the new
   JWKS. Open runner connections are not cut.
+- **The key for messages on phones and computers:** `bun scripts/keys.ts rotate-push --leaked`. Whoever has the old key
+  and an address of a device could send messages to it, so every device ends; the app subscribes again, without a
+  question, when a person opens it.
 - **One organisation's stored data:** `bun scripts/keys.ts rotate-org --org <id>`. Tell the organisation's owners to
   replace the secrets themselves at their providers (API keys, tokens, the credentials of their connections): rotation
   protects the stored copies, not values

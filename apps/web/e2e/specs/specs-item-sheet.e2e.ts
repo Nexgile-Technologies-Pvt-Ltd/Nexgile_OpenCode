@@ -17,6 +17,7 @@
 import type { Locator, Page } from '@playwright/test'
 import type { CreateWorkItemBody, WorkItemDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { tabOpenedBy } from '../support/new-tab.ts'
 import { signInNew } from '../support/people.ts'
 import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
@@ -313,7 +314,7 @@ test.describe('a work item beside its list', () => {
   test('on the board a card opens its item, the next one is the next card, a drag opens nothing, and a card that somebody drags moves while it is open', async ({ browser, specsTeam }) => {
     test.setTimeout(240_000)
     const { team, list, item } = await shop(await specsTeam(browser, TEAM), 6, (i) => ({ status: i <= 3 ? 'ready' : i <= 5 ? 'in_progress' : 'in_review' }))
-    const { page, context } = team.people[EDDIE]!
+    const { page } = team.people[EDDIE]!
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, `${list}/board`, card(page, 'SHOP-1'))
     // Anywhere on the card
@@ -401,9 +402,8 @@ test.describe('a work item beside its list', () => {
     await page.keyboard.press('Escape')
     await expect(page.locator('[data-settings-dialog="move-item"]')).toHaveCount(0)
     await expect(ready(page, 'SHOP-2')).toBeVisible()
-    const [tab] = await Promise.all([context.waitForEvent('page'), card(page, 'SHOP-3').click({ modifiers: ['ControlOrMeta'] })])
-    await expect(tab).toHaveURL((url) => url.pathname === specsPaths.item(team.orgSlug, 'SHOP', 'SHOP-3'))
-    await tab.close()
+    const opened = await tabOpenedBy(page, () => card(page, 'SHOP-3').click({ modifiers: ['ControlOrMeta'] }))
+    expect(opened.pathname).toBe(specsPaths.item(team.orgSlug, 'SHOP', 'SHOP-3'))
     expect(openIn(page)).toBe('item:SHOP-2')
 
     // With swimlanes and a filter: the next one is still the next that is shown

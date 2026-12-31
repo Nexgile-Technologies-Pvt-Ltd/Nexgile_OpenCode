@@ -21,6 +21,8 @@
  *   reason (`cost_limit`, `jobs_limit`, `forbidden`, `document_approved`, `document_too_large`, `target_gone`); while
  *   someone's job on the feature still runs, the update waits (two minutes, up to six attempts, then `job_running`).
  *   A job that was made is `started`; its own status says the rest (the changes list, features.ts).
+ * - DPH-1: with `specs.full_depth` on, the requirements of the spec go to the feature first, word for word, as suggestions that
+ *   need no agent (finished-requirements.ts). So they are there as well when the agent is turned off, or may not start.
  * - IMP-3: with `specs.rule_states` on, the finish makes the spec's changes of rules land that its features say already
  *   (`finishRuleChanges`), and a reopened spec takes its landings back (`reopenRuleChanges`; feature-rules.ts).
  * - MAP-4: the design of the spec goes on into the designs of its features and of the parts it touches (feature-designs/finish.ts).
@@ -37,6 +39,7 @@ import { FEATURE_UPDATE_KIND, registerFeatureUpdateKind } from './agent-jobs/kin
 import { DAILY_COST_LIMIT_KEY } from './agent-jobs/limits.ts'
 import { createAgentJobWith, type AgentJobsEnv } from './agent-jobs/service.ts'
 import { queueDesignUpdates } from './feature-designs/finish.ts'
+import { suggestFinishedRequirements } from './finished-requirements.ts'
 import { finishRuleChanges, reopenRuleChanges } from './feature-rules.ts'
 import { IS_ITS_RETIREMENT } from './retirement/store.ts'
 
@@ -86,8 +89,8 @@ export type FeatureUpdateReason =
 export interface FeatureUpdatesEnv {
   db: Db
   logger: Logger
-  /** `specs.feature_updates` (DOC-1.2's kill switch), `specs.agent_drafting` and IMP-3's `specs.rule_states`, per organisation and person. */
-  flagEnabled: (key: 'specs.feature_updates' | 'specs.agent_drafting' | 'specs.rule_states', ctx: { orgId: string; userId?: string }) => boolean
+  /** `specs.feature_updates` (DOC-1.2's kill switch), `specs.agent_drafting`, IMP-3's `specs.rule_states` and DPH-1's `specs.full_depth`, per organisation and person. */
+  flagEnabled: (key: 'specs.feature_updates' | 'specs.agent_drafting' | 'specs.rule_states' | 'specs.full_depth', ctx: { orgId: string; userId?: string }) => boolean
   /** SAG-01's environment (main.ts configures it); without it an update is tried again later. */
   jobs: () => AgentJobsEnv | null
   now: () => number
@@ -255,6 +258,7 @@ export async function runFeatureUpdate(env: FeatureUpdatesEnv, orgId: string, ra
   const jobs = env.jobs()
   if (!jobs) throw new Error(`${FEATURE_UPDATE_JOB}: agent jobs are not configured in this process`)
   const at = () => new Date(env.now())
+  await bringRequirements(env, jobs, orgId, p)
   let result: UpdateResult
   try {
     result = await env.db.withOrg(
@@ -313,6 +317,23 @@ export async function runFeatureUpdate(env: FeatureUpdatesEnv, orgId: string, ra
     })
   }
   return result
+}
+
+/**
+ * DPH-1: the spec's requirements on the page of the feature, while the link waits for this finish: the same questions as below,
+ * without the ones about the agent. A try that fails is tried again with the job; what it suggested before then stays as it is.
+ */
+async function bringRequirements(env: FeatureUpdatesEnv, jobs: AgentJobsEnv, orgId: string, p: UpdatePayload): Promise<void> {
+  if (!p.requestedBy || !env.flagEnabled('specs.feature_updates', { orgId }) || !env.flagEnabled('specs.full_depth', { orgId, userId: p.requestedBy })) return
+  const waits = await env.db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.features.waits_for_finish')<{ one: number }>`
+      select 1 as one from spec_feature_links l join specs s on s.org_id = l.org_id and s.id = l.spec_id
+      where l.org_id = ${tx.orgId} and l.spec_id = ${p.specId} and l.document_id = ${p.documentId} and l.update_finish = ${p.finish} and l.update_state = 'queued'
+        and s.deleted_at is null and s.finished_at is not null and s.finish_count = ${p.finish}`,
+    { name: 'specs.features.waits_for_finish' },
+  )
+  if (waits.length > 0) await suggestFinishedRequirements(jobs, orgId, { specId: p.specId, documentId: p.documentId, userId: p.requestedBy })
 }
 
 // ── wiring ──────────────────────────────────────────────────────────────────

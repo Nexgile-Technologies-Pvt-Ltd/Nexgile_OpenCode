@@ -120,6 +120,9 @@ export function hasPlaceholder(text: string): boolean {
 /** Every template placeholder of `markdown`, in order, outside code spans and fenced code blocks. */
 export const findTemplatePlaceholders = (markdown: string): PlaceholderFinding[] => findPlaceholders(markdown, PLACEHOLDER)
 
+/** Whether one line still has a part of our own templates to fill in (`<trigger>`), outside code. */
+export const hasTemplatePlaceholder = (line: string): boolean => line.includes('<') && withoutCodeSpans(line).search(PLACEHOLDER) >= 0
+
 /** Every match of `pattern` (global) in `markdown`, in order, outside code spans and fenced code blocks. */
 export function findPlaceholders(markdown: string, pattern: RegExp, counts: (placeholder: string) => boolean = () => true): PlaceholderFinding[] {
   const out: PlaceholderFinding[] = []

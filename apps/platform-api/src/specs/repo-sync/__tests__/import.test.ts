@@ -101,10 +101,10 @@ describe('listRepository', () => {
     expect(listRepository(odd, ROOTS, undefined, new Set(['docs/a.md', 'docs/b.md'])).refused.map((f) => [f.path, f.reason])).toEqual([['docs/a.md', 'too_large'], ['docs/b.md', 'not_a_file']])
   })
 
-  test('files that may be no documents never make an import too large: 200 of them are read', () => {
-    const maybe = Array.from({ length: 5_000 }, (_, i) => blob(`docs/page-${i}.md`))
-    expect(listRepository(maybe, ROOTS, ['docs']).designs.size).toBe(200)
-    const full = Array.from({ length: 1_990 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`))
+  test('files that may be no documents never make an import too large: 1,000 of them are read', () => {
+    const maybe = Array.from({ length: 8_000 }, (_, i) => blob(`docs/page-${i}.md`))
+    expect(listRepository(maybe, ROOTS, ['docs']).designs.size).toBe(1_000)
+    const full = Array.from({ length: 4_990 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`))
     expect(listRepository([...full, ...maybe], ROOTS, ['docs', '.nexgile']).designs.size).toBe(10)
     const large = Array.from({ length: 300 }, (_, i) => blob(`docs/page-${i}.md`, 'x', 250 * 1024))
     const beside = Array.from({ length: 100 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`, 'x', 500 * 1024))
@@ -117,14 +117,14 @@ describe('listRepository', () => {
     for (const root of ['/', '.', './', '']) expect(namedPaths(['docs', root])).toBeUndefined()
   })
 
-  test('more than 2,000 files, 200 specs or 50 MB: 422 import_too_large naming the limit', () => {
-    const files = Array.from({ length: 2001 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`))
-    expect(codeOf(() => listRepository(files, ROOTS))).toEqual({ code: 'import_too_large', details: { limit: 'files_per_import', max: 2000 } })
+  test('more than 5,000 files, 200 specs or 50 MB: 422 import_too_large naming the limit', () => {
+    const files = Array.from({ length: 5001 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`))
+    expect(codeOf(() => listRepository(files, ROOTS))).toEqual({ code: 'import_too_large', details: { limit: 'files_per_import', max: 5000 } })
     const specs = Array.from({ length: 201 }, (_, i) => blob(`.nexgile/specs/s-${i}/requirements.md`))
     expect(codeOf(() => listRepository(specs, ROOTS))).toEqual({ code: 'import_too_large', details: { limit: 'specs_per_import', max: 200 } })
     const big = Array.from({ length: 120 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`, 'x', 500 * 1024))
     expect(codeOf(() => listRepository(big, ROOTS))).toEqual({ code: 'import_too_large', details: { limit: 'import_text_bytes', max: 50 * 1024 * 1024 } })
-    expect(codeOf(() => listRepository(files.slice(0, 2000), ROOTS))).toBeNull()
+    expect(codeOf(() => listRepository(files.slice(0, 5000), ROOTS))).toBeNull()
   })
 })
 

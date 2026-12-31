@@ -6,6 +6,8 @@ import { Button } from '../../ui/Button.tsx'
 export interface Entry {
   id: string
   title: string
+  /** What somebody should know before they tick it. */
+  note?: string
 }
 
 /** `chosen`: null means all of them. */
@@ -39,7 +41,10 @@ export function TickList({ label, hint, all, chosen, set }: { label: string; hin
                 checked={on.has(one.id)}
                 onChange={({ target: { checked } }) => set(new Set(checked ? [...on, one.id] : [...on].filter((other) => other !== one.id)))}
               />
-              <span className="min-w-0 break-words">{one.title}</span>
+              <span className="min-w-0 break-words">
+                {one.title}
+                {one.note && <span className="block text-secondary">{one.note}</span>}
+              </span>
             </label>
           </li>
         ))}

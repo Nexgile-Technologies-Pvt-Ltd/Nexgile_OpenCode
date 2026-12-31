@@ -7,7 +7,8 @@ import { describe, expect, test } from 'bun:test'
 import { MAX_TEMPLATE_BYTES, TEMPLATE_GROUPS, TEMPLATE_TYPES, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { render } from '../../__tests__/fixtures'
-import { canEditTemplates, keepTemplateDrafts, TEMPLATE_GROUP_KEYS, TEMPLATE_TYPE_KEYS, templateLimit, useTemplateDrafts, withoutDraft } from '../TemplatesSettings'
+import { TEMPLATE_GROUP_KEYS, TEMPLATE_TYPE_KEYS } from '../TemplateList'
+import { canEditTemplates, keepTemplateDrafts, templateLimit, useTemplateDrafts, withoutDraft } from '../use-template'
 import { sameStandard } from '../WritingStandardSettings'
 
 const strings = en as Record<string, string>

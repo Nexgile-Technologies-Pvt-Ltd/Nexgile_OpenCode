@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '../../scripts/read.ts'
 import { type AppSummary, CatalogueSearch, likeness, plain, SUMMARIES, wordsIn } from '../index.ts'
-import { missingRights, ofProgram, rightsFor, rightsNeeded, rightsOutOf } from '../rights/index.ts'
+import { missingRights, ofProgram, openIn, rightsFor, rightsNeeded, rightsOutOf } from '../rights/index.ts'
 import { isProgram } from '../settings/index.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
@@ -67,7 +67,7 @@ test('over all systems, a task in the words of an office finds an action that do
     ['arrange a meeting with the customer', MEETING], ['Termin vereinbaren', MEETING], ['find a free time for three people', ['calendly/find-free-times', ...of(['google-workspace', 'microsoft-365'], 'find-free-times')]],
     ['put the contract into a folder', of(STORES, 'put-file')], ['Datei ablegen', of(STORES, 'put-file')], ['share the document with a colleague', of(STORES, 'share-file')], ['Dokument mit einer Kollegin teilen', of(STORES, 'share-file')],
     ['open a new ticket', of(TICKET, 'make-ticket')], ['close the ticket', of(TICKET, 'change-ticket')], ['hand the ticket to a colleague', of(TICKET, 'change-ticket')], ['write to the customer', of(TICKET, 'answer-customer')],
-    ['make a new contact', of(['dynamics', 'hubspot', 'salesforce'], 'make-contact')], ['close the deal', ['dynamics/close-opportunity', 'hubspot/change-deal', 'salesforce/change-opportunity']],
+    ['make a new contact', of(['apollo', 'dynamics', 'hubspot', 'salesforce'], 'make-contact')], ['close the deal', ['apollo/change-deal', 'dynamics/close-opportunity', 'hubspot/change-deal', 'salesforce/change-opportunity']],
     ['register a complaint', of(['dynamics', 'salesforce'], 'make-case')],
     ['look for the invoice', ['sap-s4hana/find-supplier-invoices', 'sap-s4hana/find-customer-invoices']], ['create a supplier invoice', ['sap-s4hana/post-supplier-invoice']], ['check the open orders', ['sap-s4hana/find-sales-orders', 'shopify/find-orders']],
     ['cancel the order', ['shopify/cancel-order']],
@@ -77,6 +77,17 @@ test('over all systems, a task in the words of an office finds an action that do
     ['post a message into the channel', ['discord/send-message', 'slack/send-message', 'microsoft-365/post-in-channel']],
     ['write a page in the wiki', of(['notion', 'confluence', 'confluence-data-center'], 'make-page')],
     ['how long does it take to drive to the customer', ['google-maps/find-way', 'google-maps/table-of-ways']], ['Anfahrt zum Kunden', ['google-maps/find-way']], ['Karte mit der Route zeichnen', ['google-maps/make-map-picture']],
+    ['write a post for our company page', ['linkedin/write-post']], ['Beitrag auf der Firmenseite veröffentlichen', ['linkedin/write-post']], ['answer a comment under our post', ['linkedin/answer-comment']], ['Kommentare unter einem Beitrag lesen', ['linkedin/read-comments']],
+    ['post a tweet with a picture', ['x/write-post']], ['einen Tweet mit Bild schreiben', ['x/write-post']], ['what do people say about us', ['x/find-posts']], ['was sagen die Leute über uns', ['x/find-posts']], ['who has mentioned us today', ['x/read-mentions']],
+    ['wer hat uns heute erwähnt', ['x/read-mentions']], ['how did our post do', ['x/read-numbers-of-post', 'instagram/read-numbers']], ['answer a tweet', ['x/write-post']], ['Direktnachricht auf Twitter schreiben', ['x/write-message']],
+    ['put a film on YouTube', ['youtube/upload-video']], ['Video auf YouTube hochladen', ['youtube/upload-video']], ['make a video public', ['youtube/change-video']], ['Video veröffentlichen', ['youtube/change-video']], ['transcript of a video', ['youtube/read-captions']],
+    ['was wird im Video gesagt', ['youtube/read-captions']], ['what do people say below the video', ['youtube/read-comments']], ['wie liefen unsere Videos', ['youtube/read-numbers']], ['remove an insulting comment', ['youtube/hide-comment']], ['how many subscribers do we have', ['youtube/read-channel']],
+    ['post a picture on Instagram', ['instagram/write-post']], ['ein Bild auf Instagram posten', ['instagram/write-post']], ['answer a direct message on Instagram', ['instagram/answer-message']], ['Kommentar auf Instagram verbergen', ['instagram/hide-comment']], ['publish a reel', ['instagram/write-post']],
+    ['make a cold mail campaign', ['instantly/make-campaign']], ['eine Mailkampagne anlegen', ['instantly/make-campaign']], ['stop the campaign', ['instantly/pause-campaign']], ['Kampagne starten', ['instantly/start-campaign']], ['how does our mail campaign do', ['instantly/read-numbers-of-campaign']],
+    ['wer hat auf die Kampagne geantwortet', ['instantly/find-mails']], ['put these leads into the campaign', ['instantly/add-leads', 'salesforce/add-to-campaign']], ['Leads in die Kampagne aufnehmen', ['instantly/add-leads']], ['does this mail address exist', ['instantly/check-address']], ['which mailboxes send', ['instantly/list-senders']],
+    ['how many followers does our page have', ['linkedin/read-numbers-of-page']], ['wie viele Follower hat unsere Seite', ['linkedin/read-numbers-of-page']],
+    ['find out the mail address of somebody at this company', ['apollo/enrich-person', 'apollo/enrich-many']], ['Ansprechpartner bei einer Firma finden', ['apollo/find-people']], ['enrich the leads from the fair', ['apollo/enrich-many']], ['Leads anreichern', ['apollo/enrich-many']],
+    ['how many employees does this company have', ['apollo/enrich-company']], ['put these people into a mail sequence', ['apollo/add-to-sequence']], ['Personen in eine Sequenz aufnehmen', ['apollo/add-to-sequence']], ['how many credits are left', ['apollo/read-use']],
     ['add a row to the spreadsheet', ['google-workspace/add-rows']], ['remind me tomorrow', ['todoist/make-task']],
   ]
   for (const [, right] of tasks) for (const one of right) expect([one, Object.hasOwn(READ.get(one.split('/')[0]!)!.app.actions, one.split('/')[1]!)]).toEqual([one, true])
@@ -226,6 +237,21 @@ describe('rights', () => {
     expect([rightsFor(mail, {}), rightsFor(mail, { mailbox: null }), rightsFor(mail, { mailbox: '' })]).toEqual(Array(3).fill(['Mail.ReadWrite', 'Mail.Send']))
     expect(rightsFor(mail, { mailbox: 'invoices@example.com' })).toEqual(['Mail.ReadWrite.Shared', 'Mail.Send.Shared'])
     expect([ofProgram(office, 'Mail.Send.Shared'), ofProgram(office, 'Mail.Send'), ofProgram({ rights: { own: { title: { en: 'x', de: 'x' }, of_program: null } } }, 'own')]).toEqual(['Mail.Send', 'Mail.Send', null])
+  })
+  test('what has to be named is not open with everything, and asks for no right until it is', () => {
+    const office = readApp('microsoft-365')
+    const everything = { actions: null, starts: null }
+    const open = openIn(office, everything)
+    const closed = Object.keys(office.actions).filter((id) => office.actions[id]!.when_named)
+    expect([closed.includes('read-meeting-notes'), closed.includes('give-right'), closed.some((id) => open.actions!.has(id))]).toEqual([true, true, false])
+    expect([open.actions!.size, open.starts]).toEqual([Object.keys(office.actions).length - closed.length, null])
+    // what a person agreed to before these actions came is enough for everything still
+    expect(rightsNeeded(office).filter((right) => /^SharePoint:|^Sites\.Read\.All$|^OnlineMeetingTranscript/.test(right))).toEqual([])
+    expect(rightsNeeded(office)).toContain('OnlineMeetings.ReadWrite')
+    const named = { actions: new Set(['read-meeting-notes']), starts: new Set<string>() }
+    expect([openIn(office, named), rightsNeeded(office, named)]).toEqual([named, ['OnlineMeetingTranscript.Read.All', 'OnlineMeetings.Read']])
+    // where nothing has to be named, everything stays everything
+    expect(openIn(app, everything)).toEqual(everything)
   })
   test('the bot of a channel is a program too: no page asks for what only a person can have', () => {
     const slack = readApp('slack')

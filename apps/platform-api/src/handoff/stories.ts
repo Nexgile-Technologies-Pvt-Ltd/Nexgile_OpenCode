@@ -34,6 +34,7 @@ import { lockOrgHandoff, noRoomFor } from './limits.ts'
 import { withoutPriceFor } from './models.ts'
 import { heldRuns, isUuid, itemIdsOf, itemKeyOf, readRun, roundAskedAt, waitingRuns, type RunRow } from './store.ts'
 import { archivedRepositories, mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
+import { budgetEnded } from '../modules/usage/budget-gate.ts'
 
 /** A run that waited this long for other work ends: nobody expects it any more. */
 export const WAITING_MAX_MS = 30 * 86_400_000
@@ -124,7 +125,9 @@ export async function lookAgain(env: HandoffEnv, tx: OrgTx, runId: string): Prom
   const config = await handoffConfigOf(tx, env.config)
   // an administrator may have lowered the limits since: a budget above a whole day's would wait for ever
   const budgetUsd = Math.min(run.budgetUsd, budgetBounds(config).maxBudgetUsd)
-  const heldBy = open.length > 0 ? null : ((await noRoomFor(config, tx, budgetUsd, nowMs))?.heldBy ?? null)
+  // CTL-1: at the end of the person's own budget, or of the organisation's, it waits as for the budget of a new day
+  const isOver = open.length === 0 && (await budgetEnded(tx, { userId: run.requestedBy, work: 'cloud_run' })) !== null
+  const heldBy = open.length > 0 ? null : isOver ? 'daily_budget' : ((await noRoomFor(config, tx, budgetUsd, nowMs))?.heldBy ?? null)
   const starts = open.length === 0 && heldBy === null
   await tx.named('handoff.runs.waits_for')`
     update work_item_runs set waits_for = ${textArray(open)}::text[], held_by = ${heldBy}, budget_usd = ${budgetUsd}, released_at = ${starts ? at : null}, updated_at = ${at} where id = ${run.id} and org_id = ${tx.orgId}`

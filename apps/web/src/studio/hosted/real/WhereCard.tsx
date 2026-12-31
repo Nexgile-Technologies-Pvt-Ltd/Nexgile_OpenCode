@@ -12,7 +12,7 @@ import { TAG } from '../TrialCard'
 import { GOOD, STILL, WAITS } from '../trial-words'
 import { CLOUDS, DOMAIN_STATES, SIZES } from './words'
 
-export type HostedDialog = 'size' | 'key' | 'renew' | 'signIn' | 'domain' | 'address' | 'settings' | 'leave' | 'stay' | 'end'
+export type HostedDialog = 'size' | 'key' | 'renew' | 'signIn' | 'domain' | 'address' | 'settings' | 'stay' | 'end'
 /** From so many on they can be searched. */
 const MANY = 12
 

@@ -28,13 +28,20 @@ export interface Invited {
   path: string
 }
 
+/** Everybody who was asked outside about this and has a link, in the order of the package. */
+export async function everybodyInvitedTo(program: Program, about: InboxKind, aboutId: string, area = 'finance'): Promise<Invited[]> {
+  const { store, outside } = program.runtime
+  const all = await store.inArea(area, (tx) => listOutside(tx, about, aboutId), 'test')
+  return all.flatMap((one) =>
+    one.link === null ? [] : [{ id: one.id, aboutId, link: { number: one.linkNumber, secret: openSecret(outside.parts.keys, ['outside_link', area, one.id], one.link) }, path: `/api/v1/outside/${area}/${one.id}` }],
+  )
+}
+
 /** The first person who was asked outside about this. */
 export async function invitedTo(program: Program, about: InboxKind, aboutId: string, area = 'finance'): Promise<Invited> {
-  const { store, outside } = program.runtime
-  const [one] = await store.inArea(area, (tx) => listOutside(tx, about, aboutId), 'test')
-  if (!one?.link) throw new Error(`Nobody outside was asked: ${one?.why}`)
-  const secret = openSecret(outside.parts.keys, ['outside_link', area, one.id], one.link)
-  return { id: one.id, aboutId, link: { number: one.linkNumber, secret }, path: `/api/v1/outside/${area}/${one.id}` }
+  const [one] = await everybodyInvitedTo(program, about, aboutId, area)
+  if (!one) throw new Error(`Nobody outside was asked about ${aboutId}`)
+  return one
 }
 
 export async function inviteOutside(program: Program, about: InboxKind = 'question', outside: AskedOutside = askedOutside(JONAS)): Promise<Invited> {

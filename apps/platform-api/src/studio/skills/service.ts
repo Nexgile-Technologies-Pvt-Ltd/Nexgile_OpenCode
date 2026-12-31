@@ -28,6 +28,7 @@ import type { LookEnv } from './from/follow.ts'
 import { changeSource } from './from/newer.ts'
 import { bytesOfSent, incoming, listOfFiles, refuseLeftOut, skillOf } from './incoming.ts'
 import { conflict, followThem, insertNew, insertNext, nameTaken, ownerFrom, record, sumOf, type Given } from './put.ts'
+import { readySkills } from './ready/shelf.ts'
 import { SkillsInRepository } from './repository.ts'
 import * as db from './store.ts'
 import { noticesOf, refuseMistakes } from './take.ts'
@@ -50,7 +51,7 @@ const inOrg = <T>(env: SkillsEnv, orgId: string, by: Writer, name: string, work:
 // ── reading ──────────────────────────────────────────────────────────────────
 
 export async function listSkills(tx: OrgTx): Promise<StudioSkillList> {
-  return { skills: (await db.listSkills(tx)).map(db.skillJson), limit: L.skills, projects: await db.countProjects(tx) }
+  return { skills: (await db.listSkills(tx)).map(db.skillJson), limit: L.skills, projects: await db.countProjects(tx), ready: readySkills().length }
 }
 
 export async function getSkill(tx: OrgTx, by: Caller, id: string, asked?: number): Promise<StudioSkill> {

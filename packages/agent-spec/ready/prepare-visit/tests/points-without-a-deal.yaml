@@ -1,0 +1,5 @@
+id: points-without-a-deal
+title: Nearly nothing is known, and the agent has one good question
+agent: talk-writer
+input: { company: Muster Fairs, deals: [], jobs: [] }
+expect: { state: done, output: ["len(${output.points}) == 1"], judge: ["Is the point a question that helps to find out what the company needs, without saying something about the company that nobody has told?"] }

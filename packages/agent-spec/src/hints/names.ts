@@ -176,6 +176,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')
       if (where === 'write_files.templates.*.template') return things(here, 'templates')
       if (where === 'workbench.network.connection') return connections(here, 'web')
+      if (where === 'workbench.repositories.*.connection') return connections(here, 'git')
       if (where === 'memory.about') return fieldsOf(at(file, ['input']))
       if (where === 'team.helpers.*.package') return offering(here, 'agent')
       if (where === 'team.helpers.*.release') return rangesOf(here, beside('package'), 'agent', beside('agent'))
@@ -193,6 +194,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (/(?:^|\.)steps\.\*\.score\.field$/.test(where)) return fieldsOf(here.value('rules', beside('rule')).output)
       if (/(?:^|\.)steps\.\*\.(?:sources|worker)\.model$/.test(where)) return models(here)
       if (/(?:^|\.)steps\.\*\.(?:browser|workbench\.network)\.connection$/.test(where)) return connections(here, 'web')
+      if (/(?:^|\.)steps\.\*\.workbench\.repositories\.\*\.connection$/.test(where)) return connections(here, 'git')
       if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
       // the workers of a plan use what its agent may use, and nothing else
       if (path.at(-2) === 'tools') return toolsOf(here, textAt(at(file, path.slice(0, -2)), ['agent']))
@@ -308,12 +310,16 @@ function valuesOfCall(here: Here): Name[] | null {
   })
 }
 
+/** A sentence for each language. Other languages can be written too, by their two or three letters. */
+const SAID_TO_PEOPLE: ReadonlySet<string> = new Set(['content_rules.only_topics.says', 'content_rules.sense.says'])
+
 /** The names of the fields of a group that belongs to something else: the input of what a step uses. Null when the names are free. */
 export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
   const { file } = here
   const where = patternOf(path)
   const last = path.at(-1)
   switch (here.part) {
+    case 'manifest': return SAID_TO_PEOPLE.has(where) ? [{ name: 'en', title: 'English' }, { name: 'de', title: 'German' }, { name: 'any', title: 'Every other language' }] : null
     case 'agents': return where === 'prompts.*.with' ? inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read'])) : null
     case 'workflows': {
       if (where === 'triggers.*.input') return fieldsOf(at(file, ['input']))

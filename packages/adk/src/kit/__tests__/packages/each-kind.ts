@@ -138,6 +138,7 @@ export default agentPackage({
   title: 'Each kind',
   description: 'What every kind of step and of trigger can say, said at each kind.',
   owner: DESK,
+  contentRules: { onlyTopics: { topics: [{ name: 'Orders', about: 'Orders and what became of them' }], sure: 'usual' } },
   connections: { desk: { kind: 'http', access: 'itself' }, own: { kind: 'worker', access: 'itself' }, pages: { kind: 'web', access: 'itself' }, solved: { kind: 'knowledge', base: 'solved', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' }, judge: {} },
   contents: [eachKind, policy('desk', POLICY)],

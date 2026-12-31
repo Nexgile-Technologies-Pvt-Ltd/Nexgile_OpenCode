@@ -1,8 +1,8 @@
 /**
  * The per-grant limits of the Specs MCP endpoint (HND-01 step 7), counted in PLT-01's rate-limit store: every
  * `tools/call` message counts against `MCP_CALLS_PER_HOUR_PER_GRANT` (600), and a call of a write tool also against
- * `MCP_WRITES_PER_HOUR_PER_GRANT` (60). A personal API token (HND-04) has the same limits of its own. The person's own limit across clients (`MCP_CALLS_PER_HOUR_PER_USER`) is the
- * route's rule (route.ts), and the per-address rule is the gate's (gate.ts). Over a limit the whole request answers
+ * `MCP_WRITES_PER_HOUR_PER_GRANT` (60). A personal API token (HND-04) has the same limits of its own. The person's own limit across clients (`MCP_CALLS_PER_HOUR_PER_USER`, and
+ * `MCP_AGENT_CALLS_PER_HOUR_PER_USER` for the product's own agents) is the route's rule (route.ts), and the per-address rule is the gate's (gate.ts). Over a limit the whole request answers
  * 429 `rate_limited` with `Retry-After`, and no tool runs.
  *
  * An Ask the agent turn's token has these limits of its own (`limitKeyOf`), and its writes do not count against

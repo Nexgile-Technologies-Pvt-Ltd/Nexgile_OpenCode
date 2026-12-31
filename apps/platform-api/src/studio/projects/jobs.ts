@@ -20,13 +20,14 @@ export interface Purged {
 export async function purgeDeletedProjects(db: Db, nowMs: number, stop?: AbortSignal): Promise<Purged> {
   const before = goneBefore(nowMs)
   const purged: Purged = { gone: 0, failed: [] }
-  let last: { at: string; id: string } | null = null
+  let last: { at: string; isMain: boolean; id: string } | null = null
   for (;;) {
-    const due: Array<{ orgId: string; id: string; at: string }> = await db.system(
+    const due: Array<{ orgId: string; id: string; at: string; isMain: boolean }> = await db.system(
       'retention.sweep',
-      (tx) => tx.named('studio.projects.purge_due')<{ orgId: string; id: string; at: string }>`
-        select org_id as "orgId", id, deleted_at::text as at from studio_projects
-        where deleted_at < ${before} and (${last === null} or (deleted_at, id) > (${last?.at ?? null}::timestamptz, ${last?.id ?? null}::uuid)) order by deleted_at, id limit ${PAGE}`,
+      (tx) => tx.named('studio.projects.purge_due')<{ orgId: string; id: string; at: string; isMain: boolean }>`
+        select org_id as "orgId", id, deleted_at::text as at, branch_of is null as "isMain" from studio_projects
+        where deleted_at < ${before} and (${last === null} or (deleted_at, branch_of is null, id) > (${last?.at ?? null}::timestamptz, ${last?.isMain ?? null}::boolean, ${last?.id ?? null}::uuid))
+        order by deleted_at, branch_of is null, id limit ${PAGE}`,
       { name: 'studio.projects.purge_due' },
     )
     for (const { orgId, id } of due) {

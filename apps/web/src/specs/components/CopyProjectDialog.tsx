@@ -4,12 +4,11 @@
  * checked as on New project), the description and visibility (a personal space's copy stays private), and what to
  * copy, every part ticked at first. What is never copied is said under the parts.
  *
- * Copy sends one `Idempotency-Key` per submission (`Submitter`), so a double click or a Retry makes one project. When
- * everything was copied the new project opens. When the copy stopped at a part, or left automations out, the dialog
- * says so and offers to open the new project (it exists either way). Focus goes to the name when the dialog opens,
- * to the field the server refused, and to Open when the result shows.
+ * What it does with the form is in `use-project-copy.ts`. When everything was copied the new project opens. When the copy
+ * stopped at a part, or left automations out, the dialog says so and offers to open the new project (it exists either way).
+ * Focus goes to the name when the dialog opens, to the field the server refused, and to Open when the result shows.
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useId, useRef, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatList } from '../../format'
 import type { ProjectCopy, SpecProjectDetail } from '@nexgile/platform-client'
@@ -17,17 +16,17 @@ import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
-import { useKeyCheck, type KeyCheck } from '../hooks/useKeyCheck'
-import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
-import { keyAfterKeyInput, keyAfterNameChange, type KeyField } from '../key-suggest'
+import type { KeyCheck } from '../hooks/useKeyCheck'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import type { KeyField } from '../key-suggest'
 import { VisibilityField } from '../pages/NewProjectPage'
 import { projectPath } from '../paths'
-import { checkCopy, copiedOf, copyBody, copyDefaults, copyOutcome, copyProblem, COPY_PART_KEYS, PROJECT_COPY_PARTS, toggledParts, type CopyFault, type CopyValues } from '../project-copy'
+import { copyOutcome, COPY_PART_KEYS, PROJECT_COPY_PARTS, toggledParts, type CopyFault, type CopyValues, type ProjectCopyPart } from '../project-copy'
 import { PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX } from '../project-form'
 import type { SpecsProblem } from '../specs-errors'
-import { Submitter } from '../submission'
 import { SpecsProblemNotice } from './parts'
 import { ProjectKeyInput } from './ProjectKeyInput'
+import { useProjectCopy } from './use-project-copy'
 
 export interface CopyProjectDialogProps {
   org: Pick<CurrentOrg, 'orgId' | 'slug' | 'personal'>
@@ -44,6 +43,8 @@ export interface CopyFieldsProps {
   faults: readonly CopyFault[]
   problem: SpecsProblem | null
   busy: boolean
+  /** BIG-1: a part that is copied in any case. */
+  always?: ProjectCopyPart
   nameRef?: RefObject<HTMLInputElement>
   keyRef?: RefObject<HTMLInputElement>
   onName(name: string): void
@@ -52,7 +53,7 @@ export interface CopyFieldsProps {
 }
 
 /** The form itself, apart from the dialog and the request (unit tests render it with `react-dom/server`). */
-export function CopyProjectFields({ values, keyField, keyCheck, personal, faults, problem, busy, nameRef, keyRef, onName, onKey, onChange }: CopyFieldsProps) {
+export function CopyProjectFields({ values, keyField, keyCheck, personal, faults, problem, busy, always, nameRef, keyRef, onName, onKey, onChange }: CopyFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   const fault = (field: CopyFault['field']) => faults.find(f => f.field === field)
@@ -132,6 +133,7 @@ export function CopyProjectFields({ values, keyField, keyCheck, personal, faults
                 name="parts"
                 value={part}
                 checked={values.parts.includes(part)}
+                disabled={part === always}
                 onChange={event => onChange({ parts: toggledParts(values.parts, part, event.target.checked) })}
                 aria-describedby={`${id}-part-${part}-hint`}
                 className="mt-0.5"
@@ -175,82 +177,29 @@ export function CopyResult({ copy, projectKey }: { copy: Pick<ProjectCopy, 'stat
 
 export function CopyProjectDialog({ org, project, client, onClose }: CopyProjectDialogProps) {
   const { t } = useTranslation()
-  const start = useMemo(() => copyDefaults(project, name => t('specs.project.copy.defaultName', { name }), org.personal), [project, org.personal, t])
-  const [values, setValues] = useState<CopyValues>(start.values)
-  const [keyField, setKeyField] = useState<KeyField>(start.keyField)
-  const [touched, setTouched] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const [result, setResult] = useState<{ project: SpecProjectDetail; copy: ProjectCopy } | null>(null)
-  const open = useRef(true)
-  const nameRef = useRef<HTMLInputElement>(null)
-  const keyRef = useRef<HTMLInputElement>(null)
   const openRef = useRef<HTMLButtonElement>(null)
-  // The field the server refused takes the focus once the form is enabled again (a disabled field cannot take it)
-  const [refocus, setRefocus] = useState<'name' | 'key' | null>(null)
-  const submitter = useMemo(
-    () => new Submitter<ReturnType<typeof copyBody>, { project: SpecProjectDetail; copy: ProjectCopy }>((body, idempotencyKey) =>
-      client.call('specs.projects.copy', { params: { orgId: org.orgId, projectId: project.id }, body }, { idempotencyKey })),
-    [client, org.orgId, project.id],
-  )
-  const keyCheck = useKeyCheck(client, org.orgId, values.key, result === null && !busy)
+  const openNew = (key: string) => navigateShell(projectPath(org.slug, key))
+  const form = useProjectCopy({
+    org,
+    project,
+    client,
+    onDone: (copied) => {
+      const told = copyOutcome(copied.copy)
+      if (told.status === 'done' && told.skipped === 0) openNew(copied.project.key)
+      else form.setResult(copied)
+    },
+  })
+  const { result, busy, problem, fields, submit } = form
 
   useEffect(() => {
-    open.current = true
-    nameRef.current?.focus()
-    return () => {
-      open.current = false
-    }
+    fields.nameRef?.current?.focus()
+    // once, when it opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // The result replaces the form: the focus goes to Open (the button that had it is gone)
   useEffect(() => {
     if (result) openRef.current?.focus()
   }, [result])
-  useEffect(() => {
-    if (busy || refocus === null) return
-    ;(refocus === 'key' ? keyRef : nameRef).current?.focus()
-    setRefocus(null)
-  }, [busy, refocus])
-
-  const faults = touched ? checkCopy(values) : []
-  const formProblem = problem && !problem.field ? problem : null
-
-  function openNew(key: string) {
-    navigateShell(projectPath(org.slug, key))
-  }
-
-  async function submit(event?: FormEvent) {
-    event?.preventDefault()
-    if (submitter.busy) return
-    setTouched(true)
-    const found = checkCopy(values)
-    if (found.length > 0) {
-      const first = found[0]!.field
-      if (first === 'name') nameRef.current?.focus()
-      else if (first === 'key') keyRef.current?.focus()
-      else document.querySelector<HTMLInputElement>(`[data-copy-project-fields] ${first === 'parts' ? '[data-copy-part]' : 'textarea'}`)?.focus()
-      return
-    }
-    setBusy(true)
-    setProblem(null)
-    const outcome = await submitter.submit(copyBody(values))
-    if (outcome.kind === 'done') {
-      const { project: made, copy } = outcome.value
-      // The Specs home shows it at once, whether the dialog is still open or not
-      projectsStore(org.orgId, client).update(items => [{ ...made, specsCount: 0, featuresCount: copiedOf(copy, 'features'), lastActivityAt: made.updatedAt }, ...items.filter(p => p.id !== made.id)])
-    }
-    if (!open.current) return
-    setBusy(false)
-    if (outcome.kind === 'done') {
-      const told = copyOutcome(outcome.value.copy)
-      if (told.status === 'done' && told.skipped === 0) openNew(outcome.value.project.key)
-      else setResult(outcome.value)
-    } else if (outcome.kind === 'failed') {
-      const found = copyProblem(outcome.error)
-      setProblem(found)
-      if (found.field) setRefocus(found.field)
-    }
-  }
 
   if (result) {
     return (
@@ -291,31 +240,8 @@ export function CopyProjectDialog({ org, project, client, onClose }: CopyProject
         </>
       }
     >
-      <CopyProjectFields
-        values={values}
-        keyField={keyField}
-        keyCheck={keyCheck}
-        personal={org.personal}
-        faults={faults}
-        problem={problem}
-        busy={busy}
-        nameRef={nameRef}
-        keyRef={keyRef}
-        onName={(name) => {
-          const nextKey = keyAfterNameChange(keyField, name)
-          setKeyField(nextKey)
-          setValues(v => ({ ...v, name, key: nextKey.value }))
-          if (problem?.field === 'name' || (problem?.field === 'key' && nextKey.value !== values.key)) setProblem(null)
-        }}
-        onKey={(text) => {
-          const nextKey = keyAfterKeyInput(text)
-          setKeyField(nextKey)
-          setValues(v => ({ ...v, key: nextKey.value }))
-          if (problem?.field === 'key') setProblem(null)
-        }}
-        onChange={next => setValues(v => ({ ...v, ...next }))}
-      />
-      <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void submit() : undefined} retrying={busy} />
+      <CopyProjectFields {...fields} />
+      <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void submit() : undefined} retrying={busy} />
     </SettingsDialog>
   )
 }

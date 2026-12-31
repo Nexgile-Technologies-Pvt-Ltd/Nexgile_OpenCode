@@ -26,6 +26,7 @@ import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
 import type { ComesOfItProps } from './ComesOfIt.tsx'
+import type { OnChangeProps } from './OnChange.tsx'
 import type { OnComputerProps } from './OnComputer.tsx'
 import type { OnWorkbenchProps } from './OnWorkbench.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
@@ -36,11 +37,14 @@ import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
 /** The sentences of a run with their texts are larger than the rest of the page. They come after it, as what comes of a yes does. */
-const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).Before }
+const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).Before }
 /** With the texts that only the computer of an agent needs. */
 const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
 /** The same for its workbench. */
 const ON_WORKBENCH = { path: 'inbox/workbench', load: async () => (await withLateTexts(import('./OnWorkbench.tsx'), 'content.kind', 'plans', 'runs.fact', 'workbenches')).OnWorkbench }
+
+/** And for the files that an agent wants to bring into a repository. */
+const ON_CHANGE = { path: 'inbox/change', load: async () => (await withLateTexts(import('./OnChange.tsx'), 'content.kind', 'inbox.change', 'inbox.problem')).OnChange }
 
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
@@ -64,7 +68,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
           {view.values === 'shown' && <Basis place={place} view={view} times={times} refresh={known.refresh} />}
           <OpenPage<BeforeProps> page={BEFORE} place={place} view={view} times={times} />
           <SaidBefore view={view} times={times} />
-          {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} outside={view.outside} times={times} refresh={known.refresh} at={known.at} />}
+          {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} about={{ about: 'approval', id }} outside={view.outside} rule={view.outsideRule} times={times} refresh={known.refresh} at={known.at} />}
           <Earlier view={view} times={times} />
           <Decide place={place} view={view} at={known.at} refresh={known.refresh} times={times} />
           <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
@@ -81,12 +85,12 @@ function Standing({ place, view, times }: { place: InboxPlace; view: Approval; t
   const { t } = texts
   const people = [...new Set(view.decisions.filter(({ answer }) => answer === (view.state === 'refused' ? 'no' : 'yes')).map(({ person }) => visible(person)))].join(', ')
   // people said yes, and a rule or a limit refused the action all the same: whoever said yes comes here from an email
-  const stand = view.state === 'given' && view.endedReason ? 'notDone' : view.state
+  const stand = view.state === 'given' && view.endedReason ? 'notDone' : view.state === 'open' && view.goesAt !== null ? 'later' : view.state
   return (
     <Said isAside>
       {stand !== 'open' && (
-        <Notice kind={stand === 'notDone' ? 'bad' : stand === 'given' || stand === 'used' ? 'good' : 'info'} title={t(`inbox.state.${stand}`, { people: people || t('inbox.somebody') })}>
-          <p>{t(stand === 'given' && view.takesBack ? 'inbox.state.given.takesBack' : `inbox.state.${stand}.more`)}</p>
+        <Notice kind={stand === 'notDone' ? 'bad' : stand === 'given' || stand === 'used' ? 'good' : 'info'} title={t(`inbox.state.${stand}`, { people: people || t('inbox.somebody'), at: view.goesAt === null ? '' : times.moment(view.goesAt) })}>
+          <p>{t(stand === 'given' && view.takesBack ? 'inbox.state.given.takesBack' : `inbox.state.${stand}.more`, { people: people || t('inbox.somebody') })}</p>
           {view.endedReason && (stand === 'withdrawn' || stand === 'notDone') && <p className="break-words">{visible(view.endedReason)}</p>}
           {view.endedAt && <p className="text-secondary">{times.moment(view.endedAt)}</p>}
           {view.replacedBy && (
@@ -111,6 +115,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
   const now = useNow()
   return (
     <div className="space-y-3">
+      {view.agent !== null && <p className="break-words">{t('inbox.agent.asks', { agent: visible(view.names.agents[view.agent] ?? view.agent) })}</p>}
       <p>{t(view.takesBack ? 'inbox.what.takesBack' : view.workbench ? 'inbox.what.workbench' : 'inbox.what')}</p>
       <Undo effect={view.effect} />
       {view.amount && <p className="text-title break-words">{moneyIn(language, view.amount)}</p>}
@@ -125,7 +130,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
       })}
       <div className="text-label">
         <CaseLine area={place.area} run={view.run} />
-        {view.state === 'open' && (
+        {view.state === 'open' && view.goesAt === null && (
           <p>
             <Until until={view.until} times={times} now={now} />
           </p>
@@ -148,6 +153,8 @@ function Basis({ place, view, times, refresh }: { place: InboxPlace; view: Appro
         <OpenPage<OnComputerProps> page={ON_COMPUTER} area={place.area.id} view={view} />
       ) : view.workbench ? (
         <OpenPage<OnWorkbenchProps> page={ON_WORKBENCH} place={place} view={{ ...view, workbench: view.workbench }} times={times} refresh={refresh} />
+      ) : view.push ? (
+        <OpenPage<OnChangeProps> page={ON_CHANGE} area={place.area.id} view={{ ...view, push: view.push }} times={times} />
       ) : (
         <Section title={t('inbox.input')}>
           <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>
@@ -163,7 +170,7 @@ function Basis({ place, view, times, refresh }: { place: InboxPlace; view: Appro
         </Section>
       )}
       <Section title={t('inbox.data')}>
-        {view.seen.length === 0 ? (
+        {view.seen.length === 0 && view.seenOnBench === 0 ? (
           <p className="text-label text-secondary">{t('inbox.data.none')}</p>
         ) : view.state === 'open' ? (
           <SeenAndNow place={place} view={view} times={times} />

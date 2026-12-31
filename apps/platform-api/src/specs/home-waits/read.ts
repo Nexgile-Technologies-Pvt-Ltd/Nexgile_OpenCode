@@ -52,7 +52,7 @@ import { cut, firstLine } from './words.ts'
 const DAY_MS = 86_400_000
 
 /** Pages of one person that are looked at for alerts, the last written first. */
-const PAGES_MOST = 500
+const PAGES_MOST = 2_000
 const isHomeAlert = (kind: PageAlertKind): kind is HomePageAlert => (HOME_PAGE_ALERTS as readonly PageAlertKind[]).includes(kind)
 /** One id for an alert of a page, as `ProjectWaitId` and `spec_put_offs` want it: a UUID that is made of these two (version 8, RFC 9562). */
 export function alertIdOf(documentId: string, kind: PageAlertKind): string {
@@ -643,16 +643,20 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     }))
   },
 
-  /** A file each: what the person was asked to take over, and the decisions of a meeting that they had read and that are still ticked. */
+  /**
+   * A file each: what the person was asked to take over, and the decisions of a meeting that they had read and that are still ticked. A decision is
+   * one thing with all its criteria (SOU-4); a criterion that is left once its decision went, such as a late answer, keeps it here.
+   */
   async meeting(q) {
     const { tx, project, reader } = q
     const rows = await tx.named('specs.home.waits.meetings')<Counted & { id: string; fileId: string; name: string; waiting: number; isAsked: boolean; by: string | null; since: Date }>`
-      select r.id, r.file_id as "fileId", left(f.name, 300) as name, count(*)::int as waiting, bool_or(p.state = 'asked') as "isAsked",
+      select r.id, r.file_id as "fileId", left(f.name, 300) as name, count(distinct coalesce(p.decision_id, p.id))::int as waiting, bool_or(p.state = 'asked') as "isAsked",
         coalesce(min(p.asked_at), r.updated_at) as since, (array_agg((select left(u.display_name, 200) from users u where u.id = p.asked_by) order by p.asked_at) filter (where p.state = 'asked'))[1] as by, count(*) over ()::int as total
       from spec_meeting_points p join spec_meeting_readings r on r.org_id = p.org_id and r.id = p.reading_id join knowledge_files f on f.org_id = p.org_id and f.id = p.file_id and f.status <> 'deleted'
       where p.org_id = ${tx.orgId} and p.project_id = ${project.id} and ${asked(q, tx.fragment`r.id`)}
         and ((p.state = 'asked' and p.asked_user_id = ${reader.userId}::uuid)
-          or (p.state = 'open' and p.ticked and p.problem is null and p.kind in ('change', 'add', 'remove', 'page', 'against') and r.started_by = ${reader.userId}::uuid))
+          or (p.state = 'open' and p.ticked and p.problem is null and p.kind in ('change', 'add', 'remove', 'page', 'against') and r.started_by = ${reader.userId}::uuid
+            and (p.decision_id is null or exists (select 1 from spec_meeting_points d where d.org_id = p.org_id and d.id = p.decision_id and d.state = 'done'))))
       group by r.id, r.file_id, r.updated_at, f.name
       order by bool_or(p.state = 'asked') desc, since, r.id
       limit ${q.limit}`

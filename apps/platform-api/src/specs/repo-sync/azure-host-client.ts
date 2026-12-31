@@ -44,7 +44,7 @@ import type { CommitChanges, ComparedFileChanges } from '../../modules/git/githu
 import { HostUnavailableError } from '../../modules/git/gitlab.ts'
 import { followedOf, REQUESTS_PAGE, whenOf, type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { branchesOf, CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, firstBranches, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type FirstCommit, type GitBranch, type GitBranchDeleted, type GitBranches, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { besideFolders, outermost, rootsOf } from './gitlab-host-client.ts'
 import { folderOf } from './paths.ts'
 import { TreeParts } from './tree-parts.ts'
@@ -624,6 +624,16 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     return { commitSha }
   }
 
+  async firstCommit(_repo: RepoRef, { branch, path, text: content, message }: FirstCommit): Promise<void> {
+    const res = await this.send('pushes.create', '/pushes', {
+      method: 'POST',
+      json: { refUpdates: [{ name: `${HEADS}${branch}`, oldObjectId: NOWHERE }], commits: [{ comment: message, changes: [{ changeType: 'add', item: { path: `/${path}` }, newContent: { content, contentType: 'rawtext' } }] }] },
+      timeoutMs: PUSH_TIMEOUT_MS,
+    })
+    if (res.status === 409 || errorCodeOf(res) === 'TF401028') throw new GitHostBranchMovedError(branch)
+    this.ok('pushes.create', res)
+  }
+
   async createBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<void> {
     // the commit made the branch already (createCommit): nothing to do when it is where the export wants it
     const head = await this.refOf(branch)
@@ -637,6 +647,30 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     if (why === 'staleOldObjectId') throw new GitHostBranchMovedError(branch)
     if (why === 'createBranchPermissionRequired' || why === 'writePermissionRequired') throw new AzureHostScopeError('refs.update', why === 'writePermissionRequired' ? PERMISSIONS.GenericContribute.name : PERMISSIONS.CreateBranch.name, true)
     throw new AzureHostRequestError('refs.update', res.status, `Azure DevOps did not make the branch (${why}).`, false)
+  }
+
+  async listBranches(_repo: RepoRef, max: number): Promise<GitBranches> {
+    const branches: GitBranch[] = []
+    for (let next: string | null = null; ; ) {
+      const res: SafeResponse = this.ok('refs.list', await this.send('refs.list', `/refs?filter=${enc('heads/')}&$top=${REFS_PAGE}${next ? `&continuationToken=${enc(next)}` : ''}`))
+      branches.push(...branchesOf(itemsOf(res).map((r) => ({ name: branchOf(r.name), commit: sha(r.objectId) }))))
+      const after = res.headers.get('x-ms-continuationtoken')
+      if (branches.length > max || !after || after === next) return firstBranches(branches, max)
+      next = after
+    }
+  }
+
+  async deleteBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<GitBranchDeleted> {
+    const head = await this.refOf(branch)
+    if (head !== commitSha) return head ? 'moved' : 'gone'
+    // Azure DevOps takes it away only while it is at this commit
+    const res = this.ok('refs.update', await this.send('refs.update', '/refs', { method: 'POST', json: [{ name: `${HEADS}${branch}`, oldObjectId: commitSha, newObjectId: NOWHERE }] }))
+    const update = itemsOf(res)[0]
+    if (update?.success === true) return 'deleted'
+    const why = text(update?.updateStatus) ?? 'unknown'
+    if (why === 'staleOldObjectId') return (await this.refOf(branch)) === null ? 'gone' : 'moved'
+    if (why === 'forcePushRequired' || why === 'writePermissionRequired') throw new AzureHostScopeError('refs.update', why === 'writePermissionRequired' ? PERMISSIONS.GenericContribute.name : PERMISSIONS.ForcePush.name, true)
+    throw new AzureHostRequestError('refs.update', res.status, `Azure DevOps did not delete the branch (${why}).`, false)
   }
 
   async updateBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'> {

@@ -32,16 +32,20 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSpec, type RunnerStatus } from '../provider.ts'
 import {
   checkRegion,
+  checkRestoreSize,
   checkSnapshotTags,
   checkWorkspaceId,
   newestFirst,
   SnapshotError,
   SNAPSHOT_REASONS,
+  type RestoreTarget,
   type SnapshotReason,
   type SnapshotRef,
   type VolumeSnapshots,
 } from '../volume-snapshots.ts'
 import { checkPodSecurity, type RunnerPodSecurity } from './hosted-security.ts'
+import { checkCopyRef } from '../volume-copies.ts'
+import { HostedVolumeCopies, toCopyError } from './hosted-copies.ts'
 import { RunnerHostError, type HostCall, type HostSandbox, type HostSnapshot, type HostVolume, type RunnerHost, type RunnerHostErrorCode } from './runner-host.ts'
 
 export const SANDBOX_PREFIX = 'nexgile-runner-'
@@ -127,6 +131,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
   private readonly deleteConfirmMs: number
   private readonly pollMs: number
   private readonly volumeMaxGiB: number
+  readonly copies: HostedVolumeCopies
   constructor(private readonly o: HostedRunnerProviderOptions) {
     if (!['development', 'test', 'staging', 'production'].includes(o.env)) throw new Error(`the hosted runner provider runs in development, test, staging or production, not ${String(o.env)}`)
     let platform: URL
@@ -151,6 +156,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     this.volumeMaxGiB = o.volumeMaxGiB ?? 50
     const largest = Math.max(...Object.values(RESOURCE_CLASSES).map((c) => c.diskGiB))
     if (this.volumeMaxGiB < largest) throw new Error(`volumeMaxGiB must hold the largest resource class (${largest} GiB)`)
+    this.copies = new HostedVolumeCopies({ host: o.host, call: (method, fn) => this.call(method, fn), volumeNameOf, codeOf: (err) => (err instanceof HostedProviderError ? err.code : null), pollMs: this.pollMs, deleteConfirmMs: this.deleteConfirmMs })
   }
 
   reachableFromRunner(url: string): string {
@@ -163,12 +169,19 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
   async ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }> {
     this.checkSpec('ensureVolume', spec)
     const name = volumeNameOf(spec.workspaceId)
+    const { from } = spec.volume
     const existing = await this.call('ensureVolume', (c) => this.host.getVolume(name, c))
-    if (existing) return { volumeRef: this.ownedVolume('ensureVolume', existing, spec.workspaceId) }
+    if (existing) {
+      const volumeRef = this.ownedVolume('ensureVolume', existing, spec.workspaceId)
+      if (from && existing.sizeGiB < spec.volume.sizeGiB) await this.call('ensureVolume', async (c) => this.host.growVolume?.(name, spec.volume.sizeGiB, c))
+      return { volumeRef }
+    }
     const volume: HostVolume = { name, sizeGiB: this.volumeSize(spec), encryptionKeyId: this.o.encryptionKeyId, labels: volumeLabels(spec) }
     try {
-      await this.call('ensureVolume', (c) => this.host.createVolume(volume, c))
+      // MCH-1: a thread's volume is made from the copy of its workspace's
+      await this.call('ensureVolume', (c) => (from ? this.host.createVolumeFromCopy({ copyName: from.copyRef, volume }, c) : this.host.createVolume(volume, c)))
     } catch (err) {
+      if (from && err instanceof HostedProviderError && err.code === 'not_found') throw toCopyError(err, err.code)
       if (!(err instanceof HostedProviderError && err.code === 'conflict')) throw err
       const raced = await this.call('ensureVolume', (c) => this.host.getVolume(name, c))
       if (!raced) throw err
@@ -306,8 +319,9 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     return refOf(snapshot)
   }
 
-  async restoreVolume(snapshot: SnapshotRef, target: { workspaceId: string }): Promise<{ volumeRef: string }> {
+  async restoreVolume(snapshot: SnapshotRef, target: RestoreTarget): Promise<{ volumeRef: string }> {
     checkWorkspaceId(target.workspaceId)
+    checkRestoreSize(target.sizeGiB)
     if (!snapshot.id.startsWith(SNAPSHOT_PREFIX)) throw new SnapshotError('not_found', 'no such snapshot')
     const found = await this.snapshotCall('restoreVolume', (c) => this.host.getSnapshot(snapshot.id, c))
     if (!found) throw new SnapshotError('not_found', 'no such snapshot')
@@ -317,7 +331,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     const orgId = found.tags['nexgile:org-id'] ?? ''
     const volume: HostVolume = {
       name,
-      sizeGiB: source?.sizeGiB ?? Math.max(...Object.values(RESOURCE_CLASSES).map((c) => c.diskGiB)),
+      sizeGiB: target.sizeGiB ?? source?.sizeGiB ?? Math.max(...Object.values(RESOURCE_CLASSES).map((c) => c.diskGiB)),
       encryptionKeyId: this.o.encryptionKeyId,
       labels: { 'nexgile.managed': '1', 'nexgile.org': orgId, 'nexgile.workspace': target.workspaceId, 'nexgile.restored-from': found.name },
     }
@@ -414,6 +428,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     if (spec.labels['nexgile.workspace'] !== spec.workspaceId || spec.labels['nexgile.instance'] !== spec.runnerInstanceId || spec.labels['nexgile.managed'] !== '1') bad('labels must name the workspace and instance (runnerLabels)')
     if (!spec.bootstrapToken || spec.bootstrapToken.length > 4096) bad('a bootstrap token is required')
     this.volumeSize(spec)
+    if (spec.volume.from) checkCopyRef(spec.volume.from.copyRef)
   }
 
   /** One host call under the deadline; host errors become `HostedProviderError`. */

@@ -289,6 +289,16 @@ came back is a finding; one that passed the second time is noted as flaky.
 On 10 Dec 2026 the same files also ran from `main` 50330c47e, not packaged: every file passed, two
 tests only when run again on their own.
 
+## Specs in depth
+
+How deep and how right the agent of Specs writes, as the last night measured it ([The numbers, night by night](depth/nights.md)).
+Nobody sees a brief that was cut too short until a customer reads a thin page, so a person looks here before a release.
+
+| # | Check | Steps | Expected result | Result |
+|---|---|---|---|---|
+| D1 | Nothing fell since the last stable release | `bun run specs:depth fetch --repo=<owner/name>` (a token in `GH_TOKEN`), then `bun run specs:depth gate` | "No number of Specs fell: the release can go out". When it says that the release waits, do D2 | not run: no night yet, the workflow waits for the owner (#2235) |
+| D2 | What fell is all right | Open `infra/.data/specs-depth/nights/index.html`, press each number under "Worse than before", and read what is behind it. Then `bun run specs:depth gate --because="<one sentence>"` | A person who read it says in one sentence why it is all right. Without such a sentence it is a finding | not run: no night yet, the workflow waits for the owner (#2235) |
+
 ## Findings
 
 | Issue | Row | Proposed priority |

@@ -5,7 +5,7 @@
  *
  * How often one may call is counted for its address before the signature is looked at, and for the relay after it.
  */
-import { RelayAnswerBody, RelayEndBody, RelayEventBody, RelayWorkBody, type RELAY_ROUTES } from '@nexgile/platform-client'
+import { RelayAnswerBody, RelayEndBody, RelayEventBody, RelaySystemsBody, RelayWorkBody, type RELAY_ROUTES } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -20,10 +20,28 @@ export const RELAY_PAIRS_PER_MINUTE = 300
 /** An original is three requests: one for work, its bytes and its answer. */
 export const RELAY_REQUESTS_PER_ADDRESS_MINUTE = 12_000
 export const RELAY_REQUESTS_PER_MINUTE = 6_000
+/** The connections of all workspaces to its systems, each of which is one request (MCH-12). */
+export const RELAY_TUNNELS_PER_MINUTE = 12_000
 
 const OWN_ROWS = 'relay/service.ts writes specs.knowledge.relay_paired and relay_refused in the transaction of the change'
 const GIT = 'what a workspace or a sync asks of a Git server is its own; the server keeps who pushed, and writes its log'
 const NOTHING = 'the relay says what it reads and gets its orders; what is copied has the audit rows of the sync'
+
+async function requireLimit(deps: AppDeps, key: string, perMinute: number): Promise<void> {
+  const hit = await deps.rateLimitStore.hit(key, perMinute, 60)
+  if (hit.allowed) return
+  const retryAfter = Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))
+  deps.metrics.rateLimitRefusals.inc({ route: 'relay' })
+  throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+}
+
+/** MCH-12: the relay that opens a line for a connection (systems/sockets.ts), which no route of the table does. */
+export async function signedInForTunnel(deps: AppDeps, clientIp: string, headers: Headers, path: string): Promise<SignedIn> {
+  await requireLimit(deps, `relay.tunnels:ip:${clientIp}`, RELAY_TUNNELS_PER_MINUTE)
+  const me = await deps.relays.signedIn(headers, 'GET', path)
+  await requireLimit(deps, `relay.tunnels:${me.relayId}`, RELAY_TUNNELS_PER_MINUTE)
+  return me
+}
 
 export function relayHandlers(deps: AppDeps): Handlers<typeof RELAY_ROUTES> {
   const { relays } = deps
@@ -31,11 +49,8 @@ export function relayHandlers(deps: AppDeps): Handlers<typeof RELAY_ROUTES> {
 
   async function signedIn(headers: Headers, method: string, path: string): Promise<SignedIn> {
     const me = await relays.signedIn(headers, method, path)
-    const hit = await deps.rateLimitStore.hit(`relay.requests:${me.relayId}`, RELAY_REQUESTS_PER_MINUTE, 60)
-    if (hit.allowed) return me
-    const retryAfter = Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))
-    deps.metrics.rateLimitRefusals.inc({ route: 'relay' })
-    throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+    await requireLimit(deps, `relay.requests:${me.relayId}`, RELAY_REQUESTS_PER_MINUTE)
+    return me
   }
 
   /** The body, once it is the one that was signed. */
@@ -116,6 +131,17 @@ export function relayHandlers(deps: AppDeps): Handlers<typeof RELAY_ROUTES> {
         const me = await signedIn(ctx.headers, 'POST', `/api/v1/relay/orders/${params.orderId}/end`)
         const { parts, failed } = await bodyOf(me, bodyStream, RelayEndBody)
         await relays.gitPart(me, params.orderId, parts, { ended: failed }, ctx.signal)
+        return {}
+      },
+    },
+
+    'relay.systems': {
+      authz: async () => 'allow',
+      rateLimit: perAddress,
+      audit: { none: 'the relay says what its file offers; who opens one of it for a workspace has an audit row (network.system_access_changed)' },
+      async handle(ctx, { bodyStream }) {
+        const me = await signedIn(ctx.headers, 'PUT', '/api/v1/relay/systems')
+        await relays.systems.offered(me, await bodyOf(me, bodyStream, RelaySystemsBody))
         return {}
       },
     },

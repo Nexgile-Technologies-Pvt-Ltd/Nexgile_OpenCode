@@ -1,6 +1,9 @@
 /** BLD-7 (#2206): links as people copy them from the browser, two of each of the six kinds on four hosts, and what else is pasted into the field. */
 import { describe, expect, test } from 'bun:test'
+import { createFakeNetwork } from '../../../../../test/fakes/fake-network.ts'
+import { addressOf } from '../../where.ts'
 import { allowedLine, isBelow, namesNeeded, placeIn, readAddress, type KnownRef } from '../address.ts'
+import { nameNow } from '../open-place.ts'
 
 const MAIN = '1'.repeat(40)
 const NEW = '2'.repeat(40)
@@ -162,4 +165,29 @@ test('the list of an organisation: a server, or what stands on it, never a part 
     ['github.com/acme', 'https://github.com/acme-other/skills', false], ['github.com', 'https://github.com.evil.example/acme/skills', false], ['github.com/acme/skills', 'https://github.com/acme/skills-of-others', false],
     ['git.acme.example', 'https://git.acme.example:8443/acme/skills', false], ['git.acme.example/Acme', 'https://git.acme.example/acme/skills', false], ['dev.azure.com/acme/Office%20Tools', 'https://dev.azure.com/acme/Office%20Tools/_git/skills', true],
   ] as const) expect([line, repository, isBelow(line, repository)]).toEqual([line, repository, is])
+})
+
+test('another name is only what the same host says, and never a page to sign in or a place in the repository', async () => {
+  const net = createFakeNetwork()
+  let answer = () => new Response(null)
+  const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => answer() })
+  net.route('github.com', { addresses: ['93.184.215.14'], port: server.port! })
+  const now = async () => {
+    const found = await nameNow({ resolve: net.resolve, fetch: net.fetch }, addressOf('https://github.com/acme/house'))
+    return found && found.repository
+  }
+  const to = (location: string, status = 301) => () => new Response(null, { status, headers: { location } })
+  try {
+    for (const [says, is] of [
+      [to('https://github.com/acme/new-house'), 'https://github.com/acme/new-house'], [to('/others/house', 302), 'https://github.com/others/house'], [to('https://github.com/Acme/House'), null],
+      [to('https://evil.test/acme/house'), null], [to('https://github.com/login?return_to=%2Facme%2Fhouse'), null], [to('/users/sign_in', 302), null], [to('/login/oauth', 302), null], [to('https://github.com/acme/new-house/tree/main'), null], [to('http://[not an address'), null],
+      [() => new Response('A page'), null], [() => new Response(null, { status: 404 }), null], [() => new Response(null, { status: 429 }), undefined], [() => new Response(null, { status: 502 }), undefined],
+    ] as const) {
+      answer = says
+      expect([says().status, says().headers.get('location'), await now()]).toEqual([says().status, says().headers.get('location'), is])
+    }
+  } finally {
+    await server.stop(true)
+  }
+  expect(await now()).toBeUndefined()
 })

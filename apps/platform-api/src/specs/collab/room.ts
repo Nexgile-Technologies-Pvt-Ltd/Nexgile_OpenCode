@@ -187,7 +187,7 @@ export interface RoomStorage {
   readAfter(orgId: string, documentId: string, afterId: bigint): Promise<StoredAfter>
   compact(orgId: string, documentId: string): Promise<{ compacted: number } | null>
   /** Writes the Markdown copy when it changed (`materialize.ts`); `behind` when a later update is stored. */
-  materialize(orgId: string, documentId: string, input: Pick<MaterializeInput, 'markdown' | 'actorUserId' | 'program'> & { uptoUpdateId: bigint }): Promise<MaterializeOutcome>
+  materialize(orgId: string, documentId: string, input: Pick<MaterializeInput, 'markdown' | 'actorUserId' | 'program' | 'atOnce' | 'suggestionIds'> & { uptoUpdateId: bigint }): Promise<MaterializeOutcome>
   /** Writes a version from the stored state (`versions.ts`). */
   version(orgId: string, documentId: string, v: DocumentVersionInput): Promise<WrittenVersion>
 }
@@ -317,7 +317,9 @@ export class Room {
   private unloadDone: Promise<void> | null = null
   /** Stored changes the Markdown copy does not hold yet, and who made the last one: a person who typed, or whoever the server changed it for. */
   private dirty = false
-  private lastWriter: Pick<MaterializeInput, 'actorUserId' | 'program'> = { actorUserId: null }
+  private lastWriter: Pick<MaterializeInput, 'actorUserId' | 'program' | 'atOnce'> = { actorUserId: null }
+  /** SOU-3: the suggestions decided since the last copy. */
+  private decided: string[] = []
   private materializing: Promise<number | null> | null = null
   private materializeDebounce: ReturnType<typeof setTimeout> | null = null
   private materializeMax: ReturnType<typeof setTimeout> | null = null
@@ -365,6 +367,11 @@ export class Room {
     this.doc.on('update', (update: Uint8Array, origin: unknown) => this.onDocUpdate(update, origin))
     this.awareness.on('update', (change: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => this.onAwarenessUpdate(change, origin))
     this.flushTimer = setInterval(() => void this.flush(), host.config.groupCommitMs)
+    if (loaded.uncopied?.length) {
+      // whoever stored these may have ended before it wrote the copy: it is compared once, and a copy that has them all stays as it is
+      for (const u of loaded.uncopied) this.wroteLast(u)
+      this.copyIsBehind()
+    }
     if (loaded.seeded) this.log.info('Document seeded from its Markdown', { event: 'specs.collab.seeded', kind: this.kind })
   }
 
@@ -630,7 +637,7 @@ export class Room {
       if (res.lastId > this.lastStoredId) this.lastStoredId = res.lastId
       for (const u of batch) {
         this.stored.apply(u.update)
-        if (u.source === 'person' && u.actorUserId) this.lastWriter = { actorUserId: u.actorUserId }
+        if (u.source === 'person') this.wroteLast(u)
       }
       this.changed()
       this.sinceSnapshot.count += res.count
@@ -695,14 +702,30 @@ export class Room {
   private changed(): void {
     if (this.closing) return
     const cfg = this.host.config
-    this.dirty = true
-    if (this.materializeDebounce) clearTimeout(this.materializeDebounce)
-    this.materializeDebounce = setTimeout(() => void this.materialize(), cfg.materializeDebounceMs)
-    this.materializeMax ??= setTimeout(() => void this.materialize(), cfg.materializeMaxMs)
+    this.copyIsBehind()
     this.versionDirty = true
     if (this.versionIdle) clearTimeout(this.versionIdle)
     this.versionIdle = setTimeout(() => void this.autoVersion(), cfg.versionsAutoIdleSeconds * 1000)
     this.versionMax ??= setTimeout(() => void this.autoVersion(), cfg.versionsAutoMaxSeconds * 1000)
+  }
+
+  private copyIsBehind(): void {
+    const cfg = this.host.config
+    this.dirty = true
+    if (this.materializeDebounce) clearTimeout(this.materializeDebounce)
+    this.materializeDebounce = setTimeout(() => void this.materialize(), cfg.materializeDebounceMs)
+    this.materializeMax ??= setTimeout(() => void this.materialize(), cfg.materializeMaxMs)
+  }
+
+  /** Whose change the next copy holds, and which suggestions were decided in it. */
+  private wroteLast({ actorUserId, source, sourceRef }: Pick<StoredUpdate, 'actorUserId' | 'source' | 'sourceRef'>): void {
+    if (source === 'person') {
+      if (actorUserId) this.lastWriter = { actorUserId }
+      return
+    }
+    const { kind, ref } = (sourceRef ?? {}) as Partial<Pick<ServerChangeSource, 'kind' | 'ref'>>
+    if (kind === 'suggestions' && ref) this.decided.push(ref)
+    this.lastWriter = { actorUserId, atOnce: true, ...(kind === 'agent' || kind === 'automation' || kind === 'mcp' || kind === 'api' ? { program: kind } : {}) }
   }
 
   private clearMaterializeTimers(): void {
@@ -747,13 +770,15 @@ export class Room {
 
   private async materializeOnce(): Promise<number | null | 'behind'> {
     const started = performance.now()
+    const decided = this.decided.splice(0)
     try {
       const markdown = this.stored.read((d) => yjsAdapter.toMarkdown(d, this.kind))
-      const out = await this.host.storage.materialize(this.orgId, this.documentId, { markdown, ...this.lastWriter, uptoUpdateId: this.lastStoredId })
+      const out = await this.host.storage.materialize(this.orgId, this.documentId, { markdown, ...this.lastWriter, suggestionIds: decided, uptoUpdateId: this.lastStoredId })
       this.host.metrics.materialized?.(performance.now() - started)
       switch (out.status) {
         case 'behind':
           this.revision = out.revision
+          this.decided.unshift(...decided)
           return 'behind'
         case 'changed':
           this.revision = out.revision
@@ -777,6 +802,7 @@ export class Room {
     } catch (err) {
       // A stored state that does not serialize (SpecSerializeError) or a database error: try again later.
       this.host.metrics.materializeFailed?.()
+      this.decided.unshift(...decided)
       this.log.warn('Markdown copy not written', { event: 'specs.collab.materialize_failed', err })
       if (!this.closing) {
         this.dirty = true
@@ -969,8 +995,7 @@ export class Room {
     this.stateBytes += p.update.byteLength
     // dirty even in a room that started closing meanwhile, so the copy that follows holds the change
     this.dirty = true
-    const kind = (p.sourceRef as { kind?: ServerChangeSource['kind'] } | null)?.kind
-    this.lastWriter = { actorUserId: p.actorUserId, ...(kind === 'agent' || kind === 'automation' || kind === 'mcp' || kind === 'api' ? { program: kind } : {}) }
+    this.wroteLast(p)
     this.changed()
     this.sinceSnapshot.count += res.count
     this.sinceSnapshot.bytes += res.bytes

@@ -30,7 +30,7 @@ const sizeOf = (offers: unknown): number => JSON.stringify(offers).length
 export async function packagesFor(tx: OrgTx, caller: string): Promise<StudioPackageList> {
   const rows = await tx.named('studio.packages.list')<StudioPackageList['packages'][number]>`
     select name, title, "projectId", unit, version, offers from (
-      select distinct on (r.package) r.package as name, p.title, r.project_id as "projectId", u.name::text as unit, r.version, o.offers
+      select distinct on (r.package) r.package as name, p.title, coalesce(p.branch_of, p.id) as "projectId", u.name::text as unit, r.version, o.offers
       from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
         left join org_units u on u.org_id = p.org_id and u.id = p.unit_id
         cross join lateral (
@@ -52,7 +52,7 @@ export async function packagesFor(tx: OrgTx, caller: string): Promise<StudioPack
 
 export async function packageFor(tx: OrgTx, name: string, caller: string): Promise<StudioPackageReleases> {
   const rows = await tx.named('studio.packages.get')<{ title: string; projectId: string; version: string; publishedAt: Date; offers: PackageOffer[] | null }>`
-    select p.title, r.project_id as "projectId", r.version, r.published_at as "publishedAt", r.offers
+    select p.title, coalesce(p.branch_of, p.id) as "projectId", r.version, r.published_at as "publishedAt", r.offers
     from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
     where r.org_id = ${tx.orgId} and r.package = ${name} and r.state = 'published' and not r.for_tests order by ${inOrder(tx)} limit ${L.releases}`
   const [newest] = rows

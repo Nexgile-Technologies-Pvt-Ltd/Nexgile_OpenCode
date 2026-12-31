@@ -211,6 +211,7 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.runner.state` | `runners_running`, `runners_by_state` | `resource_class` (running only); `state` (every lifecycle state but deleted) | on main (PLT-07, OPS-04 M2) |
 | `nexgile.runner.wake.duration` | `gateway_wake_seconds`, `runner_wake_seconds` | none | on main (PLT-08, PLT-07) |
 | `nexgile.runner.create.duration` | `runner_start_seconds` | none | on main (PLT-07) |
+| `nexgile.runner.line` | `runners_line_waiting`, `runners_line_oldest_wait_seconds`, `runners_line_wait_seconds` | `kind` (the last one only: chat, draft, review, run, test, automation, session, studio, cloud, cowork, reading, pull_request) | on main (TIM-4, [the line](workspaces-and-runners.md#the-line)) |
 | `nexgile.jobs.dead` | `jobs_dead_total` | `kind` | on main (PLT-02) |
 | `nexgile.task.start.duration` | `gateway_task_start_seconds`, `gateway_task_start_pending_oldest_seconds` | `runner_was` (`running`, or `stopped`: the connection woke the runner and the send waited on it, counted from the upgrade) | on main (OPS-04 M2, at the gateway) |
 | `nexgile.task.lost` | `runner_turns_started_total`, `runner_turns_lost_total` | none (a turn cut off by a runner restart is lost when no later turn of its session finished within 24 h) | on main (OPS-04 M2, the runner's turn ledger) |

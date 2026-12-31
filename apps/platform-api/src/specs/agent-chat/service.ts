@@ -36,6 +36,7 @@ import {
   WORK_ITEM_LIMITS,
   type AgentChatAnswers,
   type AgentChatApplied,
+  type RaisedFlags,
   type AgentChatCitation,
   type AgentChatDelivered,
   type AgentChatDelivery,
@@ -46,6 +47,7 @@ import {
   type AgentChatMessageContext,
   type AgentChatReference,
   type AgentChatTask,
+  type AgentWorkEnd,
   type ApplyAgentChatProposalBody,
   type CreateAgentChatBody,
 } from '@nexgile/platform-client'
@@ -70,6 +72,8 @@ import { mayOnFeedback } from '../../feedback/authz.ts'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
+import { leaveLine } from '../../modules/runners/line/store.ts'
+import { chatSubject } from '../../modules/runners/line/work.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
@@ -80,13 +84,22 @@ import type { SpecsRequestMeta } from '../activity.ts'
 import type { KnowledgeContext } from '../../knowledge/files.ts'
 import { forgetReader, readsOf } from '../../knowledge/outline/reads.ts'
 import { outlinesOn } from '../../knowledge/outline/switch.ts'
+import type { KnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
+import { enqueueLinkCheck } from '../design-docs/jobs.ts'
+import { documentAtPath, documentFileOf, rebuildDocumentLinks } from '../design-docs/store.ts'
 import { noteReview } from '../document-review.ts'
 import type { CommentsEnv } from '../comments.ts'
+import { readLiveDocument } from '../collab/index.ts'
+import { withLater } from '../flags/add.ts'
+import { lookAtFlagsLater } from '../flags/queue.ts'
+import { raiseFlags } from '../flags/raise.ts'
+import { flagsOfProposal, flagsOn } from '../flags/stored.ts'
 import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
-import { withRestricted } from '../restricted/carry.ts'
+import { carryTo, withRestricted } from '../restricted/carry.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import { SUMMARIES_FLAG } from '../summaries/service.ts'
 import { SCOPE_FLAG } from '../scope/flag.ts'
@@ -97,6 +110,8 @@ import { keyOf } from '../work-items/records.ts'
 import { addLink, createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
 import type { ContractsEnv } from '../contracts/compare.ts'
+import { answerWrote, askInDocument } from '../depth/check-queue.ts'
+import { moveToDocument } from '../depth/check-store.ts'
 import { proposedText, type ContractProposal } from '../contracts/draft.ts'
 import { createContract } from '../contracts/store.ts'
 import { chatTitles, extractSourceOf, linkedTitles, lockExtraction, planMadeTitles, planTitleKey, titleKey } from '../work-items/extract.ts'
@@ -113,7 +128,10 @@ import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachm
 import { withLinksThatOpen } from './own-links.ts'
 import { checkedReferences } from './references.ts'
 import { requireReadableSkill } from './skills.ts'
-import { decideTurnCaps, longRunRead, taskReads, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
+import { asksForWriting, capsOfWork, decideTurnCaps, longRunRead, taskReads, workflowOfTurn, type LongRun, type TurnCaps } from './workflow-caps.ts'
+import { answerNow, enqueueWatch, goOnIn } from './go-on.ts'
+import { tellWorkEnded } from './work-notice.ts'
+import { goesOverParts, isAtWork, WORK_WATCH_MS, type StoredWork } from './work.ts'
 import { guestAgentUse, type GuestAgentUse } from './guest-limit.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
@@ -134,13 +152,14 @@ import {
   relabelRenamed,
   firstDocumentKind,
   proposalSources,
+  type SourceInUse,
   proposedItemKey,
   suggestSections,
   type DocumentProposal,
   type ProposalServices,
   type TargetProposal,
 } from './proposals.ts'
-import { criteriaNow, refuseGoneCriteria, rewordedSince } from './drafted-from.ts'
+import { criteriaNow, featureCriteriaNow, refuseGoneCriteria, rewordedSince } from './drafted-from.ts'
 import { agreedChange, notChangeable } from './new-change.ts'
 import { STARTER_FLAGS } from '../starter-templates.ts'
 import { checkedAnswers } from './questions.ts'
@@ -152,7 +171,9 @@ import { citedReleases, finalCodeRead } from './code-read.ts'
 import { endHelpers } from './helpers.ts'
 import { endSteps } from './steps.ts'
 import { cardTakenBack, giveItemsBack, takeCasesBack, takeItemsBack, type CardUndo, type TakenBackOut, type WithUndo } from './take-back.ts'
+import { isWrittenPage, placeTakenSources, takenPage } from './with-text.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
+import { requireBudget } from '../../modules/usage/budget-gate.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
 
@@ -165,6 +186,8 @@ export interface AgentChatMetrics {
   proposalsApplied: Pick<Counter, 'inc'>
   /** `specs_agent_chat_tools_unreachable_total`: turns that ended without the Specs MCP tools. */
   toolsUnreachable: Pick<Counter, 'inc'>
+  /** TIM-1: `specs_agent_chat_writing_total{outcome}`: requests to write that ended, by what came of them. */
+  writing?: Pick<Counter, 'inc'>
   /** SAG-01's `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`, `chat_daily_cost`, `guest_turns_monthly`). */
   limitRefusals: Pick<Counter, 'inc'>
 }
@@ -207,6 +230,26 @@ export interface AgentChatTurnStart {
   recovery?: true
   /** LIV-6: it writes the summary with which the chat begins, from the chat before it (summary-turn.ts). */
   summary?: true
+  /**
+   * TIM-1: the part of a longer work (work.ts) that this turn is, and what the parts before it cost. `text`: what they wrote of the answer's words.
+   * `takesOver`: the server that held the part before is gone, so its turn is ended on the runner first.
+   */
+  work?: TurnPart
+}
+
+/** TIM-1: a part of a longer answer, and what the parts before it left. */
+export interface TurnPart {
+  part: number
+  /** When the work began: what the person did since may end it (go-on.ts `whyNotGoOn`). */
+  since: number
+  spentUsd: number
+  text: string
+  steps: number
+  helpers: number
+  /** The server that held the part before is gone: its turn is stopped first. What it said that it had cost. */
+  takesOver?: { costUsd: number }
+  /** TIM-4: it waited in line for its workspace: its time begins now. */
+  waited?: true
 }
 
 /** What a turn used, as its runner says. */
@@ -259,6 +302,8 @@ export interface AgentChatEnv {
       | 'specs.code_index'
       | 'specs.search_all_code'
       | 'specs.unused_code'
+      | 'specs.full_depth'
+      | 'specs.integration_sheets'
       | 'specs.code_sorts'
       | 'specs.code_releases'
       | 'specs.scope'
@@ -282,6 +327,8 @@ export interface AgentChatEnv {
   contracts?: ContractsEnv & Required<Pick<ContractsEnv, 'host'>>
   /** SPC-05's comments (AGT-2.2: deleting a comment the agent made). */
   comments?: CommentsEnv
+  /** SOU-1: the search in Knowledge, for which files are about an area of a long run. */
+  retriever?: KnowledgeRetriever
   /** SAG-02's knowledge notes (AGT-2.2: a proposed note): PLT-17's objects and the knowledge context. */
   knowledge?: { objects: ObjectsService; context: KnowledgeContext }
   /**
@@ -321,7 +368,7 @@ export function featureOff(env: AgentChatEnv, orgId: string, userId: string): bo
  * the chat names no model that is still offered (turns.ts decides the same when the turn starts). A chat on its own
  * model is held to the organisation's own limits, not to the hosted model's.
  */
-async function turnOnHostedModel(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRow, userId: string, inUse: boolean): Promise<boolean> {
+export async function turnOnHostedModel(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRow, userId: string, inUse: boolean): Promise<boolean> {
   if (!inUse) return false
   const choice = chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null
   if (choice === null) return true
@@ -462,7 +509,7 @@ export async function turnRoom(
   userId: string,
   skillId: string | null,
   nowMs: number,
-  { stored = 0, plans = false, task = null }: { stored?: number; plans?: boolean; task?: AgentChatTask | null } = {},
+  { stored = 0, plans = false, planOnly = false, task = null, text = null, answers = false }: { stored?: number; plans?: boolean; planOnly?: boolean; task?: AgentChatTask | null; text?: string | null; answers?: boolean } = {},
 ): Promise<{ caps: TurnCaps; fellBack: boolean }> {
   await refuseGuestWithoutAgent(tx, userId, nowMs)
   // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
@@ -472,11 +519,12 @@ export async function turnRoom(
   if (!chatRoomDecision(chat.messageCount - stored)) throw chatFull()
   await lockOrgAgentJobs(tx)
   await refuseDailyTurns(env, tx, userId, nowMs)
+  await requireBudget(tx, { userId, work: 'specs' })
   // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
   const workflow = workflowSkillsOn(env, tx.orgId, userId) ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, { plans, task }) : null
   const day = await agentDayLimit(tx, env, hosted)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: hosted })
-  const { caps, spend, fellBack } = decideTurnCaps({ ...env.config, orgDailyCostUsd: day.limitUsd }, workflow, today.spentUsd, nowMs, today.heldUsd)
+  const { caps, spend, fellBack } = await capsFor(env, tx, { userId, projectId: chat.projectId, chatId: chat.id }, { workflow, planOnly, task, text, answers }, { limitUsd: day.limitUsd, ...today }, nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
@@ -484,6 +532,29 @@ export async function turnRoom(
   if (hosted) await refusePastHostedPlanCap(env, tx, caps.maxCostUsd, null)
   return { caps, fellBack }
 }
+
+/** The caps of a turn that starts: with the switch `specs.full_depth`, those of a longer work for a request to write and for every long run that writes. */
+async function capsFor(
+  env: AgentChatEnv,
+  tx: OrgTx,
+  who: { userId: string; projectId: string; chatId: string },
+  asked: { workflow: LongRun | null; planOnly: boolean; task: AgentChatTask | null; text: string | null; answers: boolean },
+  day: { limitUsd: number; spentUsd: number; heldUsd: number },
+  nowMs: number,
+): Promise<ReturnType<typeof decideTurnCaps>> {
+  const config = { ...env.config, orgDailyCostUsd: day.limitUsd }
+  if (!asked.planOnly && fullDepth(env, tx.orgId, who.userId)) {
+    const workflow = asked.workflow ?? ((asked.text !== null || asked.answers || asked.task === 'go_on') && (await asksForWriting(tx, who, asked)) ? 'writing' : null)
+    const caps = workflow !== null && goesOverParts(workflow) ? capsOfWork(config, workflow, { requestUsd: await requestLimit(env, tx), spentUsd: day.spentUsd, nowMs }) : null
+    if (caps) return { caps, spend: { allowed: true, spentUsd: day.spentUsd }, fellBack: false }
+  }
+  return decideTurnCaps(config, asked.workflow, day.spentUsd, nowMs, day.heldUsd)
+}
+
+const fullDepth = (env: AgentChatEnv, orgId: string, userId: string): boolean => env.flagEnabled('specs.full_depth', { orgId, userId })
+
+/** What one request may cost, all its parts together: what the organisation set, else `SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD`. */
+const requestLimit = (env: AgentChatEnv, tx: OrgTx): Promise<number> => agentLimit(tx, 'requestUsd', env.config.chatRequestMaxCostUsd)
 
 const workflowSkillsOn = (env: AgentChatEnv, orgId: string, userId: string): boolean => env.flagEnabled('specs.agent_chat_skills', { orgId, userId }) && env.flagEnabled('specs.agent_workflows', { orgId, userId })
 
@@ -494,23 +565,39 @@ export const mayRaiseTurnCaps = (turn: AgentChatTurnStart): boolean => turn.time
  * #1346: a workflow's raised caps for a running turn whose agent took such a skill by itself (`read_skill`), kept on its
  * answer from now on (the day's cost reserves them); null when it took none, the day or the plan has no room, or it ended.
  */
-export async function raiseTurnCaps(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<TurnCaps | null> {
+export async function raiseTurnCaps(env: AgentChatEnv, turn: AgentChatTurnStart, { writes = false }: { writes?: boolean } = {}): Promise<TurnCaps | null> {
   if (!mayRaiseTurnCaps(turn)) return null
+  const depth = fullDepth(env, turn.orgId, turn.userId)
   const workflows = workflowSkillsOn(env, turn.orgId, turn.userId)
   try {
     return await env.db.withOrg(
       turn.orgId,
       async (tx) => {
         const message = await lockMessageAndChat(tx, turn.messageId)
-        const workflow = message?.status === 'streaming' ? await longRunRead(tx, turn, { workflows }) : null
+        if (message?.status !== 'streaming' || message.work) return null
+        const workflow = await longRunRead(tx, turn, { workflows, writes: writes && depth })
         const chat = workflow === null ? null : await readChat(tx, turn.chatId)
         if (!chat) return null
         const hosted = await turnOnHostedModel(env, tx, chat, turn.userId, (await refuseWhenNotReady(tx, chat.projectId, env.hostedModel)).hostedModel)
         const nowMs = env.now()
         await lockOrgAgentJobs(tx)
         // what this answer holds already is part of what it gets
-        const spent = Math.max(0, (await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted })) - turn.maxCostUsd)
-        const { caps } = decideTurnCaps({ ...env.config, orgDailyCostUsd: (await agentDayLimit(tx, env, hosted)).limitUsd }, workflow, spent, nowMs)
+        const spent = Math.max(0, (await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted })) - (message.maxCostUsd ?? turn.maxCostUsd))
+        const config = { ...env.config, orgDailyCostUsd: (await agentDayLimit(tx, env, hosted)).limitUsd }
+        // TIM-1: what it writes goes on over several parts, which began with the answer
+        if (workflow !== null && depth && goesOverParts(workflow) && !message.planOnly) {
+          const longer = capsOfWork(config, workflow, { requestUsd: await requestLimit(env, tx), spentUsd: spent, nowMs: turn.startedAt })
+          if (!longer) return null
+          const maxCostUsd = Math.max(longer.maxCostUsd, message.maxCostUsd ?? 0)
+          if (hosted) await refusePastHostedPlanCap(env, tx, maxCostUsd, null)
+          const work = { ...longer.work, partUsd: maxCostUsd }
+          await tx.named('specs.agent_chat.work_begins')`
+            update spec_agent_chat_messages set work = ${JSON.stringify(work)}::text::jsonb, work_beat_at = ${new Date(nowMs)}, max_cost_usd = ${maxCostUsd}
+            where id = ${turn.messageId} and org_id = ${tx.orgId} and status = 'streaming'`
+          await enqueueWatch(tx, turn.messageId, 1, nowMs + WORK_WATCH_MS)
+          return { ...longer, maxCostUsd, work }
+        }
+        const { caps } = decideTurnCaps(config, workflow, spent, nowMs)
         if (caps.workflow === null) return null
         if (hosted) await refusePastHostedPlanCap(env, tx, caps.maxCostUsd, null)
         await keepMaxCost(tx, turn.messageId, caps.maxCostUsd)
@@ -531,16 +618,19 @@ export async function lowerTurnCaps(env: AgentChatEnv, turn: AgentChatTurnStart)
 }
 
 const keepMaxCost = (tx: OrgTx, messageId: string, maxCostUsd: number) => tx.named('specs.agent_chat.max_cost')`
-  update spec_agent_chat_messages set max_cost_usd = ${maxCostUsd} where id = ${messageId} and org_id = ${tx.orgId} and status = 'streaming'`
+  update spec_agent_chat_messages set max_cost_usd = ${maxCostUsd}, work = null, work_beat_at = null where id = ${messageId} and org_id = ${tx.orgId} and status = 'streaming'`
 
 /** Stores a turn's answer `streaming` and, with a runner, its watchdog (in the transaction of `turnRoom`). */
 export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, answerId: string, caps: TurnCaps, nowMs: number, { planOnly = false, isSummary = false }: { planOnly?: boolean; isSummary?: boolean } = {}): Promise<void> {
   // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts); GRN-7:
   // a Plan first answer says so, for its MCP calls (mcp/store.ts) and for the turn that carries out the pick; LIV-6: and a summary
+  const at = new Date(nowMs)
   await tx.named('specs.agent_chat.insert_answer')`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, plan_only, is_summary, created_at)
-    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${planOnly}, ${isSummary}, ${new Date(nowMs)})`
-  if (env.startTurn) {
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, plan_only, is_summary, work, work_beat_at, created_at)
+    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${planOnly}, ${isSummary}, ${caps.work ? JSON.stringify(caps.work) : null}::text::jsonb, ${caps.work ? at : null}, ${at})`
+  // TIM-1: a longer answer is looked after all the time, not once at its end
+  if (env.startTurn && caps.work) await enqueueWatch(tx, answerId, 1, nowMs + WORK_WATCH_MS)
+  else if (env.startTurn) {
     // ends the answer `lost` if the instance that holds the turn goes away before it ends it
     await IN_TX.enqueue(
       watchdogOf(answerId, nowMs, caps.timeoutMs, '', caps.maxCostUsd),
@@ -551,8 +641,10 @@ export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, 
 
 /** The turn `startTurn` gets for a stored question and answer. */
 export function turnStartOf(orgId: string, chat: Pick<AgentChatRow, 'id' | 'projectId'>, userId: string, questionId: string, answerId: string, caps: TurnCaps, startedAt: number): AgentChatTurnStart {
-  return { orgId, projectId: chat.projectId, chatId: chat.id, userId, questionId, messageId: answerId, maxCostUsd: caps.maxCostUsd, ...(caps.workflow ? { timeoutMs: caps.timeoutMs } : {}), startedAt }
+  return { orgId, projectId: chat.projectId, chatId: chat.id, userId, questionId, messageId: answerId, maxCostUsd: caps.maxCostUsd, ...(caps.workflow ? { timeoutMs: caps.timeoutMs } : {}), startedAt, ...(caps.work ? { work: firstTurnPart(caps.work) } : {}) }
 }
+
+export const firstTurnPart = (work: StoredWork): TurnPart => ({ part: 1, since: Date.parse(work.startedAt), spentUsd: 0, text: '', steps: 0, helpers: 0 })
 
 /** The `specs.agent_chat.turn_started` log line (BRN-1.1: the workflow whose raised caps the turn has, or why not). */
 function logTurnStarted(env: AgentChatEnv, turn: AgentChatTurnStart, caps: TurnCaps, fellBack: boolean): void {
@@ -562,6 +654,7 @@ function logTurnStarted(env: AgentChatEnv, turn: AgentChatTurnStart, caps: TurnC
     chat_id: turn.chatId,
     message_id: turn.messageId,
     max_cost_usd: caps.maxCostUsd,
+    ...(turn.work ? { part: turn.work.part } : {}),
     // `daily_cost` when it runs one but the day had no room
     workflow_caps: caps.workflow ?? (fellBack ? 'daily_cost' : 'none'),
   })
@@ -646,7 +739,7 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         question = fitText(renderAgentChatAnswers(card.questions, answers), AGENT_CHAT_LIMITS.textChars)
       }
       const nowMs = env.now()
-      const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { plans: planOnly || carriesOutPlan, task })
+      const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { plans: planOnly || carriesOutPlan, planOnly, task, text: opts.answers ? null : question, answers: opts.answers !== undefined && opts.answers.skipped !== true })
       const questionId = Bun.randomUUIDv7()
       const answerId = Bun.randomUUIDv7()
       const at = new Date(nowMs)
@@ -744,6 +837,7 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   const ready = await refuseWhenNotReady(tx, input.projectId, env.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
+  await requireBudget(tx, { userId: input.userId, work: 'specs' })
   const day = await agentDayLimit(tx, env, ready.hostedModel)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel })
   const spend = dailyCostDecision(today.spentUsd, input.maxCostUsd, day.limitUsd, nowMs, today.heldUsd)
@@ -817,6 +911,7 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
   const hosted = await turnOnHostedModel(env, tx, chat, input.userId, ready.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
+  await requireBudget(tx, { userId: input.userId, work: 'specs' })
   const day = await agentDayLimit(tx, env, hosted)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: hosted })
   const spend = dailyCostDecision(today.spentUsd, input.maxCostUsd, day.limitUsd, nowMs, today.heldUsd)
@@ -956,6 +1051,12 @@ export interface FinishTurnInput {
    * they stay (`keep`: the chat is being deleted).
    */
   queue?: 'start' | 'later' | 'keep'
+  /** TIM-1: the part of a longer answer that ended: one that is over already changes nothing. */
+  part?: number
+  /** TIM-1: the part was asked to end because its time was over. */
+  partOver?: boolean
+  /** TIM-1: why a longer answer ends now, whatever is left. */
+  workEnds?: AgentWorkEnd
 }
 
 export interface FinishedTurn {
@@ -963,9 +1064,11 @@ export interface FinishedTurn {
   message: AgentChatMessageRow
   /**
    * AGT-9: the turn of the message that waited for this answer, stored in the same transaction; hand it to the runner
-   * with `startNext` once that committed, after the runner was told to stop this answer's turn (if it was).
+   * with `startNext` once that committed, after the runner was told to stop this answer's turn (if it was). TIM-1: or the next part of this answer.
    */
   next: QueuedStart | null
+  /** TIM-1: the answer streams on: only a part of it ended. */
+  goesOn?: true
   /** The metrics and the log line; call once the transaction committed. */
   observe: () => void
 }
@@ -1032,9 +1135,19 @@ function endOfSummary(ended: Omit<FinishTurnInput, 'orgId' | 'messageId'>, soFar
 /** `finishTurn` in the caller's transaction, for an answer the caller locked. Null when it is final already. */
 export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentChatMessageRow, ended: Omit<FinishTurnInput, 'orgId' | 'messageId'>): Promise<FinishedTurn | null> {
   if (message.role !== 'agent' || message.status !== 'streaming') return null
-  const input = message.isSummary ? endOfSummary(ended, message.text) : ended
+  // TIM-1: the server that held a part before this one comes too late
+  if (message.work && ended.part !== undefined && ended.part !== message.work.part) return null
+  let input = message.isSummary ? endOfSummary(ended, message.text) : ended
   const chat = await readChat(tx, message.chatId)
   if (!chat) return null
+  let work: StoredWork | null = message.work
+  if (isAtWork(work)) {
+    const goes = await goOnIn(env, tx, chat, message, work, input)
+    if (goes.on) return partEnded(env, await answerNow(tx, chat.id, message.id), work.part, input, goes.next)
+    input = goes.input
+    const { waitsUntil: _waits, takesOver: _takes, commits: _commits, ...stays } = goes.work
+    work = { ...stays, endedWhy: goes.ended, needsUsd: goes.needsUsd }
+  }
   let text = (input.text ?? message.text).replace(/\r\n?/g, '\n')
   let raw: AgentChatRawProposal[] = []
   // RPO-7.2: an area's answer proposes with its tools only
@@ -1086,16 +1199,23 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
       questions = case when ${input.status}::text = 'done' then questions end, code_read = ${codeRead}::text::jsonb,
       knowledge_read = ${knowledgeRead.length > 0 ? JSON.stringify(knowledgeRead) : null}::text::jsonb,
-      cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at}
+      cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at},
+      work = ${work ? JSON.stringify(work) : null}::text::jsonb, work_beat_at = null
     where id = ${message.id} and org_id = ${tx.orgId} returning seq`
   if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)
+  // TIM-4: its workspace is free for the next one
+  await leaveLine(tx, chatSubject(message.id), at)
   await tx.named('specs.agent_chat.touch_finished')`update spec_agent_chats set updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
   // RVW-2: a review that went to its end
   if (input.status === 'done' && !recovery) await noteReview(tx, { audit: env.audit }, { chatId: chat.id, messageId: message.id, projectId: chat.projectId, userId: chat.userId, byAutomation: chat.automationRunId !== null, at })
+  // TIM-1: whoever closed the page is told that the work is over
+  if (work && !recovery) await tellWorkEnded(tx, chat, message, work.endedWhy, at)
   // AUTO-1: an automation's turn ended: its run ends with it now, not at the run's next 30-second look
   if (chat.automationRunId && chat.automationMessageId === message.id) await enqueueRunEndCheck(tx, chat.automationRunId, message.id)
   // RPO-7.2: the long run this answer worked on goes on now
   if (recovery) await recoveryAnswerEnded(tx, recovery, message.id, input.commits)
+  // DPH-5: a second agent looks whether the pages that it wrote are complete
+  if (input.status !== 'canceled' && fullDepth(env, tx.orgId, chat.userId) && proposals.some((p) => p.kind === 'document')) await answerWrote(tx, message.id)
   const durationMs = Math.max(0, at.getTime() - message.createdAt.getTime())
   await env.audit.record(
     {
@@ -1117,6 +1237,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
         proposal_count: proposals.length,
         question_count: input.status === 'done' ? (message.questions?.length ?? 0) : 0,
         duration_ms: durationMs,
+        ...(work ? { parts: work.part, work_ended: work.endedWhy } : {}),
       },
     },
     tx,
@@ -1146,6 +1267,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     next,
     observe: () => {
       env.metrics.turns.inc({ outcome })
+      if (work) env.metrics.writing?.inc({ outcome: writingOutcome(row, input.status) })
       env.metrics.turnSeconds.observe({}, durationMs / 1000)
       if (costUsd !== null) env.metrics.cost.observe({}, costUsd)
       env.logger.info('Ask the agent turn finished', {
@@ -1159,11 +1281,39 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
         cost_usd: costUsd,
         tool_calls: toolCalls,
         tools_unreachable: toolsUnreachable,
+        ...(work ? { parts: work.part, work_ended: work.endedWhy } : {}),
       })
       if (toolsUnreachable) env.metrics.toolsUnreachable.inc()
       if (toolsUnreachable) env.logger.warn('Ask the agent answered without the Specs tools', { event: 'specs.agent_chat.tools_unreachable', org_id: tx.orgId, chat_id: chat.id, message_id: message.id })
     },
   }
+}
+
+/** TIM-1: a part of a longer answer ended, and the answer goes on. */
+function partEnded(env: AgentChatEnv, now: { chat: AgentChatRow; message: AgentChatMessageRow }, part: number, input: Pick<FinishTurnInput, 'status' | 'errorCode'>, next: QueuedStart | null): FinishedTurn {
+  return {
+    ...now,
+    next,
+    goesOn: true,
+    observe: () =>
+      env.logger.info('Ask the agent: a part of a longer answer ended, and the answer goes on', {
+        event: 'specs.agent_chat.part_ended',
+        org_id: now.message.orgId,
+        chat_id: now.chat.id,
+        message_id: now.message.id,
+        part,
+        status: input.status,
+        error_code: input.errorCode ?? null,
+        cost_usd: now.message.costUsd,
+        waits: next === null,
+      }),
+  }
+}
+
+/** What came of a request to write: `written`, `asked` (it ended with questions to the person), `stopped` (the person did), or `nothing`. */
+export function writingOutcome(answer: Pick<AgentChatMessageRow, 'proposals' | 'questions' | 'pages' | 'writes'>, status: FinishTurnInput['status']): 'written' | 'asked' | 'stopped' | 'nothing' {
+  if (answer.proposals.length > 0 || answer.writes > 0 || answer.pages.some((p) => p.written.length > 0)) return 'written'
+  return answer.questions !== null ? 'asked' : status === 'canceled' ? 'stopped' : 'nothing'
 }
 
 /** AGT-9: hands the turn of a message that waited to the runner, once its transaction committed (never throws). */
@@ -1285,6 +1435,8 @@ export interface ApplyInput {
   leaveOutRestricted?: boolean | undefined
   /** HLP-2: the card of a new change as the person changed it before they agreed. */
   change?: ApplyAgentChatProposalBody['change']
+  /** BIG-2: the page as the person changed it while they read it. */
+  text?: string | undefined
   actor: ChatActor
   /** SPC-10's context of the request (work items). */
   workItems: WorkItemsContext
@@ -1378,13 +1530,33 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     foldersEnabled: (ctx) => env.flagEnabled(FOLDERS_FLAG, ctx),
     summariesEnabled: (ctx) => env.flagEnabled(SUMMARIES_FLAG, ctx),
     templateOn: (ctx, template) => env.flagEnabled(STARTER_FLAGS[template], ctx),
+    fullDepth: (ctx) => fullDepth(env, ctx.orgId, ctx.userId),
     ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx), documentsEnabled: (ctx) => env.flagEnabled('specs.knowledge_documents', ctx) } } : {}),
   }
+}
+
+/** The agent of a chat, for the person who applies what it proposed. */
+const suggesterOf = (input: Pick<ApplyInput, 'actor' | 'messageId'>, chatId: string): SuggestionActor => ({
+  userId: input.actor.userId,
+  source: 'agent',
+  sourceRef: `agent-chat:${chatId}`,
+  sourceDetails: { agentChatId: chatId, agentChatMessageId: input.messageId },
+  ...(input.actor.meta ? { meta: input.actor.meta } : {}),
+})
+
+/** The sources of a proposed document that are turned on for this person and that they can open (TRC-1). */
+const sourcesOfCard = (tx: OrgTx, env: AgentChatEnv, userId: string, projectId: string, proposal: DocumentProposal) => proposalSources(tx, userId, projectId, proposal, sourceInUse(env, { orgId: tx.orgId, userId }))
+
+/** The switches that decide which sources of a card count. */
+export function sourceInUse(env: Pick<AgentChatEnv, 'flagEnabled'>, who: { orgId: string; userId: string }): SourceInUse {
+  if (!env.flagEnabled('specs.requirement_sources', who)) return () => false
+  return (s) => env.flagEnabled('code' in s ? 'specs.rule_evidence' : 'concluded' in s ? 'specs.rule_certainty' : 'specs.knowledge', who)
 }
 
 /** What the first transaction of an apply left to do after its commit. */
 type Rest =
   | { kind: 'done'; message: AgentChatMessageRow }
+  | { kind: 'page'; message: AgentChatMessageRow; proposal: DocumentProposal; made: DocumentMaterialized }
   | { kind: 'suggestion'; chat: AgentChatRow; proposal: Extract<AgentChatProposal, { kind: 'suggestion' }> }
   | { kind: 'sections'; chat: AgentChatRow; proposal: DocumentProposal; created: NonNullable<AgentChatApplied['created']> }
   | { kind: 'note'; chat: AgentChatRow; proposal: DocumentProposal }
@@ -1434,6 +1606,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
       const { chat } = locked
       if (locked.proposal.applied) throw new ApiError('proposal_applied', 'This proposal was applied already.', { details: { applied: locked.proposal.applied } })
       if (input.change && locked.proposal.kind !== 'document') throw notChangeable()
+      const hasPage = isWrittenPage(env, { orgId: tx.orgId, userId: person.userId }, locked.proposal)
+      if (input.text !== undefined && !hasPage) throw new ApiError('validation_failed', 'body.text: only the text of a new page can be changed before it is made.')
       const proposal = input.change && locked.proposal.kind === 'document' ? agreedChange(locked.proposal as DocumentProposal, input.change) : locked.proposal
       // the answer keeps the card as the person agreed to it
       const message = proposal === locked.proposal ? locked.message : { ...locked.message, proposals: locked.message.proposals.map((p) => (p.id === proposal.id ? proposal : p)) }
@@ -1448,6 +1622,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           // WI-1: items extracted from a document are linked to it, and one whose title an item linked to it has by
           // now (made from another tab or chat since the proposal) is left out and named
           let linked: Map<string, string> | null = null
+          // DPH-7: the feature whose page, or whose design, they come from
+          let featureId: string | null = null
           if (proposal.source) {
             const found = await extractSourceOf(tx, person.userId, chat.projectId, proposal.source.documentId)
             if (typeof found === 'string') {
@@ -1455,6 +1631,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             }
             await lockExtraction(tx, found.id)
             linked = await linkedTitles(tx, chat.projectId, found.id)
+            if (!proposal.specId && (fullDepth(env, tx.orgId, person.userId) || proposal.items.some((item) => item.criteria?.length))) featureId = found.featureId
           }
           // GRN-1.3: the proposal's phase by its name (one renamed or deleted since is looked up by the name again), or a
           // new phase of that name, made with the first item Create makes (none made: no phase either)
@@ -1480,7 +1657,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           const fromPlan = proposal.specId ? await planMadeTitles(tx, proposal.specId) : new Map<string, string>()
           const isScopeOn = env.flagEnabled(SCOPE_FLAG, { orgId: tx.orgId, userId: person.userId })
           // the criteria that the items are for, as the spec has them by now
-          const criteria = proposal.specId ? await criteriaNow(tx, proposal.specId) : new Map<string, string>()
+          const ofPage = featureId !== null && proposal.items.some((item) => item.criteria?.length)
+          const criteria = proposal.specId ? await criteriaNow(tx, proposal.specId) : ofPage ? await featureCriteriaNow(tx, featureId!, new Date(env.now())) : new Map<string, string>()
           refuseGoneCriteria(criteria, proposal)
           const usedCriteria = new Set<string>()
           const made: Array<{ id: string; key: string }> = []
@@ -1507,8 +1685,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
               {
                 title: item.title,
                 ...(proposal.specId ? { specId: proposal.specId } : {}),
-                // the line of tasks.md names them, so the plan's check counts them as covered
-                ...(proposal.specId && item.criteria?.length ? { requirementIds: item.criteria } : {}),
+                // the line of tasks.md names them, so the plan's check counts them as covered; those of a page are what the item is done when
+                ...((proposal.specId || ofPage) && item.criteria?.length ? { requirementIds: item.criteria } : {}),
                 ...(item.type ? { type: item.type } : {}),
                 ...(item.status ? { status: item.status } : {}),
                 ...(item.status === 'blocked' && item.blockedReason ? { blockedReason: item.blockedReason } : {}),
@@ -1520,6 +1698,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             )
             if (proposal.source && linked) {
               await addContext(tx, input.workItems, { audit: env.audit }, changer, row.id, { kind: 'document', targetId: proposal.source.documentId }, { knowledgeEnabled: false })
+              // the work on a feature is found from its page, also when it was made from its design
+              if (featureId !== null && featureId !== proposal.source.documentId) await addContext(tx, input.workItems, { audit: env.audit }, changer, row.id, { kind: 'document', targetId: featureId }, { knowledgeEnabled: false })
               linked.set(titleKey(item.title), keyOf(row))
             }
             // BRN-6: the ticket it comes from, as a web address of the item (WI-7), added by the person
@@ -1570,10 +1750,31 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             await setApplied(tx, message, proposal.id, { at })
             return { kind: 'note', chat, proposal: { ...(proposal as DocumentProposal), markdown } }
           }
-          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal as DocumentProposal, message.proposals)
+          const page = hasPage ? takenPage({ agentChatId: chat.id, markdown: proposal.markdown }, input.text) : undefined
+          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal as DocumentProposal, message.proposals, page)
           // RPO-7.3: a document of a long run: its area has one less that waits, and features of other areas that go under it do now
           const { children } = await recoveryDocumentCreated(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })
           await placeEarlyChildren(tx, services, changer, chat.projectId, children, created.id)
+          const text = page?.made()
+          if (page && text) {
+            const now = new Date(env.now())
+            const { sources, left } = await sourcesOfCard(tx, env, person.userId, chat.projectId, proposal as DocumentProposal)
+            const placed = await placeTakenSources(tx, suggesterOf(input, chat.id), { id: created.id, projectId: chat.projectId }, page, sources, now)
+            // its links, and those of the project's other pages to it: pages of one answer lead to each other
+            if ((await rebuildDocumentLinks(tx, created.id))?.codeLinks) await enqueueLinkCheck(env.db, tx, created.id, env.now(), 'revision')
+            const file = await documentFileOf(tx, created.id)
+            if (file) await documentAtPath(tx, chat.projectId, file, created.id)
+            await carryTo(tx, created.id, null, now)
+            const sourcesLeft = left + placed.left
+            const applied: AgentChatApplied = { at, created, withText: true, skipped: text.leftOut.length, ...(text.isChanged ? { textChanged: true as const } : {}), ...(sourcesLeft > 0 ? { sourcesLeft } : {}) }
+            const row = await setApplied(tx, message, proposal.id, applied)
+            // DPH-5: what the second agent asks about it stands in the document now
+            if (await moveToDocument(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })) await askInDocument(tx, created.id, now.getTime())
+            await auditApplied(env, tx, input, chat, proposal, 1, text.leftOut.length, applied)
+            // SOU-2: looked at again once Create had the time for it, so that a flag is not lost with the program that was making it
+            if (flagsOfProposal(proposal).length > 0) await lookAtFlagsLater(tx, { messageId: message.id, proposalId: proposal.id }, now)
+            return { kind: 'page', message: row, proposal: proposal as DocumentProposal, made: { orgId: tx.orgId, projectId: chat.projectId, specId: created.specId, documentId: created.id, kind: text.kind, revision: 1 } }
+          }
           const applied: AgentChatApplied = { at, created, suggestionIds: [], skipped: 0 }
           const row = await setApplied(tx, message, proposal.id, applied)
           // PGE-7: a one-page summary has its text already
@@ -1642,26 +1843,23 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
     { userId: input.actor.userId, name: 'specs.agent_chat.apply' },
   )
   if (rest.kind === 'done') return appliedOut(env, rest.message, input.proposalId)
+  if (rest.kind === 'page') {
+    // the search, the rules and the counts of the project know it, as after any change of a text
+    await runMaterializedHandlers(rest.made, env.logger)
+    const { row } = await makeFlags(env, input, rest.proposal, rest.made.documentId)
+    return appliedOut(env, row ?? rest.message, input.proposalId)
+  }
   if (rest.kind === 'suggestion') return applySuggestionRest(env, input, rest.chat, rest.proposal)
   let applied: AgentChatApplied
   let count = 1
   let skipped = 0
   if (rest.kind === 'sections') {
-    const actor: SuggestionActor = {
-      userId: input.actor.userId,
-      source: 'agent',
-      sourceRef: `agent-chat:${rest.chat.id}`,
-      sourceDetails: { agentChatId: rest.chat.id, agentChatMessageId: input.messageId },
-      ...(input.actor.meta ? { meta: input.actor.meta } : {}),
-    }
     // TRC-1: the sources the agent named for its text, checked again as the person, go with the section they are for
     const { proposal } = rest
-    const who = { orgId: input.orgId, userId: input.actor.userId }
-    const kept = env.flagEnabled('specs.requirement_sources', who) ? (proposal.sources ?? []).filter((s) => env.flagEnabled('code' in s ? 'specs.rule_evidence' : 'concluded' in s ? 'specs.rule_certainty' : 'specs.knowledge', who)) : []
-    const named = kept.length > 0 ? await env.db.withOrg(input.orgId, (tx) => proposalSources(tx, input.actor.userId, rest.chat.projectId, { ...proposal, sources: kept }), { userId: input.actor.userId, name: 'specs.agent_chat.proposal_sources' }) : { sources: [], left: 0 }
+    const named = proposal.sources?.length ? await env.db.withOrg(input.orgId, (tx) => sourcesOfCard(tx, env, input.actor.userId, rest.chat.projectId, proposal), { userId: input.actor.userId, name: 'specs.agent_chat.proposal_sources' }) : { sources: [], left: 0 }
     const out = await suggestSections(
       env.suggestions,
-      actor,
+      suggesterOf(input, rest.chat.id),
       input.orgId,
       rest.created.id,
       proposal.markdown,
@@ -1703,6 +1901,56 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
     { userId: input.actor.userId, name: 'specs.agent_chat.applied' },
   )
   return appliedOut(env, message, input.proposalId)
+}
+
+/**
+ * SOU-2: the flags that waited with a page become comments at their sentences, and its card says how many. Those that cannot be made now wait
+ * for the job (flags/job.ts). `row`: the answer afterwards; null when the page has no flags.
+ */
+async function makeFlags(env: AgentChatEnv, input: Pick<ApplyInput, 'orgId' | 'chatId' | 'messageId' | 'proposalId' | 'actor'>, proposal: DocumentProposal, documentId: string): Promise<{ row: AgentChatMessageRow | null; waiting: number }> {
+  const flags = proposal.flags ?? []
+  const { orgId, actor } = input
+  if (flags.length === 0 || !env.comments || !flagsOn(env, { orgId, userId: actor.userId })) return { row: null, waiting: 0 }
+  let raised: RaisedFlags
+  try {
+    raised = await raiseFlags({ db: env.db, comments: env.comments, now: env.now, readLive: env.comments.readLiveDocument ?? readLiveDocument }, suggesterOf(input, input.chatId), orgId, documentId, `${input.messageId}:${input.proposalId}`, flags)
+  } catch (err) {
+    env.logger.warn('The flags of a new document wait for the next try', { event: 'specs.flags.raise_failed', org_id: orgId, document_id: documentId, err })
+    raised = { made: 0, known: 0, waiting: flags.length }
+  }
+  const row = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const message = await readMessage(tx, input.messageId, { lock: true })
+      const now = message?.proposals.find((p) => p.id === input.proposalId)
+      if (!message || !now?.applied?.created) return null
+      return setApplied(tx, message, now.id, withLater({ ...now.applied, flags: raised }, proposal, now))
+    },
+    { name: 'specs.flags.made' },
+  )
+  return { row, waiting: row?.proposals.find((p) => p.id === input.proposalId)?.applied?.flags?.waiting ?? 0 }
+}
+
+/** SOU-2: makes the flags that Create could not make, as the person who pressed it. Those that are there are left as they are. False while some still wait. */
+export async function finishFlags(env: AgentChatEnv, orgId: string, messageId: string, proposalId: string): Promise<boolean> {
+  const found = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const message = await readMessage(tx, messageId)
+      const proposal = message?.proposals.find((p) => p.id === proposalId) as DocumentProposal | undefined
+      const created = proposal?.applied?.created
+      const flags = proposal?.applied?.flags
+      if (!message || !created || (flags && flags.waiting === 0)) return null
+      const [chat] = await tx.named('specs.flags.chat')<{ id: string; userId: string }>`
+        select c.id, c.user_id as "userId" from spec_agent_chats c join spec_documents d on d.org_id = c.org_id and d.id = ${created.id} and d.deleted_at is null
+        where c.org_id = ${tx.orgId} and c.id = ${message.chatId}`
+      return chat ? { chat, proposal: proposal!, documentId: created.id } : null
+    },
+    { name: 'specs.flags.unfinished' },
+  )
+  if (!found) return true
+  const { waiting } = await makeFlags(env, { orgId, chatId: found.chat.id, messageId, proposalId, actor: { userId: found.chat.userId } }, found.proposal, found.documentId)
+  return waiting === 0
 }
 
 /**

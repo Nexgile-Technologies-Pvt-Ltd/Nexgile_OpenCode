@@ -71,7 +71,7 @@ public final class Task {
         while (true) {
             var now = new Task(agent, Json.object(agent.ask("GET", way, null, time)));
             if (now.isSettled()) return now;
-            try (var line = agent.area.line.open("POST", agent.path(way + ":subscribe"), new Line.Asked(Map.of(), Map.of(), Agent.headers("text/event-stream")), time, answer -> answer)) {
+            try (var line = agent.area().line.open("POST", agent.path(way + ":subscribe"), new Line.Asked(Map.of(), Map.of(), Agent.headers("text/event-stream")), time, answer -> answer)) {
                 var lines = line.lines();
                 for (String text; (text = lines.readLine()) != null; line.alive()) {
                     // it begins with the task as it is now, and that can be another one than what we know

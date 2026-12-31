@@ -76,6 +76,9 @@ describe('who a suggestion is from', () => {
     expect(suggestionAuthorLabel(record('a', { source: 'automation', sourceRef: { automationName: 'Confluence', publishedPage: true } }), t)).toBe('someone in Confluence')
     // SAG-06: a drift check names its pull request
     expect(suggestionAuthorLabel(record('a', { source: 'automation', sourceRef: { automationName: 'Drift check', driftCheckId: 'd1', prNumber: '12' } }), t)).toBe('the drift check on #12')
+    // DPH-1: a requirement of a finished spec, also for a reader who may not open that spec
+    expect(suggestionAuthorLabel(record('a', { source: 'automation', sourceRef: { finishedSpecId: 's1', finishedSpec: 'Returns' } }), t)).toBe('the finished spec Returns')
+    expect(suggestionAuthorLabel(record('a', { source: 'automation', sourceRef: { finishedSpecId: 's1' } }), t)).toBe('a finished spec')
     expect(suggestionAuthorLabel(record('a', { source: 'automation' }), t)).toBe('an automation')
     expect(suggestionAuthorLabel(record('a', { source: 'mcp' }), t)).toBe('an MCP client')
     expect(suggestionAuthorLabel(record('a', { source: 'api' }), t)).toBe('an API token')

@@ -1,8 +1,8 @@
 /** Tests out of real cases, as far as somebody has brought them (QUA-3). */
-import type { CaseTestDone, CaseTestProblem, Right } from '@nexgile/agent-runtime/case-tests'
+import type { CaseSetProblem, CaseTestDone, CaseTestProblem, Right } from '@nexgile/agent-runtime/case-tests'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
-import { noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits } from '@nexgile/agent-runtime/store'
+import { listCaseSetRuns, noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits } from '@nexgile/agent-runtime/store'
 import type { SQL } from 'bun'
 import { addPerson } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
@@ -16,7 +16,7 @@ export async function refundThatWas(program: Program, options: RecordedOptions =
 }
 
 export const AS_IT_WAS: Right = { isAsItWas: true, text: '', actions: [] }
-export const doneOr = (result: CaseTestDone | CaseTestProblem): CaseTestDone => {
+export const doneOr = (result: CaseTestDone | CaseTestProblem | CaseSetProblem): CaseTestDone => {
   if ('problem' in result) throw new Error(JSON.stringify(result))
   return result
 }
@@ -40,6 +40,37 @@ export async function caseOut(program: Program, state: 'draft' | 'asked' | 'agre
   if (state !== 'draft') one = doneOr(await caseTests.ask(area, one, { right: AS_IT_WAS, by: maker.id }, signal))
   if (state === 'agreed') one = doneOr(await caseTests.agree(area, one, { by: other.id }, signal))
   return { ...one, run: runId, path: `/api/v1/areas/${area}/case-tests/${one.id}`, by: maker.id }
+}
+
+export interface SetOut extends Omit<CaseOut, 'run'> {
+  runs: string[]
+  /** One of its tests. */
+  test: string
+}
+/** A set of tests out of these runs, or out of two cases of the example "refund" (EVA-6). */
+export async function setOut(program: Program, state: 'draft' | 'asked' = 'draft', runs?: readonly string[], area = 'finance'): Promise<SetOut> {
+  const { caseSets, store } = program.runtime
+  const maker = await addPerson(program, 'Olga', { [area]: ['operator'] })
+  const those = runs ? [...runs] : [await refundThatWas(program, { input: { invoiceId: 'INV-1', reason: 'The lamp came twice' } }), await refundThatWas(program, { input: { invoiceId: 'INV-2', reason: 'The gate to the yard is broken' } })]
+  const path = (id: string): string => `/api/v1/areas/${area}/case-sets/${id}`
+  if (!hasFeature(program.runtime.settings, area, 'quality')) return { id: 'none', revision: 1, runs: those, test: 'none', path: path('none'), by: maker.id }
+  const signal = new AbortController().signal
+  const mayRead = async (some: readonly string[]) => new Set(some)
+  const begun = await caseSets.make(area, { finder: {}, runs: those, package: null }, { id: crypto.randomUUID(), name: 'After the new form', by: maker.id, chosen: { filter: null, searched: false, named: those.length, most: 500, round: null }, plan: 'lot', most: 500 }, mayRead, signal)
+  if (!('set' in begun)) throw new Error(`No set was begun: ${begun.kind}`)
+  const { id } = begun.set
+  // the program does it, or this one where its parts do not run
+  for (const until = performance.now() + 30_000; (await caseSets.get(area, id))!.state === 'making'; await Bun.sleep(20)) {
+    if (performance.now() > until) throw new Error('The set was not made.')
+    await caseSets.work(area, signal)
+  }
+  const tests = (await store.inArea(area, (tx) => listCaseSetRuns(tx, id, { states: ['made'] }))).map(({ test }) => test!)
+  let { revision } = (await caseSets.get(area, id))!
+  if (state === 'asked') {
+    for (const test of tests) await caseSets.open(area, id, test, { by: maker.id })
+    revision = doneOr(await caseSets.ask(area, { id, revision }, { by: maker.id }, mayRead, signal)).revision
+  }
+  return { id, revision, runs: those, test: tests[0]!, path: path(id), by: maker.id }
 }
 
 /** What came of it on the way to Studio, without a Studio: it has it, or it waits because of `problem`. */

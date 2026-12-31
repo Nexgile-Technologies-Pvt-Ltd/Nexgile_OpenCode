@@ -3,6 +3,8 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { addressOf, ApiError, type Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
+import { SHARED_CHOICE, SHARED_SECRET } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -107,7 +109,7 @@ type Asks = 'add' | 'save' | 'secret'
 /** What nobody has saved yet stays while the person looks at another page, except a secret. */
 const kept = new Map<string, Edit>()
 const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
-const ofName = ({ secrets }: Held, name: string): HeldSecret => secrets.find((one) => one.name === name) ?? { name, state: 'missing', changedBy: null, changedAt: null, until: null }
+const ofName = ({ secrets }: Held, name: string): HeldSecret => secrets.find((one) => one.name === name) ?? { name, state: 'missing', named: null, changedBy: null, changedAt: null, until: null }
 
 function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OneProgramProps) {
   const { t, language } = useTexts()
@@ -119,6 +121,8 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
   const place = `${area.id}/${channel}`
   const [edit, setKept] = useState<Edit | null>(() => kept.get(place) ?? null)
   const [given, setGiven] = useState<Readonly<Record<string, string>>>({})
+  /** Of a new bot: the secrets of the area that stand for its own ones. */
+  const [chosen, setChosen] = useState<Readonly<Record<string, string>>>({})
   const [replaced, setReplaced] = useState<ReadonlySet<string>>(() => new Set(isRefused ? [form.secrets[0]!.name] : []))
   const [agrees, setAgrees] = useState(false)
   const [wrong, setWrong] = useState(NOTHING)
@@ -135,10 +139,11 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
   const secrets = secretsOf(form, draft, (name) => ofName(held, name).state !== 'missing')
   const needsAddress = draft.yes[OVER_SOCKET] !== true
   // what stands in a field that the switch has taken away is not sent
-  const own = Object.fromEntries(Object.entries(given).filter(([name, value]) => value.trim() !== '' && secrets.some((one) => one.name === name)))
-  const hasSecret = Object.keys(own).length > 0
+  const own = Object.fromEntries(Object.entries(given).filter(([name, value]) => value.trim() !== '' && chosen[name] === undefined && secrets.some((one) => one.name === name)))
+  const named: Record<string, string | null> = Object.fromEntries(secrets.flatMap(({ name }): Array<[string, string | null]> => (chosen[name] !== undefined ? [[name, chosen[name]]] : name in own && ofName(held, name).named !== null ? [[name, null]] : [])))
+  const hasSecret = Object.keys({ ...own, ...named }).length > 0
   const isChanged = isOther || hasSecret
-  const does = asks !== null && asks !== 'remove' ? asks : held.from === null ? 'add' : isOther ? 'save' : 'secret'
+  const does = asks !== null && asks !== 'remove' ? asks : held.from === null ? 'add' : isOther || Object.keys(named).length > 0 ? 'save' : 'secret'
   const isNew = does === 'add'
   const isOnlySecret = does === 'secret'
 
@@ -155,6 +160,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
     kept.delete(place)
     setKept(null)
     setGiven({})
+    setChosen({})
     setAgrees(false)
     setReplaced(new Set())
     setWrong(NOTHING)
@@ -205,7 +211,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
       if (isOnlySecret) {
         for (const [secret, value] of Object.entries(own)) await client('channels.put_secret', { params: { ...params, secret }, body: { value } }).catch((error: unknown) => { throw ofSecret(error, secret) })
         done.current = { state: 'changed' }
-      } else done.current = await client('channels.save', { params, body: { settings: settingsOf(form, draft), secrets: own, replaces: number, reason, ...(isNew && held.agreement && { agrees }) } })
+      } else done.current = await client('channels.save', { params, body: { settings: settingsOf(form, draft), secrets: own, named, replaces: number, reason, ...(isNew && held.agreement && { agrees }) } })
     } catch (error) {
       if (error instanceof ApiError) sayAt(error)
       throw error
@@ -218,6 +224,10 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
     const isThere = change != null && change.number > (sent.current ?? 0) && change.by.id === me.id && change.reason === reason
     if (isThere) done.current ??= { state: 'changed' }
     return isThere
+  }
+  const replace = (name: string): void => {
+    setReplaced((before) => new Set([...before, name]))
+    focusOn(() => box.current?.querySelector<HTMLElement>(`[data-field="secret.${name}"] :is(input, textarea)`))
   }
   const askMore = (): void => {
     void all.refresh()
@@ -252,7 +262,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
         <>
           <div>
             <h3 className="mb-1 text-label font-medium">{addressLabel}</h3>
-            <CopyText text={held.address} name={addressLabel} label={t('channels.address.copy')} copied="channels.address.copied" notCopied="keys.copied.not" />
+            <CopyText text={held.address} name={addressLabel} label={t('channels.address.copy')} copied="channels.address.copied" notCopied="shell.copied.not" />
           </div>
           <Reach held={held} hasLine={OVER_SOCKET in draft.yes} isTold={form.tellsAddress === true} />
         </>
@@ -272,15 +282,42 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
           isOpen={replaced.has(field.name)}
           value={given[field.name] ?? ''}
           error={wrong.get(`secret.${field.name}`) ?? null}
+          isChosen={chosen[field.name] !== undefined}
+          choice={isNew && mayChange && (
+            <OpenPage
+              page={SHARED_CHOICE}
+              area={area}
+              of={secrets.length > 1 ? t(field.label) : null}
+              chosen={chosen[field.name] ?? null}
+              choose={(one) => {
+                heal(`secret.${field.name}`)
+                setChosen((before) => Object.fromEntries([...Object.entries(before).filter(([name]) => name !== field.name), ...(one === null ? [] : [[field.name, one] as const])]))
+              }}
+            />
+          )}
+          sharing={!isNew && !isOtherBot && (
+            <OpenPage
+              page={SHARED_SECRET}
+              area={area}
+              place={`channels.${channel}#${field.name}`}
+              title={t(field.label)}
+              named={ofName(held, field.name).named}
+              hasOwn={ofName(held, field.name).state === 'kept'}
+              mayChange={mayChange && held.from === 'page' && !isChanged}
+              at={all.at}
+              refresh={askMore}
+              own={() => replace(field.name)}
+            />
+          )}
           timeZone={timeZone}
           change={(value) => {
             heal(`secret.${field.name}`)
             setGiven((before) => ({ ...before, [field.name]: value }))
           }}
           open={(isOpen) => {
-            setReplaced((before) => new Set([...before].filter((one) => one !== field.name).concat(isOpen ? field.name : [])))
-            if (isOpen) focusOn(() => box.current?.querySelector<HTMLElement>(`[data-field="secret.${field.name}"] :is(input, textarea)`))
-            else setGiven((before) => Object.fromEntries(Object.entries(before).filter(([one]) => one !== field.name)))
+            if (isOpen) return replace(field.name)
+            setReplaced((before) => new Set([...before].filter((one) => one !== field.name)))
+            setGiven((before) => Object.fromEntries(Object.entries(before).filter(([one]) => one !== field.name)))
           }}
         />
       ))}

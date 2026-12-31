@@ -25,7 +25,8 @@ import {
   type SessionMetadata,
   pickSessionFields,
 } from '@nexgile/shared/sessions'
-import { messageToStored, storedToMessage } from '@nexgile/core/types'
+import { messageToStored, storedToMessage, type Message } from '@nexgile/core/types'
+import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { setLargeResultFilter } from '@nexgile/shared/utils'
 import { buildLargeResultFilter } from '../../decisions/large-results'
 import { setHookProfileAsker } from '@nexgile/shared/hooks/profile-asker'
@@ -42,6 +43,9 @@ import { keepInterruptedText } from './turn-lifecycle'
 import { noteUnfinishedTurn } from './unfinished-turn'
 import type { SessionManager } from '../SessionManager'
 import { recoverProjectConnections } from '../../handlers/rpc/connection-recovery'
+
+/** DOR-1: a queued message from outside the app is still one when it is sent after a restart. */
+const recoveredOptions = (msg: Message): SendMessageOptions | undefined => (msg.outside ? { outside: msg.outside, ...(msg.author ? { author: msg.author } : {}) } : undefined)
 
 export async function initialize(this: SessionManager): Promise<void> {
   // Large tool results (decision model, toggle `largeResults`): the process-wide filter keeps the
@@ -272,7 +276,7 @@ export function hydrateMessagesForColdPersist(this: SessionManager, managed: Man
           messageId: msg.id,
           attachments: undefined,
           storedAttachments: msg.attachments,
-          options: undefined,
+          options: recoveredOptions(msg),
         })
       }
       if (!managed.isProcessing && managed.messageQueue.length > 0) {
@@ -397,7 +401,7 @@ export async function loadMessagesFromDisk(this: SessionManager, managed: Manage
           messageId: msg.id,
           attachments: undefined,  // Attachments already stored on disk
           storedAttachments: msg.attachments,
-          options: undefined,
+          options: recoveredOptions(msg),
         })
       }
       // Process queue when session becomes active (will be triggered by first message or interaction)

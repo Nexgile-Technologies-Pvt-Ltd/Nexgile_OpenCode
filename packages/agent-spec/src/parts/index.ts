@@ -9,6 +9,7 @@
 import { AREA_PARTS, type AreaPartName } from './area-parts.ts'
 
 export { AREA_PARTS, type AreaPartName } from './area-parts.ts'
+export { type Before, GROUP_FROM_START, groupsFromStart, ON_FROM_THE_START, PART_FROM_START, partsFromStart, START_STEPS, type StartStep } from './by-default.ts'
 export { STUDIO_GROUPS } from './studio-groups.ts'
 
 /** The Console speaks both. The guide and the messages of the Runtime are in English. */

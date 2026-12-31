@@ -21,7 +21,8 @@
  * thread's folder are never covered (`threadCommandNeverCovered`).
  */
 
-import { openThreadQuestion } from './state.ts'
+import { needsYouKeys } from './overview.ts'
+import { openThreadQuestion, threadState } from './state.ts'
 import type { ThreadAsk, ThreadRecord, ThreadReport } from './types.ts'
 
 /** THR-22: the most answers a thread suggests on its question card. */
@@ -35,6 +36,24 @@ export const THREAD_QUESTION_SUGGESTIONS_MAX = 4
 export function threadQuestionNow(thread: Pick<ThreadRecord, 'resolvedAt' | 'running' | 'stopped' | 'lastReport' | 'personSaid' | 'turnStart'>): NonNullable<ThreadReport['question']> | undefined {
   if (thread.resolvedAt || thread.running || thread.stopped) return undefined
   return openThreadQuestion(thread)
+}
+
+/** EVR-1: what a thread waits for, for the message about it on a person's phone. */
+export interface ThreadWaitNow {
+  /** Which wait it is: an answer to another one is not taken. */
+  id: string
+  /** Null for everything that is no question with words for an answer: a command to allow, a folder, a budget. */
+  question: { text: string; suggestions: string[] } | null
+}
+
+/** EVR-1: what the thread waits for from the person now; null when it waits for nothing. */
+export function threadWaitNow(thread: ThreadRecord): ThreadWaitNow | null {
+  const asks = needsYouKeys(thread).filter(key => /^(ask|budget|wait|folder):/.test(key))
+  if (asks.length === 0 && threadState(thread) !== 'needs_you') return null
+  const question = threadQuestionNow(thread)
+  // an ask for a command or a folder came later than the report with the question, and stands before it on the page too
+  if (question && asks.length === 0) return { id: `question:${thread.lastReport!.at}`, question: { text: question.text, suggestions: [...(question.suggestions ?? [])] } }
+  return { id: (asks.length > 0 ? asks.join('|') : `setup:${thread.setup?.state ?? ''}`).slice(0, 200), question: null }
 }
 
 /** The answers a thread's ask takes. */

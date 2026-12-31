@@ -60,7 +60,7 @@ describe('a value from a page', () => {
         ['key', { kind: 'anthropic', key: place }], ['key', azure({ key: place })], ['access.secret', azure({ access: { ...CLIENT, secret: place } })],
         ['access.serviceAccount', { kind: 'google-vertex', project: 'acme-agents', location: 'global', access: { serviceAccount: place } }], ['access.secretAccessKey', { kind: 'amazon-bedrock', region: 'eu-central-1', access: { accessKeyId: 'stored', secretAccessKey: place } }],
       ]
-      for (const [field, value] of all) expect([field, said(value)]).toEqual([field, [`${field}: is "stored": an administrator gives it on the page "Models". Only the settings file can name another place`]])
+      for (const [field, value] of all) expect([field, said(value)]).toEqual([field, [`${field}: is "stored": an administrator gives it on the page "Models". Or it is a secret of the area, { named: NAME }. Only the settings file can name another place`]])
     }
     expect(said(azure({ access: { tenant: 'contoso', clientId: 'one', tokenFile: '/etc/passwd' } }))).toEqual(['access.tokenFile: is a file of the machine, which only the settings file can name'])
     expect(said({ kind: 'on-this-machine', folder: '/etc' })).toEqual(['kind: stands in the settings file alone, because its files lie on the machine'])

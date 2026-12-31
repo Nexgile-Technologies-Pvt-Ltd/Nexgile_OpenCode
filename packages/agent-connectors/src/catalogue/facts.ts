@@ -17,6 +17,8 @@ const actionFacts = (action: ActionDescription, { rights, fields_of: reader }: A
   output: action.output,
   ...(action.own_fields && { own: ownFacts(action.own_fields, reader?.by_name === true) }),
   ...(action.choices && { choices: action.choices }),
+  ...(action.fetches && { fetches: action.fetches }),
+  ...(action.told_of && { toldOf: action.told_of }),
   rights: rightsOf(action).map((right) => ({ name: right, title: rights[right]?.title.en ?? right })),
 })
 const startFacts = (start: StartDescription, rights: AppDescription['rights']): AppStartFacts => ({

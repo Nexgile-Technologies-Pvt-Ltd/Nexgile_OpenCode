@@ -9,7 +9,7 @@
  */
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
 import { CODE_EVIDENCE_MAX_LINES } from './code-evidence.ts';
-import { namedRuleLine, RULE_NAMES_PROMPT, ruleKey, ruleNamed, ruleNames, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
+import { namedRuleLine, ruleKey, ruleNamed, ruleNames, ruleNamesPrompt, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
 import { WEAKNESS_SHAPE, weaknessesOf, weaknessPrompt, type JobWeakness } from './job-weaknesses.ts';
 import { rulesWithValues } from './rule-values.ts';
 import { fencedBlocks } from './text-ends.ts';
@@ -146,7 +146,7 @@ export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: 
     '',
     '## Task',
     '',
-    `1. Say of each rule the change can have touched whether it is still right: ${touched.length > 0 ? touched.join(', ') : 'none of them'}. Of the others only name one that the difference shows to be wrong now. ${RULE_NAMES_PROMPT}`,
+    `1. Say of each rule the change can have touched whether it is still right: ${touched.length > 0 ? touched.join(', ') : 'none of them'}. Of the others only name one that the difference shows to be wrong now. ${ruleNamesPrompt(rules.map((r) => r.rule))}`,
     '   - `right`: the product still does what the rule says, also when its code looks different now.',
     '   - `changed`: it does something else now. Give the whole new wording.',
     '   - `gone`: the product does nothing of the kind any more. Say what in the difference shows it.',

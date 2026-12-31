@@ -40,6 +40,7 @@ A step of the kind `workbench` lets one agent work until something is there:
 | `goal` | What has to be there at the end. What comes from outside stands in `with`, never here |
 | `workbench.image` | What is installed: `general`, `python`, `node` or `java` ([below](#what-it-is-made-of)) |
 | `workbench.network` | A connection for [the web](web.md) whose settings allow it, and the `sites` and `packages` that this step may use of it. Left out: the commands reach nothing |
+| `workbench.repositories`, `checks` | [Git repositories](repositories.md) of the company, of which copies lie in the folder, and how long the agent waits for what the server checks |
 | `workbench.commands`, `command_seconds` | The most commands of the step (200), and the longest time of one (600) |
 | `workbench.processors`, `memory_mb`, `disk_mb` | What it is made of (2, 2048 and 1024). The server of the boxes can allow less |
 | `workbench.keep` | How long people can open its folder at the case after the step |
@@ -62,6 +63,7 @@ the first command.
 | `bring_in` | Lays a file of the case into the folder. The files of the input are in `/work/given` from the start |
 | `hand_out` | Makes a file of the folder a [file of the case](files.md). People get only what is handed out |
 | `ask_for_package` | Asks the people of `ask` for one more package, for this run |
+| `make_branch`, `commit`, `push`, `open_pull_request`, `read_checks`, `answer_review` | With `repositories`: [work in Git](repositories.md#on-the-workbench) |
 
 - **It does nothing twice.** Each command has a key. When the Runtime is ended in the middle and asks again, it gets the answer of the first time.
 - **A box can end, the work does not.** After each command the folder is kept, encrypted with the key of the case. When the box ends, another one goes on with
@@ -82,7 +84,7 @@ only sites that may get what the agent has. For something that needs a yes, such
 
 The page of the run in the Console has a card for each workbench, and the card opens the page **Workbench**. It shows each command and what it printed as it
 runs, how much of the time, the commands, the money and the folder is used, the files that go out, and what was refused and why. Below stands everything that
-was done there, one line for each command, file and package.
+was done there, one line for each command, file and package. In a long list you can look for a command, a file or a word that a command printed at its end.
 
 - **Stop** ends the command that is at work, and the box. When somebody presses **Go on**, another box goes on with the same folder.
 - **Take over** gives you a terminal in the same folder. The agent waits. Give it back, and the agent hears that a person has worked there and looks before it

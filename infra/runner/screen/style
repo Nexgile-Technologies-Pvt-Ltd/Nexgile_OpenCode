@@ -1,0 +1,51 @@
+! Quiet, flat title bars on a grey ground, readable beside the app in light and in dark
+*font: sans-10
+*borderWidth: 1
+*borderColor: rgb:8a/8a/8a
+*marginWidth: 3
+
+rootCommand: bsetroot -solid rgb:c9/cd/d2
+
+menu.title.appearance: flat solid
+menu.title.backgroundColor: rgb:e8/e9/eb
+menu.title.textColor: rgb:1f/23/28
+menu.frame.appearance: flat solid border
+menu.frame.backgroundColor: rgb:f6/f7/f8
+menu.frame.textColor: rgb:1f/23/28
+menu.frame.foregroundColor: rgb:1f/23/28
+menu.frame.disabledColor: rgb:8a/8a/8a
+menu.active.appearance: flat solid
+menu.active.backgroundColor: rgb:d5/d9/de
+menu.active.foregroundColor: rgb:1f/23/28
+menu.active.textColor: rgb:1f/23/28
+
+window*alignment: center
+window.font: sans-10
+window.title.focus.appearance: flat solid border
+window.title.focus.backgroundColor: rgb:e8/e9/eb
+window.title.unfocus.appearance: flat solid border
+window.title.unfocus.backgroundColor: rgb:f3/f4/f5
+window.label.focus.appearance: parentrelative
+window.label.focus.textColor: rgb:1f/23/28
+window.label.unfocus.appearance: parentrelative
+window.label.unfocus.textColor: rgb:6b/72/7a
+window.label.marginWidth: 2
+window.button.focus.appearance: parentrelative
+window.button.focus.foregroundColor: rgb:1f/23/28
+window.button.unfocus.appearance: parentrelative
+window.button.unfocus.foregroundColor: rgb:8a/90/97
+window.button.pressed.appearance: flat solid
+window.button.pressed.backgroundColor: rgb:c9/cd/d2
+window.handle.focus.appearance: flat solid border
+window.handle.focus.backgroundColor: rgb:e8/e9/eb
+window.handle.unfocus.appearance: flat solid border
+window.handle.unfocus.backgroundColor: rgb:f3/f4/f5
+window.grip.focus.appearance: flat solid border
+window.grip.focus.backgroundColor: rgb:d5/d9/de
+window.grip.unfocus.appearance: flat solid border
+window.grip.unfocus.backgroundColor: rgb:e8/e9/eb
+window.frame.focus.borderColor: rgb:8a/8a/8a
+window.frame.unfocus.borderColor: rgb:b5/b9/be
+window.frame.focus.borderWidth: 0
+window.frame.unfocus.borderWidth: 0
+window.handleHeight: 5

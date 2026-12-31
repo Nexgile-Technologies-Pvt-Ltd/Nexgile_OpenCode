@@ -11,8 +11,9 @@ import { currentPath, navigateShell, normalisePath, workspaceVisibility } from '
 import { useKnownSession } from '../../shell/session'
 import { canCreateWorkspace, canInstallApp, usagePath } from './agents-model'
 import { chatDeps, starter, useHomeChat } from './chat-launch'
-import type { ChatStartState } from './chat-start'
+import { OUT_OF_LINE, type ChatStartState } from './chat-start'
 import { HomeChatFrame } from './HomeChatFrame'
+import { MessageInLine } from './MessageInLine'
 import { NoModelNote, useMissingModel } from './NoModelNote'
 
 /** The destination comes from sendFirstMessage, never from prompt text or a user-supplied link. */
@@ -52,7 +53,7 @@ export function useHomeChatEntry() {
       }
       return
     }
-    if (!href && (!problem || problem.silent)) return
+    if (!href && (!problem || problem.silent || problem.key === OUT_OF_LINE)) return
     const notice = href
       ? toast.success(t(isWithoutModel ? 'cloud.start.readyNoModel' : 'cloud.start.ready'), { duration: Infinity, action: { label: t('cloud.start.open'), onClick: () => navigateShell(href) } })
       : toast.error(t('cloud.start.failed'))
@@ -89,10 +90,11 @@ export function HomeChat({ chat, slug, orgId, userId, embedded }: ChatIdentity &
     <HomeChatFrame chat={chat} embedded={embedded} editing={editing}>
       {noModel && !problem && <NoModelNote orgSlug={slug} mayConnect={!!member && canInstallApp(member.role)} {...noModel}>{t('cloud.start.noModel.waits')}</NoModelNote>}
       {slow && chat.href && <a href={chat.href} className="text-label text-accent underline">{t('cloud.start.open')}</a>}
+      {chat.line && !problem && <MessageInLine orgId={orgId} line={chat.line} onOut={() => starter.takeOut()} />}
       {problem && !problem.silent && (
         <div className="space-y-3">
-          <p role="alert" className="text-label text-destructive">
-            <strong>{t('cloud.start.failed')}</strong> {t(problem.key, problem.values)}
+          <p role="alert" className={`text-label ${problem.key === OUT_OF_LINE ? 'text-secondary' : 'text-destructive'}`}>
+            {problem.key !== OUT_OF_LINE && <strong>{t('cloud.start.failed')}</strong>} {t(problem.key, problem.values)}
             {problem.usageLink && <> <a className="underline" href={usagePath(slug)}>{t('cloud.start.usage')}</a></>}
           </p>
           {editing && <textarea autoFocus rows={3} maxLength={START_TEXT_MAX} dir="auto" value={text} onChange={event => setText(event.target.value)}

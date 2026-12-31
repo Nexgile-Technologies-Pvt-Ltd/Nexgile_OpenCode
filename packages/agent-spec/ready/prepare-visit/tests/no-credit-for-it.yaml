@@ -1,0 +1,17 @@
+id: no-credit-for-it
+title: Without a yes nothing is paid, and the page is written all the same
+workflow: visit
+input:
+  visitId: v-6
+  company: Muster Fairs
+  domain: muster.test
+  address: Hauptstraße 5, 10827 Berlin
+  begins: 2030-04-04T07:00:00.000Z
+  from: Hafenstraße 4, 50676 Köln
+  by: car
+answers:
+  - { step: learn, by: role:sales-lead, answer: "no", reason: We know them. }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})"]
+  actions: [{ action: learn-about-company, times: 0 }]

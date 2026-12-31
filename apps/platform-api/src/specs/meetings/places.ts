@@ -60,7 +60,8 @@ export async function pageText(tx: OrgTx, projectId: string, documentId: string)
   return page ? ((await withTexts(tx, [page]))[0] ?? null) : null
 }
 
-async function withTexts(tx: OrgTx, pages: readonly Page[]): Promise<PageText[]> {
+/** The texts of these pages, as they stand now. */
+export async function withTexts(tx: OrgTx, pages: readonly Page[]): Promise<PageText[]> {
   if (pages.length === 0) return []
   const rows = await tx.named('specs.meetings.page_texts')<{ id: string; markdown: string }>`select id, markdown from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(pages.map((p) => p.documentId))}::uuid[])`
   const texts = new Map(rows.map((r) => [r.id, r.markdown]))

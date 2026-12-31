@@ -121,6 +121,8 @@ function Taking({ area, me, told, at, refresh }: { area: string; me: string; tol
 
 /** What the name of an alert begins with that stands in a limit itself, under "tell somebody". */
 const OF_LIMIT = 'limit:'
+/** And that of the one that is always there for runs that are tried again. It stands nowhere in the settings. */
+const OF_TRIES = 'tries:'
 
 function Facts({ area, told }: { area: AreaOfMe; told: One }) {
   const texts = useTexts()
@@ -134,7 +136,7 @@ function Facts({ area, told }: { area: AreaOfMe; told: One }) {
   const more = whenMore(texts, rule, titles)
   const rows: Array<[string, ReactNode] | null> = [
     [t('alerts.fact.alert'), <>
-      {isHere({ feature: 'alerts' }, area) && area.roles.some((role) => ['administrator', 'operator', 'builder', 'auditor'].includes(role)) ? (
+      {!alert.startsWith(OF_TRIES) && isHere({ feature: 'alerts' }, area) && area.roles.some((role) => ['administrator', 'operator', 'builder', 'auditor'].includes(role)) ? (
         <Link to={alert.startsWith(OF_LIMIT) ? pathToLimit(area.id, alert.slice(OF_LIMIT.length)) : pathTo(area.id, { kind: 'alert', alert })} className="text-link underline underline-offset-2 hover:no-underline">{whenTitle(texts, rule.when)}</Link>
       ) : whenTitle(texts, rule.when)}
       {more !== '' && <span className="block text-secondary">{more}</span>}

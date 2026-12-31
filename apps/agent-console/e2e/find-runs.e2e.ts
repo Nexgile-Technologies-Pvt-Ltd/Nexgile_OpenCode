@@ -11,9 +11,14 @@ import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
 const chip = (page: Page, name: string): Locator => main(page).getByRole('combobox', { name, exact: true })
-const rows = (page: Page): Locator => main(page).getByRole('region', { name: 'List of runs' }).getByRole('listitem').filter({ has: page.getByRole('checkbox') })
+const rows = (page: Page): Locator => main(page).getByRole('region', { name: 'List of runs' }).getByRole('row').filter({ has: page.getByRole('checkbox') })
 const chart = (page: Page, name: RegExp): Locator => main(page).getByRole('img', { name })
 const asked = (page: Page): Record<string, string> => Object.fromEntries(new URL(page.url()).searchParams)
+/** Opens the dialog that keeps the filter and the table as a view. */
+const saveView = async (page: Page): Promise<void> => {
+  await main(page).locator('summary', { hasText: 'Save as' }).click()
+  await main(page).getByRole('button', { name: 'This view …' }).click()
+}
 const noSideways = async (page: Page): Promise<void> => {
   await fits(page)
 }
@@ -53,7 +58,7 @@ test('from “slower than 5 s” over the high bar to a view that somebody else 
   await page.goForward()
   await expect(chip(page, 'State')).toHaveValue('failed,overdue')
 
-  await main(page).getByRole('button', { name: 'Save this view' }).click()
+  await saveView(page)
   const dialog = page.getByRole('dialog', { name: 'Save this view' })
   await expect(dialog.getByLabel('Name')).toBeFocused()
   await expect(dialog).toContainText('Failed or overdue · Slower than 5 s')
@@ -100,7 +105,7 @@ test('each count and each number is of the runs that the person may see, also be
   const all = await open(bench, boss, 'ridge', ['operator'], '?time=all')
   await expect(main(all).getByText('40 runs', { exact: true })).toBeVisible()
   await expect(chart(all, /^Runs with an error, .*: 1 run, /)).toBeVisible()
-  await main(all).getByRole('button', { name: 'Save this view' }).click()
+  await saveView(all)
   await all.getByRole('dialog').getByLabel('Name').fill('Everything')
   await all.getByRole('dialog').getByRole('checkbox', { name: /^Share it/ }).check()
   await all.keyboard.press('Enter')
@@ -152,7 +157,7 @@ test('by what stands in the record: Studio leads here from a proof, and an area 
 
 test('two people change a view at the same moment: the second one is told, and the view stays as the first one made it', async ({ bench, context }) => {
   const page = await open(bench, context, 'plain', ['operator'], '?state=done')
-  await main(page).getByRole('button', { name: 'Save this view' }).click()
+  await saveView(page)
   await page.getByRole('dialog').getByLabel('Name').fill('Mine and yours')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toBeHidden()
@@ -175,7 +180,7 @@ test('two people change a view at the same moment: the second one is told, and t
   // the filter is another one now, and goes into the same view
   await chip(page, 'State').selectOption({ label: 'Failed' })
   await expect(main(page).getByRole('combobox', { name: 'View' }).locator('option:checked')).toHaveText('Of the first – changed')
-  await main(page).getByRole('button', { name: 'Save this view' }).click()
+  await saveView(page)
   await page.getByRole('radio', { name: 'Change the view “Of the first”' }).check()
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
   await expect(main(page).getByRole('combobox', { name: 'View' }).locator('option:checked')).toHaveText('Of the first')
@@ -195,12 +200,11 @@ test('the whole way with the keyboard: a filter, another one, other days, two ru
   await expect(chip(page, 'State')).not.toHaveValue('')
   await main(page).getByRole('button', { name: 'Filter', exact: true }).press('Enter')
   await page.keyboard.press('Tab')
-  await expect(page.locator(':focus')).toHaveText('Workflow')
+  await expect(page.locator(':focus')).toHaveText('Tokens')
   await page.keyboard.press('Escape')
   await expect(main(page).getByRole('button', { name: 'Filter', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Enter')
+  await main(page).getByRole('group', { name: 'Which runs' }).getByRole('button', { name: 'Workflow' }).press('Enter')
   await expect(chip(page, 'Workflow')).toBeFocused()
   await chip(page, 'Workflow').selectOption({ label: 'Pay once' })
   await expect.poll(() => asked(page).workflow).toBe('pay')
@@ -319,16 +323,17 @@ test('a thousand runs stand there within a second, light and dark, wide and on a
   }
   test.info().annotations.push({ type: 'opened in ms', description: took.map(Math.round).join(', ') })
   expect(Math.min(...took)).toBeLessThan(1000)
+  const numbers = main(page).getByRole('table').filter({ hasNot: page.getByRole('checkbox') })
   for (const button of ['The numbers as a table', 'Numbers by tool and by model']) {
     await main(page).getByRole('button', { name: button }).click()
-    await expect(main(page).getByRole('table')).toHaveCount(1)
+    await expect(numbers).toHaveCount(1)
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await expectAccessible(page)
     }
   }
   // the numbers of a tool lead to its runs
-  await main(page).getByRole('table').getByRole('link', { name: 'Book the refund' }).or(main(page).getByRole('table').getByRole('link', { name: /refund/i })).first().click()
+  await numbers.getByRole('link', { name: 'Book the refund' }).or(numbers.getByRole('link', { name: /refund/i })).first().click()
   await expect.poll(() => asked(page).tool).toBe('book-refund')
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
   await expect(main(page).getByRole('heading', { level: 1, name: 'Läufe' })).toBeVisible()
@@ -353,7 +358,7 @@ test('an area without the part has the list of before, and none of the new addre
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/finance/runs?state=done&ended=168`)
   await expect(main(page).getByRole('button', { name: 'Find' })).toBeVisible()
-  await expect(main(page).getByRole('button', { name: 'Save this view' })).toHaveCount(0)
+  await expect(main(page).getByText('Save as')).toHaveCount(0)
   await expect(main(page).getByRole('img')).toHaveCount(0)
   await expect(main(page).getByRole('combobox', { name: 'State' })).toHaveValue('done')
   for (const path of ['runs/numbers', 'runs/uses', 'runs/choices', 'run-views']) expect((await context.request.get(`${bench.address}/api/v1/areas/finance/${path}`)).status()).toBe(404)
@@ -366,7 +371,7 @@ test('every answer takes longer than the time between two questions, and the pag
   await filled(bench, 'knoll', 3)
   await bench.signInAs(context, 'Olga', { knoll: ['operator'] })
   const page = await context.newPage()
-  for (const what of ['runs?', 'runs/numbers?'] as const) {
+  for (const what of ['runs/rows?', 'runs/numbers?'] as const) {
     await page.route((url) => url.href.includes(`/areas/knoll/${what}`), async (route) => {
       await new Promise((done) => setTimeout(done, 5_500))
       await route.continue().catch(() => {})

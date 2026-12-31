@@ -38,7 +38,7 @@ const ADA: RulesActor = { kind: 'person', id: 'ada' }
 
 async function copy(more: Partial<OrganizationRulesOptions> = {}) {
   const warned: Array<Record<string, unknown>> = []
-  const rules = new OrganizationRules({ store: t.store, clock: { now: () => new Date() }, keys: keysOf('one'), trusted: [trusted], servers: [{ id: 'house', kind: 'http' }], fileTakes: null, hasJudge: () => true, holdsSentences: () => true, log: { info: () => {}, warn: (event, details) => void warned.push({ event, ...details }) }, ...more })
+  const rules = new OrganizationRules({ store: t.store, clock: { now: () => new Date() }, keys: keysOf('one'), trusted: [trusted], servers: [{ id: 'house', kind: 'http' }], fileTakes: null, hasJudge: () => true, sortsTopics: () => true, holdsSentences: () => true, holdsTopics: () => true, log: { info: () => {}, warn: (event, details) => void warned.push({ event, ...details }) }, ...more })
   await rules.look()
   return { rules, warned }
 }
@@ -223,4 +223,15 @@ test('the operators of an area hear what does not hold there, and nothing any mo
   await rules.take(await fileOf(9), STUDIO)
   await rules.tell('sales')
   expect(await troubles('sales')).toEqual([])
+})
+
+test('the topics that agents may speak about need a part and one of two models, and the look for sense the part', async () => {
+  const fits: Rules = { content: { onlyTopics: { topics: [{ name: 'Parcels', about: 'Where a parcel is.' }] }, sense: {} } }
+  const { rules } = await copy({ sortsTopics: (area) => area === 'finance', holdsTopics: (area) => area !== 'sales' })
+  await rules.take(await fileOf(8, fits), STUDIO)
+  expect(rules.notHeldIn('finance')).toEqual([])
+  expect(rules.notHeldIn('sales')).toEqual([{ what: 'content.onlyTopics', why: 'no_part', area: 'sales' }, { what: 'content.sense', why: 'no_part', area: 'sales' }])
+  expect(rules.notHeldIn('support')).toEqual([{ what: 'content.onlyTopics', why: 'no_judge', area: 'support' }])
+  await rules.tell('sales')
+  expect((await troubles('sales')).map(({ about, message }) => [about, message])).toEqual(expect.arrayContaining([[{ rule: 'content.sense' }, expect.stringContaining('The part "organization_rules" is off in this area.')]]))
 })

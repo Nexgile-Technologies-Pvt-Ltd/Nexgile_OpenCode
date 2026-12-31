@@ -1,7 +1,8 @@
 /**
  * The agent jobs of an `orgsWorld` with an agent that a script speaks for (`src/specs/agent-jobs`): SPC-02's live documents, the job runner
  * that a test turns by hand (`settle`), a runner that answers each prompt with what `script` says, and the kinds that `start` registers.
- * `subscribers`: names of `onSpecsActivity` whose jobs run too, for work that goes on when a job has ended.
+ * `subscribers`: names of `onSpecsActivity` whose jobs run too, for work that goes on when a job has ended. `register`: further jobs of the
+ * queue, by the kinds that it answers.
  */
 import { createJobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
@@ -17,7 +18,7 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../../src/specs/agent-j
 import { agentJobsEnvOf } from '../../src/specs/agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../../src/specs/agent-jobs/service.ts'
 import { startCollab } from '../../src/specs/collab/index.ts'
-import { createFakeRunnerCalls } from './fake-runner-calls.ts'
+import { createFakeRunnerCalls, type FakeRunnerCalls } from './fake-runner-calls.ts'
 import type { OrgsWorld } from './two-orgs.ts'
 
 const ENGINE_WS = 'engine-ws-scripted'
@@ -30,6 +31,8 @@ export interface ScriptedJobs {
   requests: SpecAgentJobRequest[]
   /** What the agent answers. */
   script: JobScript
+  /** The runner itself, for a test that answers a call another way. */
+  runner: FakeRunnerCalls
   /** `specs.agent_drafting` is on. */
   isOn: boolean
   /** Runs the jobs until none waits. */
@@ -39,7 +42,7 @@ export interface ScriptedJobs {
   close(): Promise<void>
 }
 
-export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () => void, more: { config?: Partial<AgentJobsEnv['config']>; flags?: readonly string[]; subscribers?: readonly string[] } = {}): Promise<ScriptedJobs> {
+export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () => void, more: { config?: Partial<AgentJobsEnv['config']>; flags?: readonly string[]; subscribers?: readonly string[]; register?: (registry: JobRegistry, deps: AppDeps) => readonly string[] } = {}): Promise<ScriptedJobs> {
   const log = createCapturingLogger({ env: 'test', version: 'test' })
   const queue = createJobQueue(w.t.db)
   const registry = new JobRegistry()
@@ -91,11 +94,12 @@ export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () =>
   registerAgentJobJobs(registry)
   registerSpecsActivityJobs(registry)
   const stop = start(deps)
-  const kinds = [DISPATCH_JOB, ...(more.subscribers ?? []).map(specsActivityJobKind)]
+  const kinds = [DISPATCH_JOB, ...(more.subscribers ?? []).map(specsActivityJobKind), ...(more.register?.(registry, deps) ?? [])]
 
   const jobs: ScriptedJobs = {
     deps,
     requests: [],
+    runner,
     script: () => '',
     isOn: true,
     async settle() {

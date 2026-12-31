@@ -1,7 +1,7 @@
 /** What the mark in the object store says about a database (SHP-2). */
 import { describe, expect, test } from 'bun:test'
 import type { ObjectStore } from '../../store/index.ts'
-import { readMark, whatMarkSays, writeMark } from '../index.ts'
+import { markForACopy, readMark, whatMarkSays, writeMark } from '../index.ts'
 
 const mark = (life: string, beat: number, known: string[] = []) => ({ life, beat, known })
 const row = (life: string, beat: number, known: string[] = []) => ({ life, beat, known })
@@ -50,4 +50,15 @@ describe('the mark in the object store', () => {
     expect(found).not.toBeNull()
     expect(whatMarkSays(row('a', 7), found)).toBe('other')
   })
+})
+
+test('the mark for a copy that goes into another Runtime: that one finds itself an older one, whatever the first does', () => {
+  const path = 'installation/mark.json'
+  const copy = JSON.parse(new TextDecoder().decode(markForACopy(path, new TextEncoder().encode(JSON.stringify(mark('a', 7, ['z']))))!)) as ReturnType<typeof mark>
+  expect(copy).toEqual({ life: 'a', known: ['z'], beat: expect.any(Number) })
+  // the database was read some beats before its objects, or right after the last one
+  for (const beat of [5, 7, 8, 50_000]) expect(whatMarkSays(row('a', beat, ['z']), copy)).toBe('older')
+  // everything else goes along as it is
+  expect(markForACopy('service/run/1/a', new TextEncoder().encode('{"life":"a","known":[],"beat":7}'))).toBeNull()
+  for (const text of ['', 'null', '{"life":1}', 'no mark']) expect(markForACopy(path, new TextEncoder().encode(text))).toBeNull()
 })

@@ -187,8 +187,8 @@ test('the pages stand in groups, and somebody with one kind of pages sees no hea
   const group = (name: string) => pages.getByRole('list', { name, exact: true }).getByRole('link')
   await expect(group('Work').first()).toHaveText('Overview')
   await expect(group('Knowledge and files').filter({ hasText: 'Approved documents' })).toBeVisible()
-  await expect(group('Set up').last()).toHaveText('People and keys')
-  await expect(group('Set up').last()).toHaveAttribute('aria-current', 'page')
+  await expect(group('Set up').last()).toHaveText('New parts')
+  await expect(group('Set up').filter({ hasText: 'People and keys' })).toHaveAttribute('aria-current', 'page')
   // the order for the keyboard is the one that the eye sees
   const places = await pages.getByRole('link').evaluateAll((links) => links.map((link) => link.getBoundingClientRect().top))
   expect(places).toEqual(places.toSorted((a, b) => a - b))

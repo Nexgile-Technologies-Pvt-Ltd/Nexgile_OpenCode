@@ -116,10 +116,11 @@ export function buildReadPastWorkPrompt(input: { works: readonly WorkToRead[]; f
     '',
     '## Task',
     '',
-    '1. Read all pieces of work first. Put those that made one thing together into one item: the feature and its corrections, its tests, its follow-ups and its second half. Two things that a shopper, a clerk or a manager would call by two names are two items. An item has seldom more than ten pieces, and most have one to five.',
-    '2. Say for each item which feature of the product it made or changed.',
-    '3. Give it a title.',
-    '4. Leave out what nobody outside of the team would notice, with one of these words: `versions` (another version of a library or of the program), `formatting` (only the look of the code), `typo` (a typing mistake), `upkeep` (tests, build settings, renaming, tidying up, notes for developers). A repaired fault that somebody could run into is no upkeep: tell it. When you are not sure, tell it.',
+    '1. Go through the pieces in their order and settle each one as you come to it; do not go over the list a second time. A piece either begins an item, belongs to an item that began before it, or is left out.',
+    '2. It belongs to an earlier item when it is the correction, the test, the follow-up or the second half of the same thing, within about two months. The same part of the product is not enough: "Search by name" and "Filter by colour" are two items. What was added, changed or repaired later than that is an item of its own, also when it is about the same thing, and its title says what was new then. Most items have one to three pieces.',
+    '3. Say for each item which feature of the product it made or changed.',
+    '4. Give it a title.',
+    '5. Leave out what nobody outside of the team would notice, with one of these words: `versions` (another version of a library or of the program), `formatting` (only the look of the code), `typo` (a typing mistake), `upkeep` (tests, build settings, renaming, tidying up, notes for developers). A page, a function, a rule, a repaired fault or a wait that became shorter is no upkeep, however small or early it is: tell it. When you are not sure, tell it.',
     '',
     'Titles:',
     '',
@@ -148,13 +149,14 @@ export function buildReadPastWorkPrompt(input: { works: readonly WorkToRead[]; f
     '',
     '## Answer',
     '',
-    `Answer with one fenced block tagged \`${PAST_WORK_LANGUAGE}\`, and nothing after it. One line for each item: the keys of its pieces, the feature, the title, with \`|\` between them. One line for each piece that you leave out, or for several with the same reason: the keys, then \`-\` and the word. ${works.length === 1 ? 'The piece is in it once.' : `Each of the ${works.length} pieces is in exactly one line.`} An example of the form:`,
+    `Answer with one fenced block tagged \`${PAST_WORK_LANGUAGE}\`, and nothing after it. ${works.length === 1 ? 'One line for the piece.' : `One line for each of the ${works.length} pieces, in their order.`} Begin with its key and \`|\`. Then the title, \`|\` and the feature; for a piece that is left out, \`-\` and the word in the place of the feature. For one that belongs to an earlier item, only \`=\` and the key of the piece that began it. An example of the form:`,
     '',
     `\`\`\`${PAST_WORK_LANGUAGE}`,
-    `W1 W4 W7 | ${features.length > 0 ? 'F3' : '+ Basket'} | Keep the basket on the server`,
-    'W2 W3 | - upkeep',
-    'W5 | + Vouchers | Take a voucher at the checkout',
-    'W6 | ? | Move the shop to a faster server',
+    `W1 | Keep the basket on the server | ${features.length > 0 ? 'F3' : '+ Basket'}`,
+    'W2 | Test the basket with an empty shop | - upkeep',
+    'W3 | Take a voucher at the checkout | + Vouchers',
+    'W4 | = W1',
+    'W5 | Move the shop to a faster server | ?',
     '```',
   ].join('\n')}\n`;
 }
@@ -194,23 +196,42 @@ export function parseReadPastWork(reply: string, keys: readonly string[], featur
   const left = new Set(keys);
   const features = new Set(featureKeys);
   const out: ReadPastWork = { items: [], notTold: new Map() };
+  const itemOf = new Map<string, ReadPastWork['items'][number]>();
+  /** Pieces that belong to another one, which may come later. */
+  const same: Array<{ works: string[]; as: string }> = [];
   for (const line of lines) {
-    const [first = '', second = '', ...rest] = line.replace(/^\|/, '').split('|').map((part) => part.trim());
+    const [first = '', ...parts] = line.replace(/^\||\|$/g, '').split('|').map((part) => part.trim());
     // a piece counts where it stands first
     const works = [...new Set(first.toUpperCase().match(/W\d+/g) ?? [])].filter((key) => left.has(key));
     if (works.length === 0) continue;
-    const reason = /^-\s*`?([a-z]+)/i.exec(second)?.[1]?.toLowerCase();
-    if (reason !== undefined) {
+    // beside the title: the feature, why the piece is not told, or the piece that it belongs to
+    const at = parts.findLastIndex((part) => /^(?:`?F\d+\b|\+|\?|=\s*`?W\d+\b|-\s*`?[a-z]+`?$)/i.test(part));
+    const said = parts[at] ?? '';
+    const as = /^=\s*`?(W\d+)/i.exec(said)?.[1]?.toUpperCase();
+    const reason = /^-\s*`?([a-z]+)/i.exec(said)?.[1]?.toLowerCase();
+    if (as !== undefined) same.push({ works, as });
+    else if (reason !== undefined) {
       if (!(PAST_WORK_NOT_TOLD as readonly string[]).includes(reason)) continue;
       for (const key of works) out.notTold.set(key, reason as PastWorkNotTold);
     } else {
-      const title = pastWorkTitle(rest.join('|'));
+      const title = parts.length < 2 ? null : pastWorkTitle((at < 0 ? parts.slice(0, -1) : parts.toSpliced(at, 1)).join(' '));
       if (title === null) continue;
-      const key = /^`?(F\d+)\b/i.exec(second)?.[1]?.toUpperCase();
-      const name = second.startsWith('+') ? pastWorkTitle(second.slice(1), L.featureNameChars) : null;
-      out.items.push({ works, feature: key && features.has(key) ? { key } : name ? { name } : null, title });
+      const key = /^`?(F\d+)/i.exec(said)?.[1]?.toUpperCase();
+      const name = said.startsWith('+') ? pastWorkTitle(said.slice(1), L.featureNameChars) : null;
+      const item = { works, feature: key && features.has(key) ? { key } : name ? { name } : null, title };
+      out.items.push(item);
+      for (const w of works) itemOf.set(w, item);
     }
     for (const key of works) left.delete(key);
+  }
+  // one piece leads to the next, until one that began an item or is not told; what leads nowhere waits for another answer
+  const leads = new Map(same.flatMap(({ works, as }) => works.map((key) => [key, as] as const)));
+  for (const key of leads.keys()) {
+    let to = leads.get(key)!;
+    for (let n = 0; n < leads.size && leads.has(to); n++) to = leads.get(to)!;
+    const why = out.notTold.get(to);
+    itemOf.get(to)?.works.push(key);
+    if (why !== undefined) out.notTold.set(key, why);
   }
   return out;
 }
@@ -300,7 +321,7 @@ export function buildPastWorkPhasesPrompt(input: { sections: readonly PastWorkSe
     '',
     '## Task',
     '',
-    `1. Below is the time line, cut into sections where a phase could end: at a release, after a long pause, or where the team began to work on something else. Join neighbouring sections into phases: at least ${sections.length < 2 ? 'one' : 'two, when the work changed at all'}, at most ${most}. A phase is a time in which the work had one direction. Few items alone are no reason for a phase, and neither is a release by itself.`,
+    `1. Below is the time line, cut into sections where a phase could end: at a release, after a long pause, or where the team began to work on something else. Join neighbouring sections into phases: at least ${sections.length < 2 || most < 2 ? 'one' : 'two, when the work changed at all'}, at most ${most}. A phase is a time in which the work had one direction: a first version, a new group of functions, functions for other people than before, or making safer, faster and clearer what is there. Read the whole time line first and look for the few places where the direction changed. The days help: where many items in a week become one or two in a month, a version was finished and people began to use it. One or two years of a small team seldom have more than four phases. Few items alone are no reason for a phase, and neither is a release or a pause by itself.`,
     `2. Give each phase a name in ${language}, one to four words, that says what was made in it: "Foundation", "Basket and checkout", "Webhooks for partners". No version, no year, no word such as "Phase" or "Improvements", no person and no company. No two phases have the same name.`,
     ...(before === null ? [] : [`3. The phases before this time line are known. The last one is called "${data(before, L.phaseNameChars)}": when the first sections only go on with it, give them exactly that name.`]),
     ...(names.length > 1 ? ['', 'The names of the parts of the product were given piece by piece, and one part may have two names now. Say which mean the same, in lines that begin with `=`. Join only what is one part for the people who use the product: "Basket" and "Shopping basket" are one, "Basket" and "Checkout" are two.'] : []),

@@ -49,6 +49,7 @@ import { useWords } from './useWords.ts'
 import { useTimes } from './useTimes.ts'
 import { Waits } from './Waits.tsx'
 import type { WorkbenchViewProps } from './WorkbenchView.tsx'
+import type { TriesOfRunProps } from '../../tries/pages/TriesOfRun.tsx'
 
 type Run = Answer<'runs.get'>
 const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['plan', 'runs.depth.plan'], ['computer', 'runs.depth.computer'], ['workbench', 'runs.depth.workbench'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
@@ -62,14 +63,16 @@ const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import(
 const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts(import('./ComputerView.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story')).ComputerView }
 /** Only in a run with an agent that works at a shell. */
 const WORKBENCH = { path: 'runs/workbench', load: async () => (await withLateTexts(import('./WorkbenchView.tsx'), 'plans', 'runs.fact', 'workbenches')).WorkbenchView }
-const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.fact', 'runs.problem', 'times')).AgentsView }
-const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).EventsView }
+const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.agents', 'runs.fact', 'runs.problem', 'times')).AgentsView }
+const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).EventsView }
 /** Only for a run that has put something into a knowledge base. */
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only in an area where work is judged. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'severity', 'wrong')).RunQuality }
+/** Only for a run that is tried again as a whole when it fails. */
+const TRIES = { path: 'runs/tries', load: async () => (await withLateTexts(import('../../tries/pages/TriesOfRun.tsx'), 'tries', 'tries.why')).TriesOfRun }
 /** Drawn only for whoever asks for it. */
-const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inbox.problem', 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).RunPicture }
+const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).RunPicture }
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000
@@ -160,9 +163,10 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           )}
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
           <Head area={area.id} me={me.id} run={run} times={times} isShort={isPicture} />
+          {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
           {!isPrint && !isPicture && <RunTags area={area} known={known} />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
-          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} me={me.id} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} atWork={isAtWork ? { stop, isHeld: holding.length > 0 } : null} />}
+          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} me={me} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} atWork={isAtWork ? { stop, isHeld: holding.length > 0 } : null} />}
           {!isPrint && !isPicture && !run.recordDeleted && isHere({ feature: 'quality' }, area) && <OpenPage page={QUALITY} area={area} run={run.id} name={visible(nameOfRun(run))} isOver={run.endedAt !== null} isDeleted={run.values === 'deleted'} times={times} />}
           {!isPicture && <Proof area={area.id} run={id} isPrint={isPrint} />}
         </>
@@ -366,7 +370,7 @@ function Depths({ area, run, depth, ...has }: Has & { area: AreaOfMe; run: strin
   )
 }
 
-function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, again, atWork }: { area: AreaOfMe; me: string; run: Run; ask(): Promise<void>; at: number | null; followed: Followed; times: Times; depth: string; rest: readonly string[]; starts: number; again: ReactNode; /** On the page about its computer or its workbench, with the button that stops it. */ atWork: Pick<ComputerViewProps, 'stop' | 'isHeld'> | null }) {
+function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, again, atWork }: { area: AreaOfMe; me: { id: string; name: string }; run: Run; ask(): Promise<void>; at: number | null; followed: Followed; times: Times; depth: string; rest: readonly string[]; starts: number; again: ReactNode; /** On the page about its computer or its workbench, with the button that stops it. */ atWork: Pick<ComputerViewProps, 'stop' | 'isHeld'> | null }) {
   const { texts, address } = useConsole()
   const now = useNow()
   const { events } = followed
@@ -394,9 +398,9 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
     // the time goes on for steps that are open only
   }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0, asked, wanted, story, scores])
   if (run.recordDeleted) return null
-  if (depth === 'plan') return <div className="mt-4"><OpenPage<PlanViewProps> page={PLAN} area={area} me={me} run={run.id} isGoing={run.endedAt === null} events={events} words={words} times={times} ask={ask} at={at} /></div>
+  if (depth === 'plan') return <div className="mt-4"><OpenPage<PlanViewProps> page={PLAN} area={area} me={me.id} run={run.id} isGoing={run.endedAt === null} events={events} words={words} times={times} ask={ask} at={at} /></div>
   if (atWork && depth === 'workbench') return <div className="mt-4"><OpenPage<WorkbenchViewProps> page={WORKBENCH} area={area} me={me} run={run.id} isGoing={run.endedAt === null} times={times} ask={ask} {...atWork} /></div>
-  if (atWork) return <div className="mt-4"><OpenPage<ComputerViewProps> page={COMPUTER} area={area} me={me} run={run.id} isGoing={run.endedAt === null} events={events} words={words} times={times} ask={ask} {...atWork} /></div>
+  if (atWork) return <div className="mt-4"><OpenPage<ComputerViewProps> page={COMPUTER} area={area} me={me.id} run={run.id} isGoing={run.endedAt === null} events={events} words={words} times={times} ask={ask} {...atWork} /></div>
   if (depth === 'picture') return <OpenPage<RunPictureProps> page={PICTURE} area={area} run={run} followed={followed} words={words} times={times} starts={starts} again={again} />
   // the files are there before the first step
   if (depth === 'files') return <div className="mt-4">{shown}</div>

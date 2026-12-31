@@ -739,6 +739,16 @@ export const CODES = codes({
     says: 'An agent has a workbench, and works where there is none.',
     why: 'A workbench belongs to one agent in one step of a case. Where several work side by side, or where people talk with the agent, its commands would be refused in every run.',
   },
+  PUSH_WITHOUT_REPOSITORY: {
+    group: 'workbenches', severity: 'error',
+    says: 'Something would push to a repository, where none lies on a workbench.',
+    why: 'What a push sends is made on a workbench, and the Runtime takes it from there. Without one, there is nothing to send, and the action would fail in every run.',
+  },
+  PUSH_WITHOUT_REQUEST: {
+    group: 'workbenches', severity: 'error',
+    says: 'An agent may send more commits to a pull request, and can open none.',
+    why: 'A push goes only to a branch for which a pull request is open, so that somebody has seen what goes out for the first time. Every push would be refused.',
+  },
   IMPROVES_AN_ACTION: {
     group: 'scores', severity: 'error',
     says: 'A step lets an agent answer several times, and this agent can change something in a business system.',

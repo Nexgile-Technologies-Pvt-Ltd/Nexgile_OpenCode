@@ -46,6 +46,8 @@ async function listedTools(turn = true, clientId?: string, testTurn = false, pro
     ...(programTurn ? { programTurn: { orgId: 'o', projectId: 'p', programId: 'l', sessionId: 's' } } : {}),
     // STU-3: the token of an answer of Studio's assistant
     ...(studioTurn ? { studioTurn: { orgId: 'o', projectId: 'p', chatId: 'c', messageId: 'm', userId: 'u' } } : {}),
+    // WIS-3: somebody else's tool, in an organisation with the wikis (route.ts asks `hasWikis`)
+    ...(!turn && !clientId && !testTurn && !programTurn && !studioTurn ? { hasWikis: true } : {}),
   }
   // GRN-2: the Questions card is listed while its kill switch is on
   registerSpecsMcpTools(server, { app: { flags: { isEnabled: () => true } } } as unknown as McpToolDeps, ctx)
@@ -63,10 +65,15 @@ const learningRun = (learning?: 'reading' | 'proposing', tools: Record<string, '
 /** LRN-3: a person goes on with the chat of a run whose automation keeps notes. */
 const AFTER_RUN: Partial<AgentTurnRef> = { afterRun: { automationId: 'a', runId: 'r' } }
 
+/** SOU-1: an answer that works on a long recovery run, which reads what people wrote or not. */
+const recoveryRun = (kind: 'area' | 'sources' | 'merge', withSources: boolean, branch: { features: string[] } | null = null): Partial<AgentTurnRef> => ({
+  recovery: { runId: 'r', runState: 'running', kind, area: kind === 'area' ? { id: 'a', name: 'src/refunds/', words: [], branch } : null, withSources } as unknown as NonNullable<AgentTurnRef['recovery']>,
+})
+
 describe('the tools clients see', () => {
   test('tools/list matches the snapshot', async () => {
-    // every tool: as a coding agent lists them, a turn (the proposal tools), the chat's own client's file tool, a test agent turn's, a session's through a program without source, those of Studio's assistant, the chat of an automation's run, and the two answers of Improve our skills
-    const all = [...(await listedTools(false)), ...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, false, true)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, false, false, true)), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, AFTER_RUN)), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, learningRun('reading'))), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, learningRun('proposing')))]
+    // every tool: as a coding agent lists them, a turn (the proposal tools), the chat's own client's file tool, a test agent turn's, a session's through a program without source, those of Studio's assistant, the chat of an automation's run, the two answers of Improve our skills, and an area of a long recovery run
+    const all = [...(await listedTools(false)), ...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, false, true)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, false, false, true)), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, AFTER_RUN)), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, learningRun('reading'))), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, learningRun('proposing'))), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, recoveryRun('area', true, { features: ['f'] })))]
     const tools = SPECS_MCP_TOOL_NAMES.flatMap((n) => all.filter((t) => t.name === n).slice(0, 1))
     expect(tools.map((t) => t.name)).toEqual([...SPECS_MCP_TOOL_NAMES])
     expect(tools).toMatchSnapshot()
@@ -190,15 +197,15 @@ describe('the tools clients see', () => {
   })
 
   test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card, AGT-8\'s web tools) are not listed', async () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_test_links', 'propose_test_data', 'propose_drawing', 'propose_summary', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'propose_open_point', 'propose_terms', 'ask_questions', 'read_drawing', 'read_what_waits'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_test_links', 'propose_test_data', 'propose_drawing', 'propose_summary', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'record_requirement_cases', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'propose_open_point', 'propose_terms', 'ask_questions', 'read_drawing', 'read_what_waits'])
     const tools = await listedTools(false)
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })
 
   test("AGT-4.2, AGT-3.1, RPO-5, RPO-10, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, open_repository, search_code_all, the tools for the code of releases, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'read_ready_connections', 'propose_systems', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
-    // LRN-3's note_for_next_run and LRN-4's three have tests of their own below
-    const ofRuns = ['note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement']
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'read_ready_connections', 'propose_systems', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'note_only_on_paper', 'read_run_page', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    // LRN-3's note_for_next_run, SOU-1's note_only_on_paper and LRN-4's three have tests of their own below
+    const ofRuns = ['note_for_next_run', 'note_only_on_paper', 'read_run_page', 'read_learning_places', 'note_learning_patterns', 'propose_improvement']
     // Listed once each: once for every tool took 2 s, and more than the 5 s that a test may take on a machine that does something else
     const names = async (turn: boolean, clientId?: string) => (await listedTools(turn, clientId)).map((t) => t.name)
     const [others, inTurn, withoutTurn] = [await names(true), await names(true, SPECS_AGENT_CLIENT_ID), await names(false, SPECS_AGENT_CLIENT_ID)]
@@ -219,6 +226,24 @@ describe('the tools clients see', () => {
     expect(await lists(true, SPECS_AGENT_CLIENT_ID, { automation: run })).toBe(false)
     expect(await lists(true, SPECS_AGENT_CLIENT_ID, { automation: { ...run, tools: { note_for_next_run: 'allow' } } })).toBe(false)
     expect([await lists(true, SPECS_AGENT_CLIENT_ID), await lists(false, SPECS_AGENT_CLIENT_ID), await lists(true), await lists(false), await lists(true, undefined, AFTER_RUN)]).toEqual([false, false, false, false, false])
+  })
+
+  test('SOU-1: an answer of a long recovery run lists the tools of Knowledge and the tickets, and note_only_on_paper, when the run reads what people wrote; no other answer or client lists that one', async () => {
+    const lists = async (turn: boolean, clientId?: string, over: Partial<AgentTurnRef> = {}) => (await listedTools(turn, clientId, false, false, false, over)).map((t) => t.name).sort()
+    const own = { area: ['ask_questions', 'list_skills', 'open_repository', 'propose_document', 'read_skill', 'report_security_finding'], sources: ['list_skills', 'open_repository', 'read_skill', 'report_security_finding', 'search_code_all'], merge: ['list_skills', 'read_skill', 'report_security_finding'] }
+    const told = ['list_tracker_items', 'note_only_on_paper', 'read_knowledge_file', 'read_knowledge_outline', 'read_tracker_item', 'search_knowledge', 'view_knowledge_image']
+    for (const kind of ['area', 'sources', 'merge'] as const) {
+      expect(await lists(true, SPECS_AGENT_CLIENT_ID, recoveryRun(kind, false))).toEqual(own[kind])
+      expect(await lists(true, SPECS_AGENT_CLIENT_ID, recoveryRun(kind, true))).toEqual(kind === 'merge' ? own.merge : [...own[kind], ...told].sort())
+    }
+    for (const [turn, client, over] of [[true, SPECS_AGENT_CLIENT_ID, {}], [false, SPECS_AGENT_CLIENT_ID, {}], [true, undefined, {}], [false, undefined, {}], [true, SPECS_AGENT_CLIENT_ID, AFTER_RUN], [true, undefined, recoveryRun('area', true)]] as const) expect(await lists(turn, client, over)).not.toContain('note_only_on_paper')
+  })
+
+  test('WHL-3: an answer that writes a branch of a tree lists read_run_page beside the tools of an area; no other answer or client lists it', async () => {
+    const lists = async (turn: boolean, clientId?: string, over: Partial<AgentTurnRef> = {}) => (await listedTools(turn, clientId, false, false, false, over)).map((t) => t.name).sort()
+    const area = await lists(true, SPECS_AGENT_CLIENT_ID, recoveryRun('area', true))
+    expect(await lists(true, SPECS_AGENT_CLIENT_ID, recoveryRun('area', true, { features: ['f'] }))).toEqual([...area, 'read_run_page'].sort())
+    for (const [turn, client, over] of [[true, SPECS_AGENT_CLIENT_ID, {}], [false, SPECS_AGENT_CLIENT_ID, {}], [true, undefined, recoveryRun('area', true, { features: ['f'] })], [true, SPECS_AGENT_CLIENT_ID, recoveryRun('area', true)], [true, SPECS_AGENT_CLIENT_ID, recoveryRun('sources', true)], [true, SPECS_AGENT_CLIENT_ID, recoveryRun('merge', false)], [true, SPECS_AGENT_CLIENT_ID, AFTER_RUN]] as const) expect(await lists(turn, client, over)).not.toContain('read_run_page')
   })
 
   test('LRN-4: the three tools of Improve our skills are listed for its runs alone, each for the answer it belongs to', async () => {

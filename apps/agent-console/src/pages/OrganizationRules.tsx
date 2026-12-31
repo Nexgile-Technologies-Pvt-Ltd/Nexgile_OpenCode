@@ -87,7 +87,7 @@ function NotHeld({ rules: { notHeld } }: { rules: Rules }) {
       <ul className="mt-1 list-disc space-y-1 ps-5">
         {notHeld.map(({ what, why }) => (
           <li key={what} className="wrap-anywhere">
-            <code>{visible(what)}</code>: {t(`rules.notHeld.${why}`)}
+            <code>{visible(what)}</code>: {t(`rules.notHeld.${why}`, { part: what === 'content.sources' ? 'answer_sources' : 'organization_rules' })}
           </li>
         ))}
       </ul>

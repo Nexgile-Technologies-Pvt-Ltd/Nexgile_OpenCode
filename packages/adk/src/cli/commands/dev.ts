@@ -16,7 +16,7 @@ import { portFor, type Running } from '../dev/program.ts'
 import { placeOfRecording, readRecording, Recorder, settingsToRecord } from '../dev/recording.ts'
 import { Replay, settingsOfReplay } from '../dev/replay.ts'
 import { Runs, startWith, testsOfWorkflows, type Waiting } from '../dev/runs.ts'
-import { DEV_FILE, modelRoles, MODEL_OPTIONS, ownModel, PEOPLE, PLAYED, readDevFile, runtimeSettings, type DevFile } from '../dev/settings.ts'
+import { DEV_FILE, modelRoles, MODEL_OPTIONS, ownModel, PEOPLE, PLAYED, readDevFile, runtimeSettings, topicRoles, type DevFile } from '../dev/settings.ts'
 import { innerNameIn, TAPE, Traces } from '../dev/traces.ts'
 import { watchFolder } from '../dev/watch.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
@@ -183,7 +183,7 @@ class Development {
 
     let database: Database | null = null
     const settingsWith = (of: DevFile) => {
-      for (const role of source.package ? modelRoles(source.package) : []) this.roles.add(role)
+      for (const role of source.package ? [...modelRoles(source.package), ...topicRoles(source.package)] : []) this.roles.add(role)
       return runtimeSettings(place, of, { port: this.port, database: database ?? { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }, model, roles: this.roles.size === 0 && model ? ['main'] : [...this.roles], around, recording: recorded && (recorded.kind === 'record' ? 'record' : 'play'), servers, boxes: launch.boxes?.link ?? null, seen: program.seen })
     }
     /** What the Runtime does not take, as findings in the file. */

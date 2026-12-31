@@ -33,7 +33,7 @@ describe('long texts', () => {
     const finder = slowFinder(30)
     const checks = new TextChecks(() => finder)
     const gone = new AbortController()
-    const [first, second, other] = [checks.look('a', long(1), rules, gone.signal), checks.look('a', long(2), rules), checks.look('b', long(3), rules)]
+    const [first, second, other] = [checks.look('a', long(1), rules, { signal: gone.signal }), checks.look('a', long(2), rules), checks.look('b', long(3), rules)]
     while (new Set(finder.asked).size < 2) await Bun.sleep(1)
     // `b` does not wait for `a`, and the second one of `a` does
     expect(new Set(finder.asked)).toEqual(new Set(['Text 1.', 'Text 3.']))

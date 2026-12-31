@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentJob, PlatformClient, WorkItemStatusProposal } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { JobInLine, waitingJob } from '../../cloud/line/JobInLine'
 import { ShellLink } from '../components/parts'
 import { workItemPath, type AskedCheck } from '../paths'
 import { acceptableCount, acceptState, checkSummary, isCheckReport, PROPOSAL_STATE_KEYS, rejectShown, shortCommit, VERDICT_KEYS } from './checks-model'
@@ -113,6 +114,7 @@ export function CheckPanelView(p: CheckPanelViewProps) {
           </>
         ) : null}
       </p>
+      {p.specId && job && <JobInLine projectId={job.projectId} jobId={waitingJob(job)} />}
       {p.specId && job?.status === 'failed' && <JobTrouble projectId={job.projectId} errorCode={job.errorCode} at={job.createdAt} />}
       {p.problem && (
         <div data-check-problem={p.problem.key}>

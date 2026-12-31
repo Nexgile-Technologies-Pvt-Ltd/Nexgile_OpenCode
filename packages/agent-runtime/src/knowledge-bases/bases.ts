@@ -29,6 +29,10 @@ import type { BaseUser } from './users.ts'
 /** So many documents come or go with one change. */
 export const MOST_IN_A_CHANGE = 200
 export const MOST_BASES = 500
+/** A base is in few groups, and a few questions say what it is asked. */
+export const MOST_LABELS = 10
+export const MOST_EXAMPLES = 10
+export const LONGEST_EXAMPLE = 300
 /** So long an approval holds when nobody says a last day. */
 const USUAL_DAYS = 365
 const LOOK_AGAIN_MS = 100
@@ -104,6 +108,8 @@ export interface BasesParts {
   usersOf(areaId: string): Promise<ReadonlyMap<string, BaseUser[]>>
   /** Null: a base is searched in the database of the Runtime. */
   indexOf?(areaId: string, base: string): IndexOfBase | null
+  /** Its facts lie in a Neo4j of the customer, too, or are asked together with one. */
+  hasGraph?(areaId: string, base: string): boolean
   /** Reads parts there, for whoever opens one. */
   outside?: OutsideOfBases
   /** Who may read the documents that come from another system with their rights. Left out: there are none. */
@@ -205,7 +211,7 @@ export class KnowledgeBases {
     await store.inArea(areaId, async (tx) => {
       if ((await listBases(tx)).length >= MOST_BASES) throw new BaseRefused('too_many', `This area has ${MOST_BASES} knowledge bases, and there can be no more.`)
       if (!(await addBase(tx, { ...settings, id, madeBy: madeByOf(asker), settings: USUAL_SETTINGS }, clock.now()))) throw new BaseRefused('exists', `There is a knowledge base with the name "${id}" already. Choose another one.`)
-      await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf({ ...settings, writers: settings.writers ?? [] }) } })
+      await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf({ ...settings, writers: settings.writers ?? [], labels: settings.labels ?? [], examples: settings.examples ?? [] }) } })
     }, 'bases.make')
     return this.get(areaId, asker, id)
   }
@@ -221,7 +227,7 @@ export class KnowledgeBases {
       const next: BaseSettings = { ...settingsIn(base), ...changed }
       if (next.owner !== base.owner && !may.give) throw new BaseRefused('not_allowed', 'Only an administrator gives a knowledge base another owner.')
       const [before, after] = [saidOf(settingsIn(base)), saidOf(next)]
-      const isSame = JSON.stringify([base.title, base.about, before]) === JSON.stringify([next.title, next.about, after])
+      const isSame = JSON.stringify([base.title, base.about, base.examples, before]) === JSON.stringify([next.title, next.about, next.examples, after])
       if (isSame) return
       if (seen !== undefined && seen !== tokenOf(base)) throw new BaseRefused('changed', 'Somebody else has changed this knowledge base since you have opened it. Look at it once more, and then change it.')
       const at = clock.now()
@@ -244,8 +250,11 @@ export class KnowledgeBases {
     await store.inArea(areaId, (tx) => baseFor(tx, asker, id, 'set'), 'bases.may_remove')
     const index = this.indexOf(areaId, id)
     if (index) throw new BaseRefused('has_index', `This knowledge base ${index.use === 'read' ? 'is searched in an index' : 'keeps its vectors in an index'} of ${index.title}. An administrator takes that away first, and then it can be deleted.`)
+    if (this.parts.hasGraph?.(areaId, id)) throw new BaseRefused('has_graph', 'The facts of this knowledge base are connected with a Neo4j. An administrator brings them back first, and then it can be deleted.')
     const users = (await usersOf(areaId)).get(id) ?? []
-    if (users.length > 0) throw new BaseRefused('in_use', `${namesOf(users)} ${new Set(users.map(({ package: of, kind, id }) => `${of} ${kind} ${id}`)).size === 1 ? 'uses' : 'use'} this knowledge base. Install releases that do not name it, and wait for the end of their open runs. Then it can be deleted.`)
+    const [byName, byLabel] = [users.filter(({ label }) => label === undefined), users.filter(({ label }) => label !== undefined)]
+    if (byName.length > 0) throw new BaseRefused('in_use', `${namesOf(byName)} ${useOf(byName)} this knowledge base. Install releases that do not name it, and wait for the end of their open runs. Then it can be deleted.`)
+    if (byLabel.length > 0) throw new BaseRefused('in_use', `${namesOf(byLabel)} ${useOf(byLabel)} this knowledge base by its ${labelsOf(byLabel)}. Take that away from it first, and then it can be deleted.`)
     await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'set', { holds: true })
       // the texts of a reading that goes on belong to no document yet
@@ -686,17 +695,22 @@ const notForYou = () => new BaseRefused('not_there', 'There is no such document 
 
 /** Whose the files are that this one hands in for a base. */
 export const giverOf = ({ kind, id }: Asker): FileGiver => ({ kind: kind === 'person' ? 'person' : 'api', id })
-const settingsIn = ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays }: BaseRow): BaseSettings => ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays })
+const settingsIn = ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, examples }: BaseRow): BaseSettings => ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, examples })
 const tokenOf = (base: BaseRow): string => createHash('sha256').update(JSON.stringify(settingsIn(base))).digest('hex').slice(0, 24)
 /** For the record: who may do what. What people have written about the base stays out of it. */
-const saidOf = ({ owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays }: BaseSettings) => ({ owner, editors: [...editors], searchers: [...searchers], agents: [...agents], writers: [...writers], needsApproval, forTests, keepDays })
+const saidOf = ({ owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels }: BaseSettings) => ({ owner, editors: [...editors], searchers: [...searchers], agents: [...agents], writers: [...writers], needsApproval, forTests, keepDays, ...(labels.length > 0 && { labels: [...labels] }) })
 const namesOf = (users: readonly BaseUser[]): string => {
   // a workflow that brings documents and searches too stands there twice
   const names = [...new Set(users.map(({ package: name, title }) => `"${title}" (${name})`))]
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
+const useOf = (users: readonly BaseUser[]): string => (new Set(users.map(({ package: of, kind, id }) => `${of} ${kind} ${id}`)).size === 1 ? 'uses' : 'use')
+const labelsOf = (users: readonly BaseUser[]): string => {
+  const labels = [...new Set(users.map(({ label }) => `"${label}"`))].sort()
+  return `${labels.length === 1 ? 'label' : 'labels'} ${labels.join(' and ')}`
+}
 const TOO_LARGE: ReadonlySet<FileProblem> = new Set(['file_too_large', 'more_than_said'])
-const ofFile = ({ reason, message }: { reason: FileProblem; message: string }): BaseRefused => new BaseRefused(TOO_LARGE.has(reason) ? 'file_too_large' : reason === 'too_many_files' || reason === 'area_full' ? reason : 'bad_file', message)
+const ofFile = ({ reason, message }: { reason: FileProblem; message: string }): BaseRefused => new BaseRefused(TOO_LARGE.has(reason) ? 'file_too_large' : reason === 'too_many_files' || reason === 'area_full' || reason === 'runtime_full' ? reason : 'bad_file', message)
 async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
   yield bytes
 }

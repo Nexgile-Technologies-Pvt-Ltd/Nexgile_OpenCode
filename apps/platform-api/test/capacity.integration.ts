@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { WORKSPACE_DESIRED_STATES, WORKSPACE_STATES } from '@nexgile/platform-client'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
-import { holdsRunner, recountCapacity } from '../src/modules/runners/capacity.ts'
+import { drainsRunner, holdsRunner, recountCapacity } from '../src/modules/runners/capacity.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
@@ -89,8 +89,33 @@ describe('the counter row', () => {
       for (const state of WORKSPACE_STATES) {
         const [r] = (await w.t.admin`select runner_capacity_holds(${desired}, ${state}) as h`) as Array<{ h: number }>
         expect([desired, state, r!.h === 1]).toEqual([desired, state, holdsRunner(desired, state)])
+        const [d] = (await w.t.admin`select runner_capacity_draining(${desired}, ${state}) as d`) as Array<{ d: number }>
+        expect([desired, state, d!.d === 1]).toEqual([desired, state, drainsRunner(desired, state)])
       }
     }
+  })
+
+  test('TIM-4: a workspace that should stop or go and still has its machine counts apart, and the recount repairs that number too', async () => {
+    await stopAll()
+    const id = await stoppedWorkspace(tenants[0]!)
+    const draining = async () => ((await w.t.admin`select draining from runner_capacity where id = 1`)[0] as { draining: number }).draining
+    for (const [desired, state, expected] of [
+      ['running', 'running', 0],
+      ['stopped', 'running', 1],
+      ['stopped', 'stopping', 0],
+      ['stopped', 'stopped', 0],
+      ['deleted', 'deleting', 1],
+      ['deleted', 'deleted', 0],
+      ['stopped', 'starting', 1],
+    ] as const) {
+      await w.t.admin`update workspaces set desired_state = ${desired}, state = ${state} where id = ${id}`
+      expect([desired, state, await draining()]).toEqual([desired, state, expected])
+    }
+    await w.t.admin`update runner_capacity set draining = 9 where id = 1`
+    await recountCapacity(w.t.db, undefined as never, 25)
+    expect(await draining()).toBe(1)
+    await w.t.admin`update workspaces set desired_state = 'stopped', state = 'stopped' where id = ${id}`
+    expect(await draining()).toBe(0)
   })
 
   test('inserts, state changes and deletes keep the count equal to the workspaces that hold a runner', async () => {

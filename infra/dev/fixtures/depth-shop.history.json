@@ -382,6 +382,18 @@
    "message": "Pay again when the card was refused (SHP-21)",
    "add": [
     "services/payments/src/pay-again.ts"
+   ],
+   "change": [
+    {
+     "file": "services/orders/src/payment-answer.ts",
+     "from": "import { moved, type Order } from './order.ts'",
+     "to": "import { cancelOrder } from './cancel-order.ts'\nimport { moved, type Order } from './order.ts'"
+    },
+    {
+     "file": "services/orders/src/payment-answer.ts",
+     "from": "    if (order?.status === 'refused') await",
+     "to": "    if (order?.status === 'refused' && triesLeft === 0) await cancelOrder({ orders, queue, clock }, orderId, 'The card was refused three times')\n    else if (order?.status === 'refused') await"
+    }
    ]
   },
   {
@@ -614,7 +626,7 @@
     {
      "file": "services/orders/src/cancel-order.ts",
      "from": "'This order is paid and can no longer be cancelled.'",
-     "to": "'This order is paid and can no longer be cancelled. You can send it back when it has arrived.'"
+     "to": "'This order is paid and can no longer be cancelled. When it has arrived, you can send back everything but live plants.'"
     }
    ]
   },

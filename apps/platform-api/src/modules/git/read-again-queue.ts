@@ -23,6 +23,8 @@ export async function askToReadAgain(tx: OrgTx, repositoryIds: readonly string[]
           where c.org_id = r.org_id and c.git_repository_id = r.id and p.archived_at is null)
         or exists (select 1 from workspace_repositories wr join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
           where wr.org_id = r.org_id and wr.repository_id = r.id and w.deleted_at is null)
+        or exists (select 1 from environment_repositories er join environments e on e.org_id = er.org_id and e.id = er.environment_id
+          where er.org_id = r.org_id and er.repository_id = r.id and e.deleted_at is null)
       )
     order by r.id`
   for (const { id } of used) {

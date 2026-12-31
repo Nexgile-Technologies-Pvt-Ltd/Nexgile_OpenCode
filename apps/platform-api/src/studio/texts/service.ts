@@ -22,7 +22,7 @@ import { STUDIO_SKILL_LIMITS, STUDIO_TEXT_LIMITS as L, type StudioProject, type 
 import type { z } from 'zod'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
-import { refuseLocked } from '../locks/check.ts'
+import { refuseChange } from '../branches/check.ts'
 import { packageFile } from '../projects/files.ts'
 import { createProject, holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { filesOf, readFiles } from '../projects/store.ts'
@@ -168,7 +168,7 @@ const folderAt = async (tx: OrgTx, id: string, { name, version }: Pick<db.HeldTe
 /** Takes a text into a project, or its newer version, and lets agents read it. What the project changed in it stays, unless the person says otherwise. */
 export async function takeText(env: StudioEnv, tx: OrgTx, by: Writer, projectId: string, input: Taking): Promise<StudioSaved> {
   const project = await holdProject(tx, projectId)
-  await refuseLocked(env, tx, projectId, 'project')
+  await refuseChange(env, tx, by, projectId, 'project')
   if (input.base !== project.version) throw conflict('newer_version', 'Somebody saved a newer version.', { base: input.base, currentVersion: project.version, conflicts: [], total: 0 })
   const text = await db.lockText(tx, input.textId, 'use')
   if (!text) throw noText()
@@ -247,7 +247,7 @@ type Coming = z.output<typeof StudioProjectCreate>['texts']
 type NewProject = Parameters<typeof createProject>
 
 /** An agent has room for so many texts that it always reads. One more would be a file that nobody can read. */
-function refuseFull(answers: ReadonlyArray<{ full: readonly string[] }>): void {
+export function refuseFull(answers: ReadonlyArray<{ full: readonly string[] }>): void {
   const file = answers.flatMap(({ full }) => full)[0]
   if (file !== undefined) throw new ApiError('limit_reached', `An agent always reads at most ${PACKAGE_LIMITS.alwaysRead} texts, and ${file} has so many already.`, { details: { limit: 'studio_always_read', max: PACKAGE_LIMITS.alwaysRead, file } })
 }

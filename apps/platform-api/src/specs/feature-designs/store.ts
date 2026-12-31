@@ -18,7 +18,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { valuesElsewhere } from '../still-says.ts'
 import { updateOf } from '../features.ts'
 import { IS_ITS_RETIREMENT } from '../retirement/store.ts'
-import { isStarterText } from '../starter-text.ts'
+import { isStarterText, starterTexts } from '../starter-text.ts'
 import { projectTemplateText } from '../templates.ts'
 
 export const DESIGN_UPDATE_KIND = 'design_update'
@@ -57,10 +57,20 @@ export async function readDesign(tx: OrgTx, documentId: string): Promise<DesignD
 
 /** Whether nobody has written in the design yet. */
 export async function isUnwritten(tx: OrgTx, design: Pick<DesignDocument, 'projectId' | 'scope' | 'title' | 'markdown'>): Promise<boolean> {
-  const own = await projectTemplateText(tx, design.projectId, designTemplateType(design.scope)!)
+  return isStarter(design, await projectTemplateText(tx, design.projectId, designTemplateType(design.scope)!))
+}
+
+function isStarter(design: Pick<DesignDocument, 'scope' | 'title' | 'markdown'>, projectTemplate: string | undefined): boolean {
   const starters = SPEC_LANGUAGES.map((language) => newDesignDocMarkdown(design.scope, design.title, { language }))
-  if (own !== undefined) starters.push(newDesignDocMarkdown(design.scope, design.title, { projectTemplate: own }))
+  if (projectTemplate !== undefined) starters.push(newDesignDocMarkdown(design.scope, design.title, { projectTemplate }))
   return !hasOwnText(design.markdown, starters)
+}
+
+/** The designs of features of one project that nobody has written in yet. */
+async function unwrittenOf(tx: OrgTx, projectId: string, designs: ReadonlyArray<{ id: string; title: string; markdown: string }>): Promise<ReadonlySet<string>> {
+  if (designs.length === 0) return new Set()
+  const own = await projectTemplateText(tx, projectId, designTemplateType('feature')!)
+  return new Set(designs.flatMap((d) => (isStarter({ ...d, scope: 'feature' }, own) ? [d.id] : [])))
 }
 
 interface UpdateRow {
@@ -102,44 +112,54 @@ interface FinishedSpecRead extends FinishedSpecRow {
  * that somebody wrote are left out.
  */
 export async function finishedSpecs(tx: OrgTx, of: { projectId: string; featureId?: string | undefined } | { designIds: readonly string[] }): Promise<FinishedSpecRow[]> {
-  const isDesign = 'designIds' in of
-  const pairs = isDesign
-    ? tx.fragment`
-        select d.id as design_id, d.design_feature_id as feature_id, p.spec_id from spec_documents d
-        join lateral (
-          select l.spec_id from spec_feature_links l where l.org_id = d.org_id and l.document_id = d.design_feature_id
-          union select q.spec_id from spec_design_updates q where q.org_id = d.org_id and q.document_id = d.id) p on true
-        where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(of.designIds)}::uuid[])`
-    : tx.fragment`
-        select d.id as design_id, l.document_id as feature_id, l.spec_id from spec_feature_links l
-        left join spec_documents d on d.org_id = l.org_id and d.design_feature_id = l.document_id and d.deleted_at is null
-        where l.org_id = ${tx.orgId} and l.project_id = ${of.projectId} and (${of.featureId ?? null}::uuid is null or l.document_id = ${of.featureId ?? null}::uuid)`
+  // Each table of the project is read once: joined directly, PostgreSQL went through all of its designs again for each spec and each feature it
+  // changes (12 s with 1,000 designs) while its statistics did not know rows that were just written (BIG-1).
+  const pairs =
+    'designIds' in of
+      ? tx.fragment`
+          pairs as materialized (
+            select d.id as design_id, d.design_feature_id as feature_id, p.spec_id from spec_documents d
+            join lateral (
+              select l.spec_id from spec_feature_links l where l.org_id = d.org_id and l.document_id = d.design_feature_id
+              union select q.spec_id from spec_design_updates q where q.org_id = d.org_id and q.document_id = d.id) p on true
+            where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(of.designIds)}::uuid[]))`
+      : tx.fragment`
+          changed as materialized (
+            select l.document_id, l.spec_id from spec_feature_links l
+            where l.org_id = ${tx.orgId} and l.project_id = ${of.projectId} and (${of.featureId ?? null}::uuid is null or l.document_id = ${of.featureId ?? null}::uuid)),
+          designs as materialized (
+            select d.id, d.design_feature_id from spec_documents d
+            where d.org_id = ${tx.orgId} and d.design_feature_id = any(array(select document_id from changed)) and d.deleted_at is null),
+          pairs as materialized (select d.id as design_id, l.document_id as feature_id, l.spec_id from changed l left join designs d on d.design_feature_id = l.document_id)`
   const rows = await tx.named('specs.feature_designs.finished_specs')<FinishedSpecRead>`
-    with pairs as (${pairs})
-    select p.design_id as "designId", p.feature_id as "featureId", s.id as "specId", s.slug, s.title, s.project_id as "projectId", s.type, s.finished_at as "finishedAt", s.finish_count as finish,
+    with ${pairs},
+    finished as materialized (
+      select p.design_id, p.feature_id, s.id, s.org_id, s.slug, s.title, s.project_id, s.type, s.finished_at, s.finish_count
+      from pairs p join specs s on s.org_id = ${tx.orgId} and s.id = p.spec_id and s.deleted_at is null and s.finished_at is not null)
+    select s.design_id as "designId", s.feature_id as "featureId", s.id as "specId", s.slug, s.title, s.project_id as "projectId", s.type, s.finished_at as "finishedAt", s.finish_count as finish,
            t.title as "documentTitle", case when t.size_bytes < ${STARTER_BYTES} then t.markdown end as "shortText",
            u.state as "updateState", u.reason as "updateReason", u.job_id as "updateJobId", u.at as "updateAt",
            j.status as "jobStatus", j.error_code as "jobError", j.suggestion_count as "jobSuggestions", j.finished_at as "jobFinishedAt",
            coalesce(w.waiting, 0)::int as waiting,
            coalesce(d.updated_at > s.finished_at and d.markdown_sha256 is distinct from (
              select v.markdown_sha256 from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and v.created_at <= s.finished_at order by v.created_at desc, v.id desc limit 1), false) as "isChangedSince"
-    from pairs p
-    join specs s on s.org_id = ${tx.orgId} and s.id = p.spec_id and s.deleted_at is null and s.finished_at is not null
+    from finished s
     join spec_documents t on t.org_id = s.org_id and t.spec_id = s.id and t.kind = 'design' and t.deleted_at is null
-    left join spec_documents d on d.org_id = s.org_id and d.id = p.design_id
-    left join spec_design_updates u on u.org_id = s.org_id and u.spec_id = s.id and u.document_id = p.design_id and u.finish = s.finish_count
+    left join spec_documents d on d.org_id = s.org_id and d.id = s.design_id
+    left join spec_design_updates u on u.org_id = s.org_id and u.spec_id = s.id and u.document_id = s.design_id and u.finish = s.finish_count
     left join agent_jobs j on j.org_id = u.org_id and j.id = u.job_id
     left join lateral (
       select count(*) as waiting from spec_suggestions g where g.org_id = u.org_id and g.document_id = u.document_id and g.status = 'pending' and g.source = 'agent' and g.source_ref->>'agentRunId' = u.job_id::text) w on true
-    where p.feature_id is null or not ${IS_ITS_RETIREMENT(tx, tx.fragment`p.feature_id`, tx.fragment`s.id`)}
+    where s.feature_id is null or not ${IS_ITS_RETIREMENT(tx, tx.fragment`s.feature_id`, tx.fragment`s.id`)}
     order by s.finished_at desc, s.id desc
     limit ${SPECS_MAX}`
   const out: FinishedSpecRow[] = []
   // a spec that changes several features is looked at once
   const written = new Map<string, boolean>()
+  const isStart = starterTexts(tx)
   for (const { projectId, type, documentTitle, shortText, ...row } of rows) {
     let own = written.get(row.specId)
-    if (own === undefined) written.set(row.specId, (own = shortText === null || !(await isStarterText(tx, 'design', { projectId, title: documentTitle, type, markdown: shortText }))))
+    if (own === undefined) written.set(row.specId, (own = shortText === null || !(await isStart('design', { projectId, title: documentTitle, type, markdown: shortText }))))
     if (own) out.push(row)
   }
   return out
@@ -164,8 +184,7 @@ export async function specsTakenIn(tx: OrgTx, projectId: string): Promise<Readon
   const short = await tx.named('specs.feature_designs.short')<{ id: string; title: string; markdown: string }>`
     select id, title, markdown from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'system_design' and design_scope = 'feature' and deleted_at is null and size_bytes < ${STARTER_BYTES}`
-  const unwritten = new Set<string>()
-  for (const design of short) if (await isUnwritten(tx, { projectId, scope: 'feature', ...design })) unwritten.add(design.id)
+  const unwritten = await unwrittenOf(tx, projectId, short)
   // of a feature without a design it is in none
   const isOpen = (row: FinishedSpecRow) => isNotIn(row) || unwritten.has(row.designId!)
   const open = new Set(rows.filter(isOpen).map((row) => row.specId))
@@ -201,10 +220,11 @@ export async function featureDesigns(tx: OrgTx, projectId: string, featureId?: s
   const specs = Map.groupBy(await finishedSpecs(tx, { projectId, featureId }), (row) => row.featureId)
   // only a design that is newer than every finished spec would be said to be up to date
   const old = new Map((await valuesElsewhere(tx, projectId, features.filter((f) => f.designId !== null).map((f) => f.featureId))).flatMap(({ rule, was, now, places }) => places.filter((p) => p.on === 'design').map((p) => [p.id, { rule: rule.name, was, now }] as const)))
+  const unwritten = await unwrittenOf(tx, projectId, features.flatMap((f) => (f.designId !== null && f.shortText !== null ? [{ id: f.designId, title: f.title!, markdown: f.shortText }] : [])))
   const out: FeatureDesign[] = []
   for (const f of features) {
     const own = specs.get(f.featureId) ?? []
-    const isEmpty = f.designId !== null && f.shortText !== null && (await isUnwritten(tx, { projectId, scope: 'feature', title: f.title!, markdown: f.shortText }))
+    const isEmpty = f.designId !== null && unwritten.has(f.designId)
     // what nobody wrote yet lacks all of them; it is no alert but a first text to write
     const behind = isEmpty ? [] : own.filter(isBehind)
     const state: FeatureDesignState =

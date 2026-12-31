@@ -6,8 +6,8 @@
  * | action | offered for `myAccess` | and when the state is |
  * |---|---|---|
  * | Open | owner, editor, viewer (a viewer's workspace page is read only, WEB-05) | not being deleted |
- * | Start | owner, editor, viewer, manage | stopped or failed, and not asked to run already |
- * | Stop | owner, editor, manage | asked to run: on its way to running, or running |
+ * | Start | owner, editor, viewer, manage | stopped or failed, not asked to run already, and not in line for its start (TIM-4) |
+ * | Stop | owner, editor, manage | asked to run: on its way to running, or running; in line it is taken out of it |
  * | Settings | owner, manage | not being deleted |
  * | Delete | owner, manage | not being deleted |
  *
@@ -18,6 +18,7 @@
  * `git.installation.manage` (owner, admin).
  */
 import { roleAllows, type OrgRole, type Workspace, type WorkspaceAccessLevel } from '@nexgile/platform-client'
+import { isInLine } from './state-labels'
 
 export type WorkspaceAction = 'open' | 'start' | 'stop' | 'settings' | 'delete'
 
@@ -37,7 +38,7 @@ export function managesWorkspace(ws: Pick<Workspace, 'myAccess'>, orgRole: OrgRo
 }
 
 /** The actions the home shows for a workspace, in the order it shows them. */
-export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState' | 'cowork'> & { owner?: { left: boolean } }, orgRole?: OrgRole): WorkspaceAction[] {
+export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState' | 'cowork' | 'line'> & { owner?: { left: boolean } }, orgRole?: OrgRole): WorkspaceAction[] {
   const own = BY_ACCESS[ws.myAccess] ?? []
   const allowed = IN_ORDER.filter(action => own.includes(action) || (managesWorkspace(ws, orgRole) && BY_ACCESS.manage.includes(action)))
   const gone = ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted'
@@ -49,9 +50,9 @@ export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'des
         return true
       case 'start':
         // Without an owner nobody starts it (`owner_left`): an admin passes it on first
-        return !ws.owner?.left && ws.desiredState !== 'running' && (ws.state === 'stopped' || ws.state === 'failed')
+        return !ws.owner?.left && !isInLine(ws) && ws.desiredState !== 'running' && (ws.state === 'stopped' || ws.state === 'failed')
       case 'stop':
-        return ws.desiredState === 'running'
+        return ws.desiredState === 'running' || isInLine(ws)
       case 'settings':
       case 'delete':
         return true

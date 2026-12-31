@@ -13,13 +13,13 @@
 import type { Page } from '@playwright/test'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { copyElsewhere, pasteElsewhere } from '../support/clipboard.ts'
+import { copyElsewhere, pasteElsewhere, pasteIntoSheet } from '../support/clipboard.ts'
 import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves, filesOf } from './support/code.ts'
-import { example, makeProject, projectPath } from './support/projects.ts'
+import { deletedBeforePress, example, makeProject, projectPath } from './support/projects.ts'
 import { approveAll } from './support/releases.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 import { active, approvers, APPROVERS, cells, checked, editor, grid, ROWS, tablesPath, tableWith } from './support/tables.ts'
@@ -185,11 +185,11 @@ test('a table comes from a spreadsheet and goes back into one', async ({ page, o
   // The same out again: with the names of the columns, and as a spreadsheet takes it
   await page.locator('[data-table-tool="copy-all"]').click()
   await expect(page.locator('[data-table-told]')).toHaveText(en('studio.tables.told.copied'))
-  const copied = await pasteElsewhere(page)
-  expect(copied.trimEnd().split(/\r?\n/)).toHaveLength(4)
+  const copied = await pasteIntoSheet(page)
+  expect(copied.text.trimEnd().split(/\r?\n/)).toHaveLength(4)
   // A spreadsheet takes the table before the text. It says which cells are numbers, so that no other cell becomes a day or a formula
   const isMarked = { amount: /<td[^>]*x:str[^>]*>&gt;= 1234\.50</, formula: /<td[^>]*x:str[^>]*>'=1\+1</ }
-  for (const mark of Object.values(isMarked)) expect(await pasteElsewhere(page, 'text/html')).toMatch(mark)
+  for (const mark of Object.values(isMarked)) expect(copied.html).toMatch(mark)
   // Pasted over an empty table, it is the same table; the line with the names is no row
   const before = await Promise.all(['only', 'row-1', 'row-2'].map((row) => cells(page, row)))
   await page.locator('[data-cell="0:0"]').click()
@@ -205,10 +205,10 @@ test('a table comes from a spreadsheet and goes back into one', async ({ page, o
   await page.locator('[data-cell="0:0"]').click()
   await page.keyboard.press('Shift+ArrowRight')
   await page.keyboard.press('Control+c')
-  expect(await pasteElsewhere(page)).toBe('3/4\t4.5')
-  const part = await pasteElsewhere(page, 'text/html')
-  expect(part).toMatch(/<td[^>]*x:str[^>]*>3\/4</)
-  expect(part).toMatch(/<td[^>]*x:num="4\.5"[^>]*>4\.5</)
+  const part = await pasteIntoSheet(page)
+  expect(part.text).toBe('3/4\t4.5')
+  expect(part.html).toMatch(/<td[^>]*x:str[^>]*>3\/4</)
+  expect(part.html).toMatch(/<td[^>]*x:num="4\.5"[^>]*>4\.5</)
   await page.keyboard.press('Control+z')
   await expect(saveBar(page)).toHaveCount(0)
 
@@ -730,8 +730,7 @@ test('two people, a closed tab, a save that fails, and a project that is deleted
   // Deleted meanwhile
   await page.locator('[data-cell="2:4"]').click()
   await press(page, '2', 'Enter')
-  await platformClient(page.request).call('studio.projects.delete', { params: { orgId: org.id, projectId: project.id } })
-  await saveBar(page).click()
+  await deletedBeforePress(saveBar(page), org, project)
   await expect(page.locator('[data-project-deleted]')).toBeVisible()
   await page.locator('[data-project-deleted]').getByRole('button').click()
   await page.locator('[data-kept-draft]').getByRole('button', { name: en('studio.code.kept.goOn') }).click()

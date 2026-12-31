@@ -6,7 +6,10 @@
  * changed between two states of the folder, whatever commits brought it, and joining it with what Studio has is the same as joining two
  * people's saves. Where only a person can say what goes on, it throws `OutOfStep`, and the decision of that person comes back with the
  * next round. Every step is kept as soon as the host has done it: a job that dies goes on where the last one was, and finds a commit that
- * nobody noted by its content and the line in its text.
+ * nobody noted by its content and the line in its text. A repository without a commit gets a README as its first one.
+ *
+ * A branch that was made in Studio is made in the repository first, at the commit that holds the version it was made from (BLD-8). So both
+ * places know what two branches have in common. One that somebody made in Git gets here what its folder has beside the main one.
  */
 import { bytesOfWords } from '@nexgile/agent-spec/files'
 import type { TextFiles } from '@nexgile/agent-spec/merge'
@@ -18,10 +21,11 @@ import { keepVersions } from '../projects/sittings.ts'
 import { findProject, findVersion, findVersions, versionNumbers } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
+import { PLACE_WAIT_MS } from './env.ts'
 import { ATTRIBUTES_FILE, ATTRIBUTES_TEXT, changedBlobs, folderOf, inFolder, sentenceOf, textOf, withLineEndsOf, type Folder } from './folder.ts'
-import { keepRead, keepStep, keepWritten, versionAt, type Decision, type LinkRow, type Place, type RequestPlace } from './links.ts'
+import { beginningOf, keepRead, keepStep, keepWritten, putStart, versionAt, type Decision, type LinkRow, type Place, type RequestPlace } from './links.ts'
 import { OutOfStep, PASSING, problemOfHost, problemOfSave, type ProblemFacts } from './problems.ts'
-import { branchName, commitText, requestText, versionOfCommit } from './texts.ts'
+import { branchName, commitText, README, readmeOf, requestText, versionOfCommit } from './texts.ts'
 import { VersionFiles, type InOrg } from './versions.ts'
 
 /** Somebody connected the project with another place, or disconnected it, while a job worked on it. */
@@ -32,9 +36,6 @@ export class LeaseLost extends Error {
 export class HandOver extends Error {
   override readonly name = 'HandOver'
 }
-
-/** A job waits longer for a place to read a whole package than a person does. */
-const PLACE_WAIT_MS = 60_000
 
 export interface RoundOptions {
   env: StudioEnv & { places: PackagePlaces }
@@ -54,6 +55,8 @@ type At = Place & { commit: string }
 type Head = { commitSha: string; treeSha: string }
 type Blobs = Map<string, string>
 
+/** So long a repository that was just made can be missing at its host. */
+const NEW_FOR_MS = 5 * 60_000
 /** Files read from a host at once. */
 const AT_ONCE = 8
 const same = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean => a.size === b.size && [...a].every(([path, blob]) => b.get(path) === blob)
@@ -76,8 +79,11 @@ export class Round {
 
   async run(): Promise<void> {
     this.newest = (await this.o.inOrg((tx) => findProject(tx, this.o.link.projectId)))!.version
+    if (this.o.link.start === 'begin') await this.beginRepository()
+    if (this.o.link.start === 'make') await this.makeBranch()
     const merged = await this.followRequest()
     const head = await this.headOf(this.o.link.branch)
+    if (this.o.link.start === 'take') await this.takeBranch(head)
     // merged between the two looks: from the branch alone, what Studio wrote itself would be a change of somebody else
     if (!merged && this.request?.open && head.commitSha !== this.place.commit && (await this.followRequest())) throw new GitHostBranchMovedError(this.o.link.branch)
     if (this.place.commit === null) await this.begin(head)
@@ -97,7 +103,82 @@ export class Round {
     if (head) return head
     // the host's own 404 when it is the repository that is gone
     await host.assertReadable?.(ref)
-    throw new OutOfStep({ code: 'branch_gone' })
+    if (branch !== this.o.link.branch || this.decided('branch_gone', null)?.take !== 'studio') throw this.problem('branch_gone', null)
+    await this.makeBranch()
+    const made = await host.getBranchHead(ref, branch)
+    if (!made) throw new GitHostBranchMovedError(branch)
+    return made
+  }
+
+  /** The first commit of a repository that has none: a README that says what is there. Nothing for one in which somebody began already. */
+  private async beginRepository(): Promise<void> {
+    const { host, ref, link, title, address } = this.o
+    try {
+      if ((await host.listBranches(ref, 1)).branches.length === 0) await this.writing(() => host.firstCommit(ref, { branch: link.branch, path: README, ...readmeOf(ref.name, title, link.folder, address) }))
+    } catch (err) {
+      if (err instanceof GitHostBranchMovedError) throw err
+      // GitHub gives the App a repository that it made itself some seconds later
+      const facts = problemOfHost(err, false)
+      if ((facts?.code === 'repository_gone' || facts?.code === 'no_access') && Date.now() - link.connectedAt.getTime() < NEW_FOR_MS) throw new OutOfStep({ code: 'not_answering', said: facts.said })
+      throw err
+    }
+    await this.keep({ started: true })
+  }
+
+  // ── a branch that is new here or there ─────────────────────────────────────
+
+  /** Makes the branch in the repository, unless it is there. */
+  private async makeBranch(): Promise<void> {
+    const { host, ref, link, inOrg } = this.o
+    const there = await host.getBranchHead(ref, link.branch)
+    if (there && there.commitSha !== link.startCommit) {
+      // Somebody made one with this name. When its folder is what this branch began with, the two are one; otherwise the first look says what differs.
+      const isOne = this.place.commit === null && link.start === 'make' && this.newest > 1 && same(await this.versions.of(1), heldBy(await this.folderAt(there.treeSha)))
+      return this.keep({ started: true, ...(isOne && { place: { version: 1, commit: there.commitSha, together: null } }) })
+    }
+    const commit = there?.commitSha ?? (await this.beginning())
+    if (!there) {
+      // kept before there is a branch: a job that is stopped now finds it again
+      if (link.start === 'make') await inOrg((tx) => putStart(tx, link.projectId, 'make', commit))
+      await this.writing(() => host.createBranch(ref, link.branch, commit))
+    }
+    const { place } = this
+    // what the folder holds there is looked up: the first version with something else in it is the first commit
+    await this.keep({ started: true, place: place.commit === commit ? place : place.commit === null ? { version: place.version, commit, together: place.version + 1 } : this.over(this.newest, commit) })
+  }
+
+  /** The commit at which the branch is made: its own last one, or the one that holds the version from which the branch was made. */
+  private async beginning(): Promise<string> {
+    const { host, ref, link, inOrg } = this.o
+    const isThere = async (commit: string | null | undefined): Promise<boolean> => !!commit && (await host.getCommit(ref, commit)) !== null
+    if (await isThere(this.place.commit)) return this.place.commit!
+    const from = await inOrg((tx) => beginningOf(tx, link.projectId))
+    if (from) {
+      // the commit of that version may be a minute away, and the two would have it as two commits
+      if (from.commit === null || (from.isAtWork && from.at?.version !== from.version)) throw new OutOfStep({ code: 'main_first' })
+      if (from.at && (await isThere(from.at.commit))) return from.at.commit
+      // it has none, because nobody wrote the earlier versions there: before the first one that they wrote
+      const [before] = (from.after && (await host.parentsOf?.(ref, from.after))) || []
+      if (before) return before
+      if (await isThere(from.commit)) return from.commit
+    }
+    const head = link.defaultBranch === null || link.defaultBranch === link.branch ? null : await host.getBranchHead(ref, link.defaultBranch)
+    if (!head) throw new OutOfStep({ code: 'branch_gone' })
+    return head.commitSha
+  }
+
+  /**
+   * The first look at a branch that somebody made over there. This one began as the version that the main one had at the commit that the
+   * two have in common: what changed in the folder since is the next version. Without such a version the whole folder is.
+   */
+  private async takeBranch(head: Head): Promise<void> {
+    const { host, ref, link } = this.o
+    const base = link.startCommit === null ? null : await host.getCommit(ref, link.startCommit)
+    if (base && same(await this.versions.of(1), heldBy(await this.folderAt(base.treeSha)))) return this.keep({ started: true, place: { version: 1, commit: base.commitSha, together: null } })
+    const last = await this.lastOfFolder(head.commitSha)
+    // somebody changed it here before the job came
+    if (this.newest > 1 || this.wantsStudio(last)) return this.keep({ started: true })
+    await this.takeWhole(await this.folderAt(head.treeSha), head, (place) => ({ place, started: true }))
   }
 
   private async folderAt(treeSha: string): Promise<Folder> {
@@ -346,7 +427,13 @@ export class Round {
   private pusherOf(...commits: string[]): StudioActor {
     const { pushedBy, pushedCommit } = this.o.link
     const userId = pushedCommit !== null && commits.includes(pushedCommit) ? pushedBy : null
-    return { userId, audit: userId ? { type: 'user', id: userId } : { type: 'webhook', id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+    return { userId, decidedBy: this.decider(commits), audit: userId ? { type: 'user', id: userId } : { type: 'webhook', id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+  }
+
+  /** Who decided that this commit comes in, when somebody did. A protected branch takes it from nobody else (BLD-8). */
+  private decider(commits: readonly string[]): string | null {
+    const { decision, decidedBy } = this.o.link
+    return decision && commits.includes(decision.commit ?? '') && decision.version === this.newest ? decidedBy : null
   }
 
   // ── from Studio to Git ─────────────────────────────────────────────────────
@@ -478,14 +565,14 @@ export class Round {
   }
 
   /** What a person decided about this commit of the folder and the version that is the newest one still. */
-  private decided(code: StudioGitProblemCode, commit: string): Decision | null {
+  private decided(code: StudioGitProblemCode, commit: string | null): Decision | null {
     const { decision } = this.o.link
     return decision?.code === code && decision.commit === commit && decision.version === this.newest ? decision : null
   }
 
   /** The folder shall have Studio's files, whatever Git has there. */
   private wantsStudio(commit: string): boolean {
-    return (['both_have_package', 'history_rewritten', 'folder_gone', 'not_readable', 'limit'] as const).some((code) => this.decided(code, commit)?.take === 'studio')
+    return (['both_have_package', 'history_rewritten', 'folder_gone', 'not_readable', 'limit', 'protected_here'] as const).some((code) => this.decided(code, commit)?.take === 'studio')
   }
 
   private problem(code: StudioGitProblemCode, commit: string | null, facts: Partial<ProblemFacts> = {}): OutOfStep {
@@ -501,7 +588,7 @@ export class Round {
 
   private async keepIn(tx: Parameters<typeof keepStep>[0], to: Kept): Promise<void> {
     const next = { place: to.place ?? this.place, request: to.request === undefined ? this.request : to.request, others: to.others ?? this.others }
-    if (!(await keepStep(tx, this.o.link.projectId, this.o.leaseId, new Date(this.o.env.now()), next))) throw new LeaseLost()
+    if (!(await keepStep(tx, this.o.link.projectId, this.o.leaseId, new Date(this.o.env.now()), { ...next, ...(to.started && { started: true }) }))) throw new LeaseLost()
     Object.assign(this, next)
   }
 }
@@ -511,4 +598,6 @@ interface Kept {
   place?: Place
   request?: RequestPlace | null
   others?: LinkRow['others']
+  /** What had to be done first with the branch is done. */
+  started?: true
 }

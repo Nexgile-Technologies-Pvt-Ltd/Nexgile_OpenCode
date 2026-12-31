@@ -21,6 +21,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   doorRequestsPerMinute: 'setting.doorRequestsPerMinute',
   eventAddresses: 'setting.eventAddresses',
   fileDays: 'setting.fileDays',
+  guards: 'setting.guards',
   improvesIn: 'setting.improvesIn',
   memoryServices: 'setting.memoryServices',
   modelConnections: 'setting.modelConnections',
@@ -30,8 +31,12 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   pageOwners: 'setting.pageOwners',
   parts: 'setting.parts',
   quality: 'setting.quality',
+  qualityRounds: 'setting.qualityRounds',
+  reports: 'setting.reports',
   runQuestions: 'setting.runQuestions',
   schedules: 'setting.schedules',
+  secrets: 'setting.secrets',
+  tellsUse: 'setting.tellsUse',
   tellsWhoChanged: 'setting.tellsWhoChanged',
   testsFromCases: 'setting.testsFromCases',
   usage: 'setting.usage',
@@ -80,6 +85,10 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   if (name.startsWith('channels.')) {
     const { name: bot } = value as { name?: unknown }
     if (typeof bot === 'string') return t('changes.value.channel', { bot: visible(bot) })
+  }
+  if (name.startsWith('secrets.')) {
+    const { title } = value as { title?: unknown }
+    if (typeof title === 'string') return visible(title)
   }
   if (name.startsWith('memoryServices.')) {
     const { address } = value as { address?: unknown }

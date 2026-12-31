@@ -1,7 +1,10 @@
 /**
  * The facts of a feature, as the one line under its name (PGE-5, `editor/FactsLine.tsx`): whether it leaves the product, where it is
- * live, which open specs change it, in which releases it is, who looks after it, how it works inside, how much code belongs to it, how far its rules can be
+ * live, which open specs change it, how far the work items of its page are (DPH-7), in which releases it is, who looks after it, how it works inside, how much code belongs to it, how far its rules can be
  * relied on, and what is still open. Each is read once, and again on the project's events.
+ *
+ * EAS-1 (`specs.full_depth`): the page begins with its text. Only what whoever reads the text has to know stays above it, such as the feature's end; all of
+ * the facts stand open at the top of **Connections** in the panel beside it.
  *
  * Whoever has a part of the project only is told nothing of the rest of it, so there is no line for them.
  */
@@ -10,18 +13,20 @@ import { useTranslation } from 'react-i18next'
 import type { FeatureConnected, FeatureRetirement, ProjectDocumentSummary, Release, SpecProjectDetail } from '@nexgile/platform-client'
 import { rulesIn } from '@nexgile/spec-model/rule-certainty'
 import { formatNumber } from '../../format'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
+import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useLookedAfter } from '../differences/LooksAfterThis'
-import { useDocumentFrame } from '../editor/DocumentFrame'
-import { FactsLine, type Fact } from '../editor/FactsLine'
+import { InFrame, useDocumentFrame } from '../editor/DocumentFrame'
+import { FactsBeside, FactsLine, type Fact } from '../editor/FactsLine'
 import { useWorksInside } from '../feature-designs/HowItWorksInside'
 import { countsWords, markedCounts } from '../feature-rules/certainty'
 import { useRules } from '../feature-rules/rule-list'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useFeatureNext } from '../one-page/useFeatureNext'
 import { usePointsOfDocument } from '../open-points/PointsOfDocument'
 import { releasePath, releasesPath, specPath } from '../paths'
 import { codeFact, FactList, FACTS_LISTED, personFact, pointsFact, ShowAll, type T } from '../product-docs/facts'
@@ -60,21 +65,23 @@ const LINK = 'rounded-sm underline underline-offset-2 wrap-anywhere focus-visibl
 
 export interface FeatureFactsProps {
   client: SpecsClient
-  orgId: string
-  orgSlug: string
+  org: CurrentOrg
   project: SpecProjectDetail
-  document: Pick<ProjectDocumentSummary, 'id' | 'retiredAt'>
+  document: Pick<ProjectDocumentSummary, 'id' | 'title' | 'retiredAt'>
   /** What the panel of its retirement read (`RetirementPanel`). */
   retirement: FeatureRetirement | null
 }
 
-export function FeatureFacts({ client, orgId, orgSlug, project, document, retirement }: FeatureFactsProps) {
+export function FeatureFacts({ client, org, project, document, retirement }: FeatureFactsProps) {
   const { t } = useTranslation()
+  const { orgId, slug: orgSlug } = org
   const { day } = useVersionTimes()
   const frame = useDocumentFrame()
   const me = useSession().session?.user.id ?? null
   const { id: documentId } = document
   const releasesOn = useFlag('specs.releases', orgId)
+  const isInDepth = useSetFlag('specs.full_depth', orgId)
+  const isBeside = isInDepth && frame !== null
 
   const readConnected = useCallback((): Promise<FeatureConnected> => client.call('specs.features.connected', { params: { orgId, documentId } }), [client, orgId, documentId])
   const connected = useQuietRead(readConnected, orgId, project.id).state
@@ -85,6 +92,8 @@ export function FeatureFacts({ client, orgId, orgSlug, project, document, retire
   const points = usePointsOfDocument(client, orgId, project.id, documentId)
   const rules = useRules(documentId)
   const inside = useWorksInside({ client, orgId, orgSlug, project, featureId: documentId, on: 'feature' })
+  // DPH-7: from here to work items and to Cowork
+  const work = useFeatureNext({ on: isInDepth && document.retiredAt === undefined, client, org, project, feature: { id: documentId, title: document.title }, design: inside.design, writeDesign: inside.write })
 
   const retiring = retirementWords(document.retiredAt, retirement, day, t)
   const [specs, codeLinks, codeCount] = connected.status === 'ready' ? [connected.value.specs.filter(({ state }) => state === 'open'), connected.value.codeLinks, connected.value.counts.codeLinks] : [[], [], 0]
@@ -137,6 +146,7 @@ export function FeatureFacts({ client, orgId, orgSlug, project, document, retire
         </FactList>
       ),
     },
+    work.fact,
     personFact({ client, orgId, project, documentId, read: looked }, me, t),
     inside.fact,
     codeFact(codeLinks.map(codePlace), codeCount, codeLinks.filter(({ status }) => status === 'missing').length, t),
@@ -155,7 +165,9 @@ export function FeatureFacts({ client, orgId, orgSlug, project, document, retire
   ]
   return (
     <div className="flex min-w-0 flex-col gap-2" data-feature-facts="">
-      <FactsLine facts={facts} isReading={isReading} />
+      <FactsLine facts={isBeside ? facts.filter((fact) => fact && fact.isWarning) : facts} isReading={isReading && !isBeside} />
+      {isBeside && <InFrame part="facts" isLazy><FactsBeside title={t('specs.features.depth.facts')} facts={facts} isReading={isReading} /></InFrame>}
+      {work.dialog}
       {places.answer && <ShownForPlace orgSlug={orgSlug} projectKey={project.key} answer={places.answer} chosen={places.chosen} />}
     </div>
   )

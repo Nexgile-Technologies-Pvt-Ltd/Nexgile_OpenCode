@@ -15,12 +15,14 @@ export const isWebsite = (source: Source): source is WebsiteSource => source.web
 export const isOfSystem = (source: Source): source is SystemSource => source.system !== null
 export type Reading = NonNullable<Source['last']>
 export type Report = Answer<'knowledge_bases.source_pages'>
+export type TriedPage = Answer<'knowledge_bases.try_page'>
+export type NoBrowser = Answer<'knowledge_bases.sources'>['noBrowser']
 export type ReportedPage = Report['pages'][number]
 export type PageGroup = ReportedPage['group']
 type T = Pick<Texts, 't' | 'language'>
 
 /** As `packages/agent-runtime/src/knowledge-sources` has them. `scripts/__tests__/sources-page.test.ts` holds both against each other. */
-export const LIMITS = { sources: 20, starts: 10, patterns: 50, deepest: 20, pages: 10_000, title: 200, pattern: 500, address: 1_000 } as const
+export const LIMITS = { sources: 20, starts: 10, patterns: 50, deepest: 20, pages: 10_000, title: 200, pattern: 500, address: 1_000, selector: 500, places: 10 } as const
 export const USUAL = { depth: 4, most: 2_000, repeats: '0 2 * * *' } as const
 
 // --- How often ------------------------------------------------------------------------------------------------------------------------------
@@ -108,7 +110,16 @@ export interface WrittenSource {
   files: boolean
   /** Empty: none signs in. */
   connection: string
+  read: WayToRead
+  /** An element as a style sheet names it. Empty: none. */
+  waitsFor: string
+  leavesOut: string
+  /** One host in each line. */
+  places: string
 }
+export type WayToRead = Website['read']
+/** As people choose them: the one of before first. */
+export const WAYS_TO_READ = ['plain', 'browser', 'auto'] as const satisfies WayToRead[]
 export type FieldName = keyof WrittenSource
 export type WrongSource = Partial<Record<FieldName, TextKey>>
 
@@ -119,13 +130,30 @@ export function numberOf(text: string): number | null {
   return /^\d{1,9}$/.test(digits) ? Number(digits) : null
 }
 
-export const newSource = (texts: T): WrittenSource => ({ start: '', title: '', taken: '', depth: String(USUAL.depth), most: numberText(texts, USUAL.most), repeats: USUAL.repeats, files: false, connection: '' })
-export const writtenOf = (texts: T, { title, repeats, website: { start, take, leave, depth, most, files, connection } }: Pick<WebsiteSource, 'title' | 'repeats' | 'website'>): WrittenSource => ({
+export const newSource = (texts: T): WrittenSource => ({ start: '', title: '', taken: '', depth: String(USUAL.depth), most: numberText(texts, USUAL.most), repeats: USUAL.repeats, files: false, connection: '', read: 'plain', waitsFor: '', leavesOut: '', places: '' })
+export const writtenOf = (texts: T, { title, repeats, website: { start, take, leave, depth, most, files, connection, read, waitsFor, leavesOut, places } }: Pick<WebsiteSource, 'title' | 'repeats' | 'website'>): WrittenSource => ({
   start: start.join('\n'), title, taken: takenText(texts, { take, leave }), depth: String(depth), most: numberText(texts, most), repeats, files, connection: connection ?? '',
+  read, waitsFor: waitsFor ?? '', leavesOut: leavesOut ?? '', places: places.join('\n'),
 })
 
+/** Whether a style sheet could say this. Only a browser knows it, and without one the Runtime says it. */
+function isSelector(text: string): boolean {
+  if (text.trim() === '' || !('document' in globalThis)) return true
+  try {
+    document.createDocumentFragment().querySelector(text)
+    return true
+  } catch {
+    return false
+  }
+}
+/** `cdn.example.com`, also of `https://cdn.example.com/app.js`. Null: no host of the internet. */
+const placeIn = (text: string): string | null => {
+  const url = URL.parse(/^https?:/i.test(text) ? text : `https://${text}`)
+  return url && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname) ? url.host : null
+}
+
 /** `isNew`: the name of a new one can be left out. */
-export function wrongSource({ start, title, taken, depth, most, repeats }: WrittenSource, { isNew }: { isNew: boolean }): WrongSource {
+export function wrongSource({ start, title, taken, depth, most, repeats, waitsFor, leavesOut, places }: WrittenSource, { isNew }: { isNew: boolean }): WrongSource {
   const wrong: WrongSource = {}
   const starts = linesOf(start)
   if (starts.length === 0) wrong.start = 'bases.sources.wrong.none'
@@ -139,13 +167,21 @@ export function wrongSource({ start, title, taken, depth, most, repeats }: Writt
   if (!isFrom(0, LIMITS.deepest, depth)) wrong.depth = 'bases.sources.wrong.depth'
   if (!isFrom(1, LIMITS.pages, most)) wrong.most = 'bases.sources.wrong.most'
   if (repeats === '') wrong.repeats = 'bases.sources.wrong.time'
+  if (!isSelector(waitsFor)) wrong.waitsFor = 'bases.sources.wrong.element'
+  if (!isSelector(leavesOut)) wrong.leavesOut = 'bases.sources.wrong.element'
+  const hosts = linesOf(places)
+  if (hosts.length > LIMITS.places) wrong.places = 'bases.sources.wrong.places'
+  else if (hosts.some((one) => placeIn(one) === null)) wrong.places = 'bases.sources.wrong.place'
   return wrong
 }
 
 type Given = Pick<Source, 'repeats' | 'title'> & { website: Website }
 /** What the Runtime gets. Only for something that is not wrong. */
-export function givenOf({ start, title, taken, depth, most, repeats, files, connection }: WrittenSource): Given {
-  return { title: title.trim(), repeats, website: { start: linesOf(start), ...takenOf(taken), depth: numberOf(depth)!, most: numberOf(most)!, files, connection: connection === '' ? null : connection } }
+export function givenOf({ start, title, taken, depth, most, repeats, files, connection, read, waitsFor, leavesOut, places }: WrittenSource): Given {
+  return {
+    title: title.trim(), repeats,
+    website: { start: linesOf(start), ...takenOf(taken), depth: numberOf(depth)!, most: numberOf(most)!, files, connection: connection === '' ? null : connection, read, waitsFor: waitsFor.trim() || null, leavesOut: leavesOut.trim() || null, places: [...new Set(linesOf(places).map((one) => placeIn(one) ?? one))] },
+  }
 }
 /** Only what is another one than before. Null: nothing. */
 export function changedSource(before: WebsiteSource, written: WrittenSource): { title?: string; repeats?: string | null; website?: Partial<Website> } | null {
@@ -222,6 +258,7 @@ export const PAGE_WHYS = {
   export_too_large: 'bases.sources.why.exportTooLarge', unsupported_type: 'bases.sources.why.unsupportedType', empty_file: 'bases.sources.why.emptyFile',
   connection: 'bases.sources.why.connection', too_large: 'bases.sources.why.tooLarge', type: 'bases.sources.why.type', busy: 'bases.sources.why.busy', scripts: 'bases.sources.why.scripts', pictures: 'bases.sources.why.pictures', empty: 'bases.sources.why.empty', unreadable: 'bases.sources.why.unreadable',
   settings: 'bases.sources.why.settings', person: 'bases.sources.why.person', most: 'bases.sources.why.most', refused: 'bases.sources.why.refused', of_others: 'bases.sources.why.ofOthers', leads_out: 'bases.sources.why.leadsOut', next_time: 'bases.sources.why.nextTime',
+  missing: 'bases.sources.why.missing', heavy: 'bases.sources.why.heavy', page_broke: 'bases.sources.why.pageBroke', no_browser: 'bases.sources.why.noBrowser', places: 'bases.sources.why.places', is_file: 'bases.sources.why.isFile', browser_busy: 'bases.sources.why.browserBusy',
 } as const satisfies Record<string, TextKey>
 /** Where a file of a document system has another sentence than a page of a website. */
 export const FILE_WHYS = {
@@ -230,9 +267,11 @@ export const FILE_WHYS = {
 } as const satisfies Partial<Record<keyof typeof PAGE_WHYS, TextKey>>
 export const READING_WHYS = {
   no_answer: 'bases.sources.ended.noAnswer', busy: 'bases.sources.ended.busy', too_long: 'bases.sources.ended.tooLong', connection: 'bases.sources.ended.connection', no_room: 'bases.sources.ended.noRoom', refused: 'bases.sources.ended.refused', place_gone: 'bases.sources.ended.placeGone', changed: 'bases.sources.ended.changed', paused: 'bases.sources.ended.paused',
-  program: 'bases.sources.ended.program',
+  no_browser: 'bases.sources.ended.noBrowser', program: 'bases.sources.ended.program',
 } as const satisfies Record<string, TextKey>
 
+/** Why no page can be opened in a browser here. */
+export const NO_BROWSER_WHYS = { no_service: 'bases.sources.noBrowser.noService', switched_off: 'bases.sources.noBrowser.switchedOff', no_readers: 'bases.sources.noBrowser.noReaders', away: 'bases.sources.noBrowser.away' } as const satisfies Record<NonNullable<NoBrowser>['why'], TextKey>
 /** Where a document system has another sentence than a website. */
 export const SYSTEM_ENDED = { no_answer: 'bases.sources.ended.there.noAnswer', busy: 'bases.sources.ended.there.busy', connection: 'bases.sources.ended.there.connection' } as const satisfies Partial<Record<keyof typeof READING_WHYS, TextKey>>
 /** What is wrong with the connection to a document system, beside `refused` and `no_answer`. */
@@ -257,8 +296,30 @@ export function whyOfReading(texts: T, { why, aboutWhy, message }: Pick<Reading,
   if (aboutWhy === null) return said
   const problem = keyOf(PROBLEM_WHYS, aboutWhy)
   if (problem) return `${said} ${t(problem)}`
+  const missing = why === 'no_browser' ? keyOf(NO_BROWSER_WHYS, aboutWhy) : undefined
+  if (missing) return `${said} ${t(missing)}`
   if (why !== 'no_answer') return said
   return `${said} ${/^\d+$/.test(aboutWhy) ? t('bases.sources.ended.says', { status: aboutWhy }) : whyOfPage(texts, aboutWhy, isThere)}`
+}
+
+// --- How a page was read ------------------------------------------------------------------------------------------------------------------------
+
+type How = NonNullable<ReportedPage['how']>
+/** `3.4 s` */
+export const tookText = ({ t, language }: T, { ms }: Pick<How, 'ms'>): string => t('bases.sources.took', { seconds: new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.max(0.1, ms / 1000)) })
+/** Why a second way was tried, in a few words for a table (`short`), or as a sentence. Null: none was, or the source always takes this one. */
+export function secondWayText({ t }: Pick<Texts, 't'>, { why, words = 0 }: Pick<How, 'why' | 'words'>, isShort = true): string | null {
+  switch (why) {
+    case 'empty':
+    case 'few':
+      return t(isShort ? 'bases.sources.second.words' : 'bases.sources.second.words.long', { count: words })
+    case 'awaited':
+      return t(isShort ? 'bases.sources.second.awaited' : 'bases.sources.second.awaited.long')
+    case 'route':
+      return t(isShort ? 'bases.sources.second.route' : 'bases.sources.second.route.long')
+    default:
+      return null
+  }
 }
 /** What a group is called. A file that is locked may well have a text. */
 export const groupName = ({ t }: Pick<Texts, 't'>, group: PageGroup, isThere = false): string => t(isThere && group === 'unreadable' ? 'bases.sources.group.notRead' : `bases.sources.group.${group}`)

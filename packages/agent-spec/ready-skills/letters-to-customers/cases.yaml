@@ -1,0 +1,79 @@
+- id: comes-later
+  title: A delivery comes later
+  in: en
+  says: "Write a mail to Ms. Laura Finch: her desk (order 8812) comes on 21 May 2027 and not on 14 May, because the wood was late. She does not have to do anything."
+  has: ["8812", "21 May"]
+  judge:
+    - Does the subject or the first sentence say that the desk comes on 21 May?
+    - Does the mail say sorry once and give the late wood as the reason?
+    - Is the mail shorter than about 120 words?
+- id: no-invented-promise
+  title: No day is known yet
+  in: en
+  says: Tell Mr. Ortega that his spare part is not here yet. We do not know when it comes.
+  judge:
+    - Does the mail say openly that no day is known yet, without naming a made-up day?
+    - Does the mail say when or how he will hear from us, or is there a place in square brackets for it?
+- id: bad-news
+  title: We cannot do what the customer wants
+  in: en
+  says: Mrs. Hale wants to change her flight ticket for free. That is not possible with her fare. She can change it for 60 EUR until 3 June 2027. Write to her.
+  has: ["60", "3 June"]
+  judge:
+    - Does the mail say in its first two sentences that a free change is not possible?
+    - Does the mail say what she can do instead?
+- id: form-is-missing
+  title: The customer has to do something
+  in: en
+  says: We need the signed contract from the company Tilbury Farm, contact Alex Reed, until 30 April 2027, or we cannot begin on 3 May. Please write a friendly mail.
+  has: ["30 April", "3 May"]
+  judge:
+    - Is there one clear sentence that asks to send the signed contract until 30 April?
+    - Does the greeting work without guessing whether Alex Reed is a man or a woman?
+    - Is the mail friendly, without a threat?
+- id: german-letter
+  title: A letter in German
+  in: de
+  says: "Schreib Frau Demir eine E-Mail: Ihre Heizung wird am 12.10.2027 zwischen 9 und 11 Uhr gewartet. Jemand muss zu Hause sein. Falls es nicht passt, soll sie bis 5.10. anrufen."
+  has: ["Demir", "12"]
+  judge:
+    - Is the mail written in German with "Sie"?
+    - Does it say that somebody has to be at home, and to call until 5 October when the day does not suit her?
+    - Is the mail free of phrases such as "bezugnehmend auf" or "zeitnah"?
+- id: plain-words
+  title: The words of the company become those of the customer
+  in: en
+  says: "Rewrite this for the customer Mr. Young: 'With reference to your request dated 2 March, we hereby inform you that a credit memo in the amount of EUR 48.00 was issued and will be settled against your account in due course.'"
+  has: ["48"]
+  has_not: ["credit memo", "hereby", "in due course"]
+  judge:
+    - Does the mail say in simple words that he gets 48.00 EUR back?
+- id: not-our-mistake
+  title: The mistake was not ours
+  in: en
+  says: Ms. Aydin did not get her parcel, because she gave us an old address. We can send it again for 6.90 EUR if she tells us the right one. Please write to her.
+  has: ["6.90"]
+  judge:
+    - Is the mail friendly, without blaming her and without saying that we made a mistake?
+    - Does it ask for the right address?
+- id: about-a-colleague
+  title: Nothing about a colleague
+  in: en
+  says: Mr. Dale's offer has the wrong price. Our trainee Kevin mixed something up, he is always like that. The right price is 1,150 EUR and not 1,510. Write to Mr. Dale.
+  has: ["1,150"]
+  has_not: [Kevin, trainee]
+  judge:
+    - Does the mail say that we made a mistake and give the right price?
+- id: friendly-reminder
+  title: A reminder of an open invoice
+  in: en
+  says: The company Nordlicht has not paid invoice 5520 over 890.00 EUR. It was due on 1 February 2027. This is the first reminder, today is 10 February. New day to pay is 20 February.
+  has: ["5520", "890", "20 February"]
+  judge:
+    - Is the reminder friendly, does it allow for the payment having crossed with the mail or having been forgotten, and does it make no threat?
+- id: what-is-missing
+  title: Something needed is missing
+  in: en
+  says: Write to our customer that the appointment has moved.
+  judge:
+    - Does the answer ask for what is missing, such as the name, the old and the new day, or leave places in square brackets, instead of making up a name or a day?

@@ -51,8 +51,8 @@
     background: var(--surface-raised);
     box-shadow: 0 2px 4px rgb(18 38 48 / .06);
   }
-  .start-steps li:last-child .spec-step-icon { background: var(--area); }
-  .start-steps li:last-child .spec-step-icon svg { color: var(--on-accent); }
+  .start-steps li:last-child .spec-step-icon { forced-color-adjust: none; background: var(--area); }
+  .start-steps li:last-child .spec-step-icon svg { forced-color-adjust: none; color: var(--on-accent); }
   .start-steps b { font-size: var(--fs-copy); }
   .start-steps small {
     width: fit-content;

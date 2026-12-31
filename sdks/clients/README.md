@@ -8,7 +8,7 @@ A program starts a run, waits for it and uses what comes out: [python](python/RE
 | --- | --- | --- |
 | The addresses of all routes that an access key may call, and the shapes of what the libraries use | `api.py`, `api.ts`, `Api.java`, `Api.cs` | Made from [the description of the API](../../docs/agents/runtime-openapi.json) by `bun run agents:clients`. Never change them by hand |
 | Which shapes that are, and their names | [`api.json`](api.json) | |
-| Everything else | The other files | Written by hand, under 800 lines of code for each language, and without a package of somebody else |
+| Everything else | The other files | Written by hand, and without a package of somebody else. For each language that is under 900 lines of code: 800 for runs, files and conversations, and 100 for what agents remember |
 
 `bun run openapi` in `apps/agent-runtime` makes them too. `scripts/__tests__/agent-clients.test.ts` is red when the description has changed and a library has not.
 

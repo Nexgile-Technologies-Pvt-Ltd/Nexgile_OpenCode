@@ -40,6 +40,7 @@ import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
+import { threadMachinesOfHost } from '@/host'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
@@ -50,6 +51,7 @@ import type { ThreadStep } from '@nexgile/shared/threads/pane'
 import { threadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
+import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
 import { TextWithCode } from './TextWithCode'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
@@ -216,12 +218,17 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   // What it waits on (asks, budget, folders, Resume) and its "Done when", in view above its chat (a
   // long list scrolls on its own). Once it started they go to its chat (`transcriptTop`): at the top
   // of its chat's column while its browser is beside it, so the browser takes the pane's whole height.
+  const Machine = threadMachinesOfHost()
   const waits = (
     <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
+      {/* MCH-1: the machine that it has for itself, in a cloud workspace. */}
+      {Machine && <Machine.Card threadId={thread.id} />}
       {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
       <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />
       {/* THR-05: its setup runs, or failed: Retry setup and Start anyway. */}
       {!runningElsewhere && <ThreadSetupLine thread={thread} className="px-1" onAction={action => void threadAction(action, workspaceId, projectSlug, thread.id, t)} />}
+      {/* AUT-1: the message from outside that started this run. */}
+      <ThreadStartedLine thread={thread} />
       {/* THR-10: what it waits for; its spend, and Approve / Deny at its budget. */}
       <ThreadWaitsLine thread={thread} threads={threads} ways />
       {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
@@ -433,6 +440,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
           )}
         </>
       )}
+      {Machine && <Machine.End threadId={thread.id} />}
     </section>
   )
 }

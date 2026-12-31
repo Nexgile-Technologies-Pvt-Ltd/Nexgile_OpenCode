@@ -482,7 +482,7 @@ test('a thousand providers: the page is there within a second, and one is found 
   expect(p95).toBeLessThan(1000)
   const providers = main(page).getByRole('region', { name: 'Providers' })
   await expect(providers.getByRole('region')).toHaveCount(20)
-  await providers.getByRole('button', { name: /^Show 9\d\d more providers$/ }).click()
+  await providers.getByRole('button', { name: /^Show (?:9\d\d|1,0\d\d) more providers$/ }).click()
   await expect(providers.getByRole('region')).toHaveCount(40)
   await main(page).getByRole('searchbox').fill('provider-0777')
   await page.keyboard.press('Enter')

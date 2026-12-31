@@ -101,7 +101,17 @@ async function twoAtOnce(who: Person, path: string) {
   const both = await Promise.all(['A', 'B'].map((name) => put(`# ${name} {{title}}\n`, null)))
   expect(both.map((r) => r.status).sort()).toEqual([200, 409])
   // a program that does not say what it read replaces it, as before
-  expect((await put('# Fourth {{title}}\n')).status).toBe(200)
+  w.clock.now += 1_000
+  const fourth = await put('# Fourth {{title}}\n')
+  expect(fourth.status).toBe(200)
+  // taken back by somebody who saw an older text: the new one stays, and they are told
+  const back = (seen: string) => w.call(who, 'DELETE', `${path}?updatedAt=${encodeURIComponent(seen)}`)
+  expect(await back(first.body.updatedAt)).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: { updatedAt: fourth.body.updatedAt } } } } })
+  expect((await w.call(who, 'GET', path)).body.markdown).toBe('# Fourth {{title}}\n')
+  expect((await back('yesterday')).status).toBe(400)
+  expect((await back(fourth.body.updatedAt)).status).toBe(204)
+  // it is back already, whoever took it
+  expect((await back(fourth.body.updatedAt)).status).toBe(204)
   expect((await w.call(who, 'DELETE', path)).status).toBe(204)
 }
 
@@ -111,7 +121,8 @@ describe('a project\'s templates', () => {
     const list = await w.call(P.viewer, 'GET', templates(projectId))
     expect(list.status).toBe(200)
     expect(TemplateList.safeParse(list.body).success).toBe(true)
-    expect(list.body.items.map((t: { type: string }) => t.type)).toEqual([...TEMPLATE_TYPES])
+    // DPH-2: the page of a feature stands behind `specs.full_depth` (feature-template.integration.ts)
+    expect(list.body.items.map((t: { type: string }) => t.type)).toEqual(TEMPLATE_TYPES.filter((type) => type !== 'feature'))
     expect(list.body.items.every((t: { customised: boolean; updatedAt: unknown }) => !t.customised && t.updatedAt === null)).toBe(true)
     for (const type of ['spec-requirements', 'product-measures', 'system-design-service', 'work-item'] as const) {
       const one = await w.call(P.viewer, 'GET', `${templates(projectId)}/${type}`)

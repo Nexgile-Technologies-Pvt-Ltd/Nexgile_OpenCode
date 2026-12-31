@@ -45,9 +45,7 @@ class RunFailed(NexgileError):
     """The run is over without a result: it has failed, was canceled, or was not done in its time."""
 
     def __init__(self, run_id: str, state: str, problem: dict[str, Any] | None) -> None:
-        self.run_id = run_id
-        self.state = state
-        self.problem = problem or {}
+        self.run_id, self.state, self.problem = run_id, state, problem or {}
         self.code: str | None = self.problem.get("code")
         super().__init__(f"The run {run_id} is over with {state}{f': {self.code}' if self.code else ''}.")
 

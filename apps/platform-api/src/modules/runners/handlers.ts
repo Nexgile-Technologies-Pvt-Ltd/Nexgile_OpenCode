@@ -13,6 +13,9 @@
  * PUT    /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.set     the owner
  * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.remove  the owner
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/transfer   workspaces.transfer     workspace.manage, once the owner left
+ * GET    /api/v1/orgs/:orgId/workspace-line                     workspaces.line         workspace.list (TIM-4: who is busy, and what of the caller waits)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/workspace-line  specs.projects.workspaceLine  specs.project.view (the same, for a guest of the project too)
+ * POST   /api/v1/orgs/:orgId/workspace-line/workspaces/:workspaceId/ask  workspaces.line.ask  workspace.list, while something of the caller waits
  *
  * Access (step 1, D11; access.ts): the owner adds members as `editor` or `viewer` (an organisation `viewer` only as
  * `viewer`, 403 otherwise); the owner's own row cannot change (409); a person who is not a member answers 404. The
@@ -27,7 +30,7 @@
  * hour per workspace (counted after authorization); reads 300 a minute per person.
  */
 import type { OrgTx } from '@nexgile/db'
-import { isAgentWorkspace, WORKSPACE_ACCESS_MAX, type OrgRole, type ROUTES, type WorkspaceAccessLevel, type WorkspaceKind } from '@nexgile/platform-client'
+import { isAgentWorkspace, WORKSPACE_ACCESS_MAX, WORKSPACE_LINE_LIMITS, type OrgRole, type ROUTES, type MachineKind, type WorkspaceAccessLevel } from '@nexgile/platform-client'
 import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -37,32 +40,29 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
 import { decodeCursor } from '../orgs/store.ts'
 import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
-import { checkCapacity } from './capacity.ts'
 import { notifyWorkspaceTransferred } from '../../notifications/producers.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
-import { tokenCreatorLeftConflict } from './errors.ts'
-import { CODE_UPLOADS_FLAG } from '../../specs/code-imports/service.ts'
-import { uploadsFor } from '../../specs/code-imports/workspaces.ts'
+import { AWAY_MS } from '../own-machines/store.ts'
+import { askInLine, createWorkspace, type WorkspaceAsker } from './create.ts'
+import type { WorkspacePlace } from './line/line.ts'
+import { askForWorkspace, whoIsBusy } from './line/who.ts'
+import { leaveLine } from './line/store.ts'
+import { workspaceSubject } from './line/subjects.ts'
+import { projectResource, traceProject } from '../../specs/http.ts'
 import {
   countRunning,
   countWorkspaces,
   getWorkspace,
-  insertEvent,
-  insertWorkspace,
   listEvents,
   listWorkspaceViews,
-  lockOrgLimits,
   lockWorkspace,
-  orgSuspended,
-  PERSONAL_CREATED,
-  personalWorkspaceId,
-  repositoriesOf,
   setDesiredState,
   transition,
   updateWorkspace,
   workspaceView,
   type WorkspaceChanges,
+  type WorkspaceRow,
   type WorkspaceView,
 } from './store.ts'
 
@@ -72,20 +72,23 @@ const OWN_AUDIT = 'the runners module writes its own audit rows (workspace.*) in
 
 /** Starts and stops of one workspace in an hour (step 11), counted together after authorization. */
 export const START_STOPS_PER_WORKSPACE_HOUR = 30
-/**
- * Workspaces one organisation may create in an hour (OPS-13's bound: 20 an hour or stricter), counted after
- * authorization from all its members, on top of each person's 10 an hour.
- */
-export const WORKSPACE_CREATES_PER_ORG_HOUR = 20
-const WORKSPACE_CREATES_WITHOUT_LIMIT = 500
-
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const CREATES: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 3600 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
 const iso = (d: Date) => d.toISOString()
 
-export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, canRun = false) {
+/** MCH-9: a person learns that the workspace runs on a machine of the organisation and whether that is there; its name is for owners and admins. */
+function runsOnJson({ machine, orgAdmin }: WorkspaceView, now: number) {
+  if (!machine) return undefined
+  const { removedAt, seenAt } = machine
+  const state = removedAt ? ('removed' as const) : machine.isLinked && seenAt && now - seenAt.getTime() < AWAY_MS ? ('works' as const) : ('away' as const)
+  const since = state === 'works' ? null : (removedAt ?? seenAt)
+  return { kind: 'own_machines' as const, state, since: since ? iso(since) : null, ...(orgAdmin ? { machine: { id: machine.id, name: machine.name } } : {}) }
+}
+
+export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, now: number, canRun = false, line?: WorkspacePlace) {
+  const runsOn = runsOnJson(v, now)
   return {
     id: v.id,
     ...(v.personal ? { cowork: { canRun } } : {}),
@@ -104,6 +107,8 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, 
     createdAt: iso(v.createdAt),
     myAccess,
     ...(v.kind === 'specs_agent' ? { project: v.project } : {}),
+    ...(line ? { line } : {}),
+    ...(runsOn ? { runsOn } : {}),
   }
 }
 
@@ -112,7 +117,7 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, 
  * or its creator (service). The person owns what is created and is named in workspace events; the audit row names the
  * token (`actor_type = 'api_token'`).
  */
-function actorOf(ctx: RequestContext): { userId: string; tokenId: string | null; requestId: string; ip: string; userAgent: string | null } {
+export function actorOf(ctx: RequestContext): { userId: string; tokenId: string | null; requestId: string; ip: string; userAgent: string | null } {
   const base = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
   if (ctx.principal.kind === 'api_token') return { ...base, userId: ctx.principal.userId, tokenId: ctx.principal.tokenId }
   // HND-05: the desktop's `/api` token lists the workspaces its person may open (`workspaces:connect` reaches only
@@ -151,8 +156,14 @@ function ownerOnly(v: WorkspaceView): void {
   }
 }
 
-const agentConflict = (kind: WorkspaceKind) =>
-  new ApiError('conflict', kind === 'studio_agent' ? "The workspace of Studio's assistant has no access list: nobody connects to it." : "A project agent's workspace has no access list: nobody connects to it.", { details: { reason: kind } })
+const AGENT_HAS_NO_LIST: Record<Exclude<MachineKind, 'interactive'>, string> = {
+  specs_agent: "A project agent's workspace has no access list: nobody connects to it.",
+  studio_agent: "The workspace of Studio's assistant has no access list: nobody connects to it.",
+  review_agent: 'A workspace of the automatic review has no access list: nobody connects to it.',
+  environment_build: 'The machine of a build has no access list: nobody connects to it.',
+  thread: 'The machine of a thread has no access list of its own: it is open to whoever may open its workspace.',
+}
+const agentConflict = (kind: Exclude<MachineKind, 'interactive'>) => new ApiError('conflict', AGENT_HAS_NO_LIST[kind], { details: { reason: kind } })
 
 const notMember = () => new ApiError('not_found', 'This person is not a member of the organisation.')
 
@@ -176,12 +187,16 @@ export function workspaceHandlers(deps: AppDeps): {
   'workspaces.access.set': HandlerDef<Routes['workspaces.access.set']>
   'workspaces.access.remove': HandlerDef<Routes['workspaces.access.remove']>
   'workspaces.transfer': HandlerDef<Routes['workspaces.transfer']>
+  'workspaces.line': HandlerDef<Routes['workspaces.line']>
+  'specs.projects.workspaceLine': HandlerDef<Routes['specs.projects.workspaceLine']>
+  'workspaces.line.ask': HandlerDef<Routes['workspaces.line.ask']>
 } {
   const runners = (): RunnerServices => deps.runners
   const coworkEnabled = () => !!(runners().provider || runners().config.sharedFly)
   // Only the signed-in owner of a private, repo-free reservation can use
   // the local API to request work from staging. It has no provider credentials.
   const requireRunner = (ctx: RequestContext, view: WorkspaceView) => {
+    if (view.ownMachineId && runners().machines) return
     if (runners().config.sharedFly && ctx.principal.kind === 'user' && view.personal &&
         view.myAccess === 'owner' && view.ownerUserId === ctx.principal.userId && !view.repositories.length) return
     runners().require()
@@ -205,7 +220,12 @@ export function workspaceHandlers(deps: AppDeps): {
   const reread = async (tx: OrgTx, ctx: RequestContext, workspaceId: string, access: WorkspaceAccessLevel) => {
     const view = await workspaceView(tx, workspaceId, actorOf(ctx).userId, roleOf(ctx))
     if (!view) throw new ApiError('not_found')
-    return workspaceJson(view, view.myAccess ?? access, coworkEnabled())
+    return workspaceJson(view, view.myAccess ?? access, deps.now(), coworkEnabled(), (await runners().line.placesOf(tx)).get(workspaceId))
+  }
+
+  const askerOf = (ctx: RequestContext): WorkspaceAsker => {
+    const { userId, tokenId, requestId, ip, userAgent } = actorOf(ctx)
+    return { userId, audit: tokenId ? { type: 'api_token', id: tokenId } : { type: 'user', id: userId }, isServiceToken: ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'service', requestId, ip, userAgent }
   }
 
   const startStopLimit = async (workspaceId: string) => {
@@ -213,18 +233,14 @@ export function workspaceHandlers(deps: AppDeps): {
     if (!quota.allowed) throw rateLimited('workspaces.start_stop', quota.resetAt)
   }
 
-  /** As many as the organisation may have, when its plan gives it more than the hour's number for every other one. */
-  const createLimit = async (tx: OrgTx) => {
-    const most = (await deps.usage.quotas.planOf(tx)).limits['workspaces.max']
-    const given = most === null ? WORKSPACE_CREATES_WITHOUT_LIMIT : most > runners().config.maxWorkspaces ? most : 0
-    const quota = await deps.rateLimitStore.hit(`workspaces.create:${tx.orgId}`, Math.max(WORKSPACE_CREATES_PER_ORG_HOUR, given), 3600)
-    if (!quota.allowed) throw rateLimited('workspaces.create', quota.resetAt)
-  }
-
   const auditEvent = (ctx: RequestContext, orgId: string, workspaceId: string) => {
     const actor = actorOf(ctx)
     return { orgId, actor: actor.tokenId ? { type: 'api_token' as const, id: actor.tokenId } : { type: 'user' as const, id: actor.userId }, target: { type: 'workspace', id: workspaceId }, outcome: 'success' as const, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent }
   }
+
+  // TIM-4: who is busy, and what of the caller waits
+  const lineEnv = () => ({ db: deps.db, line: runners().line })
+  const viewerOf = (ctx: RequestContext) => ({ userId: actorOf(ctx).userId, role: roleOf(ctx), isGuest: ctx.org?.projectGuest !== undefined })
 
   return {
     'workspaces.create': {
@@ -234,73 +250,16 @@ export function workspaceHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const personal = body.personal === true
         if (personal && ctx.principal.kind !== 'user') throw new ApiError('forbidden')
-        const provider = personal ? runners().provider : runners().require().provider
-        const actor = actorOf(ctx)
-        const limits = runners().config
-        const id = Bun.randomUUIDv7()
-        const workspace = await deps.db.withOrg(
+        const made = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
-            // The creator's membership, held until commit: a removal in progress finishes first (access.ts). A service
-            // token whose creator left (PLT-14) would make a workspace owned by a non-member: 409, saying so.
-            if (!(await lockMembership(tx, actor.userId))) {
-              throw ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'service' ? tokenCreatorLeftConflict() : new ApiError('not_found')
-            }
-            const found = new Map((await repositoriesOf(tx, body.repositoryIds, { hosts: true })).map((r) => [r.id, r]))
-            // RPO-17: uploaded code, for a person who may edit in its project
-            const others = body.repositoryIds.filter((rid) => !found.has(rid.toLowerCase()))
-            if (deps.flags.isEnabled(CODE_UPLOADS_FLAG, { orgId: params.orgId })) for (const u of await uploadsFor(tx, actor.userId, others)) found.set(u.repositoryId, { id: u.repositoryId, removed: false })
-            // Another organisation's repository answers like an unknown one: 404, naming nothing. So does an imported
-            // database (DBR-1.2), which only a project's agents read, and an upload that the person may not take.
-            if (body.repositoryIds.some((rid) => !found.has(rid.toLowerCase()))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
-            const removed = body.repositoryIds.find((rid) => found.get(rid.toLowerCase())?.removed)
-            if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
-            await lockOrgLimits(tx)
-            // A suspension that committed since the route's authorization (it takes this lock first, OPS-13).
-            if (await orgSuspended(tx)) throw new ApiError('org_suspended')
-            if (personal) {
-              const existing = await personalWorkspaceId(tx, actor.userId)
-              if (existing) return reread(tx, ctx, existing, 'owner')
-            } else {
-              // A person's own workspace is made once, by the first chat: on the morning a company begins, by everybody at once.
-              await createLimit(tx)
-            }
-            await runners().quota.beforeCreate(tx, body.resourceClass, !personal)
-            // A personal workspace starts through the normal start checks on first use.
-            if (!personal) await checkCapacity(tx, limits.maxRunningRunners, deps.metrics.capacityRejected)
-            const at = new Date(deps.now())
-            const reason = personal ? PERSONAL_CREATED : 'created'
-            await insertWorkspace(tx, {
-              id,
-              name: body.name,
-              ownerUserId: actor.userId,
-              kind: 'interactive',
-              specProjectId: null,
-              resourceClass: body.resourceClass,
-              idleStopMinutes: body.idleStopMinutes,
-              timeZone: body.timeZone,
-              provider: provider?.name ?? 'unassigned',
-              initiallyStopped: personal,
-              repositoryIds: body.repositoryIds.map((r) => r.toLowerCase()),
-              ownerAccess: true,
-              desiredReason: reason,
-              at,
-            })
-            await insertEvent(tx, id, null, personal ? 'stopped' : 'pending', reason, { type: 'user', id: actor.userId }, at)
-            await deps.auditSink.record(
-              {
-                ...auditEvent(ctx, params.orgId, id),
-                action: 'workspace.created',
-                details: { kind: 'interactive', resource_class: body.resourceClass, repositories: body.repositoryIds.length, idle_stop_minutes: body.idleStopMinutes },
-              },
-              tx,
-            )
-            return reread(tx, ctx, id, 'owner')
+            const { id, isNew } = await createWorkspace(deps, tx, askerOf(ctx), { ...body, runsOn: body.runsOn, personal })
+            return { id, isNew, workspace: await reread(tx, ctx, id, 'owner') }
           },
-          { userId: actor.userId, name: 'workspaces.create' },
+          { userId: actorOf(ctx).userId, name: 'workspaces.create' },
         )
-        if (!personal) await runners().kick(params.orgId, id)
-        return new WithStatus(201, { workspace })
+        if (made.isNew && !personal) await runners().kick(params.orgId, made.id)
+        return new WithStatus(201, { workspace: made.workspace })
       },
     },
 
@@ -315,7 +274,8 @@ export function workspaceHandlers(deps: AppDeps): {
         }
         const page = await listWorkspaceViews(tx, { kind: query.kind, viewerId: actorOf(ctx).userId, orgRole: role, limit: query.limit, cursor: decodeCursor(query.cursor) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: page.items.filter((v) => v.myAccess !== null).map((v) => workspaceJson(v, v.myAccess as WorkspaceAccessLevel, coworkEnabled())), nextCursor: page.nextCursor }
+        const places = await runners().line.placesOf(tx)
+        return { items: page.items.filter((v) => v.myAccess !== null).map((v) => workspaceJson(v, v.myAccess as WorkspaceAccessLevel, deps.now(), coworkEnabled(), places.get(v.id))), nextCursor: page.nextCursor }
       },
     },
 
@@ -329,7 +289,7 @@ export function workspaceHandlers(deps: AppDeps): {
         if (!view) throw new ApiError('not_found')
         const access = allowed(view, 'any')
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { workspace: workspaceJson(view, access, coworkEnabled()) }
+        return { workspace: workspaceJson(view, access, deps.now(), coworkEnabled(), (await runners().line.placesOf(tx)).get(view.id)) }
       },
     },
 
@@ -397,8 +357,9 @@ export function workspaceHandlers(deps: AppDeps): {
             requireRunner(ctx, view)
             await startStopLimit(ws.id)
             let changed: boolean
+            const inLine = runners().line.isOn(tx.orgId)
             try {
-              changed = await runners().requestRunning(tx, ws, 'api_start')
+              changed = inLine ? await askInLine(deps, tx, askerOf(ctx), ws) : await runners().requestRunning(tx, ws, 'api_start')
             } catch (err) {
               if (err instanceof WorkspaceUnavailableError) throw err.reason === 'owner_left' ? ownerLeftConflict() : deletedConflict()
               throw err
@@ -408,7 +369,7 @@ export function workspaceHandlers(deps: AppDeps): {
             if (changed && view.personal && ws.state === 'stopped' && !ws.volumeRef && !ws.providerRef) {
               await transition(tx, ws, 'pending', 'api_start', { type: 'user', id: actor.userId }, new Date(deps.now()))
             }
-            if (changed) await deps.auditSink.record({ ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.started', details: { reason: 'api_start', from_state: ws.state } }, tx)
+            if (changed && !inLine) await deps.auditSink.record({ ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.started', details: { reason: 'api_start', from_state: ws.state } }, tx)
             return reread(tx, ctx, ws.id, access)
           },
           { userId: actor.userId, name: 'workspaces.start' },
@@ -432,6 +393,7 @@ export function workspaceHandlers(deps: AppDeps): {
             requireRunner(ctx, view)
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
             await startStopLimit(ws.id)
+            if (ws.desiredState !== 'running') await leaveLine(tx, workspaceSubject(ws.id), new Date(deps.now()), 'taken_out')
             if (await runners().requestStop(tx, ws, 'api_stop')) {
               await deps.auditSink.record({ ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.stopped', details: { reason: 'api_stop', from_state: ws.state } }, tx)
             }
@@ -457,6 +419,7 @@ export function workspaceHandlers(deps: AppDeps): {
             const access = allowed(view, 'own')
             if (body.confirmName.trim() !== ws.name) throw new ApiError('confirm_mismatch', "Type the workspace's name to confirm.")
             if (ws.desiredState !== 'deleted') {
+              await leaveLine(tx, workspaceSubject(ws.id), new Date(deps.now()), 'gone')
               await setDesiredState(tx, ws.id, 'deleted', 'api_delete')
               await deps.auditSink.record(
                 { ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.deleted', details: { from_state: ws.state, volume_retention_days: runners().config.volumeRetentionDays } },
@@ -510,7 +473,7 @@ export function workspaceHandlers(deps: AppDeps): {
         const view = await workspaceView(tx, params.workspaceId, actorOf(ctx).userId, role)
         if (!view) throw new ApiError('not_found')
         allowed(view, 'any')
-        if (isAgentWorkspace(view.kind)) throw agentConflict(view.kind)
+        if (view.kind !== 'interactive') throw agentConflict(view.kind)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { items: (await listAccess(tx, view.id)).map(accessJson) }
       },
@@ -530,7 +493,7 @@ export function workspaceHandlers(deps: AppDeps): {
             const orgRole = await lockMembership(tx, userId)
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             allowed(view, 'any')
-            if (isAgentWorkspace(ws.kind)) throw agentConflict(ws.kind)
+            if (ws.kind !== 'interactive') throw agentConflict(ws.kind)
             ownerOnly(view)
             if (view.personal) throw new ApiError('forbidden', 'Personal workspaces cannot be shared.')
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
@@ -573,7 +536,7 @@ export function workspaceHandlers(deps: AppDeps): {
             await lockMembership(tx, userId)
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             allowed(view, 'any')
-            if (isAgentWorkspace(ws.kind)) throw agentConflict(ws.kind)
+            if (ws.kind !== 'interactive') throw agentConflict(ws.kind)
             ownerOnly(view)
             if (userId === ws.ownerUserId) throw new ApiError('conflict', "The owner's access cannot be removed.", { details: { reason: 'owner' } })
             const previous = await storedRole(tx, ws.id, userId)
@@ -604,6 +567,7 @@ export function workspaceHandlers(deps: AppDeps): {
             const access = allowed(view, 'own')
             if (view.personal) throw new ApiError('forbidden', 'Personal workspaces cannot be transferred.')
             if (ws.kind === 'studio_agent') throw new ApiError('conflict', "The workspace of Studio's assistant belongs to an owner of the organisation, and changes with them.", { details: { reason: 'studio_agent' } })
+            if (ws.kind === 'review_agent') throw new ApiError('conflict', 'A workspace of the automatic review belongs to an owner of the organisation, and changes with them.', { details: { reason: 'review_agent' } })
             if (ws.kind === 'specs_agent') throw new ApiError('conflict', "A project agent's workspace changes owner with its spec project.", { details: { reason: 'specs_agent' } })
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
             if (await ownerIsMember(tx, ws)) {
@@ -621,6 +585,38 @@ export function workspaceHandlers(deps: AppDeps): {
           { userId: actor.userId, name: 'workspaces.transfer' },
         )
         return { workspace }
+      },
+    },
+
+    'workspaces.line': {
+      authz: { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params }) => whoIsBusy(lineEnv(), params.orgId, viewerOf(ctx)),
+    },
+
+    'specs.projects.workspaceLine': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      handle(ctx, { params }) {
+        traceProject(ctx, params.projectId)
+        return whoIsBusy(lineEnv(), params.orgId, viewerOf(ctx))
+      },
+    },
+
+    'workspaces.line.ask': {
+      authz: { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: 'it changes nothing: it tells the people whose work goes on in a workspace that somebody waits for one' },
+      async handle(ctx, { params }) {
+        const { userId } = actorOf(ctx)
+        const workspaceId = params.workspaceId.toLowerCase()
+        const people = await askForWorkspace({ db: deps.db, notifier: deps.notifier, now: deps.now }, params.orgId, userId, workspaceId, async () => {
+          const asked = await deps.rateLimitStore.hit(`workspaces.line.ask:${workspaceId}:${userId}`, WORKSPACE_LINE_LIMITS.asksPerHour, 3600)
+          if (!asked.allowed) throw rateLimited('workspaces.line.ask', asked.resetAt)
+        })
+        return { people }
       },
     },
   }

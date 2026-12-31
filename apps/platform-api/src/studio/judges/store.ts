@@ -174,14 +174,14 @@ export const inProjects = (tx: OrgTx, name: string | null): Promise<InProject[]>
   tx.named('studio.judges.in_projects')<InProject>`
     select * from (
       select p.id as "projectId", p.title, ${FROM_LIBRARY(tx)} from studio_projects p join studio_files f on f.project_id = p.id and ${JUDGE_FILES(tx)}
-      where p.org_id = ${tx.orgId} and p.deleted_at is null and (${name}::text is null or f.path = 'judges/' || ${name}::text || '.yaml')) h
+      where p.org_id = ${tx.orgId} and p.branch_of is null and p.deleted_at is null and (${name}::text is null or f.path = 'judges/' || ${name}::text || '.yaml')) h
     where version is not null order by lower(title), "projectId"`
 
 /** The same for all judges, as numbers. An organisation can have some ten thousand such files, so each one looks up its project, whatever the database guesses about them. */
 export const countsInProjects = (tx: OrgTx): Promise<Array<Pick<InProject, 'name' | 'version' | 'ready'> & { projects: number }>> =>
   tx.named('studio.judges.count_in_projects')<Pick<InProject, 'name' | 'version' | 'ready'> & { projects: number }>`
     select name, version, ready, count(*)::int as projects from (
-      select ${FROM_LIBRARY(tx)} from studio_files f where ${JUDGE_FILES(tx)} and (select p.deleted_at is null from studio_projects p where p.org_id = ${tx.orgId} and p.id = f.project_id)) h
+      select ${FROM_LIBRARY(tx)} from studio_files f where ${JUDGE_FILES(tx)} and (select p.branch_of is null and p.deleted_at is null from studio_projects p where p.org_id = ${tx.orgId} and p.id = f.project_id)) h
     where version is not null group by name, version, ready`
 
 export const useJson = ({ projectId, title, version }: InProject): StudioJudgeUse => ({ project: { id: projectId, title }, version })

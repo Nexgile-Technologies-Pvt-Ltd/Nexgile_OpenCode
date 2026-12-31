@@ -13,12 +13,16 @@
  *   current revision the answer does not hold. Any of them answers the tool error `rules_not_read` naming them, which
  *   the agent then reads. A skill edited after the turn read it holds a newer revision, so it must be read again; a
  *   new turn starts with nothing read.
+ * - **The project's list of cases** (DPH-3, `requirement-cases/agent.ts`) stands under the requirements rules when they are
+ *   read. The answer holds which list it read (`{ "cases": <mark> }`), so a list that somebody changed since is read again
+ *   as an edited skill is.
  *
  * Only the front matter is read to find the rules (as the list of skills reads it); a skill's text reaches the model
  * only, never a log line, an audit entry or a metric label.
  */
 import type { OrgTx } from '@nexgile/db'
 import { readSkillFrontMatter, skillRulesOf, type SkillRuleAction } from '@nexgile/spec-model/skills'
+import { casesToRead, skillWithCases, type CasesToRead } from '../requirement-cases/agent.ts'
 
 /** Characters of a skill's text read for its front matter (as skills.ts reads it). */
 const FRONT_MATTER_READ_CHARS = 20_000
@@ -33,7 +37,15 @@ export interface RuleSkill {
   rules: SkillRuleAction[]
   /** The shipped skill it is a copy of (`spec_documents.skill_source`), or null. */
   source: string | null
+  /** The list of cases that stands under it (DPH-3); null: none does. */
+  cases: CasesToRead | null
 }
+
+/** What was read of a skill: its revision, and the list of cases under it. */
+export type SkillRead = Pick<RuleSkill, 'id' | 'revision'> & { cases?: CasesToRead | null }
+
+/** Beside the ids of the skills: the mark of the list of cases. */
+const CASES_KEY = 'cases'
 
 /** The answer a read or a check is for: the turn's own answer. */
 export interface TurnAnswerRef {
@@ -41,8 +53,11 @@ export interface TurnAnswerRef {
   messageId: string
 }
 
-/** The project's live skills tied to a kind of writing (to `action` only, when given), by name. */
-export async function ruleSkillsOf(tx: OrgTx, projectId: string, action?: SkillRuleAction): Promise<RuleSkill[]> {
+/**
+ * The project's live skills tied to a kind of writing (to `action` only, when given), by name. `fullDepth`: the switch
+ * `specs.full_depth` is on for whoever reads them, so the list of cases stands under one of them.
+ */
+export async function ruleSkillsOf(tx: OrgTx, projectId: string, fullDepth: boolean, action?: SkillRuleAction): Promise<RuleSkill[]> {
   const rows = await tx.named('specs.agent_chat.rule_skills')<{ id: string; name: string | null; title: string; revision: string; source: string | null; markdown: string }>`
     select id, name, title, revision::text as revision, skill_source as source, left(markdown, ${FRONT_MATTER_READ_CHARS}) as markdown
     from spec_documents
@@ -51,9 +66,12 @@ export async function ruleSkillsOf(tx: OrgTx, projectId: string, action?: SkillR
   for (const r of rows) {
     const rules = skillRulesOf(readSkillFrontMatter(r.markdown ?? ''), r.source)
     if (rules.length === 0 || (action !== undefined && !rules.includes(action))) continue
-    out.push({ id: r.id, name: r.name ?? '', title: r.title, revision: Number(r.revision), rules, source: r.source })
+    out.push({ id: r.id, name: r.name ?? '', title: r.title, revision: Number(r.revision), rules, source: r.source, cases: null })
   }
-  return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  const asks = fullDepth ? skillWithCases(out) : undefined
+  if (asks) asks.cases = await casesToRead(tx, projectId)
+  return out
 }
 
 /** The skill revisions the answer holds as read (`{}` for none, or for an answer that is not there). */
@@ -72,10 +90,13 @@ export async function turnSkillReads(tx: OrgTx, turn: TurnAnswerRef): Promise<Re
  * Records that the turn's answer read these skills at these revisions (a later revision replaces an earlier one), while
  * the answer streams. The row's own update orders parallel calls.
  */
-export async function recordSkillReads(tx: OrgTx, turn: TurnAnswerRef, reads: ReadonlyArray<{ id: string; revision: number }>): Promise<void> {
+export async function recordSkillReads(tx: OrgTx, turn: TurnAnswerRef, reads: readonly SkillRead[]): Promise<void> {
   if (reads.length === 0) return
   const add: Record<string, number> = {}
-  for (const r of reads) add[r.id] = r.revision
+  for (const r of reads) {
+    add[r.id] = r.revision
+    if (r.cases) add[CASES_KEY] = r.cases.mark
+  }
   await tx.named('specs.agent_chat.skill_read')`
     update spec_agent_chat_messages
     set skill_reads = coalesce(skill_reads, '{}'::jsonb) || ${JSON.stringify(add)}::text::jsonb
@@ -83,12 +104,15 @@ export async function recordSkillReads(tx: OrgTx, turn: TurnAnswerRef, reads: Re
 }
 
 /** `recordSkillReads` of one skill (`read_skill`). */
-export const recordSkillRead = (tx: OrgTx, turn: TurnAnswerRef, skill: { id: string; revision: number }): Promise<void> => recordSkillReads(tx, turn, [skill])
+export const recordSkillRead = (tx: OrgTx, turn: TurnAnswerRef, skill: SkillRead): Promise<void> => recordSkillReads(tx, turn, [skill])
+
+/** Whether an answer's `turnSkillReads` hold this skill as it is now, with the list of cases under it. */
+export const isSkillRead = (reads: Readonly<Record<string, number>>, s: SkillRead): boolean => reads[s.id] === s.revision && (!s.cases || reads[CASES_KEY] === s.cases.mark)
 
 /** The skills tied to `action`, by name: whose current revision the turn's answer holds as read, and whose it does not. */
-export async function rulesToHold(tx: OrgTx, turn: TurnAnswerRef, projectId: string, action: SkillRuleAction): Promise<{ read: RuleSkill[]; unread: RuleSkill[] }> {
-  const skills = await ruleSkillsOf(tx, projectId, action)
+export async function rulesToHold(tx: OrgTx, turn: TurnAnswerRef, projectId: string, fullDepth: boolean, action: SkillRuleAction): Promise<{ read: RuleSkill[]; unread: RuleSkill[] }> {
+  const skills = await ruleSkillsOf(tx, projectId, fullDepth, action)
   const reads = skills.length === 0 ? {} : await turnSkillReads(tx, turn)
-  const isRead = (s: RuleSkill) => reads[s.id] === s.revision
+  const isRead = (s: RuleSkill) => isSkillRead(reads, s)
   return { read: skills.filter(isRead), unread: skills.filter((s) => !isRead(s)) }
 }

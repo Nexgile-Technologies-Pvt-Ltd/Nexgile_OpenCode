@@ -56,10 +56,12 @@ export async function valuesElsewhere(tx: OrgTx, projectId: string, documentIds:
   if (documentIds.length === 0) return []
   const ofCode = tx.fragment`s.org_id = r.org_id and s.document_id = r.document_id and split_part(s.anchor, '~', 1) = r.ref and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null`
   const rows = await tx.named('specs.still_says.changed')<Changed>`
+    with reworded as materialized (
+      select r.id, r.org_id, r.document_id, r.ref, r.text, r.read_text, r.text_key, r.updated_at from feature_rules r
+      where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray([...documentIds])}::uuid[]) and r.gone_at is null and r.read_text is not null and r.ref is not null)
     select r.id, r.document_id as "documentId", d.title, d.name as page, r.ref, r.text, r.read_text as "readText", r.updated_at as since
-    from feature_rules r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null and d.retired_at is null
-    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray([...documentIds])}::uuid[]) and r.gone_at is null and r.read_text is not null and r.ref is not null
-      and exists (select 1 from requirement_sources s where ${ofCode} and s.wording_key <> r.text_key)
+    from reworded r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null and d.retired_at is null
+    where exists (select 1 from requirement_sources s where ${ofCode} and s.wording_key <> r.text_key)
       and not exists (select 1 from requirement_sources s where ${ofCode} and s.wording_key = r.text_key)
     order by r.updated_at desc, r.id limit ${RULES_MAX}`
   const changed = rows.map((r) => ({ ...r, values: valueChanges(r.readText, r.text) })).filter((r) => r.values.length > 0)

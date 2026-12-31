@@ -180,9 +180,10 @@ async function readFeatures(tx: OrgTx, projectId: string, gitRepositoryId: strin
   const rows = await tx.named('specs.urgent_fixes.features')<Omit<Feature, 'code'>>`
     select id as "documentId", coalesce(name, 'feature') as name, title, markdown, lock = 'approved' as approved from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null
-    order by updated_at desc, id limit ${FEATURES_MAX}`
+    order by updated_at desc, id`
   const tidy = (p: string) => p.replace(/^\.?\/+/, '').replace(/\/+$/, '')
-  return rows.map((r) => ({ ...r, code: new Set(project.links.filter((l) => l.documentId === r.documentId && l.repositoryId === connection?.id).map((l) => tidy(l.targetPath)).filter(Boolean)) }))
+  const linksOf = Map.groupBy(project.links.filter((l) => l.repositoryId === connection?.id), (l) => l.documentId)
+  return rows.map((r) => ({ ...r, code: new Set((linksOf.get(r.documentId) ?? []).map((l) => tidy(l.targetPath)).filter(Boolean)) }))
 }
 
 /** The features whose code the pull request changed first, those with the most changed files leading; then as they came. */
@@ -288,7 +289,8 @@ export function urgentFixKind(envOf: () => UrgentFixesEnv | null): AgentJobKind 
           const changed = await readChangedFiles(env.host, job.orgId, repo, number)
           if (typeof changed === 'string') throw new AgentJobTargetGone(changed)
           context.files = changed.files
-          context.features = nearestFirst(context.features, changed.files)
+          // every feature is looked at for its code: the nearest one may be the one that nobody touched for the longest
+          context.features = nearestFirst(context.features, changed.files).slice(0, FEATURES_MAX)
           const files = await withWholeFiles(env.host, job.orgId, repo, pr.headSha, changed.files, (err) => env.logger.warn('The changed files of an urgent fix were not read whole', { event: 'specs.urgent_fix.files_unread', org_id: job.orgId, urgent_fix_id: row.id, err }))
           return buildUrgentFixPrompt({ text: row.text, pullRequest: { repository: repo.fullName, number, title: pr.title, body: pr.body }, files, moreFiles: changed.more, features: context.features })
         },

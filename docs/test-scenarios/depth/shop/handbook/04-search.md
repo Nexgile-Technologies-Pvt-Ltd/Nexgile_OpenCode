@@ -10,4 +10,4 @@ A search and the filters work together.
 
 ## When a customer does not find something
 
-Ask for the Latin name. Half of the questions at the desk are about a plant that the customer knows by a name of their region. We write down such names in a list, and Suri adds them to the texts twice a year.
+Ask for the Latin name. Many questions at the desk are about a plant that the customer knows by a name of their region. We write down such names in a list, and Suri adds them to the names twice a year.

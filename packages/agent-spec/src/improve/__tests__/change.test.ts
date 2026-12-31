@@ -3,7 +3,7 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { bytes, good } from '../../check/__tests__/helpers.ts'
 import { checkPackage } from '../../check/index.ts'
 import type { PackageFiles } from '../../files/index.ts'
-import { alike, applyEdits, EditsSchema, isRefused, isSameEdit, type ProposedEdit } from '../change.ts'
+import { alike, applyEdits, EditsSchema, filesOfEdits, isRefused, isSameEdit, type ProposedEdit } from '../change.ts'
 
 const AGENT = 'agents/help.yaml'
 const file = (instructions: string, more = '') => `# The help desk. Ask Ada before you change it.
@@ -100,6 +100,77 @@ Examples:
     if (!done.ok) throw new Error(done.problem.code)
     expect(checkPackage(done.files, { cedar, only: 'error' }).findings).toEqual([])
     expect(done.changed).toHaveLength(1)
+  })
+})
+
+describe('a tool that says when to take it, and a search', () => {
+  const READ = 'ontology/reads/find-help.yaml'
+  const read = (more = 'description: Finds help.\n', call = '{ search: "${input.question}", limit: 5 }') => `# Asked by the help desk.
+id: find-help
+title: Find help
+${more}connection: documents # of the package
+call: ${call}
+state: approved
+`
+  const withRead = (text = read(), agent = file(INSTRUCTIONS)) => new Map([...files(agent), [READ, bytes(text)]]) as PackageFiles
+  const readAfter = (edit: ProposedEdit, from = withRead()): string => {
+    const done = applyEdits(from, [edit])
+    if (!done.ok) throw new Error(done.problem.code)
+    expect(done.changed.map(({ path }) => path)).toEqual([READ])
+    expect(new TextDecoder().decode(done.files.get(AGENT))).toBe(new TextDecoder().decode(from.get(AGENT)))
+    return new TextDecoder().decode(done.files.get(READ))
+  }
+  const tool = { agent: 'help', tool: 'read:find-help' } as const
+  it('writes what the tool is for into its own file, and nothing else', () => {
+    const text = readAfter({ do: 'describe', ...tool, text: 'Finds the steps for a device.\nNot for prices.' })
+    expect(text).toContain('description: Finds the steps for a device. Not for prices.')
+    expect(text).toContain('# Asked by the help desk.')
+    expect(text).toContain('connection: documents # of the package')
+    expect(readAfter({ do: 'describe', ...tool, text: 'Finds the steps for a device.' }, withRead(read('')))).toContain('description: Finds the steps for a device.')
+    expect(problem([{ do: 'describe', ...tool, text: 'finds HELP' }], withRead())).toBe('nothing_new')
+  })
+  it('sets how a search compares and how many parts it gives, up to twice as many', () => {
+    const text = readAfter({ do: 'search', ...tool, by: 'both', limit: 10 })
+    expect(text).toMatch(/limit: 10/)
+    expect(text).toMatch(/by: both/)
+    expect(problem([{ do: 'search', ...tool, limit: 11 }], withRead())).toBe('too_much')
+    expect(problem([{ do: 'search', ...tool, limit: 5 }], withRead())).toBe('nothing_new')
+    expect(readAfter({ do: 'search', ...tool, limit: 3 })).toMatch(/limit: 3/)
+    // an answer with more parts than its form allows would fail each time
+    const formed = withRead(`${read()}output:\n  type: array\n  maxItems: 5 # of a page\n  items: { type: object }\n`)
+    expect(readAfter({ do: 'search', ...tool, limit: 8 }, formed)).toMatch(/limit: 8 \}[\s\S]*maxItems: 8 # of a page/)
+    expect(readAfter({ do: 'search', ...tool, limit: 3 }, formed)).toContain('maxItems: 5 # of a page')
+    const open = withRead(read('', '{ search: "${input.question}" }'))
+    expect(readAfter({ do: 'search', ...tool, limit: 20 }, open)).toMatch(/limit: 20/)
+    expect(problem([{ do: 'search', ...tool, limit: 21 }], open)).toBe('too_much')
+    expect(problem([{ do: 'search', ...tool, limit: 101 }], withRead(read('', '{ search: "a", limit: 90 }')))).toBe('too_much')
+  })
+  it('only touches tools that this agent has', () => {
+    const others = withRead(read(), file(INSTRUCTIONS).replace('tools: [read:find-help]', 'tools: [read:other]'))
+    expect(problem([{ do: 'describe', ...tool, text: 'Finds the steps.' }], others)).toBe('not_there')
+    expect(problem([{ do: 'search', ...tool, by: 'both' }], others)).toBe('not_there')
+    expect(problem([{ do: 'describe', ...tool, text: 'Finds the steps.' }])).toBe('not_there')
+    expect(problem([{ do: 'search', ...tool, by: 'both' }], withRead(read('', '{ method: GET, path: /help }')))).toBe('not_there')
+    for (const bad of [{ do: 'search', ...tool }, { do: 'search', ...tool, by: 'guess' }, { do: 'search', ...tool, where: [] , by: undefined }, { do: 'describe', agent: 'help', tool: 'object:device', text: 'a' }, { do: 'describe', agent: 'help', tool: 'read:../x', text: 'a' }]) expect(EditsSchema.safeParse([bad]).success).toBe(false)
+  })
+  it('names every file that somebody needs who lays it over a package', () => {
+    expect(filesOfEdits([{ do: 'describe', ...tool, text: 'a' }, { do: 'know', agent: 'help', what: 'rule:late' }, say('b')])).toEqual([AGENT, READ, 'ontology/rules/late.yaml'])
+  })
+  it('is the same proposal when it says the same about the same tool', () => {
+    const one: ProposedEdit = { do: 'describe', ...tool, text: 'Finds the steps for a device by its name.' }
+    expect(isSameEdit(one, { ...one, text: 'Finds, by its name, the steps for a device.' })).toBe(true)
+    expect(isSameEdit(one, { ...one, tool: 'read:other' })).toBe(false)
+    expect(isSameEdit(one, say('Finds the steps for a device by its name.'))).toBe(false)
+    expect(isSameEdit(say('Finds the steps for a device by its name.'), one)).toBe(false)
+    expect(isSameEdit({ do: 'search', ...tool, by: 'both' }, { do: 'search', ...tool, by: 'both' })).toBe(true)
+    expect(isSameEdit({ do: 'search', ...tool, by: 'both' }, { do: 'search', ...tool, by: 'both', limit: 9 })).toBe(false)
+    expect(isSameEdit({ do: 'limit', agent: 'help', limit: 'max_tool_calls', to: 60 }, { do: 'search', ...tool, limit: 9 })).toBe(false)
+  })
+  it('leaves a real package without a mistake', () => {
+    const talks = good('talks')
+    const done = applyEdits(talks, [{ do: 'describe', agent: 'refunds', tool: 'read:find-rules', text: 'Finds what the rules for trips say.' }, { do: 'search', agent: 'refunds', tool: 'read:find-rules', by: 'both' }])
+    if (!done.ok) throw new Error(done.problem.code)
+    expect(checkPackage(done.files, { cedar, only: 'error' }).findings).toEqual([])
   })
 })
 

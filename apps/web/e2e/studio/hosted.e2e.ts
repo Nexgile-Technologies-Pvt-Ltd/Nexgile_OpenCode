@@ -781,19 +781,23 @@ test('beside the trial: each step that fails and is tried again, one that was re
   // a thousand ways, and long names
   const starts = Array.from({ length: 1_000 }, (_, i) => ({ workflow: `flow-${i}`, trigger: 'by-hand', title: i % 100 === 0 ? LONG : `Case ${i + 1}`, example: i < 500 ? { id: `one-${i}`, title: i % 100 === 0 ? LONG : `Example ${i + 1}` } : null }))
   now = releaseOf({ projectTitle: LONG, approvedBy: { id: READY.askedBy!.id, name: LONG }, plan: { ...PLAN, systems: PLAN.systems.map((one) => ({ ...one, title: LONG })), roles: Array.from({ length: 200 }, (_, i) => `role-${i}`), starts } })
-  const times: number[] = []
-  for (let i = 0; i < 10; i++) {
-    await page.goto(`${studioPaths.home(org.slug)}/runtimes`)
-    await expect(page.locator('[data-studio-runtimes][data-ready]')).toBeVisible()
-    // in the page: Playwright looks again after 100, 250 and 500 ms, and what is there after 360 ms counts as 850
-    times.push(await page.evaluate(() => new Promise<number>((resolve) => {
-      const from = performance.now()
-      const look = () => (document.querySelector('[data-way-of] [data-way]')?.checkVisibility() ? resolve(Math.round(performance.now() - from)) : requestAnimationFrame(look))
-      document.querySelector<HTMLElement>('[data-trial-link]')!.click()
-      look()
-    })))
-    await expect(ways(page).first()).toBeVisible()
-  }
+  // With the machine to itself (support/alone.ts)
+  const { value: times } = await alone(async () => {
+    const each: number[] = []
+    for (let i = 0; i < 10; i++) {
+      await page.goto(`${studioPaths.home(org.slug)}/runtimes`)
+      await expect(page.locator('[data-studio-runtimes][data-ready]')).toBeVisible()
+      // in the page: Playwright looks again after 100, 250 and 500 ms, and what is there after 360 ms counts as 850
+      each.push(await page.evaluate(() => new Promise<number>((resolve) => {
+        const from = performance.now()
+        const look = () => (document.querySelector('[data-way-of] [data-way]')?.checkVisibility() ? resolve(Math.round(performance.now() - from)) : requestAnimationFrame(look))
+        document.querySelector<HTMLElement>('[data-trial-link]')!.click()
+        look()
+      })))
+      await expect(ways(page).first()).toBeVisible()
+    }
+    return each
+  })
   test.info().annotations.push({ type: 'measured', description: `from the press to the page with 1,000 ways: ${times.join(', ')} ms` })
   expect(Math.max(...times.slice(1))).toBeLessThan(1_000)
   await expect(ways(page).filter({ visible: true })).toHaveCount(2)

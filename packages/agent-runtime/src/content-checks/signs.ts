@@ -63,6 +63,21 @@ export function addressesIn(text: string): (at: number) => boolean {
   }
 }
 
+/** The text with the true value in the place of each sign that `valueOf` knows. In an address it stands as addresses write it. */
+export function putValues(text: string, valueOf: (sign: SignPlace) => string | undefined): string {
+  const signs = signsIn(text)
+  if (signs.length === 0) return text
+  const isInAddress = addressesIn(text)
+  let out = ''
+  let at = 0
+  for (const sign of signs) {
+    const value = valueOf(sign)
+    out += text.slice(at, sign.start) + (value === undefined ? sign.sign : isInAddress(sign.start) ? inAddress(value) : value)
+    at = sign.end
+  }
+  return out + text.slice(at)
+}
+
 /** `Jürgen Schön` as `J%C3%BCrgen%20Sch%C3%B6n`, and the `+` of a phone number, which would be a space there. */
 export const inAddress = (value: string): string => value.toWellFormed().replace(/[^\w.~!$'()*,;:@/-]+/g, encodeURIComponent)
 

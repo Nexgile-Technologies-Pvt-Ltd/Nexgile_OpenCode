@@ -29,6 +29,16 @@ export async function peopleWith(parts: Asks, mails: readonly string[]): Promise
   })
 }
 
+/** Those with these numbers, in the same order. */
+export async function peopleBy(parts: Asks, ids: readonly string[]): Promise<User[]> {
+  const found = await usersBy(parts, ids, (some) => `id in (${some})`)
+  return ids.map((id) => {
+    const one = found.find((user) => user.id.toLowerCase() === id.toLowerCase())
+    if (one === undefined) throw new BadInput(`Nobody in the company has the number "${id}".`)
+    return one
+  })
+}
+
 export const calledAs = ({ mail, userPrincipalName, displayName, id }: User): string => mail ?? userPrincipalName ?? displayName ?? id
 /** What people read in place of their numbers. Somebody who has left the company keeps the number. */
 export async function namesOf(parts: Asks, ids: ReadonlyArray<string | null | undefined>): Promise<Map<string, string>> {

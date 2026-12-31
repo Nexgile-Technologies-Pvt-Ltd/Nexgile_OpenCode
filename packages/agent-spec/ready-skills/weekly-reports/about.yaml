@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [people]
+en: { title: Weekly reports, line: "What is done, what is stuck", when: "Notes of a week have to become a report that others read" }
+de: { title: Wochenberichte, line: "Was fertig ist, was klemmt", when: "Aus Notizen einer Woche soll ein Bericht werden, den andere lesen" }
+words: weekly report status update team progress week wochenbericht statusbericht stand woche team fortschritt monatsbericht
+changes:
+  - { version: "1.0", what: The first version }

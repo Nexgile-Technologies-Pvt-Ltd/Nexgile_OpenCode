@@ -9,7 +9,7 @@ export interface HostEntry {
   port: number | null
 }
 
-const USUAL_PORTS: Readonly<Record<string, number>> = { 'https:': 443, 'http:': 80, 'ldaps:': 636, 'ldap:': 389, 'smb:': 445 }
+const USUAL_PORTS: Readonly<Record<string, number>> = { 'https:': 443, 'http:': 80, 'ldaps:': 636, 'ldap:': 389, 'smb:': 445, 'postgres:': 5432, 'tcp:': 0 }
 
 /** `wiki.example.test`, `wiki.example.test:8443`, `10.1.2.3`, `[fd00::1]:8443`; null: not a host. No wildcards. */
 export function hostEntryOf(text: string): HostEntry | null {

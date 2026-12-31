@@ -1,0 +1,36 @@
+{
+"lines": {
+  "DELETE /{comment}": {"200":{"success":"yes_no"}},
+  "GET /me": {"200":{"data":[{"account_type?":"text","biography?":"text","followers_count?":"number","follows_count?":"number","id":"text","media_count?":"number","name?":"text","user_id":"text","username":"text","website?":"text"}]}},
+  "GET /{comment}": {"200":{"from":{"id":"text","username":"text"},"hidden":"yes_no","id":"text","media":{"id":"text","media_product_type":"text"},"parent_id?":"text","text":"text","timestamp":"text","username":"text"}},
+  "GET /{of}/content_publishing_limit": {"200":{"data":[{"config":{"quota_duration":"number","quota_total":"number"},"quota_usage":"number"}]}},
+  "GET /{of}/conversations": {"200":{"data":[{"id":"text","messages":{"data":[{"created_time":"text","from":{"id":"text","username":"text"},"id":"text","message":"text"}],"paging":{"cursors":{"after":"text","before":"text"}}},"participants":{"data":[{"id":"text","username":"text"}]},"updated_time":"text"}],"paging":{"cursors":{"after":"text","before":"text"}}},"400":{"error":{"code":"number","fbtrace_id":"text","is_transient":"yes_no","message":"text","type":"text"}}},
+  "GET /{of}/insights": {"200":{"data":[{"description":"text","id":"text","name":"text","period":"text","title":"text","total_value":{"value":"number"}}]}},
+  "GET /{of}/media": {"200":{"data":[{"caption?":"text","comments?":{"data":[{"from":{"id":"text","username":"text"},"hidden":"yes_no","id":"text","like_count":"number","replies?":{"data":[{"from":{"id":"text","username":"text"},"hidden":"yes_no","id":"text","like_count":"number","parent_id":"text","text":"text","timestamp":"text","username":"text"}],"paging":{"cursors":{"after":"text","before":"text"}}},"text":"text","timestamp":"text","username":"text"}],"paging?":{"cursors":{"after":"text","before":"text"}}},"comments_count?":"number","id":"text","is_comment_enabled?":"yes_no","like_count?":"number","media_product_type?":"text","media_type?":"text","permalink?":"text","shortcode?":"text","timestamp?":"text"}],"paging":{"cursors":{"after":"text","before":"text"},"next?":"text"}}},
+  "GET /{one}": {"200":{"id":"text","status":"text","status_code":"text"}},
+  "GET /{post}": {"200":{"alt_text?":"text","caption?":"text","comments_count?":"number","id":"text","is_ai_generated?":"yes_no","is_comment_enabled?":"yes_no","like_count?":"number","media_product_type?":"text","media_type?":"text","permalink":"text","timestamp?":"text"},"400":{"error":{"code":"number","error_subcode":"number","fbtrace_id":"text","is_transient":"yes_no","message":"text","type":"text"}}},
+  "GET /{post}/comments": {"200":{"data":[{"from":{"id":"text","username":"text"},"hidden":"yes_no","id":"text","like_count":"number","replies?":{"data":[{"from":{"id":"text","username":"text"},"hidden":"yes_no","id":"text","like_count":"number","parent_id":"text","text":"text","timestamp":"text","username":"text"}],"paging":{"cursors":{"after":"text","before":"text"}}},"text":"text","timestamp":"text","username":"text"}],"paging":{"cursors":{"after":"text","before":"text"}}}},
+  "GET /{post}/insights": {"200":{"data":[{"description":"text","id":"text","name":"text","period":"text","title":"text","values":[{"value":"number"}]}]}},
+  "POST /{comment}": {"200":{"success":"yes_no"}},
+  "POST /{comment}/replies": {"200":{"id":"text"}},
+  "POST /{of}/messages": {"200":{"message_id":"text","recipient_id":"text"}},
+  "POST @publish /{of}/media": {"200":{"id":"text"}},
+  "POST @publish /{of}/media_publish": {"200":{"id":"text"}}
+},
+"ends": {
+  "answer-comment": ["done"],
+  "answer-message": ["done"],
+  "comment-came": ["done"],
+  "delete-comment": ["done"],
+  "hide-comment": ["done"],
+  "list-posts": ["done"],
+  "message-came": ["done"],
+  "read-account": ["done"],
+  "read-comments": ["done"],
+  "read-messages": ["done"],
+  "read-numbers": ["done"],
+  "read-post": ["done","not_found"],
+  "show-comment": ["done"],
+  "write-post": ["done"]
+}
+}

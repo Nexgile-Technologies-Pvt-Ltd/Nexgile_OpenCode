@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { unpackPackage } from '@nexgile/agent-spec/release'
-import { STUDIO_LINK_LIMITS, TRY_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, STUDIO_LINK_USE_LIMITS, TRY_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, ROUTES, STUDIO_LINK_ROUTES, STUDIO_RUNTIME_LIMITS as L, STUDIO_RUNTIME_ROUTES, StudioRuntime, StudioRuntimeList, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import first from '../../../../../../packages/agent-spec/src/studio-link/__tests__/messages-1.json'
 import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -629,6 +629,17 @@ describe('agents', () => {
     expect(await days(program)).toEqual([])
   })
 
+  test('what judges said of the runs of an agent: kept back, or of a program of before, is not known, and that is not none', async () => {
+    const program = await connected()
+    const marks = async () => (await w.t.admin`select agent, judged, score_sum::float8 as sum from studio_runtime_agent_numbers where runtime_id = ${program.id} order by agent`).map(({ agent, judged, sum }: Record<string, unknown>) => [agent, judged, sum])
+    await program.agents({ days: [{ quality: { judged: 4, sum: '15.5' } }, { agent: 'writer', quality: { judged: 0, sum: '0' } }, { agent: 'zed' }] })
+    expect(await marks()).toEqual([['reader', 4, 15.5], ['writer', 0, 0], ['zed', null, null]])
+    // the settings keep the marks back from now on, and what was told before goes
+    await program.agents({ days: [{ quality: null }] })
+    expect(await marks()).toEqual([['reader', null, null], ['writer', 0, 0], ['zed', null, null]])
+    for (const quality of [{ judged: -1, sum: '1' }, { judged: 1, sum: '-1' }, { judged: 1 }, { judged: 1.5, sum: '3' }]) expect((await program.agents({ days: [{ quality: quality as never }] })).status).toBe(400)
+  })
+
   test('the list of an area takes the place of the one before, and an agent keeps since when it is known', async () => {
     const program = await connected()
     const first = NOON()
@@ -921,14 +932,15 @@ test('one Runtime that asks without end is told to wait; the others are not', as
 test('the routes are those of the messages, with their sizes', () => {
   const link = Object.values(STUDIO_LINK_ROUTES)
   expect(link.map((route) => `${route.method} ${route.path}`).sort()).toEqual([
-    'GET /api/v1/studio-link/content-rules/:digest', 'GET /api/v1/studio-link/orders/:orderId/files/:fileId', 'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/agents', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/cases', 'POST /api/v1/studio-link/now', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair', 'POST /api/v1/studio-link/proofs', 'POST /api/v1/studio-link/tests',
+    'GET /api/v1/studio-link/content-rules/:digest', 'GET /api/v1/studio-link/mail-designs/:digest', 'GET /api/v1/studio-link/orders/:orderId/files/:fileId', 'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/agents', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/cases', 'POST /api/v1/studio-link/now', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair', 'POST /api/v1/studio-link/proofs', 'POST /api/v1/studio-link/tests', 'POST /api/v1/studio-link/use',
   ])
   expect(STUDIO_LINK_ROUTES['studioLink.ask'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.askBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.agents'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.agentsBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.now'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.nowBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.proofs'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.proofsBytes)
+  expect(STUDIO_LINK_ROUTES['studioLink.use'].maxBodyBytes).toBe(STUDIO_LINK_USE_LIMITS.bytes)
   expect(STUDIO_LINK_ROUTES['studioLink.answer'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.resultBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.progress'].maxBodyBytes).toBeGreaterThan(TRY_LIMITS.progressBytes)
   // nobody can approve, stop, activate or read anything in a Runtime: this is all there is
-  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.cases', 'studioLink.contentRules', 'studioLink.file', 'studioLink.now', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.proofs', 'studioLink.release', 'studioLink.tests'])
+  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.cases', 'studioLink.contentRules', 'studioLink.file', 'studioLink.mailDesign', 'studioLink.now', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.proofs', 'studioLink.release', 'studioLink.tests', 'studioLink.use'])
 })

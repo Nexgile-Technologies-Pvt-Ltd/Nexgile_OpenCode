@@ -16,6 +16,9 @@ import { until } from './test-runs.ts'
 const AREA = '/api/v1/areas/finance'
 export const LETTERS = 50
 const ENDS = ['done', 'failed', 'stopped']
+/** The post office has no late answers. So a letter of which nobody knows whether it went out is looked for after a minute, and not after six. */
+const lateSoon = (files: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(files).map(([path, text]) => [path, path.startsWith('ontology/actions/') ? text.replace(/^check: \{ (?!.*late:)/m, 'check: { late: 5s, ') : text]))
 
 export interface LettersOptions {
   /** What stands in the settings of the area beside the post office, four spaces in. */
@@ -50,12 +53,16 @@ export class KilledLetters {
   /** The run of each letter, and how those ended that are over. */
   readonly runs = new Map<string, string>()
   readonly ends = new Map<string, string>()
+  /** The letters of which only a person could say whether they went out. */
+  readonly lookedAt: string[] = []
   /** What somebody does beside the letters, once in each round. The program can die in the middle of it. */
   beside: (program: OwnProcess) => Promise<unknown> = async () => {}
   private readonly finders = new Set<number>()
   private finds = true
   private settings = ''
   private says: JsonObject = { goOn: true }
+  /** Set while the next letter gets lost on its way. */
+  private losing: (() => void) | null = null
   private input: JsonObject = {}
   t!: TestInstallation
   private model!: ScriptedModelServer
@@ -66,6 +73,13 @@ export class KilledLetters {
   async open({ area, models = '', more = '', change = (text) => text, finds = true, env = {}, files = LETTER_FILES, writes = writesBack, knows = {}, says = this.says, input = {} }: LettersOptions): Promise<void> {
     Object.assign(this, { says, input, finds })
     const { given, heard } = this
+    /** Whether this letter gets lost: the post office never has it, and nobody hears an answer. */
+    const isLost = (): boolean => {
+      const lose = this.losing
+      this.losing = null
+      lose?.()
+      return lose !== null
+    }
     this.model = startScriptedModel()
     this.model.script = (asked) => (heard.push(JSON.stringify([asked.system, asked.asked, asked.answers])), writes(asked))
     this.office = Bun.serve({
@@ -79,6 +93,7 @@ export class KilledLetters {
           const letter = given.find((one) => one.number === number)
           return letter ? Response.json({ number, ...letter.body }) : Response.json({ error: 'There is no such letter.' }, { status: 404 })
         }
+        if (isLost()) return new Promise<never>(() => {})
         given.push({ number, body: (await request.json()) as JsonObject })
         // long enough for a kill between the letter and the answer to it
         await Bun.sleep(40)
@@ -99,7 +114,7 @@ ${more}`),
     Object.assign(this.t.env, env)
     // what an administrator does once, in a program that ends before the first letter comes
     const program = await this.t.start({ env: this.t.env })
-    await activate(program, files)
+    await activate(program, lateSoon(files))
     this.otto = await addPerson(program, 'Otto', { finance: ['operator'] })
     this.lea = await addPerson(program, 'Lea', { finance: ['finance-lead', 'operator', 'approver'] })
     const last = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
@@ -113,6 +128,11 @@ ${more}`),
     await this.t?.drop()
     await this.model?.stop()
     await this.office?.stop(true)
+  }
+
+  /** The next letter that goes out gets lost on its way. Resolves when it has left. */
+  loseNext(): Promise<void> {
+    return new Promise((resolve) => (this.losing = resolve))
   }
 
   /** The answer, or null when the program was killed meanwhile. */
@@ -134,6 +154,21 @@ ${more}`),
     await until('the letter is out', async () => (await this.yes(program), (await this.ask(program, `/runs/${run}`))?.body.state === 'done'), 60_000)
   }
 
+  /**
+   * The program died in the one moment in which nobody can know whether a letter went out. The run says so, and somebody looks at the post office.
+   * Of what is not there the step runs again. The program can die in the middle of this too, so the person tries it until the run goes on.
+   */
+  private async lookUp(program: OwnProcess, run: string, number: string): Promise<void> {
+    const results = (await this.ask(program, '/unknown-results'))?.body.results as Array<{ id: string; run: string }> | undefined
+    const result = results?.find((one) => one.run === run)
+    if (result) {
+      const saw = this.given.some((one) => one.number === number) ? 'happened' : 'not_happened'
+      const answer = await this.ask(program, `/unknown-results/${result.id}/answer`, { method: 'POST', body: { saw, where: 'The post office', words: 'I have looked' } })
+      if (answer?.status === 200) this.lookedAt.push(number)
+    }
+    if (this.lookedAt.includes(number)) await this.ask(program, `/runs/${run}/retry-step`, { method: 'POST', body: { step: 'send', reason: 'The program had died' } })
+  }
+
   /** Whatever a person and the starts of letters do while the program lives. */
   private async work(program: OwnProcess, letterOf: (i: number) => string, isOver: () => boolean): Promise<void> {
     const { runs, ends } = this
@@ -149,10 +184,11 @@ ${more}`),
       )
       await this.beside(program)
       await this.yes(program)
-      for (const run of runs.values()) {
+      for (const [number, run] of runs) {
         if (ends.has(run)) continue
-        const state = (await this.ask(program, `/runs/${run}`))?.body.state
-        if (ENDS.includes(state)) ends.set(run, state)
+        const now = (await this.ask(program, `/runs/${run}`))?.body
+        if (now?.state === 'failed' && now.error?.code === 'action_unknown') await this.lookUp(program, run, number)
+        else if (ENDS.includes(now?.state)) ends.set(run, now.state)
       }
       await Bun.sleep(20)
     }
@@ -170,7 +206,8 @@ ${more}`),
     let isOver = false
     const working = this.work(program, letterOf, () => isOver)
     await meanwhile?.()
-    await until('all runs are over', () => this.ends.size === LETTERS, 90_000)
+    // longer than a letter is looked for of which nobody knows whether it went out
+    await until('all runs are over', () => this.ends.size === LETTERS, 120_000)
     isOver = true
     await working
   }
@@ -213,7 +250,7 @@ ${more}`),
     const program = await this.start()
     await this.through(program, letterOf)
     for (const pid of finderOf(program)) finders.add(pid)
-    console.log(`seed ${seed}: the program was killed ${lives.length} times with ${lost.join(', ')} letters on their way, the process beside it ${findersKilled} times before it; ${this.heard.length} calls of the model for ${LETTERS} letters`)
+    console.log(`seed ${seed}: the program was killed ${lives.length} times with ${lost.join(', ')} letters on their way, the process beside it ${findersKilled} times before it; ${this.heard.length} calls of the model for ${LETTERS} letters, ${this.lookedAt.length} of them looked up by a person`)
     expect(Math.max(...lost)).toBeGreaterThan(20)
     if (this.finds) expect(finders.size).toBeGreaterThan(3)
     else expect(finders.size).toBe(0)

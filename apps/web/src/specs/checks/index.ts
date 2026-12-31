@@ -14,7 +14,7 @@ import { ChecksPanel } from './ChecksPanel'
 import { criteriaPlaceAt } from './ears-insert'
 import { knownStandard, loadStandard, warmStandard } from './id-style'
 import { insertEarsVisible, openInsertEars } from './InsertEarsMenu'
-import { insertRequirement, languageOfDocument, requirementIdsOf, requirementPlace } from './requirement-insert'
+import { featureRequirementPlace, insertRequirement, languageOfDocument, requirementIdsOf, requirementPlace } from './requirement-insert'
 import { CHECKED_KINDS } from './runner'
 
 /**
@@ -25,15 +25,18 @@ import { CHECKED_KINDS } from './runner'
 async function insertRequirementFor(ctx: SpecDocumentContext, editor: Editor): Promise<void> {
   const known = knownStandard(ctx.projectId)
   let standard = known
-  if (requirementIdsOf(editor.state.doc).length === 0) {
+  const isFeature = ctx.kind === 'feature'
+  // a feature needs only the language of the project, and only where its page does not show one: then it is the same whatever the project says
+  const showsLanguage = () => languageOfDocument(editor.state.doc, 'en', 'feature') === languageOfDocument(editor.state.doc, 'de', 'feature')
+  if (isFeature ? standard === undefined && !showsLanguage() : requirementIdsOf(editor.state.doc).length === 0) {
     standard ??= await loadStandard(ctx.orgId, ctx.projectId)
     // read again for the next press, in case the standard changed elsewhere
     if (known !== undefined) void loadStandard(ctx.orgId, ctx.projectId)
   }
   if (editor.isDestroyed || !editor.isEditable) return
   const { doc } = editor.state
-  const language = languageOfDocument(doc, standard?.language)
-  editor.view.dispatch(insertRequirement(editor.state, requirementPlace(doc, standard?.requirementIds, language), language))
+  const language = languageOfDocument(doc, standard?.language, isFeature ? 'feature' : 'requirements')
+  editor.view.dispatch(insertRequirement(editor.state, isFeature ? featureRequirementPlace(doc, language) : requirementPlace(doc, standard?.requirementIds, language), language))
   // the new requirement stands behind the last one, far from where the button was pressed
   revealRange(editor, editor.state.selection)
 }
@@ -54,9 +57,9 @@ if (typeof window !== 'undefined') {
     placement: 'toolbar',
     place: 'slash',
     part: true,
-    visible: insertEarsVisible,
+    visible: (ctx) => insertEarsVisible(ctx),
     run: (ctx) => {
-      if (ctx.editor) openInsertEars(ctx.documentId, ctx.editor)
+      if (ctx.editor) openInsertEars(ctx.documentId, ctx.editor, ctx.kind)
     },
   })
   const removeRequirement = registerSpecDocumentAction({
@@ -84,7 +87,7 @@ if (typeof window !== 'undefined') {
     part: true,
     visible: (ctx) => insertEarsVisible(ctx) && ctx.editor !== null && criteriaPlaceAt(ctx.editor.state) !== null,
     run: (ctx) => {
-      if (ctx.editor) openInsertEars(ctx.documentId, ctx.editor)
+      if (ctx.editor) openInsertEars(ctx.documentId, ctx.editor, ctx.kind)
     },
   })
   if (import.meta.hot)

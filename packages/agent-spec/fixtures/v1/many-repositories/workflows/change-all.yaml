@@ -1,0 +1,40 @@
+id: change-all
+title: Make the same change in many repositories
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the change, minLength: 1, maxLength: 60 }
+    change: { type: string, title: What has to be different, minLength: 1, maxLength: 4000 }
+    repositories: { type: array, title: Repositories, items: { type: string, minLength: 1, maxLength: 200 }, minItems: 1, maxItems: 12 }
+    from: { type: string, title: From which branch, minLength: 1, maxLength: 200 }
+  required: [number, change, repositories]
+deadline: 7d
+steps:
+  - id: look
+    title: Look where it is needed
+    kind: agent
+    agent: looker
+    with: { change: "${input.change}", repositories: "${input.repositories}" }
+  - id: change
+    title: Change each of them
+    kind: workbench
+    agent: changer
+    goal: Make the change in every repository in /work, and push a branch for each one that it fits.
+    with: { change: "${input.change}", places: "${steps.look.output.places}" }
+    workbench:
+      image: node
+      repositories:
+        # a list gives one folder for each of its names. Without "from", each begins at its main branch
+        - { connection: code, repository: "${input.repositories}", from: "${input.from}", branch: "agent/change-${input.number}" }
+      commands: 600
+      keep: 14d
+    budget: { money: { amount: "5.00", currency: USD } }
+    timeout: 3d
+  - { id: ready, title: Done, kind: end, result: ready }
+output:
+  note: ${steps.change.output.result.note}
+  repositories: ${steps.change.output.repositories}

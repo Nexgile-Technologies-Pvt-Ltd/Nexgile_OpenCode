@@ -347,8 +347,12 @@ const merged = (all: ReadonlyArray<Record<string, number>>) => {
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => plain(a, b)))
 }
 
+/** A run without the pages that nobody wrote in: guidance that every new project begins with is no work of the agent. */
+export const withoutStarters = (run: RunExport): RunExport => (run.pages.some((p) => p.starter) ? { ...run, pages: run.pages.filter((p) => !p.starter) } : run)
+
 /** Everything that rules can count, over one run or several of the same night. */
-export function countByRules(runs: readonly RunExport[], targets: readonly Target[] = TARGETS): { runs: CountedRun[]; numbers: Record<RuleNumberId, DepthNumber>; orders: Evidence[] } {
+export function countByRules(all: readonly RunExport[], targets: readonly Target[] = TARGETS): { runs: CountedRun[]; numbers: Record<RuleNumberId, DepthNumber>; orders: Evidence[] } {
+  const runs = all.map(withoutStarters)
   const keys = runKeys(runs)
   const each = runs.map((run, i) => countOne(run, keys[i]!))
   const ids = (Object.keys(NUMBERS) as NumberId[]).filter((id): id is RuleNumberId => NUMBERS[id].by === 'rules')

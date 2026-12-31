@@ -1,0 +1,133 @@
+# Environments that are built ahead
+
+A team says once what its code needs. Nexgile builds it at night on a machine without people, and each new workspace of that repository starts
+with everything installed. The switch is `cloud.environments`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudenvironments)).
+
+## The description in the repository
+
+Two files are read, both of them when both are there. Neither has to be: without one the build clones the repository, installs nothing, and says so.
+
+**`.nexgile/environment.yaml`**
+
+```yaml
+name: shop-demo
+steps:                      # one after the other; the first that fails ends the build
+  - corepack enable
+  - run: pnpm install --frozen-lockfile
+    name: Install the packages
+    folder: apps/shop       # below the described folder
+    minutes: 20             # 30 without it, 60 at most
+check: pnpm test --run smoke   # has to end well, or the build is not used
+variables:                  # every command gets them, in the build and in each workspace
+  NODE_ENV: development
+path: [~/.local/tools/bin]  # folders for the PATH
+secrets: [NPM_TOKEN]        # names; each has to be marked "Also for builds" as well
+ports:
+  - 5173
+rebuild: [nightly, change]  # this is also what happens without it; `never` for neither
+watch: [requirements/*.txt] # more files whose change asks for a build; `*` and `**`, at most 8 in one pattern
+packages: [libpq-dev]       # Debian packages: needs the rights of an administrator, see below
+```
+
+**`.devcontainer/devcontainer.json`** (or `.devcontainer.json`), in the [open format](https://containers.dev/implementors/json_reference/). Used
+are `onCreateCommand`, `updateContentCommand` and `postCreateCommand` in this order and before the steps above, `containerEnv` and `remoteEnv`,
+`forwardPorts`, `portsAttributes`, and `features`. A workspace always starts from our own image, so `image`, `build`, `dockerComposeFile`, mounts
+and users are not used; what belongs to an editor is not either. The page lists every field with what became of it. `from:` in our own file names
+another file of that format, or `none`.
+
+- A folder of the repository can be described too (`apps/shop` with its own `.nexgile/`), as an environment of its own.
+- A mistake ends the build before anything runs, with the line and the field. A field that nobody knows is told, and not used.
+- `packages`, and features of the open format, need the rights of an administrator inside the machine. A build cannot have them yet
+  ([#2330](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2330)): it fails with a sentence that says so.
+
+## Several repositories together
+
+A description of the organisation names up to five repositories, which are built together. It is written on the page instead of in a repository, has
+the same fields, and each step may say in which `repository` it runs:
+
+```yaml
+repositories: [acme/shop-demo, acme/shop-api]
+steps:
+  - run: pnpm install --frozen-lockfile
+  - run: go mod download
+    repository: acme/shop-api
+```
+
+The files of the first repository are read as well, unless the text says `from: none`.
+
+## A build
+
+Each build has a number. A machine without people and without an agent starts from our image, clones the newest commit of the default branches, runs the
+steps in order, then the check. Every command runs where the commands of an agent run: in the sandbox, with the network rules of the organisation, without
+access to Git. After it the machine stops, and its disk is copied. New workspaces start with a copy of that copy.
+
+- **When.** After the environment is added. When an Owner or Admin presses **Build now**. Each night between one and four, in the time zone of the
+  environment. After a push to the default branch that changes the description, a lock file (`pnpm-lock.yaml`, `poetry.lock`, `go.sum` and 22 others) or a
+  watched file. At most one build of an environment runs: what comes meanwhile becomes one build after it.
+- **A build that fails changes nothing.** New workspaces go on with the last good one. When an address did not answer, it is tried again after 15
+  minutes, one hour and four hours. When its machine is lost, the build begins again on a new one, three times in all.
+- **Limits.** One step has 30 minutes unless it says more (60 at most), the whole build 120. A disk that is 97 % full ends it, and so does a step that asks
+  a question: nobody is there to answer.
+- **Its place.** The machine counts among the workspaces that run at the same time, and its time among the hours of the month
+  ([usage-and-quotas.md](usage-and-quotas.md)). People come first: a build waits while somebody waits for a place, and a second build leaves the last place
+  free. "Who is busy" says that it is a build.
+- **What stays.** The last five good builds with their copies. The record and the log of any other for 30 days.
+
+## Secrets
+
+A build gets no secret by itself. It gets one that is marked **Also for builds** under Settings, Secrets, and only when the description names it, because
+what a build writes to its disk is in every workspace that starts from it. Before a build is good, the whole disk is searched for the values of its
+secrets, also in archives and in the forms in which programs write them down. One that is found fails the build. The log never shows one.
+[secrets-and-keys.md](secrets-and-keys.md) has the rest.
+
+A description that a pull request changes is not built before it is merged: only the default branch is.
+
+## The page
+
+Settings, **Environments** shows each environment: the state of its newest version, the version that new workspaces start from, its age, how long it
+took and how much of a disk it needs. Below the table stands the chosen one with one of its versions; the address of the page names it, so a link opens
+the same one.
+
+- **Add an environment** takes a repository of the Git connections, and a folder of it if it is large, or a text for several repositories. A mistake in
+  the text is told with its line before anything is saved. The size of the machine and the time zone of its nights can be changed later.
+- **What the build did** lists each step with its time. **Not understood** names the fields of the files that nobody knows, and "fields are not used"
+  opens to why each one is not.
+- **The log** follows a build as it runs, and shows all of it or one step. When a step fails, its log opens by itself.
+- **Versions** lists the builds, with what each one began for. **Stop** ends the one that runs, and changes nothing else.
+
+## A new workspace
+
+A new workspace starts with the newest good build whose repositories are all among its own. With several that fit, the one that covers most of them counts,
+then one of the repository's top folder. It then fetches what is new since the build; what the steps installed stays. A repository that the build does
+not have is cloned. A workspace without a build that fits starts as before, from our image.
+
+What counts is what was cloned for the build, not what the environment names today. So nobody gets the code of a repository that their workspace was not
+made for, also not of one that was taken out of the environment since.
+
+A workspace keeps what it began with. A newer build changes nothing in a workspace that is there already. Its disk is at least as large as the one of the
+build. When the copy cannot be used, the workspace starts empty and clones, as without an environment.
+
+These always start empty: the workspaces in which an agent of Specs, of Studio or of a review works by itself, and workspaces on a
+[machine of your own](own-machines.md), because the copies are in our cloud.
+
+## Who may do what
+
+| | Owner, Admin | Editor, Viewer | Guest, other organisation |
+| --- | --- | --- | --- |
+| See the environments: state, age, duration, size, commit | yes | yes | no (404) |
+| Read the log, the steps, the files and why a step failed | yes, when they may open every repository of it | no | no |
+| Add, change, build, stop, delete | yes | no | no |
+
+An [API token](api-tokens.md) needs `workspaces:read` or `workspaces:write`, and has no more rights than its person. Adding, changing, deleting,
+each build and each stop are in the [audit log](audit-log.md), without a word of what the description or the log says.
+
+## For who runs the platform
+
+- `apps/platform-api/src/environments/` has the platform's part: `advance.ts` takes a build from step to step, `copy.ts` copies its disk, `due.ts` and
+  `pushes.ts` begin builds by themselves, `choose.ts` says with which build a new workspace begins, `clean.ts` deletes. Its jobs are in `jobs.ts`. The machine's part is in
+  [`apps/cloud-runner`](../../apps/cloud-runner/README.md#environments-that-are-built-ahead-mch-3).
+- The copies are those of [ADR 0045](../adr/0045-a-thread-machine-is-a-hidden-workspace.md): an overlay on Docker, a volume of its own on Fly.io, a
+  `VolumeSnapshot` on Kubernetes. With a provider that has none, the page says that nothing can be built ahead here.
+- `environment_builds_total{cause,result}` counts the builds that ended, `environment_build_seconds` says how long the good ones took. The log lines
+  `environment_build_ended`, `environment_build_machine_lost`, `environment_copy_failed` and `runner_copy_swept` carry the ids.
+- A copy that no row names any more is deleted by `runners.copies` when it is an hour old.

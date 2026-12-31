@@ -277,6 +277,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   submit_feedback: 'specs.automations.tool.submitFeedback',
   create_feedback_theme: 'specs.automations.tool.createFeedbackTheme',
   record_topics: 'specs.automations.tool.recordTopics',
+  record_requirement_cases: 'specs.automations.tool.recordRequirementCases',
   record_test_result: 'specs.automations.tool.recordTestResult',
   file_bug: 'specs.automations.tool.fileBug',
   check_platform_upgrade: 'specs.automations.tool.checkPlatformUpgrade',
@@ -306,6 +307,8 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   propose_contract: 'specs.automations.tool.proposeContract',
   propose_test_cases: 'specs.automations.tool.proposeTestCases',
   note_for_next_run: 'specs.automations.tool.noteForNextRun',
+  note_only_on_paper: 'specs.automations.tool.noteOnlyOnPaper',
+  read_run_page: 'specs.automations.tool.readRunPage',
   note_learning_patterns: 'specs.automations.tool.noteLearningPatterns',
   propose_improvement: 'specs.automations.tool.proposeImprovement',
 }
@@ -645,6 +648,7 @@ const AGENT_ANSWER_ERROR_KEYS: Readonly<Record<string, string>> = {
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
   limit_reached: 'specs.automations.runErrors.agentFailed',
+  model_away: 'specs.automations.runErrors.modelAway',
   code_unavailable: 'specs.agent.errors.codeUnavailable',
   context_full: 'specs.agent.chat.errors.contextFull',
 }

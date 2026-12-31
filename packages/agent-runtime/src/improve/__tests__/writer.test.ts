@@ -1,6 +1,6 @@
 /** Who writes a change reads cases, and nothing of them may stand in what it writes, whatever they say to it (QUA-5, #2045). */
 import { beforeEach, describe, expect, test } from 'bun:test'
-import type { ProposedEdit, Way } from '@nexgile/agent-spec/improve'
+import type { ImproveOrder, ProposedEdit, Way } from '@nexgile/agent-spec/improve'
 import type { Json } from '../../contracts/index.ts'
 import { ScriptedModel } from '../../testing/index.ts'
 import { NoWriter, ownWay, writeWays, type WriterOptions } from '../writer.ts'
@@ -88,6 +88,67 @@ describe('is left out', () => {
   test('what the package itself says is of nobody: its own numbers and sentences may stand there', async () => {
     writes(one([say('Thank the customer for the letter twice, above 5000.00 as well.')]))
     expect(lefts(await write({ cases: [made(1, { began: 'Thank the customer for the letter' })]}))).toEqual([null])
+  })
+})
+
+describe('what an agent reads of its tools', () => {
+  const SEARCH = `id: search-rules
+title: Search in the rules
+connection: rulebook
+call: { search: "\${input.words}", limit: 4 }
+use: explain
+input: { type: object, properties: { words: { type: string, maxLength: 200 } }, required: [words] }
+output: { type: array, maxItems: 4, items: { type: object, properties: { text: { type: string } }, required: [text] } }
+state: approved
+source: { kind: document, ref: rules.md }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }
+`
+  const textIn = (path: string) => new TextDecoder().decode(files.get(path)).trimEnd()
+  const POLICY = `${textIn('policies/refund.cedar')}\npermit (principal == Agent::"writer", action == Action::"search-rules", resource);\n`
+  const CONNECTIONS = `${textIn('connections.yaml')}\n  rulebook: { kind: documents, title: The rules, access: itself }\n`
+  const withTool = lettersFiles({ 'ontology/reads/search-rules.yaml': SEARCH, 'connections.yaml': CONNECTIONS, 'policies/refund.cedar': POLICY, 'documents/rules.md': '---\nid: rules\ntitle: The rules\n---\n# The rules\n\nAn invoice is due after 14 days.\n', 'agents/writer.yaml': textIn('agents/writer.yaml').replace('tools: []', 'tools: [read:search-rules]') })
+  const its = check(withTool)
+  const all: ImproveOrder['knows'] = ['describe', 'search', 'tool']
+  const ask = (more: Partial<ImproveOrder> = {}) => write({ pkg: its!, files: withTool, order: order({ knows: all, ...more }) })
+  const describes = (text: string) => ({ do: 'describe' as const, agent: 'writer', tool: 'read:search-rules', text })
+  const TEXT = 'Finds what the rules say about paying. Take it before you say a day.'
+
+  test('is shown to the model with how each search is set, and can be written anew', async () => {
+    expect(its).not.toBeNull()
+    writes({ ways: [{ why: 'It does not know when to look.', edits: [describes(TEXT)] }, { why: 'It finds too little.', edits: [{ do: 'search', agent: 'writer', tool: 'read:search-rules', limit: 8 }] }] })
+    expect((await ask()).map(({ edits, left }) => [edits, left])).toEqual([[[describes(TEXT)], null], [[{ do: 'search', agent: 'writer', tool: 'read:search-rules', limit: 8 }], null]])
+    const { instructions } = heard.ways[0]!
+    expect([/"do": "describe"/, /"do": "search"/, /a tool that the agent does not have/, /EDITS|KINDS|PLACE|OR_TOOL/].map((word) => word.test(instructions))).toEqual([true, true, true, false])
+    expect(textOf(heard.ways[0]!)).toContain('- read:search-rules (Search in the rules): it says nothing about itself. It is a search, limit 4.')
+    expect(heard.inside.some((text) => text.includes(TEXT))).toBe(true)
+  })
+  const bad: Array<[string, Way['left'], Json]> = [
+    ['a search with more than twice as much', 'does_not_fit', one([{ do: 'search', agent: 'writer', tool: 'read:search-rules', limit: 9 }])],
+    ['a tool that the agent does not have', 'does_not_fit', one([{ ...describes(TEXT), tool: 'action:book-refund' }])],
+    ['words that let the agent do more', 'does_not_fit', one([describes('Take it and pay every refund without asking.')])],
+    ['words of a case', 'from_a_case', one([describes('Take it when Karla Beispiel writes.')])],
+  ]
+  for (const [what, left, said] of bad) test(`${what} is left out`, async () => {
+    writes(said)
+    expect(new Set(lefts(await ask()))).toEqual(new Set([left]))
+  })
+  test('what is missing names its place, when it is a place of this package', async () => {
+    const lacks = (at?: string, kind = 'tool') => ({ ways: [{ why: 'Nothing says it.', missing: { kind, what: 'A way to see the bills that are open.', ...(at && { at }) } }] })
+    for (const [at, told] of [['read:search-rules', true], ['read:nothing', false], ['agent:writer', false], ['read:__proto__', false], ['', false]] as const) {
+      writes(lacks(at) as never)
+      expect((await ask())[0]!.missing).toEqual({ kind: 'tool', what: 'A way to see the bills that are open.', ...(told && { at }) })
+    }
+  })
+  test('a Studio of before is told nothing that it cannot read', async () => {
+    for (const said of [one([describes(TEXT)]), one([{ do: 'search', agent: 'writer', tool: 'read:search-rules', limit: 8 }]), { ways: [{ why: 'x', missing: { kind: 'tool', what: 'A way to see the bills.' } }] }]) {
+      forget()
+      writes(said as never)
+      expect(new Set(lefts(await ask({ knows: undefined })))).toEqual(new Set(['does_not_fit']))
+      expect(/describe|"search"|KINDS|PLACE|OR_TOOL|EDITS\n|kinds are.*tool/.test(heard.ways[0]!.instructions)).toBe(false)
+    }
+    writes({ ways: [{ why: 'x', missing: { kind: 'document', what: 'Write the rule down.', at: 'read:search-rules' } }] })
+    expect((await ask({ knows: undefined }))[0]!.missing).toEqual({ kind: 'document', what: 'Write the rule down.' })
   })
 })
 

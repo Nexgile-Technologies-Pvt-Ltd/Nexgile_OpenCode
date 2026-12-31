@@ -18,6 +18,8 @@
  * no repository, owned by an owner of the organisation. `createStudioWorkspace` makes it with the first message, and gives
  * it to another owner when the one it had has left.
  *
+ * PRQ-1: the automatic review of pull requests has workspaces of its own, made from the parts here (review-workspace.ts).
+ *
  * BRN-4: when the organisation turned on "Agents read only repositories the person can open on the Git host", a person
  * who may read only some of the project's repositories gets a second agent workspace of the project, made by
  * `createAgentWorkspace` with an `accessKey` (`workspaces.spec_access_key`, the SHA-256 of the sorted repository ids it
@@ -26,7 +28,7 @@
  * another key). `retireAccessWorkspaces` deletes them when the setting is turned off.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, isAgentWorkspace, PROJECT_REPOSITORIES_MAX, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
+import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, isAgentWorkspace, PROJECT_REPOSITORIES_MAX, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName, type WorkspaceKind } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
 import { hasAccount } from '../identity/has-account.ts'
@@ -38,6 +40,7 @@ import { lockMembership } from './access.ts'
 import { checkCapacity } from './capacity.ts'
 import { quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict } from './errors.ts'
 import type { StopReason } from './index.ts'
+import type { Line } from './line/line.ts'
 import type { RunnerProvider } from './provider.ts'
 import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockRepositoryRows, lockWorkspace, orgSuspended, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
 import { createWorkspaceDeletionRequest, type DeletionSource } from '../../privacy/requests.ts'
@@ -94,11 +97,13 @@ export interface AgentWorkspaceDeps {
   requestStop(tx: OrgTx, ws: WorkspaceRow, reason: StopReason): Promise<boolean>
   /** Queue the reconcile after the change commits (RunnerServices.kick). */
   kick(orgId: string, workspaceId: string): Promise<void>
+  /** TIM-4: while others wait for a workspace, a new one is made without a machine, and its first work asks for one. */
+  line: Pick<Line, 'isOn' | 'hasRoom'>
   /** `capacity_rejected_total` (OPS-13). */
   capacityRejected?: Pick<Counter, 'inc'>
 }
 
-const ownerNotMember = () => new ApiError('conflict', "The spec project's owner is not a member of the organisation.", { details: { reason: 'owner_not_member' } })
+export const ownerNotMember = () => new ApiError('conflict', "The spec project's owner is not a member of the organisation.", { details: { reason: 'owner_not_member' } })
 
 function parse(input: AgentWorkspaceInput) {
   const parsed = AgentWorkspaceInput.safeParse(input)
@@ -158,19 +163,20 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
   return ws
 }
 
-type NewAgentWorkspace = Pick<Parameters<typeof insertWorkspace>[1], 'name' | 'ownerUserId' | 'kind' | 'specProjectId' | 'resourceClass' | 'idleStopMinutes' | 'timeZone' | 'repositoryIds'>
+type NewAgentWorkspace = { kind: Exclude<WorkspaceKind, 'interactive'> } & Pick<Parameters<typeof insertWorkspace>[1], 'name' | 'ownerUserId' | 'specProjectId' | 'resourceClass' | 'idleStopMinutes' | 'timeZone' | 'repositoryIds'>
 
-/** The row of a new agent workspace, which starts at once. The caller holds the organisation's limit lock. */
-async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: number): Promise<string> {
+/** The row of a new agent workspace, which starts at once when there is room. The caller holds the organisation's limit lock. */
+export async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: number): Promise<string> {
   // An organisation an operator suspended runs nothing (OPS-13; read under the limit lock a suspension takes).
   if (await orgSuspended(tx)) throw new ApiError('org_suspended')
-  await deps.quota.beforeCreate(tx, ws.resourceClass)
+  const starts = !deps.line.isOn(tx.orgId) || (await deps.line.hasRoom(tx))
+  await deps.quota.beforeCreate(tx, ws.resourceClass, starts)
   // A new workspace starts at once: the environment's cap too (OPS-13).
-  await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)
+  if (starts) await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)
   const id = Bun.randomUUIDv7()
   const at = new Date(deps.now())
-  await insertWorkspace(tx, { ...ws, id, provider: provider.name, ownerAccess: false, desiredReason: 'created', at })
-  await insertEvent(tx, id, null, 'pending', 'created', AGENT_WORKSPACE_ACTOR, at)
+  await insertWorkspace(tx, { ...ws, id, provider: provider.name, ownerAccess: false, desiredReason: 'created', at, initiallyStopped: !starts })
+  await insertEvent(tx, id, null, starts ? 'pending' : 'stopped', 'created', AGENT_WORKSPACE_ACTOR, at)
   await deps.auditSink.record(
     {
       action: 'workspace.created',
@@ -186,7 +192,7 @@ async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx:
 }
 
 /** The owner of the organisation who has been one of its members for the longest time. Every organisation has an owner. */
-async function firstOwner(tx: OrgTx): Promise<string> {
+export async function firstOwner(tx: OrgTx): Promise<string> {
   const [row] = await tx.named('runners.studio_workspace_owner')<{ userId: string }>`
     select m.user_id as "userId" from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner' and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id limit 1`
   if (!row) throw ownerNotMember()
@@ -361,7 +367,7 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
 }
 
 /** Deletes one, with `workspace.deleted` in the audit log and its deletion request, due at once: it held only checkouts. False when it goes already. */
-async function retire(tx: OrgTx, deps: AgentWorkspaceDeps, workspaceId: string, at: Date, how: { reason: string; source: DeletionSource; actor: { type: 'user' | 'system'; id: string }; requestId: string | null }): Promise<boolean> {
+export async function retire(tx: OrgTx, deps: Pick<AgentWorkspaceDeps, 'auditSink'>, workspaceId: string, at: Date, how: { reason: string; source: DeletionSource; actor: { type: 'user' | 'system'; id: string }; requestId: string | null }): Promise<boolean> {
   await lockWorkspace(tx, workspaceId)
   const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
   if (!ws || ws.desiredState === 'deleted' || ws.state === 'deleted') return false

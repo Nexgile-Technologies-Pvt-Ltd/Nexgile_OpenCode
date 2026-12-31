@@ -7,7 +7,8 @@ import { STUDIO_RULE_TRY_LIMITS as L, type StudioContentRulesPage, type StudioRu
 import { formatBytes, formatList, formatNumber } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import type { StudioProblem } from '../studio-errors'
-import { checkName, kindWord, placesWord, rulesProblem, titleOf } from './words'
+import { asksForModel } from './fit-words'
+import { checkName, kindWord, partName, placesWord, rulesProblem, titleOf } from './words'
 
 /** Where a person writes a text to try. */
 export const TEXT_FIELD = 'max-h-[60vh] w-full min-w-0 resize-y rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
@@ -93,14 +94,18 @@ export interface GapLine { key: string; text: string }
 export function gapLines(t: TFunction, { gaps }: Pick<StudioTriedText, 'gaps'>): GapLine[] {
   return [...Map.groupBy(gaps, ({ gap, why }) => `${gap} ${why ?? ''}`)].map(([key, same]) => {
     const { gap, why } = same[0]!
-    const names = formatList([...new Set(same.flatMap(({ name }) => (name === undefined ? [] : [gap === 'server' ? checkName(t, name) : t('studio.contentRules.try.gap.name', { name: written(name) })])))])
+    const names = formatList([...new Set(same.flatMap(({ name }) => (name === undefined ? [] : [gap === 'server' ? checkName(t, name) : t('studio.contentRules.try.gap.name', { name: partName(t, name) })])))])
     const isLeft = (gap === 'topic' || gap === 'server') && why === 'not_here'
+    if (gap === 'rule' && why === 'no_part') return { key, text: t('studio.contentRules.try.gap.ruleNoPart', { names }) }
     return { key, text: t(isLeft ? `studio.contentRules.try.gap.${gap}NotHere` : `studio.contentRules.try.gap.${gap}`, { names }) }
   })
 }
-/** Whether a Runtime could look for more than Studio did. `sentences`: only its model can say what the sentences mean (SAF-5). */
-export const asksForRuntime = ({ gaps, sentences }: Pick<StudioTriedText, 'gaps' | 'sentences'>): 'found' | 'sentences' | null =>
-  gaps.some(({ gap, why }) => (gap === 'topic' || gap === 'server') && why === 'not_here') ? 'found' : sentences?.without === 'not_here' ? 'sentences' : null
+/**
+ * Whether a Runtime could look for more than Studio did, and in which card that is said. `sentences`: only its model can say what the sentences mean (SAF-5).
+ * `fit`: its model says more exactly to which topics a text belongs (GRD-5).
+ */
+export const asksForRuntime = ({ gaps, sentences, fit }: Pick<StudioTriedText, 'gaps' | 'sentences' | 'fit'>): 'found' | 'sentences' | 'fit' | null =>
+  gaps.some(({ gap, why }) => (gap === 'topic' || gap === 'server') && why === 'not_here') ? 'found' : sentences?.without === 'not_here' ? 'sentences' : fit && asksForModel(fit) ? 'fit' : null
 
 // ── with which rules ─────────────────────────────────────────────────────────
 
@@ -139,6 +144,7 @@ export function faultWords(t: TFunction, fault: StudioRuleExampleFault, example:
     case 'hidden': case 'readable': return t(`studio.contentRules.example.fault.${fault.what}`, { words: shortText(fault.words) })
     case 'then': return example ? t('studio.contentRules.example.fault.then', { is: endWord(t, fault.is), wanted: endWord(t, example.then) }) : endWord(t, fault.is)
     case 'waits': return t(fault.is ? 'studio.contentRules.example.fault.waits' : 'studio.contentRules.example.fault.goesOn')
+    case 'agent': return example?.agent === undefined ? t(`studio.contentRules.example.agent.${fault.is}`) : t('studio.contentRules.example.fault.agent', { is: t(`studio.contentRules.example.agent.${fault.is}`), wanted: t(`studio.contentRules.example.agent.${example.agent}`) })
   }
 }
 /** "No longer than 5,000", and the like: what is wrong with an example that somebody writes. Each field has at most one. */

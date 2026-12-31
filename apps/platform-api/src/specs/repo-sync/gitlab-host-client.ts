@@ -62,7 +62,7 @@ import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { relayProblemOf } from '../../modules/git/relay-connection.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type ChangedTreeFile, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef, type TreePage } from './git-host.ts'
+import { BRANCHES_PAGE, branchesOf, CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, firstBranches, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type ChangedTreeFile, type FirstCommit, type GitBranch, type GitBranchDeleted, type GitBranches, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef, type TreePage } from './git-host.ts'
 import { followedOf, REQUESTS_PAGE, whenOf, type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import { folderOf } from './paths.ts'
@@ -152,7 +152,7 @@ export class GitLabHostTooLargeError extends GitLabHostRequestError {
 
 interface Call {
   op: string
-  method?: 'GET' | 'POST' | 'PUT' | 'HEAD'
+  method?: 'GET' | 'POST' | 'PUT' | 'HEAD' | 'DELETE'
   /** Below `/projects/<id>`, or from `/api/v4` with `absolute`. */
   path: string
   absolute?: boolean
@@ -346,7 +346,7 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
     }
     if (res.status === 401) throw new GitLabAccessError('token_refused')
     if (res.status === 403 && /insufficient_scope/.test(`${res.headers.get('www-authenticate') ?? ''} ${res.text().slice(0, 2000)}`)) {
-      throw new GitLabScopeError(c.op, c.method === 'POST' || c.method === 'PUT' ? 'api' : 'read_api')
+      throw new GitLabScopeError(c.op, c.method === 'POST' || c.method === 'PUT' || c.method === 'DELETE' ? 'api' : 'read_api')
     }
     if (res.status === 429) throw new GitLabHostRateLimitError(c.op, 429, resetAtOf(res.headers, this.now()))
     if (res.status >= 500) {
@@ -705,6 +705,17 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
     return { commitSha: made.id }
   }
 
+  async firstCommit(repo: RepoRef, c: FirstCommit): Promise<void> {
+    if (await this.getBranchHead(repo, c.branch)) throw new GitHostBranchMovedError(c.branch)
+    await this.call({
+      op: 'commits.create',
+      method: 'POST',
+      path: '/repository/commits',
+      json: { branch: c.branch, commit_message: c.message, actions: [{ action: 'create', file_path: c.path, content: c.text, encoding: 'text' }] },
+      timeoutMs: GITLAB_COMMIT_TIMEOUT_MS,
+    })
+  }
+
   private async fileExists(path: string, ref: string): Promise<boolean> {
     const res = await this.send({ op: 'files.head', method: 'HEAD', path: `/repository/files/${enc(path)}`, query: { ref } })
     if (res.status === 404) return false
@@ -718,6 +729,26 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
     if (head?.commitSha === commitSha) return
     if (head) throw new GitHostBranchMovedError(branch)
     await this.call({ op: 'branches.create', method: 'POST', path: '/repository/branches', json: { branch, ref: commitSha } })
+  }
+
+  async listBranches(_repo: RepoRef, max: number): Promise<GitBranches> {
+    const branches: GitBranch[] = []
+    for (let page = 1; ; page++) {
+      const list = await this.call<Array<{ name?: unknown; commit?: { id?: unknown } | null } | null>>({ op: 'branches.list', path: '/repository/branches', query: { per_page: BRANCHES_PAGE, page } })
+      const items = Array.isArray(list) ? list : []
+      branches.push(...branchesOf(items.map((b) => ({ name: b?.name, commit: b?.commit?.id }))))
+      if (branches.length > max || items.length < BRANCHES_PAGE) return firstBranches(branches, max)
+    }
+  }
+
+  async deleteBranch(repo: RepoRef, branch: string, commitSha: string): Promise<GitBranchDeleted> {
+    const head = await this.getBranchHead(repo, branch)
+    if (head?.commitSha !== commitSha) return head ? 'moved' : 'gone'
+    // 204 without a body; 404 for one that somebody else deleted in between
+    const res = await this.send({ op: 'branches.delete', method: 'DELETE', path: `/repository/branches/${enc(branch)}` })
+    if (res.status === 404) return 'gone'
+    if (res.status < 200 || res.status >= 300) throw new GitLabHostRequestError('branches.delete', res.status, gitlabMessage(res), false)
+    return 'deleted'
   }
 
   async updateBranch(repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'> {

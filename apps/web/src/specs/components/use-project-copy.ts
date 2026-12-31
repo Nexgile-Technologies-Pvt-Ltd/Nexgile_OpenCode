@@ -1,0 +1,149 @@
+/**
+ * The form of a new project made from this one, without its look: **Copy project** (SPJ-1) and **Divide the project** (BIG-1) use it.
+ * One `Idempotency-Key` per submission, so a double click or a Retry makes one project. The focus goes to the name when it opens, and
+ * to the field that the server refused.
+ */
+import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ProjectCopy, SpecProjectDetail } from '@nexgile/platform-client'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useKeyCheck } from '../hooks/useKeyCheck'
+import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
+import { keyAfterKeyInput, keyAfterNameChange, type KeyField } from '../key-suggest'
+import { checkCopy, copiedOf, copyBody, copyDefaults, copyProblem, type CopyValues } from '../project-copy'
+import type { SpecsProblem } from '../specs-errors'
+import { Submitter } from '../submission'
+import type { CopyFieldsProps } from './CopyProjectDialog'
+
+export interface Copied {
+  project: SpecProjectDetail
+  copy: ProjectCopy
+}
+
+export interface ProjectCopyForm {
+  fields: CopyFieldsProps
+  busy: boolean
+  /** What went wrong that belongs to no field. */
+  problem: SpecsProblem | null
+  result: Copied | null
+  /** Shows the result instead of the form. */
+  setResult(result: Copied): void
+  /** The name follows what the person chooses, until they wrote one. */
+  suggestName(name: string): void
+  submit(event?: FormEvent): Promise<void>
+}
+
+export interface ProjectCopyInput {
+  org: Pick<CurrentOrg, 'orgId' | 'slug' | 'personal'>
+  project: Pick<SpecProjectDetail, 'id' | 'name' | 'key' | 'description' | 'visibility'>
+  client: SpecsClient
+  /** What the form cannot check itself: false when something is missing, which then has the focus. */
+  isReady?(): boolean
+  /** BIG-1: of the features only these. */
+  features?: readonly string[]
+  onDone(copied: Copied): void
+}
+
+export function useProjectCopy({ org, project, client, isReady, features, onDone }: ProjectCopyInput): ProjectCopyForm {
+  const { t } = useTranslation()
+  const start = useMemo(() => copyDefaults(project, name => t('specs.project.copy.defaultName', { name }), org.personal), [project, org.personal, t])
+  const [values, setValues] = useState<CopyValues>(start.values)
+  const [keyField, setKeyField] = useState<KeyField>(start.keyField)
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [result, setResult] = useState<Copied | null>(null)
+  const open = useRef(true)
+  const isNamed = useRef(false)
+  const nameRef = useRef<HTMLInputElement>(null) as RefObject<HTMLInputElement>
+  const keyRef = useRef<HTMLInputElement>(null) as RefObject<HTMLInputElement>
+  // The field the server refused takes the focus once the form is enabled again (a disabled field cannot take it)
+  const [refocus, setRefocus] = useState<'name' | 'key' | null>(null)
+  const submitter = useMemo(
+    () => new Submitter<ReturnType<typeof copyBody>, Copied>((body, idempotencyKey) =>
+      client.call('specs.projects.copy', { params: { orgId: org.orgId, projectId: project.id }, body }, { idempotencyKey })),
+    [client, org.orgId, project.id],
+  )
+  const keyCheck = useKeyCheck(client, org.orgId, values.key, result === null && !busy)
+
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+  useEffect(() => {
+    if (busy || refocus === null) return
+    ;(refocus === 'key' ? keyRef : nameRef).current?.focus()
+    setRefocus(null)
+  }, [busy, refocus])
+
+  function rename(name: string) {
+    const nextKey = keyAfterNameChange(keyField, name)
+    setKeyField(nextKey)
+    setValues(v => ({ ...v, name, key: nextKey.value }))
+    if (problem?.field === 'name' || (problem?.field === 'key' && nextKey.value !== values.key)) setProblem(null)
+  }
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    if (submitter.busy) return
+    setTouched(true)
+    if (isReady && !isReady()) return
+    const found = checkCopy(values)
+    if (found.length > 0) {
+      const first = found[0]!.field
+      if (first === 'name') nameRef.current?.focus()
+      else if (first === 'key') keyRef.current?.focus()
+      else document.querySelector<HTMLInputElement>(`[data-copy-project-fields] ${first === 'parts' ? '[data-copy-part]' : 'textarea'}`)?.focus()
+      return
+    }
+    setBusy(true)
+    setProblem(null)
+    const outcome = await submitter.submit(copyBody(values, features))
+    if (outcome.kind === 'done') {
+      const { project: made, copy } = outcome.value
+      // The Specs home shows it at once, whether the dialog is still open or not
+      projectsStore(org.orgId, client).update(items => [{ ...made, specsCount: 0, featuresCount: copiedOf(copy, 'features'), lastActivityAt: made.updatedAt }, ...items.filter(p => p.id !== made.id)])
+    }
+    if (!open.current) return
+    setBusy(false)
+    if (outcome.kind === 'done') onDone(outcome.value)
+    else if (outcome.kind === 'failed') {
+      const refused = copyProblem(outcome.error)
+      setProblem(refused)
+      if (refused.field) setRefocus(refused.field)
+    }
+  }
+
+  return {
+    fields: {
+      values,
+      keyField,
+      keyCheck,
+      personal: org.personal,
+      faults: touched ? checkCopy(values) : [],
+      problem,
+      busy,
+      nameRef,
+      keyRef,
+      onName: (name) => {
+        isNamed.current = true
+        rename(name)
+      },
+      onKey: (text) => {
+        const nextKey = keyAfterKeyInput(text)
+        setKeyField(nextKey)
+        setValues(v => ({ ...v, key: nextKey.value }))
+        if (problem?.field === 'key') setProblem(null)
+      },
+      onChange: next => setValues(v => ({ ...v, ...next })),
+    },
+    busy,
+    problem: problem && !problem.field ? problem : null,
+    result,
+    setResult,
+    suggestName: name => !isNamed.current && rename(name),
+    submit,
+  }
+}

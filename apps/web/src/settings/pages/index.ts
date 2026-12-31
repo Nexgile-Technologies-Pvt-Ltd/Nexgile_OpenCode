@@ -22,6 +22,8 @@ registerOrgSettingsPage({ id: 'members', group: 'people', titleKey: 'web.setting
 // SGN-2.2: people from outside with rights on single documents, and the rules for them. A personal space has none
 registerOrgSettingsPage({ id: 'guests', group: 'people', titleKey: 'web.settings.guests.title', order: 25, action: 'guest.manage', minRole: 'admin', teamOnly: true, load: () => import('./GuestsPage') })
 registerOrgSettingsPage({ id: 'workspaces', group: 'agents', titleKey: 'web.settings.workspaces.title', load: () => import('./WorkspacesPage') })
+// MCH-3: what a repository needs, built ahead. Every member sees it (`environment.read`); owners and admins change it (`environment.manage`)
+registerOrgSettingsPage({ id: 'environments', group: 'agents', titleKey: 'web.settings.environments.title', flag: 'cloud.environments', load: () => import('./EnvironmentsPage') })
 // Every member sees the installations (`repo.list`); the change controls check `git.installation.manage`. PLT-05's
 // install callback lands here with ?installed=1 or ?error=<code>.
 registerOrgSettingsPage({ id: 'git', group: 'agents', titleKey: 'web.settings.git.title', load: () => import('./GitPage') })
@@ -51,5 +53,7 @@ registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web
 registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, aboutAgents: true, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
 // RDY-1: what is new in Studio and opened for the organisation. Every member sees what is on; owners and admins turn it on and off
 registerOrgSettingsPage({ id: 'new-parts', group: 'agents', titleKey: 'web.settings.studioParts.title', order: 220, ofStudio: true, load: withStudioStrings(i18n, () => import('../../studio/parts/PartsPage')) })
+// STP-3: how the emails look in which the organisation asks people. Every member sees the designs; owners and admins change them
+registerOrgSettingsPage({ id: 'mail-designs', group: 'agents', titleKey: 'web.settings.mailDesigns.title', order: 230, ofStudio: true, gap: 'flw', load: withStudioStrings(i18n, () => import('../../studio/mail-designs/DesignsPage')) })
 
 export { orgSettingsRegistry }

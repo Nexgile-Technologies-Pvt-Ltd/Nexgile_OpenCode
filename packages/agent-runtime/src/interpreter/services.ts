@@ -2,7 +2,7 @@
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CaseFiles, CasePictures, RulesInUse, SharedBudget } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
@@ -331,8 +331,11 @@ export interface Journal {
   runGoesOn(scope: RunScope, retries: number): Promise<void>
   /** Gives how the run has ended: another end may have been first, such as a cancel. */
   runEnds(scope: RunScope, ending: RunEnding): Promise<RunResult>
-  /** Ends an open run that was canceled, with every step of it that is open. False: it had ended before. */
-  runIsCanceled(areaId: string, runId: string, reason: string): Promise<boolean>
+  /**
+   * Ends an open run that was canceled, with every step of it that is open, and with the calls of models that were broken off. It waits a moment for
+   * the program at `atWork` to say what such a call has used. False: the run had ended before.
+   */
+  runIsCanceled(areaId: string, runId: string, reason: string, atWork?: () => Promise<string | null>): Promise<boolean>
   stepBegins(scope: RunScope, step: StepName & { input: Json }): Promise<void>
   /** The step waits for a person, an event, a time or another run. `until`: that time, for a page. */
   stepWaits(scope: RunScope, step: StepName, until?: Date): Promise<void>
@@ -377,8 +380,12 @@ export interface InterpreterServices {
   budgets: Budgets
   /** The budgets of the area that are asked before each call of a model. Left out: none is. */
   room?: CallRoom
+  /** Keeps each call of a model while it is on its way, for the record of a run that is canceled in its middle. Left out: nobody does. */
+  callsAtWork?: CallsAtWork
   /** What people have said about approved sources that disagree. */
   sources: SourceAnswers
+  /** Says to which topics a text belongs in an area that has no model `judge` (GRD-5). Without it, nobody does. */
+  topicsByMeaning?: TopicsByMeaning
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
   /** What workflows keep from one run for the next one. */

@@ -9,6 +9,8 @@
             own=[content.own("Price list", words=["price list 2027"], places=["to_system"], then="ask")],
             topics=[content.topic("Legal advice", about="How a lawsuit would end, or what to write to a court.", then="refuse")],
             harm=[content.harm("threats", level="medium", then="ask")],
+            only_topics=content.only_topics([content.allowed("Refunds", about="Money back, returns and what is still open")]),
+            sense=content.sense(),
         ),
     )
 
@@ -25,7 +27,10 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import written
 
-__all__ = ["ContentRules", "DataRule", "HarmRule", "OwnRule", "Topic", "data", "harm", "own", "rules", "topic"]
+__all__ = [
+    "AllowedTopic", "ContentRules", "DataRule", "HarmRule", "OnlyTopics", "OwnRule", "Sense", "Topic", "allowed", "data", "harm", "only_topics", "own",
+    "rules", "sense", "topic",
+]  # fmt: skip
 
 Kind: TypeAlias = Literal[
     "card", "iban", "us_ssn", "email", "phone", "secret", "name", "address", "birth_date", "user_name", "tax_id", "national_id", "health_id",
@@ -35,6 +40,11 @@ Harm: TypeAlias = Literal["hate", "threats", "sexual", "self_harm"]
 Where: TypeAlias = Literal["input", "from_outside", "to_model", "to_system"]
 """``input`` is what starts a case, ``from_outside`` what a system gave, ``to_model`` what a model is about to read, ``to_system`` what leaves the Runtime."""
 Then: TypeAlias = Literal["note", "hide", "ask", "refuse"]
+Fits: TypeAlias = Literal["note", "say", "ask_again", "refuse"]
+"""``say`` and ``ask_again``: the person reads a friendly sentence, and the agent hears nothing. ``note``: the agent answers, and the record says it.
+``refuse``: the text does not go on. In a flow the step ends with all but ``note``."""
+Says: TypeAlias = str | Mapping[str, str]
+"""What the person reads: a text, or one for each language with ``any`` for all others."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +64,21 @@ class Topic:
 
 @dataclass(frozen=True, slots=True)
 class HarmRule:
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class AllowedTopic:
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class OnlyTopics:
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class Sense:
     value: Mapping[str, Json]
 
 
@@ -97,6 +122,39 @@ def harm(
     return HarmRule(written(kinds=kinds, level=level, places=places, then=then))
 
 
+def allowed(name: str, *, about: str, examples: Sequence[str] | None = None) -> AllowedTopic:
+    """A topic that the agents speak about: ``content.allowed("Computers", about="Laptops, screens and printers", examples=["My screen stays black"])``."""
+    return AllowedTopic(written(name=name, about=about, examples=examples))
+
+
+def only_topics(
+    topics: Sequence[AllowedTopic],
+    *,
+    sure: Literal["loose", "usual", "strict"] | None = None,
+    several: Literal["allowed_part", "refuse"] | None = None,
+    then: Fits | None = None,
+    says: Says | None = None,
+    away: Literal["go_on", "wait"] | None = None,
+) -> OnlyTopics:
+    """The agents speak about these topics alone. Greetings, thanks and answers to a question of the agent always go through.
+
+    The model ``judge`` of the area reads each text, or the search by meaning when there is none. ``sure``: how sure it must be that a text belongs to
+    one of them. ``several``: a text about two topics, one of them allowed, is answered for that part, or not at all. Without ``then``: ``say``. Without
+    ``says``: a sentence that names the topics. ``away="wait"``: while nobody can say what a text is about, it waits.
+    """
+    return OnlyTopics(
+        written(topics=_values("only_topics", topics, AllowedTopic), sure=sure, several=several, then=then, says=says, away=away)
+    )
+
+
+def sense(*, least: str | None = None, then: Fits | None = None, says: Says | None = None) -> Sense:
+    """Texts by which nobody means anything: random letters, the same again and again, broken letters, rows of signs.
+
+    ``least``: from which chance on, from ``"0.5"`` (strict) to ``"0.99"`` (careful); without it ``"0.8"``. Without ``then``: ``ask_again``.
+    """
+    return Sense(written(least=least, then=then, says=says))
+
+
 def rules(
     *,
     data: Sequence[DataRule] | None = None,
@@ -104,6 +162,8 @@ def rules(
     topics: Sequence[Topic] | None = None,
     harm: Sequence[HarmRule] | None = None,
     orders_wait: Literal[True] | None = None,
+    only_topics: OnlyTopics | None = None,
+    sense: Sense | None = None,
 ) -> ContentRules:
     """All of them, for ``agent_package(content_rules=...)``.
 
@@ -117,19 +177,29 @@ def rules(
             topics=_values("topics", topics, Topic),
             harm=_values("harm", harm, HarmRule),
             orders_wait=orders_wait,
+            only_topics=_value("only_topics", only_topics, OnlyTopics),
+            sense=_value("sense", sense, Sense),
         )
     )
 
 
+def _value(name: str, given: object, kind: type[OnlyTopics | Sense]) -> Mapping[str, Json] | None:
+    if given is None:
+        return None
+    if not isinstance(given, kind):
+        raise WrongPackage(f"{given!r} is no rule for {name}=.... content.{name}(...) gives one.")
+    return given.value
+
+
 def _values(
-    name: str, given: Sequence[object] | None, kind: type[DataRule | OwnRule | Topic | HarmRule]
+    name: str, given: Sequence[object] | None, kind: type[DataRule | OwnRule | Topic | HarmRule | AllowedTopic]
 ) -> list[Mapping[str, Json]] | None:
     if given is None:
         return None
     found: list[Mapping[str, Json]] = []
     for one in given:
         if not isinstance(one, kind):
-            word = "topic" if name == "topics" else name
+            word = {"topics": "topic", "only_topics": "allowed"}.get(name, name)
             raise WrongPackage(f"{one!r} is no rule for {name}=[...]. content.{word}(...) gives one.")
         found.append(one.value)
     return found

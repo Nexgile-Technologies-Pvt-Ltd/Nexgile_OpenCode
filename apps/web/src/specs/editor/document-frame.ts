@@ -10,15 +10,18 @@
  */
 import { useSyncExternalStore } from 'react'
 import { isKeptClosed, safeStorage } from '../agent/chat/drawer-state'
-import { SIDE_TABS, type SideTab } from './side-panel-places'
+import { isPassingTab, SIDE_TABS, type PassingTab, type SideTab } from './side-panel-places'
 
 export const TREE_WIDTH = { min: 180, max: 400, initial: 206 } as const
 export const PANEL_WIDTH = { min: 280, max: 640, initial: 360 } as const
 export const TEXT_MIN_PX = 480
 /** What has something to say on a page where nothing is open yet, such as the map of the designs. */
 export const TABS_WITHOUT_DOCUMENT: readonly SideTab[] = ['agent', 'connections']
-/** From this width of the text's part on a comment stands beside its line: a column of 45rem, its margins, and a card. */
-export const MARGIN_FROM_REM = 69
+/**
+ * From this width of the text's part on a comment stands beside its line: a column of 45rem, its margins, a card, and the bar that scrolls.
+ * A window of 1920 pixels has two pixels more, with the project's menu, the tree and the panel as wide as they are at first.
+ */
+export const MARGIN_FROM_REM = 68.5
 /** What is left of a folded panel. */
 export const PANEL_EDGE_PX = 40
 /** How far one press of an arrow key moves an edge. */
@@ -37,8 +40,10 @@ export interface PartChoice {
 }
 /** A tab of the panel without the agent's: whether that one is open is the state of its drawer. */
 export type QuietTab = Exclude<SideTab, 'agent'>
+/** One of them that a person can keep open beside every document. */
+export type KeptTab = Exclude<QuietTab, PassingTab>
 export type FrameChoice = Record<FramePart, PartChoice> & {
-  tab: QuietTab
+  tab: KeptTab
   /** The outline under the tree is unfolded. */
   hasOutline: boolean
 }
@@ -191,7 +196,7 @@ export function readChoice(userId: string | null, storage: Pick<Storage, 'getIte
     return {
       tree: part(kept.tree, 'tree'),
       panel: part(kept.panel, 'panel'),
-      tab: SIDE_TABS.find((one): one is QuietTab => one !== 'agent' && one === kept.tab) ?? FIRST_CHOICE.tab,
+      tab: SIDE_TABS.find((one): one is KeptTab => one !== 'agent' && !isPassingTab(one) && one === kept.tab) ?? FIRST_CHOICE.tab,
       hasOutline: kept.hasOutline === true,
     }
   } catch {

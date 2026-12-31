@@ -719,7 +719,8 @@ describe('input and limits', () => {
     expect(await refused([pushed(id, ok), { ...pushed(id, ok), name: 'other.md' }])).toEqual(['body.files.1.source'])
     const { source: _source, ...bare } = pushed(id, ok)
     expect(await refused([pushed(id, ok), bare])).toEqual(['body.files.1.source'])
-    expect(await refused([{ ...bare, folderPath: ['A'] }])).toEqual(['body.files.0.folderPath'])
+    // EAS-4: a file of nobody's source may have folders too, below the folder it is added to
+    expect(await refused([{ ...bare, folderPath: ['A', ''] }])).toEqual(['body.files.0.folderPath.1'])
     expect(await refused([pushed(id, { ...ok, folderPath: ['A'] })], { folderId: Bun.randomUUIDv7() })).toEqual(['body.files.0.folderPath'])
     for (const part of ['', 'a/b', ' a', 'a'.repeat(101)]) expect(await refused([pushed(id, { ...ok, folderPath: ['A', part] })])).toEqual(['body.files.0.folderPath.1'])
     expect(await refused([pushed(id, { ...ok, description: 'Not an image.' })])).toEqual(['body.files.0.description'])

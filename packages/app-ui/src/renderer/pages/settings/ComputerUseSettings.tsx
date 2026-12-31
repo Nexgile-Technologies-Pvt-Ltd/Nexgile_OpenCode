@@ -1,13 +1,16 @@
 /**
  * Computer use settings (Settings > App): the on/off switch, background-window mode vs
- * Full control, the apps the user always allows, and the app blocklist.
+ * Full control, the apps the user always allows, and the app blocklist. In a cloud workspace with a
+ * screen of its own (MCH-7) they are about the programs on that screen, and only its owner changes them.
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { CircleCheck, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useHostCapabilities } from '@/host'
+import { useRoleAllows } from '@/host'
+import { useComputerUse } from '@/hooks/useComputerUse'
 import {
   SettingsCard,
   SettingsInput,
@@ -17,27 +20,44 @@ import {
   SettingsSection,
   SettingsToggle,
 } from '@/components/settings'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { ComputerUseMode, ComputerUseSettings as Settings } from '@nexgile/shared/computer-use/types'
 
-function AppChips({ apps, onRemove, removeLabel }: { apps: string[]; onRemove: (app: string) => void; removeLabel: (app: string) => string }) {
+function AppChips({ apps, onRemove, removeLabel, disabled }: { apps: string[]; onRemove: (app: string) => void; removeLabel: (app: string) => string; disabled?: boolean }) {
   return (
     <ul className="flex flex-wrap gap-1.5">
       {apps.map(app => (
-        <li key={app} className="inline-flex h-6 items-center gap-1 rounded-full bg-sunken pl-2.5 pr-1 text-label-sm text-foreground">
-          <span>{app}</span>
-          <button
+        <li key={app} className="inline-flex min-h-6 max-w-full items-center gap-1 rounded-full bg-sunken pl-2.5 pr-1 text-label-sm text-foreground">
+          <span className="min-w-0 break-words pr-1">{app}</span>
+          {!disabled && <button
             type="button"
             aria-label={removeLabel(app)}
             onClick={() => onRemove(app)}
             className="inline-flex size-4 items-center justify-center rounded-full text-tertiary hover:bg-fill-hover hover:text-foreground"
           >
             <X className="size-3" aria-hidden />
-          </button>
+          </button>}
         </li>
       ))}
     </ul>
   )
 }
+
+/** The person's computer, or the workspace's screen. */
+const WORDS = {
+  computer: {
+    title: 'settings.computerUse.title', enable: 'settings.computerUse.enable', enableDesc: 'settings.computerUse.enableDesc', statusReady: 'settings.computerUse.statusReady',
+    allowedApps: 'settings.computerUse.allowedApps', allowedAppsDesc: 'settings.computerUse.allowedAppsDesc', allowedAppsEmpty: 'settings.computerUse.allowedAppsEmpty',
+    allowedAppPlaceholder: 'settings.computerUse.allowedAppPlaceholder', addAllowedApp: 'settings.computerUse.addAllowedApp', blockedApps: 'settings.computerUse.blockedApps',
+    blockedAppsDesc: 'settings.computerUse.blockedAppsDesc', blockedAppPlaceholder: 'settings.computerUse.blockedAppPlaceholder', addBlockedApp: 'settings.computerUse.addBlockedApp',
+  },
+  workspace: {
+    title: 'settings.workspaceScreen.title', enable: 'settings.workspaceScreen.enable', enableDesc: 'settings.workspaceScreen.enableDesc', statusReady: 'settings.workspaceScreen.statusReady',
+    allowedApps: 'settings.workspaceScreen.allowedApps', allowedAppsDesc: 'settings.workspaceScreen.allowedAppsDesc', allowedAppsEmpty: 'settings.workspaceScreen.allowedAppsEmpty',
+    allowedAppPlaceholder: 'settings.workspaceScreen.allowedAppPlaceholder', addAllowedApp: 'settings.workspaceScreen.addAllowedApp', blockedApps: 'settings.workspaceScreen.blockedApps',
+    blockedAppsDesc: 'settings.workspaceScreen.blockedAppsDesc', blockedAppPlaceholder: 'settings.workspaceScreen.blockedAppPlaceholder', addBlockedApp: 'settings.workspaceScreen.addBlockedApp',
+  },
+} as const
 
 export function ComputerUseSettings() {
   const { t } = useTranslation()
@@ -48,8 +68,9 @@ export function ComputerUseSettings() {
   const [status, setStatus] = useState<{ supported: boolean; reason: string | null } | null>(null)
   const [checking, setChecking] = useState(false)
 
-  // Computer use drives the person's own desktop apps (WEB-02 hides it in the browser)
-  const available = useHostCapabilities().isMethodAvailable('getComputerUseSettings')
+  const place = useComputerUse()
+  const available = place !== null
+  const readOnly = !useRoleAllows(RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS)
 
   useEffect(() => {
     if (!available) return
@@ -78,11 +99,16 @@ export function ComputerUseSettings() {
 
   const update = useCallback(async (patch: Partial<Settings>) => {
     setSettings(prev => (prev ? { ...prev, ...patch } : prev))
-    const saved = await window.electronAPI.setComputerUseSettings(patch)
-    setSettings(saved)
-  }, [])
+    try {
+      setSettings(await window.electronAPI.setComputerUseSettings(patch))
+    } catch (error) {
+      setSettings(await window.electronAPI.getComputerUseSettings().catch(() => null))
+      toast.error(t('settings.computerUse.saveFailed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }, [t])
 
-  if (!settings) return null
+  if (!settings || !place) return null
+  const words = WORDS[place]
 
   const removeLabel = (app: string) => t('settings.computerUse.removeApp', { app })
   const addAllowed = () => {
@@ -104,12 +130,13 @@ export function ComputerUseSettings() {
   }
 
   return (
-    <SettingsSection title={t('settings.computerUse.title')}>
+    <SettingsSection title={t(words.title)}>
       <SettingsCard>
         <SettingsToggle
-          label={t('settings.computerUse.enable')}
-          description={t('settings.computerUse.enableDesc')}
+          label={t(words.enable)}
+          description={t(words.enableDesc)}
           checked={settings.enabled}
+          disabled={readOnly}
           onCheckedChange={enabled => void update({ enabled })}
         />
       </SettingsCard>
@@ -122,13 +149,13 @@ export function ComputerUseSettings() {
                 {status.supported && !status.reason ? (
                   <>
                     <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-                    <span className="text-secondary">{t('settings.computerUse.statusReady')}</span>
+                    <span className="text-secondary">{t(words.statusReady)}</span>
                   </>
                 ) : (
                   <>
                     <TriangleAlert className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
                     <span className="min-w-0 flex-1 text-foreground">
-                      {t('settings.computerUse.statusUnavailable', { reason: status.reason ?? '' })}
+                      {place === 'workspace' ? status.reason : t('settings.computerUse.statusUnavailable', { reason: status.reason ?? '' })}
                     </span>
                     <Button variant="secondary" size="md" onClick={() => void checkStatus()} disabled={checking}>
                       {t('settings.computerUse.checkAgain')}
@@ -139,8 +166,8 @@ export function ComputerUseSettings() {
             </SettingsCard>
           )}
 
-          <SettingsRow label={t('settings.computerUse.mode')} inCard={false} />
-          <SettingsRadioGroup<ComputerUseMode> value={settings.mode} onValueChange={mode => void update({ mode })}>
+          {place === 'computer' && <SettingsRow label={t('settings.computerUse.mode')} inCard={false} />}
+          {place === 'computer' && <SettingsRadioGroup<ComputerUseMode> value={settings.mode} onValueChange={mode => void update({ mode })}>
             <SettingsRadioCard
               value="background"
               label={t('settings.computerUse.modeBackground')}
@@ -151,19 +178,20 @@ export function ComputerUseSettings() {
               label={t('settings.computerUse.modeFull')}
               description={t('settings.computerUse.modeFullDesc')}
             />
-          </SettingsRadioGroup>
+          </SettingsRadioGroup>}
 
           <SettingsCard>
-            <SettingsRow label={t('settings.computerUse.allowedApps')} description={t('settings.computerUse.allowedAppsDesc')} />
-            <div className="px-4 pb-3" aria-label={t('settings.computerUse.allowedApps')} role="group">
+            <SettingsRow label={t(words.allowedApps)} description={t(words.allowedAppsDesc)} />
+            <div className="px-4 pb-3" aria-label={t(words.allowedApps)} role="group">
               {settings.allowedApps.length > 0 ? (
                 <AppChips
                   apps={settings.allowedApps}
                   removeLabel={removeLabel}
+                  disabled={readOnly}
                   onRemove={app => void update({ allowedApps: settings.allowedApps.filter(entry => entry !== app) })}
                 />
               ) : (
-                <p className="text-label-sm text-tertiary">{t('settings.computerUse.allowedAppsEmpty')}</p>
+                <p className="text-label-sm text-tertiary">{t(words.allowedAppsEmpty)}</p>
               )}
               {allowedButBlocked.length > 0 && (
                 <p className="mt-2 text-label-sm text-info">
@@ -174,7 +202,8 @@ export function ComputerUseSettings() {
             <SettingsInput
               value={newAllowedApp}
               onChange={setNewAllowedApp}
-              placeholder={t('settings.computerUse.allowedAppPlaceholder')}
+              placeholder={t(words.allowedAppPlaceholder)}
+              disabled={readOnly}
               onKeyDown={event => {
                 if (event.key === 'Enter') {
                   event.preventDefault()
@@ -182,8 +211,8 @@ export function ComputerUseSettings() {
                 }
               }}
               action={
-                <Button variant="secondary" size="md" onClick={addAllowed} disabled={!newAllowedApp.trim()}>
-                  {t('settings.computerUse.addAllowedApp')}
+                <Button variant="secondary" size="md" onClick={addAllowed} disabled={readOnly || !newAllowedApp.trim()}>
+                  {t(words.addAllowedApp)}
                 </Button>
               }
               inCard
@@ -191,18 +220,20 @@ export function ComputerUseSettings() {
           </SettingsCard>
 
           <SettingsCard>
-            <SettingsRow label={t('settings.computerUse.blockedApps')} description={t('settings.computerUse.blockedAppsDesc')} />
-            <div className="px-4 pb-3" aria-label={t('settings.computerUse.blockedApps')} role="group">
+            <SettingsRow label={t(words.blockedApps)} description={t(words.blockedAppsDesc)} />
+            <div className="px-4 pb-3" aria-label={t(words.blockedApps)} role="group">
               <AppChips
                 apps={settings.blockedApps}
                 removeLabel={removeLabel}
+                disabled={readOnly}
                 onRemove={app => void update({ blockedApps: settings.blockedApps.filter(entry => entry !== app) })}
               />
             </div>
             <SettingsInput
               value={newBlockedApp}
               onChange={setNewBlockedApp}
-              placeholder={t('settings.computerUse.blockedAppPlaceholder')}
+              placeholder={t(words.blockedAppPlaceholder)}
+              disabled={readOnly}
               onKeyDown={event => {
                 if (event.key === 'Enter') {
                   event.preventDefault()
@@ -210,8 +241,8 @@ export function ComputerUseSettings() {
                 }
               }}
               action={
-                <Button variant="secondary" size="md" onClick={addBlocked} disabled={!newBlockedApp.trim()}>
-                  {t('settings.computerUse.addBlockedApp')}
+                <Button variant="secondary" size="md" onClick={addBlocked} disabled={readOnly || !newBlockedApp.trim()}>
+                  {t(words.addBlockedApp)}
                 </Button>
               }
               inCard

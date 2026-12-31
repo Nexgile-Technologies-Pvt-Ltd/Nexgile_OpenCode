@@ -10,17 +10,21 @@
  * - They are worked out after each new revision (`onDocumentMaterialized('specs.document_facts')`). What a failure, a copy or
  *   a time before this left behind is caught up by whoever counts next (`catchUpDocumentFacts`) and by the job
  *   `specs.document_facts.catch_up`, every 10 minutes.
+ * - **How complete it is** (DPH-6, EAS-1, migration 0586), of a requirements document and a feature: `depth/facts.ts` works it out in
+ *   the same way, with a revision of its own (`depth_revision`). What is said about a case sets that to null, so that whoever counts next
+ *   adds the page up again.
  * - They are the document's, the same for everybody, so they are written by the platform, whoever's change it was. Who may
  *   see which document is the question of whoever counts.
  */
 import { asPlatform, type Db, type OrgTx } from '@nexgile/db'
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
+import { builtInFeatureTemplate, renderedFeatureBytes, renderFeatureTemplate } from '@nexgile/spec-model/feature-template'
 import { newFeatureMarkdown } from '@nexgile/spec-model/features'
 import { buildDesignTemplate, type DesignLevel } from '@nexgile/spec-model/flows'
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
-import { newDesignDocMarkdown, type DesignScope } from '@nexgile/spec-model/project-docs'
+import { MAX_PROJECT_DOC_BYTES, newDesignDocMarkdown, type DesignScope } from '@nexgile/spec-model/project-docs'
 import { buildStarterDocument, SPEC_STARTERS } from '@nexgile/spec-model/starter-documents'
 import { isStarterLeft } from '@nexgile/spec-model/starter-left'
 import { hasOwnText } from '@nexgile/spec-model/starter-text'
@@ -28,7 +32,8 @@ import { designTemplateType, specTemplateType, type TemplateType } from '@nexgil
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
-import { projectTemplateTexts, projectWritingStandard, type SavedStandard } from './templates.ts'
+import { caseRowsOf, depthFactsOf, lettersOf, writeDepth } from './depth/facts.ts'
+import { projectTemplateTexts, projectWritingStandard, writtenFeatureTemplate, type SavedStandard } from './templates.ts'
 
 export const DOCUMENT_FACTS_HANDLER = 'specs.document_facts'
 export const DOCUMENT_FACTS_JOB = 'specs.document_facts.catch_up'
@@ -38,9 +43,10 @@ export const DOCUMENT_FACTS_EVERY_SECONDS = 600
 export type FactKind = 'requirements' | 'bugfix' | 'design' | 'system_design' | 'feature'
 const FACT_KINDS: ReadonlySet<string> = new Set<FactKind>(['requirements', 'bugfix', 'design', 'system_design', 'feature'])
 
-/** A document whose facts are behind its text; `d` is `spec_documents`. */
+/** A document whose facts are behind its text; `d` is `spec_documents`. Each half is the condition of an index (0423, 0587). */
 export const factsBehind = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`(
-  d.deleted_at is null and d.kind in ('requirements', 'bugfix', 'design', 'system_design', 'feature') and d.facts_revision is distinct from d.revision)`
+  (d.deleted_at is null and d.kind in ('requirements', 'bugfix', 'design', 'system_design', 'feature') and d.facts_revision is distinct from d.revision)
+  or (d.deleted_at is null and d.kind in ('requirements', 'feature') and d.depth_revision is distinct from d.revision))`
 
 /** Whether a document of the project is behind: whoever counts what the facts say catches up first. */
 export const hasFactsBehind = async (tx: OrgTx, projectId: string): Promise<boolean> =>
@@ -72,7 +78,11 @@ const TEMPLATES: readonly TemplateType[] = [
 ]
 
 export async function starterSettingsOf(tx: OrgTx, projectId: string): Promise<StarterSettings> {
-  return { templates: await projectTemplateTexts(tx, projectId, TEMPLATES), standard: await projectWritingStandard(tx, projectId) }
+  const templates = await projectTemplateTexts(tx, projectId, TEMPLATES)
+  // DPH-2: a feature's page may have started with the organisation's text
+  const feature = await writtenFeatureTemplate(tx, projectId)
+  if (feature) templates.set('feature', feature.markdown)
+  return { templates, standard: await projectWritingStandard(tx, projectId) }
 }
 
 /**
@@ -113,6 +123,16 @@ function designStarters(title: string, type: SpecType, { templates }: StarterSet
   ])
 }
 
+/** What a page of a feature may have begun with: our sections of before, our template (DPH-2), and the project's or its organisation's. */
+function featureStarters({ title, markdown }: Pick<FactSource, 'title' | 'markdown'>, { templates }: StarterSettings): string[] {
+  const prefix = lettersOf(markdown)
+  const own = templates.get('feature')
+  return [
+    ...SPEC_LANGUAGES.map((language) => newFeatureMarkdown(title, language)),
+    ...[...SPEC_LANGUAGES.map(builtInFeatureTemplate), ...(own === undefined || renderedFeatureBytes(own, { title }) > MAX_PROJECT_DOC_BYTES ? [] : [own])].map((template) => renderFeatureTemplate(template, { title, ...(prefix ? { prefix } : {}) })),
+  ]
+}
+
 export interface FactSource {
   kind: FactKind
   title: string
@@ -140,7 +160,7 @@ function startersOf(d: FactSource, settings: StarterSettings): string[] {
     case 'design':
       return designStarters(d.title, type, settings)
     case 'feature':
-      return SPEC_LANGUAGES.map((language) => newFeatureMarkdown(d.title, language))
+      return featureStarters(d, settings)
     case 'system_design': {
       const scope = d.scope ?? 'overview'
       const today = d.createdAt.toISOString().slice(0, 10)
@@ -175,13 +195,17 @@ interface BehindRow extends Omit<FactSource, 'category'> {
   revision: string
   categoryName: string | null
   startingText: string | null
+  /** Its own facts, or how complete it is: what is right already stays as it is. */
+  factsBehind: boolean
+  depthBehind: boolean
 }
 
 /** One transaction of it: how many documents were behind and are not any more. */
 async function catchUpSome(tx: OrgTx, of: { projectId?: string; documentId?: string }): Promise<number> {
   const rows = await tx.named('specs.document_facts.behind')<BehindRow>`
     select d.id, d.project_id as "projectId", d.revision::text as revision, d.kind, d.markdown, d.created_at as "createdAt", d.design_scope as scope,
-      coalesce(s.title, d.title) as title, s.type as "specType", s.workflow ->> 'designLevel' as "designLevel", c.name as "categoryName", c.starting_text as "startingText"
+      coalesce(s.title, d.title) as title, s.type as "specType", s.workflow ->> 'designLevel' as "designLevel", c.name as "categoryName", c.starting_text as "startingText",
+      d.facts_revision is distinct from d.revision as "factsBehind", d.depth_revision is distinct from d.revision as "depthBehind"
     from spec_documents d
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     left join spec_design_categories c on c.org_id = d.org_id and c.id = d.design_category_id
@@ -190,12 +214,15 @@ async function catchUpSome(tx: OrgTx, of: { projectId?: string; documentId?: str
     order by d.id limit ${TEXTS_AT_ONCE}
     for no key update of d`
   const settings = new Map<string, StarterSettings>()
+  const caseRows = await caseRowsOf(tx, rows.filter((r) => r.depthBehind))
   let since = performance.now()
   for (const row of rows) {
     if (performance.now() - since > TURN_MS) {
       await Bun.sleep(0)
       since = performance.now()
     }
+    if (row.depthBehind) await writeDepth(tx, row, depthFactsOf(row, caseRows.get(row.id)))
+    if (!row.factsBehind) continue
     let own = settings.get(row.projectId)
     if (!own) settings.set(row.projectId, (own = await starterSettingsOf(tx, row.projectId)))
     const facts = factsOf({ ...row, category: row.categoryName === null ? null : { name: row.categoryName, startingText: row.startingText ?? '' } }, own)

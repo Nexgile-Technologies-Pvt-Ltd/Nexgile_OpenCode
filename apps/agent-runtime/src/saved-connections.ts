@@ -9,9 +9,10 @@ import type { SettingAnswer, SettingProblem, SettingsDesk } from '@nexgile/agent
 import { certificateIn, type Connectors, lookAtSecret, mayGoOn, needsNoSecret, ownParts, partsOf, secretText, showsCertificate, type ShownCertificate, titleOfDatabase } from '@nexgile/agent-runtime/connectors'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import { aboutStore, type CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
+import { NEO4J } from '@nexgile/agent-runtime/connectors/fact-graph'
 import { aboutSystem, type SystemName } from '@nexgile/agent-runtime/knowledge-sources'
 import type { Clock, ConnectionTest, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type AreaSecrets, EVENT_SECRET, type KeptSecrets, lookAtEventSecret, referenceOf, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
+import { type AreaSecrets, EVENT_SECRET, type KeptSecrets, lookAtEventSecret, nameIn, referenceOf, SecretUnreadable, type ShownSecret, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import type { AreaTx, Store } from '@nexgile/agent-runtime/store'
 import { type SecretPart, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import { givesEventSecret, needsEventSecret } from '@nexgile/agent-connectors/all'
@@ -25,6 +26,11 @@ export interface ConnectionToSave {
   settings: JsonObject
   /** By the names of its parts. Null: what is kept stays, as long as it fits. Of a worker, and of the sites where an agent signs in, each part is a secret of its own, and one that is not here stays. */
   secret: Readonly<Record<string, string>> | null
+  /**
+   * Which of its secrets are secrets of the area (TOL-1), by the names of its parts, and `''` for the one with which it signs in. Null: this one is its own
+   * again. What is not here stays as it is, and what is in `secret` is always its own.
+   */
+  named?: Readonly<Record<string, string | null>> | undefined
   /** When this secret ends, as the person says. */
   secretEndsAt?: Date | null
   /** Tests and drafts may reach it. */
@@ -34,7 +40,7 @@ export interface ConnectionToSave {
   reason: string
   by: string
 }
-export type ConnectionToTry = Pick<ConnectionToSave, 'kind' | 'name' | 'settings' | 'secret' | 'test' | 'replaces' | 'by'>
+export type ConnectionToTry = Pick<ConnectionToSave, 'kind' | 'name' | 'settings' | 'secret' | 'named' | 'test' | 'replaces' | 'by'>
 export interface ConnectionSaved {
   number: number | null
   /** Another administrator has to agree first. */
@@ -51,6 +57,8 @@ interface WrongSecret {
   kind: 'wrong_secret'
   field: string
   message: string
+  /** Its secret of the area goes to this system when another administrator has agreed. Nothing is wrong with what was typed. */
+  needsTwo?: true
 }
 type Refused = SettingAnswer & { kind: 'refused' }
 /** `not_right`: the system was asked, and `test` says what is wrong. `saved` with a `test`: what was asked before it was kept. */
@@ -70,6 +78,8 @@ export interface ShownConnectionSettings {
   secret: 'kept' | 'missing' | 'none' | 'elsewhere'
   /** The parts that nobody has given yet. */
   missing: string[]
+  /** The secrets of the area that it uses, by the names of its parts, and `''` for the one with which it signs in. */
+  named: Record<string, string>
   /** With which one it signs in, where it shows one. */
   certificate: ShownCertificate | null
   /** Why nobody can say so. */
@@ -92,7 +102,7 @@ export interface SavedConnectionsOptions {
   now: ConnectionsNow
   store: Pick<Store, 'inArea'>
   desk: Pick<SettingsDesk, 'one' | 'change' | 'wouldBe' | 'problemOf'>
-  secrets: Pick<AreaSecrets, 'read' | 'lookAtPlace'>
+  secrets: Pick<AreaSecrets, 'read' | 'lookAtNamedOne' | 'lookAtPlace'>
   /** Of the settings file: places of secrets are named from there. */
   folder: string
   kept: Pick<KeptSecrets, 'list' | 'putWith' | 'problemOfTimes'>
@@ -129,11 +139,11 @@ export class SavedConnections {
     }
   }
 
-  /** Of all connections of the area, by their names, what a list says about them. `system`: of a database, a document system or an index, what people call it. */
+  /** Of all connections of the area, by their names, what a list says about them. `system`: of a database, a document system, an index or a graph, what people call it. */
   async overview(areaId: string): Promise<Map<string, { from: 'file' | 'page'; test: boolean; system: string | null }>> {
     const { now } = this.options
     await now.look()
-    return new Map(now.of(areaId).all.map(({ name, kind, settings, test }) => [name, { from: now.savedBy(areaId, name) === null ? 'file' : 'page', test: test !== undefined, system: kind === 'sql' ? titleOfDatabase(settings.system) : kind === 'document_system' ? aboutSystem(settings.system as SystemName).title : kind === 'index' ? aboutStore(settings.store as CompanyIndexSettings['store']).title : null }]))
+    return new Map(now.of(areaId).all.map(({ name, kind, settings, test }) => [name, { from: now.savedBy(areaId, name) === null ? 'file' : 'page', test: test !== undefined, system: kind === 'sql' ? titleOfDatabase(settings.system) : kind === 'document_system' ? aboutSystem(settings.system as SystemName).title : kind === 'index' ? aboutStore(settings.store as CompanyIndexSettings['store']).title : kind === 'graph' ? NEO4J : null }]))
   }
 
   /** What a person gave by the names of the parts, in the form in which it is kept: one text, or of a worker and of sites each by itself. Null: there is no such connection. */
@@ -163,21 +173,31 @@ export class SavedConnections {
   }
 
   /** The secret with which a system can be asked before anything is kept, or what is wrong with the settings or with what somebody has typed. */
-  async toTry(areaId: string, { kind, name, settings, secret, test, replaces, by }: ConnectionToTry): Promise<{ kind: 'ready'; secret: string } | WrongSecret | Refused> {
+  async toTry(areaId: string, { kind, name, settings, secret, named, test, replaces, by }: ConnectionToTry): Promise<{ kind: 'ready'; secret: string } | WrongSecret | Refused> {
     const { now, desk, clock, secrets } = this.options
     await now.look()
     const asked = { kind, name, settings }
     const before = now.of(areaId).all.find((one) => one.name === name)
-    const isSame = before?.kind === kind && Bun.deepEquals(before.settings, settings) && (before.test !== undefined) === test
+    const value = this.valueOf(areaId, asked, test, { secret, named })
+    const ofArea = namedIn(value)
+    const isSame = before?.kind === kind && Bun.deepEquals(before.settings, settings) && (before.test !== undefined) === test && (nameIn(before.secret) ?? undefined) === ofArea['']
+    let waits = false
     if (!isSame) {
-      const tried = await desk.wouldBe(areaId, { name: `connections.${name}`, value: this.valueOf(areaId, asked, test), replaces: this.newest(areaId, name, replaces), reason: 'A test', by })
+      const tried = await desk.wouldBe(areaId, { name: `connections.${name}`, value, replaces: this.newest(areaId, name, replaces), reason: 'A test', by })
       if (tried.kind === 'refused') return tried
+      waits = tried.kind === 'waits'
     }
     if (secret !== null) {
       const given = await this.toKeep(asked, secret, clock.now())
       return 'kind' in given ? given : { kind: 'ready', secret: given.values[0]!.value }
     }
     if (partsOf(asked).length === 0) return { kind: 'ready', secret: '' }
+    if (ofArea[''] !== undefined) {
+      // a test would take the value to a system before the second administrator has agreed
+      if (waits) return { kind: 'wrong_secret', needsTwo: true, field: 'named', message: `is the secret "${ofArea['']}" of the area, and another administrator has to agree before it goes to this system. Save the connection first, and test it then` }
+      const read = await this.valueOfNamed(areaId, asked, ofArea[''])
+      return 'kind' in read ? read : { kind: 'ready', secret: read.value }
+    }
     const holds = before?.kind === kind && before.secret === 'stored' && otherWay(before, { ...before, settings }).length === 0
     if (!holds || (await this.stateOfSecret(areaId, name)).secret !== 'kept') return { kind: 'wrong_secret', field: `secret.${partsOf(asked).find(({ isRequired }) => isRequired)!.name}`, message: 'is missing' }
     return { kind: 'ready', secret: await secrets.read(areaId, name) }
@@ -213,15 +233,41 @@ export class SavedConnections {
     return createHmac('sha256', this.own).update(JSON.stringify([areaId, name, inOrder, secret])).digest('hex')
   }
 
-  /** As the settings file writes it, with each secret kept in the Runtime. What a page has taken over from the file stays with the page. */
-  private valueOf(areaId: string, connection: Pick<ConnectionSettings, 'kind' | 'name' | 'settings'>, test: boolean): Json {
+  /** The value of a secret of the area for this connection, or why it cannot sign in with it. */
+  private async valueOfNamed(areaId: string, connection: Pick<ConnectionSettings, 'kind' | 'name' | 'settings'>, secret: string): Promise<{ value: string } | WrongSecret> {
+    const { clock, secrets } = this.options
+    const wrong = (message: string): WrongSecret => ({ kind: 'wrong_secret', field: 'named', message })
+    try {
+      const { value } = await secrets.lookAtNamedOne(areaId, secret)
+      const look = await lookAtSecret(connection, value, clock.now())
+      return look.ok ? { value } : wrong(`The secret "${secret}" does not fit here. ${look.message}`)
+    } catch (error) {
+      if (error instanceof SecretUnreadable) return wrong(`The secret "${secret}" of the area cannot be read. ${error.message}`)
+      throw error
+    }
+  }
+
+  /** As the settings file writes it, with each secret kept in the Runtime, or one of the area. What a page has taken over from the file stays with the page. */
+  private valueOf(areaId: string, connection: Pick<ConnectionSettings, 'kind' | 'name' | 'settings'>, test: boolean, { secret, named = {} }: Pick<ConnectionToSave, 'secret' | 'named'>): Json {
     const { kind, name, settings } = connection
     const beside = kind === 'worker' ? partsOf(connection).map((part) => part.name) : kind === 'web' ? sitesWithSignIn(settings) : []
     // nobody can say which secret settings need that are not right. What is wrong with them is said then, and not that a secret is missing beside them
     const isUnread = kind === 'app' && openApp(settings) === null && !needsNoSecret(settings)
     const hasOwn = kind !== 'worker' && (isUnread || ownParts(connection).length > 0)
-    const value: JsonObject = { kind, settings, ...(hasOwn && { secret: 'stored' }), ...(beside.length > 0 && { secrets: Object.fromEntries(beside.map((part) => [part, 'stored'])) }), ...(test && { test: true }) }
-    return isInsteadOfFile(this.options.desk.one(areaId, `connections.${name}`).change?.row.value) ? insteadOfFile(value) : value
+    const last = this.options.desk.one(areaId, `connections.${name}`)
+    const before = (last.value as JsonObject | null)?.kind === kind ? namedIn(last.value) : {}
+    const events = kind === 'app' && needsEventSecret(settings) ? [EVENT_SECRET] : []
+    const ofOthers = [...beside, ...events]
+    const isGiven = (part: string): boolean => Object.entries(secret ?? {}).some(([one, value]) => value.trim() !== '' && (part === '' ? !ofOthers.includes(one) : one === part))
+    const placeOf = (part: string): Json => {
+      const chosen = isGiven(part) ? null : named[part] === undefined ? before[part] : named[part]
+      return chosen ? { named: chosen } : 'stored'
+    }
+    const ofEvents = events.map(placeOf).find((place) => place !== 'stored')
+    const value: JsonObject = {
+      kind, settings, ...(hasOwn && { secret: placeOf('') }), ...(beside.length > 0 && { secrets: Object.fromEntries(beside.map((part) => [part, placeOf(part)])) }), ...(ofEvents && { events: { secret: ofEvents } }), ...(test && { test: true }),
+    }
+    return isInsteadOfFile(last.change?.row.value) ? insteadOfFile(value) : value
   }
 
   /** On which change a new one is made. */
@@ -231,21 +277,36 @@ export class SavedConnections {
     return given ?? (value === null ? (change?.row.number ?? null) : null)
   }
 
-  async save(areaId: string, { name, kind, settings, secret, secretEndsAt = null, test, reason, by, ...given }: ConnectionToSave): Promise<ConnectionAnswer> {
+  async save(areaId: string, { name, kind, settings, secret, named, secretEndsAt = null, test, reason, by, ...given }: ConnectionToSave): Promise<ConnectionAnswer> {
     const { now, store, desk, kept, clock } = this.options
     const setting = `connections.${name}`
     await now.look()
     const connection = { kind, name, settings }
     // settings that are not right have none, and the desk says what is wrong with them
     const needsSecret = partsOf(connection).length > 0
-    const change = { name: setting, value: this.valueOf(areaId, connection, test), replaces: this.newest(areaId, name, given.replaces), reason, by }
+    const value = this.valueOf(areaId, connection, test, { secret, named })
+    const change = { name: setting, value, replaces: this.newest(areaId, name, given.replaces), reason, by }
 
     let values: SecretToKeep[] = []
     let found: ConnectionTest | undefined
     // whoever signs in without a secret is asked when a page names another place
     const before = now.of(areaId).all.find((one) => one.name === name)
-    const isElsewhere = !needsSecret && (before === undefined || otherWay(before, { ...before, kind, settings }).length > 0)
-    if (secret !== null || (kind === 'sql' && isElsewhere)) {
+    // asked only of settings that are right, or that need no secret: the desk says what is wrong with the others
+    const isOther = (): boolean => before === undefined || otherWay(before, { ...before, kind, settings }).length > 0
+    const ofArea = namedIn(value)['']
+    const tryNamed = ofArea === undefined ? null : await desk.wouldBe(areaId, change)
+    if (tryNamed?.kind === 'refused') return tryNamed
+    // it signs in with a secret of the area, and did not do so there until now
+    if (ofArea !== undefined && tryNamed && (isOther() || nameIn(before!.secret) !== ofArea)) {
+      const read = await this.valueOfNamed(areaId, connection, ofArea)
+      if ('kind' in read) return read
+      // where a second administrator has to agree, the value goes nowhere before
+      if (kind === 'sql' && tryNamed.kind === 'changed') {
+        found = await this.isRight(areaId, name, settings, read.value)
+        if (!found.ok) return { kind: 'not_right', test: found }
+      }
+    }
+    if (secret !== null || (kind === 'sql' && !needsSecret && isOther())) {
       const wrongTime = kept.problemOfTimes({ endsAt: secretEndsAt })
       if (wrongTime) return { kind: 'wrong_secret', field: 'secretEndsAt', message: wrongTime.message }
       const tried = await desk.wouldBe(areaId, change)
@@ -336,7 +397,8 @@ export class SavedConnections {
     const problems: SettingProblem[] = []
     const places = file === null ? [] : [{ row: name, part: null, place: file.secret }, ...(file.moreSecrets ?? []).map(({ name: row, field, place }) => ({ row, part: field, place }))].filter(({ part }) => !leadsElsewhere(file, after, part))
     for (const { row, part, place } of places) {
-      if (place === null || place === 'stored') continue
+      // a secret of the area stays one: the page names it too
+      if (place === null || place === 'stored' || nameIn(place) !== null) continue
       try {
         const { value } = await secrets.lookAtPlace(areaId, row, referenceOf(place, folder))
         const look = part === null ? await lookAtSecret(after, value, clock.now()) : null
@@ -350,19 +412,21 @@ export class SavedConnections {
     return { write: (tx, by) => kept.putWith(tx, areaId, { ...after, secret: after.secret && name }, values, { kind: 'person', id: by }) }
   }
 
-  private async stateOfSecret(areaId: string, name: string): Promise<Pick<ShownConnectionSettings, 'secret' | 'missing' | 'endsAt' | 'oldUntil' | 'eventSecret'>> {
+  private async stateOfSecret(areaId: string, name: string): Promise<Pick<ShownConnectionSettings, 'secret' | 'missing' | 'named' | 'endsAt' | 'oldUntil' | 'eventSecret'>> {
     const row = (await this.options.kept.list(areaId)).connections.find((one) => one.name === name)
     const own = [...(row?.secret ? [{ ...row.secret, name: null }] : []), ...(row?.functionSecrets ?? [])]
     const ends = own.flatMap(({ kept }) => kept?.endsAt ?? [])
     const events = row?.eventSecret ?? null
     const connection = this.options.now.of(areaId).all.find((one) => one.name === name)
+    const isThere = ({ source, kept, named }: Pick<ShownSecret, 'source' | 'kept' | 'named'>): boolean => (source === 'stored' ? kept !== null : named?.isGiven ?? true)
     const times = {
+      named: Object.fromEntries([...own.map(({ name, named }) => [name ?? '', named] as const), [EVENT_SECRET, events?.named] as const].flatMap(([part, one]) => (one ? [[part, one.name]] : []))),
       endsAt: ends.length === 0 ? null : new Date(Math.min(...ends.map(Number))), oldUntil: row?.secret?.kept?.oldUntil ?? null,
-      eventSecret: events && { state: events.source !== 'stored' ? ('elsewhere' as const) : events.kept === null ? ('missing' as const) : ('kept' as const), isMadeHere: connection !== undefined && givesEventSecret(connection.settings), endsAt: events.kept?.endsAt ?? null, oldUntil: events.kept?.oldUntil ?? null },
+      eventSecret: events && { state: events.source !== 'stored' && !events.named ? ('elsewhere' as const) : isThere(events) ? ('kept' as const) : ('missing' as const), isMadeHere: connection !== undefined && givesEventSecret(connection.settings), endsAt: events.kept?.endsAt ?? null, oldUntil: events.kept?.oldUntil ?? null },
     }
     if (own.length === 0) return { secret: 'none', missing: [], ...times }
-    if (own.every(({ source }) => source !== 'stored')) return { secret: 'elsewhere', missing: [], ...times }
-    const missing = own.filter(({ source, kept }) => source === 'stored' && kept === null)
+    if (own.every(({ source, named }) => source !== 'stored' && named === null)) return { secret: 'elsewhere', missing: [], ...times }
+    const missing = own.filter((one) => !isThere(one))
     if (missing.length === 0) return { secret: 'kept', missing: [], ...times }
     return { secret: 'missing', ...times, missing: missing.flatMap((one) => one.name ?? (connection ? ownParts(connection).filter(({ isRequired }) => isRequired).map((part) => part.name) : [])) }
   }
@@ -377,6 +441,15 @@ export class SavedConnections {
       throw error
     }
   }
+}
+
+/** The secrets of the area that the value of a connection names, by the names of its parts, and `''` for the one with which it signs in. */
+function namedIn(value: Json | null): Record<string, string> {
+  const { secret, secrets, events } = (value ?? {}) as { secret?: Json; secrets?: JsonObject; events?: { secret?: Json } }
+  return Object.fromEntries([['', secret] as const, ...Object.entries(secrets ?? {}), [EVENT_SECRET, events?.secret] as const].flatMap(([part, place]) => {
+    const name = nameIn(place)
+    return name === null ? [] : [[part, name]]
+  }))
 }
 
 const asTakenOver = (connection: ConnectionSettings): Json => insteadOfFile(writeConnection(asOfPage(connection)))

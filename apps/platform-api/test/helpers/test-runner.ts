@@ -12,6 +12,8 @@
  * test passes a JWKS check), `hang` (never answer a handshake), `received` (the channel of every request that reached
  * the runner, refused or not), `clientIds()` and `invoke()` (server-to-client calls), and `principals`.
  */
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Duplex } from 'node:stream'
 import { WsRpcServer, type Principal } from '@nexgile/server-core/transport'
 import type { RunnerEndpoint } from '../../src/modules/runners/provider.ts'
 
@@ -57,6 +59,9 @@ export interface TestRunnerOptions {
   hang?: boolean
   /** Clients at once (WsRpcServer's default is 50; the gateway benchmark opens 1,000). */
   maxClients?: number
+  /** SHW-1: plain requests and upgrades for the apps of the workspace, offered first (`createRunnerPreviews`). True: taken. */
+  request?: (req: IncomingMessage, res: ServerResponse) => boolean
+  upgrade?: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean
 }
 
 export async function startTestRunner(opts: TestRunnerOptions = {}): Promise<TestRunner> {
@@ -105,9 +110,11 @@ export async function startTestRunner(opts: TestRunnerOptions = {}): Promise<Tes
     serverId: 'plt15-test-runner',
     // `GET /health` answers 200, so the fake provider's readiness check passes on this endpoint.
     httpHandler: (req, res) => {
+      if (opts.request?.(req, res)) return
       res.writeHead(req.url === '/health' ? 200 : 404, { 'content-type': 'text/plain' })
       res.end(req.url === '/health' ? 'ok' : 'not found')
     },
+    ...(opts.upgrade ? { takeUpgrade: opts.upgrade } : {}),
     validateToken: async (token) => {
       tokens.push(token)
       if (runner.refuse) return false

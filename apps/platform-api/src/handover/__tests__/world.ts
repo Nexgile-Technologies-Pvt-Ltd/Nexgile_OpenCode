@@ -237,6 +237,14 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into org_ai_connections (id, org_id, slug, name, provider_type, preset_id, key_ciphertext, key_last4, created_by) values (${ai}, ${orgId}, ${`ai-${++n}`}, 'Our key', 'anthropic', 'anthropic', ${Buffer.from('x')}, 'abcd', ${me})`
   await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, installed_by) values (${git}, ${orgId}, 'github', ${String(++n)}, ${`acme-${n}`}, 'Organization', ${me})`
   for (const c of [`knowledge:${knowledge}`, `ai:${ai}`, `git:${git}`]) add('connection', c)
+  // a weakness in the code (SCN-1), one that is repaired, and one of a repository that is not connected any more
+  for (const [state, removedAt] of [['confirmed', null], ['repaired', null], ['new', new Date()]] as const) {
+    const [repository, finding] = [id(), id()]
+    await sql`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at, removed_at) values (${repository}, ${orgId}, ${git}, 'github', ${String(++n)}, ${`acme/shop-${n}`}, 'main', true, 'https://github.com/acme/shop', 'https://github.com/acme/shop.git', now(), ${removedAt})`
+    await sql`insert into security_findings (org_id, id, repository_id, area, kind, severity, confidence, title, told_by, group_key, state, state_at, assignee_id, first_seen_at, last_seen_at, opened_at, closed_at, changed_at)
+      values (${orgId}, ${finding}, ${repository}, 'security', 'sql_injection', 'high', 'sure', 'A query is put together out of texts', 'own_scan:own_scan', 'security:sql_injection', ${state}, now(), ${me}, now(), now(), now(), ${state === 'repaired' ? new Date() : null}, now())`
+    if (state === 'confirmed' && removedAt === null) add('code_finding', finding)
+  }
   // where the platform keeps imported databases: nobody has to look after it
   await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, installed_by) values (${id()}, ${orgId}, 'import', ${`import-${++n}`}, 'imports', 'Organization', ${me})`
 

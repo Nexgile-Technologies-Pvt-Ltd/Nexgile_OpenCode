@@ -27,11 +27,11 @@ export function ShownOnce({ title, once, value, copy: copyWords, kept, close, ch
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(value)
-      setCopied({ text: 'keys.copied' })
+      setCopied({ text: 'shell.copied' })
     } catch {
       // the browser does not let the page do it: the value is marked, and the person copies it
       if (text.current) globalThis.getSelection()?.selectAllChildren(text.current)
-      setCopied({ text: 'keys.copied.not' })
+      setCopied({ text: 'shell.copied.not' })
     }
   }
   return (

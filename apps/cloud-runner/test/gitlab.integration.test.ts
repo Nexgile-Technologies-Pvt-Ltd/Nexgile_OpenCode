@@ -407,7 +407,8 @@ describe.skipIf(!!skipReason)('RUN-19 on a running runner against the fake GitLa
     expect(refused.error?.message).toContain(`Merge request !${iid} was not merged: its branch changed after it was read`)
     expect(gl.mergeRequest(1, iid).state).toBe('opened')
     expect(spawnSync('git', ['--git-dir', bare(), 'rev-parse', 'main'], { encoding: 'utf8' }).stdout.trim()).toBe(mainBefore)
-    expect(runnerEvents(runner.output(), 'gitlab.request')).toContainEqual(expect.objectContaining({ op: 'mr_merge', status: 409, result: 'refused' }))
+    // the runner's output comes through a pipe: on a busy machine after its answer
+    await until('the refusal in the runner\'s log', () => runnerEvents(runner.output(), 'gitlab.request'), events => events.some(e => e.op === 'mr_merge' && e.status === 409 && e.result === 'refused'))
 
     // Merge when ready: read at once, ready (pipeline passed, mergeable), merged by the runner at the head it read with
     // the project's method (a merge commit); the thread is not asked

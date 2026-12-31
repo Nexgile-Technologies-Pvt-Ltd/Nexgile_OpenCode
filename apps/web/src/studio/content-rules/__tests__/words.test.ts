@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type PlatformErrorCode, STUDIO_CONTENT_RULES_REACH, STUDIO_CONTENT_RULES_REFUSALS, STUDIO_CONTENT_RULES_STATES, STUDIO_FACT_CHANGES, STUDIO_PERIOD_VERDICTS, STUDIO_POINT_LISTS, STUDIO_RULES_PERIOD_FORMATS, type StudioContentRulesRuntime } from '@nexgile/platform-client'
 import { AWAY_RULES, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, FOUND_RULES, HARM_CHOICES, HARM_LEVELS, HARM_RULES, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content'
-import { answerOfPoint, changesOfWritten, findLawSet, LAW_SETS, type OrganizationRules, pointsOfSet, PROOFS, RULES_PARTS, type RulesChange, SET_ANSWERS, SET_RULE_REASONS, SET_RULE_STATES, switchedOff, switchedOn, wordsAsked, wordsOfPoint, wordsOfRule, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { answerOfPoint, changesOfWritten, FIT_AWAY, FIT_RULES, findLawSet, LAW_SETS, type OrganizationRules, pointsOfSet, PROOFS, RULES_PARTS, type RulesChange, SET_ANSWERS, SET_RULE_REASONS, SET_RULE_STATES, SEVERAL_TOPICS, SURENESS, switchedOff, switchedOn, wordsAsked, wordsOfPoint, wordsOfRule, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { CLOUDS, KIND_CHOICES } from '../rules'
@@ -18,7 +18,7 @@ test('every word that the page puts together has its text', () => {
   const groups: ReadonlyArray<readonly [string, readonly string[]]> = [
     ['at', ['all', ...CONTENT_PLACES]], ['kinds.choice', [...Object.keys(KIND_CHOICES), 'places']], ['harm', CONTENT_HARMS], ['harm.level', HARM_LEVELS], ['harm.rule', HARM_RULES], ['harm.choice', [...Object.keys(HARM_CHOICES), 'byLevel', 'byPlace']],
     ...CONTENT_HARMS.map((harm) => [`harm.${harm}`, HARM_LEVELS] as const), ['harm.away', ['wait', 'go_on']], ['harm.role', ['operator', 'approver', 'administrator', 'builder', 'auditor']], ['harm.says', ['self_harm', 'refused', 'short', 'long']],
-    ['checks.away', AWAY_RULES], ['checks.found', FOUND_RULES], ['marks', ORDER_MARKS], ['marks.then', MARK_RULES], ['outside', OUTSIDE_FAILS], ['topics.then', TOPIC_RULES], ['title', STUDIO_CONTENT_RULES_STATES],
+    ['checks.away', AWAY_RULES], ['checks.found', FOUND_RULES], ['marks', ORDER_MARKS], ['marks.then', MARK_RULES], ['outside', OUTSIDE_FAILS], ['topics.then', TOPIC_RULES], ['fit.sure', SURENESS], ['fit.several', SEVERAL_TOPICS], ['fit.then', FIT_RULES], ['fit.away', FIT_AWAY], ['title', STUDIO_CONTENT_RULES_STATES],
     ['reach', STUDIO_CONTENT_RULES_REACH.filter((reach) => reach !== 'holds' && reach !== 'refused')], ['review.not', ['role', 'other_unit', 'edited_by_you', 'asked_by_you', 'personal_space']],
     ['sets.state', SET_RULE_STATES], ['sets.why', SET_RULE_REASONS], ['sets.says', SET_ANSWERS], ['sets.proof', Object.keys(PROOFS)], ['sets.proofState', ['there', 'list', 'none', 'deleted', 'kept_back', 'not_told']],
     ...['on', 'off', 'newer'].map((mode) => [`sets.turn.${mode}`, ['title', 'about', 'press']] as const),
@@ -52,6 +52,8 @@ const AFTER: OrganizationRules = {
     places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, harm: { places: { input: { hate: { low: 'ask', high: 'refuse' } } }, away: 'go_on', says: { refused: { any: 'We cannot take this text in at all.' } }, tell: ['approver'] },
     own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
     readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
+    onlyTopics: { topics: [{ name: 'Computers', about: 'Laptops and screens.' }, { name: 'Network', about: 'WLAN and VPN.', examples: ['VPN asks again'] }], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait', says: { any: 'I help with computers.' } },
+    sense: { least: '0.9', then: 'say', says: { any: 'What did you mean?' } },
   },
   checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] }, memory: { services: ['agentcore', 'house'] },
 }
@@ -129,6 +131,23 @@ describe('what is different', () => {
       [share, 'At least 80%', 'All of them'], [below, 'The answer goes on and says which sentences have none', 'The agent answers once more, then a person decides'],
     ])
     expect(differenceLines(t, [{ part: 'sources_below', before: 'person', after: 'ask_twice' }, { part: 'sources', before: null, after: 'most' }]).map(({ after }) => after)).toEqual(['ask_twice', 'most'])
+  })
+  test('the topics that agents speak about, one by one, and texts without sense (GRD-5)', () => {
+    const topic = (name: string, about: string, examples?: string[]) => ({ name, about, ...(examples && { examples }) })
+    const before = { content: { onlyTopics: { topics: [topic('Computers', 'Laptops.'), topic('Rights', 'Who may use what.')] } } }
+    const after = { content: { onlyTopics: { topics: [topic('Computers', 'Laptops and screens.', ['My screen stays black']), topic('Network', 'WLAN.')], sure: 'strict' as const, then: 'refuse' as const }, sense: { least: '0.9' } } }
+    expect(lines({}, before)).toEqual([
+      ['Only these topics: what follows', 'Nothing', 'Answer with a friendly sentence'], ['Allowed topic “Computers”', 'Nothing', 'Allowed'], ['Allowed topic “Rights”', 'Nothing', 'Allowed'],
+      ['Only these topics: how sure it must be', 'Nothing', 'Usual'], ['Only these topics: two topics in one text', 'Nothing', 'Answer only the allowed part'], ['Only these topics: while nobody can say what a text is about', 'Nothing', 'Go on, and note it'],
+    ])
+    expect(lines(before, after)).toEqual([
+      ['Only these topics: what follows', 'Answer with a friendly sentence', 'Refuse the text'], ['Allowed topic “Computers”', 'Allowed', 'Allowed (another description and other examples)'], ['Allowed topic “Rights”', 'Allowed', 'Nothing'], ['Allowed topic “Network”', 'Nothing', 'Allowed'],
+      ['Only these topics: how sure it must be', 'Usual', 'Strict'], ['Without sense: what follows', 'Nothing', 'Ask again in a friendly way'], ['Without sense: from which chance on', 'Nothing', 'From 90%'],
+    ])
+    expect(summary({}, before)).toBe('2 allowed topics added and allowed topics changed')
+    expect(summary(before, after)).toBe('one allowed topic added, one allowed topic changed, one allowed topic removed, and more')
+    expect(summary({}, { content: { sense: {} } })).toBe('texts without sense changed')
+    expect(differenceLines(t, [{ part: 'only_topics', before: 'say', after: 'laugh' }, { part: 'sense_least', before: null, after: 'often' }]).map(({ after }) => after)).toEqual(['laugh', 'often'])
   })
   test('a version that somebody wrote with a later program shows its own words in place of nothing', () => {
     expect(differenceLines(t, [{ part: 'pictures', what: 'faces', before: null, after: 'blur' }])[0]).toEqual({ key: '0', what: 'pictures', before: 'Nothing', after: 'blur' })

@@ -1,0 +1,131 @@
+/* SOU-3: the panel "A value changed". In rem, so that it grows with the text size of the browser; the panel is `project-header` for the widths. */
+.value-change {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .625rem;
+
+  & h2 {
+    font-size: var(--fs-label-lg);
+    font-weight: 650;
+    line-height: 1.35;
+    outline: none;
+    overflow-wrap: anywhere;
+
+    &:focus-visible { border-radius: .25rem; outline: 2px solid var(--accent); outline-offset: 2px; }
+  }
+}
+
+.value-change-head {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .25rem;
+
+  & p { color: var(--text-secondary); overflow-wrap: anywhere; }
+  & blockquote { padding-inline-start: .625rem; border-inline-start: 2px solid var(--border-strong); overflow-wrap: anywhere; }
+}
+
+.value-change-others {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+
+  & p { color: var(--text-secondary); }
+  & button {
+    display: flex;
+    width: 100%;
+    min-height: 1.75rem;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .25rem .5rem;
+    border-radius: .4375rem;
+    text-align: start;
+
+    & > bdi { min-width: 0; overflow-wrap: anywhere; }
+    & > span { flex: none; color: var(--text-secondary); }
+    &:hover { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+}
+
+.value-change-outcome {
+  padding: .375rem .625rem;
+  border-radius: .5rem;
+  background: var(--info-tint);
+  color: var(--info-text);
+  overflow-wrap: anywhere;
+
+  &[data-tone=good] { background: var(--success-tint); color: var(--success-text); }
+}
+
+.value-change-places {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: .125rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+
+  & > li {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    align-items: start;
+    gap: .125rem .625rem;
+    padding-block: .5rem;
+    /* 500 places are drawn as somebody comes to them */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 3.5rem;
+  }
+  & > li + li { border-block-start: 1px solid var(--border); }
+  & > li > input, & .value-change-no-box { width: 1rem; height: 1rem; margin-block-start: .125rem; }
+  & > li > input { accent-color: var(--accent-solid); }
+  & .value-change-no-box > svg { width: 1rem; height: 1rem; color: var(--success-text); }
+  & label { font-weight: 600; overflow-wrap: anywhere; }
+  & p { color: var(--text-secondary); overflow-wrap: anywhere; }
+  & p:empty { display: none; }
+  & b { color: var(--foreground); font-weight: 650; }
+  & .value-change-now > bdi { color: var(--foreground); font-weight: 600; }
+  & .value-change-state[data-tone=good] { color: var(--success-text); }
+  & .value-change-state[data-tone=wait] { color: var(--info-text); }
+  & .value-change-look { min-height: 1.75rem; padding: .125rem .625rem; font-size: inherit; }
+
+  @media (pointer: coarse) {
+    & .value-change-look { min-height: 2.75rem; }
+    & > li > input { width: 1.5rem; height: 1.5rem; margin: 0; }
+    /* a thumb hits the box in all of the row beside it: the row is as wide as the list, and the box's label covers its start */
+    & > li { position: relative; margin-inline: -.75rem; padding-inline: .75rem; grid-template-columns: 1.5rem minmax(0, 1fr) auto; }
+    & label[for]::before { position: absolute; inset-block: 0; inset-inline-start: 0; width: 3rem; content: ''; }
+  }
+}
+
+.value-change-buttons {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: .5rem;
+
+  &:empty { display: none; }
+}
+
+.value-change-tick-all { align-self: start; min-height: 1.75rem; padding: .125rem .625rem; font-size: inherit; }
+
+.value-change-note { color: var(--text-secondary); overflow-wrap: anywhere; }
+
+.value-change-code {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: start;
+  gap: .5rem;
+
+  & p { color: var(--text-secondary); overflow-wrap: anywhere; }
+  & details { max-width: 100%; }
+  & summary { cursor: pointer; }
+  & ul { display: flex; flex-direction: column; gap: .25rem; padding-block-start: .375rem; }
+  & li { overflow-wrap: anywhere; }
+  & code { font-size: .92em; }
+}

@@ -11,8 +11,9 @@ import type { DataSchema } from '../schema/data.ts'
 import { partOfPath, type PartName } from '../schema/package.ts'
 import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
-import { DecimalSchema, DurationSchema, PositiveDecimalSchema, WholeDaysSchema } from '../schema/values.ts'
+import { DecimalSchema, DurationSchema, PositiveDecimalSchema, TIME_OR_DURATION_PATTERN, WholeDaysSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
+import { BASE_WAYS } from '../schema/files.ts'
 import { KEEPING_WAYS, REMEMBER_WAYS, type StepPath } from '../schema/workflows.ts'
 import { XML_PATTERN } from '../schema/xml.ts'
 import { namedAt } from './names.ts'
@@ -20,7 +21,7 @@ import { choicesOf, formsOf, inWay, wayOf, waysOf, type Way } from './ways.ts'
 
 /** What a text holds, so that a page can show the right field and an example. */
 export type TextForm =
-  | 'line' | 'lines' | 'expression' | 'duration' | 'days' | 'amount' | 'currency' | 'date' | 'moment' | 'role' | 'owner' | 'time_zone' | 'schedule' | 'id' | 'field_name'
+  | 'line' | 'lines' | 'expression' | 'duration' | 'days' | 'amount' | 'currency' | 'date' | 'moment' | 'role' | 'owner' | 'time_zone' | 'schedule' | 'time_or_duration' | 'id' | 'field_name'
   /** Something for machines, such as a digest or the path of an address. */
   | 'code'
   | 'xml'
@@ -93,7 +94,7 @@ export interface FormField {
 const patternOf = (schema: z.ZodType) => String(schema.meta()?.pattern)
 const PATTERNS = new Map<string, TextForm>([
   [patternOf(DurationSchema), 'duration'], [patternOf(WholeDaysSchema), 'days'], [patternOf(DecimalSchema), 'amount'], [patternOf(PositiveDecimalSchema), 'amount'], [patternOf(RoleSchema), 'role'], [patternOf(AnsweredBySchema), 'role'], [patternOf(OwnerSchema), 'owner'],
-  [ID_PATTERN.source, 'id'], [FIELD_NAME_PATTERN.source, 'field_name'], ['^[A-Z]{3}$', 'currency'], [XML_PATTERN, 'xml'],
+  [ID_PATTERN.source, 'id'], [FIELD_NAME_PATTERN.source, 'field_name'], ['^[A-Z]{3}$', 'currency'], [XML_PATTERN, 'xml'], [TIME_OR_DURATION_PATTERN.source, 'time_or_duration'],
 ])
 const BY_NAME: Readonly<Record<string, TextForm>> = { time_zone: 'time_zone', cron: 'schedule' }
 /** These have room for long names, and are one line all the same. */
@@ -157,7 +158,11 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
     return [...(ways.some((name) => has(value, name)) ? ways : []), ...(has(value, 'event') ? [] : ['key', 'deadline', 'output'])]
   }
   // a system of the catalogue is named by the kind "app" and by no other, and so is a knowledge base by its kind
-  if (part === 'connections' && path.length === 2) return [...(value.kind === 'app' ? [] : ['app']), ...(value.kind === 'knowledge' ? [] : ['base', 'test_documents']), ...(value.kind === 'web' ? [] : ['sites'])]
+  if (part === 'connections' && path.length === 2) {
+    const ways: readonly string[] = BASE_WAYS
+    const otherWays = value.kind !== 'knowledge' ? [...ways, 'test_documents'] : ways.some((name) => has(value, name)) ? ways.filter((name) => !has(value, name)) : []
+    return [...(value.kind === 'app' ? [] : ['app']), ...otherWays, ...(value.kind === 'web' ? [] : ['sites'])]
+  }
   if (part === 'workflows' && path.length === 2 && path[0] === 'kept') return has(value, 'entries') ? ['schema', 'begin'] : has(value, 'schema') ? ['entries'] : []
   if (value.kind === 'remember') {
     const ways: readonly string[] = REMEMBER_WAYS

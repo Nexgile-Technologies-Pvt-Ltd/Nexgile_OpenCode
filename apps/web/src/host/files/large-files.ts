@@ -116,6 +116,8 @@ export class SignedPutError extends Error {
 export interface PutOptions {
   signal?: AbortSignal
   onProgress?: (sent: number, total: number) => void
+  /** Whoever asks waits for the network itself and says so: a file without an answer is not sent again here. */
+  isOnce?: boolean
 }
 
 /** A minimal `XMLHttpRequest` (a test passes its own). */
@@ -202,7 +204,7 @@ export async function xhrPut(url: string, headers: Record<string, string>, file:
       }, file, signal, () => undefined)
     } catch (error) {
       const again = PUT_AGAIN_AFTER_MS[tryNo]
-      if (again === undefined || !(error instanceof SignedPutError) || error.status !== 0) throw error
+      if (options.isOnce || again === undefined || !(error instanceof SignedPutError) || error.status !== 0) throw error
       await wait(again, signal)
     }
   }

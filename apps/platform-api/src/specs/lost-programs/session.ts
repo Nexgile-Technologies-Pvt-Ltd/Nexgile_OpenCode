@@ -44,6 +44,8 @@ import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
+import { leaveLine } from '../../modules/runners/line/store.ts'
+import { placeOrRest, sessionSubject, timeSinceLine, whereInLine, type Place } from '../../modules/runners/line/work.ts'
 import {
   agentHostPatterns,
   asked,
@@ -82,6 +84,7 @@ import { refused, requireProgram, record } from './common.ts'
 import { endLive, onProduction, productionOf, recordEnd, requireTestSystem } from './service.ts'
 import * as store from './store.ts'
 import type { SessionRow } from './store.ts'
+import { requireBudget } from '../../modules/usage/budget-gate.ts'
 
 export const SESSION_JOB = 'specs.lost_programs.session'
 export const SESSION_WATCHDOG_JOB = 'specs.lost_programs.watchdog'
@@ -127,6 +130,7 @@ export async function startSession(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   await refuseWhenNotReady(tx, projectId)
   // with less than one test case may cost it would not get far; else it takes what is left of the day
   const most = sessionMaxCost(deps.config)
+  await requireBudget(tx, { userId: actor.userId, work: 'specs' })
   const roomUsd = await needRoomToday(tx, deps.orgDailyCostUsd, Math.min(most, deps.config.executionMaxCostUsd), ctx.now())
   const maxCostUsd = Math.min(most, Math.floor(roomUsd * 100) / 100)
   const id = await store.insertSession(tx, program, maxCostUsd, actor.userId, new Date(ctx.now()))
@@ -191,6 +195,8 @@ async function runSession(payload: Record<string, unknown>, ctx: JobContext): Pr
     ctx.log.warn('Lost program session job without a session', { event: 'specs.lost_program.invalid_payload' })
     return
   }
+  // TIM-4: it waited in line; the number is no earlier one's, as the dedupe key of its watchdog follows from it
+  const line = Number.isInteger(payload.line) ? Number(payload.line) : null
   // BRN-4: before the transaction (it may ask GitHub)
   const scope = await sessionScope(env, orgId, sessionId)
   const next = await env.db.withOrg(
@@ -199,7 +205,13 @@ async function runSession(payload: Record<string, unknown>, ctx: JobContext): Pr
       const found = await store.findSession(tx, sessionId)
       const program = found && (await store.findProgram(tx, found.projectId, found.programId, true))
       const session = program && (await store.findSession(tx, sessionId, true))
-      if (!program || !session || !store.isLive(session)) return null
+      const place = await whereInLine(tx, sessionSubject(sessionId))
+      if (!program || !session || !store.isLive(session)) {
+        await leaveLine(tx, sessionSubject(sessionId), new Date(env.now()), 'gone')
+        return null
+      }
+      // another instance went on with it already
+      if (line !== null && place?.begunAt) return null
       const end = (status: End['status'], error: ProgramSessionError) => ({ end: { status, error }, session })
       const startedBy = session.startedBy
       if (!startedBy) return end('failed', 'not_allowed')
@@ -215,7 +227,7 @@ async function runSession(payload: Record<string, unknown>, ctx: JobContext): Pr
       await store.markRunning(tx, sessionId, at)
       const deadline = at.getTime() + env.config.executionTimeoutMs + WATCHDOG_GRACE_MS
       await ctx.queue.enqueue(
-        { kind: SESSION_WATCHDOG_JOB, payload: { sessionId, deadline }, dedupeKey: `lost-program-watchdog:${sessionId}:${ctx.attempt}`, maxAttempts: 3, runAt: new Date(deadline) },
+        { kind: SESSION_WATCHDOG_JOB, payload: { sessionId, deadline }, dedupeKey: `lost-program-watchdog:${sessionId}:${line === null ? '' : `line:${line}:`}${ctx.attempt}`, maxAttempts: 3, runAt: new Date(deadline) },
         tx,
       )
       const facts = narrowFacts(await projectRunnerFacts(tx, session.projectId, opensOnDemand(env.flagEnabled, orgId)), scope)
@@ -264,19 +276,58 @@ async function productionOfFile(env: TestAgentEnv, rt: Pick<RunnerTurn, 'target'
   return (Array.isArray(file?.environments) ? file.environments : []).filter((e) => e.kind === 'production').flatMap((e) => [...texts([e.url]), ...texts(e.sites)])
 }
 
+/** TIM-4: a place for the session, or null: it waits in line as one that has not begun. */
+async function placeForSession(env: TestAgentEnv, turn: Turn, workspaceId: string): Promise<Place | null> {
+  const { session } = turn
+  return placeOrRest(
+    { ...env, line: env.runners.line },
+    session.orgId,
+    workspaceId,
+    {
+      subject: sessionSubject(session.id),
+      kind: 'session',
+      rank: 2,
+      userId: turn.startedBy,
+      projectId: session.projectId,
+      resume: { kind: SESSION_JOB, payload: { sessionId: session.id, line: Math.floor(env.now() / 1000) }, maxAttempts: SESSION_MAX_ATTEMPTS },
+      reason: 'platform_call',
+      actor: { type: 'system', id: 'platform:specs-test-agent' },
+    },
+    (tx) => store.markQueued(tx, session.id),
+  )
+}
+
 async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<void> {
+  const { session } = turn
+  let place: Place | null
+  let workspaceId: string | null
+  try {
+    workspaceId = await turnWorkspace(env, session, turn, { session_id: session.id })
+    if (workspaceId === null) return finish(env, session, { status: 'failed', error: 'runner_unavailable' }, 'no_project_owner')
+    await takeNewNetwork(env, session.orgId, workspaceId, { session_id: session.id })
+    place = await placeForSession(env, turn, workspaceId)
+  } catch (err) {
+    return unreachable(env, ctx, turn, err, detailOf(err))
+  }
+  if (!place) return
+  try {
+    await runInPlace(env, ctx, turn, workspaceId, place)
+  } finally {
+    place.stop()
+  }
+}
+
+/** `runTurn` once its workspace may run: the runner's part of it. */
+async function runInPlace(env: TestAgentEnv, ctx: JobContext, turn: Turn, workspaceId: string, place: Place): Promise<void> {
   const { session } = turn
   let rt: RunnerTurn
   let blocked: string[]
   try {
-    const workspaceId = await turnWorkspace(env, session, turn, { session_id: session.id })
-    if (workspaceId === null) return finish(env, session, { status: 'failed', error: 'runner_unavailable' }, 'no_project_owner')
-    await takeNewNetwork(env, session.orgId, workspaceId, { session_id: session.id })
     const target: RunnerCallTarget = { orgId: session.orgId, workspaceId }
     const actingFor = { userId: turn.startedBy }
     const runnerWs = await runnerWorkspaceId(env.runnerCalls, target, { service: RUNNER_SERVICE, actingFor })
     await env.db.withOrg(session.orgId, (tx) => store.setSessionWorkspace(tx, session.id, workspaceId), { name: 'specs.lost_programs.workspace' })
-    rt = { target, actingFor, runnerWs, token: '', onWait: () => {} }
+    rt = { target, actingFor, runnerWs, token: '', place, onWait: () => {} }
     // fails closed: without the file nobody knows what else is marked
     blocked = [...new Set([...turn.marks, ...(turn.repositoryIds.length > 0 ? await productionOfFile(env, rt) : [])])].slice(0, SPEC_PROGRAM_LIMITS.blocked)
   } catch (err) {
@@ -355,6 +406,7 @@ async function callAndWait(env: TestAgentEnv, ctx: JobContext, turn: Turn, rt: R
     await releaseAndClose(env, session, rt, session.id, true)
     return false
   }
+  await rt.place.began()
   ctx.log.info('Lost program session started', { event: 'specs.lost_program.session_running', session_id: session.id, org_id: session.orgId, attempt: ctx.attempt })
   trackWait(
     waitForResult(env, turn, rt, { it, first, abort })
@@ -604,10 +656,15 @@ async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Prom
   const sessionId = String(payload.sessionId ?? '')
   const { orgId } = ctx
   if (!orgId || !UUID.test(sessionId)) return
-  const session = await env.db.withOrg(orgId, (tx) => store.findSession(tx, sessionId), { name: 'specs.lost_programs.watchdog' })
+  const { session, since } = await env.db.withOrg(
+    orgId,
+    async (tx) => ({ session: await store.findSession(tx, sessionId), since: await timeSinceLine(tx, sessionSubject(sessionId), ctx.now()) }),
+    { name: 'specs.lost_programs.watchdog' },
+  )
   if (!session) return
   // a later attempt of the same session started after this watchdog was set: its own deadline counts
-  const due = Math.max(typeof payload.deadline === 'number' ? payload.deadline : 0, session.startedAt ? session.startedAt.getTime() + env.config.executionTimeoutMs + WATCHDOG_GRACE_MS : 0)
+  const began = Math.max(session.startedAt?.getTime() ?? 0, since?.getTime() ?? 0)
+  const due = Math.max(typeof payload.deadline === 'number' ? payload.deadline : 0, began + env.config.executionTimeoutMs + WATCHDOG_GRACE_MS)
   if (store.isLive(session) && due > ctx.now().getTime()) {
     await env.db.withOrg(
       orgId,

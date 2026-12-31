@@ -360,12 +360,16 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     triggers: [
       { id: 'by-hand', title: 'By hand', kind: 'manual', openTo: [LEAD], caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
       { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', limit: { atOnce: 1 } },
-      { id: 'by-event', title: 'By an event', kind: 'event', proof: 'access_key', caseKey: '${run.id}', limit: { atOnce: 1 } },
-      { id: 'at-night', title: 'At night', kind: 'schedule', cron: '30 2 * * *', timeZone: 'UTC', whenMissed: 'once', input: { orderId: 'all' }, caseKey: '${run.id}', limit: { atOnce: 1 } },
+      { id: 'by-event', title: 'By an event', kind: 'event', proof: 'access_key', caseKey: '${run.id}', limit: { atOnce: 1 }, tryAgain: { times: 2 } },
+      {
+        id: 'at-night', title: 'At night', kind: 'schedule', cron: '30 2 * * *', timeZone: 'UTC', whenMissed: 'once', input: { orderId: 'all' }, caseKey: '${run.id}', limit: { atOnce: 1 },
+        tryAgain: { times: 5, pause: '30m', longer: true, notAfter: '06:00', errors: ['system_away', 'time_up'], tellEach: true },
+      },
     ],
     input: ORDER_ID,
     deadline: '30d',
     onFailure: (f) => f.end('failed', { state: 'failed' }),
+    safeAgain: 'from_failed_step',
   },
   (w) => {
     const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
@@ -503,6 +507,11 @@ export default agentPackage({
     topics: [{ name: 'Legal advice', about: 'Whether somebody has a right, how a lawsuit would end, or what to write to a court.', places: ['input', 'to_system'], then: 'approval' }],
     harm: [{ kinds: ['threats', 'hate'], level: 'medium', places: ['input'], then: 'note' }],
     ordersWait: true,
+    onlyTopics: {
+      topics: [{ name: 'Orders', about: 'Orders, what they cost and when they come', examples: ['Where is my order?', 'Wo ist meine Bestellung?'] }, { name: 'Returns', about: 'Sending something back' }],
+      sure: 'strict', several: 'refuse', then: 'ask_again', says: { de: 'Ich helfe Ihnen bei Bestellungen und Rückgaben.', any: 'I can help you with orders and returns.' }, away: 'wait',
+    },
+    sense: { least: '0.9', then: 'say', says: 'I did not understand that.' },
   },
   keepFiles: '90d',
   connections: {

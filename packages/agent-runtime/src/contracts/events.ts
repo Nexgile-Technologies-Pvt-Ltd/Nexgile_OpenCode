@@ -2,13 +2,14 @@ import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } 
 import type { ApprovalDecision } from './approvals.ts'
 import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
+import type { TextFits } from './fit.ts'
 import type { BenchImage, PackageKind } from './benches.ts'
 import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
 import type { BelowLeast, CheckedSentences, SentenceShare } from './sentences.ts'
-import type { ExchangeMark, ReadUse } from './tools.ts'
+import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
  * What can happen in a run. The run record (RTM-8) keeps these events, the Console shows them, and the tests of a package read them.
@@ -38,6 +39,7 @@ export type RunEvent =
   | StepFinished
   | StepRetried
   | RunRepeated
+  | RunTriedAgain
   | StepsTaken
   | AnswersPinned
   | HelperAsked
@@ -55,6 +57,7 @@ export type RunEvent =
   | KnowledgeKept
   | SourcesCompared
   | SentencesChecked
+  | FitChecked
   | CodeAsked
   | CodeEnded
   | CodeKept
@@ -75,6 +78,7 @@ export type RunEvent =
   | ModelLevelSaid
   | ActionAsked
   | ActionDone
+  | ResultsLeft
   | ActionRefused
   | ActionFailed
   | ActionUnknown
@@ -452,6 +456,22 @@ interface RunRepeated {
   input: JsonObject | null
 }
 
+/**
+ * A run that failed is tried again as a whole, because its start says so (STP-5): by itself, or because a person did not want to wait (the actor). It
+ * stands in the record of both, as `run.repeated`.
+ */
+interface RunTriedAgain {
+  type: 'run.tried_again'
+  v: 1
+  /** The run before, and the new one. */
+  run: string
+  as: string
+  /** The keys of the step with which it goes on, as in `run.repeated`. Empty: it begins at the beginning. */
+  from: string[]
+  /** Which one it is: 2 for the first one after the first run. */
+  number: number
+}
+
 /** A run that repeats another one has the results of these steps from it, and has not done them itself. */
 interface StepsTaken {
   type: 'steps.taken'
@@ -642,8 +662,10 @@ interface MemoryUsed {
   does: 'recall' | 'remember'
   /** The number of the memory. Null when it is empty, or nothing was kept. */
   memory: string | null
-  /** The entries that the model got or wrote: `3.1` is the first version of the third one. */
+  /** The entries that the model got or wrote: `3.1` is the first version of the third one. `customer-3.1` is one that a program has written about the customer. */
   entries: string[]
+  /** The memories of programs that such entries are in, by what stands before the number, such as `customer`. */
+  programs?: Record<string, string>
   /** The agent asked with words, in an area that finds entries by their meaning: how many of `entries`, the best ones first, were found and by what. The others are what comes next. */
   found?: { words: number; meaning: number; both: number }
   /** Why only words were compared, such as `no_model` or `away`. Without it, the meaning was compared, too. */
@@ -651,7 +673,7 @@ interface MemoryUsed {
   /** Whose vectors were compared, or would have been. */
   model?: string
   /** Why nothing was kept, or null. `known`: the same text stood there already. */
-  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | null
+  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'changed' | 'objected' | null
   input: JsonObject
   /** `texts`: what the model got. */
   output: JsonObject
@@ -696,6 +718,18 @@ interface SentencesChecked extends SentenceShare {
   /** Why no model has said what the sentences mean, such as `unavailable`. Null: one has, or a program was enough. */
   without: string | null
   output: CheckedSentences
+}
+
+/**
+ * The text of a person was held against the topics of an agent, or says nothing at all (GRD-5). It is written each time when somebody had to look at the
+ * topics, and otherwise when something was found.
+ */
+interface FitChecked extends TextFits {
+  type: 'fit.checked'
+  v: 1
+  step: string
+  /** `goes_on`: the agent works on it. `part`: only on what belongs to its topics. `held`: the text does not go on, and the agent never hears of it. */
+  became: 'goes_on' | 'part' | 'held'
 }
 
 /**
@@ -904,7 +938,7 @@ interface WorkbenchOpened {
   ms: number
 }
 
-export const WORKBENCH_DOES = ['run', 'start', 'look_at', 'stop', 'read', 'write', 'change', 'list', 'find', 'bring_in', 'hand_out', 'ask_for_package'] as const
+export const WORKBENCH_DOES = ['run', 'start', 'look_at', 'stop', 'read', 'write', 'change', 'list', 'find', 'bring_in', 'hand_out', 'ask_for_package', 'fetch_repository', 'prepare_push', 'read_checks'] as const
 export type WorkbenchDoes = (typeof WORKBENCH_DOES)[number]
 /**
  * `failed`: a command that ended with another code than 0 or was ended by a limit, or something that could not be done. `runs`: it goes on in the background. `stopped`: somebody ended it.
@@ -1088,7 +1122,7 @@ interface ActionAsked {
   undoes: string | null
 }
 
-type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5
+type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5 | ActionDone6
 
 interface ActionDone1 {
   type: 'action.done'
@@ -1124,6 +1158,33 @@ interface ActionDone5 extends Omit<ActionDone4, 'v'> {
   v: 5
   /** This request did not do it: another one had done it with the same key before, as the run that this one repeats. It was not done a second time. */
   before: boolean
+}
+
+interface ActionDone6 extends Omit<ActionDone5, 'v'> {
+  v: 6
+  /** The terms of its system do not allow to keep the answer, so it leaves the record after the run (`results.left`). Null: it stays with the run. */
+  leaves: LeavesRecord | null
+}
+
+/**
+ * What the terms of a system did not allow to keep has left the record of this run, after its end: the answers, and what its steps had copied from
+ * them. The events stay, and the chain holds. What the run was asked for, what people decided and what it changed outside stays too.
+ */
+interface ResultsLeft {
+  type: 'results.left'
+  v: 1
+  /** Whose terms say so, and where they say it. */
+  systems: Array<{ name: string; docs: string }>
+  /** Of so many answers. The answers can be those of a run that belongs together with this one. */
+  answers: number
+  /** The numbers of the events of this run whose values are gone. */
+  events: number[]
+  /** The steps whose result is gone, or a part of it. */
+  steps: string[]
+  /** Files that had come with the answers. */
+  files: string[]
+  /** What may be kept of them, such as the numbers of places, by the receipt of the answer. */
+  stays: Array<{ receipt: string; values: string[] }>
 }
 
 interface ActionRefused1 {
@@ -1218,7 +1279,13 @@ interface ApprovalAsked3 extends Omit<ApprovalAsked2, 'v'> {
   peopleNeeded: number
 }
 
-type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3
+/** So many people outside the company have to say yes before all of them together count as one (STP-3). Each of them has an `outside.answered`. */
+interface ApprovalAsked4 extends Omit<ApprovalAsked3, 'v'> {
+  v: 4
+  outsideNeeded: number
+}
+
+type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3 | ApprovalAsked4
 
 /**
  * One person said yes or no, written at that moment. Of two people the first one ends nothing, so without this event nothing but a row of
@@ -1246,7 +1313,13 @@ interface ApprovalSaid2 extends Omit<ApprovalSaid1, 'v'> {
   channel: string | null
 }
 
-type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2
+/** `goesAt`: with a yes, when it is to go out; null: at once, or with a no. With several people it goes out when the last of their times has come. Until then the same person can say another time, or no. */
+interface ApprovalSaid3 extends Omit<ApprovalSaid2, 'v'> {
+  v: 3
+  goesAt: Time | null
+}
+
+type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2 | ApprovalSaid3
 
 interface ApprovalDecided1 {
   type: 'approval.decided'
@@ -1304,7 +1377,7 @@ export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'c
 export type NotAsked = (typeof NOT_ASKED)[number]
 
 /** Somebody outside the company is asked (FLW-9), or gets a new link. `question.answered` and `approval.said` name them as `outside:<outsideId>`. */
-interface OutsideAsked {
+interface OutsideAsked1 {
   type: 'outside.asked'
   v: 1
   outsideId: string
@@ -1323,11 +1396,21 @@ interface OutsideAsked {
   refused: NotAsked | null
 }
 
+/** Of several, of whom so many have to say yes, or of somebody whom a person of the area has added (STP-3): `by` with the first link says who it was. */
+interface OutsideAsked2 extends Omit<OutsideAsked1, 'v'> {
+  v: 2
+  group: string | null
+  /** The one whose place they take. */
+  insteadOf: string | null
+}
+
+type OutsideAsked = OutsideAsked1 | OutsideAsked2
+
 /**
  * An email to them went out. The text is word for word what they got, without the link. `unsure`: a program ended while it sent it, and then
  * nobody needed it any more, so nobody knows whether it arrived.
  */
-interface OutsideSent {
+interface OutsideSent1 {
   type: 'outside.sent'
   v: 1
   outsideId: string
@@ -1339,6 +1422,15 @@ interface OutsideSent {
   unsure?: true
 }
 
+/** `design`: of the organization, in which it was sent (STP-3). `settled`: so many have answered that nobody waits for this one. */
+interface OutsideSent2 extends Omit<OutsideSent1, 'v' | 'kind'> {
+  v: 2
+  kind: OutsideSent1['kind'] | 'settled'
+  design: { name: string; number: number } | null
+}
+
+type OutsideSent = OutsideSent1 | OutsideSent2
+
 /** The code from the email was right, and the page opened. */
 interface OutsideOpened {
   type: 'outside.opened'
@@ -1348,7 +1440,7 @@ interface OutsideOpened {
 }
 
 /** They answered. What they said is in `question.answered` or in `approval.said`. */
-interface OutsideAnswered {
+interface OutsideAnswered1 {
   type: 'outside.answered'
   v: 1
   outsideId: string
@@ -1358,6 +1450,22 @@ interface OutsideAnswered {
   /** What stood on the page, word for word. */
   saw: string
 }
+
+/**
+ * One of several has said this, or somebody does not answer the question (STP-3). `question.answered` and `approval.said` have only the word that
+ * settled it.
+ */
+interface OutsideAnswered2 extends Omit<OutsideAnswered1, 'v'> {
+  v: 2
+  about: 'approval' | 'question'
+  askedId: string
+  said: 'yes' | 'no'
+  /** The form. Null: there was none, or they said no without it. */
+  answer: Json
+  reason: string | null
+}
+
+type OutsideAnswered = OutsideAnswered1 | OutsideAnswered2
 
 /** They can answer no more, and have not. */
 interface OutsideEnded {
@@ -1577,6 +1685,7 @@ export const RUN_EVENTS = {
   'step.finished': [1, 2],
   'step.retried': [1],
   'run.repeated': [1],
+  'run.tried_again': [1],
   'steps.taken': [1],
   'answers.pinned': [1],
   'helper.asked': [1],
@@ -1593,6 +1702,7 @@ export const RUN_EVENTS = {
   'knowledge.kept': [1],
   'sources.compared': [1],
   'sentences.checked': [1],
+  'fit.checked': [1],
   'code.asked': [1],
   'code.ended': [1],
   'code.kept': [1],
@@ -1612,20 +1722,21 @@ export const RUN_EVENTS = {
   'model.thought': [1],
   'model.level': [1],
   'action.asked': [1],
-  'action.done': [1, 2, 3, 4, 5],
+  'action.done': [1, 2, 3, 4, 5, 6],
+  'results.left': [1],
   'action.refused': [1, 2],
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
   'action.looked_for': [1],
-  'approval.asked': [1, 2, 3],
-  'approval.said': [1, 2],
+  'approval.asked': [1, 2, 3, 4],
+  'approval.said': [1, 2, 3],
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1, 2],
-  'outside.asked': [1],
-  'outside.sent': [1],
+  'outside.asked': [1, 2],
+  'outside.sent': [1, 2],
   'outside.opened': [1],
-  'outside.answered': [1],
+  'outside.answered': [1, 2],
   'outside.ended': [1],
   'content.checked': [1],
   'database.asked': [1],

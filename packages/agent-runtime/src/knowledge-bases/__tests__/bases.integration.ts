@@ -121,9 +121,12 @@ describe('A knowledge base', () => {
     const message = await w.bases.remove(AREA, OLGA, base).catch((err: Error) => err.message)
     expect(message).toContain('Answers about refunds')
     expect(message).toContain('Check an invoice')
-    expect(message).toContain('search in this knowledge base')
+    expect(message).toContain('use this knowledge base')
     // whoever may not delete it hears nothing of the agents
     expect(await refused(w.bases.remove(AREA, SVEN, base))).toBe('not_allowed')
+    // nobody has to install anything for one that is found by its label
+    w.users.set(base, [{ kind: 'agent', id: 'answers', package: 'refunds', title: 'Answers about refunds', label: 'service' }])
+    expect(await w.bases.remove(AREA, OLGA, base).catch((err: Error) => err.message)).toBe('"Answers about refunds" (refunds) uses this knowledge base by its label "service". Take that away from it first, and then it can be deleted.')
     w.users.clear()
     await w.bases.remove(AREA, OLGA, base)
     expect(await refused(w.bases.get(AREA, ADA, base))).toBe('not_there')

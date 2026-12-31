@@ -35,7 +35,7 @@
  *
  * RUN-08's defaults: `register`'s `settings.idleStopMinutes` is `idleStopMinutes` (30); `heartbeat` records each
  * body (`heartbeats()`) and adds `setHeartbeatAnswer()`'s fields to its answer (`desiredState: 'stopped'` with
- * `stopBy` for a drain, `disabledFeatures` for OPS-16's switches); `setHeartbeatAnswer(null)` takes them off.
+ * `stopBy` for a drain, `disabledFeatures` and `enabledFeatures` for OPS-16's switches); `setHeartbeatAnswer(null)` takes them off.
  *
  * WEB-16's default: `source-sign-ins` takes a body `SourceSignInRecordRequest` parses (400 `invalid_request` otherwise),
  * records it in `sourceSignIns()` and answers 201 `{ recorded: true }`; a test that wants a refusal (429, 403) routes its
@@ -144,7 +144,7 @@ export interface FakePlatform {
   /** SAG-03: the list `library-skills` answers now. */
   librarySkillList(): RunnerLibrarySkillList
   /** RUN-08: fields added to every heartbeat answer from now on (null: none). */
-  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> | null): void
+  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures'>> | null): void
   /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
   setRepositories(repositories: Array<string | RunnerRepository>): void
   /** RUN-19: the GitLab and generic connections `git-credentials` answers from now on (the repositories stay as they are). */
@@ -176,6 +176,8 @@ export interface FakePlatformOptions {
   publicUrl?: string
   orgId?: string
   workspaceId?: string
+  /** `register`'s kind of the workspace (default `standard`; MCH-3's `environment_build`). */
+  workspaceKind?: string
   runnerId?: string
   /** Reuse a key (dev-platform.ts keeps it in <dir>/key.json). */
   key?: SigningKey
@@ -379,7 +381,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const sessions = new Set<string>()
   const issuedSessions: string[] = []
   const heartbeats: RunnerHeartbeat[] = []
-  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> = {}
+  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures'>> = {}
   const runnerEvents: ReturnType<FakePlatform['runnerEvents']> = []
   const sourceSignIns: SourceSignInRecordRequest[] = []
   const github = opts.github
@@ -390,7 +392,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   ]
   let repositoriesVersion = 1
   const gitTokens: Array<{ token: string; mintedAt: number; expiresAt: number }> = []
-  const workspaceInfo = () => ({ id: workspaceId, orgId, name: 'Fake workspace', kind: 'standard', repositories, repositoriesVersion: String(repositoriesVersion) })
+  const workspaceInfo = () => ({ id: workspaceId, orgId, name: 'Fake workspace', kind: opts.workspaceKind ?? 'standard', repositories, repositoriesVersion: String(repositoriesVersion) })
   const newSession = () => {
     const token = `nrs_${randomBytes(32).toString('base64url')}`
     sessions.add(token)

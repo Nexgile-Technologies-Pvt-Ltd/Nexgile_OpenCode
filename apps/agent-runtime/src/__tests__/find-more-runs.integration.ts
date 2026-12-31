@@ -145,6 +145,23 @@ describe('the rows of a table', () => {
     }
   })
 
+  test('name their tools by how long all of their calls took together, the longest first, as the list has it of one run', async () => {
+    const { runs } = await answer('/runs?limit=200&with=facts')
+    const took = new Map<string, Array<{ id: string; tookMs: number }>>(runs.flatMap(({ id, facts }: any) => (facts === null ? [] : [[id, facts.tools]])))
+    const { rows: alone } = await everyRow('rows=run')
+    const seen = alone.filter(({ id }) => took.has(id))
+    expect(seen.length).toBeGreaterThan(50)
+    expect(took.size).toBeGreaterThan(50)
+    for (const { id, tools } of seen) expect({ id, tools: tools.map((one: any) => [one.id, one.tookMs]) }).toEqual({ id, tools: took.get(id)!.map((one) => [one.id, one.tookMs]) })
+    const { rows: cases } = await everyRow('rows=case')
+    for (const { caseId, tools } of cases) {
+      const sums = new Map<string, number>()
+      for (const one of alone.filter((run) => run.caseId === caseId).flatMap((run) => run.tools.map((tool: any) => ({ key: `${tool.package}/${tool.id}`, ms: tool.tookMs })))) sums.set(one.key, (sums.get(one.key) ?? 0) + one.ms)
+      expect(Object.fromEntries(tools.map((one: any) => [`${one.package}/${one.id}`, one.tookMs]))).toEqual(Object.fromEntries(sums))
+      expect(tools.map(({ tookMs }: any) => tookMs)).toEqual(tools.map(({ tookMs }: any) => tookMs).toSorted((a: number, b: number) => b - a))
+    }
+  }, 60_000)
+
   test('by something that is not shown to a person are refused to them, and so is a page that nobody has given', async () => {
     for (const sort of ['cost', 'saved', 'score']) {
       const { status, body } = await get(`/runs/rows?sort=${sort}`, employee)

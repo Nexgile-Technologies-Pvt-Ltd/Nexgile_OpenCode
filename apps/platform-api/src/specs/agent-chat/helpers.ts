@@ -38,10 +38,10 @@ export interface HelperRow {
 }
 
 export const helperId = (position: number): string => `h${position}`
-/** The place of the helper `id` among those of its answer, or null when an answer cannot have it. */
-export function helperPosition(id: string): number | null {
+/** The place of the helper `id` among those of its answer, after the `before` ones of its earlier parts (TIM-1), or null when an answer cannot have it. */
+export function helperPosition(id: string, before = 0): number | null {
   const n = /^h([1-9][0-9]?)$/.exec(id)?.[1]
-  return n !== undefined && Number(n) <= AGENT_CHAT_HELPER_LIMITS.perAnswer ? Number(n) : null
+  return n !== undefined && Number(n) + before <= AGENT_CHAT_HELPER_LIMITS.perAnswer ? Number(n) + before : null
 }
 
 const isOpen = (state: AgentChatHelperState): boolean => state === 'waiting' || state === 'running'
@@ -61,9 +61,12 @@ export interface HelperChange {
 export class TurnHelpers {
   private readonly known = new Map<number, { startedAt: number | null; ended: boolean }>()
 
+  /** `before`: the helpers of the answer's earlier parts. */
+  constructor(private readonly before = 0) {}
+
   /** The change to write; null for one that the answer cannot have, or that comes after the helper's end. */
   change(helper: SpecAgentChatHelper, at: number): HelperChange | null {
-    const position = helperPosition(helper.id)
+    const position = helperPosition(helper.id, this.before)
     if (position === null) return null
     const known = this.known.get(position) ?? { startedAt: null, ended: false }
     if (known.ended) return null
@@ -204,7 +207,7 @@ export async function stopHelper(env: AgentChatEnv, orgId: string, userId: strin
   if (!before.stops || !env.stopHelper) return { projectId: chat.projectId, stopped: false, helper: helperJson(row) }
   let stopped: boolean
   try {
-    stopped = await env.stopHelper({ orgId, chatId: chat.id, messageId: message.id, userId, helperId: helperId(row.position) })
+    stopped = await env.stopHelper({ orgId, chatId: chat.id, messageId: message.id, userId, helperId: helperId(row.position - (message.work?.helpersAt ?? 0)) })
   } catch (err) {
     env.logger.warn('Ask the agent: a helper was not stopped', { event: 'specs.agent_chat.helper_not_stopped', org_id: orgId, chat_id: chat.id, message_id: message.id, reason: (err as { reason?: string }).reason ?? 'error' })
     throw new ApiError('unavailable', 'The helper could not be stopped just now. Try again.')

@@ -49,6 +49,8 @@ import { createDropbox } from './fake-apps/dropbox.ts'
 import { createDocusign } from './fake-apps/docusign.ts'
 import { createCalendly } from './fake-apps/calendly.ts'
 import { createGoogleMaps } from './fake-apps/google-maps.ts'
+import { createLinkedIn } from './fake-apps/linkedin.ts'
+import { createApollo } from './fake-apps/apollo.ts'
 import { createJira, createJiraDataCenter } from './fake-apps/atlassian.ts'
 import { createClickup } from './fake-apps/clickup.ts'
 import { createConfluence, createConfluenceDataCenter } from './fake-apps/confluence.ts'
@@ -69,11 +71,14 @@ import { createStripe } from './fake-apps/stripe.ts'
 import { createSuccessfactors } from './fake-apps/successfactors.ts'
 import { createWorkday } from './fake-apps/workday.ts'
 import { createZendesk } from './fake-apps/zendesk.ts'
+import { createX } from './fake-apps/x.ts'
+import { createInstagram } from './fake-apps/instagram.ts'
+import { createInstantly } from './fake-apps/instantly.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { BadCommand, BadOrder, FAULT_KINDS, FAULTS, madeUpAddress, PEOPLE, SERVICE_NAMES, type Entry, type FaultKind, type FaultOrder, type ServiceName } from './fake-apps/core.ts'
 export { ELSEWHERE_HOST, FREIGHT_HOST, FREIGHT_KEYS, KEY_HEADER as FREIGHT_KEY_HEADER } from './fake-apps/a2a/card.ts'
-export { DEV_GOOGLE } from './fake-apps/google.ts'
+export { DEV_GOOGLE, youtubeChannel } from './fake-apps/google.ts'
 export { DEV_ENTRA, entraId } from './fake-apps/microsoft.ts'
 export { DEV_SIGN_IN, SIGN_IN_HOST } from './fake-apps/oauth.ts'
 export { DEV_SLACK_APP, slackSignature, slackUser } from './fake-apps/slack.ts'
@@ -95,12 +100,17 @@ export { DEV_TRELLO, trelloToken } from './fake-apps/trello.ts'
 export { DEV_LINEAR, linearKey, linearSignature } from './fake-apps/linear.ts'
 export { DEV_FRESHDESK } from './fake-apps/freshdesk.ts'
 export { DEV_GOOGLE_MAPS, googleMapsKey, idOfPlace } from './fake-apps/google-maps.ts'
+export { APOLLO_PATHS, apolloId, apolloKey } from './fake-apps/apollo.ts'
+export { DEV_LINKEDIN, linkedInPage, linkedInPerson, linkedInToken } from './fake-apps/linkedin.ts'
 export { DEV_HUBSPOT, hubspotSignature } from './fake-apps/hubspot.ts'
 export { DEV_SHOPIFY, SHOPIFY_SCOPES, shopifySignature, shopifyToken } from './fake-apps/shopify.ts'
 export { DEV_STRIPE, stripeKey, stripeSignature } from './fake-apps/stripe.ts'
 export { DEV_SUCCESSFACTORS, successfactorsPerson } from './fake-apps/successfactors.ts'
 export { DEV_WORKDAY, workdayPerson } from './fake-apps/workday.ts'
 export { DEV_ZENDESK, zendeskField, zendeskMacro, zendeskSignature } from './fake-apps/zendesk.ts'
+export { DEV_X, X_SCOPES, xAccount, xSigns, xToken } from './fake-apps/x.ts'
+export { DEV_INSTAGRAM, INSTAGRAM_PEOPLE, INSTAGRAM_SCOPES, instagramAccount, instagramPerson, instagramToken, jpegOf } from './fake-apps/instagram.ts'
+export { instantlyKey, instantlyId, INSTANTLY_SCOPES } from './fake-apps/instantly.ts'
 
 export const FAKE_APPS_PORT = 4154
 export const FAKE_APPS_PORT_VARIABLE = 'NEXGILE_DEV_APPS_PORT'
@@ -112,7 +122,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, github_enterprise_server: createGithubServer, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign, google_maps: createGoogleMaps }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, github_enterprise_server: createGithubServer, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign, google_maps: createGoogleMaps, linkedin: createLinkedIn, apollo: createApollo, x: createX, instagram: createInstagram, instantly: createInstantly }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
@@ -248,7 +258,7 @@ function shown(host: string, path: string, query: URLSearchParams): string {
 }
 
 interface Waiting { run(): unknown; at: number; timer: ReturnType<typeof setTimeout> }
-interface Asked { method: string; path: string; query: URLSearchParams; headers: Record<string, string>; body: Uint8Array }
+interface Asked { method: string; path: string; query: URLSearchParams; search: string; headers: Record<string, string>; body: Uint8Array }
 
 /** One set of all services. `base` is where it is reached. */
 function createSet(options: FakeAppsOptions, base: () => string, more: Record<string, string> = {}) {
@@ -514,14 +524,14 @@ ${sections.join('\n')}
 
   /** `path` stands below `base`. */
   async function answer(incoming: IncomingMessage, response: ServerResponse, asked: Asked): Promise<void> {
-    const { method, path, query, headers, body } = asked
+    const { method, path, query, search, headers, body } = asked
     const own = await dev(asked)
     if (own) return send(response, own, method === 'HEAD')
     const [, host = '', below = ''] = /^\/([^/]*)(.*)$/.exec(path) ?? []
     const service = at(host.toLowerCase(), { path: below || '/', query, body })
     if (!service) return send(response, { status: 404, body: { error: `nobody answers for the host ${JSON.stringify(host.slice(0, 100))}: there is ${[...byHost.keys()].join(', ')}, and GET ${base()}/_dev says more` } })
 
-    const call: AppCall = { service: service.name, host: host.toLowerCase(), method, path: below || '/', query, headers, body, pageSize: null }
+    const call: AppCall = { service: service.name, host: host.toLowerCase(), method, path: below || '/', query, search, headers, body, pageSize: null }
     const entry = note({ way: 'call', service: service.name, what: `${method} ${shown(call.host, call.path, query)}`, signIn: signInOf(headers), fault: null, worked: 0, status: 0 })
     const work = async (with_: Partial<AppCall> = {}): Promise<Answer> => {
       entry.worked!++
@@ -686,21 +696,22 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
   }
 
   /** The set that an address belongs to, and the path below it. The path is taken as it was sent: `..` is not resolved, so a call cannot leave its world. */
-  function placeOf(raw: string): { set: ReturnType<typeof createSet> | null; path: string; query: URLSearchParams } {
+  function placeOf(raw: string): { set: ReturnType<typeof createSet> | null; path: string; query: URLSearchParams; search: string } {
     const mark = raw.indexOf('?')
     const path = mark < 0 ? raw : raw.slice(0, mark)
-    const query = new URLSearchParams(mark < 0 ? '' : raw.slice(mark + 1))
+    const search = mark < 0 ? '' : raw.slice(mark + 1)
+    const query = new URLSearchParams(search)
     const inWorld = /^\/_worlds\/([^/]*)(.*)$/.exec(path)
-    return inWorld ? { set: worlds.get(inWorld[1]!)?.set ?? null, path: inWorld[2] || '/', query } : { set: main, path, query }
+    return inWorld ? { set: worlds.get(inWorld[1]!)?.set ?? null, path: inWorld[2] || '/', query, search } : { set: main, path, query, search }
   }
 
   async function answer(incoming: IncomingMessage, response: ServerResponse): Promise<void> {
-    const { set, path, query } = placeOf(incoming.url ?? '/')
+    const { set, path, query, search } = placeOf(incoming.url ?? '/')
     const body = await bodyOf(incoming)
     if (body === null) return send(response, { status: 413, body: { error: `a body has at most ${LARGEST_BODY} bytes` } })
     // A world that was taken away does no work any more, whoever still has its address
     if (!set) return send(response, { status: 404, body: { error: 'there is no such world: it was taken away, or never made' } })
-    const asked: Asked = { method: (incoming.method ?? 'GET').toUpperCase(), path, query, headers: headersOf(incoming), body }
+    const asked: Asked = { method: (incoming.method ?? 'GET').toUpperCase(), path, query, search, headers: headersOf(incoming), body }
     const own = set === main ? devWorlds(asked) : null
     return own ? send(response, own) : set.answer(incoming, response, asked)
   }

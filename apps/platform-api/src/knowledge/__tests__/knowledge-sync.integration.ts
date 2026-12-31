@@ -807,6 +807,65 @@ describe('the schedule', () => {
     expect(await lastRun(id)).toMatchObject({ state: 'stopped', error_code: 'source_paused' })
   })
 
+  test('an original that is replaced each minute, also while it is read: each run brings the newest once, and the last one is the last', async () => {
+    const m = new MemoryConnector()
+    const deps = depsWith([m])
+    let minute = 0
+    const saved = () => m.put({ id: 'board', name: 'Board.md', text: `# Board\n\nMinute ${++minute}.` })
+    saved()
+    const id = await connected()
+    m.onRead = () => void saved()
+    for (let hour = 1; hour <= 5; hour++) {
+      expect((await sync(id, { deps })).run).toMatchObject({ state: 'done' })
+      expect([(await files(id)).map((f) => f.versions), m.reads.length]).toEqual([[hour], hour])
+      await converted(id)
+      for (let i = 0; i < 60; i++) saved()
+      w.clock.now += 3_600_000
+    }
+    m.onRead = null
+    await sync(id, { deps })
+    const [last] = await w.t.admin<{ sha256: string }[]>`select v.sha256 from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.current_version = v.version where f.source_id = ${id}`
+    expect(last!.sha256).toBe(new Bun.CryptoHasher('sha256').update(`# Board\n\nMinute ${minute}.`).digest('hex'))
+    const before = await everything(id)
+    await sync(id, { deps })
+    expect(await everything(id)).toBe(before)
+  })
+
+  test('switched off while 200 files are arriving: what came stays, nothing more comes, and on again the rest does, each once', async () => {
+    const m = new MemoryConnector().put(...originals(200))
+    const deps = depsWith([m])
+    const id = await connected()
+    await start(id)
+    const arrived = async () => (await files(id)).length
+    while ((await arrived()) < 40) await runJob((await nextJob(id))!, { deps, options: { ...MANY, turnMs: 150 } })
+    const before = await arrived()
+    expect(before).toBeLessThan(200)
+    for (let i = 0; i < 3; i++) expect(await runJob((await nextJob(id))!, { deps: { ...deps, enabled: () => false }, options: MANY })).toBe('waiting')
+    expect(await arrived()).toBe(before)
+    await drain(id, { deps, options: MANY })
+    const all = await files(id)
+    expect([all.length, new Set(all.map((f) => f.external_id)).size, new Set(m.reads).size, m.reads.length]).toEqual([200, 200, 200, 200])
+  })
+
+  test('a run stops when its organisation is suspended or deleted meanwhile, and goes on with the next one', async () => {
+    const m = new MemoryConnector().put(...originals(3))
+    const deps = depsWith([m])
+    for (const closed of [{ suspended_at: new Date(), suspended_reason: 'test', suspended_by: 'operator' }, { deleted_at: new Date() }]) {
+      const id = await connected()
+      await start(id)
+      await runJob((await nextJob(id))!, { deps })
+      await w.t.admin`update organizations set ${w.t.admin(closed)} where id = ${A}`
+      try {
+        expect(await drain(id, { deps })).toEqual(['stopped'])
+      } finally {
+        await w.t.admin`update organizations set suspended_at = null, suspended_reason = null, suspended_by = null, deleted_at = null where id = ${A}`
+      }
+      expect([(await lastRun(id)).state, m.reads]).toEqual(['stopped', []])
+      expect((await sync(id, { deps })).run).toMatchObject({ state: 'done', added: 3 })
+      m.forget()
+    }
+  })
+
   test('a run that lost its job ends after two hours, and the source is synced again', async () => {
     const m = new MemoryConnector('lost').put(...originals(2))
     const deps = depsWith([m])

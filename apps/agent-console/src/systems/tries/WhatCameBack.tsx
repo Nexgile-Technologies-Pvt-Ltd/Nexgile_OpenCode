@@ -21,6 +21,8 @@ import { visible } from '../../ui/outside.ts'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { useHeard } from '../../ui/Voice.tsx'
+import { HowItLooks } from './HowItLooks.tsx'
+import { messageIn } from './message.ts'
 import { RecordTable } from './RecordTable.tsx'
 import { tablesIn } from './records.ts'
 import { allOf, headOf, inputOfUndo, pauseOf, type Told, valuesOf } from './words.ts'
@@ -70,20 +72,23 @@ export function WhatCameBack({ area, app, all, timeZone, takeBack }: WhatCameBac
       {all.length === 0 ? (
         <p className="text-secondary">{t('connections.try.back.none')}</p>
       ) : (
-        <table aria-labelledby={id} className="w-full table-fixed border-collapse">
-          <thead>
-            <tr className="text-secondary">
-              {(['connections.try.back.try', 'connections.try.back.result'] as const).map((title) => (
-                <th key={title} scope="col" className="border-0 py-1 pe-2 text-start font-normal">
-                  {t(title)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          {all.map((one, index) => (
-            <Row key={one.id} area={area} app={app} one={one} isNewest={index === 0} timeZone={timeZone} takeBack={takeBack} />
-          ))}
-        </table>
+        <div className="@container">
+          {/* on the smallest phones the result stands below the try. The roles say that it is a table all the same */}
+          <table role="table" aria-labelledby={id} className="w-full table-fixed border-collapse @max-2xs:block">
+            <thead role="rowgroup" className="@max-2xs:sr-only">
+              <tr role="row" className="text-secondary">
+                {(['connections.try.back.try', 'connections.try.back.result'] as const).map((title) => (
+                  <th key={title} role="columnheader" scope="col" className="border-0 py-1 pe-2 text-start font-normal">
+                    {t(title)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            {all.map((one, index) => (
+              <Row key={one.id} area={area} app={app} one={one} isNewest={index === 0} timeZone={timeZone} takeBack={takeBack} />
+            ))}
+          </table>
+        </div>
       )}
     </section>
   )
@@ -124,9 +129,9 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
   const hasMore = look !== undefined && look.output !== null
   const isShown = isOpen ?? isNewest
   return (
-    <tbody data-try-of={one.action} data-state={look?.state ?? 'works'}>
-      <tr className="border-t border-subtle hover:bg-transparent">
-        <th scope="row" className="min-w-0 border-0 py-2 pe-2 text-start align-top font-normal break-words">
+    <tbody role="rowgroup" data-try-of={one.action} data-state={look?.state ?? 'works'} className="@max-2xs:block">
+      <tr role="row" className="border-t border-subtle hover:bg-transparent @max-2xs:block">
+        <th role="rowheader" scope="row" className="min-w-0 border-0 py-2 pe-2 text-start align-top font-normal break-words @max-2xs:block @max-2xs:pb-0">
           <span className="block font-medium">{title}</span>
           {valuesOf(one.schema, one.input, one.before).map(({ name, value: written }) => (
             <span key={name} className="block break-words text-secondary">
@@ -134,12 +139,12 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
             </span>
           ))}
         </th>
-        <td ref={place} tabIndex={-1} className="min-w-0 border-0 py-2 align-top break-words">
+        <td role="cell" ref={place} tabIndex={-1} className="min-w-0 border-0 py-2 align-top break-words @max-2xs:block">
           <Pill tone={state.tone}>{result}</Pill>
         </td>
       </tr>
-      <tr className="hover:bg-transparent">
-        <td colSpan={2} className="border-0 pb-3">
+      <tr role="row" className="hover:bg-transparent @max-2xs:block">
+        <td role="cell" colSpan={2} className="border-0 pb-3 @max-2xs:block">
           <div className="space-y-3 empty:hidden">
             {/* what the Runtime and the system say about a call is in English */}
             {look?.problem && (
@@ -163,7 +168,7 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
                 </Link>
               )}
             </div>
-            {hasMore && isShown && <Outside system={app.name} schema={one.output} shown={look.output!} times={times} />}
+            {hasMore && isShown && <Outside system={app.name} schema={one.output} input={one.input} shown={look.output!} times={times} />}
             {back && (
               <p className="break-words">
                 {t('connections.try.undo')}{' '}
@@ -180,8 +185,9 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
 }
 
 /** What came from outside, or what goes there: a long one is only its beginning. */
-function Outside({ system, schema, shown, times }: { system: string; schema: DataSchema; shown: Shown; times: Times }) {
+function Outside({ system, schema, input, shown, times }: { system: string; schema: DataSchema; input: Tried['input']; shown: Shown; times: Times }) {
   const { t, language } = useTexts()
+  const message = 'cut' in shown ? null : messageIn(schema, shown.value, input)
   const { tables, rest } = 'cut' in shown ? { tables: [], rest: null } : tablesIn(schema, inOrder(schema, shown.value as Json))
   return (
     <OutsideBox source={t('connections.try.from', { system })}>
@@ -194,6 +200,12 @@ function Outside({ system, schema, shown, times }: { system: string; schema: Dat
         </>
       ) : (
         <div className="space-y-3">
+          {message && (
+            <>
+              <p className="font-medium">{t('connections.try.looks')}</p>
+              <HowItLooks message={message} times={times} />
+            </>
+          )}
           {(rest !== null || tables.length === 0) && <Values value={rest} fields={fieldsOf(schema)} times={times} />}
           {tables.map((records, index) => (
             <RecordTable key={index} records={records} times={times} />

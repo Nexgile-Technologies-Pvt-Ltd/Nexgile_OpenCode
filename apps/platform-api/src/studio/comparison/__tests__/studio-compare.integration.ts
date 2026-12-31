@@ -139,6 +139,54 @@ describe('the comparison of two versions', () => {
     expect((await quotes(c.members.A.editor)).before[0]!.text).toBe(quote)
   })
 
+  test('a version of another branch: each change has the version of this branch that made it, or none when it was made over there', async () => {
+    const { editor, owner } = c.members.A
+    const main = await project([{ files: refund }, { files: edit(refund, AGENT, 'timeout: 5m', 'timeout: 6m') }])
+    const made = await w.call(editor, 'POST', at(main, '/branches'), { name: 'higher-limit' })
+    expect([made.status, made.text.slice(0, 300)]).toEqual([201, expect.any(String)])
+    const branch = (made.body as { id: string }).id
+    const v2 = edit(refund, AGENT, 'timeout: 5m', 'timeout: 6m')
+    const save = async (id: string, base: number, from: Files, to: Files, who = editor) =>
+      expect(StudioSaved.parse((await w.call(who, 'POST', at(id, '/versions'), { base, ...changeOf(from, to) })).body)).toMatchObject({ saved: true, version: { version: base + 1 } })
+    // on the branch: a limit, a file that goes, and the title of the action twice. On the main one: a deadline, the timeout again, and a new rule
+    const b2 = without(edit(v2, ACTION, 'max: "5000.00"', 'max: "8000.00"'), 'tests/small-refund.yaml')
+    await save(branch, 1, v2, b2)
+    await save(branch, 2, b2, edit(b2, ACTION, 'title: Book a refund', 'title: Pay it back'), owner)
+    const m3 = edit(edit(v2, WORKFLOW, 'deadline: 48h', 'deadline: 72h'), AGENT, 'timeout: 6m', 'timeout: 7m')
+    await save(main, 2, v2, { ...m3, 'ontology/rules/second.yaml': refund[RULE]!.replace('id: refund-allowed', 'id: second') })
+
+    const seen = await compare(branch, `of=${main}&from=3&to=3`)
+    expect([seen.from, seen.to, seen.of]).toMatchObject([3, 3, { id: main, name: 'main', version: { version: 3, author: { id: editor.userId } } }])
+    const makers = Object.fromEntries(seen.changes.map(({ key, kind, by, sure }) => [`${key} ${kind}`, [by, sure]]))
+    expect(makers).toEqual({ 'action.limit changed': [[2], true], 'entry.title changed': [[3], true], 'test removed': [[2], true], 'step.deadline changed': [[], true], 'agent.timeout changed': [[], true], 'rule removed': [[], true] })
+    expect(seen.versions.map(({ version, author }) => [version, author?.id])).toEqual([[3, owner.userId], [2, editor.userId]])
+    // the other way round, the makers are those of the main one after the branch began
+    const back = await compare(main, `of=${branch}&from=3&to=3`)
+    expect(back.of).toMatchObject({ id: branch, name: 'higher-limit' })
+    expect(Object.fromEntries(back.changes.map(({ key, by }) => [key, by]))).toEqual({ 'action.limit': [], 'entry.title': [], test: [], 'step.deadline': [3], 'agent.timeout': [3], rule: [3] })
+    // where nothing is different, and before the branch began
+    expect(await compare(branch, `of=${main}&from=2&to=1`)).toMatchObject({ changes: [], total: { riskier: 0, unclear: 0, neutral: 0, safer: 0 }, of: { id: main } })
+    expect((await compare(main, `of=${branch}&from=1&to=1`)).changes.map(({ key, by }) => [key, by])).toEqual([['agent.timeout', []]])
+    // a branch with itself is the comparison of two versions
+    const own = await compare(branch, `of=${branch}&from=1&to=3`)
+    expect([own.of, only(own, 'action.limit').by]).toEqual([undefined, [2]])
+
+    // two branches of the same project, of which neither is the main one
+    const second = ((await w.call(editor, 'POST', at(main, '/branches'), { name: 'second', from: branch })).body as { id: string }).id
+    expect((await compare(second, `of=${branch}&from=1&to=1`)).changes.map(({ key, by }) => [key, by])).toEqual([['action.limit', []], ['test', []], ['entry.title', []]])
+    expect((await compare(second, `of=${main}&from=2&to=1`)).changes).toHaveLength(3)
+
+    // another project, one of the other organisation, a deleted branch and a version that is not there are all not there
+    const other = await project([{ files: refund }])
+    for (const query of [`of=${other}&from=1&to=1`, `of=${Bun.randomUUIDv7()}&from=1&to=1`, `of=${main}&from=9&to=1`, `of=${main}&from=1&to=9`]) expect([query, (await w.call(editor, 'GET', at(branch, `/compare?${query}`))).status]).toEqual([query, 404])
+    expect((await w.call(editor, 'GET', at(branch, '/compare?of=main&from=1&to=1'))).status).toBe(400)
+    expect((await w.call(c.members.B.owner, 'GET', at(branch, `/compare?of=${main}&from=1&to=1`))).status).toBe(404)
+    expect((await w.call(editor, 'DELETE', at(main, `/branches/${second}?version=1`))).status).toBe(204)
+    expect((await w.call(editor, 'GET', at(branch, `/compare?of=${second}&from=1&to=1`))).status).toBe(404)
+    // whoever opens it reads which branch it was, and where the project is
+    expect((await w.call(editor, 'GET', at(second))).body).toMatchObject({ error: { code: 'not_found', details: { reason: 'project_deleted', branch: { name: 'second', main } } } })
+  })
+
   test('versions that are not there, a query that is none, a deleted project', async () => {
     const id = await project([{ files: refund }])
     for (const [query, status] of [['to=2', 404], ['from=2&to=1', 404], ['from=9&to=9', 404], ['', 400], ['from=1', 400], ['to=0', 400], ['to=x', 400], ['from=0&to=1', 400], ['to=1&more=1', 400], [`to=${STUDIO_PROJECT_LIMITS.versionNumber}`, 404], [`to=${STUDIO_PROJECT_LIMITS.versionNumber + 1}`, 400]] as const) {

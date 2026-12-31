@@ -31,13 +31,15 @@ import { addTestRelease, createTestStore, type TestStore } from '../../store/tes
 import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredKeptValues } from '../../kept-values/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
+import type { BaseDesk, PlaceOfStep } from '../../knowledge-bases/from-runs.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { StoredOthers } from '../../others/index.ts'
 import { known, MemoryComputers, MemoryGateway, MemoryWorkbenches, ScriptedModel } from '../../testing/index.ts'
+import { MemoryBases } from '../../testing/memory-bases.ts'
 import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
 import { Repeats, StoredRepeatSupport } from '../../repeats/index.ts'
 import { StoredWrittenFiles } from '../../written-files/index.ts'
-import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
+import { StoredCallsAtWork, StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
 export const KEYS: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
 
@@ -60,6 +62,17 @@ export class JumpingClock implements Clock {
   }
 }
 
+/** Knowledge bases of which each run can have its own. */
+export const basesOfRuns = (of: (runId: string) => BaseDesk): BaseDesk => ({
+  isForTests: () => Promise.resolve(false),
+  look: (place, ...args) => of(runOf(place)).look(place, ...args),
+  change: (place, ...args) => of(runOf(place)).change(place, ...args),
+  whatBecame: (place) => of(runOf(place)).whatBecame(place),
+  forget: (place) => of(runOf(place)).forget(place),
+  addressOf: ({ base, name, version }) => `memory:/${base}/${name}@${version}`,
+})
+const runOf = ({ scope: { runId } }: PlaceOfStep): string => runId
+
 export interface Outside {
   gateway: ActionGateway
   models: ModelClient
@@ -74,7 +87,11 @@ export interface Outside {
   pictures?: PictureModels
   /** What makes a PDF. Left out: the LibreOffice of this machine. */
   printer?: Printer
+  /** The knowledge bases into which steps put documents. Left out: some that nobody looks at. */
+  bases?: BaseDesk
   content: ContentChecks['check']
+  /** Which topics an agent speaks about, and whether a text has to say something (GRD-5). Left out: no rule. */
+  fitRules?: NonNullable<ContentChecks['fitRules']>
   reveal: ContentChecks['reveal']
   settledTo: NonNullable<ContentChecks['settledTo']>
   shownToPeople?: readonly ContentKind[]
@@ -121,6 +138,7 @@ export class RunsWorld {
   readonly computers = new MemoryComputers()
   readonly observations: StoredObservations
   readonly workbenches = new MemoryWorkbenches()
+  private readonly nobodysBases = new MemoryBases()
   readonly stops: StoredStops
   readonly switches: StopSwitches
   keeper!: StopKeeper
@@ -137,7 +155,8 @@ export class RunsWorld {
   ) {
     this.observations = new StoredObservations({ store: t.store, keys: KEYS })
     this.record = new StoredRunRecord({ store: t.store, clock: this.clock, keys: KEYS, tell: tellsOfHarm(this.harm) })
-    this.journal = new StoredJournal({ store: t.store, record: this.record, clock: this.clock })
+    const onCallsTold = (areaId: string, runId: string, keys: readonly string[]) => void Promise.all(keys.map((callKey) => this.desk.endCall({ areaId, runId, callKey }))).catch((error: unknown) => void this.warnings.push(`calls ${String(error)}`))
+    this.journal = new StoredJournal({ store: t.store, record: this.record, clock: this.clock, onCallsTold })
     this.stops = new StoredStops({ store: t.store, record: this.record, clock: this.clock })
     this.switches = new StopSwitches({ store: t.store, clock: this.clock })
   }
@@ -163,7 +182,7 @@ export class RunsWorld {
       databaseUrl: this.t.ownerUrl, objects: store.objects, clock, beatEveryMs: 50, deadAfterMs: 1_000, lookEveryMs: 20, maxInterruptions: 1_000, onRetry: retry => recordRetry({ store, record, clock }, retry), onNotice: notice => void this.notices.push(notice),
       ...(this.putAsideAfterMs !== undefined && { putAsideAfterMs: this.putAsideAfterMs }),
     })
-    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args), knownIn: () => Promise.resolve([]), settledTo: (...args) => this.outside.settledTo(...args) }
+    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args), knownIn: () => Promise.resolve([]), settledTo: (...args) => this.outside.settledTo(...args), fitRules: async (...args) => (await this.outside.fitRules?.(...args)) ?? null }
     const people = { store, record, engine, clock, content, log: { warn: () => {} } }
     this.engine = engine
     this.live = this.newLive(content)
@@ -197,12 +216,12 @@ export class RunsWorld {
     this.services = {
       code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: this.observations }),
       releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, others, events: this.waits, plans: new StoredPlanTalk({ store, record, keys: KEYS, clock }), agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
-      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
+      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, callsAtWork: new StoredCallsAtWork({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
       pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
-      content, harm: this.harm, computers: this.computers, workbenches: this.workbenches, people: peopleOfRuns(new StoredFacts(store)), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
+      bases: basesOfRuns(() => this.outside.bases ?? this.nobodysBases), content, harm: this.harm, computers: this.computers, workbenches: this.workbenches, people: peopleOfRuns(new StoredFacts(store)), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)

@@ -31,19 +31,22 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
     access.get access.open access.find access.add access.change access.remove access.settings access.updateSettings access.shut access.letIn access.people access.person access.personProjects
     groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove notes.people
     units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
-    units.rules units.setRules units.placeProject units.placeRuntime units.placeText units.placeEntry`,
+    units.rules units.setRules units.placeProject units.placeRuntime units.placeText units.placeEntry
+    branches.rules`,
   unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock',
   marks: 'judges.mark rounds.judge classes.add classes.mark answers.mark answers.unmark answers.done',
   store: 'store.delete store.withdraw store.bringBack store.decide given.report giving.allow giving.send giving.takeBack',
   skills: 'skills.decide skills.decideAll',
   runtimes: `
     runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack trial.create trial.wake trial.end trial.enter trial.send
-    hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys`,
-  git: 'git.connect git.disconnect git.decide',
+    hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys
+    hosted.setTold hosted.tryTold hosted.askHelp hosted.endHelp
+    hosted.askRestore hosted.answerRestore hosted.useRestore hosted.dropRestore hosted.setWindow hosted.updateNow hosted.makeExport hosted.takeExport`,
+  git: 'git.connect git.disconnect git.owners git.make git.decide',
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     improve.take improve.refuse improve.allow`,
-  settings: 'registry.settings skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin',
+  settings: 'registry.settings skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']

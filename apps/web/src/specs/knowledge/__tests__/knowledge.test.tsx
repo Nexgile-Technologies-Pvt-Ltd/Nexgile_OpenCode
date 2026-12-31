@@ -1,7 +1,6 @@
 /**
  * SAG-02 step 10: the Knowledge pages' rules and words (which files may be picked, the status and reason of a file,
- * the sentence of a failed call, who may change files), the browser upload (one request with one Idempotency-Key, a
- * PUT per file with its progress, `objects.complete` per object), a file row and the search's hits (text only, never
+ * the sentence of a failed call, who may change files; how files are sent is in `adding-line.test.ts`), a file row and the search's hits (text only, never
  * HTML), the project tab and the organisation settings page. KB-1: images are picked by type or extension (SVG never),
  * over 20 MB refused before any request, and an image's row shows its description as text, with Describe or Edit
  * description for people who may change files. KB-1.3: which rows offer Preview, the preview's address and the words of
@@ -26,7 +25,8 @@ import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
 import { ReadingNoteLine, ReadingNoteList, readingNoteKeys } from '../ReadingNotes'
 import { refusedFileProblem } from '../recordings-model'
-import { PICK_KEYS, checkPick, inUploadGroups, KnowledgePickError, sortPick, uploadKnowledgeFiles, type PickedFile } from '../upload'
+import { pickProblem, reasonAgainst } from '../adding/line'
+import { PICK_KEYS, type PickedFile } from '../upload'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
 const PROJECT = '00000000-0000-4000-8000-000000000501'
@@ -208,145 +208,21 @@ describe('the rules and words', () => {
 })
 
 describe('the upload', () => {
-  test('a pick goes in requests whose last file starts while its address is still good: 20 files, and at most 50 MB before the last one', () => {
-    const sizes = (...mb: number[]) => mb.map((n) => ({ size: n * 1024 * 1024 }))
-    const groups = (...mb: number[]) => inUploadGroups(sizes(...mb)).map((group) => group.map((f) => f.size / 1024 / 1024))
-    expect(groups()).toEqual([])
-    expect(groups(1, 2, 3)).toEqual([[1, 2, 3]])
-    // recordings of a meeting: each alone, and small notes go with the one that comes after them
-    expect(groups(480, 480, 1)).toEqual([[480], [480], [1]])
-    expect(groups(1, 1, 480, 1, 480)).toEqual([[1, 1, 480], [1, 480]])
-    expect(groups(50, 1, 1)).toEqual([[50, 1], [1]])
-    expect(inUploadGroups(sizes(...Array.from({ length: 45 }, () => 1))).map((g) => g.length)).toEqual([20, 20, 5])
+  test('what cannot be sent is known before anything is asked: another type, nothing in it, a name that cannot be used, an image over 20 MB', () => {
+    const reason = (f: PickedFile) => reasonAgainst(f, false)
+    expect(reason(picked('ok.md', 1))).toBeNull()
+    expect(reason(picked('setup.exe', 10, 'application/x-msdownload'))).toBe('type')
+    expect(reason(picked('empty.md', 0))).toBe('empty')
+    expect(reason(picked('a/b.md', 1))).toBe('name')
+    // KB-1: exactly 20 MB and a 30 MB PDF are not refused
+    expect(reason(picked('huge.png', 20 * 1024 * 1024 + 1))).toBe('imageSize')
+    expect(reason(picked('edge.webp', 20 * 1024 * 1024))).toBeNull()
+    expect(reason(picked('big.pdf', 30 * 1024 * 1024, 'application/pdf'))).toBeNull()
+    expect(reason(picked('empty.png', 0))).toBe('empty')
   })
 
-  test('a failed PUT is checked by storage and does not strand the next file or report the first as sent', async () => {
-    const calls: string[] = []
-    const files = [picked('brief.md', 2253), picked('report.txt', 92)]
-    const client = {
-      call: async (id: string, input: { params: { objectId?: string } }) => {
-        if (id === 'objects.complete') {
-          calls.push(`verify ${input.params.objectId}`)
-          return {}
-        }
-        return {
-          files: files.map((f) => file({ id: f.name, name: f.name, status: 'uploading' })),
-          uploads: files.map((f) => ({ fileId: f.name, objectId: f.name, url: 'https://store.test', headers: {} })),
-        }
-      },
-    }
-    const failed: string[] = []
-    const added = await uploadKnowledgeFiles({
-      client: client as never,
-      hash: async () => '0'.repeat(64),
-      put: async (_, __, f) => {
-        calls.push(`put ${f.name}`)
-        if (f === files[0]) throw new Error('network error')
-      },
-    }, { orgId: ORG, projectId: null }, files, { onUnconfirmed: (f) => failed.push(f.name) })
-    expect(calls).toEqual(['put brief.md', 'verify brief.md', 'put report.txt', 'verify report.txt'])
-    expect(failed).toEqual(['brief.md'])
-    expect(added.map((f) => f.name)).toEqual(['report.txt'])
-  })
-
-  test('one request with one key for the pick, a PUT and objects.complete per file, and the progress of all the bytes', async () => {
-    const calls: Array<{ id: string; input: unknown; options: unknown }> = []
-    const client = {
-      call: async (id: string, input: unknown, options?: unknown) => {
-        calls.push({ id, input, options })
-        if (id === 'specs.knowledge.project.upload') {
-          return {
-            files: [file({ id: 'f1', name: 'a.md', status: 'uploading' }), file({ id: 'f2', name: 'b.pdf', status: 'uploading' })],
-            uploads: [
-              { fileId: 'f1', objectId: 'o1', version: 1, url: 'https://store.test/o1', method: 'PUT', headers: { 'content-type': 'text/markdown' }, expiresAt: '2026-12-03T12:00:00.000Z' },
-              { fileId: 'f2', objectId: 'o2', version: 1, url: 'https://store.test/o2', method: 'PUT', headers: {}, expiresAt: '2026-12-03T12:00:00.000Z' },
-            ],
-          }
-        }
-        return { object: {} }
-      },
-    }
-    const puts: string[] = []
-    const progress: number[] = []
-    const files = await uploadKnowledgeFiles(
-      {
-        client: client as never,
-        hash: async (f) => `${f.name.length}`.padStart(64, '0'),
-        put: async (url, _headers, f, options) => {
-          puts.push(url)
-          options.onProgress?.(f.size, f.size)
-        },
-        newKey: () => 'pick-key',
-      },
-      { orgId: ORG, projectId: PROJECT },
-      [picked(' a.md ', 100), picked('b.pdf', 300, 'application/pdf')],
-      { onProgress: (p) => progress.push(p.percent) },
-    )
-    expect(files.map((f) => f.id)).toEqual(['f1', 'f2'])
-    expect(calls.map((c) => c.id)).toEqual(['specs.knowledge.project.upload', 'objects.complete', 'objects.complete'])
-    expect(calls[0]!.input).toEqual({
-      params: { orgId: ORG, projectId: PROJECT },
-      body: {
-        files: [
-          { name: 'a.md', contentType: 'text/markdown', sizeBytes: 100, sha256: '6'.padStart(64, '0') },
-          { name: 'b.pdf', contentType: 'application/pdf', sizeBytes: 300, sha256: '5'.padStart(64, '0') },
-        ],
-      },
-    })
-    expect(calls[0]!.options).toMatchObject({ idempotencyKey: 'pick-key' })
-    expect(calls.slice(1).map((c) => (c.input as { params: { objectId: string } }).params.objectId)).toEqual(['o1', 'o2'])
-    expect(puts).toEqual(['https://store.test/o1', 'https://store.test/o2'])
-    expect(progress).toContain(25)
-    expect(progress.at(-1)).toBe(100)
-  })
-
-  test("the organisation's own files go to its route; a pick SAG-02 would refuse is refused before any request", async () => {
-    const ids: string[] = []
-    const client = { call: async (id: string) => (ids.push(id), { files: [], uploads: [] }) }
-    await uploadKnowledgeFiles({ client: client as never, hash: async () => '0'.repeat(64), put: async () => undefined }, { orgId: ORG, projectId: null }, [picked('a.md', 1)])
-    expect(ids).toEqual(['specs.knowledge.org.upload'])
-    const reason = (files: PickedFile[]) => {
-      try {
-        checkPick(files)
-        return null
-      } catch (error) {
-        return error instanceof KnowledgePickError ? [error.reason, error.index] : error
-      }
-    }
-    expect(reason([picked('a.md', 1), picked('setup.exe', 10, 'application/x-msdownload')])).toEqual(['type', 1])
-    expect(reason([picked('empty.md', 0)])).toEqual(['empty', 0])
-    expect(reason([picked('a/b.md', 1)])).toEqual(['name', 0])
-    expect(reason(Array.from({ length: 21 }, (_, i) => picked(`${i}.md`, 1)))).toEqual(['count', 0])
-    expect(reason([picked('ok.md', 1)])).toBeNull()
-    // KB-1: an image over 20 MB is refused before anything is sent; exactly 20 MB and a 30 MB PDF are not
-    expect(reason([picked('ok.md', 1), picked('huge.png', 20 * 1024 * 1024 + 1)])).toEqual(['imageSize', 1])
-    expect(reason([picked('edge.webp', 20 * 1024 * 1024)])).toBeNull()
-    expect(reason([picked('big.pdf', 30 * 1024 * 1024, 'application/pdf')])).toBeNull()
-    expect(reason([picked('empty.png', 0)])).toEqual(['empty', 0])
-  })
-
-  test('one file that cannot be sent does not hold up the others: it is named with its reason', () => {
-    const good = picked('a.md', 1)
-    const pdf = picked('b.pdf', 30 * 1024 * 1024, 'application/pdf')
-    const sorted = sortPick([picked('empty.md', 0), good, picked('setup.exe', 10, 'application/x-msdownload'), pdf])
-    expect(sorted.taken).toEqual([good, pdf])
-    expect(sorted.refused.map(({ file: f, reason }) => [f.name, reason])).toEqual([['empty.md', 'empty'], ['setup.exe', 'type']])
-    expect(() => sortPick(Array.from({ length: 21 }, (_, i) => picked(`${i}.md`, 1)))).toThrow(KnowledgePickError)
-
-    // files dropped on the page while others are still uploading: refused with a sentence, never left out without a word
-    const whileUploading = (files: PickedFile[]) => {
-      try {
-        return sortPick(files, { uploading: true })
-      } catch (error) {
-        return error instanceof KnowledgePickError ? error.reason : error
-      }
-    }
-    expect(whileUploading([good, pdf])).toBe('busy')
-    expect(whileUploading([picked('empty.md', 0)])).toBe('busy')
-    expect(en(PICK_KEYS.busy)).toBe('These files were not added, because other files are still uploading. Add them again when those are done.')
-    expect(sortPick([good], { uploading: false }).taken).toEqual([good])
-
-    const problems = sorted.refused.map(({ file: f, reason }) => ({ key: PICK_KEYS[reason], values: { name: f.name } }))
+  test('one file that cannot be sent is named with its reason, and that the others go', () => {
+    const problems = [pickProblem('empty', 'empty.md', false), pickProblem('type', 'setup.exe', false)]
     const words = textOf(render(<LeftOutFiles problems={problems} others />))
     expect(words).toContain(en('specs.knowledge.pick.leftOut', { count: 2 }))
     expect(words).toContain(en('specs.knowledge.pick.empty', { name: 'empty.md' }))
@@ -387,77 +263,15 @@ describe('the list read again while files are on their way', () => {
   })
 })
 
-describe('a file the platform refuses for what it is', () => {
-  const refusal = (code: string, status: number, details: object) => new PlatformApiError({ status, code, message: 'x', details } as never)
-  /** A platform where a file may have 50 bytes, and which reads no .doc now. */
-  function platform() {
-    const asked: string[][] = []
-    const keys: unknown[] = []
-    const client = {
-      call: async (id: string, input: { body: { files: { name: string; sizeBytes: number }[] } }, options: { idempotencyKey?: string }) => {
-        if (id === 'objects.complete') return { object: {} }
-        const { files } = input.body
-        asked.push(files.map((f) => f.name))
-        keys.push(options.idempotencyKey)
-        const large = files.findIndex((f) => f.sizeBytes > 50)
-        if (large >= 0) throw refusal('payload_too_large', 413, { maxBytes: 50, file: large })
-        const old = files.findIndex((f) => f.name.endsWith('.doc'))
-        if (old >= 0) throw refusal('unsupported_media_type', 415, { reason: 'cannot_read_here', file: old })
-        return { files: files.map((f) => file({ name: f.name })), uploads: files.map((f, i) => ({ fileId: `f${i}`, objectId: f.name, version: 1, url: `https://store.test/${f.name}`, method: 'PUT', headers: {}, expiresAt: '2026-12-03T12:00:00.000Z' })) }
-      },
-    }
-    const puts: [string, string][] = []
-    let n = 0
-    return { asked, keys, puts, deps: { client: client as never, hash: async () => '0'.repeat(64), put: async (url: string, _headers: object, f: { size: number }) => void puts.push([url, (f as PickedFile).name]), newKey: () => `key-${++n}` } }
+test('a file the platform refuses for what it is says why: its limit, a type that nothing reads here now, a name that is not free', () => {
+  const words = (code: string, status: number, details: object, name = 'large.csv') => {
+    const problem = refusedFileProblem(new PlatformApiError({ status, code, message: 'x', details } as never), picked(name, 51), 'en')
+    return en(problem.key, problem.values)
   }
-  const scope = { orgId: ORG, projectId: PROJECT }
-
-  test('is left out with its name and its limit, and the others are sent to their own addresses', async () => {
-    const { asked, keys, puts, deps } = platform()
-    const refused: string[] = []
-    const onRefused = (f: PickedFile, error: unknown) => {
-      const problem = refusedFileProblem(error, f, 'en')
-      refused.push(en(problem.key, problem.values))
-    }
-    const added = await uploadKnowledgeFiles(deps, scope, [picked('large.csv', 51), picked('a.md', 5), picked('old.doc', 5), picked('larger.csv', 900), picked('b.md', 50)], { onRefused })
-    expect(added.map((f) => f.name)).toEqual(['a.md', 'b.md'])
-    expect(puts).toEqual([['https://store.test/a.md', 'a.md'], ['https://store.test/b.md', 'b.md']])
-    expect(asked.map((names) => names.length)).toEqual([5, 4, 3, 2])
-    // another body is another request
-    expect(new Set(keys).size).toBe(4)
-    expect(refused).toEqual(['large.csv is larger than the 50 B a file of its type may be.', 'larger.csv is larger than the 50 B a file of its type may be.', expect.stringContaining('Old Office')])
-  })
-
-  test('with a name that is not free here it is named too, and the others are sent', async () => {
-    const taken: Record<string, [string, number, object]> = { 'hidden.md': ['name_taken', 409, {}], 'synced.md': ['conflict', 409, { reason: 'file_has_source' }] }
-    const { deps } = platform()
-    const client = {
-      call: async (id: string, input: { body: { files: { name: string }[] } }, options: object) => {
-        const at = id === 'objects.complete' ? -1 : input.body.files.findIndex((f) => taken[f.name])
-        if (at < 0) return (deps.client as unknown as { call: (...a: unknown[]) => Promise<unknown> }).call(id, input, options)
-        const [code, status, details] = taken[input.body.files[at]!.name]!
-        throw refusal(code, status, { ...details, file: at })
-      },
-    }
-    const refused: string[] = []
-    const onRefused = (f: PickedFile, error: unknown) => {
-      const problem = refusedFileProblem(error, f, 'en')
-      refused.push(en(problem.key, problem.values))
-    }
-    const added = await uploadKnowledgeFiles({ ...deps, client: client as never }, scope, [picked('hidden.md', 5), picked('a.md', 5), picked('synced.md', 5)], { onRefused })
-    expect(added.map((f) => f.name)).toEqual(['a.md'])
-    expect(refused).toEqual([expect.stringMatching(/^hidden\.md: this name is taken here/), expect.stringMatching(/^synced\.md: a file with this name comes from a source/)])
-  })
-
-  test('alone, nothing is sent; any other refusal ends the upload', async () => {
-    const { puts, deps } = platform()
-    const refused: string[] = []
-    expect(await uploadKnowledgeFiles(deps, scope, [picked('large.csv', 51)], { onRefused: (f) => void refused.push(f.name) })).toEqual([])
-    expect([refused, puts]).toEqual([['large.csv'], []])
-    const full = { ...deps, client: { call: async () => Promise.reject(refusal('quota_exceeded', 402, {})) } as never }
-    await expect(uploadKnowledgeFiles(full, scope, [picked('a.md', 5)], { onRefused: (f) => void refused.push(f.name) })).rejects.toBeInstanceOf(PlatformApiError)
-    expect(refused).toEqual(['large.csv'])
-  })
+  expect(words('payload_too_large', 413, { maxBytes: 50 })).toBe('large.csv is larger than the 50 B a file of its type may be.')
+  expect(words('unsupported_media_type', 415, { reason: 'cannot_read_here' }, 'old.doc')).toContain('Old Office')
+  expect(words('name_taken', 409, {}, 'hidden.md')).toMatch(/^hidden\.md: this name is taken here/)
+  expect(words('conflict', 409, { reason: 'file_has_source' }, 'synced.md')).toMatch(/^synced\.md: a file with this name comes from a source/)
 })
 
 describe('the parts of the page', () => {

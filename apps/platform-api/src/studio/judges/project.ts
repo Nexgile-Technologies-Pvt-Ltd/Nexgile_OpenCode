@@ -13,10 +13,10 @@ import type { z } from 'zod'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { allowsInProject, type ProjectStanding } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
-import { refuseLocked } from '../locks/check.ts'
+import { refuseChange } from '../branches/check.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioEnv } from '../projects/service.ts'
 import { readAgentFiles, readFiles, versionJson, type ProjectRow } from '../projects/store.ts'
-import { lastReport, type Published, publishedOf } from '../releases/store.ts'
+import { lastReport, lastPublished, type Published } from '../releases/store.ts'
 import { listRuntimes } from '../runtimes/store.ts'
 import { runTests } from '../tests/run.ts'
 import { casesAsTests } from '../tests/service.ts'
@@ -36,7 +36,7 @@ async function filesOf(tx: OrgTx, project: ProjectRow): Promise<Texts> {
 async function judgingOf(tx: OrgTx, project: ProjectRow, files: Texts, released: Published | undefined): Promise<Judging | null> {
   const last = await lastReport(tx, project)
   const { locked } = await casesAsTests(tx, project)
-  const before = released && (await readAgentFiles(tx, project.id, released.projectVersion)).map(({ path, content }): Texts[number] => [path, content])
+  const before = released && (await readAgentFiles(tx, released.projectId, released.projectVersion)).map(({ path, content }): Texts[number] => [path, content])
   return runTests({ task: 'judging', files, locked, report: last?.report.report ?? null, hasActive: released !== undefined, before: before ?? null })
 }
 
@@ -45,7 +45,7 @@ const writesRules = (actor: ProjectStanding): boolean => allowsInProject(actor, 
 
 export async function judgesOfProject(tx: OrgTx, actor: ProjectStanding, projectId: string): Promise<StudioProjectJudges> {
   const project = await openProject(tx, projectId)
-  const released = (await publishedOf(tx, projectId)).at(-1)
+  const released = (await lastPublished(tx, projectId)) ?? undefined
   const found = await judgingOf(tx, project, await filesOf(tx, project), released)
   if (!found) throw tooLarge()
   const [looks, older, prices] = [await db.costsOfLooks(tx), await olderRuntimes(tx), await pricesOfRoles(tx)]
@@ -161,7 +161,7 @@ async function requireLowering(actor: ProjectStanding, projectId: string, files:
 /** Turns a judge of a project on or off, takes one out of the library, or its newer version. */
 export async function useJudge(env: StudioEnv, tx: OrgTx, by: JudgeActor, projectId: string, input: z.output<typeof StudioJudgeTake>): Promise<StudioSaved> {
   const project = await holdProject(tx, projectId)
-  await refuseLocked(env, tx, projectId, 'project')
+  await refuseChange(env, tx, by, projectId, 'project')
   const { name, on, version, base, replace, message } = input
   if (base !== project.version) throw stale(base, project)
   const path = pathOf(name)
@@ -216,7 +216,7 @@ const stale = (base: number, project: ProjectRow) => conflict('newer_version', '
 /** Takes several judges of the program into the project, in one version (EVA-2). Each of them judges every test in which an agent works. Those that the project has stay as they are. */
 export async function takeJudges(env: StudioEnv, tx: OrgTx, by: JudgeActor, projectId: string, { judges, base, message }: z.output<typeof StudioJudgesTake>): Promise<StudioSaved> {
   const project = await holdProject(tx, projectId)
-  await refuseLocked(env, tx, projectId, 'project')
+  await refuseChange(env, tx, by, projectId, 'project')
   if (base !== project.version) throw stale(base, project)
   const files = await filesOf(tx, project)
   const here = judgeFiles(files)
@@ -245,7 +245,7 @@ export async function takeJudges(env: StudioEnv, tx: OrgTx, by: JudgeActor, proj
 /** How bad the findings of these judges are in this project (EVA-2): as strict as the organisation, or stricter. */
 export async function setSeverities(env: StudioEnv, tx: OrgTx, by: JudgeActor, projectId: string, { judges, base, message }: z.output<typeof StudioJudgeSeveritiesSet>): Promise<StudioSaved> {
   const project = await holdProject(tx, projectId)
-  await refuseLocked(env, tx, projectId, 'project')
+  await refuseChange(env, tx, by, projectId, 'project')
   if (base !== project.version) throw stale(base, project)
   const files = await filesOf(tx, project)
   const here = judgeFiles(files)

@@ -67,8 +67,9 @@ export function Table({ label, columns, look = 'few', isInCard = false, children
 
 const useLook = () => LOOKS[useContext(Around).look]
 
-export const Row = ({ children, ...rest }: { children: ReactNode; [data: `data-${string}`]: string | undefined }) => (
-  <tr role="row" className={`border-t border-subtle align-top ${useLook().row}`} {...rest}>
+/** `isOpen`: what it is about stands beside the table, or below it. */
+export const Row = ({ children, isOpen = false, ...rest }: { children: ReactNode; isOpen?: boolean; [data: `data-${string}`]: string | undefined }) => (
+  <tr role="row" className={`border-t border-subtle align-top ${isOpen ? 'bg-accent-tint' : ''} ${useLook().row}`} {...rest}>
     {children}
   </tr>
 )
@@ -88,7 +89,7 @@ export function Cell({ of, className = '', children }: { of?: string; className?
   const column = useContext(Around).columns.find(({ id }) => id === of)
   const look = useLook()
   // where the rows stand below each other, a name with nothing behind it would look as if something was missing
-  const isEmpty = children === null || children === undefined || children === ''
+  const isEmpty = children === null || children === undefined || children === false || children === ''
   return (
     <td role="cell" className={`${CELL} ${look.cell} ${className}`}>
       {/* the head of the column says it to whoever hears the page */}

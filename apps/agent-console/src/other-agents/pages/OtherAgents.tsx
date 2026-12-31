@@ -28,7 +28,7 @@ function Back({ area }: { area: string }) {
   const { t } = useTexts()
   return (
     <Link to={agentsPath(area)} className="mb-2 inline-flex min-h-8 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
-      {t('a2a.agents')}
+      {t('connections.agents')}
     </Link>
   )
 }

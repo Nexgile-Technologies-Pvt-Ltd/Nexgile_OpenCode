@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { savedText } from './support/document-files.ts'
 import { GONE_FILE } from './support/knowledge-page.ts'
 import { addFiles, aboutOf, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, fixture, folderPageOf, giveName, homeOf, knowledgeShop, md, menuOf, openRowMenu, READ_MS, rowAction, rowOf, stripOf, type KnowledgeShop } from './support/knowledge-shop.ts'
 import { showTab } from './support/side-panel.ts'
@@ -33,7 +34,7 @@ test('folders: made, named, moved and deleted from the row and from their page',
   await expect(dialogOf(page, 'knowledge-note')).toHaveCount(0)
 
   await page.locator('[data-tree-add-button]').click()
-  expect(await menuOf(page)).toEqual(['Add files', 'New page', 'New folder', 'Clickable designs', 'New page only for you', 'Add files only for you'])
+  expect(await menuOf(page)).toEqual(['Add files', 'Add a folder of files', 'New page', 'New folder', 'Clickable designs', 'New page only for you', 'Add files only for you'])
   await page.locator('[data-tree-add="folder"]').click()
   // a name that cannot be is told at the field
   await giveName(page, 'a/b')
@@ -52,7 +53,7 @@ test('folders: made, named, moved and deleted from the row and from their page',
     }
     await expectLines(page, ['Ours', '  Research', '    Two', '      Three', '        Four', '          Five'])
     await page.locator('[data-bar-part="menu"]').click()
-    expect(await menuOf(page)).toEqual(['New page', 'Rename', 'Move…', 'Make a copy', 'Delete'])
+    expect(await menuOf(page)).toEqual(['Add a folder of files', 'New page', 'Rename', 'Move…', 'Make a copy', 'Delete'])
     await page.keyboard.press('Escape')
     await openRowMenu(page, 'Five')
     expect(await menuOf(page)).toEqual(expect.arrayContaining(['Add files', 'New page', 'Rename']))
@@ -152,10 +153,11 @@ test('a file: another name, its text, its versions, another place, deleted, and 
     await expect(compared).toContainText('five')
     await expectNoSeriousViolations(page)
     await page.keyboard.press('Escape')
-    const loading = page.waitForEvent('download')
     // nobody else opened it yet, so its first action is to keep it private: the download is among the others (KNW-3)
-    await barAction(page, 'Download')
-    expect((await loading).suggestedFilename()).toBe('Long ladders.md')
+    const file = await savedText(page, () => barAction(page, 'Download'))
+    expect([file.name, new TextDecoder().decode(file.bytes)]).toEqual(['Long ladders.md', '# Long ladders\n\nA ladder costs five euros a day.\n'])
+    await expect(barTitle(page)).toHaveText('Long ladders.md')
+    await showTab(page, 'connections')
   })
 
   await test.step('moved from its page and from its row', async () => {

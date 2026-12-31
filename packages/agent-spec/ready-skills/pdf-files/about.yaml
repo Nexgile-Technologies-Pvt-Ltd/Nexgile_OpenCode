@@ -1,0 +1,8 @@
+version: "1.0"
+areas: [files]
+needs: { sees: true, writes: [pdf] }
+en: { title: PDF files, line: "Read, find, quote with the page", when: "Something has to be found in a PDF or a scan, or written as one" }
+de: { title: PDF-Dateien, line: "Lesen, finden, mit Seite nennen", when: "In einem PDF oder Scan soll etwas gefunden oder als PDF geschrieben werden" }
+words: pdf scan page pages document read find extract ocr manual handbook seite seiten einscannen auslesen handbuch dokument
+changes:
+  - { version: "1.0", what: The first version }

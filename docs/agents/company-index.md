@@ -17,12 +17,13 @@ It needs the parts `knowledge` and `outside_index` in the area, from the page [*
 | `yugabytedb`: [YugabyteDB](https://docs.yugabyte.com/stable/additional-features/pg-extensions/extension-pgvector/) 2025.1 or later | Meaning and words | Password, certificate | Yes |
 | `arangodb`: [ArangoDB](https://docs.arango.ai/arangodb/stable/indexes-and-search/indexing/working-with-indexes/vector-indexes/) 3.12.10 or later, started with `--vector-index true` | Meaning and words | Name and password, key | Yes |
 | `singlestore`: [SingleStore](https://docs.singlestore.com/db/v10/reference/sql-reference/vector-functions/vector-indexing/) 9.0 or later | Meaning and words | Name and password | Yes |
+| `neo4j`: [Neo4j](https://neo4j.com/docs/cypher-manual/current/indexes/semantic-indexes/vector-indexes/) 5.26 or later, also the hosted one (Aura) | Meaning and words | Name and password | Yes |
 | `azure-ai-search`: [Azure AI Search](https://learn.microsoft.com/azure/search/vector-search-how-to-query) | Meaning and words | Managed identity, key, OAuth | Yes |
 | `opensearch`: [OpenSearch](https://docs.opensearch.org/latest/) | Meaning and words | Signed requests of AWS, name and password | Yes |
 | `elasticsearch`: [Elasticsearch](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-knn-query) | Meaning and words | Key, name and password | Yes |
 | `qdrant`: [Qdrant](https://qdrant.tech/documentation/search/search/) | Meaning. Words only as "has it or not" | Key | Yes |
 | `weaviate`: [Weaviate](https://docs.weaviate.io/weaviate/api/graphql/migration) | Meaning and words | Key, OAuth | Yes |
-| `milvus`: [Milvus](https://milvus.io/api-reference/restful/v2.6.x/v2/Vector%20(v2)/Search.md) | Meaning. Words only as "has it or not" | Name and password, key | Yes |
+| `milvus`: [Milvus](https://milvus.io/api-reference/restful/v2.6.x/v2/Vector%20(v2)/Search.md) | Meaning, and words where the collection has the function `BM25` | Name and password, key | Yes |
 | `pinecone`: [Pinecone](https://docs.pinecone.io/reference/api/2026-10/data-plane/query) | Meaning, and words in an index with documents | Key | Yes |
 | `mongodb-atlas`: [MongoDB Atlas](https://www.mongodb.com/docs/vector-search/query/aggregation-stages/vector-search-stage/) | Meaning and words, each with a search index | Name and password, managed identity | Yes |
 | `vertex-ai-search`: [Vertex AI Search](https://docs.cloud.google.com/generative-ai-app-builder/docs/introduction), which Google calls Agent Search, too | The whole question, in an order of its own | [Without a key, or the key file of a service account](#sign-in-at-google) | Yes |
@@ -32,13 +33,44 @@ It needs the parts `knowledge` and `outside_index` in the area, from the page [*
 
 Where a store only says which parts have a word, the Runtime orders them by the words that stand in them. What an index cannot do, its test says in a sentence, before anybody works with it.
 
-**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, YugabyteDB, ArangoDB, SingleStore, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960) and [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, YugabyteDB, ArangoDB, SingleStore, Neo4j, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960) and [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+
+### What each store does itself
+
+`there`: the store does it. `here`: the Runtime does it, because the store cannot, or because what it takes stays in the Runtime. `no`: nobody does it, and the test of the connection says so. The page **Where the index of a knowledge base lies** shows the same as **What each store can do**, as the Runtime says it (`does` in the answer of `GET …/knowledge-bases/<base>/index`).
+
+- **Words** and **meaning**: finds the parts, and puts the best ones first.
+- **Filter**: keeps to the conditions of a search, before it takes the best ones.
+- **Rights**: leaves out what a person may not see, before it takes the best ones. Whoever does it, the Runtime compares what was found with the rights once more.
+- **Rebuild**: an index of our own is made anew beside the one of before, which answers until the new one is whole. An index that is there already belongs to the program that writes it.
+
+| Store | Words, `read` | Meaning, `read` | Filter, `read` | Rights, `read` | Words, `write` | Meaning, `write` | Filter, `write` | Rights, `write` | Rebuild, `write` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `pgvector` | there | there | there | there | here | there | here | there | no gap |
+| `yugabytedb` | there | there | there | there | here | there | here | there | no gap |
+| `singlestore` | there | there | there | there | here | there | here | there | no gap |
+| `azure-ai-search` | there | there | there | there | here | there | here | there | no gap |
+| `opensearch` | there | there | there | there | here | there | here | there | no gap |
+| `elasticsearch` | there | there | there | there | here | there | here | there | no gap |
+| `qdrant` | here | there | there | there | here | there | here | there | no gap |
+| `weaviate` | there | there | there | there | here | there | here | there | no gap |
+| `milvus` | there | there | there | there | here | there | here | there | no gap |
+| `pinecone` | there | there | there | there | here | there | here | there | no gap |
+| `mongodb-atlas` | there | there | there | there | here | there | here | there | no gap |
+| `neo4j` | there | there | there | there | here | there | here | there | no gap |
+| `arangodb` | there | there | there | there | here | there | here | there | no gap |
+| `neptune` | here | no | there | there | – | – | – | – | – |
+| `neptune-analytics` | here | there | there | there | – | – | – | – | – |
+| `vertex-ai-search` | there | there | there | there | here | there | here | there | no gap |
+| `rag-engine` | no | there | there | there | here | there | here | here | no gap |
+
+In an index of our own lie only the vectors, the document they belong to and who may read it. So the Runtime looks for words in its own database, and turns the conditions of a search into the list of the documents that fit, which the store then keeps to.
 
 ## Connect one on a page
 
 An administrator of the area does it under **Knowledge bases**, in the tab **Sources** of the base: **Where the index is kept**, then **Connect**. The area needs the part `settings` for that. Without it, the page shows what the settings file says and who can change it.
 
-1. Choose the store on the page **Where the index of a knowledge base lies**. The first ones stand there as cards, and the last card shows the others. When the base has documents already, the page offers only what the Runtime can write into, because nobody would find these documents in an index of somebody else.
+1. Choose the store on the page **Where the index of a knowledge base lies**. The first ones stand there as cards, and the last card shows the others. The table [**What each store can do**](#what-each-store-does-itself) stands beside the form, with two buttons below it: **Use an index that is there** and **Make a new one**. When the base has documents already, the page offers only what the Runtime can write into, because nobody would find these documents in an index of somebody else.
 2. Write the address, how the Runtime signs in and the name of the index, and give the secret. The secret goes into the [vault](secrets.md) and is never shown again. With a managed identity or signed requests there is none.
 3. Nobody knows the name of the index? For Vertex AI Search and the RAG Engine leave it out and press **Look at it**: the page lists what is there, up to 300 of them, and one press chooses one and tests it. Nothing is changed over there.
 4. **Test it.** The Runtime reads ten parts and proposes which field is which. Above the fields the page shows how much is in the index, up to three titles of parts that you may see yourself, whether the store has an order of its own, who holds the rights by person, and what works differently there. The table shows for each of our fields what was found there. Choose another field where it is not right, and test again. For an index that the Runtime will write itself, the test makes a small one there, writes, searches, and deletes it.
@@ -57,7 +89,7 @@ The first index of a base holds at once. Later, a second administrator has to ag
 
 Until then the base is searched where it was before. **Take the index away** needs nobody else, and leads back to the database of the Runtime.
 
-**Try it on your machine.** `bun run agents:dev --features=knowledge,outside_index,settings` also starts a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search and RAG Engine with the handbook of a help desk, cut into parts already. http://127.0.0.1:4180/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
+**Try it on your machine.** `bun run agents:dev --features=knowledge,outside_index,settings` also starts a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search, RAG Engine, Neo4j, SingleStore and ArangoDB with the handbook of a help desk, cut into parts already. http://127.0.0.1:4180/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
 
 The same is there as routes: `GET` and `PUT …/knowledge-bases/<base>/index`, `…/index/test`, `…/index/there` (which ones there are) and `…/index/take-away` ([runtime-openapi.json](runtime-openapi.json)).
 
@@ -90,8 +122,8 @@ areas:
 | `url`, or `host`, `port`, `database` | Where the store is. A database has no address with `https:`, and is named by its machine |
 | `user` | The account whose password is the secret |
 | `sign_in` | `key`, `password`, `certificate`, `machine`, `none`, `{ machine: { identity, audience } }`, `{ oauth: { token_url, client_id } }` or `{ aws: { service, region } }`, as the store knows it. The secret itself stands beside the settings as `secret`, or an administrator gives it on the page ([secrets.md](secrets.md)) |
-| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In OpenSearch and Elasticsearch it can also be one name for several indexes: then only fields that all of them have in the same way can be chosen. In MongoDB `database.collection`, in SingleStore a table or a view, with its database or without, in ArangoDB a collection, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label. In the RAG Engine it is the number of the corpus, which stands beside its name in the console of Google |
-| `fields` | Which of its fields is which of ours: `text`, `vector`, `title`, `address` (where a person reads the whole of it), `rights` (who may see it) and `date` (when it was changed last). Only `text` has to be there. What lies in something else is named with points: `metadata.source` |
+| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In OpenSearch and Elasticsearch it can also be one name for several indexes: then only fields that all of them have in the same way can be chosen. In MongoDB `database.collection`, in SingleStore a table or a view, with its database or without, in ArangoDB a collection, in Neo4j the label of the nodes that are the parts, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label. In the RAG Engine it is the number of the corpus, which stands beside its name in the console of Google |
+| `fields` | Which of its fields is which of ours: `text`, `vector`, `title`, `address` (where a person reads the whole of it), `rights` (who may see it) and `date` (when it was changed last). Only `text` has to be there. What lies in something else is named with points: `metadata.source`. In Neo4j `PART_OF.title` is the title of the one node to which the relation `PART_OF` of a part leads |
 | `rights` | What stands in the field of the rights: `groups` of your sign-in service, `emails` of people, or `roles` of the area |
 | `everybody` | The word that stands there when everybody may see a part, if there is one |
 | `project`, `region` | Only at Google, in place of an address: the project, and where its data is. Vertex AI Search is in `global`, `eu` and `us`, and the RAG Engine in single regions such as `europe-west3`. Another one is refused before it is asked |
@@ -124,6 +156,16 @@ areas:
 - A row without a key over one column is known by what is read of it. When its text changes, an older link to it leads nowhere.
 - The index gives what lies nearest, and then the conditions take out what this person may not see. From the version 10 on, SingleStore goes on by itself until it has enough. Before it, the Runtime asks once more without the index when too few are left, which takes longer.
 - A question that nobody waits for any more is ended over there, too.
+
+**Neo4j** is asked in Cypher over Bolt, with encryption unless `tls` says otherwise. The same connection reaches the graph for facts out of documents. What it needs, and what it does:
+
+- The version 5.26 or a later one. An older one is refused at the setup with the version that is needed.
+- With a `port` it is one machine, and the port of Bolt is 7687 as long as nobody has changed it. Without a port, `host` is the name of a cluster or of a hosted database, which says itself where its machines are and which of them takes a change.
+- The parts are the nodes with one label. Nothing says there which properties such a node has, so the first 20 of them show it. The properties of a neighbour belong to a part, too, when each part leads to only one of that kind, such as its document.
+- For the meaning a `VECTOR INDEX`, for words a `FULLTEXT INDEX`, each over this one label. A list of numbers and the newer type for vectors are both read. While an index is being built, and in a graph with up to 2,000 parts, the vectors are compared one by one. One without a length, or of another size, is left out.
+- The index gives what lies nearest, and then the conditions take out what this person may not see. When too few are left, the Runtime asks for more, and then compares all that fit.
+- A property with the rule that no two nodes have the same value (`IS UNIQUE`) is the key of a part. Without one, a part is known by the id that the database gives it, which it can give to another node after this one was deleted.
+- An index of our own is nodes with a label such as `nexgile_handbook`, each with a relation `PART_OF` to a node of its document. Nodes, labels and indexes that are not ours are not touched. A vector may have up to 4,096 numbers.
 
 An agent searches in it like in every other base, and its answer names the title and the address of the part. The address opens the page of the source in the browser, because the Runtime has no copy of the document.
 
@@ -331,6 +373,7 @@ Give the Runtime an account of its own that can do only this:
 | `yugabytedb` | `SELECT` on the table or the view | `CREATE` on one schema, best one of its own. The extension `vector` is there already |
 | `arangodb` | Read-only on the database and on the collection | Read/write on a database of its own, in which it makes and drops collections. No right on another one |
 | `singlestore` | `SELECT` on the table or the view | `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `CREATE` and `DROP` on a database of its own. No right on another one |
+| `neo4j` | The role [`reader`](https://neo4j.com/docs/operations-manual/current/authentication-authorization/built-in-roles/), or `ACCESS`, `MATCH {*}` and `SHOW INDEX` on one database | The role `architect`, or on a database of its own also `WRITE`, `NAME MANAGEMENT`, `INDEX MANAGEMENT` and `CONSTRAINT MANAGEMENT`. The free edition has no roles: every account may do everything there |
 | `azure-ai-search` | The roles [Search Index Data Reader and Reader](https://learn.microsoft.com/azure/search/search-security-rbac): the definition of the index says what its fields are. A query key is not enough for that | Search Service Contributor and Search Index Data Contributor |
 | `opensearch` | `read` and `indices:admin/mappings/get` on the index | `create_index`, `crud` and `indices:admin/delete` on `nexgile-*`, and `cluster_composite_ops` |
 | `elasticsearch` | [`read` and `view_index_metadata`](https://www.elastic.co/guide/en/elasticsearch/reference/current/security-privileges.html) on the index | `create_index`, `delete_index`, `write` and `maintenance` on `nexgile-*` |
@@ -356,9 +399,11 @@ bun run test:indexes                                # all of them, one after the
 bun run test:indexes qdrant pgvector                # some of them
 bun run test:indexes yugabytedb@2025.1              # another version that its vendor still looks after
 bun run test:indexes yugabytedb --parts 100000      # so many parts: how long they take, and how much is found
+bun run test:indexes neo4j --base                   # a whole knowledge base: 50 kills, there and back while agents ask, 50 known questions
+bun run test:indexes neo4j --facts                  # the facts of knowledge bases in it: knowledge-facts.md, "In a Neo4j of your own"
 ```
 
-`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. The workflow `agent-indexes.yml` runs all of it each night. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine exist only in the cloud, so for them there is only the made-up service.
+`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. The workflow `agent-indexes.yml` runs all of it each night. `--base` is for Neo4j, SingleStore, YugabyteDB and ArangoDB, and uses the PostgreSQL of `TEST_DATABASE_URL` as the database of the Runtime, or starts one more container. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine exist only in the cloud, so for them there is only the made-up service.
 
 A program that runs already is asked without the script. `packages/agent-runtime/src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each:
 

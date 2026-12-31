@@ -247,9 +247,9 @@ export function aiSettingsHandlers(
             p.orgId,
             async (tx) => {
               const ws = await tx.named('ai_settings.runner_workspace')<{ id: string }>`
-                select id from workspaces where org_id = ${tx.orgId} and id = ${p.workspaceId} and state <> 'deleted'`
+                select id from workspaces where org_id = ${tx.orgId} and id = ${p.homeWorkspaceId} and state <> 'deleted'`
               if (ws.length === 0) throw new ApiError('not_found')
-              const out = await service.forRunner(tx, p.workspaceId)
+              const out = await service.forRunner(tx, p.homeWorkspaceId)
               // An answer without a connection hands out no key: nothing to record.
               if (out.connectionIds.length === 0 && !out.hostedModel) return out.answer
               const first = await tx.named('ai_settings.runner_delivery')<{ version: string }>`

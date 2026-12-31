@@ -143,15 +143,20 @@ describe('the form', () => {
 
   test('scope groups follow the areas, each scope once', () => {
     const groups = scopeGroups()
-    expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage', 'specs', 'studio'])
+    expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage', 'specs', 'studio', 'machines'])
     // the token of the company's directory is made under Single sign-on, not here
     expect(groups.flatMap(g => g.scopes).map(info => info.scope).sort()).toEqual(API_TOKEN_SCOPES.map(info => info.scope).filter(scope => scope !== 'directory:sync').sort())
   })
 
+  test('the scopes of own machines are offered while the organisation has these (MCH-9)', () => {
+    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: false }).map(({ scope }) => scope)
+    expect(API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))).toEqual(['machines:read', 'machines:write'])
+  })
+
   test("Studio's scopes are offered while Studio takes tokens, and never for a service token, which belongs to nobody (OPN-1)", () => {
     const names = (scopes: typeof API_TOKEN_SCOPES) => scopes.map(({ scope }) => scope)
-    expect(names(offeredScopes(API_TOKEN_SCOPES, true))).toEqual(names(API_TOKEN_SCOPES))
-    const without = names(offeredScopes(API_TOKEN_SCOPES, false))
+    expect(names(offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true }))).toEqual(names(API_TOKEN_SCOPES))
+    const without = names(offeredScopes(API_TOKEN_SCOPES, { studio: false, machines: true }))
     expect(names(API_TOKEN_SCOPES).filter(scope => !without.includes(scope))).toEqual([...STUDIO_SCOPES])
     expect(names(SERVICE_TOKEN_SCOPES)).toEqual(without)
     for (const scope of STUDIO_SCOPES) expect(CreateServiceTokenBody.safeParse({ name: 'x', scopes: [scope], role: 'admin' }).success).toBe(false)

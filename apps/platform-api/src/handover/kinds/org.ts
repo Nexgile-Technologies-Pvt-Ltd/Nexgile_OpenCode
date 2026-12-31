@@ -197,7 +197,7 @@ const studioTestSet = columnKind({
   join: (tx) => tx.fragment`join studio_projects sp on sp.org_id = x.org_id and sp.id = x.project_id and sp.deleted_at is null`,
   open: (tx) => tx.fragment`true`,
   title: (tx) => tx.fragment`x.title`,
-  ref: (tx) => tx.fragment`sp.title`,
+  ref: (tx) => tx.fragment`sp.title || case when sp.branch_of is null then '' else ' (' || sp.branch_name || ')' end`,
 })
 
 // ── connections: to a knowledge source or tracker, to an AI provider, to Git ────
@@ -271,4 +271,24 @@ const workspace: OwnedKind = (() => {
   }
 })()
 
-export const ORG_KINDS: readonly OwnedKind[] = [automation, deputy, approvalTemplate, standard, standardRule, studioTestSet, connection, workspace]
+/** A finding of the page Security (SCN-1). Its title is the repository's name: who hands work on may not be one who sees its findings. */
+const codeFinding = columnKind({
+  kind: 'code_finding',
+  covers: 'security_findings.assignee_id',
+  needs: 'org_editor',
+  orgWide: true,
+  table: (tx) => tx.fragment`security_findings`,
+  owner: (tx) => tx.fragment`assignee_id`,
+  join: (tx) => tx.fragment`join repositories r on r.org_id = x.org_id and r.id = x.repository_id and r.removed_at is null`,
+  open: (tx) => tx.fragment`x.is_open`,
+  title: (tx) => tx.fragment`r.full_name`,
+  set: (tx, g) => tx.fragment`version = version + 1, changed_at = greatest(${g.at}::timestamptz, changed_at)`,
+  after: async (tx, rows, g) => {
+    await tx.named('handover.code_finding_history')`
+      insert into security_finding_events (org_id, id, finding_id, at, what, details, by_user)
+      select ${tx.orgId}, n.id, n.object_id, ${g.at}, 'assignee', jsonb_build_object('assigneeId', ${g.to}::text), ${g.actor.userId}::uuid
+      from unnest(${uuidArray(rows.map(() => Bun.randomUUIDv7()))}::uuid[], ${uuidArray(rows.map((r) => r.id))}::uuid[]) as n (id, object_id)`
+  },
+})
+
+export const ORG_KINDS: readonly OwnedKind[] = [automation, deputy, codeFinding, approvalTemplate, standard, standardRule, studioTestSet, connection, workspace]

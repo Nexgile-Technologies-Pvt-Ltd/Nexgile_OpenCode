@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [finance]
+en: { title: Comparing offers, line: "One table, same units", when: "Two or more offers are there, and somebody has to choose" }
+de: { title: Angebote vergleichen, line: "Eine Tabelle, gleiche Einheiten", when: "Zwei oder mehr Angebote liegen vor, und jemand muss sich entscheiden" }
+words: offer quote quotation supplier price compare choose cheapest purchase buying tender angebot preis vergleich lieferant einkauf günstig ausschreibung
+changes:
+  - { version: "1.0", what: The first version }

@@ -47,7 +47,7 @@ describe('a value from a page', () => {
 
   test('a mistake is said with its field, as for the file', () => {
     expect(said(mcp({ url: 'tools.example.com' }))).toEqual([expect.stringMatching(/^settings\.url: This is not a full address/)])
-    expect(said(mcp({ sign_in: 'bearer' }))).toEqual(['secret: is missing. It is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place'])
+    expect(said(mcp({ sign_in: 'bearer' }))).toEqual(['secret: is missing. It is "stored": an administrator gives it on the page of the connection. Or it is a secret of the area, { named: NAME }. Only the settings file can name another place'])
     expect(said(mcp({ colour: 'red' }))).toEqual([expect.stringMatching(/^settings\.colour: /)])
     expect(said(mcp({ allow: { tools: ['a', 'a'] } }))).toEqual(['settings.allow.tools: A name stands here twice.'])
     expect(said('no')).toHaveLength(1)
@@ -351,6 +351,25 @@ describe('the other kinds', () => {
     expect(each([{ host: 'other.example.com' }, { port: 2222 }, { user: 'other' }, { host_key: `SHA256:${'B'.repeat(43)}` }, { next_host_key: KEY }, { sign_in: 'key' }])).toEqual([['settings.host'], ['settings.port'], ['settings.user'], ['settings.host_key'], ['settings.next_host_key'], ['settings.sign_in']])
     expect(each([{ port: 22, sign_in: 'password' }, { at_once: 2 }, { folder: '/claims/2026' }, { folder: '/claims/' }, { may_write: false }])).toEqual([[], [], [], [], []])
     expect([looser({}, { folder: '/' }), looser({}, { folder: '/claims-of-others' }), looser({}, { folder: 'claims' }), looser({}, { may_write: true }), looser({ may_write: true }, {})]).toEqual([['settings.folder'], ['settings.folder'], ['settings.folder'], ['settings.may_write'], []])
+  })
+
+  test('a Git server: only with the switch, to a machine out of the network, and another server or more that agents may push needs a second administrator', () => {
+    const settings = { server: 'github', repositories: ['acme/shop'] }
+    const code = (more: { [name: string]: Json } = {}): Json => ({ kind: 'git', settings: { ...settings, ...more }, ...KEPT })
+    expect(said(code(), '', ON)).toEqual([])
+    expect(said(code(), '', 'files')).toEqual([expect.stringMatching(/^kind: /)])
+    for (const url of ['https://10.0.0.1/git', 'https://localhost']) expect([url, said(code({ url }), '', ON)]).toEqual([url, [expect.stringMatching(/^settings\.url: leads into the network/)]])
+    expect(said(code({ url: 'https://169.254.169.254' }), '', ON)).toEqual(['settings.url: leads to a place that the Runtime never calls'])
+    expect(said(code({ url: 'https://git.corp' }), '    connectionHosts: [git.corp]\n', ON)).toEqual([])
+    expect(said(code({ server: 'other' }), '', ON)).toEqual([expect.stringMatching(/^settings\.url: Write the address of the server/)])
+    const own = kind('', ON)
+    const read = (value: Json) => (own.read('finance', value, 'code') as { value: ConnectionSettings }).value
+    const looser = (from: { [name: string]: Json }, to: { [name: string]: Json }) => own.looser!(read(code(from)), read(code(to))).map(({ path }) => path.join('.'))
+    const each = (all: Array<{ [name: string]: Json }>) => all.map((to) => looser({}, to))
+    expect(each([{ server: 'gitlab' }, { url: 'https://git.example.com' }, { sign_in: { basic: { user: 'agents' } } }])).toEqual([['settings.server', 'settings.url'], ['settings.url'], ['settings.sign_in']])
+    expect(each([{ repositories: ['acme/shop', 'acme/prices'] }, { repositories: ['acme/*'] }, { branches: 'bot/' }, { never: ['*.pem'] }, { hide: ['secret'] }])).toEqual([['settings.repositories'], ['settings.repositories'], ['settings.branches'], ['settings.never'], ['settings.hide']])
+    expect(each([{ url: 'https://github.com' }, { sign_in: 'token' }, { branches: 'agent/shop/' }, { hide: ['secret', 'card', 'iban', 'us_ssn', 'email'] }, { at_once: 2 }])).toEqual([[], [], [], [], []])
+    expect(looser({ repositories: ['acme/*'] }, { repositories: ['acme/shop'] })).toEqual([])
   })
 
   test('a folder of SharePoint for files: only with the switch, and more files need a second administrator', () => {

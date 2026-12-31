@@ -1,0 +1,8 @@
+version: "1.0"
+areas: [it, research]
+needs: { tables: true }
+en: { title: Questions to a database, line: "The right rows, and how counted", when: "Somebody asks something that stands in tables of a database" }
+de: { title: Fragen an eine Datenbank, line: "Richtige Zeilen, wie gezählt", when: "Jemand fragt etwas, das in Tabellen einer Datenbank steht" }
+words: sql database query table report how many revenue count datenbank abfrage tabelle auswertung wie viele umsatz zählen join
+changes:
+  - { version: "1.0", what: The first version }

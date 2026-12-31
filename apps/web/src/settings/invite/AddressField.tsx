@@ -67,7 +67,7 @@ export const AddressField = forwardRef<HTMLInputElement, AddressFieldProps>(func
         <label htmlFor={id} className="text-label font-semibold">{t('web.settings.invite.addresses')}</label>
         {addresses.length > 5 && <span className="text-label-sm text-secondary" data-invite-count={addresses.length}>{t('web.settings.invite.count', { count: addresses.length })}</span>}
       </div>
-      <div className={`flex max-h-80 flex-wrap items-center gap-2 overflow-y-auto rounded-lg border bg-raised p-2.5 focus-within:ring-2 focus-within:ring-accent ${error ? 'border-destructive' : 'border-control'}`}>
+      <div className={`flex max-h-80 flex-wrap items-center gap-2 overflow-y-auto rounded-md border bg-raised px-2 py-1 focus-within:ring-2 focus-within:ring-accent ${error ? 'border-destructive' : 'border-control'}`}>
         {addresses.length > 0 && (
           <ul className="contents" aria-label={t('web.settings.invite.chosen')} data-invite-addresses={addresses.length}>
             {addresses.map(({ email, problem }) => (
@@ -110,7 +110,7 @@ export const AddressField = forwardRef<HTMLInputElement, AddressFieldProps>(func
           enterKeyHint="done"
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          className="h-9 min-w-0 flex-1 basis-56 bg-transparent px-1.5 text-label text-foreground outline-none placeholder:text-secondary"
+          className="h-8 min-w-0 flex-1 basis-56 bg-transparent px-1 text-label-sm text-foreground outline-none placeholder:text-secondary"
         />
       </div>
       <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('web.settings.invite.addressesHint')}</p>

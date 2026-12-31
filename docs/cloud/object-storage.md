@@ -122,6 +122,23 @@ organisation and downloads as `x`.
    `missing`, its bytes leave the quota, and the stored object is deleted with every version. A storage service that
    does not answer fails the attempt; the job runs again with PLT-02's backoff and the object stays `verifying`.
 
+### Large files in parts
+
+A file of 16 MiB or more (`OBJECT_IN_PARTS_BYTES`) that a person adds to the knowledge comes in parts of 8 MiB instead of
+one signed PUT, so that one that stopped goes on where it stopped (EAS-4). After step 1 the browser asks
+`GET …/objects/:objectId/parts` which parts have arrived, and sends the others one after another to
+`PUT …/objects/:objectId/parts/:part?sha256=…`. platform-api streams each into the storage service's own multipart upload
+and checks its length and SHA-256 as it passes; a part that arrived differently is refused (`checksum_mismatch`) and does
+not count. `complete` answers 409 `parts_missing` until all are there, and `storage.verify` joins them before its checks
+of step 4, the SHA-256 of the whole file among them.
+
+- Only the person who started the upload sends or sees its parts, and only while the object is `pending`; everybody else
+  gets 404. Two pages that send the same file share one upload, and a part sent twice replaces itself.
+- Each part gives the object a new hour. After an hour without one, `storage.sweep` removes it with what had arrived.
+- When the storage service has dropped the upload (its lifecycle rule does after a day), a part answers 409
+  `upload_gone`, and the file is sent again from its first part.
+- A client that knows nothing of parts goes on using the signed PUT, for files of any size.
+
 Files the service makes itself (exports) go through `putFromServer`: streamed to the store with their SHA-256
 computed on the way, stopped above the class's size, and stored `ready`.
 
@@ -149,13 +166,17 @@ compared first, and a changed object answers 409 with `object_changed`. A downlo
   check, so a refusal is always counted, and an upload to an organisation with many files stays quick (SRC-5). A
   refusal is 402 `quota_exceeded` with `details: { limitKey: 'storage.bytes.max', limit, used, resetsAt: null }`. A rejected or
   deleted object frees its bytes in the same transaction.
-- Route limits: `complete` and `download-url` 60 a minute per person, the object 120, the usage 60.
+- Route limits: `complete` and `download-url` 60 a minute per person, the object and its parts 120, one part 600, the
+  usage 60.
 
 ## Routes
 
 | Route | Who | Answer |
 |---|---|---|
 | `POST /api/v1/orgs/:orgId/objects/:objectId/complete` | the person who started the upload; `Idempotency-Key` supported | `{ object: { id, state } }` |
+| `POST /api/v1/orgs/:orgId/objects/complete` | the same for up to 20 uploads (`{ objectIds }`) | `{ objects: [{ id, state }] }` |
+| `GET /api/v1/orgs/:orgId/objects/:objectId/parts` | the person who started the upload | `{ partBytes, parts, here }` |
+| `PUT /api/v1/orgs/:orgId/objects/:objectId/parts/:part?sha256=` | the person who started the upload | `{ part, sizeBytes }` |
 | `GET /api/v1/orgs/:orgId/objects/:objectId` | the class's `canRead` | `{ id, class, fileName, contentType, sizeBytes, state, createdAt }` |
 | `GET /api/v1/orgs/:orgId/objects/:objectId/download-url` | the class's `canRead` | `{ url, expiresAt }` |
 | `GET /api/v1/me/objects/:objectId/download-url` | the person a personal export belongs to | `{ url, expiresAt }` |

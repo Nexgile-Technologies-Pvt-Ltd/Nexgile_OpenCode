@@ -18,7 +18,7 @@ import type {
 } from '@nexgile/shared/computer-use/types'
 import { maskWindowsInBitmap } from '@nexgile/shared/computer-use/screen-geometry'
 import { clipRect, type ComputerUseDriver } from './driver'
-import { parseKeyCombo } from './keys'
+import { parseKeyCombo } from '@nexgile/shared/computer-use/keys'
 import { ComputerUseCursorOverlay } from './cursor-overlay'
 
 function normalizedApp(name: string): string {

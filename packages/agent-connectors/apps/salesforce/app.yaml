@@ -3682,6 +3682,7 @@ actions:
 starts:
   case-made:
     version: "1"
+    part: cases
     title: { en: "There is a new case", de: "Es gibt einen neuen Vorgang" }
     words:
       en: [when a customer writes, new ticket, case created, new complaint]
@@ -3702,6 +3703,7 @@ starts:
 
   case-changed:
     version: "1"
+    part: cases
     title: { en: "A case was changed", de: "Ein Vorgang wurde geändert" }
     words:
       en: [when a case is closed, status changed, case updated, case handed over]
@@ -3723,6 +3725,7 @@ starts:
 
   mail-came:
     version: "1"
+    part: cases
     title: { en: A customer has written a mail to a case, de: Ein Kunde hat eine Mail zu einem Vorgang geschrieben }
     words:
       en: [when a customer answers, new mail, customer replied]
@@ -3751,6 +3754,7 @@ starts:
 
   contact-made:
     version: "1"
+    part: people
     title: { en: "There is a new contact", de: "Es gibt einen neuen Kontakt" }
     words:
       en: [new customer, contact created]
@@ -3768,6 +3772,7 @@ starts:
 
   lead-made:
     version: "1"
+    part: offers
     title: { en: "There is a new lead", de: "Es gibt einen neuen Lead" }
     words:
       en: [new prospect, lead created, somebody asked for an offer]
@@ -3785,6 +3790,7 @@ starts:
 
   lead-became-customer:
     version: "1"
+    part: offers
     title: { en: "A lead became a customer", de: "Ein Lead wurde zum Kunden" }
     words:
       en: [lead converted, prospect became a customer, conversion of a lead]
@@ -3837,6 +3843,7 @@ starts:
 
   opportunity-made:
     version: "1"
+    part: offers
     title: { en: "There is a new deal", de: "Es gibt eine neue Verkaufschance" }
     words:
       en: [new opportunity, opportunity created]
@@ -3853,6 +3860,7 @@ starts:
 
   opportunity-changed:
     version: "1"
+    part: offers
     title: { en: "A deal was changed", de: "Eine Verkaufschance wurde geändert" }
     words:
       en: [when a deal is won, next stage, opportunity updated]
@@ -3870,6 +3878,7 @@ starts:
 
   record-made:
     version: "1"
+    part: records
     title: { en: There is a new record of any kind, de: Es gibt einen neuen Datensatz jeder Art }
     words:
       en: [own object, custom object created]
@@ -3883,6 +3892,7 @@ starts:
 
   record-changed:
     version: "1"
+    part: records
     title: { en: A record of any kind was changed, de: Ein Datensatz jeder Art wurde geändert }
     words:
       en: [own object changed, custom object updated]

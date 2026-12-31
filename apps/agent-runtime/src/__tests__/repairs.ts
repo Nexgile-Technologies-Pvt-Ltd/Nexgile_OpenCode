@@ -13,14 +13,20 @@ export interface RepairOptions {
   says?: string
   /** A field that the input has to have. */
   needs?: string
+  /** How it can be done again although it has changed something outside. */
+  safeAgain?: 'from_start' | 'from_failed_step'
+  /** The lines of its starts. */
+  triggers?: string
+  /** How long the finance system may need until its reads show a change. Without it five minutes, for which a run waits whose answer got lost with its program. */
+  late?: string
 }
 
 /** Reads a letter, looks at each of its other invoices and puts a part of them aside, books the refund, counts it and asks somebody for a word. */
-const repairText = ({ sum = 'input.amount', says = 'steps.book.output.refundId', needs }: RepairOptions) => `id: repair
+const repairText = ({ sum = 'input.amount', says = 'steps.book.output.refundId', needs, safeAgain, triggers = '{ id: by-hand, kind: manual }' }: RepairOptions) => `id: repair
 title: Answer a letter
-time_zone: Europe/Berlin
+${safeAgain ? `safe_again: ${safeAgain}\n` : ''}time_zone: Europe/Berlin
 case: { key: "\${input.invoiceId}", keep: 30d }
-triggers: [{ id: by-hand, kind: manual }]
+triggers: [${triggers}]
 kept:
   letters: { schema: { type: integer }, begin: 0, keep: 30d }
 input:
@@ -53,7 +59,7 @@ output: { refund: "\${steps.note.output.refund}", letters: "\${steps.note.output
 `
 
 const VALID = 'state: approved\nsource: { kind: document, ref: refund-policy.pdf }\nowner: role:finance-head\nvalid: { from: 2026-01-01, until: null }\n'
-const asideText = (id: string, title: string, method: string, undo: string | null) => `id: ${id}
+const asideText = (id: string, title: string, method: string, undo: string | null, late?: string) => `id: ${id}
 title: ${title}
 object: invoice
 connection: ledgerly
@@ -64,7 +70,7 @@ effect: ${undo === null ? 'final' : 'reversible'}
 undo: ${undo}
 key: ["\${run.id}", "\${input.invoiceId}"]
 key_sent_as: { header: Idempotency-Key }
-check: { read: get-aside, expect: "\${output.status} == '${undo === null ? 'none' : 'aside'}'" }
+check: { read: get-aside, expect: "\${output.status} == '${undo === null ? 'none' : 'aside'}'"${late ? `, late: ${late}` : ''} }
 limit: { sum_of: "\${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
 approval: { when: "false", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
 ${VALID}`
@@ -91,11 +97,12 @@ output: { status: "\${steps.told.output.status}" }
 `
 
 export function repairFiles(options: RepairOptions = {}): Map<string, Uint8Array> {
-  const files = bookingFiles({ name: 'repairs', title: 'Repairs' })
+  const { late } = options
+  const files = bookingFiles({ name: 'repairs', title: 'Repairs', ...(late && { late }) })
   files.set('workflows/repair.yaml', encoder.encode(repairText(options)))
   files.set('workflows/check.yaml', encoder.encode(CHECK))
-  files.set('ontology/actions/put-aside.yaml', encoder.encode(asideText('put-aside', 'Put a part aside', 'POST', 'give-free')))
-  files.set('ontology/actions/give-free.yaml', encoder.encode(asideText('give-free', 'Give the part free', 'PUT', null)))
+  files.set('ontology/actions/put-aside.yaml', encoder.encode(asideText('put-aside', 'Put a part aside', 'POST', 'give-free', late)))
+  files.set('ontology/actions/give-free.yaml', encoder.encode(asideText('give-free', 'Give the part free', 'PUT', null, late)))
   files.set('ontology/reads/get-aside.yaml', encoder.encode(GET_ASIDE))
   const policies = 'policies/refund.cedar'
   files.set(policies, encoder.encode(`${decoder.decode(files.get(policies))}\npermit (principal == Workflow::"repair", action, resource);\npermit (principal == Workflow::"check", action == Action::"get-invoice", resource);\npermit (principal is Person, action, resource);\n`))
@@ -133,6 +140,8 @@ export interface Ledgerly {
   refusesRefunds: boolean
   /** The same for the refund of these invoices alone. */
   refuses: Set<string>
+  /** Asked at each request, also at one that only reads: `before` answers that it is away and does nothing, `after` does what is asked and answers the same, and `refused` says no. */
+  isAway: ((what: { method: string; path: string; invoiceId: string }) => 'before' | 'after' | 'refused' | null) | null
   /** Every answer waits for this. */
   hold: Promise<unknown> | null
   /** How long a change takes, before it is done and again after it. */
@@ -141,6 +150,8 @@ export interface Ledgerly {
   reads: Map<string, number>
   stop(): Promise<void>
 }
+
+const AWAY = () => Response.json({ error: 'made up' }, { status: 503 })
 
 /** A finance system that takes no request without a key, and answers one that it has seen as it did the first time. */
 export function startLedgerly(): Ledgerly {
@@ -153,6 +164,7 @@ export function startLedgerly(): Ledgerly {
       await books.hold
       if (request.method === 'GET') {
         const invoiceId = searchParams.get('invoiceId') ?? decodeURIComponent(pathname.split('/').at(-1)!)
+        if (books.isAway?.({ method: 'GET', path: pathname, invoiceId })) return AWAY()
         if (pathname === '/ledgerly/refunds') return Response.json(books.refunds.has(invoiceId) ? { refundId: `R-${invoiceId}`, status: 'booked' } : { status: 'none' })
         if (pathname === '/ledgerly/aside') return Response.json({ status: books.aside.has(invoiceId) ? 'aside' : 'none' })
         books.reads.set(invoiceId, (books.reads.get(invoiceId) ?? 0) + 1)
@@ -162,9 +174,11 @@ export function startLedgerly(): Ledgerly {
       const { invoiceId, amount } = (await request.json()) as { invoiceId: string; amount: string }
       if (key === null) return Response.json({ error: 'A request to change something has a key.' }, { status: 400 })
       const what = pathname === '/ledgerly/refunds' ? 'refund' : request.method === 'PUT' ? 'free' : 'aside'
+      const away = books.isAway?.({ method: request.method, path: pathname, invoiceId }) ?? null
+      if (away === 'before') return AWAY()
       books.asked.push({ what, invoiceId, amount, key })
       await Bun.sleep(books.slowMs)
-      if ((books.refusesRefunds || books.refuses.has(invoiceId)) && what === 'refund') return Response.json({ error: 'made up' }, { status: 422 })
+      if (away === 'refused' || ((books.refusesRefunds || books.refuses.has(invoiceId)) && what === 'refund')) return Response.json({ error: 'made up' }, { status: 422 })
       if (books.says !== null) return Response.json({ error: 'made up' }, { status: books.says })
       const known = keys.get(key)
       if (known) return Response.json(known)
@@ -173,9 +187,9 @@ export function startLedgerly(): Ledgerly {
       else (what === 'refund' ? books.refunds : books.aside).set(invoiceId, amount)
       keys.set(key, answer)
       await Bun.sleep(books.slowMs)
-      return Response.json(answer, { status: 201 })
+      return away ? AWAY() : Response.json(answer, { status: 201 })
     },
   })
-  const books: Ledgerly = { origin: server.url.origin, asked: [], refunds: new Map(), aside: new Map(), statuses: new Map(), says: null, refusesRefunds: false, refuses: new Set(), hold: null, slowMs: 0, reads: new Map(), stop: () => server.stop(true) }
+  const books: Ledgerly = { origin: server.url.origin, asked: [], refunds: new Map(), aside: new Map(), statuses: new Map(), says: null, refusesRefunds: false, refuses: new Set(), isAway: null, hold: null, slowMs: 0, reads: new Map(), stop: () => server.stop(true) }
   return books
 }

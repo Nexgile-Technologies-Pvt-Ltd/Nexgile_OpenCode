@@ -29,10 +29,16 @@ export interface SnapshotRef {
   reason: SnapshotReason
 }
 
+export interface RestoreTarget {
+  workspaceId: string
+  /** GiB of the new volume. Without it as large as the volume that the snapshot is of. Never smaller than what the snapshot needs. */
+  sizeGiB?: number
+}
+
 export interface VolumeSnapshots {
   snapshotVolume(volumeRef: string, reason: SnapshotReason, tags: Record<string, string>): Promise<SnapshotRef>
   /** Always a new volume, named for `target.workspaceId`; refuses a volume that already exists. */
-  restoreVolume(snapshot: SnapshotRef, target: { workspaceId: string }): Promise<{ volumeRef: string }>
+  restoreVolume(snapshot: SnapshotRef, target: RestoreTarget): Promise<{ volumeRef: string }>
   /** The snapshots of a volume in every region, newest first. */
   listSnapshots(volumeRef: string): Promise<SnapshotRef[]>
   deleteSnapshot(snapshotId: string): Promise<void>
@@ -76,6 +82,10 @@ export function checkRegion(region: string): void {
 
 export function checkWorkspaceId(workspaceId: string): void {
   if (!ID.test(workspaceId)) throw new SnapshotError('invalid', 'the target workspace id must be an id')
+}
+
+export function checkRestoreSize(sizeGiB: number | undefined): void {
+  if (sizeGiB !== undefined && (!Number.isInteger(sizeGiB) || sizeGiB < 1)) throw new SnapshotError('invalid', 'the size of the new volume is a whole number of GiB from 1')
 }
 
 /** Newest first, then by id, so equal times still list in one order. */

@@ -5,7 +5,7 @@
 import { type AgentMemoryOptions, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { type KeptValues, StoredKeptValues } from '@nexgile/agent-runtime/kept-values'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
-import { agentRequests, type CallRoom } from '@nexgile/agent-runtime/agent-step'
+import { agentRequests, type CallRoom, type TopicsByMeaning } from '@nexgile/agent-runtime/agent-step'
 import type { Calculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, ModelClient, Observations, Questions, Stops } from '@nexgile/agent-runtime/contracts'
@@ -25,7 +25,7 @@ import type { PageShower } from '@nexgile/agent-runtime/recognition'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredRepeatSupport, type RepeatSupportOptions } from '@nexgile/agent-runtime/repeats'
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
-import { StoredEventWaits, type InnerRunsOptions, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
+import { StoredCallsAtWork, StoredEventWaits, type InnerRunsOptions, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import { StoredTrySupport } from '@nexgile/agent-runtime/tries'
@@ -79,13 +79,14 @@ export interface InterpreterBase {
   /** What steps put into knowledge bases. */
   bases: NonNullable<InterpreterServices['bases']>
   /** Finds what agents remember by its meaning, and hears of new entries. */
-  search: { memory: NonNullable<AgentMemoryOptions['search']> }
+  search: { memory: NonNullable<AgentMemoryOptions['search']>; topics: TopicsByMeaning }
   memoryServices: NonNullable<AgentMemoryOptions['services']>
   memoryWritten(areaId: string): void
+  memoryRules: NonNullable<AgentMemoryOptions['rulesOf']>
   clock: Clock
   log: Log
   /** What stands around the calls of functions, the runs that a step starts and what is kept between runs, such as a recording. */
-  around?: { functions(functions: Functions): Functions; runs?(runs: InnerRuns): InnerRuns; kept?(kept: KeptValues): KeptValues; bases?(bases: BaseDesk, engine: Pick<DurableEngine, 'signal'>): BaseDesk }
+  around?: { functions(functions: Functions): Functions; runs?(runs: InnerRuns): InnerRuns; kept?(kept: KeptValues): KeptValues; bases?(bases: BaseDesk, engine: Pick<DurableEngine, 'signal'>): BaseDesk; topics?(topics: TopicsByMeaning): TopicsByMeaning }
 }
 
 /** What the rest of the program needs from the runs of workflows. */
@@ -98,7 +99,10 @@ export interface Workflows {
 
 export function connectInterpreter(base: InterpreterBase): Workflows {
   const { store, record, engine, approvals, releases, clock } = base
-  const journal = new StoredJournal({ store, record, clock })
+  const journal = new StoredJournal({
+    store, record, clock,
+    onCallsTold: (areaId, runId, callKeys) => void Promise.all(callKeys.map((callKey) => base.budgetDesk.endCall({ areaId, runId, callKey }))).catch((error: unknown) => base.log.warn('budgets.call_not_ended', errorWords(error))),
+  })
   const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals, budgets: base.budgetDesk, others: base.others })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
@@ -113,11 +117,13 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
     room: base.budgetDesk,
+    callsAtWork: new StoredCallsAtWork({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
     files: base.caseFiles,
     writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),
     pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels }),
-    memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten }),
+    memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten, rulesOf: base.memoryRules }),
+    topicsByMeaning: base.around?.topics?.(base.search.topics) ?? base.search.topics,
     kept: base.around?.kept?.(kept) ?? kept,
     bases: base.around?.bases?.(base.bases, base.engine) ?? base.bases,
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel, observations: base.observations }),

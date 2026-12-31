@@ -26,7 +26,18 @@
  * Node's `NODE_OPTIONS` and the like, when the cloud runner runs the bridge on Node.js) go back to their names
  * for the command.
  *
- * Usage: <runtime> bridge.cjs <socket> <port> <file> [args...]
+ * Systems of the company's network (MCH-12, `systems.ts`): `NEXGILE_SANDBOX_SYSTEMS_BRIDGE` names a file with
+ * - `listeners`: a program finds a database by its ordinary name, which `/etc/hosts` leads to an address of the
+ *   sandbox's own (127.77.x.x). The bridge listens there and passes each connection on with a `CONNECT` for the name.
+ *   The file is read again while the command runs, so a terminal follows it. A port below 1024 cannot be listened on;
+ * - `env` and `java`: variables that let programs trust the relays' certificates, unless the command has its own.
+ * What the proxy says about a refused connection (`X-Nexgile-Egress-Note`) is printed on the command's error output,
+ * since most programs keep the answer to a `CONNECT` to themselves; PostgreSQL's clients get it as the server's error.
+ *
+ * With a port instead of a socket (`bin/bwrap` in the folder of the systems) the bridge stands in front of the proxy
+ * that the Claude CLI's own sandbox has there: it waits for that one, and sends the command to itself instead.
+ *
+ * Usage: <runtime> bridge.cjs <socket or port> <port> <file> [args...]
  */
 export const BRIDGE_SCRIPT_SOURCE = String.raw`'use strict';
 const net = require('net');
@@ -39,6 +50,15 @@ if (env.NEXGILE_SANDBOX_STRIP_RUN_AS_NODE === '1') delete env.ELECTRON_RUN_AS_NO
 delete env.NEXGILE_SANDBOX_STRIP_RUN_AS_NODE;
 const inboundPath = env.NEXGILE_SANDBOX_INBOUND_SOCKET || '';
 delete env.NEXGILE_SANDBOX_INBOUND_SOCKET;
+const systemsPath = env.NEXGILE_SANDBOX_SYSTEMS_BRIDGE || '';
+delete env.NEXGILE_SANDBOX_SYSTEMS_BRIDGE;
+delete env.NEXGILE_SANDBOX_SYSTEMS;
+/** The port of the proxy that this one stands in front of; 0: the socket. */
+const frontOf = /^[0-9]+$/.test(socketPath) ? Number(socketPath) : 0;
+const FRONT_WAIT_MS = 10000;
+const HEAD_MAX = 16384;
+const LOOK_AGAIN_MS = 2000;
+const SAY_AGAIN_MS = 10000;
 const INBOUND_LINE_MAX = 32;
 const INBOUND_LINE_MS = 1000;
 const INBOUND_MAX_OPEN = 64;
@@ -46,6 +66,151 @@ const INBOUND_IDLE_MS = 600000;
 function fail(what, error) {
   process.stderr.write('[nexgile sandbox] ' + what + ' failed: ' + error.message + '\n');
   process.exit(126);
+}
+/** The way out, once it is open; null: there is none. */
+function connectOut(done) {
+  if (!frontOf) { done(net.connect({ path: socketPath, allowHalfOpen: true })); return; }
+  const until = Date.now() + FRONT_WAIT_MS;
+  const attempt = () => {
+    const out = net.connect({ port: frontOf, host: '127.0.0.1', allowHalfOpen: true });
+    out.once('connect', () => { out.removeAllListeners('error'); done(out); });
+    out.once('error', () => {
+      out.destroy();
+      if (Date.now() < until) setTimeout(attempt, 20); else done(null);
+    });
+  };
+  attempt();
+}
+const said = new Map();
+function say(text) {
+  const now = Date.now();
+  if (now - (said.get(text) || -SAY_AGAIN_MS) < SAY_AGAIN_MS) return;
+  said.set(text, now);
+  process.stderr.write(text + '\n');
+}
+/** The sentence for the person in the head of a refusal; ''. */
+function noteIn(head) {
+  const text = head.subarray(0, HEAD_MAX).toString('latin1');
+  if (!/^HTTP\/1\.[01] [45]/.test(text)) return '';
+  const match = /\r\nX-Nexgile-Egress-Note: ([^\r\n]+)/i.exec(text.split('\r\n\r\n')[0]);
+  if (!match) return '';
+  try { return decodeURIComponent(match[1]).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').slice(0, 600); } catch (_) { return ''; }
+}
+function join(a, b) {
+  a.pipe(b);
+  b.pipe(a);
+  a.on('error', () => b.destroy());
+  b.on('error', () => a.destroy());
+  a.on('close', () => { if (!b.writableEnded) b.destroy(); });
+  b.on('close', () => { if (!a.writableEnded) a.destroy(); });
+}
+/** Refusals that no program has read yet: they are said at the latest when the command ends. */
+const untold = new Set();
+function refusePostgres(client, text) {
+  let got = Buffer.alloc(0);
+  let isTold = false;
+  const one = { text };
+  untold.add(one);
+  const timer = setTimeout(() => client.destroy(), 5000);
+  client.on('close', () => { clearTimeout(timer); if (untold.delete(one)) say(text); });
+  client.on('end', () => client.end());
+  client.on('data', (chunk) => {
+    got = Buffer.concat([got, chunk]);
+    while (got.length >= 8 && got.readInt32BE(0) === 8 && (got.readInt32BE(4) === 80877103 || got.readInt32BE(4) === 80877104)) {
+      client.write('N');
+      got = got.subarray(8);
+    }
+    if (got.length < 8 || isTold) return;
+    isTold = true;
+    untold.delete(one);
+    const body = Buffer.from('SFATAL\0VFATAL\0C08006\0M' + text + '\0\0', 'utf8');
+    const head = Buffer.alloc(5);
+    head[0] = 69;
+    head.writeInt32BE(body.length + 4, 1);
+    client.end(Buffer.concat([head, body]));
+  });
+}
+function serveSystem(client, system) {
+  client.on('error', () => client.destroy());
+  const refuse = (text) => {
+    if (client.destroyed) return;
+    if (system.kind === 'postgres') { refusePostgres(client, text); return; }
+    say(text);
+    client.destroy();
+  };
+  const unreachable = system.host + ' cannot be reached: the way into the company\'s network is not ready. Try again in a moment.';
+  connectOut((out) => {
+    if (!out) { refuse(unreachable); return; }
+    const authority = (system.host.indexOf(':') === -1 ? system.host : '[' + system.host + ']') + ':' + system.port;
+    let head = Buffer.alloc(0);
+    const gone = () => { out.destroy(); refuse(unreachable); };
+    const left = () => out.destroy();
+    const onData = (chunk) => {
+      head = Buffer.concat([head, chunk]);
+      const end = head.indexOf('\r\n\r\n');
+      if (end === -1 && head.length < HEAD_MAX) return;
+      out.pause();
+      out.removeListener('data', onData);
+      out.removeListener('error', gone);
+      out.removeListener('end', gone);
+      client.removeListener('close', left);
+      if (end === -1 || !/^HTTP\/1\.[01] 200/.test(head.toString('latin1', 0, 12))) {
+        out.on('error', () => {});
+        out.destroy();
+        refuse(noteIn(head) || unreachable);
+        return;
+      }
+      if (client.destroyed) { out.destroy(); return; }
+      if (head.length > end + 4) client.write(head.subarray(end + 4));
+      join(client, out);
+    };
+    out.on('error', gone);
+    out.on('end', gone);
+    out.on('data', onData);
+    client.on('close', left);
+    out.write('CONNECT ' + authority + ' HTTP/1.1\r\nHost: ' + authority + '\r\n\r\n');
+  });
+}
+const listening = new Map();
+let systemsRead = '';
+function readSystems() {
+  if (!systemsPath) return null;
+  try {
+    const at = fs.statSync(systemsPath);
+    const key = at.ino + ':' + at.mtimeMs + ':' + at.size;
+    if (key === systemsRead) return null;
+    const read = JSON.parse(fs.readFileSync(systemsPath, 'utf8'));
+    systemsRead = key;
+    return read;
+  } catch (_) { return null; }
+}
+function listenFor(systems, done) {
+  const wanted = new Map(systems.map((system) => [system.address + ' ' + system.port + ' ' + system.host, system]));
+  for (const [key, old] of listening) if (!wanted.has(key)) { listening.delete(key); old.close(); }
+  let open = 1;
+  const one = () => { open -= 1; if (open === 0) done(); };
+  for (const [key, system] of wanted) {
+    if (listening.has(key)) continue;
+    const at = net.createServer({ allowHalfOpen: true }, (client) => serveSystem(client, system));
+    listening.set(key, at);
+    open += 1;
+    at.once('listening', () => { at.removeAllListeners('error'); at.on('error', () => {}); at.unref(); one(); });
+    // A port that a program of the command has, or one below 1024
+    at.once('error', () => { listening.delete(key); one(); });
+    at.listen(system.port, system.address);
+  }
+  one();
+}
+function startSystems(done) {
+  process.stderr.on('error', () => {});
+  const systems = readSystems();
+  if (systems) {
+    for (const key of Object.keys(systems.env || {})) if (!env[key]) env[key] = systems.env[key];
+    const java = env.JAVA_TOOL_OPTIONS || '';
+    if (systems.java && java.indexOf('-Djavax.net.ssl.trustStore=') === -1) env.JAVA_TOOL_OPTIONS = (systems.java + ' ' + java).trim();
+  }
+  if (systemsPath) setInterval(() => { const next = readSystems(); if (next) listenFor(next.listeners || [], () => {}); }, LOOK_AGAIN_MS).unref();
+  listenFor((systems && systems.listeners) || [], done);
 }
 function connectInside(target, done) {
   const hosts = ['127.0.0.1', '::1'];
@@ -120,19 +285,36 @@ for (const key of Object.keys(env)) {
   env[key.slice(21)] = env[key];
   delete env[key];
 }
+if (frontOf) {
+  const proxied = new RegExp('((?:localhost|127\\.0\\.0\\.1):|proxyport=)' + frontOf + '\\b', 'gi');
+  for (const key of Object.keys(env)) {
+    if (/PROXY_PORT$/.test(key) && env[key] === String(frontOf)) env[key] = port;
+    else env[key] = env[key].replace(proxied, '$1' + port);
+  }
+}
 function ownPort() {
   const address = server.address();
   return address && typeof address === 'object' ? address.port : -1;
 }
-const server = net.createServer((client) => {
-  const upstream = net.connect(socketPath);
-  client.pipe(upstream);
-  upstream.pipe(client);
-  client.on('error', () => upstream.destroy());
-  upstream.on('error', () => client.destroy());
-});
+function serve(client) {
+  if (!frontOf && !systemsPath) {
+    const upstream = net.connect(socketPath);
+    client.pipe(upstream);
+    upstream.pipe(client);
+    client.on('error', () => upstream.destroy());
+    upstream.on('error', () => client.destroy());
+    return;
+  }
+  client.on('error', () => client.destroy());
+  connectOut((out) => {
+    if (!out || client.destroyed) { client.destroy(); if (out) out.destroy(); return; }
+    out.once('data', (chunk) => { const note = noteIn(chunk); if (note) say(note); });
+    join(client, out);
+  });
+}
+const server = net.createServer(serve);
 server.on('error', (error) => fail('network bridge', error));
-server.listen(Number(port), '127.0.0.1', () => startInbound(() => {
+server.listen(Number(port), '127.0.0.1', () => startInbound(() => startSystems(() => {
   const child = spawn(file, args, { stdio: 'inherit', env });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, () => { try { child.kill(signal); } catch (_) {} });
@@ -144,7 +326,8 @@ server.listen(Number(port), '127.0.0.1', () => startInbound(() => {
   });
   child.on('exit', (code, signal) => {
     removeInbound();
+    for (const one of untold) say(one.text);
     process.exit(code !== null ? code : 128 + ((os.constants.signals && os.constants.signals[signal]) || 1));
   });
-}));
+})));
 `;

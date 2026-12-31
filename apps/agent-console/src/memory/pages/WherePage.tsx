@@ -142,7 +142,7 @@ function OneService({ area, known, now, offer, toNow }: { area: AreaOfMe; known:
       {!service && offer.forbiddenBy !== null && <Notice>{t(`memoryService.notAllowed.${offer.forbiddenBy}`)}</Notice>}
       {!service && offer.whyNot === null && isAdministrator && now.canChange && now.waits === null && (
         <>
-          {moving ? <p className="text-label text-secondary">{t('memoryService.connect.busy', { service: visible(moving.title) })}</p> : <ConnectService area={area.id} known={known} toCard={toNow} now={now} offer={offer} />}
+          {moving ? <p className="text-label text-secondary">{t('memoryService.connect.busy', { service: visible(moving.title) })}</p> : <ConnectService area={area} known={known} toCard={toNow} now={now} offer={offer} />}
         </>
       )}
     </section>
@@ -157,6 +157,7 @@ function Facts({ service, timeZone }: { service: Kept; timeZone: string }) {
     ...(Object.entries(place) as Array<[keyof typeof place, string]>).map(([name, value]): [string, string] => [t(`memoryService.field.${name}`), visible(value)]),
     ...(signIn === null ? [] : [[t('memoryService.signIn'), t(`memoryService.signIn.${signIn}`)] as [string, string]]),
     ...(key === 'kept' && keyGivenAt !== null ? [[t('memoryService.key'), t('memoryService.key.since', { at: dateIn(language, Date.parse(keyGivenAt), timeZone) })] as [string, string]] : []),
+    ...(key === 'named' ? [[t('memoryService.key'), t('memoryService.key.named', { name: visible(service.secret ?? '') })] as [string, string]] : []),
     ...(key === 'elsewhere' ? [[t('memoryService.key'), t('memoryService.key.elsewhere')] as [string, string]] : []),
     ...(address === null ? [] : [[t('memoryService.address'), visible(address)] as [string, string]]),
   ]

@@ -1310,7 +1310,7 @@
             {
               "in": "code",
               "file": "compose.yaml",
-              "line": 21,
+              "line": 23,
               "words": "GRACE_MINUTES: '1'"
             },
             {

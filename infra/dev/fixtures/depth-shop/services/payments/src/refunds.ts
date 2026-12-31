@@ -8,7 +8,7 @@ export function listenToRefundReasons({ payments, cards, brackenpay, queue }: Pa
     if (!payment || !card) throw new Error(`there is no payment for ${orderId}`)
     await brackenpay.refund({ reference: returnId, token: card.token, amount })
     await payments.change(orderId, p => ({ ...p, refunded: p.refunded + amount }))
-    await queue.send('return.refunded', { returnId, amount, email })
+    await queue.send('return.refunded', { returnId, orderId, amount, email })
   })
   queue.listen('payment.to-return', 'payments', async ({ orderId }) => {
     const payment = await payments.get(orderId)

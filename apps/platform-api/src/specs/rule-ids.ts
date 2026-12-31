@@ -12,29 +12,27 @@
  *   before become the next numbers (`claimOrRenumber`), and a suggestion with one is refused (mcp/tools/rule-ids.ts).
  *   Where an agent answers with the whole document, its rules get the ids they had (`settledFeatureText`).
  * - `numberRules` (`POST …/documents/:documentId/rule-ids`, **Number the rules**): one suggestion that writes an id at
- *   the start of every rule without one. A rule whose id waits in a suggestion already is left alone.
+ *   the start of every rule without one. A rule whose id waits in a suggestion already is left alone. DPH-1: in a
+ *   requirement in full depth the id goes into its heading, in the place of `Requirement 3:`, and a criterion that is a
+ *   bullet gets the next number of its requirement (`AC-BIL-014.4`).
  *
  * Kill switch: `specs.rule_evidence`.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SPECS_RULE_ID_ROUTES } from '@nexgile/platform-client'
 import { proposeInsertions, SpecSerializeError, suggestionMark, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
-import { highestNumbers, ruleIdsOf, ruleIdText, rulePrefixFor, rulesWithoutId, settleRuleIds, writeRuleIds } from '@nexgile/spec-model/feature-rule-ids'
-import { formatStableRequirementId, isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
+import { highestNumbers, ruleIdsOf, ruleIdText, rulePrefixFor, settleRuleIds, writeRuleIds } from '@nexgile/spec-model/feature-rule-ids'
+import { parseFeatureRules, ruleLead } from '@nexgile/spec-model/feature-rules'
+import { countedCriteria } from '@nexgile/spec-model/requirement-form'
+import { criterionIdFor, formatStableRequirementId, isStableRequirementId, parseStableCriterionId } from '@nexgile/spec-model/requirement-ids'
 import * as Y from 'yjs'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { actorOf, documentResource, OWN_AUDIT, traceProject, WRITES } from './http.ts'
+import { prefixesOfOthers, type NumberedDocument } from './rule-prefixes.ts'
 import { createWrittenSuggestion, suggestionJson, suggestionsEnv, type SuggestionActor, type SuggestionRow, type SuggestionsEnv } from './suggestions.ts'
-
-export interface NumberedDocument {
-  projectId: string
-  /** Null for a document that does not exist yet (a proposal). */
-  documentId: string | null
-  title: string
-}
 
 /** The highest number of a prefix that a document of the project or a rule that was there once has. */
 async function highestWritten(tx: OrgTx, projectId: string, prefix: string): Promise<number> {
@@ -46,16 +44,6 @@ async function highestWritten(tx: OrgTx, projectId: string, prefix: string): Pro
       coalesce((select max(substring(r.ref from '([0-9]{1,6})$')::int) from feature_rules r
                 where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and upper(r.ref) ~ ${`^${start}[0-9]{1,6}$`}::text), 0)) as number`
   return rows[0]?.number ?? 0
-}
-
-/** Every prefix that another document of the project uses, or took. */
-async function prefixesOfOthers(tx: OrgTx, doc: NumberedDocument): Promise<Set<string>> {
-  const rows = await tx.named('specs.rule_ids.prefixes')<{ prefix: string }>`
-    select p.prefix from feature_rule_prefixes p where p.org_id = ${tx.orgId} and p.project_id = ${doc.projectId} and p.document_id is distinct from ${doc.documentId}::uuid
-    union
-    select distinct m[1] from spec_documents d cross join lateral regexp_matches(upper(d.markdown), '(?:^|[^A-Z0-9-])REQ-([A-Z][A-Z0-9-]*)-[0-9]{1,6}(?![A-Z0-9-])', 'g') as m
-    where d.org_id = ${tx.orgId} and d.project_id = ${doc.projectId} and d.id is distinct from ${doc.documentId}::uuid and d.kind in ('feature', 'requirements', 'bugfix') and strpos(upper(d.markdown), 'REQ-') > 0`
-  return new Set(rows.map((r) => r.prefix))
 }
 
 /** The next `count` ids for rules of `doc`, whose rules have `ids` now. */
@@ -88,17 +76,26 @@ async function lastNumbers(tx: OrgTx, projectId: string, prefixes: readonly stri
 }
 
 /** Raises the counters to ids that somebody wrote, so that their numbers are not given again. */
-export async function noteRuleIds(tx: OrgTx, doc: Pick<NumberedDocument, 'projectId' | 'documentId'>, ids: readonly string[]): Promise<void> {
-  const highest = highestNumbers(ids)
-  if (highest.size === 0) return
-  const last = await lastNumbers(tx, doc.projectId, [...highest.keys()])
-  // in one order, so that two documents that note the same prefixes never wait for each other
-  for (const [prefix, number] of [...highest].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if ((last.get(prefix) ?? -1) >= number) continue
-    await tx.named('specs.rule_ids.note')`
-      insert into feature_rule_prefixes as p (org_id, project_id, prefix, last_number, document_id) values (${tx.orgId}, ${doc.projectId}, ${prefix}, ${number}, ${doc.documentId})
-      on conflict (org_id, project_id, prefix) do update set last_number = greatest(p.last_number, excluded.last_number), document_id = coalesce(p.document_id, excluded.document_id), updated_at = now()`
+export async function noteRuleIds(tx: OrgTx, projectId: string, documents: ReadonlyArray<{ documentId: string; ids: readonly string[] }>): Promise<void> {
+  // a prefix belongs to the first document that has it
+  const highest = new Map<string, { number: number; document_id: string }>()
+  for (const { documentId, ids } of documents) {
+    for (const [prefix, number] of highestNumbers(ids)) {
+      const before = highest.get(prefix)
+      highest.set(prefix, { number: Math.max(number, before?.number ?? number), document_id: before?.document_id ?? documentId })
+    }
   }
+  if (highest.size === 0) return
+  const last = await lastNumbers(tx, projectId, [...highest.keys()])
+  // in one order, so that two documents that note the same prefixes never wait for each other
+  const rows = [...highest].filter(([prefix, { number }]) => (last.get(prefix) ?? -1) < number).sort(([a], [b]) => (a < b ? -1 : 1)).map(([prefix, of]) => ({ prefix, ...of }))
+  if (rows.length === 0) return
+  await tx.named('specs.rule_ids.note')`
+    insert into feature_rule_prefixes as p (org_id, project_id, prefix, last_number, document_id)
+    select ${tx.orgId}, ${projectId}, r.prefix, r.number, r.document_id
+    from jsonb_array_elements((${{ v: rows }}::jsonb) -> 'v') with ordinality as x(row, nth) cross join lateral jsonb_to_record(x.row) as r(prefix text, number bigint, document_id uuid)
+    order by x.nth
+    on conflict (org_id, project_id, prefix) do update set last_number = greatest(p.last_number, excluded.last_number), document_id = coalesce(p.document_id, excluded.document_id), updated_at = now()`
 }
 
 /** What `claimRuleIds` found and changed. */
@@ -203,8 +200,10 @@ const CLOSE = '\ue001'
 const MARKER = /\ue000(\d+)\ue001/g
 
 interface UnnumberedRules {
-  /** Where the id of each rule without one goes in the live document, in the text's order. */
-  at: number[]
+  /** Where the id of each rule without one goes in the live document, in the text's order. `drop`: characters there that it takes the place of. */
+  at: Array<{ pos: number; drop: number }>
+  /** The same for criteria without a number: the id of their requirement, or its place in `at`, and the number below it. */
+  criteria: Array<{ pos: number; of: string | number; item: number }>
   /** Rules whose id waits in a suggestion already. */
   waiting: number
   /** The ids the text has, those that wait in a suggestion too. */
@@ -217,7 +216,7 @@ export type LiveDoc = Parameters<CollabDocAdapter['read']>[0]
 export interface TextBlock {
   /** The start of its text. */
   pos: number
-  /** A rule's id that waits in a suggestion at its start. */
+  /** The id of a rule or of a criterion that waits in a suggestion at its start. */
   waiting: string | null
   /** A suggestion takes all its text away. */
   leaving: boolean
@@ -252,8 +251,8 @@ export function textBlocks(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecD
       if (inserted && !started) waiting += child.text ?? ''
       else started = true
     })
-    const id = /^\s*(REQ-[A-Z0-9-]*-\d{1,6})\b/i.exec(waiting)?.[1]?.toUpperCase() ?? null
-    starts.push({ pos: pos + 1, waiting: id && isStableRequirementId(id) ? id : null, leaving })
+    const id = /^\s*(REQ-[A-Z0-9-]*-\d{1,6}|AC-[A-Z0-9-]*-\d{1,6}\.\d{1,4})\b/i.exec(waiting)?.[1]?.toUpperCase() ?? null
+    starts.push({ pos: pos + 1, waiting: id && (isStableRequirementId(id) || parseStableCriterionId(id)) ? id : null, leaving })
     return false
   })
   const marked = new Y.Doc()
@@ -303,17 +302,36 @@ function sameLines(plain: readonly string[], marked: readonly string[]): Array<s
   })
 }
 
-/** The rules without an id and the place at the start of each. */
+/** The rules and the criteria without an id, and the place at the start of each. */
 export function unnumberedRules(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind): UnnumberedRules {
   const { markdown, blocks, of } = textBlocks(live, adapter, kind)
-  const out: UnnumberedRules = { at: [], waiting: 0, ids: ruleIdsOf(markdown) }
-  for (const b of blocks) if (b.waiting) out.ids.push(b.waiting)
-  for (const rule of rulesWithoutId(markdown)) {
+  const doc = adapter.read(live, kind)
+  const lines = countedCriteria(markdown).split(/\r?\n/)
+  const out: UnnumberedRules = { at: [], criteria: [], waiting: 0, ids: ruleIdsOf(markdown) }
+  for (const b of blocks) if (b.waiting && isStableRequirementId(b.waiting)) out.ids.push(b.waiting)
+  const rules = parseFeatureRules(markdown)
+  /** The id of a requirement, or its place in `out.at`; none while it cannot have one. */
+  const named = new Map<number, string | number>()
+  /** The highest number of the criteria of a requirement. */
+  const highest = new Map<number, number>()
+  const numberOf = (line: number, id: string | null) => Number(/^\s*(\d{1,4})[.)]/.exec(lines[line]!)?.[1] ?? (id && parseStableCriterionId(id)?.item) ?? 0)
+  for (const rule of rules) if (rule.of !== undefined) highest.set(rule.of, Math.max(highest.get(rule.of) ?? 0, numberOf(rule.line, rule.ref ?? of(rule.line)?.waiting ?? null)))
+  rules.forEach((rule, i) => {
+    if (rule.ref !== null) return void named.set(i, rule.ref)
     const start = of(rule.line)
-    if (!start || start.leaving) continue
-    if (start.waiting) out.waiting++
-    else out.at.push(start.pos)
-  }
+    if (!start || start.leaving) return
+    if (start.waiting) {
+      out.waiting++
+      named.set(i, start.waiting)
+    } else if (rule.kind !== 'criterion') {
+      const lead = rule.kind === 'requirement' ? ruleLead(doc.resolve(start.pos).parent.textContent, 'requirement').length : 0
+      named.set(i, out.at.push({ pos: start.pos, drop: lead }) - 1)
+    } else if (numberOf(rule.line, null) === 0 && named.has(rule.of!)) {
+      const item = highest.get(rule.of!)! + 1
+      highest.set(rule.of!, item)
+      out.criteria.push({ pos: start.pos, of: named.get(rule.of!)!, item })
+    }
+  })
   return out
 }
 
@@ -329,7 +347,7 @@ export async function numberRules(env: SuggestionsEnv, actor: SuggestionActor, o
   const read = env.readLiveDocument ?? readLiveDocument
   const found = await read(orgId, doc.documentId, ({ doc: live, adapter, kind }) => unnumberedRules(live, adapter, kind))
   if (!found) throw new ApiError('not_found')
-  if (found.at.length === 0) return { suggestion: null, numbered: 0, waiting: found.waiting }
+  if (found.at.length + found.criteria.length === 0) return { suggestion: null, numbered: 0, waiting: found.waiting }
   const ids = await env.db.withOrg(orgId, (tx) => allocateRuleIds(tx, doc, found.ids, found.at.length), { userId: actor.userId, name: 'specs.rule_ids.allocate' })
   let numbered = 0
   let waiting = found.waiting
@@ -337,11 +355,17 @@ export async function numberRules(env: SuggestionsEnv, actor: SuggestionActor, o
     write: (live, adapter, kind) => {
       // read again in the change itself: somebody may have typed, or numbered the rules, since
       const now = unnumberedRules(live, adapter, kind)
-      const at = now.at.slice(0, ids.length).map((pos, i) => ({ pos, text: ruleIdText(ids[i]!) }))
+      const rules = now.at.slice(0, ids.length).map((r, i) => ({ ...r, text: ruleIdText(ids[i]!) }))
+      const criteria = now.criteria.flatMap(({ pos, of, item }) => {
+        const requirement = typeof of === 'string' ? of : ids[of]
+        return requirement ? [{ pos, drop: 0, text: ruleIdText(criterionIdFor(requirement, item)) }] : []
+      })
+      const at = [...rules, ...criteria]
       numbered = at.length
       waiting = now.waiting
       return (tr, id) => {
         if (at.length === 0) return false
+        for (const { pos, drop } of at) if (drop > 0) tr.addMark(pos, pos + drop, suggestionMark(tr.doc.type.schema, 'delete', id))
         proposeInsertions(tr, { id, at })
         return true
       }

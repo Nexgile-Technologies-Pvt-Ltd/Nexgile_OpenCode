@@ -277,7 +277,7 @@ export interface StoreRequest {
   /** In place of `body`: a text as it is, and of which type it is. */
   form?: { type: string; text: string }
   headers?: Readonly<Record<string, string>>
-  /** It changes something over there. Only `OwnIndex` does that. */
+  /** It changes something over there, or is asked on the way to that. Only `OwnIndex` does it. */
   writes?: true
   /** Sent a second time, it would be there twice. So it goes once, whatever happens on its way. */
   once?: true
@@ -301,6 +301,11 @@ export interface SqlLine {
 /** One command of a database that keeps documents. Its values are values and never text. */
 export interface CommandLine {
   run(command: Readonly<Record<string, unknown>>, signal: AbortSignal, more?: { database?: string; writes?: true; takes?: readonly number[] }): Promise<Record<string, unknown>>
+}
+
+/** A question to a graph, in Cypher: https://opencypher.org. Every value stands beside the text under a name. A whole number is one over there, too, and the numbers of a typed array are not. */
+export interface GraphLine {
+  rows(text: string, values: Readonly<Record<string, unknown>>, signal: AbortSignal, writes?: true): Promise<Array<Record<string, unknown>>>
 }
 
 /** A number of a vector has seven digits that say something. All that JSON would write is three times as long. */

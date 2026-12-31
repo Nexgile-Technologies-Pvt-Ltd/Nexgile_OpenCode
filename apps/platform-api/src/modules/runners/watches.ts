@@ -194,7 +194,7 @@ export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
       join workspaces ws on ws.org_id = w.org_id and ws.id = w.workspace_id
       where r.org_id = ${tx.orgId} and r.id = ${e.repositoryId} and r.removed_at is null
         and ws.desired_state = 'stopped' and ws.state <> 'deleted'
-        and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = w.workspace_id and wr.repository_id = r.id)`,
+        and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = coalesce(ws.thread_of, ws.id) and wr.repository_id = r.id)`,
     { name: 'runners.watches_match' },
   )
   if (rows.length === 0) return []
@@ -219,7 +219,8 @@ export interface RunnerGitHubWakesOptions {
   metrics: { runnerGitHubWakes: Counter }
 }
 
-export type GitHubWakeOutcome = 'woken' | 'already' | 'limited' | 'refused'
+/** `waiting`: all workspaces are busy, and it starts by itself when its turn has come (TIM-4). */
+export type GitHubWakeOutcome = 'woken' | 'already' | 'waiting' | 'limited' | 'refused'
 
 /** Wakes the workspaces an event matches; the outcome of each (the bus handler, and tests). */
 export async function wakeForGitEvent(o: Omit<RunnerGitHubWakesOptions, 'bus'>, e: GitEvent): Promise<Map<string, GitHubWakeOutcome>> {
@@ -240,7 +241,7 @@ export async function wakeForGitEvent(o: Omit<RunnerGitHubWakesOptions, 'bus'>, 
         await o.rateLimitStore.hit(key, 1, GITHUB_WAKE_WINDOW_SECONDS)
         o.metrics.runnerGitHubWakes.inc({ outcome: 'woken' })
         o.logger.info('A GitHub event woke a stopped workspace that watches it', { event: 'runner_github_wake', ...fields })
-      }
+      } else if (result === 'waiting') o.metrics.runnerGitHubWakes.inc({ outcome: 'waiting' })
     } catch (err) {
       if (!(err instanceof WorkspaceUnavailableError)) throw err
       out.set(workspaceId, 'refused')

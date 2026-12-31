@@ -217,7 +217,7 @@ export async function defaultConnectionFacts(
   }>`
     select c.id, c.name, c.workspace_scope, c.last_error_code, c.last_error_at,
       (extract(epoch from now() - c.last_error_at) * 1000)::float8 as error_age_ms,
-      exists (select 1 from workspaces w where w.org_id = c.org_id and w.id = c.last_error_workspace_id and w.kind <> 'interactive') as error_by_agent
+      exists (select 1 from workspaces w where w.org_id = c.org_id and w.id = c.last_error_workspace_id and w.kind not in ('interactive', 'thread')) as error_by_agent
     from org_ai_connections c where c.org_id = ${tx.orgId} and c.slug = ${policy.defaultConnectionSlug}`
   const row = rows[0]
   if (!row) return null
@@ -594,8 +594,9 @@ export class AiSettingsService {
   async forRunner(tx: OrgTx, workspaceId: string): Promise<{ answer: RunnerAiSettingsResponse; connectionIds: string[]; hostedModel: boolean }> {
     const version = await aiSettingsVersion(tx)
     const p = await this.getPolicy(tx)
-    // an organisation without AI: no key leaves the store, and no connection of a member counts either
-    if (!p.usesAi) return { answer: { version, connections: [], policy: { allowedModels: [], allowWorkspaceConnections: false } }, connectionIds: [], hostedModel: false }
+    // an organisation without AI: no key leaves the store, and no connection of a member counts either; MCH-3: no agent works in the machine of a build
+    const [build] = await tx.named('ai_settings.is_build')`select 1 from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and kind = 'environment_build'`
+    if (!p.usesAi || build) return { answer: { version, connections: [], policy: { allowedModels: [], allowWorkspaceConnections: false } }, connectionIds: [], hostedModel: false }
     // BRN-4: an agent workspace of only some people's repositories uses the connections of its project's own
     const scoped = await connectionScopeWorkspace(tx, workspaceId)
     const rows = await tx.named('ai_settings.runner_connections')<ConnectionRow & { key_ciphertext: Uint8Array }>`
@@ -680,7 +681,7 @@ export class AiSettingsService {
   private async checkWorkspaces(tx: OrgTx, workspaceIds: readonly string[]): Promise<void> {
     if (workspaceIds.length === 0) return
     const rows = await tx.named('ai_settings.workspaces_check')<{ id: string }>`
-      select id from workspaces where org_id = ${tx.orgId} and id = any(${textArray(workspaceIds)}::uuid[]) and state <> 'deleted' and desired_state <> 'deleted'`
+      select id from workspaces where org_id = ${tx.orgId} and id = any(${textArray(workspaceIds)}::uuid[]) and kind <> 'thread' and state <> 'deleted' and desired_state <> 'deleted'`
     if (rows.length !== workspaceIds.length) refuseIssues([{ path: 'body.workspaceIds', message: 'web.settings.ai.workspaceUnknown' }])
   }
 

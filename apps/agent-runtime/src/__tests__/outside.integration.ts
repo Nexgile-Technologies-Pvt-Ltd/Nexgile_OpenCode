@@ -94,6 +94,18 @@ test('from the email to the answer: the link says nothing of the case, the code 
   for (const word of [secret!, code.replace(' ', ''), JONAS.email]) expect(log).not.toContain(word)
 })
 
+test('the story of the run says the name of somebody who was asked and has done nothing yet, and only to those who may see what the case says', async () => {
+  const { id, aboutId } = await inviteOutside(program, 'question')
+  const [olga, bea] = [await person('Olga', 'operator'), await person('Bea', 'builder')]
+  const { run } = (await call(program, olga, 'GET', `/api/v1/areas/finance/questions/${aboutId}`)).body
+  const story = async (who: typeof olga) => (await call(program, who, 'GET', `/api/v1/areas/finance/runs/${run.id}/events`)).body
+  const [seen, hidden] = [await story(olga), await story(bea)]
+  expect(seen.events.some(({ event }: { event: { type: string } }) => event.type === 'outside.opened')).toBe(false)
+  expect(seen.people[`outside:${id}`]).toBe('Jonas Weber')
+  expect(hidden.events.map(({ event }: { event: { type: string } }) => event.type)).toContain('outside.asked')
+  expect(JSON.stringify(hidden)).not.toContain('Weber')
+})
+
 test('an approval: a no without a reason is refused for the page, and a yes stands with the name in the approval', async () => {
   const invited = await inviteOutside(program, 'approval')
   const browser = await openedBy(program, invited)

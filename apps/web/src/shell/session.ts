@@ -52,6 +52,8 @@ export interface ShellSession {
   user: Me['user']
   memberships: Me['memberships']
   currentOrgId: string | null
+  /** SWI-2: one of the people who run the product, whom the settings of the installation name. */
+  operates?: true
 }
 
 /** `legal`: signed in, but the legal documents must be accepted first (OPS-14). */
@@ -190,7 +192,7 @@ export class SessionStore {
         this.post(signedInMessage(me.user.id))
       }
       const currentOrgId = this.ownOrg(me.memberships) ?? me.currentOrgId
-      this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
+      this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId, ...(me.operates && { operates: true as const }) }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
     } catch (error) {
       if (mine !== this.sequence) return
       const code = (error as { code?: unknown } | null)?.code

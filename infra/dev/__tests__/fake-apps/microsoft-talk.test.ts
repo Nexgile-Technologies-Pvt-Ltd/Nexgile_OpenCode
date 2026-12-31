@@ -73,7 +73,7 @@ describe('a message', () => {
     const mention = { id: 0, mentionText: 'Adam', mentioned: { user: { id: user('adam'), displayName: 'Adam Admin' } } }
     const html = (content: string) => ({ contentType: 'html', content })
     expect((await post(`${at}/messages`, { body: html('<at id="0">Adam</at> please look'), mentions: [mention] })).body.mentions).toHaveLength(1)
-    const card = { id: 'a1', contentType: 'application/vnd.microsoft.card.adaptive', content: '{}' }
+    const card = { id: 'a1', contentType: 'application/vnd.microsoft.card.adaptive', content: JSON.stringify({ type: 'AdaptiveCard', version: '1.4', body: [{ type: 'TextBlock', text: 'Invoice 4711' }] }) }
     expect((await post(`${at}/messages`, { body: html('<attachment id="a1"></attachment>'), attachments: [card] })).status).toBe(201)
     const wrong = [{ body: html('no mark'), mentions: [mention] }, { body: html('<at id="1">Adam</at>') }, { body: { contentType: 'text', content: '<at id="0">Adam</at>' }, mentions: [mention] }, { body: html('x'), attachments: [card] }, {}, { body: {} }, { body: { content: '  ' } }, { body: { content: 'x', contentType: 'markdown' } }, { body: html('x'), mentions: 'Adam' }]
     for (const body of wrong) expect(await refusal(post(`${at}/messages`, body))).toEqual([400, 'BadRequest'])

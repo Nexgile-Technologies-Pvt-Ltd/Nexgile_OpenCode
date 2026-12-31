@@ -15,6 +15,7 @@
  *   A team's own skill tied with `rules: [design.write]` holds too; a writing-rules skill untied with `rules: []` no
  *   longer; a skill of another project never.
  * - Only the Specs agent's turns: another MCP client of the same person writes as before.
+ * - DPH-3: the project's list of cases under the requirements rules, as it is now; a list changed since is read again.
  * - The kill switches `specs.skill_rules` and `specs.agent_chat_skills`.
  * - No skill's text in a log line or an audit row.
  * Run by `bun run test:platform skill-rules` with TEST_DATABASE_URL.
@@ -22,11 +23,15 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { RequirementCaseList } from '@nexgile/platform-client'
+import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
+import { ruleSkillsOf } from '../src/specs/agent-chat/skill-rules.ts'
+import { putProjectCases, readCaseList } from '../src/specs/requirement-cases/list.ts'
 import { createProject, putMember } from '../src/specs/store.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
@@ -440,6 +445,49 @@ describe('only the Specs agent', () => {
     } finally {
       await client.close()
     }
+  })
+})
+
+describe("the project's list of cases (DPH-3)", () => {
+  const suggestRequirement = (id: string) => ({ document: doc.requirements, kind: 'replace', quote: { exact: 'within a minute' }, text: `within ${id} seconds`, note: 'A minute is long', requestId: `cases-${id}-${run}` })
+  const cases = (change: (list: RequirementCaseList) => RequirementCaseList['cases']) =>
+    f.inA(async (tx) => {
+      const list = await readCaseList(tx, f.project.id, true)
+      return putProjectCases(tx, f.ctx, f.people.owner, f.project.id, { version: list.version, cases: change(list).map((c) => ({ id: c.id, on: c.on, ...(c.isOwn ? { name: c.name, question: c.question, example: '', notNeeded: '' } : {}) })) })
+    }, f.people.owner.userId)
+
+  test('stands under the requirements rules only, in the order of the project, without what is switched off; one changed meanwhile is read again', async () => {
+    const turn = await turnOf(f.people.editor)
+    const rules = (await f.inA((tx) => ruleSkillsOf(tx, f.project.id, false, 'requirements.write'))).find((s) => s.source === 'writing-rules/requirements')!.name
+    await withTurn(turn, async (c) => {
+      // off: the rules are as they were before
+      expect((await read(c, rules)).structuredContent.instructions).not.toContain('nothing_yet')
+      expect(codeOf(await call(c, 'suggest_spec_change', suggestRequirement('51')))).toBeNull()
+
+      await setFlag('specs.full_depth', { enabled: true, percent: 100 })
+      // the list was not read yet
+      expect(codeOf(await call(c, 'suggest_spec_change', suggestRequirement('52')))).toBe('rules_not_read')
+      const all = (await read(c, rules)).structuredContent.instructions as string
+      expect(REQUIREMENT_CASE_IDS.filter((id) => !all.includes(`(\`${id}\`)`))).toEqual([])
+      expect((await read(c, 'design-writing-rules')).structuredContent.instructions).not.toContain('nothing_yet')
+      expect(codeOf(await call(c, 'suggest_spec_change', suggestRequirement('53')))).toBeNull()
+
+      // somebody switches one off and adds one while the agent works
+      const own = { id: crypto.randomUUID(), on: true, isOwn: true, isReworded: false, name: 'Works without a network', question: 'What does a person see then?', example: '', notNeeded: '' }
+      await cases((list) => [own, ...list.cases.map((x) => ({ ...x, on: x.id !== 'taken_back' }))])
+      expect(codeOf(await call(c, 'suggest_spec_change', suggestRequirement('54')))).toBe('rules_not_read')
+      const now = (await read(c, rules)).structuredContent.instructions as string
+      expect(now).not.toContain('`taken_back`')
+      expect(now).toContain('1. **Works without a network**')
+      expect(now).toContain('2. **Normal way**')
+      expect(codeOf(await call(c, 'suggest_spec_change', suggestRequirement('55')))).toBeNull()
+
+      // every case off: nothing to ask, and nothing that has to be read for ever
+      await cases((list) => list.cases.map((x) => ({ ...x, on: false })))
+      expect((await read(c, rules)).structuredContent.instructions).not.toContain("## This project's list of cases")
+      expect(codeOf(await call(c, 'suggest_spec_change', suggestRequirement('56')))).toBeNull()
+    })
+    await setFlag('specs.full_depth', null)
   })
 })
 

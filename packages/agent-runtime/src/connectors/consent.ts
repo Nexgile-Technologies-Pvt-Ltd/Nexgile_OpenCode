@@ -79,12 +79,15 @@ export interface Kept extends GivenTokens {
   of: string
   /** What it may do, in the words of the service, or what was asked for when it says nothing. Missing in what was kept before #2011. */
   scope?: string | null
+  /** Tokens of the same account for other interfaces of the vendor, by what each was asked for with. */
+  others?: Readonly<Record<string, OtherToken>>
 }
+export type OtherToken = Pick<GivenTokens, 'access' | 'renewAt' | 'endsAt'>
 
-/** What the service gave for the token `before`. */
+/** What the service gave for the token `before`, and what is kept with it. */
 interface Renewed {
-  before: string
-  now: Kept
+  before: string | null
+  onto(kept: Kept): Kept
 }
 
 interface Asking {
@@ -137,8 +140,10 @@ export class Consents {
   }
 
   /** Where the browser goes, so that somebody agrees. The challenge is of PKCE (S256). */
-  urlOf({ signIn: { authorize_url, client_id, scope, audience, resource, extra, knowsNoPkce } }: Found, { state, challenge }: { state: string; challenge: string }): string {
+  urlOf({ signIn: { authorize_url, client_id, scope: own, audience, resource, extra, knowsNoPkce, elsewhere } }: Found, { state, challenge }: { state: string; challenge: string }): string {
     const url = new URL(authorize_url)
+    // the page takes the rights of several interfaces at once, and the token is for one of them
+    const scope = elsewhere ? [own, ...Object.values(elsewhere.asked)].filter(Boolean).join(' ') : own
     const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, ...(audience !== undefined && { audience }), resource, state, ...(!knowsNoPkce && { code_challenge: challenge, code_challenge_method: 'S256' }) }
     for (const [name, value] of Object.entries(asks)) if (value !== undefined) url.searchParams.set(name, value)
     return url.href
@@ -167,10 +172,10 @@ export class Consents {
 
   private async exchanged(areaId: string, found: Found, { code, verifier }: Came): Promise<Exchanged> {
     try {
-      const given = await this.asked(found, await this.clientOf(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: this.deps.redirectUri, ...(!found.signIn.knowsNoPkce && { code_verifier: verifier }) })
+      const given = await this.asked(found, await this.clientOf(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: this.deps.redirectUri, ...(!found.signIn.knowsNoPkce && { code_verifier: verifier }), ...forItself(found) })
       const { isEndGuessed, ...tokens } = given
       // nobody has to agree again after a guess: ClickUp and an OAuth app of GitHub give tokens without an end, and nothing to renew them with
-      return { kind: 'given', kept: { ...tokens, ...(isEndGuessed && tokens.refresh === null && UNTIL_REFUSED), of: fingerprint(found), scope: scopeOf(found, given, found.signIn.scope ?? null) } }
+      return { kind: 'given', kept: { ...tokens, ...(isEndGuessed && tokens.refresh === null && UNTIL_REFUSED), of: fingerprint(found), scope: scopeOf(found, given, found.signIn.scope ?? null, Object.keys(found.signIn.elsewhere?.asked ?? {})) } }
     } catch (error) {
       if (!(error instanceof CallFailure)) throw error
       return { kind: error instanceof TokenRefused && error.isOver ? 'ended' : error.mayPass ? 'down' : 'wrong', message: error.message }
@@ -188,13 +193,22 @@ export class Consents {
   }
 
   /** What a call signs in with. `refused`: the system did not accept this token. Rejects with a `CallFailure`. */
-  async accessOf(areaId: string, holder: Holder, refused: string | null = null): Promise<Kept> {
+  accessOf(areaId: string, holder: Holder, refused: string | null = null): Promise<Kept> {
+    return this.heldFor(areaId, holder, refused, null)
+  }
+
+  /** The same account at another interface of the vendor, which takes a token of its own: the service gives one for what `scope` names. */
+  async otherOf(areaId: string, holder: Holder, scope: string, refused: string | null = null): Promise<string> {
+    return tokenIn(await this.heldFor(areaId, holder, refused, scope), scope)!.access
+  }
+
+  private async heldFor(areaId: string, holder: Holder, refused: string | null, forScope: string | null): Promise<Kept> {
     const kept = await this.deps.store.inArea(areaId, (tx) => this.keptIn(tx, holder), `${holder.label}.read`)
-    if (this.holds(kept, refused)) return kept
-    const key = JSON.stringify([areaId, ...holder.boundTo(areaId)])
+    if (this.holds(tokenIn(kept, forScope), refused)) return kept
+    const key = JSON.stringify([areaId, ...holder.boundTo(areaId), forScope])
     let renewing = this.renewing.get(key)
     if (!renewing) {
-      renewing = this.renew(areaId, holder, refused, kept.found).finally(() => this.renewing.delete(key))
+      renewing = this.renew(areaId, holder, refused, kept.found, forScope).finally(() => this.renewing.delete(key))
       this.renewing.set(key, renewing)
     }
     return renewing
@@ -232,8 +246,8 @@ export class Consents {
     throw holder.nothing('over')
   }
 
-  private holds({ access, renewAt }: Kept, refused: string | null): boolean {
-    return access !== refused && this.deps.clock.now().getTime() < renewAt
+  private holds(token: OtherToken | null, refused: string | null): boolean {
+    return token !== null && token.access !== refused && this.deps.clock.now().getTime() < token.renewAt
   }
 
   /**
@@ -244,7 +258,7 @@ export class Consents {
    * When the database breaks before the answer is written, the service may have forgotten the old refresh token already. So the answer is
    * kept here and written when the database is back.
    */
-  private async renew(areaId: string, holder: Holder, refused: string | null, { row }: Found): Promise<Kept> {
+  private async renew(areaId: string, holder: Holder, refused: string | null, { row }: Found, forScope: string | null): Promise<Kept> {
     const { store, clock } = this.deps
     const { connection, label } = holder
     const leave = await this.renewals.enter(RENEWALS, AbortSignal.timeout(RENEW_WITHIN_MS)).catch(() => {
@@ -255,21 +269,28 @@ export class Consents {
     let asking: Promise<Renewed> | null = null
     const renewed = await store.inArea(areaId, async (tx): Promise<Kept | null> => {
       const { found, ...kept } = await this.keptIn(tx, holder, { hold: true })
-      if (this.holds(kept, refused)) return kept
-      const stillHolds = kept.access !== refused && clock.now().getTime() < kept.endsAt
+      const held = tokenIn(kept, forScope)
+      if (this.holds(held, refused)) return kept
+      const stillHolds = held !== null && held.access !== refused && clock.now().getTime() < held.endsAt
       let news: Renewed | null = null
       try {
         if (kept.refresh !== null) {
           if (found.row.secret !== row.secret) throw new CallFailure('not_sent', SETTINGS_AWAY, `The settings of the connection "${connection}" have just changed.`, true)
-          asking = this.asked(found, client(), { grant_type: 'refresh_token', refresh_token: kept.refresh })
-            .then(({ isEndGuessed: _, ...given }) => ({ before: kept.access, now: { ...given, refresh: given.refresh ?? kept.refresh, of: kept.of, scope: scopeOf(found, given, kept.scope ?? null) } }))
+          asking = this.asked(found, client(), { grant_type: 'refresh_token', refresh_token: kept.refresh, ...(forScope === null ? againForItself(found, kept) : { scope: withRefresh(found, forScope) }) })
+            .then(({ isEndGuessed: _, ...given }) => ({ before: held?.access ?? null, onto: (now) => this.withNew(found, now, given, forScope) }))
           news = await asking
         }
       } catch (error) {
         if (!(error instanceof TokenRefused && error.isOver) && !stillHolds) throw error
       }
-      if (news) await this.write(tx, holder, news.now)
-      if (news || stillHolds) return news?.now ?? kept
+      if (news) {
+        const now = news.onto(kept)
+        await this.write(tx, holder, now)
+        return now
+      }
+      if (stillHolds) return kept
+      // the account goes on everywhere else, so nothing of it ends
+      if (forScope !== null) throw new CallFailure('not_sent', NOT_ALLOWED, `The account at "${connection}" has not agreed to the interface that this needs (${forScope}). Somebody has to connect it again, and an administrator over there may have to agree first.`)
       await holder.change(tx, { end: 'over' }, clock.now())
       return null
     }, `${label}.renew`)
@@ -277,7 +298,7 @@ export class Consents {
         // the transaction can be over before the service has answered
         const news = isAway(error) && asking ? await asking.catch(() => null) : null
         if (news === null) throw error
-        return this.writeLate(areaId, holder, news)
+        return this.writeLate(areaId, holder, news, forScope)
       })
       .finally(leave)
     // thrown only here, because the end of the access has to be written
@@ -285,12 +306,22 @@ export class Consents {
     return renewed
   }
 
+  /** What is kept, with what the service has just given: for the system itself, or for another interface of its vendor. */
+  private withNew(found: Found, kept: Kept, given: GivenTokens, forScope: string | null): Kept {
+    const now = this.deps.clock.now().getTime()
+    const others = Object.fromEntries(Object.entries(kept.others ?? {}).filter(([, { endsAt }]) => now < endsAt))
+    const refresh = given.refresh ?? kept.refresh
+    if (forScope !== null) return { ...kept, refresh, others: { ...others, [forScope]: { access: given.access, renewAt: given.renewAt, endsAt: given.endsAt } } }
+    const elsewhere = wordsOf(kept.scope).filter((word) => isElsewhere(found, word))
+    return { ...given, refresh, of: kept.of, scope: scopeOf(found, given, kept.scope ?? null, elsewhere), ...(Object.keys(others).length > 0 && { others }) }
+  }
+
   private async write(tx: AreaTx, holder: Holder, now: Kept): Promise<void> {
     await holder.change(tx, { sealed: this.sealed(tx.area, holder, now) }, this.deps.clock.now())
   }
 
   /** Writes the new tokens when the database is back, and gives those that hold then. What happened to the access meanwhile comes first. */
-  private async writeLate(areaId: string, holder: Holder, news: Renewed): Promise<Kept> {
+  private async writeLate(areaId: string, holder: Holder, news: Renewed, forScope: string | null): Promise<Kept> {
     const { store, clock } = this.deps
     const late = await untilItAnswers({ clock, signal: new AbortController().signal }, () =>
       store.inArea(areaId, async (tx) => {
@@ -301,9 +332,11 @@ export class Consents {
         // somebody took it back, or it is not for this address any more
         if (kept instanceof CallFailure) return kept
         // another program was faster, or this was written and nobody heard so
-        if (kept.access !== news.before) return kept
-        await this.write(tx, holder, news.now)
-        return news.now
+        if ((tokenIn(kept, forScope)?.access ?? null) !== news.before) return kept
+        const { found: _, ...before } = kept
+        const now = news.onto(before)
+        await this.write(tx, holder, now)
+        return now
       }, `${holder.label}.renewed_late`))
     if (late instanceof CallFailure) throw late
     return late
@@ -359,5 +392,32 @@ export class Consents {
 
 const fingerprint = ({ row, signIn }: Found): string => createHash('sha256').update(JSON.stringify([row.kind, addressOf(row.settings), signIn.token_url, signIn.client_id, ...(signIn.issuer === undefined ? [] : [signIn.issuer])])).digest('hex')
 
-/** What the access may do. A service that says nothing has given what was asked for (RFC 6749, 5.1), or left it as it was at a renewal (6). */
-const scopeOf = ({ signIn }: Found, { scope }: Pick<GivenTokens, 'scope'>, before: string | null): string | null => (signIn.asksOtherwise ? null : ((signIn.saysNoRights ? null : scope) ?? before))
+/** What the access may do. A service that says nothing has given what was asked for (RFC 6749, 5.1), or left it as it was at a renewal (6). It says it only of the interface for which the token is, so what was agreed to `elsewhere` stands behind it. */
+function scopeOf(found: Found, { scope }: Pick<GivenTokens, 'scope'>, before: string | null, elsewhere: readonly string[]): string | null {
+  const { signIn } = found
+  if (signIn.asksOtherwise) return null
+  const here = (signIn.saysNoRights ? null : scope) ?? before
+  return here === null || elsewhere.length === 0 ? here : [...new Set([...wordsOf(here), ...elsewhere])].join(' ')
+}
+
+const wordsOf = (scope: string | null | undefined): string[] => (scope ?? '').split(/\s+/).filter((word) => word !== '')
+const isElsewhere = ({ signIn: { elsewhere } }: Found, word: string): boolean => elsewhere?.begins.some((begin) => word.startsWith(begin)) === true
+/** `forScope`: of another interface of the vendor. Null: nobody has asked for that one yet. */
+const tokenIn = (kept: Kept, forScope: string | null): OtherToken | null => (forScope === null ? kept : (kept.others?.[forScope] ?? null))
+
+/**
+ * Who agreed to rights of several interfaces gets a token for one of them, and the question says for which: "The scopes must all be from a single
+ * resource" (https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow#request-an-access-token-with-a-client_secret).
+ */
+const forItself = ({ signIn: { scope, elsewhere } }: Found): { scope?: string } => (scope !== undefined && Object.keys(elsewhere?.asked ?? {}).length > 0 ? { scope } : {})
+/** At a renewal it is what was agreed to, and not what the settings want by now. */
+function againForItself(found: Found, { scope }: Kept): { scope?: string } {
+  const words = wordsOf(scope)
+  const own = words.filter((word) => !isElsewhere(found, word))
+  return own.length === words.length || own.length === 0 ? {} : { scope: withRefresh(found, own.join(' ')) }
+}
+/** Only the other interface is out of reach. */
+const NOT_ALLOWED = 'not_allowed'
+/** Without this word the service gives nothing with which the next token is asked for. */
+const OFFLINE = 'offline_access'
+const withRefresh = ({ signIn }: Found, scope: string): string => (wordsOf(signIn.scope).includes(OFFLINE) && !wordsOf(scope).includes(OFFLINE) ? `${OFFLINE} ${scope}` : scope)

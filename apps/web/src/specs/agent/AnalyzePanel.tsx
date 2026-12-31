@@ -16,6 +16,7 @@ import { findingWords, type FindingWords } from '@nexgile/spec-editor/finding-wo
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { JobInLine, waitingJob } from '../../cloud/line/JobInLine'
 import { placeFindings } from '../checks/placement'
 import { revealRange } from '../editor/reveal'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
@@ -80,6 +81,7 @@ export function AnalyzePanelView(p: AnalyzePanelViewProps) {
       <p role="status" aria-live="polite" className="text-label-sm" data-analyze-status={job === undefined ? 'loading' : (job?.status ?? 'none')}>
         {analyzeStatusLine(job, t)}
       </p>
+      {job && <JobInLine projectId={job.projectId} jobId={waitingJob(job)} />}
       {job?.status === 'failed' && <JobTrouble projectId={job.projectId} errorCode={job.errorCode} at={job.createdAt} />}
       {p.problem && (
         <div data-analyze-problem={p.problem.key}>

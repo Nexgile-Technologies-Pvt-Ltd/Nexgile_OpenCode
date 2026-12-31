@@ -9,7 +9,7 @@ import {
   MAX_TERM_USES,
   replacementFor,
   TERM_LIMITS,
-  TERMINOLOGY_HEADING_NAMES,
+  TERMINOLOGY_HEADING_NAMES, TERMINOLOGY_WHOLE_HEADINGS,
   terminologyEntries,
   termKey,
   termLanguageOf,
@@ -413,6 +413,14 @@ describe('a language without spaces between its words', () => {
       expect([name, terminologyEntries(`## ${name}\n\n- **word**: its meaning\n`).map((e) => e.term)]).toEqual([name, ['word']]);
       expect([name, terminologyEntries(`## ${name.toUpperCase()} of the feature\n\n- **word**: its meaning\n`).length]).toEqual([name, 1]);
       expect([name, terminologyEntries(`## ${name}x\n\n- **word**: its meaning\n`).length]).toEqual([name, 0]);
+    }
+  });
+
+  test('the section Words of a feature page is one, and "Words to avoid" is none (DPH-2)', () => {
+    for (const name of TERMINOLOGY_WHOLE_HEADINGS) {
+      expect(name).toMatch(/^\p{L}+$/u);
+      for (const heading of [name, name.toUpperCase(), `**${name}**`, `${name} ##`]) expect([heading, terminologyEntries(`## ${heading}\n\n- **word**: its meaning\n`).map((e) => e.term)]).toEqual([heading, ['word']]);
+      for (const heading of [`${name} to avoid`, `${name}x`]) expect([heading, terminologyEntries(`## ${heading}\n\n- **word**: its meaning\n`)]).toEqual([heading, []]);
     }
   });
 

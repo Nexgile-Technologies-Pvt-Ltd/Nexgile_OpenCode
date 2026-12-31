@@ -24,7 +24,7 @@ import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { projectPeople, type ProjectPerson, type SpecsProjectRef } from '../authz.ts'
 import { arrangeFeatures, liveFeatures, type ArrangedFeature } from '../feature-tree.ts'
-import { checkableRules, type CheckableRule } from '../rule-certainty.ts'
+import { checkableRules, HOLDS, type CheckableRule } from '../rule-certainty.ts'
 import { samplesToGrade } from '../rule-samples/store.ts'
 import { verdictOf, type Said } from './settle.ts'
 import { answeredBy, answersOf, checksById, checksOfRules, confirmersOf, countAnswered, mayAnswer, noCounts, waitingCounts, waitingFor, type AnswerRow, type CheckRow } from './store.ts'
@@ -197,7 +197,7 @@ const lightChecks = (tx: OrgTx, projectId: string) => tx.named('specs.rule_check
          coalesce(o.state not in ('proposed', 'open'), false) as settled,
          exists (select 1 from spec_suggestions p where p.org_id = c.org_id and p.id = c.proposal_id and p.status = 'pending') as proposed
   from rule_checks c
-  join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id and r.gone_at is null
+  join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id and r.gone_at is null and ${HOLDS(tx, tx.fragment`r`)}
   join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
   left join users u on u.id = c.expert_user_id
   left join spec_suggestions s on s.org_id = c.org_id and s.id = c.suggestion_id

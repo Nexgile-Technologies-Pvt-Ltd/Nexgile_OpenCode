@@ -1,0 +1,29 @@
+# MCH-9 (#2334): a customer's machine as a service of systemd. `nexgile-machine pair` puts this file into /etc/systemd/system; docs/cloud/own-machines.md explains it.
+[Unit]
+Description=Nexgile Machine: runs workspaces of Nexgile on this machine, and only calls out
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+ExecStart=/usr/local/bin/nexgile-machine run
+# HTTPS_PROXY=http://proxy.example.test:3128, when the way out is a proxy
+EnvironmentFile=-/etc/nexgile-machine/environment
+# Whoever may use Docker is root on the machine in all but name, so the program is root and says so.
+User=root
+StateDirectory=nexgile-machine
+StateDirectoryMode=0700
+Restart=always
+RestartSec=5
+# It ends its worker itself. The workspaces are containers of Docker and go on without it.
+KillMode=mixed
+TimeoutStopSec=60
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

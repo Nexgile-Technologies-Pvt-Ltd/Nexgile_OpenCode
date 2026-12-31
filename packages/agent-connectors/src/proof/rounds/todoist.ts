@@ -2,6 +2,7 @@ import type { Round } from '../round.ts'
 import { always, has } from './help.ts'
 
 export const todoist: Round = {
+  there: { 'find-tasks': { filter: 'all' } },
   back: { 'make-task': ({ task }) => ['delete-task', { task }] },
   async run({ read, make, change, start, refused, pick, name, day }) {
     const { project } = pick(await read('find-projects', {}), always, 'a project')

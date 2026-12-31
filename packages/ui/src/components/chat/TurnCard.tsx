@@ -11,6 +11,7 @@ import { htmlPreviewFiles, type HtmlPreviewFile } from './ui-preview-files'
 import { HtmlPreviewButtons } from './HtmlPreviewButtons'
 import { turnOfficeFiles } from './office-files'
 import { OfficeFileCards } from './OfficeFileCards'
+import { ScreenFilmCard, turnScreenFilms } from './ScreenFilmCard'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
 import { Markdown, RunCommandProvider, useRunCommand, type FileOpenHandler } from '../markdown'
@@ -1983,6 +1984,8 @@ export const TurnCard = React.memo(function TurnCard({
 
   // The Word, PowerPoint and Excel files the finished turn wrote, each as a card (ART-44)
   const officeFiles = isComplete ? turnOfficeFiles(activities) : []
+  // The films of programs on the workspace's screen (MCH-7)
+  const screenFilms = isComplete ? turnScreenFilms(activities) : []
 
   // A turn is a quiet work log + the answer, 10px apart (spec §7.4, mockup `.turn`), on the left of
   // the column with the right side free, as the person's bubble leaves the left side free
@@ -2127,6 +2130,8 @@ export const TurnCard = React.memo(function TurnCard({
       {!animateResponse && response && !isBuffering && (
         <div className="select-text">{renderResponse(response, changesCard)}</div>
       )}
+
+      {screenFilms.map((film, index) => <ScreenFilmCard key={film.video ?? index} film={film} />)}
 
       {officeFiles.length > 0 && <OfficeFileCards paths={officeFiles} />}
 

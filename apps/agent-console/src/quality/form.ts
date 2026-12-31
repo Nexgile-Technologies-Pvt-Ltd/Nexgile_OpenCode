@@ -122,8 +122,15 @@ export function severityProblem(upTo: UpTo, scale: ScaleOfJudge | null | undefin
   return word === null ? null : { why: 'further', severity: word }
 }
 
+const MONEY = { least: 0.000001, most: 999_999.99 } as const
 /** The shortest time of quiet that the Runtime takes, and the longest: a week. */
 const QUIET = { least: 5, most: 10_080 } as const
+
+/** What somebody wrote as money, or null when it is none. */
+export function moneyOf(text: string): number | null {
+  const found = numberIn(text, MONEY)
+  return 'problem' in found ? null : found.number
+}
 
 /** `scales`: of the judges that somebody can choose. */
 export function valueOf(draft: QualityDraft, scales: ReadonlyMap<string, ScaleOfJudge> = new Map()): { value: QualityValue } | { problems: Problems } {
@@ -151,11 +158,11 @@ export function valueOf(draft: QualityDraft, scales: ReadonlyMap<string, ScaleOf
   const parts = MORE_PARTS.filter((part) => draft.more?.[part] !== undefined)
   if (draft.isOff && parts.length === 0) problems.parts = 'quality.form.parts.missing'
   const { warnUnder, ...first } = draft.isOff ? ({} as Partial<SampleValue>) : sampleOf(draft, (field) => field)
-  const money = read('money', draft.money, { least: 0.000001, most: 999_999.99 }, 'quality.form.money.wrong').text
+  const money = read('money', draft.money, MONEY, 'quality.form.money.wrong').text
   const more = parts.map((part): [MorePart, KindValue] => {
     const one = draft.more![part]!
     const sample = sampleOf(one, (field) => `${part}.${field}`)
-    const its = one.money.trim() === '' ? null : read(`${part}.money`, one.money, { least: 0.000001, most: 999_999.99 }, 'quality.form.money.wrong').text
+    const its = one.money.trim() === '' ? null : read(`${part}.money`, one.money, MONEY, 'quality.form.money.wrong').text
     if (its !== null && !problems[`${part}.money`] && !problems.money && Number(its) > Number(money)) problems[`${part}.money`] = 'quality.form.money.more'
     const quiet = part === 'talks' ? read('talks.quietMinutes', one.quietMinutes, { ...QUIET, isWhole: true }, 'quality.form.quietMinutes.wrong').number : null
     return [part, { ...sample, ...(its !== null && { money: its }), ...(quiet !== null && { quietMinutes: quiet }), ...(part === 'calls' && { only: one.only }) }]
@@ -202,18 +209,54 @@ export interface FormPart {
   id: 'first' | MorePart
   /** Of these only those that the agent does. */
   kinds: WorkKind[]
+  /** Answers of an agent that works in no workflow: there is nothing that they could be apart from. */
+  isAlone?: true
 }
 /** The parts that stand in the form for this agent. What somebody has set before stands there too, also when the agent does no such work any more. */
 export function partsFor({ does }: Pick<Choices[number], 'does'>, draft: Pick<QualityDraft, 'isOff' | 'more'>): FormPart[] {
   const isApart = draft.more?.answers !== undefined
   const first = (['run', 'answer'] as const).filter((kind) => does.includes(kind) && (kind === 'run' || !isApart))
+  const hasFirst = first.length > 0 || !draft.isOff
   return [
-    ...(first.length > 0 || !draft.isOff ? [{ id: 'first' as const, kinds: first.length > 0 ? first : (['run'] as WorkKind[]) }] : []),
+    ...(hasFirst ? [{ id: 'first' as const, kinds: first.length > 0 ? first : (['run'] as WorkKind[]) }] : []),
     // only of an agent that has both can they be apart
-    ...((does.includes('run') && does.includes('answer')) || isApart ? [{ id: 'answers' as const, kinds: ['answer' as const] }] : []),
+    ...((does.includes('run') && does.includes('answer')) || isApart ? [{ id: 'answers' as const, kinds: ['answer' as const], ...(!hasFirst && { isAlone: true as const }) }] : []),
     ...(does.includes('talk') || draft.more?.talks ? [{ id: 'talks' as const, kinds: ['talk' as const] }] : []),
     ...(does.includes('call') || draft.more?.calls ? [{ id: 'calls' as const, kinds: ['call' as const] }] : []),
   ]
+}
+/** Turns a kind on or off. Answers that become apart from the runs take the judges with them that look at answers. */
+export function withPart(draft: QualityDraft, part: MorePart, isOn: boolean, language: Texts['language'], judges: readonly JudgeChoice[]): QualityDraft {
+  if (!isOn) return { ...draft, more: { ...draft.more, [part]: undefined } }
+  const first = firstOf(language, part)
+  if (part !== 'answers' || draft.isOff) return { ...draft, more: { ...draft.more, [part]: first } }
+  const sees = (kind: WorkKind) => (id: string): boolean => judges.find((one) => one.id === id)?.kinds.includes(kind) ?? kind === 'run'
+  const { percent, atLeast, atMost, warnUnder, severities } = draft
+  const [ofRuns, ofAnswers] = [draft.judges.filter(sees('run')), draft.judges.filter(sees('answer'))]
+  const only = (ids: readonly string[]) => Object.fromEntries(Object.entries(severities).filter(([id]) => ids.includes(id)))
+  return { ...draft, judges: ofRuns, severities: only(ofRuns), more: { ...draft.more, answers: { ...first, percent, atLeast, atMost, warnUnder, judges: ofAnswers, severities: only(ofAnswers) } } }
+}
+
+/** What a day costs, for each part that is on and has nothing wrong in it, and for all of them. */
+export function expectedOf(agent: Choices[number], draft: QualityDraft, scales: ReadonlyMap<string, ScaleOfJudge>): { parts: Partial<Record<FormPart['id'], Expected>>; all: number | null } {
+  const parts: Partial<Record<FormPart['id'], Expected>> = {}
+  let isWhole = true
+  const one = (part: FormPart, alone: QualityDraft, chosen: readonly string[]): void => {
+    const read = valueOf(alone, scales)
+    if ('problems' in read) return void (isWhole = false)
+    const { value } = read
+    const sample = part.id === 'first' ? value : value[part.id]!
+    const runsADay = part.kinds.reduce((sum, kind) => sum + agent.aDay[kind], 0)
+    const found = expected({ runsADay, judges: judgesIn(agent.judges, part), tools: part.id === 'calls' ? agent.tools : 1 }, { percent: sample.percent!, atLeast: sample.atLeast!, atMost: sample.atMost!, money: sample.money ?? value.money, judges: chosen })
+    parts[part.id] = found
+  }
+  for (const part of partsFor(agent, draft)) {
+    if (part.id === 'first') {
+      if (!draft.isOff) one(part, { ...draft, more: {} }, draft.judges)
+    } else if (draft.more?.[part.id]) one(part, { ...draft, isOff: true, more: { [part.id]: draft.more[part.id] } }, draft.more[part.id]!.judges)
+  }
+  const costs = Object.values(parts).map(({ costUsd }) => costUsd)
+  return { parts, all: !isWhole || costs.includes(null) ? null : costs.reduce<number>((sum, cost) => sum + cost!, 0) }
 }
 /** The judges that have something to look at in this part, each with what it costs there. */
 export const judgesIn = (judges: readonly JudgeChoice[], { kinds }: Pick<FormPart, 'kinds'>): JudgeChoice[] =>
@@ -232,7 +275,7 @@ export type NotOffered = Omit<Choices[number]['others'][number], 'ready' | 'titl
 export type WhyOf = Pick<Fits, 'what' | 'count'> & { why: NotOffered['why'] }
 
 /** What stands where in the form. `taken`: the judges that are chosen. */
-export function offerOf({ judges, others }: Pick<Choices[number], 'judges' | 'others'>, taken: readonly string[]): Offer {
+export function offerOf({ judges, others }: { judges: readonly JudgeChoice[]; others: Choices[number]['others'] }, taken: readonly string[]): Offer {
   const of = (state: Fits['state']): JudgeChoice[] => judges.filter(({ fits }) => fits?.state === state)
   const nothing = of('nothing')
   return {

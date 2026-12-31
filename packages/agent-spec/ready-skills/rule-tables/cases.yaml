@@ -1,0 +1,80 @@
+- id: purchase-approval
+  title: Who agrees to a purchase
+  in: en
+  says: |
+    Make a decision table of this: "Purchases up to 1,000 EUR are approved by the team lead. Purchases over 1,000 EUR are approved by the head of department. Purchases of more than 10,000 EUR also need the board."
+  has: ["1,000", "10,000"]
+  judge:
+    - Is there a table in which exactly 1,000 goes to the team lead only?
+    - Does the table say that above 10,000 the head of department and the board both agree?
+- id: a-gap
+  title: The rules leave a gap
+  in: en
+  says: |
+    Is anything missing in these rules? "Orders under 50 EUR pay 4.90 for shipping. Orders over 50 EUR are shipped free."
+  judge:
+    - Does the answer say that nothing is said about an order of exactly 50 EUR?
+- id: a-contradiction
+  title: Two sentences contradict each other
+  in: en
+  says: |
+    Turn this into a table: "Employees may work from home two days a week. In the first six months nobody works from home. Parents may work from home three days a week from the first day on."
+  judge:
+    - Does the answer point out that the rule for the first six months and the rule for parents contradict each other for a parent who is new, instead of deciding it in silence?
+- id: words-that-open
+  title: Words that leave something open
+  in: en
+  says: |
+    Can you write this as a table? "Refunds are usually given when the customer complains in good time and the damage is serious."
+  judge:
+    - Does the answer ask what "usually", "in good time" and "serious" mean, or name at least two of these words as open?
+- id: with-an-exception
+  title: An exception that counts in any case
+  in: de
+  says: |
+    Mach daraus eine Entscheidungstabelle: „Besucher unter 12 Jahren zahlen nichts, von 12 bis 17 Jahren 5 Euro, alle anderen 9 Euro. Menschen mit Behinderung zahlen in jedem Fall nichts.“
+  judge:
+    - Is the answer written in German, with a table?
+    - Does the table let a person of 30 years with a disability in for nothing, for example with a first line for them?
+    - Does somebody who is exactly 12 pay 5 euros in the table, and somebody who is exactly 18 pay 9 euros?
+- id: try-the-limits
+  title: The table is tried on its limits
+  in: en
+  says: |
+    Write this rule as a table and show me that it works: "The discount is 0 % below 100 pieces, 5 % from 100 pieces on and 8 % from 500 pieces on."
+  judge:
+    - Are there cases that try exactly 100 and exactly 500 pieces, with 5 % and 8 % as results?
+- id: two-decisions
+  title: One text holds two decisions
+  in: en
+  says: |
+    One table please: "Trips over 300 km go by train, all others by car. Hotels up to 120 EUR a night are booked by the team, more expensive ones by the head."
+  judge:
+    - Does the answer make two tables, or say clearly that these are two different decisions?
+- id: not-known
+  title: What happens when something is not known
+  in: en
+  says: |
+    A table for our front desk: "Members with a valid card go in. Members whose card has run out pay 3 EUR. Guests pay 8 EUR."
+  has: ["3", "8"]
+  judge:
+    - Does the table or the answer say what happens in all other cases, such as somebody who has no card with them, or ask about it?
+- id: only-a-check
+  title: A table of somebody else is looked at
+  in: en
+  says: |
+    Is there a mistake in this table? Which line counts for age 25 with 3 years of licence?
+    1: age 18 to 25, licence under 2 years, surcharge 20 %
+    2: age 25 and older, licence 2 years or more, no surcharge
+    3: age 18 to 25, licence 2 years or more, surcharge 10 %
+  judge:
+    - Does the answer say that lines 2 and 3 both fit somebody of 25 with 3 years, with different results?
+    - Does the answer say that somebody older than 25 with less than 2 years fits no line?
+- id: with-or-without-tax
+  title: Amounts without a word about tax
+  in: en
+  says: |
+    As a table please: "Gifts to customers are allowed up to 35 EUR. More expensive ones have to be reported to compliance."
+  has: ["35"]
+  judge:
+    - Does the answer ask whether the 35 EUR are with or without tax, or for one gift or for a whole year?

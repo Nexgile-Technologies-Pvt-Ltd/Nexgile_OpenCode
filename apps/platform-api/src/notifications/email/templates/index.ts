@@ -48,7 +48,7 @@ const orgPath = (ctx: PathContext) => `/o/${enc(ctx.orgSlug)}`
 /** The guests of a project, for those who invite them. */
 const guestsOf = (ctx: RenderContext, projectKey: string) => `${orgPath(ctx)}/specs/${enc(projectKey)}/settings/guests`
 const reason = (ctx: RenderContext): Msg => ({
-  key: ctx.mandatory ? `${P}.layout.reason_mandatory` : ctx.guest ? `${P}.layout.reason_guest` : `${P}.layout.reason`,
+  key: ctx.mandatory ? `${P}.layout.reason_mandatory` : ctx.fixed ? `${P}.layout.reason_fixed` : ctx.guest ? `${P}.layout.reason_guest` : `${P}.layout.reason`,
   params: { orgName: ctx.orgName },
 })
 /** A guest's page of the organisation, or one of their documents there (SGN-2). */
@@ -58,7 +58,7 @@ const guestPath = (ctx: PathContext, documentId?: string) => `/shared/${enc(ctx.
  * `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>&thread=<thread>`: the project's chat with the thread open beside
  * it. The workspace page without a project.
  */
-export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug: string | null, threadId: string | null = null): string {
+export function threadPath(ctx: PathContext, workspaceId: string, projectSlug: string | null, threadId: string | null = null): string {
   const page = `${orgPath(ctx)}/agents/w/${enc(workspaceId)}`
   return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}${threadId ? `&thread=${enc(threadId)}` : ''}` : page
 }
@@ -106,6 +106,29 @@ const thread =
 function longDate(iso: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
+
+/** CTL-1: a budget of the organisation, or of the person who reads this. The new one begins at midnight where the organisation is. */
+const budget =
+  (whose: 'organization' | 'person'): EmailTemplate<'budget.organization' | 'budget.person'> =>
+  (data, ctx) => {
+    const key = `${P}.budget.${whose}`
+    const params = {
+      orgName: ctx.orgName,
+      percent: data.percent,
+      amount: new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(data.amountUsd),
+      period: String(ctx.t(`${P}.budget.periods.${data.period}`)),
+      work: String(ctx.t(`web.budgets.work.${data.work}`)),
+      date: `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.resetsAt))} (${data.timeZone})`,
+    }
+    const subject: Msg = { key: `${key}.subject_${data.mark}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.budget.used`, params }, { key: `${key}.body_${data.mark}`, params }],
+      action: { label: { key: `${key}.action` }, href: whose === 'organization' ? `${orgPath(ctx)}/settings/usage` : '/account/usage' },
+      reason: reason(ctx),
+    }
+  }
 
 const usd = (amount: number) => new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(amount)
 
@@ -399,6 +422,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'budget.organization': budget('organization'),
+  'budget.person': budget('person'),
   'api_token.expiring': (data, ctx) => {
     const params = { name: data.name, orgName: ctx.orgName, date: longDate(data.expiresAt) }
     if (data.directory) {
@@ -469,6 +494,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // PRQ-6: for the person whose name stands on commits
+  'git.account_needed': (data, ctx) => {
+    const params = { orgName: ctx.orgName, host: data.host }
+    const what = data.why === 'asked' && data.several ? 'several' : data.why
+    const subject: Msg = { key: `${P}.git.account_needed.${what}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.git.account_needed.${what}.body`, params }],
+      action: { label: { key: `${P}.git.account_needed.action` }, href: '/account/git-accounts' },
+      reason: reason(ctx),
+    }
+  },
   // QAL: what the provider said, and what stands still until somebody repairs it
   'ai.connection_failing': (data, ctx) => {
     const base = `${P}.ai.connection_failing`
@@ -481,6 +519,26 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/ai` },
       reason: reason(ctx),
     }
+  },
+  // SCN-1: that there is something to look at, and in which repository; never what it is or where
+  'security.findings.new': (data, ctx) => {
+    const base = `${P}.security.findings.new`
+    const isFull = ctx.detail === 'full'
+    const params = { orgName: ctx.orgName, count: data.count, ...(isFull ? { repository: data.repository } : {}) }
+    const subject: Msg = { key: `${base}.subject${isFull ? '' : 'Minimal'}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.why === 'taken' ? 'taken' : 'over'}`, params: { count: data.count } }, { key: `${base}.where` }],
+      action: { label: { key: `${base}.action`, params: { count: data.count } }, href: `${orgPath(ctx)}/agents/security${data.findingId ? `/${enc(data.findingId)}` : `?repository=${enc(data.repositoryId)}`}` },
+      reason: reason(ctx),
+    }
+  },
+  'security.finding.assigned': (data, ctx) => {
+    const base = `${P}.security.finding.assigned`
+    const isFull = ctx.detail === 'full'
+    const subject: Msg = { key: `${base}.subject${isFull ? '' : 'Minimal'}`, params: isFull ? { repository: data.repository } : { orgName: ctx.orgName } }
+    return { subject, heading: subject, paragraphs: [{ key: `${base}.body` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/agents/security/${enc(data.findingId)}` }, reason: reason(ctx) }
   },
   // SRC-9: which connection, since or until when, and what becomes of its files
   'knowledge.connection_ending': (data, ctx) => {
@@ -567,6 +625,17 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'workspace.asked_for': (data, ctx) => {
+    const who = data.byName ? { key: `${P}.workspace.asked_for.subject`, params: { name: data.byName } } : { key: `${P}.workspace.asked_for.subjectNoName` }
+    const where = data.name ? { key: `${P}.workspace.asked_for.body`, params: { place: data.name } } : { key: `${P}.workspace.asked_for.bodyNoPlace` }
+    return {
+      subject: who,
+      heading: who,
+      paragraphs: [where, { key: `${P}.workspace.asked_for.stop` }],
+      action: { label: { key: `${P}.workspace.asked_for.action` }, href: `${orgPath(ctx)}/agents?busy` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.retention_warning': (data, ctx) => {
     const params = { workspaceName: data.workspaceName, days: data.days, date: longDate(data.deleteAfter) }
     const subject: Msg = { key: `${P}.workspace.retention_warning.subject`, params }
@@ -645,6 +714,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.recovery_run.budget_low': (data, ctx) => recoveryEmail('budget_low', data, ctx, { spent: usd(data.spentUsd), budget: usd(data.budgetUsd) }),
   'specs.recovery_run.paused': (data, ctx) => recoveryEmail(`paused.${data.reason}`, data, ctx, {}),
   'specs.recovery_run.ended': recoveryEndedEmail,
+  'specs.agent_work.ended': agentWorkEndedEmail,
   'specs.closing.due': closingDueEmail,
   'specs.feature_retirement.changed': featureRetirementEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
@@ -761,11 +831,25 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.trial.ends': trialEndsEmail,
   'studio.hosted.needs_you': hostedNeedsYouEmail,
   'studio.hosted.export_ready': hostedExportEmail,
+  'studio.hosted.break': hostedBreakEmail,
+  'studio.hosted.elsewhere': hostedElsewhereEmail,
+  'studio.hosted.planned': hostedPlannedEmail,
+  'studio.hosted.limit': hostedLimitEmail,
+  'studio.hosted.help': hostedHelpEmail,
+  'studio.hosted.help_open': hostedHelpOpenEmail,
+  'studio.hosted.update': hostedUpdateEmail,
+  'studio.hosted.restore': hostedRestoreEmail,
+  'studio.hosted.takeaway': hostedTakeawayEmail,
+  'studio.hosted.operators': hostedOperatorsEmail,
   'studio.given.decided': givenDecidedEmail,
   'studio.given.ended': givenEndedEmail,
   'studio.given.answered': givenAnsweredEmail,
   'studio.given.waits': givenWaitsEmail,
   'studio.all_runtimes.weekly': allRuntimesEmail,
+  'studio.finding.critical': (data, ctx) => studioFindingEmail('critical', data, ctx),
+  'studio.finding.back': (data, ctx) => studioFindingEmail('back', data, ctx),
+  'studio.finding.given': (data, ctx) => studioFindingGivenEmail(data, ctx),
+  'studio.findings.digest': studioFindingsEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
@@ -951,6 +1035,7 @@ function recoveryReadyEmail(data: NotificationPayload<'specs.recovery_run.areas_
 
 /** Every area of the run is done and its rules are checked, or somebody else stopped it. */
 function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'>, ctx: RenderContext): EmailBody {
+  if (data.report) return recoveryReportEmail(data, data.report, ctx)
   const about = (part: string, count: number) => (count > 0 ? [{ key: `${P}.specs.recovery_run.ended.${part}`, params: { count } }] : [])
   return {
     ...recoveryBody(data, ctx, { key: `${P}.specs.recovery_run.ended.${data.kind === 'check' ? 'check.' : ''}${data.state}.subject`, params: { projectKey: data.projectKey } }),
@@ -960,6 +1045,46 @@ function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'
       ...about('documents', data.documents),
       ...(data.rules ? [{ key: `${P}.specs.recovery_run.ended.rules`, params: { count: data.rules.agree } }, ...about('toAccept', data.rules.toAccept ?? 0), ...about('person', data.rules.person)] : []),
     ],
+  }
+}
+
+/** WHL-5: the short version of the report of a run in three lines: what is written, what a person has to decide, and that nothing counts before that. */
+function recoveryReportEmail(data: NotificationPayload<'specs.recovery_run.ended'>, report: NonNullable<NotificationPayload<'specs.recovery_run.ended'>['report']>, ctx: RenderContext): EmailBody {
+  const key = `${P}.specs.recovery_run.report`
+  const { pages, requirements, criteria, minutes, costUsd, differs, nobody } = report
+  const things = differs + nobody
+  const took = { minutes: String(minutes ?? 1), cost: costUsd === null ? '' : usd(costUsd) }
+  const subject: Msg = { key: `${key}.${data.state}.${things > 0 ? 'subject' : 'nothing.subject'}`, params: { projectKey: data.projectKey, ...(things > 0 ? { count: things } : {}) } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: `${key}.${costUsd === null ? 'written' : 'writtenFor'}`, params: { count: pages, requirements: String(requirements), criteria: String(criteria), ...took } },
+      { key: `${key}.${things > 0 ? 'decide' : 'agrees'}`, params: things > 0 ? { differs: String(differs), nobody: String(nobody) } : {} },
+      { key: `${key}.${data.state === 'done' && data.failed === 0 ? 'counts' : 'missing'}` },
+    ],
+    action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/recovery/report?run=${enc(data.runId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** TIM-1: longer work of Ask the agent is done, waits for an answer, or stopped, and why. Never the name of a page. */
+function agentWorkEndedEmail(data: NotificationPayload<'specs.agent_work.ended'>, ctx: RenderContext): EmailBody {
+  const key = `${P}.specs.agent_work.ended`
+  const subject: Msg = { key: `${key}.subject.${data.why === 'done' || data.why === 'asks' ? data.why : 'stopped'}`, params: { projectKey: data.projectKey } }
+  const about = (part: string, count: number) => (count > 0 ? [{ key: `${key}.${part}`, params: { count } }] : [])
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      ...(data.why === 'done' ? [] : [{ key: `${key}.why.${data.why}` }]),
+      ...about('pages', data.pages),
+      ...about('left', data.left),
+      ...(data.waiting > 0 ? [{ key: `${key}.waiting` }] : []),
+      ...(data.why === 'done' && data.pages + data.waiting === 0 ? [{ key: `${key}.look` }] : []),
+    ],
+    action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/ask?chat=${enc(data.chatId)}` },
+    reason: reason(ctx),
   }
 }
 
@@ -1715,7 +1840,7 @@ function trialEndsEmail(data: NotificationPayload<'studio.trial.ends'>, ctx: Ren
 const HOSTED_PAGE = '/studio/runtimes/hosted'
 /** What stops the work, what goes on with the settings of before, and what only takes longer. */
 const HOSTED_WHY = {
-  key_away: 'key', shut: 'shut', settings: 'settings', sign_in: 'signIn', certificate: 'certificate', export: 'export', bucket: 'ours', no_room: 'ours', away: 'ours', broken: 'ours', slow: 'ours',
+  key_away: 'key', shut: 'shut', settings: 'settings', sign_in: 'signIn', certificate: 'certificate', export: 'export', bucket: 'ours', no_room: 'ours', away: 'ours', broken: 'ours', slow: 'ours', lost: 'ours',
 } as const satisfies Record<NotificationPayload<'studio.hosted.needs_you'>['why'], string>
 
 /** RDY-6: what about the hosted Runtime waits for a person. */
@@ -1741,6 +1866,112 @@ function hostedExportEmail(data: NotificationPayload<'studio.hosted.export_ready
     action: { label: { key: `${P}.studio.hosted.export_ready.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
     reason: reason(ctx),
   }
+}
+
+/** RDY-8: the page of the state, with every break and its cause. */
+const hostedState = (ctx: RenderContext) => ({ label: { key: `${P}.studio.hosted.break.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}/state` })
+
+/** RDY-8: it is not there, or it is there again and from when to when it was not. */
+function hostedBreakEmail({ from, until, minutes }: NotificationPayload<'studio.hosted.break'>, ctx: RenderContext): EmailBody {
+  const what = until === null ? 'began' : 'ended'
+  const subject: Msg = { key: `${P}.studio.hosted.break.${what}.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: `${P}.studio.hosted.break.${what}.body`, params: { from: longTime(from), ...(until !== null && { until: longTime(until) }) } },
+      until === null ? { key: `${P}.studio.hosted.break.began.next` } : { key: `${P}.studio.hosted.break.ended.${minutes === 1 ? 'one' : minutes === 0 ? 'none' : 'counts'}`, params: { minutes: String(minutes) } },
+    ],
+    action: hostedState(ctx),
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-8: to the customer's own address, whose reader may have no account. So it names the Runtime and leads nowhere. */
+function hostedElsewhereEmail({ runtime, what, from, until, minutes }: NotificationPayload<'studio.hosted.elsewhere'>): EmailBody {
+  const params = { runtime, from: longTime(from), until: until === null ? '' : longTime(until), minutes: String(minutes) }
+  const subject: Msg = { key: `${P}.studio.hosted.elsewhere.${what}.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.elsewhere.${what}.body`, params }], action: null, reason: { key: `${P}.studio.hosted.elsewhere.reason` } }
+}
+
+/** RDY-8: planned work, at least three days before. */
+function hostedPlannedEmail({ from, until }: NotificationPayload<'studio.hosted.planned'>, ctx: RenderContext): EmailBody {
+  const params = { from: longTime(from), until: longTime(until) }
+  const subject: Msg = { key: `${P}.studio.hosted.planned.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.planned.body`, params }, { key: `${P}.studio.hosted.planned.counts` }], action: hostedState(ctx), reason: reason(ctx) }
+}
+
+/** RDY-8: which limit, how full it is, and what happens at it. */
+function hostedLimitEmail({ what, level }: NotificationPayload<'studio.hosted.limit'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = { key: `${P}.studio.hosted.limit.${level === 100 ? 'full' : 'nearly'}.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.limit.${level === 100 ? 'full' : 'nearly'}.${what}` }, { key: `${P}.studio.hosted.limit.then.${what}` }],
+    action: { label: { key: `${P}.studio.hosted.limit.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-7: another version comes, came, or did not take the place of the one of now. */
+function hostedUpdateEmail({ what, version, at }: NotificationPayload<'studio.hosted.update'>, ctx: RenderContext): EmailBody {
+  const params = { version, at: longTime(at) }
+  const subject: Msg = { key: `${P}.studio.hosted.update.${what}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.update.${what}.body`, params }, ...(what === 'planned' || what === 'security' ? [{ key: `${P}.studio.hosted.update.goesOn` }] : [])],
+    action: { label: { key: `${P}.studio.hosted.update.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-7: a moment of before is wanted, can be looked at, or has taken the place of the Runtime. */
+function hostedRestoreEmail({ what, name, moment }: NotificationPayload<'studio.hosted.restore'>, ctx: RenderContext): EmailBody {
+  const params = { name: name ?? '', moment: moment === null ? '' : longTime(moment) }
+  const subject: Msg = { key: `${P}.studio.hosted.restore.${what}.subject`, params }
+  const isBack = what === 'used' || what === 'came_back'
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.restore.${what}.body`, params }, ...(isBack ? [...(moment === null ? [] : [{ key: `${P}.studio.hosted.restore.moment`, params }]), { key: `${P}.studio.hosted.restore.compare` }] : [])],
+    action: { label: { key: `${P}.studio.hosted.update.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-7: everything in one file, while the Runtime goes on. */
+function hostedTakeawayEmail({ deletesAt }: NotificationPayload<'studio.hosted.takeaway'>, ctx: RenderContext): EmailBody {
+  const params = { date: longDate(deletesAt) }
+  const subject: Msg = { key: `${P}.studio.hosted.takeaway.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.takeaway.body`, params }],
+    action: { label: { key: `${P}.studio.hosted.takeaway.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}/move` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-7: to an operator of Nexgile. The log of the platform has the rest, under the name of the event. */
+function hostedOperatorsEmail({ organization, region, what, problem, version }: NotificationPayload<'studio.hosted.operators'>): EmailBody {
+  const params = { organization, region, problem: problem ?? '', version: version ?? '' }
+  const subject: Msg = { key: `${P}.studio.hosted.operators.${what}.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.operators.${what}.body`, params }, ...(problem === null ? [] : [{ key: `${P}.studio.hosted.operators.problem`, params }])], action: null, reason: { key: `${P}.studio.hosted.operators.reason` } }
+}
+
+/** RDY-8: what became of the key that this Owner gave to somebody of the support. */
+function hostedHelpEmail({ name, what, until }: NotificationPayload<'studio.hosted.help'>, ctx: RenderContext): EmailBody {
+  const params = { name, until: until === null ? '' : longTime(until) }
+  const subject: Msg = { key: `${P}.studio.hosted.help.${what}.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.help.${what}.body`, params }], action: { label: { key: `${P}.studio.hosted.limit.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` }, reason: reason(ctx) }
+}
+
+/** RDY-8: to the person of the support. */
+function hostedHelpOpenEmail({ organization, until }: NotificationPayload<'studio.hosted.help_open'>): EmailBody {
+  const params = { organization, until: longTime(until) }
+  const subject: Msg = { key: `${P}.studio.hosted.help_open.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.help_open.body`, params }], action: { label: { key: `${P}.studio.hosted.help_open.action` }, href: '/hosted-runtimes' }, reason: { key: `${P}.studio.hosted.help_open.reason` } }
 }
 
 /** LIB-4: what somebody at Nexgile did with a project that the organisation gives to others. Why is read on the page. */
@@ -1812,6 +2043,54 @@ function allRuntimesEmail(data: NotificationPayload<'studio.all_runtimes.weekly'
   return {
     subject, heading: subject, paragraphs: [{ key: key('body'), params }], items,
     action: { label: { key: key('action') }, href: `${orgPath(ctx)}/studio/all-runtimes` }, reason: reason(ctx),
+  }
+}
+
+const findingPath = (ctx: PathContext, data: { projectId: string; findingId: string }) => `${orgPath(ctx)}/studio/findings/${enc(data.projectId)}/${enc(data.findingId)}`
+/** Of whom a finding is, and what it is. The agent has no name when several were at it. */
+function findingWords(data: Pick<NotificationPayload<'studio.finding.critical'>, 'name' | 'agent' | 'severity' | 'kind'>, ctx: RenderContext) {
+  return { name: data.name, agent: data.agent ?? String(ctx.t(`${P}.studio.finding.severalAgents`)), severity: String(ctx.t(`studio.judges.severity.${data.severity}`)), kind: String(ctx.t(`studio.findings.kind.${data.kind}`)) }
+}
+/** EVA-8: a finding of the work of an agent that is critical, or that came back. What, how often and where; its sentence comes out of cases, so it stands on its page alone. */
+function studioFindingEmail(what: 'critical' | 'back', data: NotificationPayload<'studio.finding.critical'>, ctx: RenderContext): EmailBody {
+  const key = (name: string) => `${P}.studio.finding.${name}`
+  const params = findingWords(data, ctx)
+  const subject: Msg = ctx.detail === 'full' ? { key: key(`${what}.subject`), params } : { key: key(`${what}.subjectMinimal`) }
+  const number = (n: number) => new Intl.NumberFormat('en').format(n)
+  return {
+    subject, heading: subject, paragraphs: [{ key: key(what === 'critical' && data.isBack ? 'critical.bodyBack' : `${what}.body`), params }],
+    items: [
+      { key: key('kind'), params },
+      { key: key(data.runs === null ? 'cases' : 'casesOf'), params: { count: data.cases, cases: number(data.cases), ...(data.runs !== null && { runs: number(data.runs) }) } },
+      ...(data.more > 0 ? [{ key: key('more'), params: { count: data.more } }] : []),
+    ],
+    action: { label: { key: key('action') }, href: findingPath(ctx, data) }, reason: reason(ctx),
+  }
+}
+/** EVA-8: somebody gave a finding to the recipient. Their note is read on its page. */
+function studioFindingGivenEmail(data: NotificationPayload<'studio.finding.given'>, ctx: RenderContext): EmailBody {
+  const key = (name: string) => `${P}.studio.finding.${name}`
+  const params = { ...findingWords(data, ctx), actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), ...(data.until !== null && { until: longDate(data.until) }) }
+  const subject: Msg = ctx.detail === 'full' ? { key: key('given.subject'), params } : { key: key('given.subjectMinimal') }
+  return {
+    subject, heading: subject, paragraphs: [{ key: key(data.until === null ? 'given.body' : 'given.bodyUntil'), params }], items: [{ key: key('kind'), params }, { key: key('severity'), params }],
+    action: { label: { key: key('action') }, href: findingPath(ctx, data) }, reason: reason(ctx),
+  }
+}
+/** EVA-8: everything about findings that the recipient should know, once a day or once a week: numbers and the names of agents and projects. */
+function studioFindingsEmail(data: NotificationPayload<'studio.findings.digest'>, ctx: RenderContext): EmailBody {
+  const key = (name: string) => `${P}.studio.findings.digest.${name}`
+  const open = data.agents.reduce((sum, one) => sum + one.open, 0) + data.moreOpen
+  const subject: Msg = { key: key(`subject.${data.every}`), params: { count: open } }
+  const facts = (['fresh', 'back', 'proposals', 'needs', 'late'] as const).flatMap((name): Msg[] => (data[name] > 0 ? [{ key: key(name), params: { count: data[name] } }] : []))
+  return {
+    subject, heading: subject, paragraphs: [{ key: key(data.ofAll ? 'bodyAll' : 'body') }],
+    items: [
+      ...facts,
+      ...(ctx.detail === 'full' ? data.agents.map((one): Msg => ({ key: key('agent'), params: { count: one.open, ...findingWords({ ...one, severity: one.worst, kind: 'other' }, ctx) } })) : []),
+      ...(ctx.detail === 'full' && data.moreAgents > 0 ? [{ key: key('moreAgents'), params: { count: data.moreAgents } }] : []),
+    ],
+    action: { label: { key: key('action') }, href: `${orgPath(ctx)}/studio/findings${data.ofAll ? '' : '?only=mine'}` }, reason: reason(ctx),
   }
 }
 
@@ -1975,6 +2254,14 @@ export function renderEmail<T extends NotificationType>(type: T, data: unknown, 
   const payload = NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>
   const ctx = { ...inSpaceWording(given), mandatory: notificationTypeSpec(type).mandatory === true }
   return renderBody(templateFor(type)(payload, ctx), ctx)
+}
+
+/** The same in a line, for a message on a phone (EVR-1): the subject, what it is about where the subject does not say it, and the page. */
+export function renderLine<T extends NotificationType>(type: T, data: unknown, given: RenderContext): { subject: string; about: string | null; path: string | null } {
+  const ctx = inSpaceWording(given)
+  const { subject, about, action } = templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx)
+  const say = (m: Msg) => String(ctx.t(m.key, m.params ?? {}))
+  return { subject: say(subject), about: about ? say(about) : null, path: action?.href ?? null }
 }
 
 export interface DigestItem {

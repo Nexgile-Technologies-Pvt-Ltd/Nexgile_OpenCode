@@ -11,15 +11,15 @@ import { formDetails, formShape, USUAL_PLANS } from '@nexgile/agent-spec/schema'
 import {
   afterRoundOf, againFrom, type Assigned, assignedIn, isWhole, missingIn, NO_PLAN, nextPlan, type Outcome, type Plan, PLAN_FORM, type PlanAnswer, problemOfPlan, type SaidPlan, stateOfJob, type StopOfPlan, whyNotYet, withOutcome, workersOf,
 } from '@nexgile/agent-spec/plans'
-import { type AgentStepRequest, type AgentStepResult, memoryProblem, proposeAfter, type ReadThing, runAgentStep, type SharedBudget, type StepLimits, type StepPart, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepRequest, type AgentStepResult, fitsBefore, memoryProblem, proposeAfter, type ReadThing, runAgentStep, type SharedBudget, type StepLimits, type StepPart, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { isUsedUp } from '../agent-step/budget.ts'
 import { SameQuestions } from '../agent-step/same-questions.ts'
-import { type Actor, type Json, type JsonObject, type Question, questionSignal, recordedProblem, type RunEvent, type SentencesRule } from '../contracts/index.ts'
+import { type Actor, type Json, type JsonObject, type Question, questionSignal, recordedProblem, type RunEvent } from '../contracts/index.ts'
 import { planForPerson, type PlanWords, READ_OF_WHOLE, toLook, toPlan, toWhole, toWork } from '../plans/words.ts'
 import { budgetOfWork, forWork, lastOf, limitsWithin, plannerOf, toolsFor, workerOf } from '../plans/requests.ts'
 import { Listener } from '../plans/talk.ts'
 import { isDown } from '../store/index.ts'
-import { agentRequest, askedOfAnswers, later, mustFit } from './attempts.ts'
+import { agentRequest, askedByRules, type AskedByRules, later, mustFit } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { StepProblem } from './problems.ts'
@@ -38,7 +38,7 @@ export async function plan(run: WorkflowRun, work: Work<PlanStep>): Promise<Done
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedOfAnswers(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], ...(await askedByRules(run)) }
   })
   if (begun === null) return OVERDUE
   return new PlannedWork(run, work, input as { value: JsonObject; rests: readonly string[] }, begun.value).done()
@@ -80,7 +80,7 @@ class PlannedWork {
     private readonly run: WorkflowRun,
     private readonly work: Work<PlanStep>,
     private readonly input: { value: JsonObject; rests: readonly string[] },
-    private readonly begun: { retries: number; waitsForRepair: ToRepair[]; sourcesRule: SentencesRule | null },
+    private readonly begun: { retries: number; waitsForRepair: ToRepair[] } & AskedByRules,
   ) {
     const { ctx, services, scope, start, checked: { pkg } } = run
     const { step, name } = work
@@ -98,7 +98,7 @@ class PlannedWork {
   }
 
   async done(): Promise<Done> {
-    const first = await this.firstPlan()
+    const first = (await this.mayBegin()) ?? (await this.firstPlan())
     if (first) return first
     for (;;) {
       const round = await this.round()
@@ -126,6 +126,23 @@ class PlannedWork {
       if (await this.ends(stop)) return this.whole(stop)
     }
   }
+
+  /** What came in has to say something and to belong to the topics of the agent (GRD-5), before anybody makes a plan for it. */
+  private async mayBegin(): Promise<Overdue | null> {
+    for (let { fitRules } = this.begun; fitRules; ) {
+      const fits = await fitsBefore({ ...this.request(this.nth('before'), [...this.rests], fitRules), budgets: this.ofWork }, this.services)
+      if (fits.kind === 'goes') {
+        this.onlyPart = fits.only
+        return null
+      }
+      if (fits.code === 'overdue') return OVERDUE
+      await this.untilLetGo('not-begun', fits.code, fits.message)
+      fitRules = (await this.run.durable(this.nth('asks', '@'), () => askedByRules(this.run))).fitRules
+    }
+    return null
+  }
+  /** Only this part of the text is for the agent. Null: all of it. */
+  private onlyPart: AgentStepRequest['onlyPart'] | null = null
 
   // --- The plan ---------------------------------------------------------------------------------------------------------------------------
 
@@ -459,10 +476,11 @@ class PlannedWork {
   }
 
   /** The request of the agent of the step, with all that its file says. `key`: the place of this part in the run. */
-  private request(key: string, rests: readonly string[]): AgentStepRequest {
+  private request(key: string, rests: readonly string[], fitRules: AskedByRules['fitRules'] = null): AgentStepRequest {
     const { run, work: { step, frame }, begun } = this
     const waitsForModel = run.start.waitsForModels === true && !run.checked.answersFailureOf(step)
-    return { ...agentRequest(run, step, key, this.input.value, rests, begun.sourcesRule), until: frame.deadline, allowed: [...run.allowed], waitsForModel, waitsForRepair: waitsForModel ? begun.waitsForRepair : [] }
+    // the text was looked at once, before the first plan
+    return { ...agentRequest(run, step, key, this.input.value, rests, { sourcesRule: begun.sourcesRule, fitRules }), ...(this.onlyPart && { onlyPart: this.onlyPart }), until: frame.deadline, allowed: [...run.allowed], waitsForModel, waitsForRepair: waitsForModel ? begun.waitsForRepair : [] }
   }
 
   private limits({ agent }: AgentStepRequest, own: Parameters<typeof limitsWithin>[1], leftMs: number): StepLimits {

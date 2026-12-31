@@ -19,6 +19,7 @@ import { JOB_COMMAND, JOB_NAME, ONE_SHOT, ONE_SHOT_COMMAND, STAND_IN, SYSTEMS, T
 import { isJobSource, isMainframeSource } from './mainframe-files.ts'
 import { mainframeParts } from './mainframe.ts'
 import { folderOf, isDataUnit, isDelphi, isManifest, join, LEFT_OUT, modulesOf, nameOf, type CodeModule, type RepositoryFiles } from './manifests.ts'
+import { folderOfProgram, hasPages, programOf, standsIn, wordsOfFolders } from './programs.ts'
 
 export interface FoundPart {
   /** What it is called, and by what key others are compared with it. */
@@ -38,8 +39,12 @@ export interface FoundPart {
   reaches?: Array<{ key: string; setting: string }>
   /** Hosts that nothing in its own repository is called like: another one of the project may have the part (`asOneSystem`). Never stored. */
   open?: Array<{ host: string; setting: string }>
+  /** With `deep`: the settings whose address a start file gives, wherever it leads (reached.ts). Never stored. */
+  told?: string[]
   /** What goes over the arrows to some of `uses`, as its code shows it (carries.ts). */
   words?: Array<{ key: string; word: string }>
+  /** A program of this repository plays it while one develops: it is a system of others when somebody reaches it. */
+  standsIn?: true
   /** The places that made an agent conclude that there is such a part; absent for one that the rules found. */
   concludedFrom?: Array<{ repository: string; path: string; line: number | null }>
   /** The files that show it, `owner/name//path`. */
@@ -57,15 +62,21 @@ export const FILE_BYTES = 256 * 1024
 /** Environment files that are written to be copied: they hold no secret. */
 const SETTINGS_FILE = /^\.?(env|environment)[.-](example|sample|template|dist)$/
 
-/** The files of a repository that are read: the ones that build and start it, the texts beside them, then the jobs and programs of a mainframe; of each the ones nearest its root first. */
-export function filesToRead(paths: Iterable<string>): string[] {
+/** Settings of a .NET program, which name the make of its database. */
+const NET_SETTINGS = /^(?:web|app)\.config$/i
+
+/**
+ * The files of a repository that are read: the ones that build and start it, the texts beside them, then the jobs and programs of a mainframe; of
+ * each the ones nearest its root first. `deep` (`specs.full_depth`): the settings of .NET programs too.
+ */
+export function filesToRead(paths: Iterable<string>, deep = false): string[] {
   const depth = (p: string) => p.split('/').length
   const nearest = (a: string, b: string) => depth(a) - depth(b) || (a < b ? -1 : 1)
   const all = [...paths].filter((p) => !LEFT_OUT.test(p) && !isTestPath(p))
   const hasDelphi = all.some(isDelphi)
   const mainframe = all.filter(isMainframeSource).sort(nearest)
   const builds = all
-    .filter((p) => ((hasDelphi && isDataUnit(p)) || isManifest(p) || isCompose(p) || isProcfile(p) || isManifestFolder(p) || SETTINGS_FILE.test(nameOf(p))))
+    .filter((p) => ((hasDelphi && isDataUnit(p)) || isManifest(p) || isCompose(p) || isProcfile(p) || isManifestFolder(p) || SETTINGS_FILE.test(nameOf(p)) || (deep && NET_SETTINGS.test(nameOf(p)))))
     .sort(nearest)
     .slice(0, FILES_READ)
   const folders = new Set([...builds, ...all.filter((p) => nameOf(p) === 'Dockerfile')].map(folderOf))
@@ -108,6 +119,13 @@ export function firstWords(markdown: string): string | null {
   return null
 }
 
+/** A line that somebody wrote for a folder, as a box has it. */
+export function lineOf(text: string | null): string | null {
+  const plain = text === null ? '' : plainHeading(text.replace(/\s+/g, ' ')).trim()
+  const said = plain.slice(0, sentenceLength(plain))
+  return (said.match(/\p{L}{2,}/gu) ?? []).length < 2 || OF_A_TOOL.test(said) ? null : shortened(said, LINE_CHARS)
+}
+
 const systemOf = (test: (s: KnownSystem) => boolean): KnownSystem | null => SYSTEMS.find(test) ?? null
 const storeOfImage = (image: string | null): KnownSystem | null => (image === null ? null : systemOf((s) => s.image?.test(image) === true))
 
@@ -133,8 +151,11 @@ const systemsOfSettings = (settings: ReadonlyMap<string, string>): KnownSystem[]
   return found
 }
 
-/** The parts of one repository. */
-export function partsOfRepository(repository: string, files: RepositoryFiles): FoundPart[] {
+/** A store that is called like one of these carries messages, whatever it is made with. */
+const QUEUE_NAME = /^(?:message[-_]?|event[-_]?)?(?:queues?|broker|mq|bus|events?|messages?|topics?)$/i
+
+/** The parts of one repository. `deep` (`specs.full_depth`): what the commands of containers start counts too (programs.ts). */
+export function partsOfRepository(repository: string, files: RepositoryFiles, deep = false): FoundPart[] {
   const seen = (path: string) => `${repository}//${path}`
   const modules = modulesOf(files)
   const byFolder = new Map(modules.map((m) => [m.folder, m]))
@@ -142,6 +163,12 @@ export function partsOfRepository(repository: string, files: RepositoryFiles): F
   for (const m of modules) for (const n of [...m.names, m.folder]) if (n !== '' && !byModuleName.has(n)) byModuleName.set(n, m)
   const drafts: Draft[] = []
   const taken = new Set<CodeModule>()
+  // one program that answers requests and has the pages too is what people use
+  const kindOf = (m: CodeModule): DesignMapKind => {
+    const kind = m.kind === 'library' ? 'service' : m.kind
+    const inner = m.folder === '' ? '' : `${m.folder}/`
+    return deep && kind === 'service' && hasPages(m.folder, files.paths) && !modules.some((o) => o !== m && o.kind === 'application' && o.folder.startsWith(inner)) ? 'application' : kind
+  }
   const calledIn = (m: CodeModule): string => (m.folder === '' && m.names.length === 0 ? repository.split('/').pop()! : m.title)
   /** `called`: the word in its files that the name is made of. */
   const draft = (name: string, kind: DesignMapKind, line: string | null, file: string, module: CodeModule | null, folder: string | null, called?: string): Draft => {
@@ -177,17 +204,28 @@ export function partsOfRepository(repository: string, files: RepositoryFiles): F
       const plain = /^(db|database|data|sql|cache|queue|broker|mq|search|store|storage|s3|bus|events?|messages?|\w*sql|postgres|pg|mongo(db)?|redis|valkey|kafka|rabbitmq|minio|elastic\w*|opensearch)([-_]?(db|server|master|primary|0|1))?$/i.test(name) || nameKey(name) === nameKey(store.name)
       const d = draft(plain ? store.name : titleOf(name), 'store', plain ? store.line : store.name, all[0]!.file, null, null, name)
       if (!plain) d.part.product = store.name
+      // values in memory that are called a queue are one
+      if (deep && store.name === 'Redis' && QUEUE_NAME.test(name)) Object.assign(d.part, { name: titleOf(name), key: nameKey(name), line: 'Messages between parts', product: store.name })
       d.names.add(name)
       stores.set(store.name, [...(stores.get(store.name) ?? []), d])
       continue
     }
     if (all.every((c) => c.isOnce) || STAND_IN.test(name) || ONE_SHOT.test(name) || (ONE_SHOT_COMMAND.test(command) && !/\b(start|serve|server|gunicorn|uvicorn|runserver)\b/i.test(command))) continue
     const module = moduleOf(all)
-    const folder = module?.folder ?? all.find((c) => c.folder !== null)?.folder ?? null
+    const built = module?.folder ?? all.find((c) => c.folder !== null)?.folder ?? null
+    const program = !deep || (built !== null && built !== '') ? null : (all.map((c) => programOf(c.command, c.folder ?? folderOf(c.file), files.paths)).find((p) => p !== null) ?? null)
+    if (program !== null && standsIn(program)) {
+      const d = draft(titleOf(name), 'outside', null, all[0]!.file, null, null, name)
+      d.part.standsIn = true
+      d.names.add(name)
+      continue
+    }
+    const started = program === null ? '' : folderOfProgram(program)
+    const folder = started === '' ? built : started
     const schedule = all.find((c) => c.schedule !== null)?.schedule ?? null
     const isSecond = module !== null && taken.has(module)
     const isJob = schedule !== null || JOB_COMMAND.test(command) || (JOB_NAME.test(name) && !/api|web|server/i.test(name))
-    const kind = isJob ? 'job' : module && module.kind !== 'library' ? module.kind : 'service'
+    const kind = isJob ? 'job' : started !== '' && hasPages(started, files.paths) ? 'application' : module ? kindOf(module) : 'service'
     // two containers from one folder are two parts: the site and its worker
     const isPlain = /^(app|web|server|main|service|backend|frontend|web-?app)$/i.test(name)
     const called = module && !isSecond && !(isJob && module.kind !== 'job') && (module.folder !== '' || isPlain) ? calledIn(module) : name
@@ -201,13 +239,14 @@ export function partsOfRepository(repository: string, files: RepositoryFiles): F
       d.reaches.push(...c.reaches)
     }
     if (module) d.part.seenIn.push(seen(module.file))
+    if (started !== '') d.part.seenIn.push(seen(program!))
     for (const s of systemsOfSettings(settings)) d.systems.add(s)
   }
 
   // what a folder starts that no container names
   for (const m of modules) {
     if (m.kind === 'library' || taken.has(m)) continue
-    draft(titleOf(calledIn(m)), m.kind, m.line, m.file, m, m.folder, calledIn(m))
+    draft(titleOf(calledIn(m)), kindOf(m), m.line, m.file, m, m.folder, calledIn(m))
     taken.add(m)
   }
   // an image that is built from a folder without a build file that is known
@@ -249,6 +288,8 @@ export function partsOfRepository(repository: string, files: RepositoryFiles): F
     for (const d of at.length > 0 ? at : folderOf(path) === '' && parts.length === 1 ? parts : []) for (const s of systemsOfSettings(settingsIn(text))) d.systems.add(s)
   }
 
+  if (deep) for (const d of parts) if (d.reaches.length > 0) d.part.told = [...new Set(d.reaches.filter((r) => r.host !== 'localhost').map((r) => r.setting))]
+
   // the names become arrows, and the known systems boxes
   const systems = new Map<string, Draft>()
   for (const d of parts) {
@@ -277,6 +318,11 @@ export function partsOfRepository(repository: string, files: RepositoryFiles): F
   // what a build file does not say in words, the text beside it may
   const readmes = new Map([...files.texts].flatMap(([path, text]) => (README.test(path) ? [[folderOf(path), text] as const] : [])))
   for (const { part } of drafts) if (part.line === null && part.code[0]) part.line = firstWords(readmes.get(part.code[0].path) ?? '')
+  if (deep) {
+    // one text at the root often has a line for each folder
+    const folders = wordsOfFolders(readmes.get('') ?? '')
+    for (const { part } of drafts) if (part.line === null && part.code[0]) part.line = lineOf(folders.get(part.code[0].path) ?? null)
+  }
   return [...drafts.map((d) => d.part), ...mainframeParts(repository, files)]
 }
 
@@ -287,7 +333,7 @@ export function joined(parts: readonly FoundPart[]): FoundPart[] {
   for (const p of parts) {
     const known = byKey.get(p.key)
     if (!known) {
-      byKey.set(p.key, { ...p, code: [...p.code], uses: [...p.uses], seenIn: [...p.seenIn], ...(p.reaches ? { reaches: [...p.reaches] } : {}), ...(p.words ? { words: [...p.words] } : {}), ...(p.open ? { open: [...p.open] } : {}) })
+      byKey.set(p.key, { ...p, code: [...p.code], uses: [...p.uses], seenIn: [...p.seenIn], ...(p.reaches ? { reaches: [...p.reaches] } : {}), ...(p.words ? { words: [...p.words] } : {}), ...(p.open ? { open: [...p.open] } : {}), ...(p.told ? { told: [...p.told] } : {}) })
       continue
     }
     known.line ??= p.line
@@ -299,6 +345,7 @@ export function joined(parts: readonly FoundPart[]): FoundPart[] {
     if (p.reaches) known.reaches = [...(known.reaches ?? []), ...p.reaches]
     if (p.words) known.words = [...(known.words ?? []), ...p.words]
     if (p.open) known.open = [...(known.open ?? []), ...p.open]
+    if (p.told) known.told = [...(known.told ?? []), ...p.told]
   }
   for (const p of byKey.values()) {
     const at = new Set<string>()

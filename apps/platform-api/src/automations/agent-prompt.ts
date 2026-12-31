@@ -28,7 +28,7 @@
  */
 import { AGENT_CHAT_LIMITS, AUTOMATION_LIMITS, type AgentPromptToolPolicy, type AutomationAction, type SpecsAction } from '@nexgile/platform-client'
 import { feedbackActionsOf } from '../feedback/authz.ts'
-import { isChatOnlyTool, isConfirmOnlyTool, isLearningTool, isNamedOnlyTool, isTestOnlyTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, REPORT_DIFFERENCE, REPORT_SECURITY_FINDING, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS, SYSTEM_TOOL } from '../mcp/client-tools.ts'
+import { isChatOnlyTool, isConfirmOnlyTool, isLearningTool, isNamedOnlyTool, isTestOnlyTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, NOTE_ONLY_ON_PAPER, READ_RUN_PAGE, REPORT_DIFFERENCE, REPORT_SECURITY_FINDING, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS, SYSTEM_TOOL } from '../mcp/client-tools.ts'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 import { charsOf, notesLines, type NotesForRun } from './note-rules.ts'
 
@@ -40,10 +40,11 @@ export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt'
  * it, so its turn never lists it and a call answers Deny). Nor TST-4's `record_test_result`, a test agent turn's alone.
  * Nor the tool that asks the organisation's other systems (mcp/tools/connected-systems.ts): what goes out there is for an answer that a person reads.
  * Nor JSY-3's `read_ticket_file`, which adds to the project's knowledge at once. Nor IMP-10's `report_security_finding`: every run has it, so no policy names it (`automationToolPolicy`).
- * Nor LRN-3's `note_for_next_run`: the switch of the automation's notes decides, not a policy.
+ * Nor LRN-3's `note_for_next_run`: the switch of the automation's notes decides, not a policy. Nor SOU-1's `note_only_on_paper` and WHL-3's
+ * `read_run_page`, which belong to the answers of a long recovery run.
  * Nor LRN-4's tools of **Improve our skills**: they are there for its runs alone.
  */
-const forAutomations = (t: string): boolean => (!isChatOnlyTool(t) || isConfirmOnlyTool(t)) && !isWorkflowTool(t) && !isLearningTool(t) && t !== 'file_bug' && t !== 'read_ticket_file' && !isTestOnlyTool(t) && t !== SYSTEM_TOOL && t !== REPORT_SECURITY_FINDING && t !== NOTE_FOR_NEXT_RUN
+const forAutomations = (t: string): boolean => (!isChatOnlyTool(t) || isConfirmOnlyTool(t)) && !isWorkflowTool(t) && !isLearningTool(t) && t !== 'file_bug' && t !== 'read_ticket_file' && !isTestOnlyTool(t) && t !== SYSTEM_TOOL && t !== REPORT_SECURITY_FINDING && t !== NOTE_FOR_NEXT_RUN && t !== NOTE_ONLY_ON_PAPER && t !== READ_RUN_PAGE
 
 /** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person (RPO-8: `propose_document` may),  GRN-1.1's workflow progress and TST-5's `file_bug`. */
 export const AGENT_PROMPT_WRITE_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_WRITE_TOOLS.filter(forAutomations))

@@ -306,6 +306,19 @@ describe('turning a part off is no way around a rule', () => {
     expect(await isOn(w.program, w.ada, 'answer_sources')).toBe(true)
   })
 
+  test('the rule about texts without sense goes off with its part only when two want it, and cannot be written without the part', async () => {
+    const w = await worldOf()
+    expect((await turn(w.program, w.ada, { settings: true })).status).toBe(200)
+    const without = await put(w, 'content', { sense: {} })
+    expect([without.status, without.body.error.fields[0].field, without.body.error.fields[0].message]).toEqual([400, 'value.sense', expect.stringContaining('"organization_rules"')])
+    await turn(w.program, w.ada, { organization_rules: true })
+    expect((await put(w, 'content', { sense: {} })).body).toMatchObject({ state: 'changed' })
+    const { stops, answer } = await turnOff(w, 'organization_rules')
+    expect(stops).toMatchObject([{ what: 'looserRules', names: ['content'] }])
+    expect(answer.body).toMatchObject({ parts: [{ state: 'waits' }] })
+    expect([await isOn(w.program, w.ada, 'organization_rules'), holds(w, 'content').sense]).toMatchObject([true, { then: 'ask_again' }])
+  })
+
   test('a limit that tells somebody goes on holding when the alerts are turned off, and a new one cannot tell anybody then', async () => {
     const w = await worldOf()
     expect((await turn(w.program, w.ada, { settings: true, budgets: true, alerts: true })).status).toBe(200)

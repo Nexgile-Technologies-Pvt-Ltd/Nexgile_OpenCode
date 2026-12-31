@@ -1813,6 +1813,21 @@ A judge says how bad a result is that it never gives, or that is good. Nobody wo
 - **The check says:** No result of this judge is "critical": up to 1 is written, and from 1 on an answer is good.
 - **Repair:** Write 0, the only result that is not good, in line 7 of judges/polite.yaml, or take the line out.
 
+### JUDGE_REAL_WORK
+
+A judge says that it is for real work of a kind that it cannot judge. It would never have a result there, and whoever chooses it believes that the work is judged.
+
+`judges/polite.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ version: 1
+-real_work: [answer, call]
++real_work: [answer, talk]
+```
+
+- **The check says:** This judge cannot look at one call of a tool.
+- **Repair:** Take "call" out in line 5 of judges/polite.yaml. It can look at "run", "answer" and "talk".
+
 <!-- end -->
 
 ## Tests that compare groups of people
@@ -2557,6 +2572,41 @@ An agent has a workbench, and works where there is none. A workbench belongs to 
 
 - **The check says:** The agent "counter" has a workbench, and the step "count" of the kind "plan" lets several workers work side by side, and all of them would work in one folder.
 - **Repair:** Take "workbench" out of agents/counter.yaml, or let the agent work in a step of the kind "agent" or "workbench".
+
+### PUSH_WITHOUT_REPOSITORY
+
+Something would push to a repository, where none lies on a workbench. What a push sends is made on a workbench, and the Runtime takes it from there. Without one, there is nothing to send, and the action would fail in every run.
+
+`workflows/repair-issue.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ image: node
++# only by the gateway of the Runtime: the key of the server never comes onto the workbench
++repositories:
++  - { connection: code, repository: "${input.repository}", branch: "agent/issue-${steps.issue.output.number}" }
++# the workbench is closed while the server tests
++checks: { within: 2h, tries: 3 }
+ network:
+```
+
+- **The check says:** The agent "repairer" has the action "open-pull-request", which pushes over the connection "code", and in the step "repair" it has no workbench with a repository of this connection.
+- **Repair:** Name the repository in "repositories" of the workbench of the step "repair", or take "action:open-pull-request" out of "tools" in agents/repairer.yaml.
+
+### PUSH_WITHOUT_REQUEST
+
+An agent may send more commits to a pull request, and can open none. A push goes only to a branch for which a pull request is open, so that somebody has seen what goes out for the first time. Every push would be refused.
+
+`agents/repairer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ mode: act
+-tools: [action:push-repair, action:answer-review]
++tools: [action:open-pull-request, action:push-repair, action:answer-review]
+ input:
+```
+
+- **The check says:** The agent "repairer" has the action "push-repair", which sends more commits to a pull request, and no action that opens one.
+- **Repair:** Give it an action with "git: open_pull_request" over the connection "code", too. For a server without pull requests, write "new_branch: true" into "call" in ontology/actions/push-repair.yaml.
 
 <!-- end -->
 

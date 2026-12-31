@@ -20,6 +20,7 @@ const PAGE_TEXTS: Partial<Record<SettingsSubpage, readonly PageTexts[]>> = {
     { prefix: 'settings.background.', needs: 'setBackgroundSettings' },
     { prefix: 'settings.codeGraph.', needs: 'getCodeGraphSettings' },
     { prefix: 'settings.computerUse.', needs: 'getComputerUseSettings' },
+    { prefix: 'settings.workspaceScreen.', needs: 'screen.state' },
     { prefix: 'settings.network.', needs: 'setNetworkProxySettings' },
     { prefix: 'settings.sandbox.', needs: 'getSandboxSettings' },
   ],

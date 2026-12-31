@@ -24,7 +24,7 @@ import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-setting
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { getSessionReadScope, isSessionKeptApart, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
-import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_NO_WORDS, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { isOlderThanParts, isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_NO_WORDS, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, specAgentChatSessions } from './spec-agent-chat'
 import { CHAT_WORKSPACE_ID, chatHarness, type ChatHarnessOptions, type FakeTurn } from './spec-agent-chat.test-support'
 import { GO_ON_AT_MOST, GO_ON_MESSAGE } from './tasks'
@@ -132,12 +132,12 @@ describe('specs:agentChatSend', () => {
     // its tools stay declared: the skills and the prompt name them
     expect(readMcpServerSettings(root, slug)).toEqual({ alwaysLoad: true })
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    // the six read patterns (UX-3's read_wireframe is one of read_*; whoami by its name), forty-five write tools by name (PGE-7: propose_summary; KNW-5: propose_drawing; LRN-4: note_learning_patterns, propose_improvement; LRN-3: note_for_next_run; DFT-2: report_difference; DOC-7: propose_structure; GRN-1.1:
+    // the six read patterns (UX-3's read_wireframe is one of read_*; whoami by its name), forty-seven write tools by name (PGE-7: propose_summary; KNW-5: propose_drawing; LRN-4: note_learning_patterns, propose_improvement; LRN-3: note_for_next_run; SOU-1: note_only_on_paper; DFT-2: report_difference; DOC-7: propose_structure; GRN-1.1:
     // set_workflow_state; TST-2: propose_test_cases; TST-5: file_bug; WI-2: propose_work_item_changes; UX-1:
-    // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-12: record_topics; SCP-1: propose_demands, propose_demand_links; RPL-1: propose_parity; RPL-6: propose_difference_reasons; RPL-9: propose_closing; IMP-9: check_platform_upgrade; RPL-8: propose_merge; SCP-6: propose_question_sets; SCP-14: propose_goal_links; RPL-5: propose_cutover; SGN-4: write_programme_week; SCP-10: suggest_from_copy; JSY-3: read_ticket_file; DBR-7: propose_test_links; OLD-8: propose_test_data; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
+    // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-12: record_topics; DPH-6: record_requirement_cases; SCP-1: propose_demands, propose_demand_links; RPL-1: propose_parity; RPL-6: propose_difference_reasons; RPL-9: propose_closing; IMP-9: check_platform_upgrade; RPL-8: propose_merge; SCP-6: propose_question_sets; SCP-14: propose_goal_links; RPL-5: propose_cutover; SGN-4: write_programme_week; SCP-10: suggest_from_copy; JSY-3: read_ticket_file; DBR-7: propose_test_links; OLD-8: propose_test_data; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
     // IMP-10's report_security_finding, RPO-5.1's open_repository and RPO-10's open_code_release and compare_code_releases,
     // and the two of Studio's assistant: STU-3's propose_package_change and CNX-12's propose_systems
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(57)
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(59)
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)report_difference$')
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_work_item_changes$')
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_wireframe$')
@@ -880,6 +880,20 @@ describe('specs:agentChatSend', () => {
     expect(h.deleted).toEqual(['s1'])
   })
 
+  it('TIM-3: says when an answer ended because its model did not answer, and not when it answered after all or nobody paid the bill', async () => {
+    const endOf = async (...events: Record<string, unknown>[]) => {
+      const id = ids()
+      const h = harness((t) => { setTimeout(() => { for (const e of events) t.activity(e); t.fail() }, 5) })
+      await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+      const { error, detail } = await h.ended(id.messageId)
+      return `${error} ${detail}`
+    }
+    const said = (code: string) => ({ type: 'typed_error', error: { code } })
+    for (const code of ['rate_limited', 'service_error', 'network_error', 'provider_error']) expect(await endOf(said(code))).toBe('turn_failed model_away')
+    expect(await endOf(said('billing_error'))).toBe('turn_failed turn_error')
+    expect(await endOf(said('service_error'), { type: 'text_delta', text: 'Here it is' })).toBe('turn_failed turn_error')
+  })
+
   it('RPO-5.1: reports the commit of each repository the chat opened on demand, and lets go of them when its session ends, not before', async () => {
     const id = ids()
     const released: string[] = []
@@ -1100,6 +1114,111 @@ describe('specs:agentChatLimits', () => {
     expect(await bad(limits(id, { timeoutMs: 3_600_001 }))).toBe('timeoutMs must be a whole number from 1,000 to 3,600,000')
     expect(await bad(limits(id, { extra: 1 }))).toBe('agent chat limits have an unknown field: extra')
     await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, 'no-such-workspace', limits(id))).rejects.toThrow('Workspace not found')
+  })
+})
+
+// TIM-1: one answer over several turns: a deep document takes longer than a turn may
+describe('a turn that is a part of a longer answer', () => {
+  const call = (t: FakeTurn, tool: string, id: string) => t.activity({ type: 'tool_start', toolName: `mcp__specs-chat__${tool}`, toolUseId: id, input: { title: 'Orders' } })
+  const back = (t: FakeTurn, tool: string, id: string) => t.activity({ type: 'tool_result', toolName: `mcp__specs-chat__${tool}`, toolUseId: id, result: 'ok' })
+
+  it('ends after the call that goes on when its time is nearly over: the call is not cut off, and nobody asks for last words', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      t.activity({ type: 'text_delta', text: 'I write the rules.' })
+      setTimeout(() => call(t, 'propose_document', 'c1'), 500)
+      setTimeout(() => call(t, 'list_specs', 'c2'), 600)
+      setTimeout(() => back(t, 'list_specs', 'c2'), 800)
+      setTimeout(() => back(t, 'propose_document', 'c1'), 880)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000, part: 2, idleMs: SHORT_IDLE }))
+    const end = await h.ended(id.messageId)
+    expect(end).toMatchObject({ kind: 'done', text: 'I write the rules.', partOver: true, part: 2 })
+    expect(h.sent.map((m) => m.message)).toEqual([PROMPT])
+    expect(h.ownEnds).toEqual(['s1'])
+    // both calls came back before it ended
+    expect(h.events(id.messageId).flatMap((e) => (e.kind === 'step' && e.step ? [`${e.step.id} ${e.step.state}`] : [])).sort()).toEqual(['s1 done', 's1 running', 's2 done', 's2 running'])
+    expect(h.events(id.messageId).every((e) => e.part === 2)).toBe(true)
+    // the session holds what it did: the next part goes on in it
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000, part: 3, idleMs: SHORT_IDLE }))
+    expect(h.sent.map((m) => m.message)).toEqual([PROMPT, FOLLOW_UP])
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, id.messageId)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('ends before one more request would pass its money, and at the latest at its limits', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      call(t, 'propose_document', 'c1')
+      setTimeout(() => t.setUsage({ costUsd: 0.4 }), 20)
+      setTimeout(() => t.setUsage({ costUsd: 0.7 }), 80)
+      setTimeout(() => back(t, 'propose_document', 'c1'), 200)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { maxCostUsd: 1, part: 1, idleMs: SHORT_IDLE }))
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', partOver: true, usage: { costUsd: 0.7 } })
+
+    const slow = ids()
+    const s = harness((t) => {
+      call(t, 'propose_document', 'c1')
+    })
+    await s.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(slow, { timeoutMs: 1000, part: 1, idleMs: SHORT_IDLE }))
+    expect(await s.ended(slow.messageId)).toMatchObject({ kind: 'error', error: 'timeout', part: 1 })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('ends as any turn when the agent is done, or asks the person', async () => {
+    const id = ids()
+    const h = harness((t) => void setTimeout(() => t.finish('All 14 are written.'), 20))
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { part: 4 }))
+    const end = await h.ended(id.messageId)
+    expect(end).toMatchObject({ kind: 'done', text: 'All 14 are written.' })
+    expect(end.partOver).toBeUndefined()
+
+    const asks = ids()
+    const a = harness((t) => {
+      t.activity({ type: 'text_delta', text: 'One thing first.' })
+      const ask = { toolName: `mcp__${specAgentChatSourceSlug(asks.chatId)}__ask_questions`, toolUseId: 'c1' }
+      t.activity({ type: 'tool_start', ...ask })
+      setTimeout(() => t.activity({ type: 'tool_result', ...ask, result: 'shown' }), 850)
+    })
+    await a.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(asks, { timeoutMs: 1000, part: 1 }))
+    const asked = await a.ended(asks.messageId)
+    expect(asked).toMatchObject({ kind: 'done', text: 'One thing first.' })
+    expect(asked.partOver).toBeUndefined()
+  })
+
+  it('a turn that gets more time while it runs is the first part from then on', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      t.activity({ type: 'text_delta', text: 'I begin.' })
+      setTimeout(() => call(t, 'propose_document', 'c1'), 300)
+      setTimeout(() => back(t, 'propose_document', 'c1'), 1100)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000, idleMs: SHORT_IDLE }))
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, { chatId: id.chatId, messageId: id.messageId, maxCostUsd: 5, timeoutMs: 1300, part: 1 })).toEqual({ set: true })
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', text: 'I begin.', partOver: true, part: 1 })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('the same part sent twice is one turn; another part waits until it ended', async () => {
+    const id = ids()
+    const h = harness(() => {})
+    const first = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { part: 2, idleMs: SHORT_IDLE }))
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { part: 2, idleMs: SHORT_IDLE }))).toEqual(first)
+    await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { part: 3 }))).rejects.toThrow('still running')
+    expect(h.sent).toHaveLength(1)
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, id.messageId)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('refuses a part that is none, and one of a turn that reads an area only', async () => {
+    const h = harness(() => {})
+    const bad = (extra: Record<string, unknown>) => Promise.resolve(h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(ids(), extra))).then(() => 'accepted', (err: Error) => err.message)
+    for (const part of [0, 1.5, 1001, '2', null]) expect(await bad({ part })).toBe('part must be a whole number from 1 to 1,000')
+    expect(await bad({ part: 1, reads: { places: [] } })).toBe('part and reads do not go together')
+    expect(isOlderThanParts('agent chat request has an unknown field: part')).toBe(true)
+    expect(isOlderThanParts('agent chat limits have an unknown field: part')).toBe(true)
+    expect(isOlderThanParts('agent chat request has an unknown field: parts')).toBe(false)
   })
 })
 

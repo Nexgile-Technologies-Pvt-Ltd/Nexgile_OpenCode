@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [it]
+en: { title: IT tickets, line: "Sorted, asked back, answered", when: "A report to the help desk has to be understood, sorted or answered" }
+de: { title: IT-Tickets, line: "Sortieren, nachfragen, antworten", when: "Eine Meldung an den Helpdesk soll verstanden, sortiert oder beantwortet werden" }
+words: ticket help desk support incident problem printer password vpn computer störung helpdesk meldung drucker passwort rechner netzwerk software
+changes:
+  - { version: "1.0", what: The first version }

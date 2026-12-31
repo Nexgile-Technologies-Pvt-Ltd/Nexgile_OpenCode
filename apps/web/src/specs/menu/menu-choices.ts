@@ -5,6 +5,8 @@
  * - the tools they pinned to it, for each project (`nexgile.specs.pins.<userId>.<orgId>.<projectId>`), three at most;
  * - the tool that they opened last, for each project (`nexgile.specs.lastTool.<userId>.<orgId>.<projectId>`): it stays in the menu until they
  *   open another one;
+ * - when they opened which of the tools that stood below the list of features (`nexgile.specs.featureTools.<userId>.<orgId>.<projectId>`, EAS-1):
+ *   those of the last month stay near that list, three at most;
  * - whether `G` and a letter open a place (`nexgile.specs.letterKeys.<userId>`);
  * - whether the steps to get started stand beside the pages of a project (`nexgile.specs.firstSteps.<userId>.<orgId>.<projectId>`, HLP-1).
  *
@@ -13,7 +15,8 @@
  */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { safeStorage } from '../agent/chat/drawer-state'
-import { TOOL_GROUPS, type PlaceId } from '../components/project-places'
+import { serverNow } from '../../server-clock'
+import { FEATURE_TOOLS, TOOL_GROUPS, type PlaceId } from '../components/project-places'
 
 /** All tools says this number in words. */
 export const MAX_PINS = 3
@@ -54,7 +57,7 @@ function subscribe(tell: () => void): () => void {
 }
 
 /** The value under `key` (null: nothing kept, or nobody is signed in), and how to change it. */
-function useKept(key: string | null): [string | null, (value: string) => void] {
+export function useKept(key: string | null): [string | null, (value: string) => void] {
   const value = useSyncExternalStore(subscribe, () => (key ? read(key) : null), () => null)
   return [value, useCallback((next: string) => void (key && keep(key, next)), [key])]
 }
@@ -142,4 +145,33 @@ export function usePins(at: PersonInProject, has: (id: PlaceId) => boolean): Pin
       },
     }
   }, [kept, set, last, setLast, has])
+}
+
+// ── the tools of the features (EAS-1) ─────────────────────────────────────────
+
+/** How long a tool stays near after it was opened: a month. */
+const NEAR_DAYS = 31
+export const MAX_NEAR = 3
+const NEAR: ReadonlySet<PlaceId> = new Set<PlaceId>(['parity', ...FEATURE_TOOLS])
+const nearKey = (at: PersonInProject) => at.userId && at.projectId && `nexgile.specs.featureTools.${at.userId}.${at.orgId}.${at.projectId}`
+
+/** When each was opened last, in what was kept (milliseconds); anything else in it is left out. */
+export function openedIn(kept: string | null): Map<PlaceId, number> {
+  try {
+    const value: unknown = JSON.parse(kept ?? '{}')
+    return new Map(value !== null && typeof value === 'object' ? Object.entries(value).flatMap(([id, at]): Array<[PlaceId, number]> => (NEAR.has(id as PlaceId) && Number.isFinite(at) ? [[id as PlaceId, at as number]] : [])) : [])
+  } catch {
+    return new Map()
+  }
+}
+
+/** Those of the last month that the person has, the one that was opened last first, three at most. */
+export const nearOf = (opened: ReadonlyMap<PlaceId, number>, has: (id: PlaceId) => boolean, now: number): PlaceId[] =>
+  [...opened].filter(([id, at]) => has(id) && now - at < NEAR_DAYS * 86_400_000).sort((a, b) => b[1] - a[1]).slice(0, MAX_NEAR).map(([id]) => id)
+
+/** The tools of the features that the person opened, and how to say that one is opened now. */
+export function useFeatureTools(at: PersonInProject): [ReadonlyMap<PlaceId, number>, (id: PlaceId) => void] {
+  const key = nearKey(at) || null
+  const [kept] = useKept(key)
+  return [useMemo(() => openedIn(kept), [kept]), useCallback((id: PlaceId) => void (key && NEAR.has(id) && keep(key, JSON.stringify({ ...Object.fromEntries(openedIn(read(key))), [id]: serverNow() }))), [key])]
 }

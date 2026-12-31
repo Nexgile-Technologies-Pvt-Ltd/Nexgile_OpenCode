@@ -9,7 +9,7 @@
  *
  * Later issues reuse `twoOrgs` for the isolation fixtures of their routes (test/isolation-fixtures.ts).
  */
-import type { Db } from '@nexgile/db'
+import type { Db, DbObserver } from '@nexgile/db'
 import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { testConfig, type PlatformConfig } from '../../src/config.ts'
@@ -28,6 +28,7 @@ import { checkGuardedValues, describeGuard, guardText } from './secret-guard.ts'
 import { buildTestApp, type TestApp } from './test-app.ts'
 import { authorizeSpecs, registerSpecsResolvers } from '../../src/specs/authz.ts'
 import { registerCommentResolvers } from '../../src/specs/comments.ts'
+import { registerDepthCheckResolver } from '../../src/specs/depth/check-routes.ts'
 import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
 import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
 import { registerAgentChatResolver } from '../../src/specs/agent-chat/handlers.ts'
@@ -54,7 +55,8 @@ import { TestWorkspaces } from './test-workspace-grants.ts'
 
 export const BASE = 'http://localhost:8080'
 const CLIENT_SECRET = 'orgs-integration-secret'
-const STUDIO_OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') ? { ...flag, defaultOn: true } : flag))
+/** Off by default until they are finished: a test world has them, because the tests are of what stands behind them. */
+const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' ? { ...flag, defaultOn: true } : flag))
 
 export interface Answer {
   status: number
@@ -122,8 +124,8 @@ async function firstEvents(res: Response): Promise<string> {
   return text
 }
 
-export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = {}): Promise<OrgsWorld> {
-  const t = await platformTestDb()
+export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /** Told of every statement: how many a page makes, and how long each takes. */ observer?: DbObserver } = {}): Promise<OrgsWorld> {
+  const t = await platformTestDb(options.observer ? { observer: options.observer } : {})
   const clock = { now: Date.now() }
   const oidc = await startFakeOidcServer({ clientId: 'nexgile-web-orgs', clientSecret: CLIENT_SECRET, users: [], license: null, now: () => clock.now })
   const origin = new URL(BASE).origin
@@ -149,6 +151,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerReleasesResolvers(workspaces.grants)
   // SPC-05: the spec_comment_thread and spec_comment resolvers
   registerCommentResolvers(workspaces.grants)
+  registerDepthCheckResolver(workspaces.grants)
   // SPC-10: the spec_work_item resolver
   registerWorkItemResolver(workspaces.grants)
   // SPC-06: the spec_document_version resolver
@@ -190,8 +193,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
         db: t.db,
         now: () => clock.now,
         rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now }),
-        // Every switch as it is without a rule, but Studio open with its new parts: their flags are off by default (STU-1, plan #1959)
-        flags: new FlagService({ env: 'test', source: dbFlagSource(t.db), logger: auditLog.logger, now: () => clock.now, definitions: STUDIO_OPEN }),
+        // Every switch as it is without a rule, but Studio open with its new parts and the security findings: their flags are off by default (STU-1, plan #1959, SCN-1)
+        flags: new FlagService({ env: 'test', source: dbFlagSource(t.db), logger: auditLog.logger, now: () => clock.now, definitions: OPEN }),
         // CNX-12: no test asks a host of the internet
         serviceFiles: serviceFilesNetwork(),
         // audit_events rows, as main.ts writes them

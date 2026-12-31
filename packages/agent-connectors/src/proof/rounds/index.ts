@@ -2,6 +2,7 @@
 import type { Round } from '../round.ts'
 
 export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
+  apollo: async () => (await import('./apollo.ts')).apollo,
   asana: async () => (await import('./asana.ts')).asana,
   box: async () => (await import('./box.ts')).box,
   calendly: async () => (await import('./calendly.ts')).calendly,
@@ -17,10 +18,13 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   'google-maps': async () => (await import('./google-maps.ts')).googleMaps,
   'google-workspace': async () => (await import('./google-workspace.ts')).googleWorkspace,
   hubspot: async () => (await import('./hubspot.ts')).hubspot,
+  instagram: async () => (await import('./instagram.ts')).instagram,
+  instantly: async () => (await import('./instantly.ts')).instantly,
   intercom: async () => (await import('./intercom.ts')).intercom,
   jira: async () => (await import('./jira.ts')).jira,
   'jira-data-center': async () => (await import('./jira.ts')).jira,
   linear: async () => (await import('./linear.ts')).linear,
+  linkedin: async () => (await import('./linkedin.ts')).linkedin,
   'microsoft-365': async () => (await import('./microsoft-365.ts')).microsoft365,
   notion: async () => (await import('./notion.ts')).notion,
   salesforce: async () => (await import('./salesforce.ts')).salesforce,
@@ -33,5 +37,7 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   todoist: async () => (await import('./todoist.ts')).todoist,
   trello: async () => (await import('./trello.ts')).trello,
   workday: async () => (await import('./workday.ts')).workday,
+  x: async () => (await import('./x.ts')).x,
+  youtube: async () => (await import('./youtube.ts')).youtube,
   zendesk: async () => (await import('./zendesk.ts')).zendesk,
 }

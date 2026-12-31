@@ -196,7 +196,7 @@ export async function inTestArea(area: string | undefined, settings: Settings, o
   try {
     const sent = models && readModelsForTests(await models)
     beside = await besideWork(sent ? withModels(settings, area, sent) : settings, area, folder)
-    return await work(beside.settings, { refuse, ...(sent && { modelKeys: sentModelKeys(sent.keys) }) })
+    return await work(beside.settings, { refuse, ...(sent && { modelKeys: sentModelKeys(sent.keys, sent.named) }) })
   } catch (error) {
     // what the area lacks for tests. The rest of the settings was read before
     if (error instanceof NoTestsHere || error instanceof SettingsError) return refuse(error.message)

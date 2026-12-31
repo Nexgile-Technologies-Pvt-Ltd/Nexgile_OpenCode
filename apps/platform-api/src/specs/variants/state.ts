@@ -10,8 +10,8 @@ import { variantUnits } from '@nexgile/spec-model/variant-view'
 import { projectVariants } from './store.ts'
 
 /** One read goes through this much text: the documents that changed last come first. */
-const DOCUMENTS_MAX = 300
-const BYTES_MAX = 4 * 1024 * 1024
+const DOCUMENTS_MAX = 2_500
+const BYTES_MAX = 16 * 1024 * 1024
 const LISTED_MAX = 100
 
 interface DocumentRow extends Omit<SpecVariantStateDocument, 'rules' | 'errors'> {

@@ -54,7 +54,8 @@ export const RunRow = z.object({
   workflows: z.array(NamedOfPackage),
   versions: z.array(z.object({ package: z.string(), version: z.string() })),
   agents: z.array(NamedOfPackage),
-  tools: z.array(NamedOfPackage),
+  /** The one that took the longest comes first, with all of its calls together. */
+  tools: z.array(NamedOfPackage.extend({ tookMs: z.int() })),
   models: z.array(z.string()),
   /** The codes of their errors. */
   errorCodes: z.array(z.string()),
@@ -95,7 +96,7 @@ export async function wordsFor(runtime: Pick<Runtime, 'areaSettings' | 'releases
 /** The facts of the rows as somebody may see them, with the names of what is in them. */
 export function shownRow(facts: RunRowFacts, { titleOf, centres }: Words, names: Awaited<ReturnType<typeof namesOfIds>>, seesAll: boolean): Omit<ShownRow, 'run' | 'conversation'> {
   const { key, caseId, runs, of, errors, firstAt, lastAt, numbers, untold, models, errorCodes, channels, languages, files } = facts
-  const each = (title: (packageName: string, id: string) => string | null, all: ReadonlyArray<{ package: string; id: string }>) => all.map((one) => ({ ...one, title: title(one.package, one.id) }))
+  const each = <T extends { package: string; id: string }>(title: (packageName: string, id: string) => string | null, all: readonly T[]) => all.map((one) => ({ ...one, title: title(one.package, one.id) }))
   const isShown = (name: string): boolean => seesAll || (name !== 'saved' && name !== 'cost')
   return {
     id: key, caseId, runs, of, errors, firstAt, lastAt, numbers, untold: untold.filter(isShown), models, errorCodes, channels, languages, files,

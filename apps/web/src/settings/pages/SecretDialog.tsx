@@ -6,6 +6,7 @@
  *   "Give to every workspace in this organisation" (organisation scope, off by default), optional Expires. New
  *   secrets are `kind: 'env'`. The `PUT` carries `If-None-Match: *`: a name that exists (412) shows
  *   `web.settings.secrets.nameExists` under Name, keeps the typed value and reads the table again.
+ * - "Also for builds" (MCH-3): an `env` secret of the organisation, only where environments are built ahead (`cloud.environments`).
  * - Replace value: the name is fixed and the kind kept; it asks first (`web.settings.secrets.replaceConfirm`) and
  *   sends nothing until confirmed.
  * - The value field is a `type="password"` input, or a `textarea` with "Multi-line value" (PEM keys), with no
@@ -20,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 import type { SecretKind, SecretMeta } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -60,6 +62,8 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
   const id = useId()
   const mode: SecretFormMode = replacing ? 'replace' : 'add'
   const kind = replacing?.kind ?? NEW_SECRET_KIND
+  const builtAhead = useSetFlag('cloud.environments', org.orgId)
+  const offersBuilds = builtAhead && scope.kind === 'org' && kind === 'env'
   const [state, dispatch] = useReducer(secretFormReducer, replacing, initialSecretForm)
   const running = useRef(false)
   const wait = useCountdown()
@@ -90,7 +94,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
     dispatch({ type: 'saving' })
     const outcome = await saveSecret(
       { client: platform, orgId: org.orgId, report: error => reportSettingsProblem(error, 'secrets') },
-      { scope, mode, name: state.name, kind, value: state.value, share: state.share, expires: state.expires },
+      { scope, mode, name: state.name, kind, value: state.value, share: state.share, ...(offersBuilds ? { forBuilds: state.forBuilds } : {}), expires: state.expires },
     )
     running.current = false
     if (outcome.ok) {
@@ -227,6 +231,21 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
                 {t('web.settings.secrets.share')}
               </label>
               <p id={`${id}-share-hint`} className="text-label-sm text-foreground/65">{t('web.settings.secrets.shareHint')}</p>
+            </div>
+          )}
+          {offersBuilds && (
+            <div className="flex flex-col gap-1.5 rounded-md border border-border bg-sunken p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-label-sm" onMouseDown={event => event.preventDefault()}>
+                <SettingsSwitch
+                  checked={state.forBuilds}
+                  disabled={busy}
+                  aria-describedby={`${id}-builds-hint`}
+                  onChange={event => dispatch({ type: 'forBuilds', on: event.target.checked })}
+                  data-secret-field="for-builds"
+                />
+                {t('web.settings.secrets.forBuilds')}
+              </label>
+              <p id={`${id}-builds-hint`} className="text-label-sm text-foreground/65">{t('web.settings.secrets.forBuildsHint')}</p>
             </div>
           )}
 

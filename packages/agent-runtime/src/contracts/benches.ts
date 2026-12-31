@@ -28,6 +28,27 @@ export interface PackageSource {
   login?: { name: string; password: string }
 }
 
+/** A repository of the area. The box asks a door of its own box, and only the service asks the server. */
+export interface RepositorySource {
+  /** Its place behind the door: the connection, and the name on the server. `code/acme/shop`. */
+  path: string
+  /** `https://github.com/acme/shop.git`: the box knows it by this name, and gets there only through the door. */
+  address: string
+  /** With the login. They go to the server, and never into the box. */
+  headers: { [name: string]: string }
+  /** The authority of the company for this server. */
+  ca?: string
+  /** It stands in the test of a package: all of it comes along, and no server is asked. */
+  given?: GivenRepository
+}
+export interface GivenRepository {
+  mainBranch: string
+  /** Where each of them stands, by the whole name: `refs/heads/main`. */
+  refs: { [name: string]: string }
+  /** The objects, as a pack of Git in Base64. */
+  pack: string
+}
+
 export interface BenchLimits {
   /** In bytes, of everything that the commands need together. */
   memory: number
@@ -46,6 +67,9 @@ export interface BenchCall {
   sites: readonly string[]
   never: readonly string[]
   packages: readonly PackageSource[]
+  repositories: readonly RepositorySource[]
+  /** Whose commits are made there. Every program of the box writes them so. Null: nobody works in a repository. */
+  author: { name: string; email: string; committer: string } | null
   limits: BenchLimits
   /** So long it is kept without an ask, in seconds. */
   keepSeconds: number
@@ -86,6 +110,10 @@ export type BenchAsk =
   | { do: 'changed_bytes'; number: number; at: number; most: number }
   | { do: 'kept'; number?: number; asItIs?: boolean }
   | { do: 'begin_in'; folder: string }
+  /** Git for the Runtime itself, without the hooks of the repository. The body is what it reads, and the answer has what it writes, up to `most` bytes. */
+  | { do: 'git'; id: string; args: readonly string[]; folder: string; seconds: number; most: number }
+/** `most` of Git: more does not come in one answer. */
+export const MOST_OF_GIT = 60 * 1024 * 1024
 
 export interface BenchLook {
   running: boolean
@@ -112,6 +140,9 @@ export type BenchNet =
   /** `because`: it stands on the list, another one needs it, or nobody has made a list. */
   | { number: number; kind: 'package'; of: PackageKind; name: string; version: string; digest: string; bytes: number; because: 'listed' | 'needed' | 'open' }
   | { number: number; kind: 'package_refused'; of: PackageKind; name: string; why: string }
+  /** The server gave commits that were the last ones of these branches. */
+  | { number: number; kind: 'fetched'; repository: string; commits: Array<{ branch: string; commit: string }>; bytes: number }
+  | { number: number; kind: 'repository_refused'; repository: string; why: string }
 
 /** The service, as far as it keeps workbenches. */
 export interface Benches {

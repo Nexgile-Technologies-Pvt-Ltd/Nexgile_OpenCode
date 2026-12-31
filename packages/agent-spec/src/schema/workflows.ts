@@ -16,7 +16,7 @@ import { z } from 'zod'
 import { CONTENT_SHAPES, type ContentShape } from '../content-rules/words.ts'
 import { FIELD_LIMITS } from '../documents/fields.ts'
 import { LANGUAGE_NAMES } from '../expr/languages.ts'
-import { type AskMail, mailForOutside, type Outside, OutsideSchema, QuestionMailSchema } from './asks.ts'
+import { type AskMail, endBeforeDeadline, mailForOutside, type Outside, QuestionMailSchema, QuestionOutsideSchema, yesInForm } from './asks.ts'
 import { checkData } from './data-check.ts'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
 import { type Calculate, CalculateSchema, ToolRefSchema } from './agents.ts'
@@ -27,7 +27,7 @@ import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } fr
 import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, DocumentFieldNameSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
-import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TemplateSchema, TimeZoneSchema, durationMs, giveUpAfterDeadline, type Json, type Money } from './values.ts'
+import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TIME_OR_DURATION_PATTERN, TemplateSchema, TimeZoneSchema, durationMs, giveUpAfterDeadline, type Json, type Money } from './values.ts'
 import { SiteSchema } from './web.ts'
 import { type Workbench, WorkbenchSchema } from './workbench.ts'
 import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
@@ -572,13 +572,15 @@ const STEP_SCHEMAS = [
       stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
       give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
       mail: QuestionMailSchema.optional(),
-      outside: OutsideSchema.optional(),
+      outside: QuestionOutsideSchema.optional(),
       on_failure,
     })
     .superRefine((value, ctx) => {
       giveUpAfterDeadline(value, ctx)
       mailForOutside(value, ctx)
+      endBeforeDeadline(value, ctx)
       wordsOfTheForm(value, ctx)
+      yesInForm(value, ctx)
     }),
   z.strictObject({
     ...head('choose'),
@@ -918,6 +920,46 @@ const triggerFields = {
     .describe('Above it, starts wait in line.')
     .optional(),
 }
+/** The most tries after the first run. */
+export const MOST_TRIES_AGAIN = 10
+export const TRIED_FAILURES = ['system_away', 'time_up', 'any'] as const
+/** How often a run is tried again as a whole when it failed. */
+export interface TryAgain {
+  times: number
+  pause?: string
+  longer?: boolean
+  not_after?: string
+  errors?: (typeof TRIED_FAILURES)[number][]
+  tell_each?: boolean
+}
+const PAUSE_MS = { least: 10_000, most: 24 * 3_600_000 }
+const TryAgainSchema: z.ZodType<TryAgain> = z
+  .strictObject({
+    times: z.int().min(1).max(MOST_TRIES_AGAIN).describe('How often it is tried again after the first run.'),
+    pause: DurationSchema.superRefine((value, ctx) => {
+      const ms = durationMs(value)
+      if (ms !== null && (ms < PAUSE_MS.least || ms > PAUSE_MS.most)) ctx.addIssue({ code: 'custom', message: 'A pause is between "10s" and "24h".' })
+    }).describe('The time between the end of a run that failed and the next try. 30 minutes when nothing is written.').optional(),
+    longer: z.boolean().describe('Each pause is twice as long as the one before, up to a day.').optional(),
+    not_after: z
+      .string()
+      .regex(TIME_OR_DURATION_PATTERN, 'Write a time of the day such as "06:00", or a duration such as "4h".')
+      .describe('No try begins later: "06:00" is the next time that a clock shows it, and "4h" counts from the time for which the first run was planned.')
+      .optional(),
+    errors: z
+      .array(z.enum(TRIED_FAILURES))
+      .min(1)
+      .max(TRIED_FAILURES.length)
+      .refine((all) => new Set(all).size === all.length, 'One of them is there twice.')
+      .describe('Which failures are tried again: "system_away", "time_up", or "any". The first two when nothing is written. What a rule or a person has refused is never tried again.')
+      .optional(),
+    tell_each: z.boolean().describe('The operators hear of each try that failed, and not only after the last one.').optional(),
+  })
+  .describe('When the run fails, it is tried again as a whole. Nothing is done twice, and when that is not sure, a person is asked.')
+  .meta({ id: 'TryAgain' })
+/** For the starts where nobody waits for the answer: a person sees a failure at once, and a program asks for it in its request. */
+const byItself = { try_again: TryAgainSchema.optional() }
+
 const triggerHead = <Kind extends 'manual' | 'api' | 'event' | 'app' | 'schedule'>(kind: Kind) => ({ ...triggerName, kind: z.literal(kind), ...triggerFields })
 
 const CRON_FIELD = /^(\*|[0-9A-Za-z]+(-[0-9A-Za-z]+)?)(\/[0-9]+)?(,(\*|[0-9A-Za-z]+(-[0-9A-Za-z]+)?)(\/[0-9]+)?)*$/
@@ -957,10 +999,12 @@ export const TriggerSchema = z
       z.strictObject(triggerHead('api')),
       z.strictObject({
         ...triggerHead('event'),
+        ...byItself,
         proof: z.enum(['signature', 'access_key']).describe('How the sender shows who it is: a signature over time and body, or an access key.'),
       }),
       z.strictObject({
         ...triggerHead('app'),
+        ...byItself,
         connection: IdSchema.describe('A ready connection of connections.yaml, of the kind "app".'),
         start: IdSchema.describe('What has to happen over there, by its id in the catalogue: "task-finished".'),
         version: AppVersionSchema.describe('The version of it with which the package was tested, in quotes.'),
@@ -972,6 +1016,7 @@ export const TriggerSchema = z
       }),
       z.strictObject({
         ...triggerHead('schedule'),
+        ...byItself,
         cron: z
           .string()
           .superRefine((value, ctx) => {
@@ -1028,7 +1073,13 @@ export interface Workflow {
   decides_about?: DecidesAbout
   /** The names of the packages that may call it. Without it, only this package can. */
   open_to?: string[]
+  /** Left out: a try begins only while nothing was changed outside. */
+  safe_again?: SafeAgain
 }
+
+/** How a run that failed can be done again although it has changed something outside. */
+export const SAFE_AGAIN = ['from_start', 'from_failed_step'] as const
+export type SafeAgain = (typeof SAFE_AGAIN)[number]
 
 /** This workflow decides about a person, such as a customer who wants money back. Each of its runs has a decision record (CNS-5). */
 export interface DecidesAbout {
@@ -1103,6 +1154,10 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
       .optional(),
     on_failure: z.strictObject({ steps }).describe('What is done when the run fails or is overdue.').optional(),
     open_to: CallersSchema.describe('The packages that may use this workflow as a step, by their names: [offers]. It runs with the rights, limits and approvals of this package, and only what stands in "output" goes back. Without it, no other package can.').optional(),
+    safe_again: z
+      .enum(SAFE_AGAIN)
+      .describe('How a run that failed can be tried again although it has changed something outside: "from_start", because the systems take the same work twice without harm, or "from_failed_step", which goes on where it failed. Without it, it is only tried again while nothing was changed outside.')
+      .optional(),
     decides_about: z
       .strictObject({
         person: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Who it is, for the people who work here: "the customer who wrote the letter".'),

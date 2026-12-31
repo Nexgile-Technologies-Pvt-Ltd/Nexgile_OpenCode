@@ -4,6 +4,7 @@
  * repository or an AI provider is tested by hand, in a second organisation (docs/test-scenarios/open-source/README.md).
  */
 import { join } from 'node:path'
+import type { PlatformClient } from '@nexgile/platform-client'
 import { fakeGithubHelpers, signedInRequestContext } from '../../apps/web/e2e/support/fixtures.ts'
 import { platformClient } from '../../apps/web/e2e/support/platform.ts'
 import { loadIntoGitHub } from './code.ts'
@@ -25,6 +26,29 @@ export interface Place {
 }
 
 export const placeFile = (dataDir: string, dev: string): string => join(dataDir, 'oss-harness', `${dev}.json`)
+
+/** The recorder's models as the organisation's AI connection, and the default one, which every question gets. */
+export async function connectModels(api: Pick<PlatformClient, 'call'>, orgId: string, defaultModel: string = MODELS[0].id): Promise<void> {
+  const params = { orgId }
+  await api.call('ai.connections.create', {
+    params,
+    body: {
+      slug: 'deepseek', name: 'DeepSeek', presetId: 'custom', providerType: 'pi_compat', baseUrl: MODEL_URL, models: MODELS.map(m => m.id), defaultModel,
+      modelDetails: Object.fromEntries(MODELS.map(({ id, prices, limits }) => [id, {
+        contextWindow: limits.context, maxOutputTokens: limits.output, readsImages: limits.images, inputPrice: prices.input, cachedInputPrice: prices.cached, outputPrice: prices.output,
+      }])),
+      apiKey: 'the-recorder-adds-the-real-one', workspaceScope: 'all',
+    },
+  })
+  const { policy } = await api.call('ai.policy.get', { params })
+  await api.call('ai.policy.put', {
+    params,
+    body: {
+      expectedVersion: policy.version, allowedModels: policy.allowedModels, allowedMcpServers: policy.allowedMcpServers, defaultPermissionMode: policy.defaultPermissionMode,
+      allowWorkspaceConnections: policy.allowWorkspaceConnections, defaultConnectionSlug: 'deepseek',
+    },
+  })
+}
 
 export async function startPlace(o: { dataDir: string; dev: string; say: (line: string) => void }): Promise<Place> {
   const known = readJson<Place | null>(placeFile(o.dataDir, o.dev), null)
@@ -50,24 +74,7 @@ export async function startPlace(o: { dataDir: string; dev: string; say: (line: 
     await api.call('repositories.sync', { params, body: {} })
     const ids = await repositoryIds(names)
 
-    await api.call('ai.connections.create', {
-      params,
-      body: {
-        slug: 'deepseek', name: 'DeepSeek', presetId: 'custom', providerType: 'pi_compat', baseUrl: MODEL_URL, models: MODELS.map(m => m.id), defaultModel: MODELS[0].id,
-        modelDetails: Object.fromEntries(MODELS.map(({ id, prices, limits }) => [id, {
-          contextWindow: limits.context, maxOutputTokens: limits.output, readsImages: limits.images, inputPrice: prices.input, cachedInputPrice: prices.cached, outputPrice: prices.output,
-        }])),
-        apiKey: 'the-recorder-adds-the-real-one', workspaceScope: 'all',
-      },
-    })
-    const { policy } = await api.call('ai.policy.get', { params })
-    await api.call('ai.policy.put', {
-      params,
-      body: {
-        expectedVersion: policy.version, allowedModels: policy.allowedModels, allowedMcpServers: policy.allowedMcpServers, defaultPermissionMode: policy.defaultPermissionMode,
-        allowWorkspaceConnections: policy.allowWorkspaceConnections, defaultConnectionSlug: 'deepseek',
-      },
-    })
+    await connectModels(api, org.id)
     o.say(`AI connection "DeepSeek": ${MODELS.map(m => `${m.id} is ${m.upstream}`).join(', ')}`)
 
     const projects = {} as Place['projects']

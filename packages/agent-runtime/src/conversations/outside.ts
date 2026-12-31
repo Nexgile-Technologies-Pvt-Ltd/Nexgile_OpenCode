@@ -13,6 +13,7 @@ import { addAreaEvent, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import {
   addHeard, countTalksOutside, dropTalkOutside, endTalksOutside, fillTalksOutside, findTalkOutside, getTalkToCarry, type HeardRow, listHeardNames, lostTalksOutside, noteNoLostTalks, noteTalkLookedAt, noteTalkOutside, renewTalkOutside, type Store, takeTalkOutside, type TalkCarried, type TalkOutsideRow, type TalkToCarry,
 } from '../store/index.ts'
+import { leftOutFor } from './left-out.ts'
 import type { TalkTexts } from './texts.ts'
 
 /** So many conversations of an area at the same time. */
@@ -36,7 +37,6 @@ const LONGEST_NAME = 200
 /** What stands there in the place of what stays here. */
 const KEPT_HERE = '[This message is kept in the Runtime: the rules of the area do not let it leave.]'
 const NOT_TAKEN = '[This message is kept in the Runtime: the service did not take it.]'
-const LEFT_OUT = '[This message was handed to a person and is left out here.]'
 const filesHere = (count: number): string => `[${count === 1 ? 'A file' : `${count} files`} came with this message and ${count === 1 ? 'is' : 'are'} kept in the Runtime.]`
 
 export interface OutsideTalksOptions {
@@ -223,7 +223,7 @@ export class OutsideTalks implements TalkWork {
       if (said) {
         // what others wrote in another copy of the conversation, which is gone there now
         for (const [index, { by, at, text, id: from }] of (said.before ?? []).entries()) if (from !== undefined && !from.startsWith(`${id}/`)) all.push({ ...own, of: 'said', mark: `${runId}.${index}`, author: by, text: await texts(text), at: new Date(at) })
-        const words = answer?.by === 'area' ? LEFT_OUT : [...(said.text === '' ? [] : [await texts(said.text)]), ...(said.files?.length ? [filesHere(said.files.length)] : [])].join('\n\n')
+        const words = leftOutFor(answer) ?? [...(said.text === '' ? [] : [await texts(said.text)]), ...(said.files?.length ? [filesHere(said.files.length)] : [])].join('\n\n')
         if (words !== '') all.push({ ...own, of: 'said', author: USER, text: words, at: saidAt })
       }
       const words = answer ? withoutSigns(answer.text).trim() : ''

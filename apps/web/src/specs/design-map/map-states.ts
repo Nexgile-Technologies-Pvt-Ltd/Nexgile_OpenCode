@@ -11,7 +11,7 @@ import { formatDate } from '../../format'
 import { statusLabel } from '../items/statuses'
 import { inOrder, type MapAbout, type ShownItem, type ShownMap } from './map-model'
 
-export type SignIs = DesignMapState | 'work' | 'waits' | 'proved' | 'failed' | 'unproved' | 'changed'
+export type SignIs = DesignMapState | 'concluded' | 'work' | 'waits' | 'proved' | 'failed' | 'unproved' | 'changed'
 export interface BoxSign {
   words: string
   is: SignIs
@@ -31,6 +31,8 @@ const NOT_LOOKED_UP = new Set<DesignMapBox['kind']>(['person', 'outside', 'store
 
 function stateOf(t: TFunction, box: DesignMapBox): BoxSign | null {
   const { state } = box
+  // DGN-1: an agent says that it is there, and nobody confirmed it: whether its text matches is the smaller question
+  if (box.concludedFrom && state !== 'differs') return { is: 'concluded', words: t('specs.designMap.state.concluded') }
   if (state === 'matches') return { is: state, words: t('specs.designMap.state.matches') }
   if (state === 'differs') return { is: state, words: t('specs.designMap.state.differs', { count: Math.max(1, box.differences) }) }
   if (state === 'decided') return { is: state, words: t('specs.designMap.state.decided') }
@@ -124,6 +126,7 @@ export function legendOf(t: TFunction, map: ShownMap, release: DesignMap['releas
         ...entry('differs', has('differs'), 'specs.designMap.legend.difference', 'specs.designMap.legend.differs'),
         ...unknown,
         ...entry('decided', has('decided'), 'specs.designMap.state.decided', 'specs.designMap.legend.decided'),
+        ...entry('concluded', has('concluded'), 'specs.designMap.state.concluded', 'specs.designMap.legend.concluded'),
         ...entry('not_checked', has('not_checked', (b) => b.checkedAt !== null), 'specs.designMap.state.notLately', 'specs.designMap.legend.notLately', { count: DESIGN_MAP_LIMITS.checkedDays }),
         ...entry('not_checked', has('not_checked', (b) => b.checkedAt === null), 'specs.designMap.state.notChecked', 'specs.designMap.legend.notChecked'),
         ...entry('not_written', has('not_written'), 'specs.designMap.state.notWritten', 'specs.designMap.legend.notWritten'),

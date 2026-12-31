@@ -33,7 +33,8 @@ export function FilterFold({ count, onClear, children, after, fields }: FilterFo
   }
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {/* the search gives way before the line becomes two */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:[&>[data-line-search]]:w-auto sm:[&>[data-line-search]]:max-w-64 sm:[&>[data-line-search]]:flex-[1_1_10rem]">
         {children}
         <SecondaryButton ref={toggle} className="min-h-9 gap-2 !px-2.5 text-label-sm aria-expanded:border-accent/40 aria-expanded:bg-accent-tint" aria-controls={id} aria-expanded={isOpen} onClick={() => setOpen((open) => !open)} data-filters-open={count}>
           <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />

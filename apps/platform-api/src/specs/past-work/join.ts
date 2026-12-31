@@ -48,6 +48,7 @@ export const JOIN_LIMITS = {
 const L = JOIN_LIMITS
 
 const REVERTS = [/^(?:\w+(?:\([^)]*\))?!?:\s*)?revert(?:s|ed)?:?\s+["“”'„«](?<title>.+)["“”'»]\s*(?:\(#?[^)]*\))?\s*$/i, /^(?:reverts?|reverted|rückgängig|annulation)\b:?\s*(?<title>.*)$/i]
+export const takesBack = (title: string): boolean => REVERTS.some((pattern) => pattern.test(title))
 const REAPPLIES = /^(?:reapply|re-apply|redo|reland|re-land|bring back|restore)\s+["“”'„«]?(?<title>.+?)["“”'»]?\s*$/i
 const TAKES_BACK_COMMIT = /\breverts?\s+(?:the\s+)?(?:commits?\s+)?([0-9a-f]{7,40})\b/i
 const TAKES_BACK_REQUEST = /\breverts?\s+(?:merge request\s+|pull request\s+|PR\s+)?(?:[\w./-]+)?[#!](\d{1,9})\b/i
@@ -138,7 +139,8 @@ export function joinWork(works: readonly JoinableWork[]): JoinedWork {
       if (before && before !== w) groups.join(before.id, w.id)
     }
   }
-  for (const [repository, own] of ofRepository) if (repository !== null) joinSilent(own.sort((a, b) => a.place - b.place), groups, leftOut)
+  const spoken = new Set(works.flatMap((w) => (told(w) && !saysNothing(w.title) ? [groups.root(w.id)] : [])))
+  for (const [repository, own] of ofRepository) if (repository !== null) joinSilent(own.sort((a, b) => a.place - b.place), groups, leftOut, spoken)
 
   const bundles = Map.groupBy(inOrder.filter(told), (w) => groups.root(w.id))
   return {
@@ -289,10 +291,11 @@ function joinTickets(works: readonly JoinableWork[], groups: Groups, leftOut: Ma
   }
 }
 
-/** "fix" and "wip" belong to what was done to the same files next to it, before it rather than after it; alone they say nothing. */
-function joinSilent(line: readonly JoinableWork[], groups: Groups, leftOut: Map<string, PastWorkLeftOut>): void {
+/** "fix" and "wip" belong to what was done to the same files next to it, before it rather than after it; alone they say nothing. What is joined already with one that speaks (`spoken`) stays there. */
+function joinSilent(line: readonly JoinableWork[], groups: Groups, leftOut: Map<string, PastWorkLeftOut>, spoken: ReadonlySet<string>): void {
   const speaks = line.map((w) => !leftOut.has(w.id) && !saysNothing(w.title))
-  const silent = line.flatMap((w, i) => (!leftOut.has(w.id) && !speaks[i] ? [i] : []))
+  // "SHP-3 wip" says what it is by its ticket
+  const silent = line.flatMap((w, i) => (!leftOut.has(w.id) && !speaks[i] && !spoken.has(groups.root(w.id)) ? [i] : []))
   const near = (i: number, of: ReadonlySet<string>, keyOf: (path: string) => string): JoinableWork | null => {
     for (let step = 1; step <= L.neighbours; step++) {
       for (const k of [i - step, i + step]) {

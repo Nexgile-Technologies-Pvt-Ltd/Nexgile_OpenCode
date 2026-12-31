@@ -1,8 +1,8 @@
 /** A system that takes a change with a good status and says in the answer that it did nothing (`NotDone`). */
 import { expect, test } from 'bun:test'
-import { type AppFunction, NotAllowed, NotDone, NotYet } from '@nexgile/agent-connectors/run'
+import { type AppFunction, NotAllowed, NotDone, NotReady, NotYet } from '@nexgile/agent-connectors/run'
 import type { Answered } from '../by-function.ts'
-import { byFunction } from '../by-function.ts'
+import { byFunction, saidByQuestion } from '../by-function.ts'
 import type { ToolCall } from '../../../contracts/index.ts'
 import { StoreError } from '../../../store/index.ts'
 import { outcomeOf, SETTINGS_AWAY } from '../../failure.ts'
@@ -23,6 +23,11 @@ test('the only change was not made, so it is a clear no, and a question before i
 
 test('what was changed before it stays changed, so nobody knows how the whole stands', async () => {
   await expect(run(async ({ ask }) => { await ask(change); await ask(change); throw new NotDone('It did nothing.') })).rejects.toMatchObject({ kind: 'not_known', code: 'server_refused' })
+})
+
+test('a file that the system still reads is no change, so the whole begins once more, and after a change it does not', async () => {
+  await expect(run(async ({ ask }) => { await ask(change, {}, { prepares: true }); throw new NotReady('It reads the file.') })).rejects.toMatchObject({ kind: 'not_sent', code: 'too_many_calls', message: 'It reads the file.' })
+  await expect(run(async ({ ask }) => { await ask(change); throw new NotReady('It reads the file.') })).rejects.toMatchObject({ kind: 'not_known' })
 })
 
 test('a system that is still at it when nobody waits any longer has not said no: the change is asked again later', async () => {
@@ -56,4 +61,12 @@ test('while our own database is away, a function waits with what it has to write
   await expect(run(async ({ ask, writeDown }) => { await ask(change); await writeDown({ step: 2 }); return null }, [], AbortSignal.timeout(700), away(1_000))).rejects.toMatchObject({ kind: 'not_known', code: 'not_written' })
   // it is there and says no: that is no better the next time
   await expect(run(writes, [], undefined, away(1, new Error('no')))).rejects.toMatchObject({ kind: 'not_sent', code: 'not_written' })
+})
+
+test('what shows a change to a person or prepares it only asks, so nothing was changed, whatever it says', () => {
+  expect(saidByQuestion(new NotYet('Its answer was lost.', 40_000))).toMatchObject({ kind: 'not_sent', code: 'timeout', message: 'Its answer was lost.', mayPass: true, waitMs: 40_000 })
+  expect(saidByQuestion(new NotReady('It reads the file.'))).toMatchObject({ kind: 'not_sent', code: 'too_many_calls' })
+  expect(saidByQuestion(new NotDone('It does not want to.'))).toMatchObject({ kind: 'refused', code: 'server_refused' })
+  const other = new Error('something else')
+  expect(saidByQuestion(other)).toBe(other)
 })

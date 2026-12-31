@@ -10,6 +10,7 @@
  * value a person typed (workspace or repository names) is ever passed to the provider's tooling.
  */
 import { RESOURCE_CLASS_SIZES, type ResourceClassName } from '@nexgile/platform-client'
+import type { VolumeCopies } from './volume-copies.ts'
 
 export type ResourceClass = ResourceClassName
 
@@ -32,6 +33,8 @@ export interface RunnerVolumeSpec {
   name: 'data'
   sizeGiB: number
   mountPath: '/data'
+  /** MCH-1: the volume of a thread's machine is made from this copy (`volume-copies.ts`), never empty. */
+  from?: { copyRef: string }
 }
 
 /** How a runner is confined, from the provider's `runnerSecurity` (`runnerSpec` in env.ts). */
@@ -70,6 +73,9 @@ export interface RunnerEndpoint {
   healthUrl: string
 }
 
+/** RUNNER_DIAL_PROXY for the way to `url`. An address of this computer, such as the bridge to a customer's machine, is reached without it. */
+export const proxyTo = (url: string, proxy: string | null | undefined): { proxy?: string } => (proxy && new URL(url).hostname !== '127.0.0.1' ? { proxy } : {})
+
 export interface RunnerStatus {
   phase: RunnerPhase
   startedAt?: string
@@ -100,6 +106,8 @@ export interface RunnerProvider {
    * Docker provider sets RUN-09's profile; the hosted provider applies its own whatever the spec says.
    */
   readonly runnerSecurity?: RunnerSecuritySpec
+  /** False: its runners send no traces and metrics to us, because they stand in a customer's network (MCH-9). */
+  readonly sendsTelemetry?: boolean
   ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }>
   create(spec: RunnerSpec): Promise<{ providerRef: string }>
   start(providerRef: string): Promise<void>
@@ -126,6 +134,20 @@ export interface RunnerProvider {
   deleteWorkspaceResources?(workspaceId: string): Promise<void>
   /** Called once by the reconciler when the instance becomes running (the Docker provider deletes the bootstrap file). */
   onRunning?(providerRef: string): Promise<void>
+  /** Optional: copies of a workspace's volume for its threads (MCH-1). Without it no thread gets a machine of its own. */
+  readonly copies?: VolumeCopies
+}
+
+/**
+ * What runs the runners cannot be asked now, and that is no fault of it: a machine of a customer has no connection (MCH-9). Whether the work was done is not
+ * known. The reconciler waits, without counting an error.
+ */
+export class RunnersAwayError extends Error {
+  readonly code = 'machine_away'
+  constructor(message = 'the machine is away') {
+    super(message)
+    this.name = 'RunnersAwayError'
+  }
 }
 
 /** The labels of a runner: ids only. */

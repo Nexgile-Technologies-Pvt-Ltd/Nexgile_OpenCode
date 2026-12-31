@@ -62,13 +62,13 @@ export function chatDeps(orgId: string, slug: string, userId: string, mayCreate:
       signal.throwIfAborted()
       return openChatWorkspace({ client: platform, store: workspacesStoreFor(orgId), userId, mayCreate, request, signal })
     },
-    send: async ({ workspace, request, signal, onStep }) => {
+    send: async ({ workspace, request, signal, onStep, onLine }) => {
       // Loading Home alone should never load the runner client.
       const { sendFirstMessage } = await import('./first-message')
       signal.throwIfAborted()
       return sendFirstMessage({
         client: platform, workspaceId: workspace.id, orgId, slug, userId, text: request.text, files: request.files,
-        repository: request.repository?.fullName, costLimitUsd: request.settings.limitUsd, signal, onRunner: () => onStep('message'),
+        repository: request.repository?.fullName, costLimitUsd: request.settings.limitUsd, signal, onLine, onRunner: () => onStep('message'),
         onSession: request.fromHome ? (host, id) => watchFirstReply(host, request, id) : undefined,
         keepConnection(host, connected) {
           // Only a first visit from Home needs a host. An already mounted Cowork has its own.

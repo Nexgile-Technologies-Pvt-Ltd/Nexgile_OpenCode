@@ -75,8 +75,9 @@ const WITHOUT_CODE = `- Do not write the field "calculate" into an agent that do
 `
 
 const WITH_COMPUTERS = `- Work in the web page of another company or in a program without an interface, such as fetching prices from the portal of a supplier, is a step of the kind "computer": an agent works there in a browser of its own. When the system has an interface, use a read and an action instead: they are cheaper, faster and do not depend on how a page looks. Name only the sites that the work needs, begin with "start", and write "ask" as soon as something is sent, ordered, deleted or accepted: a person sees the page and says yes each time. Without "ask" the agent only reads. Never write a password into a file, an instruction or an input. With "sign_in: vault" the settings of the area keep it, with "sign_in: person" somebody signs in at the computer.
+- Work that a person would do at a terminal, such as unpacking a delivery, repairing three hundred files with a script or running tests, is a step of the kind "workbench": an agent works there with a shell and a folder of its own. For one calculation or one known program take a step "script" or "calculate" instead: they cost less and do the same each time. Name only the addresses and packages that the work needs, and none when it needs none: a command that can reach an address can also send something there, and nobody is asked before it. What changes something in another system is an action behind this step, with its approval, and never a command.
 `
-const WITHOUT_COMPUTERS = `- Do not write a step of the kind "computer" into a package that has none: this organisation cannot use it yet.
+const WITHOUT_COMPUTERS = `- Do not write a step of the kind "computer" or "workbench", or the field "workbench" of an agent, into a package that has none: this organisation cannot use them yet.
 `
 
 const WITH_SCORES = `- When a model decides between fixed classes, such as what a letter is about, use a step of the kind "classify" and not an agent: it says how sure it is. Behind it a step "choose" asks a person when the score is low, such as \${steps.kind.output.score} < 0.8. An agent never says itself how sure it is. A list that a model puts in order is a step "rank". A text that has to be good, such as a letter to a customer, can be a step "improve": an agent answers several times, and a judge or a rule scores each answer.
@@ -98,6 +99,7 @@ const WITHOUT_FILES = `- Do not write steps of the kind "write-file" and the fie
 
 const WITH_SOURCES = `- An agent whose sentences somebody relies on, such as a letter to a customer that nobody reads before it goes out, or an answer in a talk, gets the field "sources" with "every_sentence: true": each sentence is held against what the agent has read, and under the share in "least" a person decides, or what "below" says. Also when the person asks that nothing may be made up. It is one more call of a model for each answer, so leave it out where the answer has no text, only a word of a list or a number. It does not make an answer right: what the agent reads has to say it.
 - A decision about people, such as a loan, a price, a place or an application, gets a test with "expect.alike", which runs the same cases with other made-up names, ages and addresses and compares the results. The part "groups" of the format says how. Never ask for the group of a real person, and never let an agent guess it.
+- When agents shall speak about their work alone, or when people shall hear that a text makes no sense, write "content_rules" into agent-package.yaml with "only_topics" or "sense": the part "content" of the format has the fields. The instructions of an agent are no such rule, because a model can forget them. Write for each topic a sentence that says what belongs to it and two or three examples of what people write, and say in your answer what somebody hears who asks for something else. Greetings, thanks and answers to a question of the agent always go through, so they are no topics.
 `
 const WITHOUT_SOURCES = `- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.
 `
@@ -138,7 +140,7 @@ const rules = ({ files, on }: Offered): string => {
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources, hasTables, hasJudges, hasBases }).map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources, hasTables, hasJudges, hasBases, hasContentRules: hasSources }).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions, numbers with one meaning and examples of right answers that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.

@@ -38,6 +38,14 @@ rights:
   elevation-backend.googleapis.com: { title: { en: Maps Elevation API, de: Maps Elevation API } }
   timezone-backend.googleapis.com: { title: { en: Time Zone API, de: Time Zone API } }
 rights_page: https://console.cloud.google.com/google/maps-apis/api-list
+# The terms of the service, 3.2.3 (b), "No Caching", and for each service in the special terms: the number of a place may be kept for ever
+leaves_record:
+  after: run
+  stays: [place]
+  docs: https://cloud.google.com/maps-platform/terms/maps-service-terms
+  about:
+    en: "Google does not allow to keep most results. They leave the record after the run, and only the number of the place stays."
+    de: "Google erlaubt nicht, die meisten Ergebnisse aufzubewahren. Nach dem Lauf verlassen sie das Protokoll, und nur die Nummer des Ortes bleibt."
 # A key belongs to a project and to no account. Only the number of a place is asked for, and Google counts such a question without a price.
 # https://developers.google.com/maps/documentation/places/web-service/usage-and-billing
 account:

@@ -9,6 +9,8 @@ import { settled } from './support/settled.ts'
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
 const dialog = (page: Page) => page.getByRole('dialog')
+/** The agents with their score. The list above them holds the kinds of work. */
+const cards = (page: Page) => main(page).locator('[data-tour-at="scored"]')
 const card = (page: Page, name: string) => main(page).getByRole('listitem').filter({ has: page.getByRole('link', { name, exact: true }) }).first()
 const chart = (page: Page, name: string) => main(page).getByRole('region', { name: `${name}: score by day` })
 const runs = (page: Page) => main(page).getByRole('region', { name: /^(Runs with a low score|All runs that were judged)$/ })
@@ -86,7 +88,7 @@ test('two judges are turned on for the help desk, look at the runs of yesterday,
     await expect(dialog(page).locator('[data-not-offered] li').filter({ hasText: nothing })).toHaveText(/ \w+.*\.$/)
   }
   await expect(dialog(page).getByRole('checkbox', { name: 'Is short' })).toHaveAccessibleDescription('A program looks at it. It costs nothing.')
-  await expect(dialog(page).getByRole('checkbox', { name: 'Speaks with respect' })).toHaveAccessibleDescription(/^Does the answer speak to the person with respect\? A model reads each run, for about USD\s0\.\d+ for 100 runs\.$/)
+  await expect(dialog(page).getByRole('checkbox', { name: 'Speaks with respect' })).toHaveAccessibleDescription(/^Does the answer speak to the person with respect\? A model reads each of them, for about USD\s0\.\d+ for 100 runs\.$/)
   await dialog(page).getByRole('button', { name: 'Turn it on' }).press('Enter')
   await expect(dialog(page).getByRole('checkbox', { name: 'Speaks with respect' })).toBeFocused()
   await page.keyboard.press('Space')
@@ -95,9 +97,9 @@ test('two judges are turned on for the help desk, look at the runs of yesterday,
   await expect(dialog(page).getByText('How bad: nobody says it')).toBeFocused()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Space')
-  await expect(dialog(page)).toContainText(/About 0\.4 runs a day end well\. About 0\.4 of them are judged, for about USD\s0\.\d+ a day\./)
+  await expect(dialog(page)).toContainText(/About 0\.4 runs a day\. About 0\.4 of them are judged, for about USD\s0\.\d+ a day\./)
   // what cannot be read is said at its field, and the first of them has the keyboard
-  for (const [field, wrong, says] of [['Percent of the runs', '101', 'Write a number from 0 to 100.'], ['At least, a day', '1.5', 'Write a whole number from 0 to 1000.'], ['At least, a day', '201', 'This is more than the most.'], ['At most, a day', '0', 'Write a whole number from 1 to 1000.'], ['Money a day, in US dollars', '1,250', 'This can be read in two ways.'], ['Money a day, in US dollars', '0', 'Write an amount of more than 0'], ['Money a day, in US dollars', '', 'Write a number.'], ['Warn under, from 1 to 5', '6', 'Write a number from 1 to 5.']] as const) {
+  for (const [field, wrong, says] of [['Percent of them', '101', 'Write a number from 0 to 100.'], ['At least, a day', '1.5', 'Write a whole number from 0 to 1000.'], ['At least, a day', '201', 'This is more than the most.'], ['At most, a day', '0', 'Write a whole number from 1 to 1000.'], ['Money a day, in US dollars', '1,250', 'This can be read in two ways.'], ['Money a day, in US dollars', '0', 'Write an amount of more than 0'], ['Money a day, in US dollars', '', 'Write a number.'], ['Warn under, from 1 to 5', '6', 'Write a number from 1 to 5.']] as const) {
     const at = dialog(page).getByLabel(field)
     const before = await at.inputValue()
     await at.fill(wrong)
@@ -108,15 +110,15 @@ test('two judges are turned on for the help desk, look at the runs of yesterday,
   }
   await expectAccessible(page)
   await dialog(page).getByLabel('Money a day, in US dollars').fill('0,0005')
-  await expect(dialog(page)).toContainText(/USD\s0\.0005 are enough for about 0 runs\. The others are not judged\./)
+  await expect(dialog(page)).toContainText(/USD\s0\.0005 are enough for about 0 of them\. The others are not judged\./)
   await dialog(page).getByLabel('Money a day, in US dollars').fill('0,50')
   await dialog(page).getByLabel(REASON).fill('Customers <b>wait</b> 🙂')
   // pressed twice, it is there once
   await dialog(page).getByRole('button', { name: 'Turn it on' }).press('Enter')
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toHaveCount(0)
-  await hears(page, 'It is on. Its runs of yesterday are judged now')
-  await expect(entry(page, 'Help desk')).toContainText(/Speaks with respect · How bad: nobody says it.*Is short.*5% of them, at least 20 and at most 200.*At most USD\s0\.50 a day\..*under 4\.0/)
+  await hears(page, 'It is on. What it did yesterday is judged now')
+  await expect(entry(page, 'Help desk')).toContainText(/Speaks with respect · How bad: nobody says it.*Is short.*5%, at least 20.*200 a day.*Under 4\.0.*At most USD\s0\.50 a day\./)
   expect((await (await api('GET', 'quality')).json()).agents).toMatchObject([{ id: 'service-help-desk', package: 'service', agent: 'help-desk', setting: { money: '0.50', percent: 5, atLeast: 20, atMost: 200, warnUnder: 4 } }])
   // it is a setting like the others, with its reason in the list of changes
   await page.goto(`${bench.address}/areas/overture/changes`)
@@ -189,7 +191,7 @@ test('the page as it is drawn: the score of each agent, the days with the releas
   await twoWeeks(bench, 'quartet')
   const { page } = await open(bench, context, 'quartet', { name: 'Olga Operator', roles: ['operator'] })
   // whoever has to be looked at comes first
-  await expect(main(page).getByRole('list').first().getByRole('link')).toHaveText(['Help desk', 'Goodwill', 'Refunds'])
+  await expect(cards(page).getByRole('link')).toHaveText(['Help desk', 'Goodwill', 'Refunds'])
   await expect(card(page, 'Help desk')).toContainText(/−0\.\d since \w+.*3\.8 of 5.*35 of 413 runs judged this week/)
   await expect(card(page, 'Goodwill')).toContainText(/as last week.*4\.4 of 5/)
   await expect(card(page, 'Refunds')).toContainText(/\+0\.1 compared with the seven days before.*4\.6 of 5/)
@@ -226,8 +228,8 @@ test('the page as it is drawn: the score of each agent, the days with the releas
   // another agent, by the address too
   await card(page, 'Refunds').getByRole('link').press('Enter')
   await expect(chart(page, 'Refunds')).toContainText('release 1.8.0')
-  await hears(page, 'Refunds is shown, the last 14 days.')
-  await expect(runs(page)).toContainText('No judged run has a low score.')
+  await hears(page, 'Refunds is shown, Runs, the last 14 days.')
+  await expect(runs(page)).toContainText('None of the judged runs has a low score.')
   await chart(page, 'Refunds').getByRole('link', { name: 'Last 30 days' }).click()
   await expect(page).toHaveURL(/quality\/service\/refunds\?days=30$/)
   await expect(chart(page, 'Refunds').locator('[data-day]')).toHaveCount(30)
@@ -450,12 +452,12 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
   const p95 = times.toSorted((a, b) => a - b)[18]!
   test.info().annotations.push({ type: 'p95', description: `${Math.round(p95)} ms` })
   expect(p95).toBeLessThan(1000)
-  await expect(main(page).getByRole('list').first().getByRole('listitem')).toHaveCount(12)
+  await expect(cards(page).getByRole('listitem')).toHaveCount(12)
   await main(page).getByRole('searchbox').fill('AGENT-0777')
   await page.keyboard.press('Enter')
   await expect(card(page, 'agent-0777')).toContainText('4.7 of 5')
   await expect(page).toHaveURL(/search=AGENT-0777$/)
-  await expect(main(page).getByRole('list').first().getByRole('listitem')).toHaveCount(1)
+  await expect(cards(page).getByRole('listitem')).toHaveCount(1)
   await main(page).getByRole('searchbox').fill('nobody has this')
   await page.keyboard.press('Enter')
   await expect(main(page)).toContainText('No agent is called that.')
@@ -474,9 +476,9 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
   const openings: number[] = []
   for (let n = 0; n < 20; n++) {
     await page.goto(`${bench.address}/areas/symphony/quality?search=help-desk`)
-    await main(page).getByRole('list').first().getByRole('link').waitFor()
+    await cards(page).getByRole('link').waitFor()
     const began = performance.now()
-    await main(page).getByRole('list').first().getByRole('link').click()
+    await cards(page).getByRole('link').click()
     await runs(page).locator('[data-severity=critical]').first().waitFor()
     openings.push(performance.now() - began)
   }

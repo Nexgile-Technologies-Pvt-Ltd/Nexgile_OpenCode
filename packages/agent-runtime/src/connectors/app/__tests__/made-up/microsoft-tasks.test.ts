@@ -132,6 +132,17 @@ describe('tasks', () => {
 describe('changing a task', () => {
   let task = ''
   beforeEach(async () => { ({ task } = await w.out('make-plan-task', { plan, title: 'Pay', people: [MIA], points: ['Check'], dueOn: '2027-01-31' })) })
+  test('done while the system says that something broke there: nobody hears of another version, and the next try says that it is done', async () => {
+    for (const change of [{ title: 'Pay now' }, { text: 'Until noon' }, { title: 'Pay later', text: 'Until six' }] as JsonObject[]) {
+      const input = { task, ...change }
+      w.onTheWay(async ([method], send) => { const answer = await send(); return method === 'PATCH' ? new Response('{}', { status: 500 }) : answer })
+      const { call, written } = w.callOf('change-plan-task', input)
+      expect(await w.connector.write(call)).toMatchObject({ kind: 'not_known', code: 'server_error' })
+      w.onTheWay((_, send) => send())
+      expect(await w.done('change-plan-task', input, { known: written() })).toMatchObject({ kind: 'done' })
+      expect(await w.out('read-plan-task', { task })).toMatchObject(change)
+    }
+  })
   test('each part, and what is left out stays', async () => {
     const { points: [{ point }] } = await w.out('read-plan-task', { task })
     expect(await w.out('change-plan-task', { task, title: 'Pay now', bucket: 'Done', state: 'in_progress', priority: 'low', startOn: '2027-01-01', dueOn: null, addPeople: [EDDIE], removePeople: [MIA], text: 'Done by <b>', addPoints: ['Send', 'File'], tickPoints: [point] }))
@@ -265,6 +276,15 @@ describe('to-dos', () => {
     expect(await w.out('delete-to-do', { todo })).toEqual({})
     expect(await w.out('find-to-dos', {})).toEqual([])
     expect(await w.ask('delete-to-do', { todo })).toMatchObject({ kind: 'refused', code: 'not_found' })
+  })
+  test('deleted while the system says that something broke there: the next try says that it is gone', async () => {
+    const { todo } = await w.out('make-to-do', { title: 'Call' })
+    w.onTheWay(async (_, send) => (await send(), new Response('{}', { status: 500 })))
+    const { call, written } = w.callOf('delete-to-do', { todo })
+    expect(await w.connector.write(call)).toMatchObject({ kind: 'not_known', code: 'server_error' })
+    w.onTheWay((_, send) => send())
+    expect(await w.done('delete-to-do', { todo }, { known: written() })).toMatchObject({ kind: 'done' })
+    expect(await w.out('find-to-dos', {})).toEqual([])
   })
   test('from one list or all, by words, day and state', async () => {
     await byHand('mia', 'POST', '/me/todo/lists', { displayName: 'Trip & 😀' })

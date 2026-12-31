@@ -11,7 +11,7 @@ import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { FOCUS } from '../changes/parts'
 import { FieldForm } from '../form/FieldForm'
-import { badScaleOf, problemsOf, withLines, withScale, withSeverity, type Draft, type Example } from './fields'
+import { ableWork, badScaleOf, problemsOf, realWorkOf, withLines, withRealWork, withScale, withSeverity, type Draft, type Example } from './fields'
 import { Lines } from './Lines'
 import { FIELD, LABEL, Labelled, saidOf } from './parts'
 import { severityProblem } from './severity-fields'
@@ -62,6 +62,7 @@ export function JudgeForm({ draft, onChange, isSent, refused, disabled, roles }:
       {draft.check
         ? <Program check={draft.check} disabled={disabled} problemAt={(path) => problemAt(path.join('.')) ?? null} onChange={(check) => onChange({ ...draft, check })} />
         : <Model id={id} draft={draft} disabled={disabled} roles={roles} problemAt={problemAt} onChange={onChange} />}
+      <RealWork id={`${id}-work`} draft={draft} disabled={disabled} problem={problemAt('real_work')} onChange={onChange} />
       <div className="flex min-w-0 flex-col gap-1">
         <p aria-hidden="true" className={LABEL}>{t('studio.judges.severity.title')}</p>
         <SeverityInput
@@ -158,10 +159,31 @@ function Model({ id, draft, disabled, roles, problemAt, onChange }: { id: string
   )
 }
 
-function Check({ label, isOn, onChange, name }: { label: string; isOn: boolean; onChange(isOn: boolean): void; name: string }) {
+/** Which real work it judges (EVA-3). What it cannot look at is not offered. */
+function RealWork({ id, draft, disabled, problem, onChange }: { id: string; draft: Draft; disabled: boolean; problem: string | undefined; onChange(draft: Draft): void }) {
+  const { t } = useTranslation()
+  const [able, chosen] = [ableWork(draft), realWorkOf(draft)]
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1" disabled={disabled} aria-describedby={problem ? `${id}-hint ${id}-problem` : `${id}-hint`} data-judge-real-work="">
+      <legend className={`${LABEL} mb-1`}>{t('studio.judges.form.realWork')}</legend>
+      <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('studio.judges.form.realWorkHint')}</p>
+      <div className="grid min-w-0 gap-x-3 sm:grid-cols-2">
+        {able.map((one, index) => (
+          <Check
+            key={one} label={t(`studio.judges.realWork.${one}`)} isOn={chosen.includes(one)} name={`work-${one}`} isWrong={problem !== undefined && index === 0}
+            onChange={(isOn) => onChange(withRealWork(draft, able.filter((other) => (other === one ? isOn : chosen.includes(other)))))}
+          />
+        ))}
+      </div>
+      {problem && <p id={`${id}-problem`} className="text-label-sm text-destructive wrap-anywhere">{problem}</p>}
+    </fieldset>
+  )
+}
+
+function Check({ label, isOn, onChange, name, isWrong = false }: { label: string; isOn: boolean; onChange(isOn: boolean): void; name: string; isWrong?: boolean }) {
   return (
     <label className="flex min-h-8 min-w-0 items-center gap-2 text-label-sm">
-      <input type="checkbox" checked={isOn} onChange={(event) => onChange(event.target.checked)} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-judge-check={name} />
+      <input type="checkbox" checked={isOn} aria-invalid={isWrong || undefined} onChange={(event) => onChange(event.target.checked)} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-judge-check={name} />
       <span className="min-w-0 wrap-anywhere">{label}</span>
     </label>
   )

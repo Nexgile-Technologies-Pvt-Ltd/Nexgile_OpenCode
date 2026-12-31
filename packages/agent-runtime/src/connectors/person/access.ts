@@ -118,9 +118,10 @@ export class PersonAccess {
     }, 'person_access.taken_back')
   }
 
-  /** The token for a call for this person. `refused`: the system did not accept this one. Rejects with a `CallFailure`. */
-  async tokenOf(areaId: string, connection: string, personId: string, refused: string | null = null): Promise<string> {
-    return (await this.consents.accessOf(areaId, holderOf(connection, personId), refused)).access
+  /** The token for a call for this person. `refused`: the system did not accept this one. `forScope`: for another interface of the vendor. Rejects with a `CallFailure`. */
+  async tokenOf(areaId: string, connection: string, personId: string, refused: string | null = null, forScope: string | null = null): Promise<string> {
+    const holder = holderOf(connection, personId)
+    return forScope !== null ? this.consents.otherOf(areaId, holder, forScope, refused) : (await this.consents.accessOf(areaId, holder, refused)).access
   }
 
   /** Whether a call for this person can leave now; an access that is near its end is renewed for that. Rejects when the service does not answer. */

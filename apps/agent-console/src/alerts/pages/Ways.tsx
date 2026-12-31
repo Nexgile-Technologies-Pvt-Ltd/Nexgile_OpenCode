@@ -106,7 +106,7 @@ function EmailFields({ kind, way, roles, wrong, change }: FieldsOfWay & { kind: 
   const at = `way.${way.key}`
   return (
     <WhoFields field={at} roles={roles} chosen={way} wrong={{ who: wrong.get(`${at}.who`), people: wrong.get(`${at}.people`) }} change={change}>
-      {OWNED.has(kind) || way.owner ? <Check label={t('alerts.form.who.owner')} isOn={way.owner} set={(owner) => change({ owner }, 'who')} /> : null}
+      {OWNED.has(kind) || way.owner ? <Check label={t(kind === 'ends_soon' ? 'alerts.form.who.owner.ends' : 'alerts.form.who.owner')} isOn={way.owner} set={(owner) => change({ owner }, 'who')} /> : null}
       {kind === 'approval_waits' && <Check label={t('alerts.form.who.group')} isOn={way.group} set={(group) => change({ group }, 'who')} />}
     </WhoFields>
   )

@@ -365,13 +365,13 @@ export const placeIs = (tx: OrgTx, projectId: string | null) => (projectId === n
 const formsOf = (name: string): [string, string] => [name.normalize('NFC'), name.normalize('NFD')]
 
 /** The live file of this name in the place. SRC-6: also one that the person may not read (`hidden`): its name is taken. */
-export async function liveByName(tx: OrgTx, projectId: string | null, name: string): Promise<NameRow | null> {
+export async function liveByName(tx: OrgTx, projectId: string | null, name: string, { lock = true }: { lock?: boolean } = {}): Promise<NameRow | null> {
   const [kept, fromMac] = formsOf(name)
   const [row] = await everyFile(tx, () => tx.named('knowledge.files.by_name')<Omit<NameRow, 'hidden'>>`
     select id, kind, current_version as "currentVersion", document_id as "documentId", source_id as "sourceId" from knowledge_files
     where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and name in (${kept}, ${fromMac}) and status <> 'deleted'
     order by name = ${kept} desc
-    for update`)
+    ${lock ? tx.fragment`for update` : tx.fragment``}`)
   return row ? { ...row, hidden: !(await mayRead(tx, row.id)) } : null
 }
 
@@ -386,7 +386,7 @@ async function mayRead(tx: OrgTx, fileId: string): Promise<boolean> {
 /** The answer for a name that a file has which the person may not read, whatever that file is. */
 export const nameNotFree = () => new ApiError('name_taken', 'A file here has this name. Use another one.')
 
-const sharedName = () => new ApiError('name_taken', 'A file and a note cannot share a name.')
+export const sharedName = () => new ApiError('name_taken', 'A file and a note cannot share a name.')
 
 /** SRC-1: what a new file of a source keeps of its original. */
 export interface FileOrigin {
@@ -480,83 +480,6 @@ export function checkUploadFile(f: KnowledgeUploadBody['files'][number], i: numb
   const image = isKnowledgeImageType(f.contentType.split(';')[0]!.trim().toLowerCase())
   if (f.description !== undefined && !image) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.files.${i}.description`, message: 'only an image takes a description' }] })
   if (image && f.sizeBytes > IMAGE_MAX_BYTES) throw new ApiError('payload_too_large', `An image may be at most ${IMAGE_MAX_BYTES} bytes.`, { details: { maxBytes: IMAGE_MAX_BYTES } })
-}
-
-/** Which file of a request a refusal is about (`details.file`, its position), so that whoever uploads can leave that one out and send the others. */
-function aboutFile(err: unknown, file: number): unknown {
-  const details = err instanceof ApiError ? (err.details as { reason?: unknown } | undefined) : undefined
-  const taken = err instanceof ApiError && (err.code === 'name_taken' || (err.code === 'conflict' && details?.reason === 'file_has_source'))
-  if (!(err instanceof ApiError) || (err.code !== 'payload_too_large' && err.code !== 'unsupported_media_type' && !taken)) return err
-  return new ApiError(err.code, err.message, { details: { ...(err.details as Record<string, unknown> | undefined), file } })
-}
-
-/**
- * Step 3's upload: a file row (or a new version) and a PLT-17 upload for each named file, in the route's
- * transaction. The browser sends the bytes to each signed URL and completes the object; PLT-17's `storage.verify`
- * then moves the file to `processing` (the class's `onReady`).
- */
-export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<ObjectsService, 'createUpload'>, actor: KnowledgeActor, projectId: string | null, files: KnowledgeUploadBody['files'], folderId: string | null = null): Promise<UploadResult> {
-  const seen = new Set<string>()
-  files.forEach((f, i) => {
-    if (seen.has(f.name)) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.files.${i}.name`, message: 'names must differ within one request' }] })
-    seen.add(f.name)
-    try {
-      checkUploadFile(f, i)
-    } catch (err) {
-      throw aboutFile(err, i)
-    }
-  })
-  // DSI-6: a description is a text a person typed, checked as a comment is
-  files = await Promise.all(files.map(async (f) => (f.description === undefined ? f : { ...f, description: await enforceText(tx, f.description, KNOWLEDGE_DESCRIPTION_MAX_CHARS) })))
-  // DRD-14: a recorded meeting is only taken where it can be written down, and with everybody's agreement
-  await checkRecordings(ctx.recordings, tx.orgId, files)
-  await lockKnowledge(tx)
-  await checkWaiting(tx, files.filter((f) => isKnowledgeRecordingType(mediaTypeOf(f))).length, ctx.onLimit)
-  // KB-2: new files go in the folder (of this place); a new version keeps its file's
-  if (folderId !== null) await requirePlaceFolder(tx, projectId, folderId)
-  const existing = new Map<string, NameRow | null>()
-  for (const [i, f] of files.entries()) {
-    const found = await liveByName(tx, projectId, f.name)
-    if (found?.hidden) throw aboutFile(nameNotFree(), i)
-    // SRC-1: the source's next push would replace what a person uploads here
-    if (found?.sourceId) throw aboutFile(fileHasSource('A file of this name comes from a source, which replaces it. Upload under another name.'), i)
-    if (found && found.kind !== 'file') throw aboutFile(sharedName(), i)
-    existing.set(f.name, found)
-  }
-  checkLimits(ctx, await usageOf(tx, projectId), {
-    newFiles: files.filter((f) => !existing.get(f.name)).length,
-    addBytes: files.reduce((n, f) => n + f.sizeBytes, 0),
-  })
-  const out: UploadResult = { files: [], uploads: [] }
-  for (const [i, f] of files.entries()) {
-    const { fileId, version } = await nextVersion(tx, actor, projectId, f.name, 'file', existing.get(f.name) ?? null, f.description ?? null, folderId)
-    // PLT-17 refuses another type (415), a size above KNOWLEDGE_FILE_MAX_BYTES (413) or past the quota (402).
-    const isRecording = isKnowledgeRecordingType(mediaTypeOf(f))
-    const { object, upload } = await objects
-      .createUpload(tx, {
-        orgId: tx.orgId,
-        class: isRecording ? 'knowledge_recording' : 'knowledge',
-        fileName: f.name,
-        contentType: f.contentType,
-        sizeBytes: f.sizeBytes,
-        sha256: f.sha256,
-        createdBy: actor.userId,
-        ownerRef: ownerRefOf(fileId),
-      })
-      .catch((err: unknown) => {
-        throw aboutFile(err, i)
-      })
-    const contentType = object.contentType as KnowledgeFileContentType
-    await insertVersion(tx, actor, { fileId, version, objectId: object.id, contentType, sizeBytes: f.sizeBytes, sha256: f.sha256, uploadedBy: actor.userId })
-    if (isRecording) {
-      await insertRecording(tx, { fileId, version }, { contentType, sizeBytes: f.sizeBytes, agreedBy: actor.userId })
-      await recordRecording(tx, ctx.audit, 'specs.knowledge.recording_agreed', actor, fileId, { version, content_type: contentType as KnowledgeRecordingContentType, size_bytes: f.sizeBytes })
-    }
-    await recordAdded(tx, ctx, actor, { fileId, projectId, version, kind: 'file', sizeBytes: f.sizeBytes, contentType })
-    out.files.push(fileJson(await requireFile(tx, fileId)))
-    out.uploads.push({ fileId, objectId: object.id, version, url: upload.url, method: upload.method, headers: upload.headers, expiresAt: upload.expiresAt })
-  }
-  return out
 }
 
 /** The version row of a note whose bytes the server stored, with what is known of its personal data (DSI-6). */
@@ -699,6 +622,47 @@ function decodeCursor(cursor: string | undefined): { name: string; id: string } 
 
 const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
+/** The live files that `where` says, each with its current version. */
+function readFiles(tx: OrgTx, { where, order, limit }: { where: ReturnType<OrgTx['fragment']>; order: ReturnType<OrgTx['fragment']>; limit: number }): Promise<FileRow[]> {
+  return tx.named('knowledge.files.list')<FileRow>`
+    select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
+      ${UPLOAD_LOST(tx)} as "uploadLost",
+      (select count(*)::int from knowledge_versions k where k.org_id = f.org_id and k.file_id = f.id) as "keptVersions",
+      f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
+      f.created_at as "createdAt", f.updated_at as "updatedAt", v.uploaded_by as "addedBy", v.uploaded_at as "addedAt",
+      v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
+      f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
+      jsonb_array_length(v.pictures) as pictures,
+      case when f.status = 'processing' then (
+        select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
+        where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
+      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", ${connectionAt(tx)} as "connectionAt", case when f.access_state = 'mirrored' and ${careOn(tx.orgId)} then ${endedAt(tx)} end as "notCheckedSince", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
+      f.source_state as "sourceState", ${DELETES_AT(tx)} as "deletesAt", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
+      f.languages, f.language,
+      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_decision as "personalDataDecision", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
+      v.original_ref is not null as "isAtSource", coalesce(f.source_url, m.source_url) as "atSourceUrl",
+      (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
+      w.id as "replacedBy", w.name as "replacedByName", ${PRIVATE_IN(tx)} as "privateIn", f.only_opened_by as "onlyOpenedBy", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}, ${RECORDING_COLUMN(tx)}, ${MEETING_COLUMN(tx)}, ${LABEL_COLUMNS(tx)}
+    from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
+      left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
+      left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
+      left join knowledge_files w on ${replacesIt(tx)}
+      left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
+    where f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${where}
+    order by ${order}
+    limit ${limit}`
+}
+
+/** EAS-4: the files of a place whose version of now this person added since then, by hand and not with an email, the newest first. */
+export async function addedFiles(tx: OrgTx, projectId: string | null, { by, since, limit }: { by: string; since: string; limit: number }): Promise<{ files: KnowledgeFile[]; hasMore: boolean }> {
+  const rows = await readFiles(tx, {
+    where: tx.fragment`f.${placeIs(tx, projectId)} and f.kind = 'file' and f.source_id is null and f.attached_to is null and v.uploaded_by = ${by} and v.uploaded_at >= ${since}::timestamptz`,
+    order: tx.fragment`v.uploaded_at desc, f.id desc`,
+    limit: limit + 1,
+  })
+  return { files: rows.slice(0, limit).map(fileJson), hasMore: rows.length > limit }
+}
+
 /**
  * A page of the live files of a project (or of the organisation's own files), by name. KB-2: `folderId` keeps the
  * files of one folder (not of the folders inside it), `none` the files in no folder. DSI-6: `personalData` keeps the
@@ -723,33 +687,11 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const needing = q.needs === undefined ? tx.fragment`` : tx.fragment`and ${NEEDS(tx)} = ${q.needs}`
   const ofKind = q.kind === undefined ? tx.fragment`` : tx.fragment`and f.kind = ${q.kind}`
   const further = after ? tx.fragment`and (f.name, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
-  const rows = await tx.named('knowledge.files.list')<FileRow>`
-    select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
-      ${UPLOAD_LOST(tx)} as "uploadLost",
-      (select count(*)::int from knowledge_versions k where k.org_id = f.org_id and k.file_id = f.id) as "keptVersions",
-      f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
-      f.created_at as "createdAt", f.updated_at as "updatedAt", v.uploaded_by as "addedBy", v.uploaded_at as "addedAt",
-      v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
-      f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
-      jsonb_array_length(v.pictures) as pictures,
-      case when f.status = 'processing' then (
-        select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
-        where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
-      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", ${connectionAt(tx)} as "connectionAt", case when f.access_state = 'mirrored' and ${careOn(tx.orgId)} then ${endedAt(tx)} end as "notCheckedSince", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", ${DELETES_AT(tx)} as "deletesAt", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
-      f.languages, f.language,
-      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_decision as "personalDataDecision", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
-      v.original_ref is not null as "isAtSource", coalesce(f.source_url, m.source_url) as "atSourceUrl",
-      (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${PRIVATE_IN(tx)} as "privateIn", f.only_opened_by as "onlyOpenedBy", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}, ${RECORDING_COLUMN(tx)}, ${MEETING_COLUMN(tx)}, ${LABEL_COLUMNS(tx)}
-    from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
-      left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
-      left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
-      left join knowledge_files w on ${replacesIt(tx)}
-      left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${needing} ${ofKind} ${ofSource} ${counted} ${further}
-    order by f.name, f.id
-    limit ${q.limit + 1}`
+  const rows = await readFiles(tx, {
+    where: tx.fragment`${place} ${named} ${inFolder} ${undecided} ${unowned} ${needing} ${ofKind} ${ofSource} ${counted} ${further}`,
+    order: tx.fragment`f.name, f.id`,
+    limit: q.limit + 1,
+  })
   const page = rows.slice(0, q.limit)
   const last = page[page.length - 1]
   return { items: page.map(fileJson), nextCursor: rows.length > q.limit && last ? encodeCursor(last.name, last.id) : null }
@@ -912,7 +854,7 @@ export async function updateFile(
   const other = await liveByName(tx, projectId, name)
   if (other && other.id !== fileId) throw other.hidden ? nameNotFree() : new ApiError('name_taken', 'Another file there has this name.')
   await tx.named('knowledge.files.update')`
-    update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, description = ${description}::text, folder_id = ${folderId}::uuid,
+    update knowledge_files set name = ${name}, added_as = case when name = ${name} then added_as end, project_id = ${projectId}::uuid, description = ${description}::text, folder_id = ${folderId}::uuid,
       position = case when ${filed} then null else position end, language = ${language}::text, updated_at = now()
     where id = ${fileId} and org_id = ${tx.orgId}`
   // KNW-2: a page that goes alone leaves its folder, and what is below it, where they are

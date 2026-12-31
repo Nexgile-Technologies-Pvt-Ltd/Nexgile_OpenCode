@@ -6,7 +6,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { MOST_KEEP_DAYS } from '@nexgile/agent-runtime/event-addresses'
-import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldRunFiles, deleteOldScheduleStarts, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldRunFiles, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -59,7 +59,7 @@ export function cleaning({ settings, store, workbenches, clock, log }: { setting
       // a run that is still going on holds on to what it found when it began
       kept += await store.inArea(id, (tx) => deleteOldKept(tx, before(KEEP_KEPT_MS)), 'cleaning')
       refusals += await store.inArea(id, (tx) => deleteOldRefusals(tx, before(KEEP_REFUSALS_MS)), 'cleaning')
-      await store.inArea(id, (tx) => deleteOldScheduleStarts(tx, before(KEEP_SCHEDULE_STARTS_MS)), 'cleaning')
+      await store.inArea(id, async (tx) => [await deleteOldScheduleStarts(tx, before(KEEP_SCHEDULE_STARTS_MS)), await deleteOldSeries(tx, before(KEEP_SCHEDULE_STARTS_MS))], 'cleaning')
       while ((await store.inArea(id, (tx) => deleteOldEventMessages(tx, { now: clock.now(), most: MOST_KEEP_DAYS }), 'cleaning')) > 0) if (stopped.signal.aborted) break
       await store.inArea(id, (tx) => deleteEndedEventSecrets(tx, clock.now()), 'cleaning')
       await store.inArea(id, (tx) => deleteOldEventArrivals(tx, before(KEEP_EVENT_ARRIVALS_MS)), 'cleaning')

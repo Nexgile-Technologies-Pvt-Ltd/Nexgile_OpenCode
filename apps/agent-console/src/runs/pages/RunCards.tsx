@@ -26,7 +26,7 @@ export const cardsFor = (area: AreaOfMe): readonly Card[] => CARDS.filter((card)
 
 export interface RunNumbersShown {
   cards: readonly Card[]
-  look: Shown<{ cards: Card[] }>
+  look: Pick<Shown<{ cards: Card[] }>, 'data' | 'at' | 'refresh'>
   /** Of now. While other cards are asked for, those of before stay. */
   numbers: Shown<Numbers>
   before: Before
@@ -35,7 +35,7 @@ export interface RunNumbersShown {
 }
 
 /** The numbers of a filter, and beside them those of the time before. */
-export function useRunNumbers(area: AreaOfMe, filter: Filter, against: Against, every: number | ((last: Numbers | undefined) => number)): RunNumbersShown {
+export function useRunNumbers(area: AreaOfMe, filter: Filter, against: Against, every: number | ((last: Numbers | undefined) => number), /** Somebody has stopped them, because they take too long. */ isStopped = false): RunNumbersShown {
   const params = { area: area.id }
   const look = useAnswer('run_look.get', { params }, { every: BEFORE_EVERY_MS })
   const isKnown = look.data !== undefined || look.error !== null
@@ -43,7 +43,7 @@ export function useRunNumbers(area: AreaOfMe, filter: Filter, against: Against, 
   const cards = chosen.length > 0 ? chosen : USUAL_CARDS
   const more = withOf(cards)
   const query = { ...queryOf(filter), ...(more !== undefined && { with: more }) }
-  const numbers = useAnswer('runs.numbers', { params, query }, { every, waits: !isKnown })
+  const numbers = useAnswer('runs.numbers', { params, query }, { every, waits: !isKnown || isStopped })
   // whoever chooses other cards keeps the charts, and the cards that were there already
   const place = JSON.stringify([area.id, queryOf(filter)])
   const last = useRef<{ place: string; known: Known<Numbers> }>(undefined)
@@ -52,7 +52,7 @@ export function useRunNumbers(area: AreaOfMe, filter: Filter, against: Against, 
   })
   const now = numbers.data === undefined && numbers.error === null && last.current?.place === place ? { ...numbers, data: last.current.known.data, at: last.current.known.at } : numbers
   const isThere = now.data !== undefined && hasBefore(filter, now.data.timeZone, Date.parse(now.data.at))
-  const known = useAnswer('runs.numbers', { params, query: { ...query, against } }, { every: BEFORE_EVERY_MS, waits: !isKnown || !isThere })
+  const known = useAnswer('runs.numbers', { params, query: { ...query, against } }, { every: BEFORE_EVERY_MS, waits: !isKnown || !isThere || isStopped })
   const before: Before =
     now.data !== undefined && !isThere ? { is: 'none' }
     : known.data?.back !== undefined ? { is: 'known', numbers: known.data, time: timeBefore(filter, against, known.data.back) }
@@ -109,7 +109,7 @@ export function RunCards({ area, filter, against, time, pathOf, onAgainst, cards
         )}
       </div>
       {/* as high as the cards, so that nothing below them moves away under a finger when they come */}
-      <div className={numbers.error === null ? HEIGHT : undefined}>
+      <div className={numbers.error === null ? heightOf(cards.length) : undefined}>
         <KnownPart known={numbers} isSecond>
           {now && (
             <ul className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-6">
@@ -126,7 +126,8 @@ export function RunCards({ area, filter, against, time, pathOf, onAgainst, cards
   )
 }
 
-const HEIGHT = 'min-h-[28rem] @2xl:min-h-[18.5rem] @5xl:min-h-36'
+/** Of the rows that so many cards take: two, three or six beside each other. Somebody may have chosen fewer than six. */
+const heightOf = (cards: number): string => (cards > 4 ? 'min-h-[28rem] @2xl:min-h-[18.5rem] @5xl:min-h-36' : cards > 3 ? 'min-h-[18.5rem] @5xl:min-h-36' : cards > 2 ? 'min-h-[18.5rem] @2xl:min-h-36' : 'min-h-36')
 
 const TONES = {
   better: { text: 'text-success', line: 'text-success-solid' },
@@ -172,7 +173,7 @@ function Course({ values, className }: { values: ReadonlyArray<number | null>; c
 }
 
 /** Which six of the twelve stand there. It is kept for the person, so another browser shows the same. */
-function ChooseCards({ area, cards, look }: { area: AreaOfMe; cards: readonly Card[]; look: Shown<{ cards: Card[] }> }) {
+function ChooseCards({ area, cards, look }: { area: AreaOfMe; cards: readonly Card[]; look: RunNumbersShown['look'] }) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()

@@ -82,6 +82,36 @@ What the program writes is gone afterwards. The model reads the texts among it.
 **Where no box is, or nobody has turned code on in the area**, a program can be read and does not run. The agent hears why, and that it must not guess
 what the program would have given. A package with such a skill can be installed there and works on.
 
+## Ready skills
+
+Studio brings 25 skills for work that every company has, in English and in German: invoices, Excel, Word, PowerPoint and PDF files, minutes, letters to customers, answers to complaints, offers side by side, plain language, translation,
+summaries, contracts, travel costs, checks of data, research with sources, rules as tables, questions to a database, tickets, test plans, plans of a project, weekly reports, job advertisements and the first weeks of somebody new. We wrote every
+word and every program of them. They come with Studio, so nothing is fetched from the internet, and you may use and change them under [our licence](../../LICENSE).
+
+**Skills**, then **Ready skills** shows them. Search in English or German, or choose an area. What opens below a skill says when to use it, which files it has, what an agent needs for it, and the ten cases that test it. You can read every file before
+you take it.
+
+| You want to | Then |
+| --- | --- |
+| See whether it helps | **Try it** makes a small project of your own with one agent that has the skill, and opens a chat with it. Pressing it again opens the same project |
+| Use it in a project | **Take it**, then **Into a project.** The agents that you choose read it when a task fits. For real work the project needs a [release](releases.md), and somebody else approves that as always |
+| Give it to all projects | **Take it**, then **Into the library.** [Somebody else looks at it](#somebody-else-looks-at-it), and then every project can take it |
+
+Before you take one into a project, Studio says what its agents cannot do yet and the skill needs: files that they may write, tables that they may ask, or something to look things up in. You can take it all the same.
+
+**The copy is yours.** Change its words, put your logo into its template, give it another name. Two projects that take the same skill have two copies, and nobody changes the one of somebody else.
+
+**When we make a skill better**, Studio has a newer version of it after an update. The card, the project and the library say so, and **See the difference** shows both side by side. What you changed yourself stays. Where the newer version changed
+the same place, you say whose words count. Nothing changes before somebody takes it. A copy that a project took from the library gets its newer version from there.
+
+Which version a copy is of stands in the head of its `SKILL.md`, as `nexgile-skill: meeting-minutes 1.1 en`. Without this line it is a skill like every other, and Studio offers no newer version.
+
+**Ten of them have a program**, for example one that adds up an invoice. The page marks it with *runs in the sealed box*: it runs [there](sealed-box.md) and nowhere else, without a network. Where a Runtime has no such box, the skill says how to
+do the same by hand.
+
+**Are they any good?** Each skill has ten cases, and they run with a model once with the skill and once without it. The page shows both numbers, the two models and the day. Where nobody has measured a version yet, it says that too,
+and so far that is so for all of them. A skill that turns out to make its cases less than 15 points of 100 better is taken out again. The ten cases also stand in the small project of **Try it**, so you can run them with your own model there ([Test an agent](tests.md)).
+
 ## The library of your organisation
 
 **Skills** on the start page of Studio holds what is written once for all projects: a skill with its files, or a [shared text](shared-texts.md), which is a
@@ -94,10 +124,56 @@ skill without any. An owner, an admin or an editor puts one in and takes it into
 | **New skill** | Its title, the sentence that says when to read it, and the text |
 | **Take in a zip** | A zip with one skill or several, or a file `SKILL.md`. Your browser opens it |
 | **From Git** | A folder of a connected repository, with a branch, a tag or a commit. Studio shows every skill below it. What comes in is the commit that you looked at, whatever is pushed meanwhile |
+| **From an address** | The link to a repository of somebody else that everybody can read ([below](#from-an-address)) |
+| **Ready skills** | One of the skills that come with Studio ([Ready skills](#ready-skills)) |
 
 Before anything comes in you see each skill with its files, its size and its programs, and what Studio does not take over: a field in the head that the format does
 not know, a link, what a system keeps for itself. A skill with a mistake, such as a file of more than 1 MB, two `SKILL.md`, or a file that Git LFS keeps
 elsewhere, does not come in, and the page says which file it is.
+
+### From an address
+
+A colleague sends you the link to a skill. Paste it as it stands in your browser: a repository, or a folder, a branch, a tag, a commit or a file of it, on GitHub, GitLab, Bitbucket, Azure
+DevOps or a server of your own that speaks Git over HTTPS. Studio reads it as everybody can, without a sign-in. A private repository has to be [connected](git.md) first, and the link to a
+connected one is read with its connection.
+
+Reading was tried on 30 December 2026 with public repositories of GitHub, GitLab.com, Bitbucket and SourceHut, also with ones of several gigabytes: Studio asks for the names of the files and for
+those of the skills, and for nothing else of the repository. Azure DevOps was tried with a made-up service so far, not with the real one, and the page says so.
+
+You see all skills that stand there, up to 100, each with its sentence, its files and programs, its licence, when it was changed last, and what [the look](#somebody-else-looks-at-it) found.
+Choose the ones you want: they come in with one press, from the commit that you saw, and wait together. A second person decides about all of them on one page. Each mark is confirmed for
+its own skill.
+
+Two more things are marked for a skill from an address:
+
+| What it marks | Why |
+| --- | --- |
+| No licence, or one that does not let a company use it | A public repository is not free to use because everybody can read it. What Studio says about a licence is a help, and no advice of a lawyer |
+| A commit that is in no branch of the repository | A Git host shows the commits of every copy under the address of the original, so the name of a known company can stand above a stranger's text |
+
+#### Which addresses are allowed
+
+**None**, until an owner or an admin says something else on the same page: **Only those on a list**, such as `github.com/acme` or `git.acme.example` with all that stands below it, or **All**. They
+say why, and the [audit log](../cloud/audit-log.md) keeps it (`studio.skill.addresses`). With **None** Studio asks no address outside, also not for skills that came in before. An address of your own network or of the cloud
+machine is refused whatever the rule says.
+
+#### When there is a newer version
+
+Once a day Studio looks at the places that your skills come from, one time for each repository, however many skills came from it. It never takes anything over by itself. When the files of a skill are different there, the skill
+says so: since when, how many lines differ, and whether you changed the same places. You compare them file by file and take the newer version, and then it waits for a second person like every other. Until that
+person approves it, projects get the version that was approved.
+
+What you changed yourself stays. Where the newer version changed the same place, you say for each file whose words count: in a text a place is one paragraph or one table, in a program one line.
+When yours count everywhere and nothing else is new, there is nothing to approve. **Not this version** leaves one out, and the next one is said again.
+
+| Where the skill came from | What Studio follows |
+| --- | --- |
+| A branch, or the repository itself | The newest commit of that branch |
+| A tag such as `v1.2.0` | A higher tag of the same kind, and whether the tag itself was moved. For a connected repository only the second |
+| A commit | The default branch |
+
+The page of the skill also says when the place is not what it was: the host does not answer or asks us to wait, the repository, the branch, the tag or the folder is gone, it has another name or belongs to somebody else, its history
+was written anew, or the address is not allowed any more. In each case the version that you have stays as it is. When a repository was only renamed, one press follows the new address for all of its skills. **Look there no more** ends it.
 
 ### Somebody else looks at it
 
@@ -136,7 +212,7 @@ of its unit and of units below it can take it. **Share with…** offers no other
 ## Limits
 
 1,000 skills in an organisation. A skill has up to 200 files beside its text, 1 MB each and 10 MB together, and Studio keeps the newest 30 versions and those that a project has
-([Limits](../cloud/limits.md)).
+([Limits](../cloud/limits.md)). From an address Studio reads up to 600 files and 40 MB at once, and takes in or decides about up to 100 skills with one press.
 
 ## For developers
 
@@ -145,6 +221,8 @@ of its unit and of units below it can take it. **Share with…** offers no other
 | The folder, how it comes in, and what the look finds | `packages/agent-spec/src/skills` |
 | The routes `studio.skills.*` | `packages/platform-client/src/schemas/studio-skills.ts`, [Studio for programs](studio-for-programs.md) |
 | The library | `apps/platform-api/src/studio/skills`, on top of the shared texts in `apps/platform-api/src/studio/texts` and `packages/db/migrations/0512_studio_skills.sql` |
+| Skills from an address, and the look once a day | `apps/platform-api/src/studio/skills/from`, `packages/platform-client/src/schemas/studio-skill-source-routes.ts` and `packages/db/migrations/0575_studio_skill_sources.sql`. The job is `studio.skills.follow` |
+| The ready skills | Their texts, programs and cases stand in `packages/agent-spec/ready-skills`. After a change run `bun packages/agent-spec/scripts/ready-skills.ts`, which says how to make a new version. `ready-skills-measure.ts` beside it measures them with your own key. The routes `studio.readySkills.*` are in `packages/platform-client/src/schemas/studio-ready-skills.ts` and `apps/platform-api/src/studio/skills/ready` |
 | The two tools of an agent | `packages/agent-runtime/src/agent-step/skills.ts` |
 
-The library, with files, approval and sharing, is behind the [switch](new-parts.md) `studio.gaps.lib`. Without it, the shared texts are as they were.
+The library, with files, approval and sharing, and the ready skills are behind the [switch](new-parts.md) `studio.gaps.lib`. Without it, the shared texts are as they were.

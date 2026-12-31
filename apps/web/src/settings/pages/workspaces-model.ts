@@ -11,7 +11,7 @@
  * | Code index | anyone who sees the workspace, when it checks out a repository (SAG-07: the dialog shows each repository's index; Rebuild index is for the owner and `manage`) |
  * | Settings (name, size, idle time, time zone), Stop, Delete | its owner, and the organisation's owners and admins, in the states WEB-04's home offers them |
  *
- * The workspaces of agents (`kind: 'specs_agent'`, SAG-01, and `'studio_agent'`, STU-3) are listed for owners and admins only, with Code index,
+ * The workspaces of agents (`kind: 'specs_agent'`, SAG-01, `'studio_agent'`, STU-3, and `'review_agent'`, PRQ-1) are listed for owners and admins only, with Code index,
  * Settings, Stop and Delete: nobody opens them, so they have no access list or secrets and are never transferred from here.
  *
  * On the access list, an organisation viewer can only be a workspace viewer (PLT-07 answers 403 `org_viewer` for
@@ -25,7 +25,7 @@ import { settingsProblem, type SettingsProblem } from '../settings-errors'
 export type WorkspaceControl = 'access' | 'secrets' | 'transfer' | 'codeIndex' | 'settings' | 'stop' | 'delete'
 
 /** The controls of a workspace's row, in the order the row shows them. */
-export function workspaceControls(ws: Pick<Workspace, 'kind' | 'myAccess' | 'state' | 'desiredState' | 'owner' | 'repositories'>, orgRole?: OrgRole): WorkspaceControl[] {
+export function workspaceControls(ws: Pick<Workspace, 'kind' | 'myAccess' | 'state' | 'desiredState' | 'owner' | 'repositories' | 'line'>, orgRole?: OrgRole): WorkspaceControl[] {
   const controls: WorkspaceControl[] = []
   const manager = managesWorkspace(ws, orgRole)
   const actions = workspaceActions(ws, orgRole)
@@ -98,6 +98,8 @@ export function workspacesProblem(error: unknown): SettingsProblem {
       return { key: 'web.settings.workspaces.specsAgentNoAccess' }
     case 'studio_agent':
       return { key: 'web.settings.workspaces.studioAgentNoAccess' }
+    case 'review_agent':
+      return { key: 'web.settings.workspaces.reviewAgentNoAccess' }
   }
   // A 404 is the workspace, or the person (no longer a member, or already off the list): the page reads again
   return settingsProblem(error)

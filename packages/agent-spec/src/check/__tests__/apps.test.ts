@@ -99,6 +99,16 @@ describe('what goes in', () => {
   })
 })
 
+test('a picture without words for people who cannot see it is told, and can still go', () => {
+  // "labels" stands for the pictures here, and "text" for their words
+  const [make] = EXAMPLE_APPS.todoist!.actions['make-task']!
+  const apps: AppCatalogue = { todoist: { ...EXAMPLE_APPS.todoist!, actions: { ...EXAMPLE_APPS.todoist!.actions, 'make-task': [{ ...make!, toldOf: { labels: 'text' } }] } } }
+  const about = (values: string) => checkPackage(changed('tasks', swap(ADD, '{ priority: high }', `{ priority: high, ${values} }`)), { apps })
+  const told = ({ ok, findings }: ReturnType<typeof checkPackage>) => [ok, ...findings.filter(({ message }) => message.includes('cannot see')).map((finding) => `${finding.severity} ${short(finding)} ${finding.message}`)]
+  expect(told(about('labels: [a]'))).toEqual([true, `warning missing ${ADD} call.values.labels Nobody says what "labels" shows, so people who cannot see it hear nothing of it. Give "text" too, with a sentence for each picture.`])
+  expect([told(about('labels: [a], text: A lamp')), told(about('due: tomorrow'))]).toEqual([[true], [true]])
+})
+
 describe('what comes back', () => {
   test('a field that the system never gives', () => {
     expect(said(swap(OPEN, 'required: [task, title]', 'required: [task, title, customer]'), swap(OPEN, '      title: { type: string }', '      title: { type: string }\n      customer: { type: string }'))[0]).toStartWith(`error missing ${OPEN} output.items.properties.customer: "find-tasks" of Todoist never gives "customer", and it is required here. So every answer is refused.`)

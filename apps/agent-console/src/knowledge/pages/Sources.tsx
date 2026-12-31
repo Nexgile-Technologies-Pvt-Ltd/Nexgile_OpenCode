@@ -50,7 +50,7 @@ function AllSources(of: OfBase) {
   useAskAgain(base.inUse, known.refresh)
   const one = sources?.find((source) => source.id === part)
   if (part === 'new' && base.may.set) return <NewSource {...of} sources={known} />
-  if (part !== '' && part !== 'new') return <KnownPart known={known} isSecond>{one ? <SourceReport area={area} base={base} source={one} known={known} connections={known.data?.systems ?? null} /> : <Notice>{t('bases.sources.notThere')}</Notice>}</KnownPart>
+  if (part !== '' && part !== 'new') return <KnownPart known={known} isSecond>{one ? <SourceReport area={area} base={base} source={one} known={known} connections={known.data?.systems ?? null} noBrowser={known.data?.noBrowser ?? null} /> : <Notice>{t('bases.sources.notThere')}</Notice>}</KnownPart>
   return (
     <section aria-labelledby={id} data-tour-at="sources" className="space-y-4">
       <h2 id={id} className="sr-only">

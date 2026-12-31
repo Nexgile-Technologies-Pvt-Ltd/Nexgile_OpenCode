@@ -8,6 +8,9 @@
  *   once the second finds what the first made, and one that broke off is gone on with.
  * - **Only as the page stands.** The change is made in the live document, where its statement still has the words the meeting was read
  *   against (`edits.ts`). A point that cannot be written says why, and the others go in.
+ * - SOU-4, in full depth: a decision goes with the ticked criteria that it needs, and never one of them without it. Where the page has a
+ *   place for it, each is a suggestion of its own, so that one can be refused; a requirement that is made for a decision has them all.
+ *   What was answered beside the meeting has the question and the answer as its source, said by who answered.
  * - Where the person may not suggest, somebody who may is asked: who had the meeting read, who looks after the page, else who manages the
  *   project. They must be able to open the file, and find the point there.
  */
@@ -15,17 +18,19 @@ import type { OrgTx } from '@nexgile/db'
 import { VIEW_LIMITS, WORK_ITEM_LIMITS, type CommentAnchor, type MeetingPointProblem, type MeetingPoints } from '@nexgile/platform-client'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
+import { wordsKey } from '@nexgile/spec-model/meeting-points'
 import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
+import { sameAnchorWords } from '@nexgile/spec-model/source-anchors'
 import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
-import { nearlySame, namedSpecs } from '../agent-chat/new-change.ts'
+import { namedPages, nearlySame } from '../agent-chat/new-change.ts'
 import { projectPeople } from '../approvals.ts'
 import type { SpecsProjectRef } from '../authz.ts'
 import { createThread, type CommentActor } from '../comments.ts'
 import { placeAtPath } from '../folders/for-agent.ts'
 import { FOLDERS_FLAG } from '../folders/service.ts'
-import { checkSourceTarget, SourceRefused, type SuggestedSources } from '../requirement-sources.ts'
+import { checkSourceTarget, saidSource, SourceRefused, type SuggestedSources } from '../requirement-sources.ts'
 import { allocateRuleIds } from '../rule-ids.ts'
 import { languageOfDocument } from '../shared-requirements/suggest.ts'
 import { ownerOf } from '../source-changes/rows.ts'
@@ -34,11 +39,12 @@ import { createWrittenSuggestion, type SuggestionActor } from '../suggestions.ts
 import { projectWritingStandard } from '../templates.ts'
 import { createWorkItem } from '../work-items/service.ts'
 import { listPhases, updatePhase } from '../work-items/views.ts'
-import { pageEdit, rangeOfStatement, type PageStyle } from './edits.ts'
+import { outsideHeading, pageEdit, rangeOfStatement, type PageStyle } from './edits.ts'
 import type { MeetingsEnv } from './env.ts'
+import { isDeep } from './needs.ts'
 import { pageNamed, pageText, type PageText } from './places.ts'
 import { about, opened, readMeeting, Rights, see, type Asked } from './service.ts'
-import { holdPoint, readingOf, updatePoint, type PointRow } from './store.ts'
+import { criteriaOf, decisionIdOf, holdPoint, questionsOf, readingOf, updatePoint, type PointRow } from './store.ts'
 
 /** What was made of a point; or why nothing was. */
 type Made = Pick<PointRow, 'resultType' | 'resultId'>
@@ -60,6 +66,8 @@ interface Press {
   env: MeetingsEnv
   asked: Asked
   jobId: string | null
+  /** Whether decisions bring their criteria. */
+  inDepth: boolean
 }
 
 const byAgent = ({ asked: { actor }, jobId }: Press): SuggestionActor & CommentActor => ({
@@ -83,12 +91,30 @@ export async function takePoints(env: MeetingsEnv, asked: Asked, ids: readonly s
     },
     about(asked, 'take'),
   )
-  const press = { env, asked, jobId }
+  const press = { env, asked, jobId, inDepth: isDeep(env, asked) }
   const toAsk: string[] = []
-  for (const id of inOrder) if ((await takePoint(press, id)) === 'asks') toAsk.push(id)
+  for (const id of inOrder) {
+    // whoever is asked about a decision takes its criteria with it
+    if ((await takePoint(press, id)) === 'asks') toAsk.push(id)
+    else if (press.inDepth) for (const c of await criteriaToTake(press, id)) if ((await takePoint(press, c)) === 'asks') toAsk.push(c)
+  }
   if (toAsk.length > 0) await askAbout(press, toAsk)
   return readMeeting(env, asked)
 }
+
+const isWaiting = (p: PointRow) => p.state === 'open' || p.state === 'asked'
+
+/** The ticked criteria of a decision that is on its way, or that the page has already: none goes without it. */
+const criteriaToTake = ({ env, asked }: Press, id: string): Promise<string[]> =>
+  env.db.withOrg(
+    asked.orgId,
+    async (tx) => {
+      const decision = await holdPoint(tx, asked.projectId, asked.fileId, id)
+      if (!decision || !(decision.state === 'done' || (isWaiting(decision) && decision.problem === 'there'))) return []
+      return (await criteriaOf(tx, decision.readingId)).filter((c) => c.decisionId === id && c.ticked && isWaiting(c)).map((c) => c.id)
+    },
+    about(asked, 'criteria'),
+  )
 
 async function takePoint(press: Press, id: string): Promise<Step> {
   const { env, asked } = press
@@ -120,17 +146,25 @@ async function takeHeld(press: Press, tx: OrgTx, id: string): Promise<Step> {
   const { env, asked } = press
   const { actor, projectId, fileId } = asked
   const { project } = await opened(tx, asked)
+  // a decision is held before its criteria, whoever takes which
+  const of = await decisionIdOf(tx, id)
+  const decision = of === null ? null : await holdPoint(tx, projectId, fileId, of)
   const point = await holdPoint(tx, projectId, fileId, id)
-  if (!point || (point.state !== 'open' && point.state !== 'asked') || point.kind === 'discussed') return 'gone'
+  if (!point || !isWaiting(point) || point.kind === 'discussed' || (point.decisionId !== null && !decision)) return 'gone'
   const rights = new Rights(tx, actor.userId, project)
-  if (!(await rights.take(point))) return 'asks'
+  // a criterion without a place of its own goes where its decision went
+  if (!(await rights.take(decision && point.documentId === null ? { ...point, documentId: decision.documentId } : point))) return 'asks'
 
   if (point.kind === 'page' && point.documentId === null) {
     await updatePoint(tx, point, await pageFor(press, tx, point))
     return 'page_made'
   }
-  const made = point.kind === 'todo' ? await itemFor(press, tx, point) : await decisionFor(press, tx, rights, point)
-  await updatePoint(tx, point, { ...made, state: 'done', problem: null, doneBy: actor.userId, doneAt: new Date(env.now()) })
+  // what would be a list of its own there comes in one piece
+  const beside = press.inDepth && (point.kind === 'add' || point.kind === 'page') ? (await criteriaOf(tx, point.readingId)).filter((c) => c.decisionId === (decision ?? point).id && c.id !== point.id && c.kind === 'add' && c.documentId === null && c.ticked && c.state === 'open') : []
+  const { result, together } = decision ? await criterionFor(press, tx, decision, point, point.documentId === null ? beside : []) : point.kind === 'todo' ? { result: await itemFor(press, tx, point), together: [] } : await decisionFor(press, tx, rights, point, beside)
+  const done = { state: 'done' as const, problem: null, doneBy: actor.userId, doneAt: new Date(env.now()) }
+  await updatePoint(tx, point, { ...result, ...done })
+  for (const c of together) await updatePoint(tx, c, { resultType: 'suggestion', resultId: point.id, ...done })
   return 'taken'
 }
 
@@ -146,7 +180,7 @@ async function itemFor({ env, asked: { actor, projectId }, jobId }: Press, tx: O
 /** The place of a point that needs a new page: the page, just made with nothing but its title, or the one that has this name by now. */
 async function pageFor({ env, asked: { actor, orgId, projectId } }: Press, tx: OrgTx, point: PointRow): Promise<Partial<PointRow>> {
   const title = point.title!
-  const there = (await pageNamed(tx, projectId, title)) ?? (await pageNamed(tx, projectId, nearlySame(await namedSpecs(tx, projectId), title)?.title ?? title))
+  const there = (await pageNamed(tx, projectId, title)) ?? (await pageNamed(tx, projectId, nearlySame(await namedPages(tx, projectId, false), title)?.title ?? title))
   if (there) return { kind: 'add', documentId: there.documentId, title: null, folder: [] }
   const { language } = await projectWritingStandard(tx, projectId)
   // as in the dialog of a new spec: the project's one repository is the one that it is for
@@ -163,25 +197,67 @@ async function pageFor({ env, asked: { actor, orgId, projectId } }: Press, tx: O
   return { documentId: (documents.find((d) => d.kind === 'requirements') ?? documents[0]!).id }
 }
 
+/** What was made, and the criteria that are in it too. */
+interface Together {
+  result: Made
+  together: PointRow[]
+}
+
 /** A decision: what a page says about it, and when it counts. */
-async function decisionFor(press: Press, tx: OrgTx, rights: Rights, point: PointRow): Promise<Made> {
+async function decisionFor(press: Press, tx: OrgTx, rights: Rights, point: PointRow, beside: readonly PointRow[]): Promise<Together> {
   const { projectId } = press.asked
   const page = point.documentId === null ? null : await pageText(tx, projectId, point.documentId)
   if (point.documentId !== null && !page) throw new NotTaken('page_gone')
   // a change takes a statement out with an empty text
   const says = point.text !== '' || point.kind === 'remove'
-  const made = page && says ? (point.kind === 'against' ? await contradictionOn(press, page, point) : await suggestionIn(press, tx, page, point)) : null
+  // a page that was decided without a word of its own begins with what it needs
+  const items = says ? [point, ...beside] : point.kind === 'page' ? beside : []
+  const written = page && items.length > 0 && point.kind !== 'against' ? await suggestionIn(press, tx, page, point, items) : null
+  const made = written?.result ?? (page && says && point.kind === 'against' ? await contradictionOn(press, page, point) : null)
   const time = point.notBefore === null ? null : await noteTime(press, tx, rights, page, point)
-  if (point.kind === 'page') return { resultType: 'page', resultId: page!.documentId }
+  const together = written?.together.filter((c) => c.id !== point.id) ?? []
+  if (point.kind === 'page') return { result: { resultType: 'page', resultId: page!.documentId }, together }
   const result = made ?? time
   if (!result) throw new NotTaken('page_gone')
-  return result
+  return { result, together }
 }
 
-/** The words of the meeting as the source of what is suggested; without the switch for sources there is none. */
+/** SOU-4: a criterion that a decision needs, at its place as the pages stand now. */
+async function criterionFor(press: Press, tx: OrgTx, decision: PointRow, point: PointRow, beside: readonly PointRow[]): Promise<Together> {
+  const page = await pageText(tx, press.asked.projectId, point.documentId ?? decision.documentId ?? '')
+  if (!page) throw new NotTaken('page_gone')
+  if (point.documentId !== null) return suggestionIn(press, tx, page, point, [point])
+  // while the place of its decision is still a suggestion, nothing can go below it
+  const [own] = await tx.named('specs.meetings.decision_status')<{ waits: boolean; accepted: boolean; rejected: boolean }>`
+    select coalesce(bool_or(s.status = 'pending'), false) as waits, coalesce(bool_or(s.status = 'accepted'), false) as accepted, coalesce(bool_or(s.status = 'rejected'), false) as rejected
+    from spec_suggestions s where s.org_id = ${tx.orgId} and s.document_id = ${page.documentId}
+      and (s.id = ${decision.id} or s.id in (select p.result_id from spec_meeting_points p where p.org_id = ${tx.orgId} and p.decision_id = ${decision.id} and p.document_id is null and p.result_type = 'suggestion'))`
+  const at = await placeBeside(tx, page, decision)
+  return suggestionIn(press, tx, page, { ...point, at }, [point, ...beside], own!.waits ? 'waits' : own!.rejected && !own!.accepted ? 'declined' : null)
+}
+
+/** Where a decision stands on its page: by its words, by the place that its words of the meeting are the source of, else where it was found. */
+async function placeBeside(tx: OrgTx, page: PageText, decision: PointRow): Promise<string | null> {
+  const has = (id: string) => page.statements.some((s) => s.id === id)
+  const stands = decision.text === '' ? undefined : page.statements.find((s) => !s.isHeading && sameAnchorWords(s.text, decision.text))
+  if (stands) return stands.id
+  const [source] = await tx.named('specs.meetings.decision_place')<{ anchor: string }>`
+    select anchor from requirement_sources where org_id = ${tx.orgId} and document_id = ${page.documentId} and suggestion_id = ${decision.id}
+      and activated_at is not null and removed_at is null and anchor_gone_at is null order by created_at, id limit 1`
+  if (source && has(source.anchor)) return source.anchor
+  if (decision.at === null) return null
+  // of a statement that is gone its requirement
+  return [decision.at, decision.at.replace(/\.\d+(?:~\d+)?$/, ''), decision.at.replace(/^AC-/, 'REQ-').replace(/\.\d+(?:~\d+)?$/, '')].find(has) ?? null
+}
+
+/** The words of the meeting as the source of what is suggested, or the answer that somebody gave beside it; without the switch for sources there is none. */
 async function sourceFor({ env, asked }: Press, tx: OrgTx, point: PointRow) {
   const { orgId, projectId, fileId, actor } = asked
   if (!env.switchOn('specs.requirement_sources', { orgId, userId: actor.userId })) return null
+  if (point.questionId !== null) {
+    const question = (await questionsOf(tx, point.readingId)).find((q) => q.id === point.questionId)
+    return saidSource({ commentId: point.questionId, words: point.quote, by: question?.answeredBy ?? null, at: question?.answeredAt ?? new Date(env.now()) })
+  }
   const target = { kind: 'knowledge' as const, fileId, quote: point.quote }
   const reader = { userId: actor.userId }
   if (point.heading === null) return checkSourceTarget(tx, reader, projectId, target)
@@ -192,40 +268,49 @@ async function sourceFor({ env, asked }: Press, tx: OrgTx, point: PointRow) {
   })
 }
 
-async function suggestionIn(press: Press, tx: OrgTx, page: PageText, point: PointRow): Promise<Made> {
+/**
+ * What a point says as a suggestion on a page. `items`: the point, or what stands for it, and the criteria that go with it where the page has no
+ * list for them yet. `below`: why a criterion cannot go below its decision, when it needs that.
+ */
+async function suggestionIn(press: Press, tx: OrgTx, page: PageText, point: PointRow, items: readonly PointRow[], below: 'waits' | 'declined' | null = null): Promise<Together> {
   const { env, asked } = press
   const { orgId, projectId, actor } = asked
   const result = { resultType: 'suggestion' as const, resultId: point.id }
+  const first = items[0]!
+  const others = items.filter((c) => c.id !== point.id)
   // a press that broke off after the suggestion was made
-  const before = await tx.named('specs.meetings.made_before')`select 1 from spec_suggestions where org_id = ${tx.orgId} and id = ${point.id}`
-  if (before.length > 0) return result
-  const checked = await sourceFor(press, tx, point)
+  const before = await tx.named('specs.meetings.made_before')<{ text: string }>`select after_text as text from spec_suggestions where org_id = ${tx.orgId} and id = ${point.id}`
+  if (before.length > 0) return { result, together: others.filter((c) => wordsKey(before[0]!.text).includes(wordsKey(c.text))) }
+  const checked = await Promise.all(items.map((c) => sourceFor(press, tx, c)))
   const standard = await projectWritingStandard(tx, projectId)
   const isNew = point.kind === 'add' || point.kind === 'page'
-  const ruleId = isNew && page.kind === 'feature' ? await newRuleId(press, page) : null
+  const isOutside = isNew && outsideHeading(page.statements, point.at) !== undefined
+  const ruleId = isNew && page.kind === 'feature' && !isOutside ? await newRuleId(press, page) : null
 
   let why: MeetingPointProblem | null = null
+  let isTogether = false
   const sources: { items: Array<SuggestedSources['items'][number]>; strict: boolean } = { items: [], strict: false }
-  const change = { kind: isNew ? ('add' as const) : (point.kind as 'change' | 'remove'), at: point.at, was: point.was, text: point.text, title: point.short }
+  const change = { kind: isNew ? ('add' as const) : (point.kind as 'change' | 'remove'), at: point.at, was: point.was, text: point.kind === 'remove' ? '' : first.text, title: point.short, more: items.slice(1).map((c) => c.text) }
   const made = await createWrittenSuggestion(env.suggestions, byAgent(press), orgId, page.documentId, {
     id: point.id,
     write: (live, adapter, kind) => {
       const style: PageStyle = { requirementIds: standard.requirementIds, language: languageOfDocument(adapter.toMarkdown(live, kind), standard.language), ruleId }
       const edit = pageEdit(live, adapter, kind, change, style)
-      if (typeof edit === 'string') {
-        why = edit
+      if (typeof edit === 'string' || (edit.more && below)) {
+        why = typeof edit === 'string' ? edit : below
         return () => false
       }
+      isTogether = edit.more !== undefined
       // a rule without an id of its own is no place that a source can name
-      if (checked && edit.source && !edit.source.anchor.startsWith('#')) sources.items = [{ anchor: edit.source.anchor, anchorText: edit.source.text, checked }]
+      sources.items = [edit.source, ...(edit.more ?? [])].flatMap((place, i) => (place && checked[i] && !place.anchor.startsWith('#') ? [{ anchor: place.anchor, anchorText: place.text, checked: checked[i] }] : []))
       return edit.write
     },
     // what is taken out keeps no source: the note says where it was decided, without the name of the file, which not everybody may open
-    ...(point.kind === 'remove' || (page.kind === 'feature' && ruleId === null && (isNew || point.at?.startsWith('#'))) ? { note: `Decided in a meeting${saidAt(point)}.` } : {}),
+    ...(point.kind === 'remove' || isOutside || (page.kind === 'feature' && ruleId === null && (isNew || point.at?.startsWith('#'))) ? { note: first.questionId === null ? `Decided in a meeting${saidAt(first)}.` : 'Asked and answered after a meeting.' } : {}),
     sources,
   })
   if ('skipped' in made) throw new NotTaken(why ?? 'changed')
-  return result
+  return { result, together: isTogether ? others : others.filter((c) => c === first) }
 
   async function newRuleId(p: Press, doc: PageText): Promise<string | null> {
     if (!env.switchOn('specs.rule_evidence', { orgId, userId: actor.userId })) return null

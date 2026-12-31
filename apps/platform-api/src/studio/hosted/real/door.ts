@@ -12,8 +12,10 @@ import type { RateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import { type Calls, DOOR_KEY_HEADER, wayTo } from '../call.ts'
 import type { DoorMeta } from '../door.ts'
+import { placeOf } from '../watch/places.ts'
 import { exportPathOf, HOSTED_PATHS, isProof } from './call.ts'
-import { addressIn, type HostedConfig, type HostedRegion, labelIn, regionOf } from './settings.ts'
+import { addressIn, type HostedConfig, type HostedRegion, labelIn, regionOf, SIGN_IN_BACK } from './settings.ts'
+import { besideOf, isForBeside, signsInBeside } from './copies/door.ts'
 import type { HostedTable, Shown } from './table.ts'
 
 /** Whoever comes while the machine is changed waits for so long. */
@@ -31,12 +33,12 @@ const SILENCE_SECONDS = 250
 const WAKE_MS = 5_000
 /** Of one address of the net: names that nobody has. */
 export const HOSTED_STRANGERS = { limit: 120, windowSeconds: 60 }
-/** Where people come back to from the sign-in service. */
-const SIGNED_IN = '/sign-in/callback'
 const CHALLENGES = '/.well-known/acme-challenge/'
+/** Whether the Runtime works, asked by the programs that measure (RDY-8). */
+const CHECK_PATH = `${HOSTED_PATHS}/check`
 
 export interface HostedDoorOf {
-  config: Pick<HostedConfig, 'regions' | 'doors' | 'certificates'>
+  config: Pick<HostedConfig, 'regions' | 'doors' | 'certificates' | 'watch'>
   table: HostedTable
   callsOf(region: HostedRegion): Calls
   limits: Pick<RateLimitStore, 'hit'>
@@ -116,10 +118,17 @@ export class HostedDoor {
   private async through(request: Request, url: URL, region: HostedRegion, one: Shown, meta: HostedMeta): Promise<Response> {
     meta.allowSilence(SILENCE_SECONDS)
     const isExport = await this.isExport(request, url, region, one)
-    if (!isExport && (url.pathname === HOSTED_PATHS || url.pathname.startsWith(`${HOSTED_PATHS}/`))) return page(request, 404, 'nobody')
+    // the programs that measure ask for the small run, each with the key of its place
+    const isCheck = url.pathname === CHECK_PATH && request.method === 'GET' && placeOf(this.o.config.watch, request.headers.get('authorization')) !== null
+    // somebody who signs in to look at a copy: the sign-in service knows the address of the Runtime alone
+    const beside = one.isCopy ? null : besideOf(url)
+    const copy = beside && (await this.o.table.byLabel(beside.label))
+    if (beside && copy && isForBeside(copy, one)) return new Response(null, { status: 303, headers: { location: `${addressIn(region, copy.label)}${beside.path}`, 'cache-control': 'no-store' } })
+    if (!isExport && !isCheck && (url.pathname === HOSTED_PATHS || url.pathname.startsWith(`${HOSTED_PATHS}/`))) return page(request, 404, 'nobody')
     const until = performance.now() + HOLD_MS
     const headers = new Headers(request.headers)
     for (const name of [...headers.keys()]) if (NOT_ON.includes(name) || name.startsWith('x-nexgile-') || name.startsWith('x-forwarded-')) headers.delete(name)
+    if (isCheck) headers.delete('authorization')
     const isSmall = request.body !== null && Number(request.headers.get('content-length') ?? Number.NaN) <= KEPT_BYTES
     const kept = isSmall ? new Uint8Array(await request.arrayBuffer()) : null
     /** Whether the same request can be sent once more: nobody got it, or it changes nothing. */
@@ -134,8 +143,8 @@ export class HostedDoor {
         const answer = await fetch(`${at.machine.url}${url.pathname}${isExport ? '' : url.search}`, {
           method: request.method, headers, body: kept ?? request.body, redirect: 'manual', decompress: false, signal: AbortSignal.any([request.signal, ending.signal]), ...wayTo(this.o.callsOf(region), at.machine.url),
         } as RequestInit)
-        if (url.pathname.endsWith(SIGNED_IN) && !one.hasAdministrator && answer.status < 400) void this.wakeUp(one)
-        return this.back(answer, isExport)
+        if (url.pathname.endsWith(SIGN_IN_BACK) && !one.hasAdministrator && answer.status < 400) void this.wakeUp(one)
+        return this.back(answer, isExport, one)
       } catch (err) {
         if (request.signal.aborted) return new Response(null, { status: 499 })
         this.o.logger.warn('The machine of a hosted Runtime did not answer', { event: 'studio_hosted_no_answer', hosted_id: one.id, org_id: one.orgId, method: request.method, err })
@@ -148,13 +157,14 @@ export class HostedDoor {
     }
   }
 
-  private back(answer: Response, isExport: boolean): Response {
+  private back(answer: Response, isExport: boolean, one: Shown): Response {
     const back = new Headers(answer.headers)
     for (const name of NOT_BACK) back.delete(name)
     // below the address of a region are Runtimes of others: a cookie counts at its own address alone
     const theirs = back.getSetCookie()
     back.delete('set-cookie')
     for (const one of theirs) back.append('set-cookie', one.replace(/;\s*domain=[^;]*/gi, ''))
+    if (one.isCopy) signsInBeside(back, one.label)
     if (isExport) back.set('content-disposition', 'attachment; filename="runtime-export.tar"')
     return new Response(answer.body, { status: answer.status, headers: back })
   }
@@ -204,7 +214,7 @@ export class HostedDoor {
   /** Where there are no buckets, the file of an export comes from the machine: to whoever has the address that an Owner got in Studio. */
   private async isExport(request: Request, url: URL, region: HostedRegion, one: Shown): Promise<boolean> {
     const [, id] = /^\/\.nexgile\/exports\/([\da-f-]{36})$/.exec(url.pathname) ?? []
-    if (!id || region.buckets || one.state !== 'leaving' || request.method !== 'GET' || url.pathname !== exportPathOf(id)) return false
+    if (!id || region.buckets || (one.state !== 'leaving' && one.state !== 'ready') || one.isCopy || request.method !== 'GET' || url.pathname !== exportPathOf(id)) return false
     const key = await this.o.table.doorKey(one).catch(() => null)
     return key !== null && isProof(key, id, Number(url.searchParams.get('until')), url.searchParams.get('proof') ?? '', this.o.now())
   }

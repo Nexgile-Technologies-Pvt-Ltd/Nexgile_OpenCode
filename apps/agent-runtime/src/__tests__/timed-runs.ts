@@ -29,6 +29,8 @@ export interface TimedCallTold {
   thinking?: number | null
   thinkingUsd?: string | null
   usd?: string | null
+  /** The vendor told no numbers, such as for a call that was broken off. */
+  estimated?: boolean
   stopped?: string | null
   failure?: ModelCalled['failure']
   tries?: ModelMeasured['tries']
@@ -36,12 +38,12 @@ export interface TimedCallTold {
 }
 
 /** A call that was measured, written when it was over. `began`: when the run did. */
-export function calledAt(began: Date, { step, from, ms, model = 'made-up', firstWord = 780, words = 120, input = 2104, cached = 1820, output = 188, thinking = 412, thinkingUsd = '0.0041', usd = '0.0123', stopped = 'end_turn', failure = null, tries, passedOver }: TimedCallTold): Told {
+export function calledAt(began: Date, { step, from, ms, model = 'made-up', firstWord = 780, words = 120, input = 2104, cached = 1820, output = 188, thinking = 412, thinkingUsd = '0.0041', usd = '0.0123', estimated = false, stopped = 'end_turn', failure = null, tries, passedOver }: TimedCallTold): Told {
   const sentMs = 20
   const writingMs = firstWord === null ? null : ms - sentMs - firstWord
   return [from + ms, {
     type: 'model.called', v: 4, step, role: 'main', model: { connection: 'own', model, version: null }, failure, costUsd: usd,
-    usage: { input: input - (cached ?? 0), output, cacheRead: cached ?? 0, cacheWrite: 0, estimated: false },
+    usage: { input: input - (cached ?? 0), output, cacheRead: cached ?? 0, cacheWrite: 0, estimated },
     measured: {
       beganAt: new Date(began.getTime() + from).toISOString(), ms, sentMs, firstPieceMs: firstWord, firstWordMs: firstWord, writingMs, words: firstWord === null ? 0 : words, thinking, thinkingUsd: thinking === null ? null : thinkingUsd, cached, stopped,
       tries: tries ?? [{ connection: 'own', model, failure }],
@@ -52,7 +54,7 @@ export function calledAt(began: Date, { step, from, ms, model = 'made-up', first
 /** The same as the versions before have written it. */
 export const calledBefore = (step: string, at: number): Told =>
   [at, { type: 'model.called', v: 1, step, role: 'main', model: { connection: 'own', model: 'made-up', version: null }, usage: { input: 900, output: 80, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd: '0.0039', failure: null }]
-export const stepAt = (from: number, to: number, step: string, kind: string): Told[] => [[from, { type: 'step.started', v: 1, step, kind }], [to, { type: 'step.finished', v: 1, step, result: 'done', output: null, problem: null, observationIds: [] }]]
+export const stepAt = (from: number, to: number, step: string, kind: string, result: 'done' | 'canceled' = 'done'): Told[] => [[from, { type: 'step.started', v: 1, step, kind }], [to, { type: 'step.finished', v: 1, step, result, output: null, problem: null, observationIds: [] }]]
 export const askedAt = (from: number, to: number, step: string, id: string, kind: 'read' | 'action' = 'read', requestKey = `${step}/1`): Told[] => [
   [from, { type: 'action.asked', v: 1, requestKey, step, tool: { kind, id }, agentId: null, forPerson: null, input: {}, undoes: null }],
   [to, { type: 'action.done', v: 1, requestKey, receipt: `receipt of ${requestKey}`, output: null, allowedBy: [], saw: null }],
@@ -67,13 +69,15 @@ export interface TimedRunTold {
   startedMs?: number
   /** Null: it goes on. */
   endMs: number | null
+  /** `done` without it. */
+  result?: 'done' | 'canceled'
   events: Told[]
   /** In the case of this run, started by its step. */
   inside?: { runId: string; step: string }
 }
 
 /** Returns the id of the run. */
-export async function timedRun(program: Program, owner: SQL, { area, caseKey, release, began, startedMs = 0, endMs, events, inside }: TimedRunTold): Promise<string> {
+export async function timedRun(program: Program, owner: SQL, { area, caseKey, release, began, startedMs = 0, endMs, result = 'done', events, inside }: TimedRunTold): Promise<string> {
   const { store, settings } = program.runtime
   const runId = inside ? innerRunId(inside.runId, inside.step) : Bun.randomUUIDv7()
   const startedBy = inside ? ({ kind: 'workflow', id: inside.runId } as const) : ({ kind: 'event', id: 'from-mailbox' } as const)
@@ -87,13 +91,13 @@ export async function timedRun(program: Program, owner: SQL, { area, caseKey, re
   let now = began
   const record = new StoredRunRecord({ store, clock: { now: () => now }, keys: settings.encryptionKeys })
   const all: Told[] = [[0, { type: 'run.started', v: 1, workflow: 'refund', startedBy, input: {} }], ...events.toSorted(([a], [b]) => a - b)]
-  if (endMs !== null) all.push([endMs, { type: 'run.finished', v: 1, result: 'done', output: null, problem: null, costUsd: '0.02' }])
+  if (endMs !== null) all.push([endMs, { type: 'run.finished', v: 1, result, output: null, problem: null, costUsd: '0.02' }])
   for (const [number, [ms, event]] of all.entries()) {
     now = at(ms)
     const actor = event.type.startsWith('model.') ? { kind: 'agent' as const, id: 'letter-reader' } : { kind: 'workflow' as const, id: 'refund' }
     await record.append({ scope: { areaId: area, runId, caseId, releaseDigest: digest }, eventKey: event.type === 'action.asked' ? `${event.requestKey}/asked` : `event ${number}`, actor, event })
   }
-  if (endMs !== null) await store.inArea(area, (tx) => moveRun(tx, runId, { from: ['running'], to: 'done', at: at(endMs), output: { inline: null } }))
+  if (endMs !== null) await store.inArea(area, (tx) => moveRun(tx, runId, { from: ['running'], to: result, at: at(endMs), ...(result === 'done' && { output: { inline: null } }) }))
   await owner`update run_facts set worked_ms = ${endMs ?? 0} where area_id = ${area} and run_id = ${runId}`
   return runId
 }
@@ -104,13 +108,13 @@ export async function refundWithAnswer(program: Program, area: string): Promise<
   return { id: await installedRelease(program, { version: '1.9.0', change: { 'workflows/refund.yaml': ['          - id: booked\n', `${step}          - id: booked\n`] } }, area), package: 'refund' }
 }
 
-export const TIMED_KINDS = ['letter', 'before', 'both', 'many', 'inside', 'open', 'thought'] as const
+export const TIMED_KINDS = ['letter', 'before', 'both', 'many', 'inside', 'open', 'thought', 'cut'] as const
 export type TimedKind = (typeof TIMED_KINDS)[number]
 
 /**
  * `letter`: the run of the picture of SEE-1: 14.2 seconds, of which a model took 7.4 and a person 5.4, and whose second call the reserve answered. `before`: nobody
  * has measured its calls. `both`: an update came in the middle. `many`: 1,000 calls in as many rounds. `inside`: one of its steps has started another run. `open`: it goes on.
- * `thought`: the area keeps what the model has thought.
+ * `thought`: the area keeps what the model has thought. `cut`: somebody canceled it while two calls were on their way, and the program of one of them was killed.
  */
 export async function timedStory(program: Program, owner: SQL, { area, kind, release, began = new Date(Date.now() - 3_600_000), caseKey = kind === 'letter' ? 'letter-118' : `letter-${kind}` }: { area: string; kind: TimedKind; release: { id: string; package: string }; began?: Date; caseKey?: string }): Promise<string> {
   const told = (more: Pick<TimedRunTold, 'events'> & Partial<TimedRunTold>) => timedRun(program, owner, { area, caseKey, release, began, startedMs: 100, endMs: 14_200, ...more })
@@ -152,6 +156,16 @@ export async function timedStory(program: Program, owner: SQL, { area, kind, rel
       const since = new Date(Date.now() - 20_000)
       return timedRun(program, owner, { area, caseKey, release, began: since, startedMs: 100, endMs: null, events: [[100, { type: 'step.started', v: 1, step: 'read-letter', kind: 'agent' }], calledAt(since, { step: 'read-letter', from: 100, ms: 4400 }), ...askedAt(4500, 4950, 'invoice', 'get-invoice').slice(0, 1)] })
     }
+    case 'cut':
+      return told({
+        result: 'canceled',
+        events: [
+          ...stepAt(100, 4500, 'read-letter', 'agent'), read,
+          ...stepAt(4500, 14_100, 'write-answer', 'agent', 'canceled'),
+          calledAt(began, { step: 'write-answer', from: 4500, ms: 9500, words: 61, input: 2611, cached: null, output: 96, thinking: null, usd: '0.0061', estimated: true, stopped: null, failure: 'canceled' }),
+          [14_050, { ...calledBefore('read-letter', 0)[1], failure: 'canceled', costUsd: '0.0104', usage: { input: 2104, output: 4096, cacheRead: 0, cacheWrite: 0, estimated: true } } as ModelCalled],
+        ],
+      })
     case 'thought':
       return told({ events: [...stepAt(100, 4500, 'read-letter', 'agent'), read, [4500, { type: 'model.thought', v: 1, step: 'read-letter', role: 'main', text: 'The customer names INV-1.\nThe amount fits.', isCut: true }]] })
   }

@@ -9,6 +9,7 @@ import { digestOfRules, rulesFile } from '@nexgile/agent-runtime/organization-ru
 import { countProofs, type ProofCounts } from '@nexgile/agent-runtime/store'
 import { pairRuntime } from '@nexgile/agent-runtime/studio-link'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
+import { startReceiver, type TestReceiver } from '@nexgile/agent-runtime/telemetry/testing'
 import { addsOf, findLawSet } from '@nexgile/agent-spec/content-rules'
 import { KilledLetters, LETTERS } from './killed-letters.ts'
 import { RELEASE_KEY } from './test-program.ts'
@@ -30,9 +31,12 @@ const letterOf = (i: number) => `Good morning,\n\nplease take the money from my 
 const studio = new MadeUpStudio(systemClock)
 const letters = new KilledLetters()
 let server: ReturnType<MadeUpStudio['serve']>
+/** The two systems beside it that hear the record and the traces. */
+const receivers: TestReceiver[] = []
 beforeAll(async () => {
   server = studio.serve()
-  await letters.open({ area: '    features: [organization_rules]\n', finds: false, change: (text) => text.replace('https://studio.example.com', `${server.url}\n  contentRules: true`) })
+  receivers.push(startReceiver(), startReceiver())
+  await letters.open({ area: '    features: [organization_rules]\n', finds: false, more: `telemetry:\n  record: { url: "${receivers[0]!.url}" }\n  openTelemetry: { url: "${receivers[1]!.url}", requireTls: false }\n`, change: (text) => text.replace('https://studio.example.com', `${server.url}\n  contentRules: true`) })
   const { t } = letters
   const program = await t.start({ env: t.env, parts: () => [] })
   studio.codes.set('AAAA-BBBB-CCCC-EEEE', 'Acme')
@@ -54,6 +58,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await letters.close()
   await server?.stop()
+  for (const receiver of receivers) await receiver.stop()
 })
 
 test('50 letters with numbers of cards, and the program is killed at random: each day is told as the record holds it, and no number stays anywhere', async () => {
@@ -101,6 +106,13 @@ test('50 letters with numbers of cards, and the program is killed at random: eac
   for (const { lines } of letters.programs) {
     expect(lines.some(({ event }) => event === 'listening')).toBe(true)
     expect(holds(JSON.stringify(lines))).toEqual([])
+  }
+  // the record and the traces outside have the runs, and no number
+  const run = [...letters.runs.values()][0]!
+  for (const { got } of receivers) {
+    const all = got.map(({ body }) => body).join('\n')
+    expect(all).toContain(run)
+    expect(holds(all)).toEqual([])
   }
   await letters.stop(program)
 })

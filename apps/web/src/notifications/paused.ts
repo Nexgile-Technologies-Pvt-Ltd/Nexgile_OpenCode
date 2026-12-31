@@ -90,6 +90,9 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
+/** Calls `listener` when a pause begins or ends, here or in another tab. */
+export const onPauseChange = (listener: () => void): (() => void) => subscribe(listener)
+
 /** `pausedUntil`, and again when it changes here, in another tab, or ends. */
 export function usePausedUntil(userId: string | null | undefined): number | null {
   return useSyncExternalStore(subscribe, () => pausedUntil(userId), () => null)

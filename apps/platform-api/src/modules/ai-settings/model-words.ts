@@ -227,7 +227,10 @@ export async function wordsWithoutPrice(tx: OrgTx, { areOn }: { areOn: boolean }
 const hasNoPrice = (offer: Offer, works: ModelBehindWord | null): boolean => offer.models.some((m) => m.hasNoPrice && isSame(m, works))
 
 /** The same for the agent of the documents: a job that a person starts takes the default model. */
-export async function defaultHasNoPrice(tx: OrgTx): Promise<boolean> {
+export const defaultHasNoPrice = (tx: OrgTx): Promise<boolean> => modelHasNoPrice(tx, null)
+
+/** Whether nobody entered a price for one model; null: for the default one. */
+export async function modelHasNoPrice(tx: OrgTx, model: ModelBehindWord | null): Promise<boolean> {
   const offer = await offerOf(tx)
-  return hasNoPrice(offer, offer.default)
+  return hasNoPrice(offer, model ?? offer.default)
 }

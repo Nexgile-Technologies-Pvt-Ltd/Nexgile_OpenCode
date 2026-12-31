@@ -8,7 +8,8 @@ import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import type { AreaTx, FileGiver, Store, TriggerKind } from '../store/index.ts'
+import type { TryAgainSetting } from '../series/index.ts'
+import type { AreaTx, FileGiver, Store, TriggerKind, WholeRoom } from '../store/index.ts'
 import type { FieldCode } from './field-code.ts'
 import type { HeadersOfStart } from './passed-on.ts'
 
@@ -44,6 +45,10 @@ export type StartRefusal =
   | 'files_wait'
   /** A budget of the area is used up, or the rest of it is set aside for runs at work, and it says that new runs are refused then. */
   | 'budget_over'
+  /** What the request says about tries (`StartRequest.tryAgain`) cannot be: the area has none, or the package calls this way to begin them not safe. */
+  | 'tries_wrong'
+  /** The storage of the whole Runtime is full, where it has a limit. */
+  | 'runtime_full'
 
 export interface StartRefused {
   kind: 'refused'
@@ -114,6 +119,8 @@ export interface StartRequest {
   isTrial?: boolean
   /** For a test of a package: words in the field of a file that are the number of none stay words, and an agent that reads them hears that there is no such file. */
   takesWordsForFiles?: boolean
+  /** When the run fails, it is tried again as a whole, as this says (STP-5). Not when the case has its run already. */
+  tryAgain?: TryAgainSetting
   /** Written with the new run, in the same transaction, and not when the case has its run already. What it throws takes the start back. */
   alsoWrite?(tx: AreaTx, runId: string): Promise<void>
 }
@@ -194,8 +201,12 @@ export interface StartsOptions {
   }
   /** The budgets of the areas (ORG-2). Left out: no area has one. */
   budgets?: BudgetDesk
+  /** The storage of the whole Runtime, where it has a limit. */
+  room?: WholeRoom | undefined
   /** What a workflow calls of other packages. Left out: a form does not say what these need of the person who fills it in. */
   others?: Pick<StoredOthers, 'personNeed'>
+  /** Whether the area tries a run again that failed, when its start says so (STP-5). Left out: none does. */
+  triesAgain?(areaId: string): boolean
   /** A run may begin now. Its rows are written, so nothing is lost when this is never called: the keeper finds it. */
   onReady(start: RunStart): void
   /** A start waits in line. */

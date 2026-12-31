@@ -9,6 +9,7 @@
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages                     specs.agentChats.send     the owner (202 { messageId }; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/events                       specs.agentChats.events   the owner (Server-Sent Events)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/cancel                       specs.agentChats.cancel   the owner
+ * PATCH  /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId          specs.agentChats.changeWaiting  the owner, while its answer waits for a workspace (TIM-4)
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId/queued/:messageId            specs.agentChats.removeQueued  the owner, while the message waits (204; AGT-9)
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.delete   the owner (204)
  * PATCH  /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.update   the owner: title, pinned, archived (AGT-5)
@@ -131,6 +132,8 @@ import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
 import { AGENT_CHAT_HELPER_LIMITS, AgentChatHelper, AgentChatHelperId, SharedAgentChatHelper, StoppedAgentChatHelper } from './specs-agent-chat-helpers.ts'
 import { AGENT_CHAT_STEP_LIMITS, AgentChatStep, AgentChatStepsQuery, AgentChatTodo } from './specs-agent-chat-steps.ts'
+import { AgentChatWork } from './specs-agent-work.ts'
+import { DepthCheck } from './specs-depth.ts'
 import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
@@ -141,6 +144,8 @@ import { AgentChatCodeRead } from './specs-code-repositories.ts'
 import { KNOWLEDGE_READ_FILES_MAX, KnowledgeRead } from './knowledge-outline.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
+import { FindingCounts } from './specs-comments.ts'
+import { RaisedFlags } from './specs-flags.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
 import { TEST_RULE_LIMITS } from './specs-test-rules.ts'
@@ -207,6 +212,11 @@ export const AGENT_CHAT_LIMITS = {
   changedDocuments: 200,
   /** AGT-2: characters of the Markdown a new document is proposed with. */
   documentMarkdownChars: 20_000,
+  /** TIM-1: a page that an agent hands in piece by piece holds as many times what one piece may (its text, sources and evidence). */
+  piecesPerPage: 10,
+  pageMarkdownChars: 200_000,
+  /** BIG-2: characters of a whole page as a person changed it before it was made: the longest page of an agent, and what the person adds to it. */
+  pageTextChars: 300_000,
   /** DOC-7: what a planned spec of a `structure` is about. */
   plannedSpecChars: 1000,
   /**
@@ -305,8 +315,10 @@ export type AgentChatDelivery = (typeof AGENT_CHAT_DELIVERIES)[number]
  *
  * HLP-2: `new_change` is no such tool: **Draft it with me** sends what a person wants to build, the agent answers with one card
  * (`change` of a proposed spec), and once they agreed it asks and writes the first draft. It has a turn's own time and cost.
+ *
+ * TIM-1: nor is `go_on`: **Go on** under an answer whose work ended before all was written.
  */
-export const AGENT_CHAT_TASKS = ['propose_closing', 'propose_cutover', 'propose_difference_reasons', 'check_platform_upgrade', 'propose_merge', 'new_change'] as const
+export const AGENT_CHAT_TASKS = ['propose_closing', 'propose_cutover', 'propose_difference_reasons', 'check_platform_upgrade', 'propose_merge', 'new_change', 'go_on'] as const
 export type AgentChatTask = (typeof AGENT_CHAT_TASKS)[number]
 
 /** AGT-9: what a send did: started a turn, waits for the answer that streams, or went into it. */
@@ -322,7 +334,7 @@ export type AgentChatDelivered = (typeof AGENT_CHAT_DELIVERED)[number]
  * the plan. `code_unavailable`: the workspace could not get the one repository that the answer had to read (an area of a
  * long recovery run). `context_full`: what the agent read left the model no room for an answer.
  */
-export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable', 'context_full'] as const
+export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable', 'context_full', 'model_away'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
 
 /** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1; `file`: an attachment of the chat, AGT-4.2). */
@@ -538,6 +550,8 @@ export const AgentChatNewChange = z.strictObject({
   template: z.enum(SPEC_STARTER_TEMPLATES).nullable(),
   /** The spec that is about it already: the agent would change that one, and no second one is made. */
   existing: z.strictObject({ specId: Id, slug: z.string().max(100) }).nullable(),
+  /** DPH-7: the page of a feature of which nothing is built yet: what the person wants goes into it. Nothing is made. */
+  page: z.strictObject({ documentId: Id, name: z.string().max(64) }).optional(),
 })
 export type AgentChatNewChange = z.infer<typeof AgentChatNewChange>
 
@@ -566,8 +580,14 @@ export const AgentChatApplied = z.strictObject({
    */
   suggestionIds: z.array(Id).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
+  /** BIG-2: the new document was made with its text, so that no suggestion waits; `skipped` then counts the sections that no page of its kind can hold. */
+  withText: z.literal(true).optional(),
+  /** BIG-2: the person changed the text before they created the page. */
+  textChanged: z.literal(true).optional(),
   /** TRC-1: a new document: how many of the sources the agent named were not kept (a file changed or deleted since). */
-  sourcesLeft: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument + AGENT_CHAT_LIMITS.evidencePerDocument + AGENT_CHAT_LIMITS.ruleStatesPerDocument).optional(),
+  sourcesLeft: z.number().int().min(1).max((AGENT_CHAT_LIMITS.sourcesPerDocument + AGENT_CHAT_LIMITS.evidencePerDocument + AGENT_CHAT_LIMITS.ruleStatesPerDocument) * AGENT_CHAT_LIMITS.piecesPerPage).optional(),
+  /** SOU-2: a new document: what became of its flags. */
+  flags: RaisedFlags.optional(),
   /** Create: the work items made, by id and key. */
   workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
   /**
@@ -743,14 +763,16 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     scope: DesignScopeSchema.nullable(),
     /** BRN-1.2: a feature document's parent in the feature tree, by name (absent or null: the top). */
     parent: z.string().max(64).nullable().optional(),
+    /** DPH-7: a spec only: the feature of the project that it changes. The spec stands under that feature's page. */
+    feature: z.strictObject({ id: Id, name: z.string().max(64), title: z.string().max(300) }).optional(),
     /**
      * DOC-7: the folders of the specification it goes into, from the top (`['Shop', 'Checkout']`). **Create** makes those that are not
      * there, as a structure does. Absent: in no folder. A spec, a product, steering or system design document only.
      */
     folder: z.array(z.string().max(SPEC_CONTENTS_LIMITS.nameChars)).min(1).max(SPEC_CONTENTS_LIMITS.depth).optional(),
     /**
-     * HLP-2: a spec only: the card of a new change, which comes before anything is written (`markdown` is empty): the agent writes once
-     * the person agreed.
+     * HLP-2: the card of a new change, which comes before anything is written (`markdown` is empty): the agent writes once the person
+     * agreed. A spec; DPH-7: or a feature, a new one or the page of one that is there (`change.page`).
      */
     change: AgentChatNewChange.optional(),
     /**
@@ -761,13 +783,15 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
       .strictObject({ of: z.strictObject({ kind: z.enum(ONE_PAGE_OF), id: Id.nullable() }), words: z.number().int().min(0), sources: z.number().int().min(0) })
       .optional(),
     /** The agent's text: a spec's first document or the document's sections, as suggestions; a note's whole text. */
-    markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
+    markdown: z.string().max(AGENT_CHAT_LIMITS.pageMarkdownChars),
     /** TRC-1: how many sources the agent named for its text; they go with the suggestions that **Create** makes. */
-    sourceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument).optional(),
+    sourceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument * AGENT_CHAT_LIMITS.piecesPerPage).optional(),
     /** RUL-1: how many pieces of code it named as evidence; they go with the suggestions as its sources do. */
-    evidenceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.evidencePerDocument).optional(),
+    evidenceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.evidencePerDocument * AGENT_CHAT_LIMITS.piecesPerPage).optional(),
     /** RUL-2: how many of its rules the agent concluded: no line of code says them, so they are looked at first. */
-    concludedCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.ruleStatesPerDocument).optional(),
+    concludedCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.ruleStatesPerDocument * AGENT_CHAT_LIMITS.piecesPerPage).optional(),
+    /** SOU-2: how many flags wait with it, by kind (`specs.flags.proposed` reads them); **Create** makes each a comment at its place in the text. */
+    flagCounts: FindingCounts.optional(),
     applied: AgentChatApplied.nullable(),
   }),
   z.strictObject({
@@ -1199,6 +1223,10 @@ export const AgentChatMessage = z.strictObject({
   task: z.enum(AGENT_CHAT_TASKS).optional(),
   /** LIV-3: the helpers of the answer as they are now, in the order they were asked. Absent for none (and on questions). */
   helpers: z.array(AgentChatHelper).max(AGENT_CHAT_HELPER_LIMITS.perAnswer).optional(),
+  /** TIM-1: an answer that writes, over several parts when it needs them: how far it is, or how it ended. Absent for any other answer. */
+  work: AgentChatWork.optional(),
+  /** DPH-5: how the second agent's look at the requirements of the answer stands. Absent for an answer that wrote none. */
+  depth: DepthCheck.optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
   knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /** SRC-15: how many knowledge files the answer did not get because of their labels. */
@@ -1412,6 +1440,16 @@ export const SendAgentChatMessageBody = z
   })
 export type SendAgentChatMessageBody = z.infer<typeof SendAgentChatMessageBody>
 
+/** TIM-4: other words for a question whose answer waits in line for a workspace. `was`: the words that the person changed; 409 `conflict` when they are others by now. */
+export const ChangeWaitingAgentChatMessageBody = z.strictObject({
+  text: z
+    .string()
+    .max(AGENT_CHAT_LIMITS.messageChars * 2)
+    .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
+    .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.messageChars, { message: `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters` }),
+  was: z.string().max(AGENT_CHAT_LIMITS.textChars * 2),
+})
+
 /** AGT-4.2: one file to attach, as its upload will carry it (PLT-17 checks the bytes against it). */
 export const CreateAgentChatAttachmentBody = z.strictObject({
   name: NewAttachmentName,
@@ -1481,6 +1519,11 @@ export const ApplyAgentChatProposalBody = z.strictObject({
       template: z.enum(SPEC_STARTER_TEMPLATES).nullable(),
     })
     .optional(),
+  /**
+   * BIG-2: the whole page as the person changed it in the preview (`specs.pagesToTake.get`); without it the page gets the agent's text. 422
+   * for any other card, for a text with nothing in it, and while `specs.full_depth` is off.
+   */
+  text: z.string().max(AGENT_CHAT_LIMITS.pageTextChars).optional(),
 })
 export type ApplyAgentChatProposalBody = z.infer<typeof ApplyAgentChatProposalBody>
 
@@ -1499,6 +1542,9 @@ export const AgentChatDeltaEvent = z.strictObject({
   text: z.string().max(AGENT_CHAT_LIMITS.textChars),
   /** RPO-5.1: what the answer read of the code so far, when that changed (the text may then be ''). */
   codeRead: AgentChatCodeRead.optional(),
+  /** TIM-1: how the work of a longer answer stands, and all of its cards, each when it changed. */
+  work: AgentChatWork.optional(),
+  proposals: z.array(AgentChatProposal).max(AGENT_CHAT_LIMITS.proposalsPerMessage).optional(),
 })
 export type AgentChatDeltaEvent = z.infer<typeof AgentChatDeltaEvent>
 export const AgentChatDoneEvent = z.strictObject({ message: AgentChatMessage })
@@ -1774,6 +1820,18 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
+  /** TIM-4: the owner changes a question whose answer waits in line for a workspace; it keeps its place (409 `not_queued` once the agent has begun). */
+  'specs.agentChats.changeWaiting': defineRoute({
+    id: 'specs.agentChats.changeWaiting',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId',
+    params: z.strictObject({ orgId: Id, chatId: Id, messageId: Id }),
+    body: ChangeWaitingAgentChatMessageBody,
+    response: z.strictObject({ message: AgentChatMessage }),
+    auth: 'session',
+    scope: 'org',
+    maxBodyBytes: 524_288,
+  }),
   'specs.agentChats.delete': defineRoute({
     id: 'specs.agentChats.delete',
     method: 'DELETE',
@@ -1864,7 +1922,8 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     auth: 'session',
     scope: 'org',
     idempotency: 'supported',
-    maxBodyBytes: 1024,
+    // BIG-2: a whole page that the person changed (`text`)
+    maxBodyBytes: 1024 * 1024,
   }),
   /**
    * Takes back what a card of work items, of changes to work items or of test cases did, within a day (`applied.backUntil`): what nobody

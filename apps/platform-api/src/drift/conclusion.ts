@@ -7,7 +7,7 @@
  * (`output.ts`). `success` is advice from a model that read untrusted pull request text, never an approval.
  */
 import type { DriftCounts, DriftSettingValues } from '@nexgile/platform-client'
-import type { DriftVerdict } from '@nexgile/spec-model'
+import type { DriftVerdict } from '@nexgile/spec-model/agent-jobs-drift'
 import { contractDiffers, type DriftContracts } from './contracts.ts'
 import type { FindingsOfCheck } from './differences/pull-request.ts'
 import type { DriftMarks } from './do-not-touch.ts'

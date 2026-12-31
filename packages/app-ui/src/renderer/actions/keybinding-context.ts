@@ -109,6 +109,12 @@ export function getKeybindingContext(e: KeyboardEvent): KeybindingContext {
   }
 }
 
+/** Whether the key is typed into a program of the workspace's screen that the person drives (MCH-7): all of them are its. */
+export function belongsToScreen(e: KeyboardEvent): boolean {
+  const target = e.target as HTMLElement | null
+  return typeof target?.closest === 'function' && target.closest('[data-takes-keys]') !== null
+}
+
 /**
  * Whether an app shortcut may fire while the integrated terminal has focus. The shell gets every
  * other key: Ctrl+K, Ctrl+B, Escape, Shift+Tab… mean something to the shell or the program in it.

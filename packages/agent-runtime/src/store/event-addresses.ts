@@ -75,6 +75,11 @@ export async function putEventSecret(tx: AreaTx, triggerId: string, secret: Omit
     values (${tx.area}, ${triggerId}, ${secret.number}, ${secret.madeHere}, ${secret.ciphertext}, ${secret.keyId}, ${secret.madeAt}, ${secret.madeBy})`
 }
 
+/** The newest one goes on until then too, beside the secret of the area that the address uses from now on. */
+export async function letEventSecretsEnd(tx: AreaTx, triggerId: string, until: Date): Promise<void> {
+  await sqlOf(tx)`update event_secrets set good_until = ${until} where area_id = ${tx.area} and trigger_id = ${triggerId} and good_until is null`
+}
+
 /** Those of before hold no longer. False: there is none. */
 export async function endOldEventSecret(tx: AreaTx, triggerId: string, now: Date): Promise<boolean> {
   return (await sqlOf(tx)`update event_secrets set good_until = ${now} where area_id = ${tx.area} and trigger_id = ${triggerId} and good_until > ${now} returning number`).length > 0

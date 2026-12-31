@@ -6,7 +6,7 @@
  * a bot in Teams want a token of the app for the host of the file (`bot`), got with a certificate:
  * https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4
  */
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import type { Answer, AppCall, Around } from '../core.ts'
 import type { Token } from '../oauth.ts'
 import { FILE_HOSTS, MAIL_HOST, tokenOf } from './entra.ts'
@@ -38,6 +38,8 @@ const error = (status: number, code: string, message: string): Answer => ({ stat
 export class FileHost {
   private downloads = new Map<string, Download>()
   private uploads = new Map<string, Upload>()
+  /** Where somebody hears how far a copy is: https://learn.microsoft.com/en-us/graph/long-running-actions */
+  private monitors = new Map<string, () => Answer>()
 
   constructor(private readonly around: Around, private readonly look: (token: string | null) => Token | string) {}
 
@@ -48,6 +50,12 @@ export class FileHost {
     const id = randomBytes(18).toString('base64url')
     this.downloads.set(id, { file, opens, until: this.around.now().getTime() + minutes * 60_000 })
     return `${this.place(site)}/_layouts/15/download.aspx?UniqueId=${id}&Translate=false&ApiVersion=2.0${opens === 'url' ? '&tempauth=made-up' : ''}`
+  }
+
+  monitor(site: string, look: () => Answer): string {
+    const id = randomUUID()
+    this.monitors.set(id, look)
+    return `${this.place(site)}/_api/v2.0/monitor/${id}`
   }
 
   /** `commit`: the file is made only when the app says so (`deferCommit`). */
@@ -94,6 +102,8 @@ export class FileHost {
       return from > to ? { status: 416, headers: { 'content-range': `bytes */${file.bytes.byteLength}` } } : { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${file.bytes.byteLength}` }, body: file.bytes.subarray(from, to + 1) }
     }
     if (url.pathname.endsWith('/_api/v2.0/drive/uploadSession')) return this.part(call, call.query.get('guid') ?? '')
+    const look = /\/_api\/v2\.0\/monitor\/([\w-]+)$/.exec(url.pathname)?.[1]
+    if (look) return this.refused(call, 'url') ?? this.monitors.get(look)?.() ?? error(404, 'itemNotFound', 'The operation is not known any more.')
     const session = /\/AttachmentSessions\('([^']+)'\)$/.exec(url.pathname)?.[1]
     if (session) return this.part(call, session)
     return error(404, 'itemNotFound', 'There is nothing here.')
@@ -141,5 +151,6 @@ export class FileHost {
   reset(): void {
     this.downloads = new Map()
     this.uploads = new Map()
+    this.monitors = new Map()
   }
 }

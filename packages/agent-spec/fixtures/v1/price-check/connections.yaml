@@ -1,0 +1,5 @@
+connections:
+  purchasing:
+    kind: http
+    title: The purchasing system
+    access: itself

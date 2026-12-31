@@ -11,40 +11,38 @@
  * again on the project's events and every minute (`useFeatureTree`).
  */
 import { PageLink } from '../components/PageLink'
-import { useEffect, useRef, useState } from 'react'
-import type { TFunction } from 'i18next'
+import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPEC_FEATURE_LIMITS, type FeatureTreeNode, type MoveFeatureBody, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault } from '../../shell/flags'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
 import { useKeptRoom } from '../components/kept-room'
 import { FoundSaid } from '../components/FoundSaid'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease, Pencil, Plus, Trash2, ArrowLeftRight, ChartNoAxesCombined, ClipboardCheck, Cloud, FileQuestion, Files, GitCompare, GitFork, GitMerge, History, Layers3, ListChecks, MapPin, Scale, Workflow, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease, Pencil, Plus, Trash2, ArrowLeftRight, ChartNoAxesCombined, ClipboardCheck, Cloud, FileQuestion, Files, GitCompare, GitFork, GitMerge, History, Layers3, ListChecks, MapPin, Scale, type LucideIcon } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
-import { FeatureDesignsDialog } from '../feature-designs/FeatureDesignsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
-import { useMoveQuestion } from '../areas/PartReaders'
 import { WithProject } from '../pages/ProjectHomePage'
 import { LOST_PROGRAMS_FLAG } from '../lost-programs/flag'
 import { MEASUREMENTS_FLAG } from '../measurements/flag'
 import { PLATFORM_UPGRADES_FLAG } from '../platform-upgrades/flag'
 import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
-import { compareSystemsPath, cutoverPath, featurePath, forksPath, lostProgramsPath, measurementsPath, mergePath, parityPath, placesPath, platformUpgradesPath, sharedRequirementsPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
+import { compareSystemsPath, cutoverPath, forksPath, lostProgramsPath, measurementsPath, mergePath, parityPath, placesPath, platformUpgradesPath, sharedRequirementsPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
 import { mayChangeFeatures, projectAllows, seesLess } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { RetiredFeatures, retiredShown } from '../retirement/RetiredFeatures'
-import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
+import { RoomNotice } from '../room/RoomNotice'
 import { FeatureTree, FeatureTreeControls, type FeatureTreeProps, type MoveOutcome } from './FeatureTree'
-import { FEATURE_VIEWS, keyMove, shownInTree, titleMatches, visibleRows, type FeatureView, type MovePlan } from './tree-model'
-import { useFeatureTree, type FeatureTreeState } from './useFeatureTree'
+import { featuresInBar } from './in-bar'
+import { FeaturesInDepth } from './in-depth/FeaturesInDepth'
+import { FEATURE_VIEWS, shownInTree, titleMatches, type FeatureView, type MovePlan } from './tree-model'
+import { useFeaturesPage } from './use-features-page'
+import type { FeatureTreeState } from './useFeatureTree'
 import { serverNow } from '../../server-clock'
 
 const MOVE_BUTTONS = [
@@ -75,11 +73,13 @@ export interface FeatureListProps {
   /** SGN-7: the question before a move that changes who sees the feature. */
   askMove?: FeatureTreeProps['askMove']
   onRetry(): void
+  /** BIG-1: how much room is left, once little is. */
+  notice?: ReactNode
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function FeatureList(props: FeatureListProps) {
-  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, askMove, onRetry } = props
+  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, askMove, onRetry, notice } = props
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.features.page.loading')} />
@@ -105,7 +105,8 @@ export function FeatureList(props: FeatureListProps) {
       </div>
     )
   }
-  const shown = visibleRows(nodes, { view, filter, collapsed: new Set(), locale }).some((r) => r.kind === 'feature')
+  const found = nodes.filter((n) => titleMatches(n.title, filter, locale)).length
+  const shown = found > 0
   const chosen = selected && nodes.some((n) => n.id === selected.id) ? selected : null
   const moves = mayEdit && view === 'tree'
   const toolbar = (mayEdit || mayDelete) && (
@@ -136,8 +137,9 @@ export function FeatureList(props: FeatureListProps) {
   )
   return (
     <div className="flex flex-col gap-4" data-features-list={nodes.length}>
-      {full && mayCreate && <p className="text-label-sm text-foreground/70" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
-      <FoundSaid isFiltered={filter.trim() !== ''} words={shown || filter.trim() === '' ? t('specs.features.tree.found', { count: nodes.filter((n) => titleMatches(n.title, filter, locale)).length }) : t('specs.features.tree.noMatch', { filter: filter.trim() })} />
+      {notice}
+      {full && mayCreate && !(state.status === 'ready' && state.room) && <p className="text-label-sm text-foreground/70" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
+      <FoundSaid isFiltered={filter.trim() !== ''} words={shown || filter.trim() === '' ? t('specs.features.tree.found', { count: found }) : t('specs.features.tree.noMatch', { filter: filter.trim() })} />
       <div className="min-w-0 rounded-lg border border-border">
         {shown ? (
           <FeatureTree
@@ -187,25 +189,10 @@ export function treeQuerySearch({ view, filter }: { view: FeatureView; filter: s
   return query ? `?${query}` : ''
 }
 
-function focusAfterDelete(): void {
-  const target = document.querySelector<HTMLElement>('[data-features-list] [role="tree"] [tabindex="0"]') ?? document.querySelector<HTMLElement>('[data-new-feature]')
-  target?.focus()
-}
-
-/** What the page's bar has. A project without a feature has the button in its empty place, and one that is full has none. */
-export function featuresInBar(t: TFunction, { count, mayCreate, usesAi = true, onNew, onDesigns }: { count: number; mayCreate: boolean; /** The list of designs is for having the agent write them; each feature's page names its own. */ usesAi?: boolean; onNew(): void; onDesigns(): void }): OwnInBar {
-  const isStarted = count > 0
-  return {
-    fact: t('specs.features.page.fact'),
-    action: isStarted && count < SPEC_FEATURE_LIMITS.perProject && mayCreate && { id: 'new', label: t('specs.features.page.newFeature'), icon: Plus, data: { 'data-new-feature': '' }, onSelect: onNew },
-    entries: [isStarted && usesAi && { id: 'designs', label: t('specs.featureDesigns.dialog.title'), icon: Workflow, data: { 'data-feature-designs-open': '' }, onSelect: onDesigns }],
-  }
-}
-
 function FeaturesView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
-  const { state, reload, move } = useFeatureTree(client, org.orgId, project.id)
-  const { ask, question } = useMoveQuestion(client, org.orgId, project)
+  const page = useFeaturesPage(org, project, client)
+  const { state, nodes, reload, selected } = page
   const parityOn = useFlag('specs.parity', org.orgId)
   const cutoverOn = useFlag('specs.cutover', org.orgId)
   const mergeOn = useFlag('specs.product_merge', org.orgId)
@@ -222,30 +209,8 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const forksOn = useFlag('specs.product_forks', org.orgId)
   const usesAi = useFlag('cloud.ai', org.orgId)
   const [query, setQuery] = useInAddress(readTreeQuery, treeQuerySearch)
-  const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
-  const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
-  const [dialog, setDialog] = useState<{ kind: 'new' | 'designs' } | { kind: 'rename' | 'delete'; feature: FeatureTreeNode } | null>(null)
-  // After a delete, Delete is off once nothing is selected: the focus goes to the tree (or New feature when none is
-  // left) once the tree no longer shows the deleted feature. Not when this page's own reload answers: the delete's
-  // project event starts another, which replaces that answer, and the old rows were still there to take the focus
-  // and lose it with them (Firefox, Cloud CI, 21 Dec).
-  const focusWhenGone = useRef<string | null>(null)
-  useEffect(() => {
-    const gone = focusWhenGone.current
-    if (gone === null || state.status !== 'ready' || state.nodes.some((n) => n.id === gone)) return
-    focusWhenGone.current = null
-    focusAfterDelete()
-  }, [state])
-
-  // the selected feature as the tree has it now (renamed, moved or deleted by someone)
-  const nodes = state.status === 'ready' ? state.nodes : null
   const list = useRef<HTMLDivElement>(null)
   useKeptRoom(list, `features:${project.id}`, state.status === 'loading')
-  useEffect(() => {
-    if (!nodes || !selected) return
-    const now = nodes.find((n) => n.id === selected.id) ?? null
-    if (now !== selected) setSelected(now)
-  }, [nodes, selected])
 
   // SGN-7: they are about the whole project
   const links = seesLess(project) ? [] : [
@@ -268,10 +233,10 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     count: nodes?.length ?? 0,
     mayCreate: projectAllows(project, 'spec.create'),
     usesAi,
-    onNew: () => setDialog({ kind: 'new' }),
-    onDesigns: () => setDialog({ kind: 'designs' }),
+    onNew: () => page.open('new'),
+    onDesigns: () => page.open('designs'),
   })
-  const views = isStarted && <FeatureTreeControls view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
+  const views = isStarted && <FeatureTreeControls among={nodes.length} view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={own} besideTabs={views}>
       <div ref={list} className="min-w-0">
@@ -286,19 +251,16 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           mayCreate={projectAllows(project, 'spec.create')}
           mayEdit={mayChangeFeatures(project)}
           mayDelete={projectAllows(project, 'spec.delete')}
-          request={request}
-          onSelect={setSelected}
-          onNew={() => setDialog({ kind: 'new' })}
-          onRename={(feature) => setDialog({ kind: 'rename', feature })}
-          onDelete={(feature) => setDialog({ kind: 'delete', feature })}
-          onMoveButton={(arrow) => {
-            if (!selected || !nodes) return
-            const plan = keyMove(nodes, selected.id, arrow, shownInTree(nodes, query.filter, i18n.language || 'en'))
-            setRequest((prev) => ({ plan, seq: (prev?.seq ?? 0) + 1 }))
-          }}
-          onMove={move}
-          askMove={ask}
+          request={page.request}
+          onSelect={page.select}
+          onNew={() => page.open('new')}
+          onRename={page.rename}
+          onDelete={page.remove}
+          onMoveButton={(arrow) => selected && nodes && page.moveBy(selected, arrow, shownInTree(nodes, query.filter, i18n.language || 'en'))}
+          onMove={page.onMove}
+          askMove={page.askMove}
           onRetry={() => void reload(false)}
+          notice={state.status === 'ready' && <RoomNotice of="features" room={state.room} org={org} project={project} client={client} onChanged={() => void reload(true)} />}
         />
       </div>
       {links.length > 0 && (
@@ -310,47 +272,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           ))}
         </ul>
       )}
-      {question}
-      {dialog?.kind === 'designs' && <FeatureDesignsDialog client={client} orgId={org.orgId} orgSlug={org.slug} project={project} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'new' && (
-        <NewFeatureDialog
-          orgId={org.orgId}
-          projectId={project.id}
-          client={client}
-          onClose={() => setDialog(null)}
-          onCreated={(doc) => {
-            setDialog(null)
-            navigateShell(featurePath(org.slug, project.key, doc.name))
-          }}
-        />
-      )}
-      {dialog?.kind === 'rename' && (
-        <RenameFeatureDialog
-          orgId={org.orgId}
-          client={client}
-          feature={dialog.feature}
-          onClose={() => setDialog(null)}
-          onRenamed={() => {
-            setDialog(null)
-            void reload(true)
-          }}
-        />
-      )}
-      {dialog?.kind === 'delete' && (
-        <DeleteFeatureDialog
-          orgId={org.orgId}
-          projectId={project.id}
-          client={client}
-          feature={dialog.feature}
-          onClose={() => setDialog(null)}
-          onDeleted={() => {
-            focusWhenGone.current = dialog.feature.id
-            setDialog(null)
-            setSelected(null)
-            void reload(true)
-          }}
-        />
-      )}
+      {page.dialogs}
     </ProjectFrame>
   )
 }
@@ -362,6 +284,15 @@ const featureIcons: Record<string, LucideIcon> = {
   'rule-checks': ClipboardCheck, 'rule-check-progress': ListChecks,
 }
 
+/** EAS-1: with `specs.full_depth` the calm list; without it the page as it was. */
+function EitherWay(props: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const { org, project } = props
+  const depth = useFlagOffByDefault('specs.full_depth', org.orgId)
+  if (depth === 'wait') return <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')}><SkeletonRows rows={6} label={t('specs.features.page.loading')} /></ProjectFrame>
+  return depth === 'on' ? <FeaturesInDepth {...props} /> : <FeaturesView {...props} />
+}
+
 export default function FeaturesPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <FeaturesView key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <EitherWay key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
 }

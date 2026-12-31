@@ -36,8 +36,10 @@ export const SCOPES = {
   'org:read': ['org.read', 'member.list'],
   'members:write': ['member.invite', 'member.remove', 'member.role.update'],
   'repos:read': ['repo.list'],
-  'workspaces:read': ['workspace.list'],
-  'workspaces:write': ['workspace.list', 'workspace.create', 'workspace.manage'],
+  // AUT-1: and the scheduled tasks of a workspace that the token's person works in: what came in for them, starting one again, and their addresses
+  // MCH-3: environments too; what a build printed (`environment.manage`) is with `workspaces:write`
+  'workspaces:read': ['workspace.list', 'workspace.tasks.read', 'environment.read'],
+  'workspaces:write': ['workspace.list', 'workspace.create', 'workspace.manage', 'workspace.tasks.read', 'workspace.tasks.run', 'workspace.tasks.manage', 'environment.read', 'environment.manage'],
   'audit:read': ['audit.read'],
   'usage:read': ['usage.read', 'org.read'],
   // TST-1: reading test cases (`tests.read`) and writing and commenting on them (`tests.write`, `tests.comment`)
@@ -57,8 +59,16 @@ export const SCOPES = {
   'studio:read': ['studio.project.view'],
   'studio:write': ['studio.project.view', 'studio.project.create', 'studio.package.edit'],
   'studio:release': ['studio.project.view', 'studio.package.edit'],
+  // SCN-1: what is weak in the code. Writing answers with what it changed, so it sees it too
+  'security:read': ['security.read'],
+  'security:write': ['security.read', 'security.write'],
   // the company's directory over SCIM; its token is made under Single sign-on, by an owner
   'directory:sync': ['directory.sync'],
+  // MCH-9: the machines that the organisation connects itself
+  'machines:read': ['machine.read'],
+  'machines:write': ['machine.read', 'machine.manage'],
+  // WIS-3: the wikis of repositories; whoever may see a repository may read its wiki (wiki/access.ts)
+  'wiki:read': ['repo.list'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/

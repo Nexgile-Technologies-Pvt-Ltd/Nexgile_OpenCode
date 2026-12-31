@@ -81,12 +81,13 @@ export async function recentFor(tx: OrgTx, deps: HomeDeps, person: HomePerson): 
     : []
   const agents = on('studio.enabled')
     ? await tx.named('home.recent_agents')<{ at: Date; studioProjectId: string; name: string }>`
-        select max(w.at) as at, p.id as "studioProjectId", left(p.title, 200) as name
+        select max(w.at) as at, (array_agg(p.id order by w.at desc))[1] as "studioProjectId", left(p.title, 200) as name
         from (
           select project_id, created_at as at from studio_versions where org_id = ${tx.orgId} and created_by = ${person.userId}
           union all select project_id, updated_at from studio_chats where org_id = ${tx.orgId} and user_id = ${person.userId} and deleted_at is null
         ) w join studio_projects p on p.org_id = ${tx.orgId} and p.id = w.project_id and p.deleted_at is null
-        group by p.id, p.title
+        -- a project once, with the branch on which they were last
+        group by coalesce(p.branch_of, p.id), p.title
         order by at desc limit ${L.recent}`
     : []
   const recent: OrgHomeRecentEntry[] = [

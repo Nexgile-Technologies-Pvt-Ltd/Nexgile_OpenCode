@@ -18,7 +18,7 @@ import { copyText } from '../components/copy-text'
 import { comparePairFor, historyGroups, historyRights, restoredFromOf } from './history-model'
 import { versionLink } from './linked-version'
 import { NameVersionDialog } from './NameVersionDialog'
-import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
+import { KindBadge, useVersionTimes, useVersionTitle, VersionBy, VersionChats } from './parts'
 import { SpecRestoreDialog } from './SpecRestoreDialog'
 import { historyStoreFor, onProjectEvent, setVersionView, useVersionView, versionProblem, type VersionsClient } from './store'
 
@@ -135,8 +135,7 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
                       {version.name !== null && <span className="min-w-0 break-words font-medium" data-history-name="">{version.name}</span>}
                     </span>
                     <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <Authors version={version} />
-                      <SourceBadges sources={version.sources} />
+                      <VersionBy version={version} />
                     </span>
                   </button>
                   <span className="flex flex-wrap gap-2 px-2 pb-1 text-label-sm">

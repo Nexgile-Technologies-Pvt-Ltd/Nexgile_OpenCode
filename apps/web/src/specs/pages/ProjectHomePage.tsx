@@ -68,7 +68,7 @@ import { useMayAsk } from '../agent/may-ask'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
-import { NewChecksOffer } from '../differences/ChecksOffer'
+import { HomeOffers } from '../automations/OfferCards'
 import { WaitingLine } from '../differences/WaitingLinks'
 import { peopleAsKnown } from '../areas/model'
 import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, SpecsPageContext } from '../areas/places'
@@ -115,6 +115,9 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     void refreshHome().finally(() => setRecounting(false))
   }, [refreshHome])
   const stages = home.status === 'ready' ? (home.home.stages ?? null) : home.status === 'error' ? FAILED_STAGES : null
+  // DPH-6: how complete the pages are; not there when it could not be counted
+  const hasDepth = useFlag('specs.full_depth', org.orgId) && project.kind !== 'programme'
+  const depth = !hasDepth || home.status === 'error' ? undefined : home.status === 'ready' ? home.home.depth : null
   // SGN-9: what nobody looks after since somebody left
   const left = useLeftBehind(client, org.orgId, project.id, !org.personal && !part)
   // GRN-1.3: whether Get started is offered to the person (and how far a run got)
@@ -179,8 +182,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
       {project.description && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
-      <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} hasResults={project.kind !== 'programme' && !seesLess(project)} />
-      <NewChecksOffer client={client} org={org} project={project} at="home" />
+      <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} hasResults={project.kind !== 'programme' && !seesLess(project)} depth={depth} />
+      <HomeOffers client={client} org={org} project={project} />
       <div className="@container">
         <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
           <WaitsForYou

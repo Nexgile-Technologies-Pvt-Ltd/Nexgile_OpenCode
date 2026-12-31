@@ -77,7 +77,7 @@ describe('the connection of a worker in the settings', () => {
     const listed = (await call(program, admin, 'GET', '/api/v1/areas/finance/connections')).body
     expect(listed.connections.find(({ name }: { name: string }) => name === 'probe')).toEqual({
       name: 'probe', kind: 'worker', pausedAt: null, isOfPeople: false, secret: null,
-      functionSecrets: [{ name: 'table', source: 'environment', kept: null }, { name: 'bank', source: 'file', kept: null }, { name: 'lost', source: 'environment', kept: null }],
+      functionSecrets: [{ name: 'table', source: 'environment', kept: null, named: null }, { name: 'bank', source: 'file', kept: null, named: null }, { name: 'lost', source: 'environment', kept: null, named: null }],
     })
     expect(listed.unused).toEqual([])
     // each function has its own, and where the file says that they lie, a page puts none

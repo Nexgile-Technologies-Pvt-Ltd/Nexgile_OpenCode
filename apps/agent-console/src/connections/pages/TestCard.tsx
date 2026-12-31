@@ -28,7 +28,7 @@ const OPEN: Readonly<Record<Asked, TextKey>> = { reached: 'connect.check.reached
 /** What somebody can do about a question that has no answer. */
 const WHY: Readonly<Record<string, TextKey>> = { no_person_access: 'connect.check.why.noPersonAccess', not_proven: 'connect.check.why.notProven', no_test_path: 'connect.check.why.noTestPath', not_told: 'connect.check.why.notTold', in_message: 'connect.check.why.inMessage', no_message: 'connect.check.why.noMessage' }
 /** What a system has to read, by the kind of the connection. */
-const COUNTS: Readonly<Record<string, TextKey>> = { a2a: 'connect.check.count.skills', mcp: 'connect.check.count.tools', sftp: 'connect.check.count.files', sharepoint: 'connect.check.count.sites', document_system: 'connect.check.count.places', web: 'connect.check.count.sites', sql: 'connect.check.count.tables', worker: 'connect.check.count.functions' }
+const COUNTS: Readonly<Record<string, TextKey>> = { a2a: 'connect.check.count.skills', mcp: 'connect.check.count.tools', sftp: 'connect.check.count.files', sharepoint: 'connect.check.count.sites', document_system: 'connect.check.count.places', git: 'connect.check.count.repositories', web: 'connect.check.count.sites', sql: 'connect.check.count.tables', worker: 'connect.check.count.functions' }
 
 function lineOf(t: Texts['t'], kind: string, { question, state, code, message, ms, count }: Step, { version, steps }: Tested): ReactNode {
   if (state === 'yes') {
@@ -52,7 +52,7 @@ function lineOf(t: Texts['t'], kind: string, { question, state, code, message, m
   // a no ends the test: what comes after it was not asked
   const isBehind = steps.slice(0, steps.findIndex((one) => one.question === question)).some((one) => one.state === 'no')
   if (!isBehind && question === 'certificate') return t(kind === 'worker' ? 'connect.check.certificate.none' : 'connect.check.certificate.plain')
-  if (!isBehind && question === 'no_write') return t(kind === 'index' ? 'connect.check.noWrite.index' : kind === 'document_system' ? 'connect.check.noWrite.documents' : 'connect.check.noWrite.release')
+  if (!isBehind && question === 'no_write') return t(kind === 'index' ? 'connect.check.noWrite.index' : kind === 'graph' ? 'connect.check.noWrite.graph' : kind === 'document_system' ? 'connect.check.noWrite.documents' : 'connect.check.noWrite.release')
   return `${t(OPEN[question])} ${t('connect.check.notYet')}`
 }
 
@@ -116,7 +116,7 @@ export function TestFrame({ button, children }: { button: ReactNode; children: R
     <section aria-labelledby={id} className="space-y-3 rounded-lg border bg-paper p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id={id} className="text-title">
-          {t('connect.check')}
+          {t('connect.check.go')}
         </h2>
         {button}
       </div>

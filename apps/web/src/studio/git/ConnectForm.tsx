@@ -6,12 +6,13 @@ import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { settingsPath } from '../../settings/registry'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK, Problem, Reading, SaidHere } from '../changes/parts'
+import { LINK, Problem, Reading } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { usePress, type ProblemOf } from '../meanwhile'
 import type { StudioProblem } from '../studio-errors'
 import { branchFault, choicesOf, cleanFolder, connectProblem, folderFault, folderFor, type Choice } from './model'
+import { ModeChoice } from './ModeChoice'
 
 /** The server is asked once a person stops typing for this long. */
 const SEARCH_PAUSE_MS = 250
@@ -145,16 +146,7 @@ function Fields({ client, orgId, project, connection, choices, onConnect, onCanc
       <TextField id={`${id}-folder`} label={t('studio.git.form.folder')} hint={t('studio.git.form.folderHint')} error={folderWrong && t(folderWrong.key, folderWrong.values)} value={folder} disabled={busy} autoComplete="off" spellCheck={false} dir="ltr" className="min-w-0 font-mono" onChange={(event) => setFolder(event.target.value)} data-git-folder="" />
       <TextField id={`${id}-branch`} label={t('studio.git.form.branch')} hint={chosen?.defaultBranch ? t('studio.git.form.branchHint', { branch: chosen.defaultBranch }) : t('studio.git.form.branchHintNone')} error={branchWrong && t(branchWrong.key, branchWrong.values)} value={branch} disabled={busy} autoComplete="off" spellCheck={false} dir="ltr" list={`${id}-branches`} className="min-w-0 font-mono" onChange={(event) => setBranch(event.target.value)} data-git-branch="" />
       <datalist id={`${id}-branches`}>{branches.map(({ name }) => <option key={name} value={name} />)}</datalist>
-      <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy}>
-        <legend className="mb-1.5 text-label-sm font-medium">{t('studio.git.form.mode')}</legend>
-        {([['branch', 'studio.git.form.modeBranch', 'studio.git.form.modeBranchHint'], ['pull_request', 'studio.git.form.modeRequest', 'studio.git.form.modeRequestHint']] as const).map(([value, label, hint]) => (
-          <label key={value} className="flex min-w-0 items-start gap-2 text-label-sm">
-            <input type="radio" name={`${id}-mode`} className="mt-0.5 shrink-0" checked={mode === value} onChange={() => setMode(value)} data-git-mode={value} />
-            <span className="min-w-0">{t(label)}<span className="block text-secondary">{t(hint)}</span></span>
-          </label>
-        ))}
-        <SaidHere>{isProtected && mode === 'branch' && <p className="text-label-sm wrap-anywhere" data-protected-branch="">{t('studio.git.form.protected', { branch: branchName })}</p>}</SaidHere>
-      </fieldset>
+      <ModeChoice mode={mode} branch={branchName} isProtected={isProtected} disabled={busy} onChoose={setMode} />
       {project.version > 1 && !isSamePlace && (
         <label className="flex min-w-0 items-start gap-2 text-label-sm">
           <input type="checkbox" className="mt-0.5 shrink-0" checked={history} disabled={busy} onChange={(event) => setHistory(event.target.checked)} data-git-history="" />

@@ -20,8 +20,8 @@ import { treeKey, type TreeArrow, type TreeLine } from './spec-tree'
 
 /** A longer tree draws only the rows in view. */
 export const TREE_ROWS_DRAWN_AT_ONCE = 200
-const [ROW_HEIGHT, ROW_HEIGHT_TOUCH] = [28, 44]
-const ROW_GAP = 1
+const [ROW_HEIGHT, ROW_HEIGHT_TOUCH] = [32, 44]
+const ROW_GAP = 4 // Matches .document-tree in document-frame.css.
 /** Hovering a closed row this long while dragging opens it. */
 const OPEN_ON_HOVER_MS = 700
 
@@ -65,7 +65,7 @@ export interface TreeRowsProps<R extends TreeLine> {
   /** What an action of a row's menu begins; the row keeps the focus afterwards. */
   onAction(action: RowAction): void
   /** Files from the computer, dropped on a row that takes them. */
-  files?: { isTaker(row: R): boolean; onDrop(row: R, files: File[]): void }
+  files?: { isTaker(row: R): boolean; onDrop(row: R, files: DataTransfer): void }
 }
 
 export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey, lookOf, isMovable, actionsOf, onToggle, onOpen, onArrow, dropOf, onSay, onAction, files }: TreeRowsProps<R>) {
@@ -94,10 +94,12 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
     count: rows.length,
     enabled: isLong,
     getScrollElement: page.scroller,
-    estimateSize: () => height + ROW_GAP,
+    estimateSize: () => height,
+    gap: ROW_GAP,
     getItemKey: (index) => rows[index]!.key,
     overscan: 14,
     scrollMargin: page.margin,
+    initialRect: page.atFirst,
     // the row with the Tab stop is drawn also when it is out of sight, so that Tab finds the tree; so is the one that is dragged
     rangeExtractor: (range: Range) => withRow(withRow(defaultRangeExtractor(range), at), dragged.current ? rows.findIndex((r) => r.key === dragged.current!.key) : null),
   })
@@ -216,7 +218,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
         event.preventDefault()
         // the page around takes files too
         event.stopPropagation()
-        files!.onDrop(row, [...event.dataTransfer.files])
+        files!.onDrop(row, event.dataTransfer)
         return
       }
       if (!to || to.refused !== null) return

@@ -35,6 +35,10 @@ A category's document also has `category: "<its name>"` in its front matter, so 
 category of that name, which it makes when the project has none (at 50 categories it becomes an Overview). The design of a feature has `feature: <its name>` in the
 same way: an import makes it the design of the feature of that name, when that feature has none yet, and else an Overview.
 
+A long run in full depth writes the Overview, a Service for each part that runs and a Module for each shared piece by itself, each as a
+proposal: [the pages of the design](recovery-runs.md#the-pages-of-the-design). They have more sections than the templates above (their rules are in the
+[writing rules](skills.md#the-writing-rules) of the design), and a template of the project for a scope is kept.
+
 `inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
 `auto` once a description is set in the document's section **Front matter**. `kind` and `scope` tell an import that the file
 is a system design document. The templates are `DESIGN_TEMPLATES` in `packages/spec-model/src/project-docs.ts`, so
@@ -246,12 +250,24 @@ With the switch `specs.full_depth` (DGN-1, off by default) the same press finds 
   as its own (`name: OrderingApi`, `title: Ordering`), which stands below on the map.
 - **What goes over an arrow,** when the code shows it: the first word of the paths that a part asks another one for ("orders, refunds"), the names of what it
   publishes and reads ("order placed"), the tables of its statements ("orders, order lines"), the beginnings of its keys in memory. At most three
-  things. It reads at most 40 files of code for a part and 400 for a repository, of at most 128 KB each, those first whose names say that they speak to others.
+  things. It reads at most 40 files of code for a part and 400 for a system, of at most 128 KB each, those first whose names say that they speak to others.
   Only words made of letters leave a file: no address, no user, no password, no value. An arrow that the code says nothing of has no words.
 - **One system over several repositories.** A setting of one that holds the host of a service which another one starts is an arrow between the two.
   An address on the internet is none.
+- **One block of settings that every service has** makes no arrow by itself. Where several parts have the same address, the one whose code names the setting has
+  the arrow, also through what a file that they share makes of it (`queue: connect(setting('QUEUE_URL'))`). A part whose code names none of its settings
+  keeps all arrows, since a framework may read them.
+- **A setting whose address no file has,** because it is entered where the system runs, says by its name whom the code asks: a part that names `STOCK_URL` or
+  `STOCK_SERVICE_HOST` has an arrow to the one service that is called "stock". When a file has the address, that counts, and when two are called so, there is no arrow.
+- **What a container starts counts,** when all are made from one image: the folder of the program in its command is the part, pages in it make it an
+  application, and a line for that folder in the README at the root is its line. A Redis that is called a queue is one.
+- **A program that only plays a system of others** while one develops (`tools/fake-bank.ts`) is that system, when a part reaches it, and else nothing.
 - **What may be missing is said:** `hidden` counts the connected repositories that the person may not open at the Git host (while
   "Agents read only repositories the person can open" is on), without their names; `broken` names build and start files that do not read as what they are.
+- **A long run draws the same map by itself** before it writes, and its agent adds what no build file shows: [the map of the system](recovery-runs.md#the-map-of-the-system). The
+  answer of the map has `run` then: which one drew it last, and what may be missing.
+- **What an agent concluded says so.** The block of such a part has `concluded_from` with the files and lines, and its box `concludedFrom`. Once you know that there is such a part,
+  confirm it on the map; the line leaves the block.
 
 ### What is written on the map
 
@@ -266,6 +282,7 @@ map stays what the documents say:
 | another name of another box | the `title` of its block |
 | another line | the `responsibility` of its block, else the first sentence of its document |
 | a new arrow | an entry of `depends_on` in the block of the box it starts at |
+| there is such a part (`confirm`) | its block without `concluded_from`: an agent concluded it, and now a person says it |
 
 - **An edit or a suggestion.** Whoever may edit the document changes it at once (`result: changed`). Of somebody who may only
   suggest, and in an approved document, it waits as a suggestion (`suggested`) and is not on the map before somebody accepts it.
@@ -805,7 +822,8 @@ parts the code already builds with their files and proposes work items only for 
 
 ## Limits
 
-- 200 system design documents a project (not counting deleted ones).
+- 1,000 system design documents a project, without the deleted ones. From 900 on the design map says how much room is left
+  ([features.md](features.md#how-much-room-a-project-has)).
 - 256 KB of Markdown each, like product and steering documents.
 - 1,000 links a document; a link over 2,048 characters is not kept.
 - 500 code links checked a document; the rest stay `unchecked`.

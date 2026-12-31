@@ -3,12 +3,14 @@
  * that is known of one of them (RDY-1, #2127; docs/agents/new-parts.md). It has no switch itself: it is the switch.
  */
 import { useRef } from 'react'
+import { AllOn } from '../new-parts/pages/AllOn.tsx'
 import { AllParts, type AllPartsProps } from '../new-parts/pages/AllParts.tsx'
+import { FromStart } from '../new-parts/pages/FromStart.tsx'
 import { History } from '../new-parts/pages/History.tsx'
 import { OnePart } from '../new-parts/pages/OnePart.tsx'
 import { WaitingParts } from '../new-parts/pages/WaitingParts.tsx'
 import { titleOf } from '../new-parts/title.ts'
-import type { PartNow } from '../new-parts/words.ts'
+import { type PartNow, stageOf } from '../new-parts/words.ts'
 import { timesIn } from '../runs/times.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, usePlace, useTexts } from '../state/console.tsx'
@@ -73,12 +75,22 @@ export function NewParts({ area, me, rest: [name] }: ConsolePageProps) {
         )}
       </Page>
     )
+  const began = known.data?.began ?? NONE
+  // no real work is there, so nobody has to think about each part by itself
+  const canTurnAll = mayChange && known.data?.isForTests === true && parts.some((part) => stageOf(part, all, waiting) === 'ready')
+  const count = known.data && (
+    <div className="flex flex-wrap items-center gap-3">
+      <Pill tone="none">{t('newParts.count', { on: parts.filter(({ state }) => state === 'on').length, all: parts.length })}</Pill>
+      {canTurnAll && <AllOn {...shared} />}
+    </div>
+  )
   return (
-    <Page title={t('newParts.title')} known={known} actions={known.data && <Pill tone="none">{t('newParts.count', { on: parts.filter(({ state }) => state === 'on').length, all: parts.length })}</Pill>}>
-      <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('newParts.explained')}</p>
+    <Page title={t('newParts.title')} known={known} actions={count}>
+      <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t(began.length > 0 ? 'newParts.explained.began' : 'newParts.explained')}</p>
       <div className="max-w-6xl space-y-8">
         {wait}
         <AllParts {...shared} />
+        <FromStart all={all} began={began} />
         <History area={area.id} path={['new-parts']} timeZone={timeZone} newest={lastChange} />
       </div>
     </Page>

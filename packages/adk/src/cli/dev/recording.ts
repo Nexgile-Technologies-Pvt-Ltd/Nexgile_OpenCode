@@ -64,7 +64,7 @@ export const settingsToRecord = ({ value }: DevFile): Recording['settings'] => {
   return JSON.parse(JSON.stringify({ time_zone: value.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone, content: value.content, exchange_rates: exchangeRates, features: features.length > 0 ? features : undefined })) as Recording['settings']
 }
 /** Without them the Runtime does not take a package that uses them. The others are for pages and for what comes from outside. */
-const PARTS_OF_RUNS = ['a2a', 'answer_sources', 'connections', 'files', 'flows', 'knowledge', 'knowledge_facts', 'mcp', 'memory', 'models', 'questions', 'sealed_box', 'web']
+const PARTS_OF_RUNS = ['a2a', 'answer_sources', 'connections', 'files', 'flows', 'knowledge', 'knowledge_facts', 'mcp', 'memory', 'models', 'organization_rules', 'questions', 'sealed_box', 'web']
 
 export interface RecorderOptions {
   path: string

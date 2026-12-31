@@ -194,7 +194,8 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
     if (type === 'agent_job.changed') return changed === documentId
     if (type === 'drift_difference.changed') return [...threads.values()].some(({ status, difference }) => status === 'open' && !!difference)
     if (type !== 'suggestion.changed') return false
-    return [...threads.values()].some(({ status, offer, other }) => status === 'open' && ((offer !== null && changed === documentId) || (other?.readable === true && other.offer !== null && other.document?.id === changed)))
+    // SOU-2: an answer of a flag changes the text here or at the other place too, and no comment is written with it
+    return [...threads.values()].some(({ status, offer, other, flag }) => status === 'open' && (((offer !== null || !!flag) && changed === documentId) || (other?.readable === true && (other.offer !== null || !!flag) && other.document?.id === changed)))
   }
 
   let watchers = 0

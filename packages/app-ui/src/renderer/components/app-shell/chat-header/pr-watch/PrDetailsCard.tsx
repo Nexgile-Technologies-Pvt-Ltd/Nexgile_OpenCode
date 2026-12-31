@@ -35,6 +35,7 @@ import {
 import { Spinner } from '@nexgile/ui'
 import { Switch } from '@/components/ui/switch'
 import { CardButton } from '@/components/ui/card-button'
+import { usePullRequestReview } from '@/host'
 import type { PrAutoFixView, PrAutoMergeChange } from '@/hooks/usePrWatch'
 import { cn } from '@/lib/utils'
 import { formatShortAge } from '@/utils/session'
@@ -115,6 +116,7 @@ export interface PrDetailsCardProps {
 
 export function PrDetailsCard({ summary, details, refreshing, onRefresh, onOpenUrl, action, onAction, pinned, onUnbind, onSetAutoMerge, autoFix, onSetAutoFix, tabs }: PrDetailsCardProps) {
   const { t } = useTranslation()
+  const AutoReview = usePullRequestReview()
   const [, tick] = React.useReducer((n: number) => n + 1, 0)
   React.useEffect(() => {
     const id = setInterval(tick, AGE_TICK_MS)
@@ -188,6 +190,8 @@ export function PrDetailsCard({ summary, details, refreshing, onRefresh, onOpenU
           ) : undefined}
         >
           <ReviewBody decision={summary.reviewDecision} details={details} />
+          {/* PRQ-1: keyed by PR, so that another tab starts with its list closed */}
+          {AutoReview && <AutoReview key={summary.url} url={summary.url} isOpen={live} />}
         </CardSection>
         {/* GitHub works out no mergeability for a merged or closed pull request: there is nothing left to say */}
         {live && (

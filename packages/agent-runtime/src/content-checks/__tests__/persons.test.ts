@@ -21,6 +21,22 @@ describe('one person', () => {
     expect(numbers('Анна Иванова', 'Иванова')).toEqual(['1.1', '1.2'])
   })
 
+  test('with the ending that says whose something is, before and after the name alone', () => {
+    const numbers = (...names: string[]) => names.map((name) => personOf(one(name)).person)
+    let people = new People([], 0)
+    const one = (name: string) => people.numberFor(name).number
+    expect(numbers('Kim Schneider', 'Kim Schneiders', 'Schneiders', "Schneider's", 'Kim Schneider’s', 'Schneider')).toEqual([1, 1, 1, 1, 1, 1])
+    people = new People([], 0)
+    expect(numbers('Kim Schneiders', 'Kim Schneider', 'Schneider')).toEqual([1, 1, 1])
+    people = new People([], 0)
+    expect(numbers('Hans', "Hans'", 'Kim', 'Kims')).toEqual([1, 1, 2, 2])
+    people = new People([], 0)
+    // a first name with an `s` is another person's family name, and `Voss` is not the genitive of `Vos`
+    expect(numbers('Peter Klein', 'Peters', 'Anna Vos', 'Anna Voss')).toEqual([1, 2, 3, 4])
+    people = new People([], 0)
+    // two of that name: nobody can say whose it is
+    expect(numbers('Kim Schneider', 'Lea Schneider', 'Schneiders')).toEqual([1, 2, 3])
+  })
   test('mother and daughter are two, and `Klein` alone then is nobody known', () => {
     expect(numbers('Petra Klein', 'Hanna Klein', 'Klein', 'H. Klein')).toEqual(['1.1', '2.1', '3.1', '2.2'])
   })

@@ -4,14 +4,17 @@
  */
 import { NotNow } from '@nexgile/agent-runtime/contracts'
 import { type HashKeys, madeUpHashKey, StepProblem } from '@nexgile/agent-runtime/interpreter'
-import { type AreaSecrets, outerPlace, referenceOf, type SecretPlace, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import { type AreaSecrets, nameIn, outerPlace, referenceOf, type SecretPlace, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret, LEAST_SECRET_BYTES } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import type { Log } from './log.ts'
 import type { Settings } from './settings.ts'
 
+/** Not a secret of the area (TOL-1), which is made to be renewed: with another key nothing that was hashed before is found again. */
+const ownPlace = outerPlace.refine((place) => nameIn(place) === null, 'cannot be a secret of the area: that one is renewed, and with another key nothing is found again that was hashed before')
+
 export const hashKeysSchema = z
-  .record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'is not the name of a hash key: small letters, digits and "-", at most 64'), outerPlace)
+  .record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'is not the name of a hash key: small letters, digits and "-", at most 64'), ownPlace)
   .refine((all) => Object.keys(all).length <= 100, 'has more than 100 keys')
   .nullish()
   .transform((all) => Object.entries(all ?? {}).map(([name, place]): HashKeySetting => ({ name, place })))

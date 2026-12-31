@@ -70,21 +70,34 @@ async function differencesOf(tx: OrgTx, projectId: string, me: readonly string[]
   }))
 }
 
-/** The specs whose requirements, bug report or tasks link one of the map's documents, are linked by one, or name a component; and those that change a feature with a design of its own (MAP-4). */
+/**
+ * The specs whose requirements, bug report or tasks link one of the map's documents, are linked by one, or name a component; and those that change a
+ * feature with a design of its own (MAP-4). It begins at the texts of the specs: PostgreSQL, which cannot know how many links the 1,000 designs of a
+ * large project have, else compared all of them with each text again (BIG-1: 5 ms, not 700).
+ */
 async function asksOf(tx: OrgTx, projectId: string, documents: readonly string[]): Promise<AroundAsk[]> {
   const rows = await tx.named('specs.design_map.asks')<{ spec: string; documentId: string | null; href: string | null }>`
-    select distinct s.slug as spec, x.design as "documentId", x.href
+    with texts as materialized (
+      select d.id, s.slug from specs s join spec_documents d on d.org_id = s.org_id and d.spec_id = s.id
+      where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null and d.kind in ('requirements', 'bugfix', 'tasks') and d.deleted_at is null
+    ), designs as materialized (
+      select v::uuid as id from jsonb_array_elements_text((${{ v: [...documents] }}::jsonb) -> 'v') as v
+    ), out_of as materialized (
+      select l.document_id, l.kind, l.target_document_id, l.href from spec_document_links l
+      where l.org_id = ${tx.orgId} and l.document_id = any(array(select id from texts)) and (l.kind = 'document' or l.href like '%/design/components/%')
+    ), in_to as materialized (
+      select l.document_id, l.target_document_id from spec_document_links l
+      where l.org_id = ${tx.orgId} and l.target_document_id = any(array(select id from texts)) and l.kind = 'document'
+    )
+    select distinct x.spec, x.design as "documentId", x.href
     from (
-      select l.document_id as text, l.target_document_id as design, null::text as href from spec_document_links l
-      where l.org_id = ${tx.orgId} and l.kind = 'document' and l.target_document_id = any(${ids(tx, documents)})
+      select t.slug as spec, l.target_document_id as design, null::text as href
+      from out_of l join texts t on t.id = l.document_id where l.kind = 'document' and l.target_document_id = any(array(select id from designs))
       union all
-      select l.target_document_id, l.document_id, null from spec_document_links l
-      where l.org_id = ${tx.orgId} and l.kind = 'document' and l.target_document_id is not null and l.document_id = any(${ids(tx, documents)})
+      select t.slug, l.document_id, null from in_to l join texts t on t.id = l.target_document_id where l.document_id = any(array(select id from designs))
       union all
-      select l.document_id, null, l.href from spec_document_links l
-      where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.href like '%/design/components/%'
-    ) x join spec_documents d on d.org_id = ${tx.orgId} and d.id = x.text and d.kind in ('requirements', 'bugfix', 'tasks') and d.deleted_at is null
-      join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.project_id = ${projectId} and s.deleted_at is null
+      select t.slug, null, l.href from out_of l join texts t on t.id = l.document_id where l.href like '%/design/components/%'
+    ) x
     union
     select s.slug, d.id, null from spec_documents d
       join spec_feature_links l on l.org_id = d.org_id and l.document_id = d.design_feature_id

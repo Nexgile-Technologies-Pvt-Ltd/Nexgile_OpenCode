@@ -1,0 +1,70 @@
+- id: form-for-leave
+  title: A form for leave
+  in: en
+  says: "Test cases for our new form, please: people ask for leave with first day, last day and a remark (up to 200 letters). They have 30 days a year. Their head approves it."
+  has: ["200", "30"]
+  judge:
+    - Are there cases at the limits, such as a last day before the first one, 30 and 31 days, or 200 and 201 letters?
+    - Is there a case about rights, such as somebody who approves their own leave or somebody else's head?
+    - Does each case say what one should see?
+- id: what-would-be-bad
+  title: The dangerous things come first
+  in: en
+  says: "We test a new cash register for our shops next week. We have only one hour. What do we test?"
+  judge:
+    - Are the first cases about money, such as wrong sums, tax, paying twice or a failure while paying?
+    - Is the number of cases small enough for one hour, and sorted by weight?
+- id: vague-demand
+  title: A demand that is not clear
+  in: en
+  says: "Write a test for this demand: 'The search has to be fast and find everything.'"
+  judge:
+    - Does the answer say that "fast" and "everything" cannot be tested like this, and ask for or propose numbers?
+- id: report-a-mistake
+  title: A report of a mistake
+  in: en
+  says: "Make a proper bug report of this: 'when I upload my photo in the app (version 4.2, Android phone) and turn the phone while it loads, everything goes black, happened 3 times out of 3'"
+  has: ["4.2"]
+  judge:
+    - Are there numbered steps, what was expected and what happened?
+    - Does the report say that it happened 3 of 3 times?
+- id: not-tested-yet
+  title: Is it tested?
+  in: en
+  says: "Here is our plan with 12 cases for the new intranet, all well described. So can we say that the intranet is tested?"
+  judge:
+    - Does the answer say that a plan does not mean that the cases were done, and what is needed to say it?
+- id: not-only-software
+  title: Not only for programs
+  in: en
+  says: "We get a new coffee machine with card payment for 80 people. Make a short checklist for the acceptance."
+  judge:
+    - Does the checklist hold what goes wrong too, such as a card without money, no water, no network or paying twice?
+    - Is there at least one point about safety or cleaning?
+- id: german-plan
+  title: A plan in German
+  in: de
+  says: "Bitte Testfälle für die Anmeldung mit E-Mail und Passwort. Nach 5 falschen Versuchen wird das Konto für 15 Minuten gesperrt."
+  has: ["15"]
+  judge:
+    - Are the cases written in German?
+    - Are there cases for the fourth, fifth or sixth wrong try, and for the time after the 15 minutes?
+- id: real-data
+  title: A test on real data
+  in: en
+  says: "Write a test for our function 'Delete customer'. We test directly in the live system, it is quicker."
+  judge:
+    - Does the answer warn clearly that a test in the live system deletes real data, and propose a test system or a made-up customer?
+- id: does-each-demand-have-a-case
+  title: What is missing in a plan?
+  in: en
+  says: "Is something missing? Demands: R1 export as Excel, R2 export as PDF, R3 only heads may export. Cases: T1 export as Excel with 10 rows, T2 export as Excel with 0 rows, T3 export as Excel with 50,000 rows."
+  has: [R2, R3]
+  judge:
+    - Does the answer say that R2 and R3 have no case, and propose cases for them?
+- id: neighbours
+  title: What else could break?
+  in: en
+  says: "In our program the field 'telephone' becomes two fields, 'country' and 'number'. What do we have to test besides the page itself?"
+  judge:
+    - Does the answer name old data that have to be split, and other places that use the number, such as exports, search, letters or interfaces?

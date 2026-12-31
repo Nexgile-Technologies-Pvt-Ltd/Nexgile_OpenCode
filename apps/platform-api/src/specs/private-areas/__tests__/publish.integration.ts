@@ -295,20 +295,22 @@ describe('publishing a page', () => {
   })
 })
 
+/** The service with one part of it replaced. */
+const envWith = (over: Partial<PrivateEnv>): PrivateEnv => ({
+  db: p.w.t.db,
+  objects: p.w.deps.objects,
+  knowledge: { audit: p.w.deps.auditSink, config: p.w.deps.config.knowledge } as PrivateEnv['knowledge'],
+  specs: p.sctx,
+  now: () => new Date(p.w.clock.now),
+  documents: true,
+  fullDepth: false,
+  mayManage: async () => undefined,
+  checkSpecs: async () => undefined,
+  ...over,
+})
+const actor = () => ({ userId: p.P.pia.userId })
+
 describe('all or nothing', () => {
-  /** The service with one part of it replaced. */
-  const envWith = (over: Partial<PrivateEnv>): PrivateEnv => ({
-    db: p.w.t.db,
-    objects: p.w.deps.objects,
-    knowledge: { audit: p.w.deps.auditSink, config: p.w.deps.config.knowledge } as PrivateEnv['knowledge'],
-    specs: p.sctx,
-    now: () => new Date(p.w.clock.now),
-    documents: true,
-    mayManage: async () => undefined,
-    checkSpecs: async () => undefined,
-    ...over,
-  })
-  const actor = () => ({ userId: p.P.pia.userId })
   const objectsLeft = async () => ((await p.w.t.admin`select count(*)::int as n from objects where org_id = ${p.A} and class = 'knowledge' and state = 'ready'`) as [{ n: number }])[0].n
 
   test('a stop at any step leaves the page private with everything it had', async () => {
@@ -468,6 +470,18 @@ describe('publishing a page as a requirement', () => {
     const named = (await call('eddie', 'GET', p.of(p.project.id, '/features/tree'))).body.items as Array<{ id: string; title: string }>
     expect(plain.name).toEndWith('.md')
     expect(named.find((t) => t.id === third.body.documentId)?.title).toBe(plain.name.slice(0, -'.md'.length))
+  })
+
+  test("DPH-2: with specs.full_depth it gets the sections of the project's template that it does not have, and no word of it changes", async () => {
+    const own = ['# Loans', '', 'A person borrows a book.', '', '## Rules', '', '- For 14 days.', '', '## Later', '', '- Magazines.']
+    const markdown = async (body: string) => {
+      const note = await page('loans', body)
+      const { documentId } = await publish(envWith({ fullDepth: true }), actor(), p.A, note.id, { to: { kind: 'requirements' }, name: 'Loans' })
+      return ((await p.w.t.admin`select markdown from spec_documents where id = ${documentId}`) as [{ markdown: string }])[0].markdown
+    }
+    const made = await markdown(`${own.join('\n')}\n`)
+    expect(made.match(/^## .*$/gm)).toEqual(['## Overview', '## Words', '## Requirements', '## Rules', '## Not part of this', '## Later'])
+    expect(own.filter((line) => !made.split('\n').includes(line))).toEqual([])
   })
 
   test('not under a document that is gone or too deep, and not without the right to write requirements', async () => {
@@ -648,15 +662,16 @@ describe('keeping a new file private', () => {
       where c.confrelid = 'knowledge_files'::regclass order by 1`) as Array<{ name: string }>
     // of the project, which rests on it: `isInUse` asks for each of these before a file is kept private
     const uses = [
-      'demand_sections.file_id', 'demands.file_id', 'design_standards.file_id', 'knowledge_files.superseded_by', 'knowledge_links.file_id', 'old_spec_files.copy_of', 'old_spec_files.file_id', 'open_point_sides.file_id',
-      'requirement_sources.file_id', 'spec_meeting_points.file_id', 'spec_past_versions.proof_file_id', 'vendor_upgrade_findings.said_file', 'vendor_upgrade_notes.file_id',
+      'demand_sections.file_id', 'demands.file_id', 'design_standards.file_id', 'knowledge_files.superseded_by', 'knowledge_links.file_id', 'old_spec_files.copy_of', 'old_spec_files.file_id', 'open_point_sides.file_id', 'recovery_promises.file_id',
+      'requirement_sources.file_id', 'spec_meeting_points.file_id', 'spec_meeting_questions.file_id', 'spec_past_versions.proof_file_id', 'vendor_upgrade_findings.said_file', 'vendor_upgrade_notes.file_id',
     ]
     // what the file is made of or was read from it, and what is asked again in the other place: nobody reads these rows who cannot read the file.
+    // `recovery_reads` (SOU-1) says which parts a long run was given, without a word of them: what it wrote from them has its sources, which count above.
     // `meeting_arrivals` (KNW-6) names a file that came for one person alone, who alone reads the row (its policy `own_rows`)
     const own = [
       'knowledge_chapters.file_id', 'knowledge_chunks.file_id', 'knowledge_files.attached_to', 'knowledge_fingerprints.file_id', 'knowledge_folders.page_id', 'knowledge_pages.file_id', 'knowledge_parts.file_id', 'knowledge_passages.file_id',
       'knowledge_picture_descriptions.file_id', 'knowledge_reads.file_id', 'knowledge_recording_parts.file_id', 'knowledge_recordings.file_id', 'knowledge_similar_files.file_id', 'knowledge_similar_files.other_id', 'knowledge_version_texts.file_id',
-      'knowledge_versions.file_id', 'meeting_arrivals.file_id', 'program_given_files.file_id', 'spec_meeting_readings.file_id',
+      'knowledge_versions.file_id', 'meeting_arrivals.file_id', 'program_given_files.file_id', 'recovery_reads.file_id', 'spec_meeting_readings.file_id',
     ]
     // these come with a source of a requirement, which counts above; a ticket's file is brought once more for the next person who needs it
     const others = ['requirement_source_files.file_id', 'requirement_source_files.now_file_id', 'tracker_files.file_id']

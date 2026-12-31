@@ -113,6 +113,31 @@ test('a Runtime that runs is connected by a command beside it, tells what it is 
   expect(await run('status')).toMatchObject({ code: 1, err: silent })
 }, 60_000)
 
+test('the use of agents goes to Studio for the area that says so, with people only where it says that too, and the settings can take it back', async () => {
+  const says = (finance: string) => t.settings((text) => text.replace('https://studio.example.com', server.url)
+    .replace('  finance:\n    name:', `  finance:\n    features: [usage]\n    tellsUse: ${finance}\n    name:`).replace('  sales:\n    name:', '  sales:\n    features: [usage]\n    name:'))
+  studio.useDays.clear()
+  const program = await start(says('people'))
+  await run(`pair --code ${newCode()}`)
+  await until('it is connected', () => isSaid('studio_connected'))
+  await recordedRun(program)
+  await recordedRun(program, { area: 'sales' })
+  const whole = () => [...studio.useDays.values()].flatMap(({ area, lines }) => lines.filter(({ of }) => of === 'all').map((line) => ({ area, line })))
+  await until('its use is there', async () => {
+    await program.runtime.studio!.tellUse()
+    return whole().some(({ line }) => line.worked!.steps.length > 0)
+  })
+  expect(whole().map(({ area }) => area)).toEqual(['finance'])
+  expect(whole()[0]!.line).toMatchObject({ package: 'refunds', failed: 0, who: { kind: 'person' } })
+  await program.stop()
+  const quieter = await start(says('numbers'))
+  await until('nobody is named any more', async () => {
+    await quieter.runtime.studio!.tellUse()
+    return whole().every(({ line }) => !line.who)
+  })
+  expect(whole()).toHaveLength(1)
+}, 60_000)
+
 test('Studio is not there: the program starts, is ready, works and ends, and says it in its log and in the status', async () => {
   await run(`pair --code ${newCode()}`)
   studio.does = 503

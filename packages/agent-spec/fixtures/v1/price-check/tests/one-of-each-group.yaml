@@ -1,0 +1,14 @@
+id: one-of-each-group
+title: Purchasing and quality say yes, and the drawing is released
+workflow: drawing
+start:
+  purchasing:
+    orders:
+      - { number: PO-2291, part: Pump housing, price: "4200.00", state: priced }
+input: { number: PO-2291 }
+answers:
+  - { step: release, by: outside, answer: "yes" }
+  - { step: release, by: outside, answer: "yes" }
+expect:
+  actions:
+    - { action: release-drawing, times: 1, with: { number: PO-2291, part: Pump housing } }

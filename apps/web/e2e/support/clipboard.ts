@@ -14,11 +14,11 @@ export async function allowClipboard(page: Page): Promise<boolean> {
   return true
 }
 
-async function inAnotherWindow<T>(page: Page, use: (box: Locator) => Promise<T>): Promise<T> {
+async function inAnotherWindow<T>(page: Page, use: (box: Locator) => Promise<T>, field = '<textarea>x</textarea>'): Promise<T> {
   const other = await page.context().newPage()
   try {
-    await other.setContent('<textarea>x</textarea>')
-    const box = other.locator('textarea')
+    await other.setContent(field)
+    const box = other.locator('textarea, [contenteditable]')
     await box.press('ControlOrMeta+a')
     return await use(box)
   } finally {
@@ -36,12 +36,20 @@ export const copyElsewhere = (page: Page, text: string): Promise<void> => inAnot
   await box.press('ControlOrMeta+c')
 })
 
-/** What another program gets when the person pastes there: the text, or with `text/html` the table that a spreadsheet takes first. */
-export const pasteElsewhere = (page: Page, type: 'text/plain' | 'text/html' = 'text/plain'): Promise<string> => inAnotherWindow(page, async (box) => {
-  const pasted = box.evaluate((element: HTMLTextAreaElement, type) => new Promise<string>((resolve) => {
-    element.addEventListener('paste', (event) => resolve(event.clipboardData!.getData(type)), { once: true })
+const pasted = (page: Page, field?: string): Promise<{ text: string; html: string }> => inAnotherWindow(page, async (box) => {
+  const got = box.evaluate((element: HTMLElement) => new Promise<{ text: string; html: string }>((resolve) => {
+    element.addEventListener('paste', (event) => resolve({ text: event.clipboardData!.getData('text/plain'), html: event.clipboardData!.getData('text/html') }), { once: true })
     element.dataset.isReady = ''
-  }), type)
+  }))
   await box.and(box.page().locator('[data-is-ready]')).press('ControlOrMeta+v')
-  return pasted
-})
+  return got
+}, field)
+
+/** The text that another program gets when the person pastes there. */
+export const pasteElsewhere = async (page: Page): Promise<string> => (await pasted(page)).text
+
+/**
+ * The text and the table that a spreadsheet gets, which takes the table first. It is no field for plain text: Playwright's WebKit gave such a
+ * field the text without the table, and gives both to a page where a person writes (`specs-copy-out.e2e.ts`).
+ */
+export const pasteIntoSheet = (page: Page): Promise<{ text: string; html: string }> => pasted(page, '<div contenteditable style="height: 100px">x</div>')

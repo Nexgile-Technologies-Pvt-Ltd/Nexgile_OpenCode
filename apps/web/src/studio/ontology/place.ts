@@ -18,8 +18,8 @@ export const NO_FILTERS: MapFilters = { state: 'open', kind: null, risk: null, o
 export const MAP_PAGES = ['together', 'drafts', 'service', 'database', 'number', 'asking', 'people'] as const
 export type MapPage = (typeof MAP_PAGES)[number]
 
-/** What the list shows: every entry by its risk, or the tables and numbers that agents may be asked about (DAT-4). */
-export const MAP_VIEWS = ['all', 'questions'] as const
+/** What the step shows: every entry by its risk, the tables and numbers that agents may be asked about (DAT-4), or what agents speak about (GRD-5). */
+export const MAP_VIEWS = ['all', 'questions', 'content'] as const
 export type MapViewName = (typeof MAP_VIEWS)[number]
 
 export interface MapPlace {

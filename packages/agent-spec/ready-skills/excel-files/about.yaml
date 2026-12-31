@@ -1,0 +1,8 @@
+version: "1.0"
+areas: [files, finance]
+needs: { writes: [xlsx] }
+en: { title: Excel files, line: "Read, write, check sums", when: "A table in Excel or CSV has to be read, checked or written" }
+de: { title: Excel-Dateien, line: "Lesen, schreiben, Summen prüfen", when: "Eine Tabelle in Excel oder CSV soll gelesen, geprüft oder geschrieben werden" }
+words: spreadsheet workbook sheet table csv xlsx columns rows cells formula pivot sum budget tabelle tabellenblatt arbeitsmappe spalten zeilen zellen formel summe
+changes:
+  - { version: "1.0", what: The first version }

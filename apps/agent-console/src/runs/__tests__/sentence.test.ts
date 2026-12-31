@@ -14,9 +14,9 @@ import { begin, end, NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'sheet.made v1': true, 'code.kept v1': true, 'knowledge.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'plan.made v1': true, 'computer.opened v1': true, 'computer.acted v1': true, 'computer.taken v1': true, 'computer.given_back v1': true, 'computer.ended v1': true, 'job.asked v1': true, 'job.stopped v1': true, 'plan.told v1': true, 'plan.ended v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'rule.decided v2': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.called v4': true, 'model.called v5': true, 'model.thought v1': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.refused v1': true, 'action.refused v2': true,
+  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'results.left v1': true, 'file.made v1': true, 'file.written v1': true, 'file.written v2': true, 'sheet.made v1': true, 'code.kept v1': true, 'knowledge.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'plan.made v1': true, 'computer.opened v1': true, 'computer.acted v1': true, 'computer.taken v1': true, 'computer.given_back v1': true, 'computer.ended v1': true, 'job.asked v1': true, 'job.stopped v1': true, 'plan.told v1': true, 'plan.ended v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'run.tried_again v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'rule.decided v2': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'fit.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.called v4': true, 'model.called v5': true, 'model.thought v1': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.done v6': true, 'action.refused v1': true, 'action.refused v2': true,
   'workbench.opened v1': true, 'workbench.did v1': true, 'workbench.loaded v1': true, 'workbench.taken v1': true, 'workbench.given_back v1': true, 'workbench.ended v1': true, 'workbench.folder_deleted v1': true,
-  'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.sent v1': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
+  'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.asked v4': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.said v3': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.asked v2': true, 'outside.sent v1': true, 'outside.sent v2': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.answered v2': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, no_person: true, person_unknown: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, not_answered: true, data_changed: true, over_limit: true, unavailable: true })
@@ -28,7 +28,7 @@ const CONTENT_KINDS = all<ContentKind>({
 const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true, topic: true })
 const CONTENT_GAPS = all<ContentGapKind>({ picture: true, file: true, outside_check_failed: true, own_check_failed: true, too_deep: true, harm_not_checked: true })
 const NOT_ASKED = all<NotAsked>({ address: true, twice: true, domain: true, account: true, no_mail: true, content: true })
-const OUTSIDE_MAILS = all<Extract<RunEvent, { type: 'outside.sent' }>['kind']>({ asked: true, remind: true, again: true, taken_back: true })
+const OUTSIDE_MAILS = all<Extract<RunEvent, { type: 'outside.sent' }>['kind']>({ asked: true, remind: true, again: true, taken_back: true, settled: true })
 const OUTSIDE_ENDS = all<Extract<RunEvent, { type: 'outside.ended' }>['result']>({ not_needed: true, taken_back: true, over: true, closed: true, not_delivered: true, not_allowed: true })
 const HARMS = all<ContentHarm>({ hate: true, threats: true, sexual: true, self_harm: true })
 const LEVELS = all<HarmLevel>({ low: true, medium: true, high: true })
@@ -58,6 +58,9 @@ const together = (more: object): RunEvent => rule({ v: 2, rule: 'delay-points', 
 const repeated = (more: object): RunEvent => ({ type: 'run.repeated', v: 1, run: 'run-1', as: 'run-2', from: ['read-letter'], person: 'person-2', reason: 'Ada Example has called.', changed: [], input: null, ...more })
 /** The first event of the run that repeats the other one. */
 const REPEATS = repeated({})
+const tried = (from: string[]): RunEvent => ({ type: 'run.tried_again', v: 1, run: 'run-1', as: 'run-2', from, number: 2 })
+/** At the beginning of the record of a run that is such a try itself. */
+const TRIES = [tried([]), tried(['read-letter'])]
 const memory = (more: object): RunEvent => ({ type: 'memory.used', v: 1, step: 'read-letter', does: 'remember', memory: 'memory-1', entries: ['3.1'], refused: null, input: { text: 'Ada Example wants letters on paper.' }, output: {}, ...more }) as RunEvent
 const proposed = (more: object): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, { type: 'memory.proposed', v: 1, step: 'read-letter', memory: null, without: null, facts: [], output: {}, ...more } as RunEvent]
 const heard = (more: object): RunEvent => ({ type: 'conversation.heard', v: 1, step: 'answer', turn: 13, from: 5, summary: { number: 2, digest: 'a'.repeat(64), upTo: 4, isCorrected: false, isNew: true }, leftOut: null, noSummary: null, ...more }) as RunEvent
@@ -71,6 +74,9 @@ const sentenced = (more: object): [Actor, RunEvent] => [{ kind: 'agent', id: 'le
     sources: [{ kind: 'read', title: 'Refund rules', tool: 'read:find-rules', receipt: 'O-1' }, { kind: 'input', title: 'What the step was given', tool: null, receipt: null }],
   }, ...more,
 } as unknown as RunEvent]
+const fitted = (topics: object | null, sense: object | null = null, became = 'goes_on'): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, {
+  type: 'fit.checked', v: 1, step: 'read-letter', became, sense: sense && { sure: '0.97', why: 'random', then: 'ask_again', ...sense }, topics: topics && { is: 'all', sure: '0.94', names: ['Network'], by: 'model', then: null, without: null, ...topics },
+} as RunEvent]
 const compared = (result: string, person: string | null = null): RunEvent => ({
   type: 'sources.compared', v: 1, step: 'decide', result, person,
   sources: [
@@ -90,7 +96,7 @@ const acted = (more: object): RunEvent => ({
   type: 'computer.acted', v: 1, step: 'read-letter', number: 1, act: 'press', on: 'Order for Ada Example', with: null, why: 'Ada Example wants it.', end: 'done', says: null, asks: null, approvalId: null,
   page: { address: 'https://portal.example.test/ada', title: 'Ada Example', text: 'Ada Example' }, before: null, picture: shot, refused: [], file: null, ms: 800, ...more,
 }) as RunEvent
-const BENCH_DOES = all<WorkbenchDoes>({ run: true, start: true, look_at: true, stop: true, read: true, write: true, change: true, list: true, find: true, bring_in: true, hand_out: true, ask_for_package: true })
+const BENCH_DOES = all<WorkbenchDoes>({ run: true, start: true, look_at: true, stop: true, read: true, write: true, change: true, list: true, find: true, bring_in: true, hand_out: true, fetch_repository: true, prepare_push: true, read_checks: true, ask_for_package: true })
 const BENCH_ENDS = all<WorkbenchEnd>({ done: true, failed: true, runs: true, stopped: true, refused: true, gone: true, asks: true })
 const worked = (more: object): RunEvent => ({
   type: 'workbench.did', v: 1, step: 'read-letter', number: 1, act: 'run', on: 'grep "Ada Example" letters.csv', with: null, folder: '/work/letters', end: 'done', code: 0, says: null, output: 'Ada Example;Exampletown', outputBytes: 23,
@@ -123,6 +129,8 @@ const requests = new Map(
 const wasUnknown = (requestKey: string) => requestKey === 'undo-lost'
 const isOtherModel = (event: RunEvent) => event === back
 const other = { action: (requestKey: string) => requests.get(requestKey), wasUnknown, isOtherModel, repeats: REPEATS }
+const isFirst = ({ event }: RunEventView): boolean => event === REPEATS || (TRIES as unknown[]).includes(event)
+const around = (view: RunEventView) => ({ ...other, repeats: isFirst(view) ? (view.event as RunEvent) : null })
 
 /** Each way in which each event can come. */
 const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
@@ -214,6 +222,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'step.started', v: 1, step: 'read-letter', kind: 'agent' },
   ...(['done', 'failed', 'skipped', 'canceled'] as const).map((result): RunEvent => ({ type: 'step.finished', v: 1, step: 'read-letter', result, output: 'Ada Example has asked twice', problem: result === 'failed' ? { code: 'max_turns', message: 'The agent needed more than 20 rounds.' } : null, observationIds: [] })),
   ...[[], ['invoice', 'refund']].map((handsOver): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, { type: 'helper.asked', v: 1, step: 'read-letter/credit/1', helper: 'credit', input: { customer: 'Ada Example' }, handsOver }]),
+  ...[[], ['read-letter']].flatMap((from) => [tried(from), [{ kind: 'person', id: 'person-2' }, tried(from)] as [Actor, RunEvent]]), ...TRIES,
   repeated({}), REPEATS, repeated({ changed: ['invoiceId', 'amount'], input: { invoiceId: 'INV-7 of Ada Example', amount: '300.00' } }),
   ...[1, 3, 12].map((count): RunEvent => ({ type: 'steps.taken', v: 1, run: 'run-1', steps: Array.from({ length: count }, (_, at) => ({ step: at === 0 ? 'read-letter' : count > 3 ? `step-${at}` : `book/${at}`, kind: 'action', result: 'done', observationIds: [] })) })),
   { type: 'answers.pinned', v: 1, steps: ['read-letter'], reads: [] }, { type: 'answers.pinned', v: 1, steps: ['pay>book/2'], reads: ['get-invoice'] },
@@ -233,7 +242,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
     {}, { summary: { number: 2, digest: 'a'.repeat(64), upTo: 4, isCorrected: true, isNew: false } }, { summary: { number: null, digest: null, upTo: 4, isCorrected: false, isNew: true } }, { summary: null, leftOut: { from: 1, to: 4 } },
     { summary: null, leftOut: { from: 1, to: 4 }, noSummary: 'unavailable' }, { leftOut: { from: 3, to: 4 }, noSummary: 'answer_invalid' },
   ].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'refunds' }, heard(more)]),
-  ...[{}, { refused: 'known' }, ...(['not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person'] as const).map((refused) => ({ refused, memory: null, entries: [] })), { refused: 'changed' }].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory(more)]),
+  ...[{}, { refused: 'known' }, ...(['not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'objected'] as const).map((refused) => ({ refused, memory: null, entries: [] })), { refused: 'changed' }].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory(more)]),
   ...[[], ...['own', 'id', 'date', 'by_hand'].map((kind) => [{ kind, count: 1 }]), [...CONTENT_KINDS, 'id', 'date', 'by_hand'].map((kind, index) => ({ kind, count: index + 1 }))].map((replaced): [Actor, RunEvent] => [
     person, { type: 'case.given_out', v: 1, test: 'test-1', askedBy: 'person-1', agreedBy: 'person-2', replaced, digest: 'a'.repeat(64), file: 'title: Ada Example has asked twice' },
   ]),
@@ -243,9 +252,13 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...LIMITS.map((limit) => ended('broke_off', { limit, exit: null })),
   ...CODE_REFUSALS.map((refusal) => ended('refused', { refusal, way: null, times: null, exit: null, output: '' })),
   ...['enough', 'said', 'again', 'asks', 'stopped'].map((became) => sentenced({ became })), ...['let_go', 'taken_out', 'stopped'].map((became) => sentenced({ became, person: 'person-3' })),
+  fitted({ is: 'talk', sure: null, names: [], by: 'program' }), fitted({}), fitted({ is: 'part', names: ['Network', 'Rights'], then: 'say' }, null, 'part'), fitted({ is: 'none', names: [], by: 'meaning', then: 'say', without: 'model_unavailable' }, null, 'held'), fitted({ is: 'none', names: [], then: 'note' }),
+  fitted({ is: 'unknown', sure: null, names: [], by: null, without: 'not_set_up' }), fitted({ is: 'unknown', sure: null, names: [], by: null, without: 'only_in_file' }, null, 'held'), fitted(null, {}, 'held'), ...['repeated', 'broken', 'signs', 'pictures'].map((why) => fitted(null, { why, then: 'note' })), fitted({}, { then: 'note' }), fitted(null),
   sentenced({ claims: 0, held: 0, percent: 100, became: 'enough' }), sentenced({ without: 'unavailable' }),
   compared('decided'), compared('decided', 'person-3'), compared('conflict'), compared('not_known'), compared('not_compared'),
   called({}), called({ failure: 'rate_limited', costUsd: null }), called({ model: null, failure: 'no_model' }),
+  // broken off with its run: no mistake of the model, whichever was asked before it
+  called({ v: 5, measured, failure: 'canceled' }), called({ v: 3, level: 'easy', normalUsd: null, failure: 'canceled' }), passedOver([{ connection: 'models', model: 'model-b', reason: 'away', since: null }], { failure: 'canceled' }),
   ...(['easy', 'hard', 'decides'] as const).flatMap((one) => [called({ v: 3, level: one, normalUsd: '0.04' }), called({ v: 3, level: one, normalUsd: null, failure: 'server_error', costUsd: null })]),
   ...LEVEL_WHYS.flatMap((why) => [level({ why }), level({ why, level: 'easy' }), level({ why, level: 'hard' }), level({ why, by: 'moved', sure: null }), level({ why, by: 'rule', sure: null })]), level({ level: 'easy', by: 'again', why: 'shape', sure: null }), level({ why: 'a-newer-reason' }),
   called({ v: 4, measured }), called({ v: 4, measured, failure: 'rate_limited', costUsd: null }), called({ v: 4, measured, level: 'hard', normalUsd: null }),
@@ -268,6 +281,10 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'action.done', v: 4, requestKey: 'read', receipt: 'O-1', output: ['Ada Example'], allowedBy: [], saw: null, notes: [], documents: [], used: { statedBytes: 1_250_000, readBytes: 900, ms: 1_440 } },
   { type: 'action.done', v: 4, requestKey: 'read', receipt: 'O-1', output: ['Ada Example'], allowedBy: [], saw: null, notes: [], documents: [], used: { statedBytes: null, readBytes: null, ms: 80 } },
   { type: 'action.done', v: 5, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: [], saw: null, notes: [], documents: [], used: null, before: true },
+  ...[0, 24, 48, 720].map((hours): RunEvent => ({ type: 'action.done', v: 6, requestKey: 'read', receipt: 'O-1', output: ['Ada Example'], allowedBy: [], saw: null, notes: [], documents: [], used: null, before: false, leaves: { system: 'Google Maps', docs: 'https://maps.acme.test/terms', hours, stays: ['place'] } })),
+  { type: 'action.done', v: 6, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: [], saw: null, notes: [], documents: [], used: null, before: false, leaves: null },
+  { type: 'results.left', v: 1, systems: [{ name: 'Google Maps', docs: 'https://maps.acme.test/terms' }, { name: 'Trade fairs', docs: 'https://fairs.acme.test/terms' }], answers: 2, events: [7, 9, 12], steps: ['read', 'pay'], files: ['file-2'], stays: [{ receipt: 'O-1', values: ['place-of-ada-example'] }] },
+  { type: 'results.left', v: 1, systems: [{ name: 'Google Maps', docs: 'https://maps.acme.test/terms' }], answers: 0, events: [12], steps: [], files: [], stays: [] },
   { type: 'action.done', v: 3, requestKey: 'read', receipt: 'O-1', output: ['x'], allowedBy: [], saw: null, notes: [], documents: [
     { page: 'file/library/2', title: 'Returns of Ada Example', address: 'https://acme.test/returns', version: '2.0', changedAt: '2027-01-02T23:30:00Z', why: null, approval: { owner: 'finance-lead', until: '2027-12-31', holdsFor: {} } },
     ...LEFT_OUT.map((why) => ({ page: `file/library/${why}`, title: 'An old letter to Ada Example', address: 'https://acme.test/old', version: '1.0', changedAt: null, why, approval: null })),
@@ -299,7 +316,11 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'outside.asked', v: 1, outsideId: 'out-1', about: 'question', askedId: 'question-1', address: 'jonas@weber.test', name: 'Jonas Weber', language: 'de', until: '2026-12-06T09:00:00.000Z', link: 1, by: null, refused: null },
   { type: 'outside.asked', v: 1, outsideId: 'out-1', about: 'question', askedId: 'question-1', address: 'jonas@weber.test', name: 'Jonas Weber', language: 'de', until: '2026-12-06T09:00:00.000Z', link: 2, by: 'person-3', refused: null },
   ...NOT_ASKED.map((refused): RunEvent => ({ type: 'outside.asked', v: 1, outsideId: 'out-2', about: 'approval', askedId: 'approval-1', address: '', name: null, language: 'en', until: '2026-12-06T09:00:00.000Z', link: 1, by: null, refused })),
-  ...OUTSIDE_MAILS.map((kind): RunEvent => ({ type: 'outside.sent', v: 1, outsideId: 'out-1', kind, link: 1, address: 'jonas@weber.test', subject: 'Our offer 4711', text: 'Dear Jonas Weber' })),
+  ...OUTSIDE_MAILS.map((kind): RunEvent => ({ type: 'outside.sent', v: 2, outsideId: 'out-1', kind, link: 1, address: 'jonas@weber.test', subject: 'Our offer 4711', text: 'Dear Jonas Weber', design: null })),
+  { type: 'outside.asked', v: 2, outsideId: 'out-3', about: 'question', askedId: 'question-1', address: 'eva@weber.test', name: 'Eva Weber', language: 'de', until: '2026-12-06T09:00:00.000Z', link: 1, by: 'person-3', refused: null, group: 'Quality', insteadOf: 'out-1' },
+  { type: 'outside.answered', v: 2, outsideId: 'out-3', address: 'eva@weber.test', openedAt: '2026-12-04T09:31:00.000Z', saw: 'Is our offer right for you?', about: 'question', askedId: 'question-1', said: 'yes', answer: { fits: 'yes' }, reason: null },
+  { type: 'outside.answered', v: 2, outsideId: 'out-3', address: 'eva@weber.test', openedAt: '2026-12-04T09:31:00.000Z', saw: 'Is our offer right for you?', about: 'question', askedId: 'question-1', said: 'no', answer: null, reason: 'We do not sell it any more.' },
+  { type: 'approval.asked', v: 4, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR', digest: 'c'.repeat(64), role: 'finance-lead', deadline: '2026-12-06T09:00:00.000Z', askedBy: 'over-250', peopleNeeded: 1, outsideNeeded: 3 },
   { type: 'outside.sent', v: 1, outsideId: 'out-1', kind: 'asked', link: 1, address: 'jonas@weber.test', subject: 'Our offer 4711', text: 'Dear Jonas Weber', unsure: true },
   { type: 'outside.opened', v: 1, outsideId: 'out-1', codeSentAt: '2026-12-04T09:30:00.000Z' },
   { type: 'outside.answered', v: 1, outsideId: 'out-1', address: 'jonas@weber.test', openedAt: '2026-12-04T09:31:00.000Z', saw: 'Is our offer right for you?' },
@@ -346,6 +367,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { ...decided('given', ['person-2', 'person-3']), v: 2 } as RunEvent,
   // since people may answer in a chat program: where they did
   ...['slack', 'teams', 'another-one', null].map((channel) => ({ ...said('yes', 1, null), v: 2, channel }) as RunEvent),
+  ...[0, 1].map((moreNeeded) => ({ ...said('yes', moreNeeded, null), v: 3, channel: null, goesAt: '2026-12-08T08:00:00.000Z' }) as RunEvent), { ...said('yes', 0), v: 3, channel: 'slack', goesAt: null } as RunEvent,
   ...['teams', null].map((channel): RunEvent => ({ type: 'question.answered', v: 2, questionId: 'question-1', result: 'answered', answer: { address: 'Ada Example, 1 Example Street' }, person: 'person-3', channel })),
   // the run went back to read again: the action that found out, and one that is done for the second time
   { type: 'step.finished', v: 1, step: 'book', result: 'canceled', output: null, problem: { code: 'data_changed', message: 'This has changed since it was read: INV-1 status.', details: { readAgain: ['invoice'] } }, observationIds: [] },
@@ -380,7 +402,7 @@ describe('every event has a sentence in every language', () => {
     test(`${language}`, () => {
       const words = wordsFor(language, events)
       const said = events.map((view) => {
-        const { text, tone, facts } = sentenceOf(view, other, words)
+        const { text, tone, facts } = sentenceOf(view, around(view), words)
         return [`${view.event.type}: ${text}`, `(${tone})`, ...facts.map((fact) => `${fact.label}: ${fact.values.map(({ name, value }) => (name ? `${name} ${value}` : value)).join(' · ')}`)].join('\n    ')
       })
       for (const text of said) expect(text).not.toMatch(/\{\{|runs\.|undefined|null|\s\n|\.\.|“”|„“/)
@@ -398,7 +420,7 @@ describe('every event has a sentence in every language', () => {
       const { [key]: _, ...lacking } = LOCALES.de
       const words = new Words(makeTexts('de', lacking), NAMES, wordsFor('de', events).times)
       try {
-        for (const view of events) sentenceOf(view, other, words)
+        for (const view of events) sentenceOf(view, around(view), words)
         notFound.push(key)
       } catch (err) {
         expect(String(err)).toContain('There is no text')
@@ -418,7 +440,7 @@ describe('every event has a sentence in every language', () => {
     ]
     // what a knowledge base says to a step that brings it a document
     const ofBases = ['bad_key', 'base_deleted', 'base_not_open', 'kept_of_a_person', 'not_in_time', 'not_its_document', 'person_not_allowed', 'refused_by_owner', 'stands_outside', 'taken_out', 'unreadable']
-    const codes = [...REFUSALS, 'not_known', 'not_sourced', 'nothing_done', 'plan_refused', 'not_wanted', ...said, ...ofSteps, ...ofSystems, ...ofBases]
+    const codes = [...REFUSALS, 'off_topic', 'no_sense', 'not_known', 'not_sourced', 'nothing_done', 'plan_refused', 'not_wanted', ...said, ...ofSteps, ...ofSystems, ...ofBases]
     for (const language of LANGUAGES) for (const code of codes) expect([language, code, Object.hasOwn(LOCALES[language], `runs.problem.${code}`)]).toEqual([language, code, true])
     expect(Object.keys(LOCALES.en).filter((key) => key.startsWith('runs.problem.')).sort()).toEqual(codes.map((code) => `runs.problem.${code}`).sort())
   })
@@ -446,8 +468,8 @@ describe('the values of the case', () => {
       const words = wordsFor(language, events)
       for (const view of events) {
         const event = emptied(view.event as RunEvent)
-        const without = sentenceOf({ ...view, event }, { ...none, repeats: view.event === REPEATS ? event as RunEvent : null }, words)
-        expect(without.text).toBe(sentenceOf(view, other, words).text)
+        const without = sentenceOf({ ...view, event }, { ...none, repeats: isFirst(view) ? event as RunEvent : null }, words)
+        expect(without.text).toBe(sentenceOf(view, around(view), words).text)
         expect(JSON.stringify(without)).not.toContain('Ada')
         expect(JSON.stringify(without)).not.toContain('300.00')
       }

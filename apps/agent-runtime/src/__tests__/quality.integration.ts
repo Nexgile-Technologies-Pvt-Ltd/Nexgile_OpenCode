@@ -223,7 +223,7 @@ describe('somebody is warned', () => {
     expect(change).toEqual({ by: expect.any(Number), since })
     expect(change.by).toBeLessThan(-1)
     // the day on which it was said is marked
-    expect((await days()).days.filter(({ warned }: { warned: string | null }) => warned !== null)).toHaveLength(1)
+    for (const more of ['', '&kind=run']) expect((await days(more)).days.map(({ warned }: { warned: string | null }) => warned).filter(Boolean)).toEqual(['fell'])
     const events = async () => ((await t.owner`select details from area_events where type = 'quality.warned' order by number`) as Array<{ details: { why: string } }>).map(({ details }) => details.why)
     const first = await events()
 

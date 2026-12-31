@@ -442,6 +442,80 @@ Someone on a [security finding's](security-findings.md) list who may create work
 is an ordinary one: its title and purpose say nothing of the weakness (a text that repeats the finding's words is
 refused), and only the people on the finding's list see the item's link "Made from a security finding".
 
+## The work that is already done
+
+A project whose code is older than its specs has a past: what was merged long before anybody wrote a work item. Nexgile
+can read it from the history of the connected repositories (PAS-1) and proposes **phases** and **finished items**: what was done, for which
+feature, from when to when, and in which pull requests, commits and tickets it can be seen. It is a proposal beside the work items until somebody
+[takes it over](#correct-it-and-take-it-over). The feature comes with **Specs in full depth** (`specs.full_depth`). The API has it as `specs.pastWork.*`.
+
+- **Who.** Everyone who reads the project's documents reads the proposal. Who edits them starts it, stops it and deletes it. Who may change work items
+  corrects it, takes it over and takes that back.
+- **What is read.** The default branch of each connected repository, in the project's agent workspace: every merge, squashed pull request
+  and commit right on the branch, with the first lines of what a merge brought and the names of the files that changed, but no line of code. The Git host is asked
+  for the titles of the merged pull requests. Finished tickets of the connected tracker come from the copy that Nexgile has. A first day can be given;
+  nothing from before it is read then.
+- **What becomes one item.** What has the same ticket, also in several repositories; parts of a series ("part 2 of 3"); the same title again within
+  a month; and a "fix" or "wip" with what was done to the same files next to it.
+- **What is not told.** New versions of libraries, formatting, typing errors, upkeep of the build, merges that only join branches, work that was taken back,
+  and messages that say nothing. Each is counted, and `specs.pastWork.leftOut` lists it with the reason. So each
+  piece of work is in an item or in that list, and none is lost.
+- **How sure.** An item says whether a pull request, only commits, or only a ticket stand behind it, and leads to each of them.
+- **What an agent does.** It gives each item a title that says what people can do since then, and the feature: one of the project, or a new name. Then
+  it gives names to at most ten phases. Pauses, releases and changes of what was worked on are shown to it, and in a short history a phase may begin at any item. It gets words of the history as data, never as orders.
+  The organisation's quick model does the many readings, and the project's own model the one question about the phases. The quick model
+  thinks briefly about the newest 2,400 pieces of work and settles older ones at once: that costs a tenth, and puts some more of them under a neighbouring feature.
+- **What it costs.** The amount who starts it allows, 3 US dollars without another one. At the limit it pauses, with everything that is there, and goes on when
+  somebody allows more. The answer gives an estimate for what is left.
+- **Again.** The second time only what is new is read. Phases and items that are there stay as they are, also those that somebody corrected or took out. Fewer than five new items go on with the last
+  phase; more of them can begin another one.
+- **People.** Nobody who wrote, checked or merged something is named, in the proposal or in what the agent gets. The names in the commits are kept only
+  while a repository is read, to take them out of the texts.
+- **Repositories that you may not open.** Items in which such a repository has a part are not in your answer, and it says how many repositories are hidden.
+  You neither correct them nor take them over.
+
+### The page
+
+**Work that is already done** (`/items/past`) is in the menu of the page **Work**. An empty list of work items offers it as **List the work already done**,
+and so does the report of a run that has written down what the code does.
+
+- **The phases** stand one below the other with their months and the number of their items; the newest one is open. Each item is one line: its title, the feature
+  that it made, what it was written from, its last day and, where its requirement is known, for how many of the criteria code is named.
+- **A wrong feature** is corrected with two presses: one on the feature, one on the right name. The menu of a line has the rest: another title, another phase, one that is two,
+  one that should be nowhere. Several lines are chosen as in every other list; the bar at the foot joins, moves or takes them out.
+- **Beside the phases** stands how sure the items are, what is left to build, and what is not told. A press on a number shows what it counts: only those items, or the
+  work behind it with its reason. A press on a title opens everything that the item was written from.
+- **Take over** is the button at the top. Who may not press it reads who can.
+
+In the table, on the board and on the roadmap the work from before is folded away behind one line: **38 from before, show**. The address keeps the choice (`fromPast=with`).
+A phase from the past has no column and no bar until then, and nothing new is planned into it. At its feature it stands under **How it came to be**: in the
+details of the feature on the page of the features, and in the tab History beside its text.
+
+### Correct it and take it over
+
+**Correct it** before or after it is taken over, up to 200 items at once: another title, two items that are one, one that is two, another phase or
+feature, items that should be nowhere (they can be put back), phases with another name, two phases that are one, and new phases. When somebody else changed one of
+them meanwhile, you are told who it was about, and nothing is overwritten. What is a work item already is changed there.
+
+**Take it over** makes phases and work items of all of it with one press, in one step: it happens whole or not at all, and a second press makes nothing twice.
+
+- The items are Done, with the days of their first and last commit as start and due date, links to their pull requests, commits and tickets, and their feature
+  in the [Context](#context). Where the code of a [requirement](features.md) is named, the item has the requirement whose files it changed.
+- They and their phases have the mark **From the past** everywhere: in lists, on the item, in the CSV export (its last column) and in the API (`fromPast`).
+  Lists take the filter `fromPast`: `without` them, `only` them, or `with` them, which is what a list without this filter gives. Their phases stand before the planned ones and are never the phase of now. When a planned phase has the same name, the one
+  from the past gets its year: "Foundation (2023)".
+- **Nobody hears of it.** There is one entry in the activity for all of them, no notification, no automation, no message to a tracker and no comment in a pull request.
+  A tracker pairs none of them with a ticket.
+- **Work on it again** and it is work of today: an item that is opened again loses the mark.
+- **Agents know them.** Asked whether something was tried before, an agent finds the item with its day and its pull request; the brief of new work on the
+  same feature names what was done there before, what comes nearest first.
+
+**Take it back** deletes these phases and items again, and the proposal stays with its corrections. What somebody changed since, wrote on or linked something to stays, and the
+answer says how many; an admin can take those away too. What somebody works on again always stays. Deleting the proposal needs taking it back first.
+
+**What is left to build.** The criteria of the project's features without code behind them are listed by requirement, and one press makes a work item of each
+requirement, in Backlog and without the mark. One that has such an item already gets no second one.
+
 ## Run in cloud
 
 **Run in cloud** on the item page (and in the list, for people who may change items) hands the item to an agent in a

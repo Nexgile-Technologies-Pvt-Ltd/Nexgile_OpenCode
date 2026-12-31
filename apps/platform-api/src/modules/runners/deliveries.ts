@@ -42,6 +42,7 @@ import { inWorkspace } from '../../specs/code-imports/workspaces.ts'
 import { WorkspaceKeyMissingError } from '../keys/workspace-keys.ts'
 import type { RunnerRequestMeta } from './control.ts'
 import type { RunnerProvider } from './provider.ts'
+import type { WorkspaceRow } from './store.ts'
 import type { GitTokenDeps } from '../git/connections.ts'
 import { azureRunnerTokens } from '../git/azure-devops/runner-token.ts'
 import { GitTokenUnavailableError, hostProviderOf, tokenCredential } from '../git/token-credentials.ts'
@@ -62,7 +63,8 @@ export interface RunnerDeliveriesOptions {
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
   /** DBR-1.2, RPO-17: whether runners may read the organisation's imports of this kind (`specs.code_imports`, `specs.code_uploads`; default yes). */
   importsEnabled?: (orgId: string, kind: CodeImportKind) => boolean
-  provider: () => RunnerProvider | null
+  /** What runs the runner's workspace: how it reaches an address. */
+  providerOf: (ws: Pick<WorkspaceRow, 'orgId' | 'ownMachineId'>) => RunnerProvider | null
   now: () => number
 }
 
@@ -117,11 +119,12 @@ export function asRunnerReaches(c: GitTokenCredential, reachable: (url: string) 
 }
 
 export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDeliveries {
-  const reachable = (url: string) => o.provider()?.reachableFromRunner(url) ?? url
   const actor = (p: RunnerPrincipal) => ({ type: 'runner' as const, id: p.runnerInstanceId })
 
   async function gitCredentials(p: RunnerPrincipal, body: GitCredentialsRequest, meta: RunnerRequestMeta): Promise<GitCredentialsResponse> {
-    const repos = await o.db.withOrg(p.orgId, (tx) => workspaceRepositories(tx, p.workspaceId), { name: 'runners.git_credentials' })
+    const provider = o.providerOf({ orgId: p.orgId, ownMachineId: p.ownMachineId ?? null })
+    const reachable = (url: string) => provider?.reachableFromRunner(url) ?? url
+    const repos = await o.db.withOrg(p.orgId, (tx) => workspaceRepositories(tx, p.homeWorkspaceId), { name: 'runners.git_credentials' })
     if (!repos) throw new ApiError('not_found')
     let chosen = repos.filter((r) => !r.reading)
     if (body.repositoryIds !== undefined) {
@@ -140,6 +143,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
       chosen = asked.map((id) => own.get(id)!)
       if (chosen.length === 0) return { credentials: [] }
     }
+    if (body.use) chosen = chosen.filter((r) => r.provider === 'github')
     const byInstallation = new Map<string, WorkspaceRepository[]>()
     const byConnection = new Map<string, WorkspaceRepository[]>()
     const imports = chosen.filter((r) => r.provider === 'import')
@@ -156,7 +160,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
     }
     const credentials: GitCredential[] = []
     const unavailable: GitCredentialUnavailable[] = []
-    const ownToken = () => signImportToken(o.keys, o.config.publicUrl, { orgId: p.orgId, workspaceId: p.workspaceId }, o.now())
+    const ownToken = () => signImportToken(o.keys, o.config.publicUrl, { orgId: p.orgId, workspaceId: p.homeWorkspaceId }, o.now())
     // DBR-1.2, RPO-17: the imports of the workspace, read from this service with a token of its own (git-http.ts)
     if (imports.length > 0) {
       const baseUrl = reachable(importsBaseUrl(o.config))
@@ -222,7 +226,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
           orgId: p.orgId,
           installationId,
           repositoryIds: list.map((r) => r.id),
-          permissionSet: 'runner',
+          permissionSet: body.use ? `runner_${body.use}` : 'runner',
           purpose: 'runner',
           runnerInstanceId: p.runnerInstanceId,
           requestId: meta.requestId,
@@ -292,9 +296,9 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
       p.orgId,
       async (tx) => {
         const ws = await tx.named('runners.delivery_workspace')<{ id: string }>`
-          select id from workspaces where org_id = ${tx.orgId} and id = ${p.workspaceId} and state <> 'deleted'`
+          select id from workspaces where org_id = ${tx.orgId} and id = ${p.homeWorkspaceId} and state <> 'deleted'`
         if (ws.length === 0) throw new ApiError('not_found')
-        const { env, platformEnv, version } = await o.keys.secrets.resolveWithVersion(tx, p.workspaceId)
+        const { env, platformEnv, version } = await o.keys.secrets.resolveWithVersion(tx, p.homeWorkspaceId)
         const first = await tx.named('runners.delivery_record')<{ version: string }>`
           insert into runner_deliveries (org_id, runner_instance_id, kind, version, delivered_at)
           values (${tx.orgId}, ${p.runnerInstanceId}, 'secrets', ${version}, ${at})

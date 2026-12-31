@@ -1,0 +1,27 @@
+id: check
+title: Add some numbers
+time_zone: UTC
+case: { key: "${input.look}" }
+triggers:
+  - { id: from-nexgile, kind: api }
+  - { id: by-hand, kind: manual }
+deadline: 5m
+input:
+  type: object
+  properties:
+    look: { type: string, minLength: 1, maxLength: 60, title: Name of this look }
+    numbers: { type: array, minItems: 1, maxItems: 20, title: Numbers, items: { type: integer, minimum: 0, maximum: 1000000 } }
+  required: [look, numbers]
+steps:
+  - id: add
+    title: Add them
+    kind: data
+    results:
+      total: sum(${input.numbers})
+    on_failure: stop
+  - id: done
+    title: Done
+    kind: end
+    result: added
+output:
+  total: ${steps.add.output.total}

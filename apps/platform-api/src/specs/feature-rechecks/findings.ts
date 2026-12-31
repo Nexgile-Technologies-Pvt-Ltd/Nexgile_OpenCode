@@ -130,8 +130,15 @@ export function withNewRule(markdown: string, section: FeatureRuleSection, text:
 }
 
 /** Where a new rule goes as a suggestion of its own; null when it changes nothing. `own`: suggestions of the same writer, which are not in the way. */
-export function placeOfNewRule(markdown: string, section: FeatureRuleSection, text: string, own: Set<string> = new Set()): BlockSuggestionPlace | null {
-  const plan = planSuggestions({ base: markdown, reply: withNewRule(markdown, section, text), kind: 'feature' })
+export const placeOfNewRule = (markdown: string, section: FeatureRuleSection, text: string, own: Set<string> = new Set()): BlockSuggestionPlace | null => placeOfReply(markdown, withNewRule(markdown, section, text), own)
+
+/** The title of a requirement in full depth that is gone: the note stands in the place of the whole requirement (DPH-1). */
+const placeOfGoneRequirement = (markdown: string, rule: FeatureRule, why: string, own: Set<string>): BlockSuggestionPlace | null =>
+  placeOfReply(markdown, applyUrgentFixChanges(markdown, [{ action: 'remove', feature: 0, rule, why }]), own)
+
+/** The first change of a new text of the document as a suggestion of its own. */
+function placeOfReply(markdown: string, reply: string, own: Set<string>): BlockSuggestionPlace | null {
+  const plan = planSuggestions({ base: markdown, reply, kind: 'feature' })
   const planned = plan.suggestions[0]
   if (!planned) return null
   return (doc) => {
@@ -213,7 +220,9 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
         result = await createBlockSuggestion(env.suggestions, actor, orgId, document.id, { ...more, place })
       } else {
         if (!rule) continue
-        result = await createWrittenSuggestion(env.suggestions, actor, orgId, document.id, { ...more, write: f.verdict === 'gone' ? takeRuleOut(rule, why) : correctRule(rule, kept.after!) })
+        const whole = f.verdict === 'gone' && f.rule.kind === 'requirement' && f.rule.blockEnd !== undefined ? placeOfGoneRequirement(document.markdown, f.rule, why, own) : null
+        if (whole) result = await createBlockSuggestion(env.suggestions, actor, orgId, document.id, { ...more, place: whole })
+        else result = await createWrittenSuggestion(env.suggestions, actor, orgId, document.id, { ...more, write: f.verdict === 'gone' ? takeRuleOut(rule, why) : correctRule(rule, kept.after!) })
       }
       if ('skipped' in result) continue
       kept.suggestionId = result.row.id

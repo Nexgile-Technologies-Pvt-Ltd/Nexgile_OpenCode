@@ -26,7 +26,7 @@ export function PackageDialog({ title, about, ask, first, close }: PackageDialog
   const dialog = useRef<HTMLDialogElement>(null)
   const text = useRef<HTMLPreElement>(null)
   const [got, setGot] = useState<Got | 'asks' | 'lost' | null>(null)
-  const [copied, setCopied] = useState<'keys.copied' | 'keys.copied.not' | null>(null)
+  const [copied, setCopied] = useState<'shell.copied' | 'shell.copied.not' | null>(null)
   const asksFirst = Boolean(first)
 
   const send = async (): Promise<void> => {
@@ -41,11 +41,11 @@ export function PackageDialog({ title, about, ask, first, close }: PackageDialog
   const copy = async (written: string): Promise<void> => {
     try {
       await navigator.clipboard.writeText(written)
-      setCopied('keys.copied')
+      setCopied('shell.copied')
     } catch {
       // the browser does not let the page do it: the text is marked, and the person copies it
       if (text.current) globalThis.getSelection()?.selectAllChildren(text.current)
-      setCopied('keys.copied.not')
+      setCopied('shell.copied.not')
     }
   }
   const submit = (event: FormEvent): void => {

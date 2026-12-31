@@ -10,7 +10,9 @@
  * organisation's OPS-16 switches (`featureFlags`) turn the terminal and the browser off for now (WEB-08).
  * The shortcuts the browser keeps for itself have web defaults (`hotkeyDefaults`, WEB-12). A skill page publishes to
  * the workspace's organisation's Skills Library (`libraryOrganisation`, SAG-03) when the person may publish there. The
- * newest answer of a chat can go on in Specs or Studio (`useAnswerHandoffs`).
+ * newest answer of a chat can go on in Specs or Studio (`useAnswerHandoffs`). A card of a pull request shows what the
+ * automatic review found (`PullRequestReview`, PRQ-1). The page of a scheduled task has its address and what came in (`taskStarts`,
+ * AUT-1).
  */
 import type { ComponentType } from 'react'
 import { channelMinRole } from '@/host/channel-roles'
@@ -37,8 +39,14 @@ export interface SharedAppHostExtras {
   devEndpointHosts?: readonly string[]
   /** The organisation a skill page publishes to (SAG-03): the workspace's, when the person may publish there. */
   libraryOrganisation?: HostOrganisation
+  /** What the automatic review says of a pull request (`cloud/review/PullRequestReview.tsx`, PRQ-1). */
+  PullRequestReview?: AppHost['PullRequestReview']
   /** Where an answer can go on: Specs and Studio (`cloud/agents/answer-handoffs.ts`). */
   useAnswerHandoffs?: AppHost['useAnswerHandoffs']
+  /** What starts a scheduled task from outside (AUT-1, `cloud/tasks/host-task-starts.tsx`). */
+  taskStarts?: AppHost['taskStarts']
+  /** MCH-1: the machines of its threads */
+  threadMachines?: AppHost['threadMachines']
 }
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
@@ -57,7 +65,10 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.topBarEnd ? { topBarEnd: extras.topBarEnd } : {}),
     ...(extras.featureFlags ? { featureFlags: extras.featureFlags } : {}),
     ...(extras.libraryOrganisation ? { libraryOrganisation: extras.libraryOrganisation } : {}),
+    ...(extras.PullRequestReview ? { PullRequestReview: extras.PullRequestReview } : {}),
     ...(extras.useAnswerHandoffs ? { useAnswerHandoffs: extras.useAnswerHandoffs } : {}),
+    ...(extras.taskStarts ? { taskStarts: extras.taskStarts } : {}),
+    ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }

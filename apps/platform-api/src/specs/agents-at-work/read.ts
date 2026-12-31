@@ -60,6 +60,7 @@ interface Question {
 interface Row {
   id: string
   state: AgentWorkState
+  inLine: boolean
   since: Date
   errorCode: string | null
   total: number
@@ -80,6 +81,9 @@ const rank = (state: AgentWorkState): number => (isAgentWorkOver(state) ? 3 : AG
 /** What waits for a person, what runs, what waits by itself, what ended; the newest of each first, so that what somebody just began is seen. */
 export const compareWork = (a: AgentWork, b: AgentWork): number => rank(a.state) - rank(b.state) || (a.since > b.since ? -1 : a.since < b.since ? 1 : a.id < b.id ? -1 : 1)
 
+/** TIM-4: whether the work with this subject waits in line for a free workspace (modules/runners/line/). */
+const inLine = (tx: OrgTx, subject: SqlFragment): SqlFragment => tx.fragment`exists (select 1 from workspace_line l where l.org_id = ${tx.orgId} and l.subject = ${subject} and l.state = 'waiting')`
+
 const found = <R extends Row>(rows: readonly R[], entry: (row: R) => AgentWork): Found => ({ total: rows[0]?.total ?? 0, active: rows[0]?.active ?? 0, items: rows.map(entry) })
 const common = <K extends AgentWorkKind>(kind: K, r: Row, mayRetry: boolean) => ({
   id: `${kind}:${r.id}`,
@@ -88,6 +92,7 @@ const common = <K extends AgentWorkKind>(kind: K, r: Row, mayRetry: boolean) => 
   since: r.since.toISOString(),
   errorCode: r.state === 'failed' || r.state === 'stopped' ? r.errorCode : null,
   mayRetry: r.state === 'failed' && mayRetry,
+  ...(r.inLine ? { inLine: true as const } : {}),
 })
 
 // ── the five kinds ──────────────────────────────────────────────────────────
@@ -118,7 +123,7 @@ interface CloudRow extends Row {
 
 /** A run that finished and whose thread goes on is at work again, or asks something (`threadGoesOn` of the web's cloud-run-model.ts). One whose AI model did not answer waits until it asks it again (`cloudRunAiWait`). */
 const cloudState = (tx: OrgTx): SqlFragment => tx.fragment`
-  case when r.status = 'queued' and (r.waits_for <> '{}' or r.held_by is not null) then 'waits'
+  case when r.status = 'queued' and (r.waits_for <> '{}' or r.held_by is not null or n.in_line) then 'waits'
     when r.status in ('queued', 'starting') then 'running'
     when r.status = 'running' then case when r.thread_state = 'queued' or r.error_code = any(${Object.keys(CLOUD_RUN_AI_WAITS)}::text[]) then 'waits' else 'running' end
     when r.status = 'needs_you' then 'needs_you'
@@ -138,7 +143,7 @@ async function cloudRuns(q: Question): Promise<Found> {
     with f as (${first(
       q,
       tx.fragment`
-        select r.id, r.org_id, r.project_id, r.work_item_id, r.workspace_id, r.requested_by, r.automation_run_id, r.round, r.status, r.held_by, r.waits_for, r.thread_state, r.mode, r.pr_url, r.story_title, r.error_code, r.created_at,
+        select r.id, r.org_id, r.project_id, r.work_item_id, r.workspace_id, r.requested_by, r.automation_run_id, r.round, r.status, r.held_by, r.waits_for, r.thread_state, r.mode, r.pr_url, r.story_title, r.error_code, r.created_at, n.in_line,
           w.number, w.title, w.status as item_status, ${cloudState(tx)} as state,
           case when r.status in ('failed', 'stopped', 'refused') or (r.status = 'finished' and coalesce(r.thread_state, '') not in ('working', 'queued', 'needs_you', 'blocked')) then r.finished_at
             when r.status in ('needs_you', 'finished') then coalesce(r.last_event_at, r.updated_at)
@@ -148,10 +153,11 @@ async function cloudRuns(q: Question): Promise<Found> {
         from work_item_runs r
         left join work_items w on w.org_id = r.org_id and w.id = r.work_item_id
         left join specs s on s.org_id = w.org_id and s.id = w.spec_id
+        cross join lateral (select r.status = 'queued' and ${inLine(tx, tx.fragment`'cloud:' || r.id`)} as in_line) n
         where r.org_id = ${tx.orgId} and r.project_id = ${projectId}
           and (r.status in ('queued', 'starting', 'running', 'needs_you') or r.finished_at >= ${since}) and s.deleted_at is null`,
     )})
-    select f.id, f.state, f.since, f.total, f.active, f.error_code as "errorCode", f.status, f.held_by as "heldBy", f.waits_for as "waitsFor", f.thread_state as "threadState", f.mode, f.pr_url as "prUrl",
+    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error_code as "errorCode", f.status, f.held_by as "heldBy", f.waits_for as "waitsFor", f.thread_state as "threadState", f.mode, f.pr_url as "prUrl",
       p.key as "projectKey", f.number, left(f.title, 300) as title, left(f.story_title, 300) as story,
       (select count(*)::int from work_item_run_items i where i.org_id = f.org_id and i.run_id = f.id) as "moreItems",
       f.automation_run_id as "automationRunId", left(a.name, 200) as "automationName", f.workspace_id as "workspaceId", f.requested_by is not distinct from ${reader.userId}::uuid as mine, s.running as "runningStep", s.failed as "failedStep",
@@ -215,15 +221,16 @@ async function automationRuns(q: Question): Promise<Found> {
     with f as (${first(
       q,
       tx.fragment`
-        select r.id, r.org_id, r.automation_id, r.status, r.error_code, r.test, r.webhook_status, r.thread_ref, r.effective_permissions, a.name, a.action,
-          case r.status when 'waiting' then 'needs_you' when 'succeeded' then 'done' when 'failed' then 'failed' when 'canceled' then 'stopped' else 'running' end as state,
+        select r.id, r.org_id, r.automation_id, r.status, r.error_code, r.test, r.webhook_status, r.thread_ref, r.effective_permissions, a.name, a.action, n.in_line,
+          case r.status when 'waiting' then 'needs_you' when 'succeeded' then 'done' when 'failed' then 'failed' when 'canceled' then 'stopped' else case when n.in_line then 'waits' else 'running' end end as state,
           case when r.status = 'waiting' then coalesce((select min(c.created_at) from automation_pending_calls c where c.org_id = r.org_id and c.run_id = r.id and c.status in ('pending', 'approving')), r.started_at, r.created_at)
             else coalesce(r.finished_at, r.started_at, r.created_at) end as since
         from automation_runs r join automations a on a.org_id = r.org_id and a.id = r.automation_id and a.project_id = ${projectId}
+        cross join lateral (select r.status = 'running' and (${inLine(tx, tx.fragment`'chat:' || (r.thread_ref ->> 'agentChatMessageId')`)} or ${inLine(tx, tx.fragment`'job:' || r.agent_job_id`)}) as in_line) n
         where r.org_id = ${tx.orgId} and r.status <> 'skipped' and (r.status in ('queued', 'running') or r.status = 'waiting' or r.finished_at >= ${since})
           and not exists (select 1 from work_item_runs c where c.org_id = r.org_id and c.id::text = r.thread_ref ->> 'cloudRunId')`,
     )})
-    select f.id, f.state, f.since, f.total, f.active, f.error_code as "errorCode", f.automation_id as "automationId", left(f.name, 200) as name, f.action ->> 'type' as action, f.test, f.status, f.webhook_status as "webhookStatus",
+    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error_code as "errorCode", f.automation_id as "automationId", left(f.name, 200) as name, f.action ->> 'type' as action, f.test, f.status, f.webhook_status as "webhookStatus",
       f.thread_ref ->> 'agentChatMessageId' as "messageId",
       coalesce(d.n, 0) as decisions, d.tool, f.effective_permissions ->> 'runAsUserId' = ${reader.userId} as "mayDecide"
     from f left join lateral (
@@ -264,15 +271,16 @@ async function chatAnswers(q: Question): Promise<Found> {
     with f as (${first(
       q,
       tx.fragment`
-        select m.id, m.org_id, m.chat_id, m.error_code, m.todo -> 'lines' as todo, m.questions, c.context ->> 'documentId' as document_id, l.is_last, coalesce(m.finished_at, m.created_at) as since,
-          case m.status when 'streaming' then 'running' when 'failed' then 'failed' when 'canceled' then 'stopped' else case when m.questions is not null and l.is_last then 'needs_you' else 'done' end end as state
+        select m.id, m.org_id, m.chat_id, m.error_code, m.todo -> 'lines' as todo, m.questions, c.context ->> 'documentId' as document_id, l.is_last, coalesce(m.finished_at, m.created_at) as since, l.in_line,
+          case m.status when 'streaming' then case when l.in_line then 'waits' else 'running' end when 'failed' then 'failed' when 'canceled' then 'stopped' else case when m.questions is not null and l.is_last then 'needs_you' else 'done' end end as state
         from spec_agent_chats c join spec_agent_chat_messages m on m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent'
-        cross join lateral (select not exists (select 1 from spec_agent_chat_messages n where n.org_id = m.org_id and n.chat_id = m.chat_id and n.created_at > m.created_at) as is_last) l
+        cross join lateral (select not exists (select 1 from spec_agent_chat_messages n where n.org_id = m.org_id and n.chat_id = m.chat_id and n.created_at > m.created_at) as is_last,
+          m.status = 'streaming' and ${inLine(tx, tx.fragment`'chat:' || m.id`)} as in_line) l
         where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.user_id = ${reader.userId} and c.deleted_at is null and c.automation_run_id is null and c.updated_at >= ${touched}
           and (m.status = 'streaming' or (m.finished_at >= ${since} and m.finished_at - m.created_at >= make_interval(secs => ${AGENT_WORK_LIMITS.longAnswerSeconds})))
           and not exists (select 1 from recovery_jobs j where j.org_id = m.org_id and j.message_id = m.id)`,
     )})
-    select f.id, f.state, f.since, f.total, f.active, f.error_code as "errorCode", f.chat_id as "chatId", f.document_id as "documentId", coalesce(jsonb_array_length(f.questions), 0) as questions, t.done as "todoDone", t.total as "todoTotal", f.is_last as "isLast"
+    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error_code as "errorCode", f.chat_id as "chatId", f.document_id as "documentId", coalesce(jsonb_array_length(f.questions), 0) as questions, t.done as "todoDone", t.total as "todoTotal", f.is_last as "isLast"
     from f cross join lateral (
       select count(*) filter (where l ->> 'state' = 'done')::int as done, count(*) filter (where l ->> 'state' <> 'left_out')::int as total from jsonb_array_elements(coalesce(f.todo, '[]'::jsonb)) l) t
     order by ${rankSql(tx)}, f.since desc, f.id`
@@ -303,21 +311,27 @@ async function recoveryRuns(q: Question): Promise<Found> {
     with f as (${first(
       q,
       tx.fragment`
-        select r.id, r.org_id, r.error, r.kind, r.state as run_state, r.pause,
-          case r.state when 'planning' then 'running' when 'running' then 'running' when 'planned' then 'needs_you' when 'paused' then case r.pause when 'daily_limit' then 'waits' else 'needs_you' end else r.state end as state,
-          case r.state when 'planning' then r.created_at when 'planned' then coalesce(r.planned_at, r.created_at) when 'running' then coalesce(r.started_at, r.created_at) when 'paused' then r.updated_at
+        select r.id, r.org_id, r.error, r.kind, r.state as run_state, r.pause, n.in_line,
+          case r.state when 'planning' then 'running' when 'reading' then 'running' when 'running' then case when n.in_line then 'waits' else 'running' end when 'planned' then 'needs_you' when 'paused' then case r.pause when 'daily_limit' then 'waits' else 'needs_you' end else r.state end as state,
+          case r.state when 'planning' then r.created_at when 'reading' then r.created_at when 'planned' then coalesce(r.planned_at, r.created_at) when 'running' then coalesce(r.started_at, r.created_at) when 'paused' then r.updated_at
             else coalesce(r.ended_at, r.updated_at) end as since
-        from recovery_runs r where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and (r.ended_at is null or r.ended_at >= ${since})`,
+        from recovery_runs r
+        -- none of its areas is at work, and at least one waits in line
+        cross join lateral (
+          select r.state = 'running' and coalesce(bool_and(${inLine(tx, tx.fragment`'chat:' || j.message_id`)}), false) as in_line from recovery_jobs j where j.org_id = r.org_id and j.run_id = r.id and j.state = 'running') n
+        where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and (r.ended_at is null or r.ended_at >= ${since})`,
     )})
-    select f.id, f.state, f.since, f.total, f.active, f.error as "errorCode", f.kind as of, f.run_state as "runState", f.pause, n.done, n.areas
+    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error as "errorCode", f.kind as of, f.run_state as "runState", f.pause, n.done, n.areas
     from f cross join lateral (
-      select count(*) filter (where a.state in ('done', 'failed'))::int as done, count(*)::int as areas from recovery_areas a where a.org_id = f.org_id and a.run_id = f.id and a.state <> 'left_out') n
+      select count(*) filter (where a.state in ('done', 'failed'))::int as done, count(*)::int as areas from (
+        select state from recovery_areas a where a.org_id = f.org_id and a.run_id = f.id and a.state <> 'left_out'
+        union all select state from recovery_readings a where a.org_id = f.org_id and a.run_id = f.id and a.kind in ('code', 'documents') and f.run_state = 'reading') a) n
     order by ${rankSql(tx)}, f.since desc, f.id`
   return found(rows, (r) => ({
     ...common('recovery_run', r, reader.mayRun.recovery),
     runId: r.id,
     of: r.of,
-    step: r.state !== 'running' ? null : r.runState === 'planning' ? 'planning' : 'working',
+    step: r.state !== 'running' ? null : r.runState === 'planning' || r.runState === 'reading' ? r.runState : 'working',
     waitsFor: r.runState === 'planned' ? 'start' : r.runState !== 'paused' ? null : r.pause === 'daily_limit' ? 'next_day' : (r.pause ?? 'person'),
     progress: r.areas > 0 && r.runState !== 'planning' ? { done: r.done, total: r.areas } : null,
   }))
@@ -347,19 +361,20 @@ async function documentJobs(q: Question): Promise<Found> {
     with f as (${first(
       q,
       tx.fragment`
-        select j.id, j.error_code, j.kind, j.status, j.suggestion_count, d.id as document_id, d.kind as document_kind, d.name as document_name, d.title as document_title, s.id as spec_id, s.slug, s.title as spec_title,
-          case when j.status in ('queued', 'dispatched', 'running') then 'running' when j.status = 'succeeded' then 'done' when j.status = 'canceled' then 'stopped' else 'failed' end as state,
+        select j.id, j.error_code, j.kind, j.status, j.suggestion_count, d.id as document_id, d.kind as document_kind, d.name as document_name, d.title as document_title, s.id as spec_id, s.slug, s.title as spec_title, n.in_line,
+          case when n.in_line then 'waits' when j.status in ('queued', 'dispatched', 'running') then 'running' when j.status = 'succeeded' then 'done' when j.status = 'canceled' then 'stopped' else 'failed' end as state,
           coalesce(j.finished_at, j.started_at, j.created_at) as since
         from agent_jobs j
         left join spec_documents d on d.org_id = j.org_id and d.id = j.document_id
         left join specs s on s.org_id = j.org_id and s.id = coalesce(j.spec_id, d.spec_id)
+        cross join lateral (select j.status = 'queued' and ${inLine(tx, tx.fragment`'job:' || j.id`)} as in_line) n
         where j.org_id = ${tx.orgId} and j.project_id = ${projectId} and j.source = 'person' and j.kind = any(${`{${AGENT_JOB_KINDS.join(',')}}`}::text[])
           and (j.status in ('queued', 'dispatched', 'running') or j.finished_at >= ${since}) and d.deleted_at is null and s.deleted_at is null
           and (j.status in ('queued', 'dispatched', 'running', 'succeeded') or not (
             s.workflow -> 'approvals' -> d.kind is not null
             or exists (select 1 from agent_jobs n where n.org_id = j.org_id and n.project_id = j.project_id and n.document_id = j.document_id and n.kind = j.kind and n.source = 'person' and n.created_at > j.created_at)))`,
     )})
-    select f.id, f.state, f.since, f.total, f.active, f.error_code as "errorCode", f.kind as job, f.status, f.suggestion_count as suggestions,
+    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error_code as "errorCode", f.kind as job, f.status, f.suggestion_count as suggestions,
       f.document_id as "documentId", f.document_kind as "documentKind", f.document_name as "documentName", left(f.document_title, 200) as "documentTitle", f.spec_id as "specId", f.slug as "specSlug", left(f.spec_title, 200) as "specName"
     from f
     order by ${rankSql(tx)}, f.since desc, f.id`

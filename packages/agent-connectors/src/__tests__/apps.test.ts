@@ -165,8 +165,21 @@ test('the guide of a system has the table of its rights, and it is of today', ()
     if (one) expect(readFileSync(one.path, 'utf8')).toBe(one.text)
   }
   expect(guideOf({ ...appOf('microsoft-365'), id: 'no-such-guide' })).toBeNull()
+  // in a page about several systems, the table stands in the part of its own
+  const text = guideOf(appOf('linkedin'))!.text
+  expect(text.slice(text.indexOf('\n## LinkedIn\n'))).toContain('| `w_organization_social` |')
+  expect(guideOf(appOf('google-maps'))).toBeNull()
 })
 
+test('the guide of SharePoint says why a change has no way back, and names no other', () => {
+  const guide = readFileSync(join(import.meta.dir, '../../../../docs/agents/microsoft-sharepoint.md'), 'utf8')
+  const table = guide.split('## What has no way back, and why')[1]!.split('\n## ')[0]!.split('\n').filter((line) => line.startsWith('| `'))
+  const named = table.flatMap((line) => [...line.split('|')[1]!.matchAll(/`([\w-]+)`/g)].map(([, name]) => name!))
+  const parts = new Set(['mail', 'mail-folders', 'files', 'versions', 'sites', 'lists', 'list-care', 'rights'])
+  const { actions } = appOf('microsoft-365')
+  const without = Object.entries(actions).filter(([, { changes, undo, part }]) => changes && undo === null && parts.has(part!)).map(([name]) => name)
+  expect(named.sort()).toEqual(without.sort())
+})
 test('the page about ready connections counts the systems, their actions and their starts, and it is of today', () => {
   const apps = appIds().map(appOf)
   const list = listOfSystems(apps)
@@ -204,9 +217,9 @@ test('the table of rights says what a program needs, what only a person can have
   // needs the right for itself, and with a field another one beside it
   Object.assign(app.actions['list-folders'] ?? app.actions['find-folders']!, { right: 'User.ReadBasic.All', right_with: { mailbox: ['User.ReadBasic.All', 'Chat.Create'] } })
   const rows = Object.fromEntries(rightsTable(app).split('\n').slice(2).map((line) => line.split(/(?<!\\)\|/).slice(1, -1).map((one) => one.trim())).map(([right, ...more]) => [right, more]))
-  expect(rows['`Mail.Send`']).toEqual(['Send mails in the own name', 'None: it has no mailbox of its own', 'Send a mail, Answer a mail'])
-  expect(rows['`Mail.Send.Shared`']).toEqual(['Send mails from shared mailboxes', '`Mail.Send`', 'With `mailbox`: Send a mail, Answer a mail'])
-  expect(rows['`Chat.Create`']).toEqual(['Begin a chat \\| or two', 'None: only for a person', 'Read a mail. With `mailbox`: List the folders of a mailbox. With `person`: Write into a chat of Teams'])
+  expect(rows['`Mail.Send`']).toEqual(['Send mails in the own name', 'None: it has no mailbox of its own', 'Send a mail, Answer a mail, Answer everybody of a mail, Forward a mail'])
+  expect(rows['`Mail.Send.Shared`']).toEqual(['Send mails from shared mailboxes', '`Mail.Send`', 'With `mailbox`: Send a mail, Answer a mail, Answer everybody of a mail, Forward a mail'])
+  expect(rows['`Chat.Create`']).toEqual(['Begin a chat \\| or two', 'None: only for a person', 'Read a mail, Begin a chat with people. With `mailbox`: List the folders of a mailbox. With `person`: Write into a chat of Teams'])
   expect(rows['`User.ReadBasic.All`']![2]).not.toContain('With')
   // a program can have the right, and yet cannot do this one thing with it
   expect(rows['`Tasks.Read`']).toEqual(['Read plans in Planner, and the own to-dos', '`Tasks.Read.All`', expect.stringMatching(/^List plans in Planner, .*, Find to-dos \(only a person\)$/)])

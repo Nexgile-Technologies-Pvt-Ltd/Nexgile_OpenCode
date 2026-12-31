@@ -314,6 +314,156 @@
           "type": "boolean",
           "const": true,
           "description": "The next action waits for a person when a text holds a sign of a hidden order, such as \"ignore your instructions\", also where the area only notes it."
+        },
+        "only_topics": {
+          "type": "object",
+          "properties": {
+            "topics": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "What people call it, such as \"Computers\"."
+                  },
+                  "about": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "What belongs to it, in a sentence: \"Laptops, screens and printers\"."
+                  },
+                  "examples": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "description": "What people write about it: \"My screen stays black\"."
+                  }
+                },
+                "required": [
+                  "name",
+                  "about"
+                ],
+                "additionalProperties": false
+              },
+              "description": "What the agents of this package speak about. Greetings, thanks and answers to a question of the agent always go through."
+            },
+            "sure": {
+              "type": "string",
+              "enum": [
+                "loose",
+                "usual",
+                "strict"
+              ],
+              "description": "How sure it must be that a text belongs to one of them. \"usual\" when nothing is written."
+            },
+            "several": {
+              "type": "string",
+              "enum": [
+                "allowed_part",
+                "refuse"
+              ],
+              "description": "A text about two topics, one of them allowed. \"allowed_part\", also without this field: the agent answers this part alone. \"refuse\": it answers nothing."
+            },
+            "then": {
+              "type": "string",
+              "enum": [
+                "note",
+                "say",
+                "ask_again",
+                "refuse"
+              ],
+              "description": "What follows. \"say\": the person reads a friendly sentence, and the agent hears nothing. \"ask_again\": the same with a sentence that asks for another text. \"note\": the agent answers, and the record says it. \"refuse\": the text does not go on. In a flow the step ends with all but \"note\", and \"on_failure\" says what comes then. \"say\" when nothing is written."
+            },
+            "says": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^(?:[a-z]{2,3}|any)$"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                }
+              ],
+              "description": "What the person reads: a text, or one for each language. Without it, a sentence that names the topics."
+            },
+            "away": {
+              "type": "string",
+              "enum": [
+                "go_on",
+                "wait"
+              ],
+              "description": "While nobody can say what a text is about. \"go_on\", also without this field: the agent answers, and the record says it. \"wait\": the text waits."
+            }
+          },
+          "required": [
+            "topics"
+          ],
+          "additionalProperties": false,
+          "description": "The agents of this package speak about these topics alone. The model \"judge\" of the area reads each text, or the search by meaning when there is none."
+        },
+        "sense": {
+          "type": "object",
+          "properties": {
+            "least": {
+              "type": "string",
+              "pattern": "^0\\.[5-9]\\d?$",
+              "description": "From which chance on a text counts as one without sense, from \"0.5\" (strict) to \"0.99\" (careful). \"0.8\" when nothing is written."
+            },
+            "then": {
+              "type": "string",
+              "enum": [
+                "note",
+                "say",
+                "ask_again",
+                "refuse"
+              ],
+              "description": "What follows, with the same words as for \"only_topics\". \"ask_again\" when nothing is written."
+            },
+            "says": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^(?:[a-z]{2,3}|any)$"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                }
+              ],
+              "description": "What the person reads, as for \"only_topics\". Without it, a sentence that asks for another text."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Texts by which nobody means anything: random letters, the same word again and again, broken letters, rows of signs. {} is enough."
         }
       },
       "additionalProperties": false,

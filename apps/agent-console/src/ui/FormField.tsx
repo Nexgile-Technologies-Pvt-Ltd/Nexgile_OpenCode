@@ -59,7 +59,9 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
   )
   const many = Array.isArray(value) ? (value as readonly string[]) : []
   if (kind === 'yes_no' || kind === 'many' || (kind === 'choice' && options.length <= 5)) {
-    const shown = kind === 'yes_no' ? (['yes', 'no'] as const).map((one) => ({ one, words: t(one === 'yes' ? 'runs.yes' : 'runs.no') })) : options.map((one) => ({ one, words: visible(wordsOf(field, one)) }))
+    const all = kind === 'yes_no' ? (['yes', 'no'] as const).map((one) => ({ one, words: t(one === 'yes' ? 'runs.yes' : 'runs.no') })) : options.map((one) => ({ one, words: visible(wordsOf(field, one)) }))
+    // a round button cannot be unchecked, so what is not needed has one to go back to
+    const shown = kind === 'many' || isRequired ? all : [...all, { one: '', words: t('inbox.field.open') }]
     return (
       <fieldset data-field={place} aria-describedby={said} aria-invalid={error !== null}>
         <legend className="mb-1 text-label font-medium">{label}</legend>

@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { ProjectCopy } from '@nexgile/platform-client'
 import { addressInCopy, linksInCopy, type PagesInCopy } from '../project-copy-links.ts'
-import { copyJson, shiftedPhaseDates, type ProjectCopyRow } from '../project-copy.ts'
+import { copyJson, portions, shiftedPhaseDates, type ProjectCopyRow } from '../project-copy.ts'
 
 describe('phase dates of a copy', () => {
   test('the earliest date becomes today and the gaps stay; a phase without dates keeps none', () => {
@@ -30,6 +30,24 @@ describe('phase dates of a copy', () => {
     ])
     expect(shiftedPhaseDates([{ startDate: '2024-02-28', targetDate: '2024-03-31' }], '2027-02-27')).toEqual([{ startDate: '2027-02-27', targetDate: '2027-03-31' }])
     expect(shiftedPhaseDates([], '2026-12-19')).toEqual([])
+  })
+})
+
+describe('BIG-1: the documents of a copy, in portions that go to the database together', () => {
+  const chars = (text: string) => text.length
+  test('no more than so many documents and characters in one; all of them, in their order', () => {
+    expect(portions(['aa', 'bb', 'cc', 'dd', 'ee'], chars, { documents: 2, chars: 100 })).toEqual([['aa', 'bb'], ['cc', 'dd'], ['ee']])
+    expect(portions(['aa', 'bb', 'cc', 'd'], chars, { documents: 9, chars: 4 })).toEqual([['aa', 'bb'], ['cc', 'd']])
+    expect(portions(['a', 'b'], chars, { documents: 2, chars: 100 })).toEqual([['a', 'b']])
+    expect(portions([], chars)).toEqual([])
+  })
+  test('a document that is longer than a portion may be has one of its own', () => {
+    expect(portions(['a', 'long text', 'b', 'c', 'long text', 'long text'], chars, { documents: 9, chars: 4 })).toEqual([['a'], ['long text'], ['b', 'c'], ['long text'], ['long text']])
+    expect(portions(['long text'], chars, { documents: 9, chars: 4 })).toEqual([['long text']])
+  })
+  test('a project that is full goes in ten, and texts as long as one may be do not come all at once', () => {
+    expect(portions(Array.from({ length: 1_000 }, () => 'x'.repeat(4_000)), chars).map((p) => p.length)).toEqual(Array(10).fill(100))
+    expect(Math.max(...portions(Array.from({ length: 100 }, () => 'x'.repeat(1_000_000)), chars).map((p) => p.length))).toBeLessThanOrEqual(4)
   })
 })
 

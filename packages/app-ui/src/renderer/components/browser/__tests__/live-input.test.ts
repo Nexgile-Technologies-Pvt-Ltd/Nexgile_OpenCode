@@ -267,8 +267,8 @@ describe('refusals', () => {
     const t = setup(() => ({ accepted: false, applied: 0, reason: 'unknown-instance' }))
     t.input.push(key('a'))
     await t.advance(0)
-    expect(t.refusals.map(refusalText)).toEqual(['cloud.browser.closed'])
-    expect(refusalText('too-large')).toBe('cloud.browser.inputTooLarge')
+    expect(t.refusals.map(refusalText)).toEqual(['closed'])
+    expect(refusalText('too-large')).toBe('tooLarge')
     for (const quiet of ['not-holder', 'rate', 'invalid', 'dialog-open', 'failed'] as const) expect(refusalText(quiet)).toBeNull()
   })
 
@@ -456,6 +456,15 @@ describe('the clipboard', () => {
     expect(t.sent.filter(event => event.kind === 'text')).toEqual([{ kind: 'text', text: 'pasted text' }, { kind: 'text', text: 'pasted text' }])
     // The V key itself never reaches the page
     expect(t.sent.filter(event => event.kind === 'key' && event.key.toLowerCase() === 'v' && event.action === 'down').map(event => (event as { modifiers?: number }).modifiers)).toEqual([0, 2 | 1])
+  })
+
+  test('a button pastes like Ctrl+V, and not while the person only watches', async () => {
+    const spy = spyClipboard(async () => 'pasted text')
+    const t = keysSetup()
+    await t.keys.paste()
+    expect(t.sent).toEqual([{ kind: 'text', text: 'pasted text' }])
+    await keysSetup({ interactive: false }).keys.paste()
+    expect(spy.calls).toBe(1)
   })
 
   test('a refused clipboard permission says so and sends nothing', async () => {

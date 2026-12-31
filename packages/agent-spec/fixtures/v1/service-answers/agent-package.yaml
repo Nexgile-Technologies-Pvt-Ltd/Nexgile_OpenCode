@@ -1,0 +1,7 @@
+# One search over several knowledge bases: docs/agents/knowledge-bases.md, "Several bases as one"
+format: nexgile.agents/v1
+name: service-answers
+version: "1.0.0"
+title: Answers from all knowledge bases of the service
+description: Answers questions of employees from several knowledge bases at once, and says in which one it stands.
+owner: role:service-lead

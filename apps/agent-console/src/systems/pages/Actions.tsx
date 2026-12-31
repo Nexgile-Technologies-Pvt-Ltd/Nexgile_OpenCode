@@ -1,7 +1,7 @@
 /** The actions and starts of a system as a list, and the chosen one in full: its fields, its limits, what a second request does, and an example. */
 import { CatalogueSearch } from '@nexgile/agent-connectors/search'
 import { type ShownExample, type ShownExamples, loadExamples, summaryOf } from '@nexgile/agent-connectors/late'
-import { type ActionDescription, type AppDescription, isList, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type AppDescription, isList, leavesRecord, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { isForPeopleOnly } from '@nexgile/agent-connectors/rights'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
@@ -21,6 +21,7 @@ import { linesOf } from '../fields.ts'
 import { Right } from '../parts.tsx'
 import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
 import type { TryItProps } from '../tries/TryIt.tsx'
+import { Leaves, LetIn } from './Facts.tsx'
 import { Lacks } from './Lacks.tsx'
 import type { OfSystemProps } from './SystemPage.tsx'
 
@@ -52,7 +53,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
   const isShown = (kind: string, id: string): boolean => found === null || found.has(`${kind}/${id}`)
   const shown = actions.filter(([id, one]) => isShown('action', id) && IS_OF[kind](one, now) && (part === '' || one.part === part))
   // a start is no action, so it stands there only when nobody asked for a kind of action
-  const begins = kind === 'all' && part === '' ? starts.filter(([id]) => isShown('start', id)) : []
+  const begins = kind === 'all' ? starts.filter(([id, one]) => isShown('start', id) && (part === '' || one.part === part)) : []
   const kinds = KINDS.filter((one) => one === 'all' || actions.some(([, action]) => IS_OF[one](action, now)))
   const isNothing = shown.length + begins.length === 0
   useHeard(() => (isNothing ? t('connections.actions.find.none') : ''), { when: isNothing })
@@ -105,6 +106,8 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
             )}
           </div>
         )}
+        <Leaves app={app} />
+        <LetIn app={app} />
         {isNothing && <p>{t('connections.actions.find.none')}</p>}
         {shown.length > 0 && (
           <Table
@@ -321,6 +324,25 @@ function Before({ asks, isPlain }: { asks: ReturnType<typeof askedBefore>; isPla
   return <>{isPlain ? '–' : t(asks === null ? 'connections.actions.before.none' : 'connections.actions.asks.never')}</>
 }
 
+const worksAsProgram = ({ sign_in: { program, certificate } }: AppDescription): boolean => (program ?? certificate) !== undefined
+
+/** With whose account it works, and who over there has to agree before anybody can. */
+function WhoseAccount({ app, one }: { app: AppDescription; one: Needing }) {
+  const { t } = useTexts()
+  if (app.sign_in.consent === undefined) return null
+  const whose = !worksAsProgram(app) ? 'accounts' : isForPeopleOnly(app, one) ? 'people' : 'program'
+  const needed = [...new Set([one.right, ...Object.values(one.right_with ?? {})].flatMap((right) => rightsOf({ right })))]
+  const first = needed.filter((right) => app.rights[right]?.by_administrator)
+  // a system that names no such right says nothing about who agrees
+  const isKnown = Object.values(app.rights).some((right) => right.by_administrator)
+  return (
+    <div className="mt-2 space-y-1">
+      <p>{t(`connections.actions.account.${whose}`)}</p>
+      {isKnown && needed.length > 0 && <p>{first.length > 0 ? t('connections.actions.account.administrator', { system: app.name, rights: first.join(', ') }) : t('connections.actions.account.themselves')}</p>}
+    </div>
+  )
+}
+
 type Needing = Pick<ActionDescription, 'right' | 'right_with' | 'input'> & Partial<Pick<ActionDescription, 'person_only'>>
 /**
  * What it needs. `inFull` also says what it needs in place of it when a field says something, such as the address of a shared mailbox. The list
@@ -330,12 +352,14 @@ function Rights({ app, one, missing, inFull = false }: { app: AppDescription; on
   const { t, language } = useTexts()
   const rights = rightsOf(one)
   const others = Object.entries(one.right_with ?? {}).filter(([, right]) => inFull || rightsOf({ right }).some((name) => missing.has(name)))
-  const isForPeople = inFull && (app.sign_in.program ?? app.sign_in.certificate) !== undefined && isForPeopleOnly(app, one)
+  // where people agree with their own accounts, a sentence of its own says it
+  const isForPeople = inFull && app.sign_in.consent === undefined && worksAsProgram(app) && isForPeopleOnly(app, one)
   const list = (all: readonly string[]) =>
     all.map((right) => (
       <span key={right} title={app.rights[right]?.title[language]} className="block">
         <Right name={right} />
         {app.rights[right]?.by_administrator && <span className="text-muted-foreground"> {t('connections.actions.right.administrator')}</span>}
+        {app.rights[right]?.by_vendor && <span className="text-muted-foreground"> {t('connections.actions.right.vendor', { system: app.name })}</span>}
         {missing.has(right) && <span className="font-medium text-destructive"> {t('connections.actions.missing')}</span>}
       </span>
     ))
@@ -368,7 +392,9 @@ function Details({ heading, app, open, only = {}, isAllowed: isHere, missing }: 
   const { kind, id, one } = open
   const bounds = kind === 'action' ? Object.entries(one.bounds ?? {}).filter(([field]) => !Object.hasOwn(only, field)) : []
   const [first, others] = [bounds.filter(([, { needed }]) => needed), bounds.filter(([, { needed }]) => !needed)].map((some) => some.map(([field]) => field).join(', '))
+  const leaves = kind === 'action' ? leavesRecord(app, one) : null
   const limits = [
+    ...(leaves ? [leaves.hours === 0 ? t('connections.actions.leaves.run') : leaves.hours > 48 ? t('connections.actions.leaves.days', { count: Math.floor(leaves.hours / 24) }) : t('connections.actions.leaves.hours', { count: leaves.hours })] : []),
     ...Object.entries(only).map(([field, values]) => t('connections.actions.limits.only', { field, values: values.map(visible).join(', ') })),
     ...(first ? [t('connections.actions.limits.only.needed', { fields: first })] : []),
     ...(others ? [t('connections.actions.limits.only.possible', { fields: others })] : []),
@@ -405,6 +431,7 @@ function Details({ heading, app, open, only = {}, isAllowed: isHere, missing }: 
       <div>
         <h3 className="mb-1 font-semibold">{t('connections.actions.system')}</h3>
         <Rights app={app} one={one} missing={missing} inFull />
+        <WhoseAccount app={app} one={one} />
       </div>
       <Example app={app} kind={kind} id={id} />
       <p>

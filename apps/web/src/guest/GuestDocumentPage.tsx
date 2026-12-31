@@ -35,8 +35,9 @@ import type { GuestOrg } from './orgs'
 import { guestDocumentPath, guestHomePath } from './paths'
 import { GUEST_RECHECK_MS } from './recheck'
 import { setGuestWelcome, useGuestWelcome } from './welcome'
-// the one panel a guest has (registered with `guest: true`)
+// the panels a guest has (registered with `guest: true`)
 import '../specs/comments'
+import '../specs/depth'
 import '../specs/summaries/shared-look'
 
 /** A burst of changed rights is one read. */

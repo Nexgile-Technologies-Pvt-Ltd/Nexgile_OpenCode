@@ -8,6 +8,7 @@ import {
 } from '@nexgile/agent-spec/content'
 import { allowsMemoryService, findLawSet, isSameWritten, KNOWN_MEMORY_SERVICES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
+import type { FitChange, FitRules } from './fit-rules'
 
 /** The own rules of the organisation, and beside them the ready sets that are on (SAF-8). */
 export type Rules = ShownRules & Pick<WrittenRules, 'sets'>
@@ -28,9 +29,9 @@ const said = <T extends object>(fields: T): T => Object.fromEntries(Object.entri
 
 /** Whatever says nothing any more is left out, so that a version never holds an empty list. */
 export function withContent(rules: Rules, change: Partial<Content>): Rules {
-  const { harm, sources, ...others } = { ...rules.content, ...change }
-  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person
-  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }) } })
+  const { harm, sources, sense, ...others } = { ...rules.content, ...change }
+  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person. And an empty `sense`: the usual rule about texts without any
+  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }), ...(sense && { sense }) } })
 }
 
 // ── kinds of data ────────────────────────────────────────────────────────────
@@ -106,6 +107,14 @@ export const withHarmSetting = (change: (was: HarmSetting) => HarmSetting): Chan
 export const sourcesOf = ({ content }: Rules): SourcesRule | null => (content?.sources ? sourcesRuleOf(content.sources) : null)
 /** Both parts are written, so that a version says what somebody has seen when they chose. Null: it says nothing any more. */
 export const withSources = (change: Partial<SourcesRule> | null): Change => (rules) => withContent(rules, { sources: change === null ? undefined : { ...(sourcesOf(rules) ?? sourcesRuleOf({})), ...change } })
+
+// ── only these topics, and texts without sense ───────────────────────────────
+
+export const fitRulesOf = ({ content }: Rules): FitRules => ({ onlyTopics: (content?.onlyTopics ?? null) as FitRules['onlyTopics'], sense: (content?.sense ?? null) as FitRules['sense'] })
+export const withFit = (change: FitChange): Change => (rules) => {
+  const { onlyTopics, sense } = change(fitRulesOf(rules))
+  return withContent(rules, { onlyTopics: (onlyTopics ?? undefined) as Content['onlyTopics'], sense: (sense ?? undefined) as Content['sense'] })
+}
 
 // ── checks outside ───────────────────────────────────────────────────────────
 

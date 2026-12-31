@@ -4,7 +4,7 @@ import { Sparkles, SquareKanban } from 'lucide-react'
 import { navigateShell } from '../../shell/router'
 import { openSheet, type SheetRef } from '../components/sheet-address'
 import { headOf, pathOf } from './map-layout'
-import { LINE, LINE_HEIGHT, MARK, NAME, outlineOf, PAD, padOf, STATE, WORD, type Scene, type SceneArrow, type SceneBox } from './map-scene'
+import { CALLED, LINE, LINE_HEIGHT, MARK, NAME, outlineOf, PAD, padOf, STATE, WORD, type Scene, type SceneArrow, type SceneBox } from './map-scene'
 
 /** In the style, which a sheet on paper leaves alone. */
 const STATE_STYLE = { fontSize: STATE.size, fontWeight: STATE.weight } as const
@@ -45,7 +45,8 @@ export const BoxDrawing = memo(function BoxDrawing({ box }: { box: SceneBox }) {
   const x = isMiddle ? width / 2 : box.isRightToLeft ? width - pad : pad
   const anchor: 'middle' | 'end' | undefined = isMiddle ? 'middle' : box.isRightToLeft ? 'end' : undefined
   const text = { x, ...(anchor ? { anchor } : {}) }
-  const lineTop = above + box.name.length * LINE_HEIGHT.name
+  const calledTop = above + box.name.length * LINE_HEIGHT.name
+  const lineTop = calledTop + box.called.length * LINE_HEIGHT.called
   const stateTop = lineTop + box.line.length * LINE_HEIGHT.line
   // the state of an open part stands beside its name
   const markTop = stateTop + (state && shape !== 'open' ? LINE_HEIGHT.state : 0)
@@ -56,6 +57,7 @@ export const BoxDrawing = memo(function BoxDrawing({ box }: { box: SceneBox }) {
       {shape === 'group' && <path className="map-outline" d={outline} transform="translate(4 4)" />}
       <path className="map-outline" d={outline} data-map-outline="" />
       <Lines className="map-name" lines={box.name} {...text} y={above} height={LINE_HEIGHT.name} font={NAME} />
+      {box.called.length > 0 && <Lines className="map-called" lines={box.called} {...text} y={calledTop} height={LINE_HEIGHT.called} font={CALLED} />}
       {box.line.length > 0 && <Lines className="map-line" lines={box.line} {...text} y={lineTop} height={LINE_HEIGHT.line} font={LINE} />}
       {state && (shape === 'open' ? (
         <>

@@ -25,6 +25,7 @@ import { cutText } from '../feature-rechecks/findings.ts'
 import { suggestionsOf } from '../feature-rechecks/store.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { reportJobWeaknesses } from '../job-weaknesses.ts'
+import { modelByStep } from '../recovery/step-models.ts'
 import { rulesOfFeature, wordingKey } from '../rule-certainty.ts'
 import { checkCodeSources, type CodeOutcome } from '../rule-evidence/check.ts'
 import { projectWritingStandard } from '../templates.ts'
@@ -98,6 +99,7 @@ export function secondLookKind(envOf: () => SecondLookEnv): AgentJobKind {
   return {
     kind: SECOND_LOOK_KIND,
     automatable: false,
+    modelOf: modelByStep('second_look'),
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'workItemIds', 'sources'])

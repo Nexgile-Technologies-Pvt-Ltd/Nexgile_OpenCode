@@ -6,8 +6,8 @@ import { documentLook } from '../document-look'
 import type { TreeNode, TreeRow } from '../spec-tree'
 
 const row = (over: Partial<TreeNode>): TreeRow => ({ node: { kind: 'features', key: 'features', title: 'Features', href: null, flags: { open: 0, mine: 0 }, children: [], ...over } as TreeNode, expanded: false }) as TreeRow
-const look = (over: Partial<TreeNode>, isCounted = true) => {
-  const { words, mark } = documentLook(i18n.t, row(over), isCounted)
+const look = (over: Partial<TreeNode>, isCounted = true, below?: number) => {
+  const { words, mark } = documentLook(i18n.t, row(over), isCounted, below)
   const html = mark ? render(createElement('span', null, mark)) : ''
   return { words, suggested: /data-suggestions-mark="(\d+)"/.exec(html)?.[1], shown: /data-number="([^"]+)"/.exec(html)?.[1], flags: /data-count="(\d+)"/.exec(html)?.[1], text: textOf(html).trim() }
 }
@@ -24,5 +24,24 @@ describe('what stands after the name', () => {
   })
   test('a large number is short on the row and whole in the words', () => {
     expect(look({ suggestions: 140 })).toMatchObject({ words: '140 suggestions to accept or reject', suggested: '140', shown: '99+' })
+  })
+  test('BIG-1: in a long tree how many stand below, read out first; a row with none says nothing', () => {
+    expect(look({}, true, 1_187)).toEqual({ words: '1,187 inside', suggested: undefined, shown: undefined, flags: undefined, text: '1,187' })
+    expect(look({ suggestions: 1, flags: { open: 2, mine: 0 } }, true, 12)).toMatchObject({ words: '12 inside, 2 open flags, 1 suggestion to accept or reject', suggested: '1', flags: '2' })
+    expect(look({}, true, 0)).toEqual(look({}))
+  })
+  test('DPH-6: how many cases have no answer, a mark for a page that is complete, and nothing for one that nobody looked at', () => {
+    const depth = (open: number, state: 'open' | 'complete' | 'unchecked' | 'empty') => ({ requirements: 14, criteria: 163, open, unchecked: 0, state })
+    const marked = (over: Partial<TreeNode>) => {
+      const { words, mark } = documentLook(i18n.t, row(over), true)
+      const html = mark ? render(createElement('span', null, mark)) : ''
+      return { words, mark: /data-depth-mark="([^"]+)"/.exec(html)?.[1], shown: /data-number="([^"]+)"/.exec(html)?.[1], title: /title="([^"]+)"/.exec(html)?.[1] }
+    }
+    expect(marked({ openCases: 6, depth: depth(6, 'open') })).toEqual({ words: '6 cases without an answer', mark: '6', shown: '6', title: '6 cases without an answer. 14 requirements, 163 criteria' })
+    expect(marked({ openCases: 1_200 })).toEqual({ words: '1,200 cases without an answer', mark: '1200', shown: '99+', title: '1,200 cases without an answer' })
+    expect(marked({ openCases: 0, depth: depth(0, 'complete') })).toEqual({ words: 'every case has an answer', mark: 'complete', shown: undefined, title: 'every case has an answer. 14 requirements, 163 criteria' })
+    for (const state of ['unchecked', 'empty'] as const) expect(marked({ openCases: 0, depth: depth(0, state) })).toEqual({ words: '', mark: undefined, shown: undefined, title: undefined })
+    // beside what is open on it, and in one list with it
+    expect(look({ openCases: 2, suggestions: 1, flags: { open: 3, mine: 0 } }).words).toBe('3 open flags, 1 suggestion to accept or reject, 2 cases without an answer')
   })
 })

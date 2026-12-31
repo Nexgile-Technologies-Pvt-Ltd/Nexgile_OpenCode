@@ -84,8 +84,9 @@ Without a stand-in, those who were asked have all of this time: with a deadline 
 
 ## What a person can say
 
-- **Yes**, for exactly what is shown. A yes with changes does not exist.
+- **Yes**, for exactly what is shown. A yes with changes does not exist. It can say [when it goes out](#a-yes-for-later).
 - **No**, with a reason. The person can add what they want instead, such as 300.00 in place of 500.00. The run may then ask with that, as a new request.
+- **"Change the text"**, where an agent wants to send or publish something and the page shows its text. The person writes it as it should be. For the Runtime this is a no with what they want instead: the agent reads it and can ask again with it, and another person says yes, because the text is theirs.
 - **A question back.** The person who started the run answers it; when a schedule or an event started the run, or that person has left, the operators do. The clock goes on. The answer stands beside the request, and is a part of what the approver saw. At most 20 for one approval.
 - **"Give it to the stand-in"**, before the deadline. The last end stays.
 - **Yes to several at once**, only when the package says why they are alike (`approval.together`), and only for open approvals of the same action, rule and currency that this person may decide. Each is a decision of its own: one that somebody was faster with does not hold up the others.
@@ -97,6 +98,22 @@ When two people answer at the same moment, the first answer counts, and the seco
 The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word, with the name and the SHA-256 of [each file](files.md#who-can-open-a-file) with which the run began. In that text, signs that nobody sees are written out, letters that only look like Latin ones are named, and a text that would look like no value, or that begins or ends with a space, stands in quotation marks. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
 
 A field that [names the person](package-format.md#the-person-in-an-action) for whom the run works stands there with their name and "from the list of people": neither the agent nor a text has written it.
+
+## A yes for later
+
+Where the page shows [what would come of it](#what-would-come-of-it), such as a post or a mail, a yes can say when it goes out: tomorrow at nine, or a day and a time that the person names, in their own time zone. The Runtime waits until then, not the other system, so it works the same for every connection.
+
+- **Nothing leaves before.** The approval stays open with its time (`goesAt`), and the step of the run waits. It is no answer yet for whoever asks whether there was one.
+- **It can be stopped until then.** Everybody who may decide the approval can still say no, with a reason. Whoever has said yes can also name another time, or send it at once. After its time neither is possible.
+- **It is looked at once more at its time.** The system is asked again what would come of it. When that is something else by now, such as another name of the account or another picture, the yes does not fit any more, and people are asked anew with what is different. When what it is about is gone, the step fails and nothing is written.
+- **Whoever said yes must be allowed to decide at that time too.** When they have lost the role or their account is closed, somebody is asked anew.
+- **An hour late is too late.** When no program ran at its time, or a stop held everything back, it still goes out within one hour. After that somebody is asked anew: a greeting for the morning is wrong in the evening.
+- **The latest time** is the end of the step or of the workflow, the time until which the system takes it (Instagram takes an answer for 24 hours), or 90 days, whichever comes first (`latest`). A yes is for now alone where the action has nothing to show, where something is taken back, in a test, and where another program than a run waits for the answer, such as one that calls over MCP.
+- **Where two people are needed**, each names a time or none, and it goes out at the later one.
+- In the inbox of the Console it leaves the list of what waits, and stands under **Goes out later**, in the order of its times. The overview counts it apart.
+- A card in a chat program has a yes for now alone. When somebody has put the approval off in the Console, their card says so.
+
+The [record](record.md) keeps each yes with its time (`approval.said`, `goesAt`), also when the same person names another one. `POST /api/v1/areas/{area}/approvals/{id}/decide` takes `goesAt` with a yes; the answers `time_wrong`, `time_over`, `time_too_late` and `no_later` say why a time was not taken.
 
 ## Questions
 

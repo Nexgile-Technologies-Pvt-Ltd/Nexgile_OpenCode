@@ -228,6 +228,14 @@ describe('a source in the list', () => {
     const statement = textOf(view([source({ kind: 'statement', name: null, ...other, quote: 'Decided by <b>Ana</b>' })]))
     expect(statement).toContain('Decided by <b>Ana</b>')
   })
+  test('WHL-7: words of the description or of a product page say in which text they stand; what somebody said has no name', () => {
+    const other = { fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null } as const
+    const named = view([source({ kind: 'statement', name: 'Project description', headingPath: ['Payments'], ...other, quote: 'A paid order is final.' })])
+    expect(textOf(named)).toMatch(/Project description.*Payments.*A paid order is final\./)
+    expect(named).toContain('data-source-name')
+    expect(named).not.toContain('/open-points/')
+    expect(view([source({ kind: 'statement', name: null, headingPath: null, ...other, quote: 'Only by card.' })])).not.toContain('data-source-name')
+  })
   test('how it came to be, when it was not named by hand', () => {
     expect(textOf(view([source({ origin: 'note' })]))).toContain(en('specs.sources.foundInNote'))
     expect(textOf(view([source({ origin: 'imported' })]))).toContain(en('specs.sources.imported'))

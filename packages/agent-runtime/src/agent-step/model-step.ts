@@ -3,11 +3,12 @@
  * step as the call, right before it. What is saved is the answer with its cost, so a restart never pays for it again.
  */
 
-import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, ModelWatch, RunScope, StopQuestion, Stops } from '../contracts/index.ts'
+import { type DurableContext, type Json, type ModelAnswer, type ModelClient, type ModelName, type ModelRequest, type ModelWatch, RunCanceled, type RunScope, type StopQuestion, type Stops } from '../contracts/index.ts'
 import { LONGEST_TIMER_MS } from '../engine/settings.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type Budgets, type CallUse, type SharedBudget, unweighable } from './budget.ts'
 import type { ContentNote } from '../content-checks/note.ts'
+import { type CallRecord, wasSent } from './call-record.ts'
 import type { CheckedRequest } from './content-step.ts'
 import { asMoney, type HighestUse, type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
 import type { AnswerEnd } from './pi-messages.ts'
@@ -19,7 +20,7 @@ import { modelOptions, RECORD_OPTIONS } from './steps.ts'
  * Waiting times before a call is tried again, when the provider names none. The client has tried for a short time
  * already; these are the longer ones, in which the run waits in the engine.
  */
-const RETRY_AFTER_MS = [10_000, 60_000, 300_000]
+export const RETRY_AFTER_MS = [10_000, 60_000, 300_000]
 /** While somebody looks at the page and waits for the answer. Then they hear that there is none, and can ask for it again. */
 const WATCHED_RETRY_AFTER_MS = [3_000, 10_000]
 /** A provider that wants a longer pause than this gives no answer to somebody who waits. */
@@ -56,7 +57,8 @@ type SavedCall = {
   /** What was taken from the shared budgets, and what the call did use. */
   taken: Array<{ id: string; cost: number; tokens: number }>
 } & (
-  | { kind: 'limit'; hit: LimitHit }
+  /** `cut`: the call that was at work when the time of the step was over. */
+  | { kind: 'limit'; hit: LimitHit; cut?: { answer: ModelAnswer; note: ContentNote; isCounted?: true } }
   | { kind: 'stopped'; stopId: string }
   /** Other agents have taken what is left of a shared budget, and may give some of it back. */
   | { kind: 'crowded' }
@@ -126,6 +128,8 @@ export interface ModelStepInput {
    * own: when it fails, the paid answer is not lost with it.
    */
   report: (key: string, answer: ModelAnswer | null, note: ContentNote, more?: Reported) => Promise<void>
+  /** Keeps the call while it is on its way, for a run that is canceled in its middle. Left out: nobody does. */
+  atWork?: Pick<CallRecord, 'begins' | 'breaksOff'>
 }
 /** `over`: is told when the call stands in the record. The step does not wait for what comes of it. */
 export interface Reported {
@@ -172,9 +176,12 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     const saved = await oneCall(input, key, stopped, { again: hasWaited, forRoom: hasWaitedForRoom }, waiting)
     addUse(use, saved, input.waitsForModel)
     if (saved.taken.length > 0) await settle(input, key, saved.taken)
+    const over = () => void input.room!.endCall({ areaId: input.scope.areaId, runId: input.scope.runId, callKey: key }).catch(() => {})
     if (saved.kind === 'limit') {
-      const what = waitsFor(saved.hit.code)
-      if (what === null) return saved
+      const { hit, cut } = saved
+      if (cut) await report(key, cut.answer, cut.note, cut.isCounted && { over })
+      const what = waitsFor(hit.code)
+      if (what === null) return { kind: 'limit', hit }
       await ctx.sleepUntil(latest(later(ctx.now(), pauseFor(what))))
       continue
     }
@@ -203,7 +210,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     const { answer } = saved
     hasWaited = false
     const { isCounted, shown } = saved
-    await report(key, answer, saved.note, { ...(shown && { shown }), ...(isCounted && { over: () => void input.room!.endCall({ areaId: input.scope.areaId, runId: input.scope.runId, callKey: key }).catch(() => {}) }) })
+    await report(key, answer, saved.note, { ...(shown && { shown }), ...(isCounted && { over }) })
     if (answer.kind === 'answer') return answer.ended === 'enough' ? { kind: 'not_wanted' } : { kind: 'answered', answer: { ...answer, ended: answer.ended } }
     if (answer.code === 'stopped' && !input.goesElsewhere) {
       // The next question names the model and finds the stop. When it finds none, the client could not ask, and may ask again after a while
@@ -225,17 +232,21 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
 }
 
 async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, { again, forRoom }: { again: boolean; forRoom: boolean }, waiting: Waiting): Promise<SavedCall> {
-  const { ctx, models, stops, room, limits, budgets, shared, use, scope, who } = input
+  const { ctx, models, stops, room, limits, budgets, shared, use, scope, who, atWork } = input
   const leftMs = Math.max(0, limits.activeMs - use.activeMs)
   const lost = { calls: 0, interrupted: 0, cost: 0, tokens: 0 }
   const taken: SavedCall['taken'] = []
-  const saved = await ctx.step(
+  let model: ModelName | null = null
+  /** What came of the call that this program has made, until the engine has it. */
+  let answered: ModelAnswer | null = null
+  const step = ctx.step(
     key,
     async (_attempt, stepSignal, interrupted): Promise<Json> => {
       // the run would go on with what it began with, while somebody has repaired it or has given the area another model for one that stays away
       if (waiting.for === 'repair' || waiting.times > RETRY_AFTER_MS.length) await models.takeRepair?.(input.request)
       const mostOf = async (request: ModelRequest, pictureTokens: number) => {
         const price = await models.highestCost(request)
+        model = price.model ?? null
         const tokens = highestTokens(request, input.counted, pictureTokens)
         const ofOne = { cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null, tokens }
         // a model can be left for the next one of its list after it began to work, and then two are paid
@@ -308,37 +319,75 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         return { kind: 'no_room', until: may.kind === 'waits' ? may.until.toISOString() : null, message: may.message, ms: 0, lost, taken }
       }
       const isCounted = may?.isCounted === true
+      const endsHere = async () => {
+        // when this fails too, its place is free after its time
+        if (isCounted) await room!.endCall({ areaId: scope.areaId, runId: scope.runId, callKey: key }).catch(() => {})
+      }
+      const { cost: usd, tokens } = weight.ofOne
+      const unknown: ModelAnswer = {
+        kind: 'failed', code: 'canceled', message: '', retryAfterMs: null, model, tries: model ? [{ connection: model.connection, model: model.model, failure: 'canceled' }] : [],
+        usage: { input: Math.max(0, tokens - request.maxOutputTokens), output: request.maxOutputTokens, cacheRead: 0, cacheWrite: 0, estimated: true }, costUsd: usd === null ? null : asMoney(usd),
+      }
+      if (atWork && !(await atWork.begins(key, request, unknown))) {
+        await endsHere()
+        for (const one of taken) Object.assign(one, { cost: 0, tokens: 0 })
+        throw new RunCanceled(scope.runId, 'The run is over.')
+      }
 
       const timer = new AbortController()
       const timeout = setTimeout(() => timer.abort(), Math.min(leftMs, LONGEST_TIMER_MS))
       const started = performance.now()
+      // of a call that was cut off, nobody knows what the vendor counts. It counts with the most that it can have cost
       const countAsLost = () => {
         lost.calls++
         lost.cost += most.cost
         lost.tokens += most.tokens
       }
+      /** What came of it. Null: whoever makes the call only broke it off. */
+      let answer: ModelAnswer | null = null
       try {
-        const call = () => models.call({ ...request, ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
-        const answer = await (watch?.during?.(call) ?? call())
-        await watch?.ends(answer)
-        if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
-        // the first thing that is written down of it
-        const kept = { answer: await input.clean(answer, stepSignal), note, ...(answer.hadPictures && { shown: checked.shown }) } as unknown as { [key: string]: Json }
-        return { kind: 'called', ...kept, ms: since(started), lost, taken, ...(watch?.hasShown() && { isShown: true }), ...(isCounted && { isCounted: true }) }
+        const call = () => models.call({ ...request, tellsWhenCut: true, ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        answer = await (watch?.during?.(call) ?? call())
+        if (!stepSignal.aborted && !(answer.kind === 'failed' && answer.code === 'canceled')) {
+          answered = answer
+          await watch?.ends(answer)
+          if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
+          // the first thing that is written down of it
+          const kept = { answer: await input.clean(answer, stepSignal), note, ...(answer.hadPictures && { shown: checked.shown }) } as unknown as { [key: string]: Json }
+          return { kind: 'called', ...kept, ms: since(started), lost, taken, ...(watch?.hasShown() && { isShown: true }), ...(isCounted && { isCounted: true }) }
+        }
       } catch (error) {
-        // nothing of it comes into the record. When this fails too, its place is free after its time
-        if (isCounted) await room!.endCall({ areaId: scope.areaId, runId: scope.runId, callKey: key }).catch(() => {})
-        // The call was cut off, so nobody says what it cost. It counts with the most that it can have cost.
-        watch?.drop()
-        countAsLost()
-        if (stepSignal.aborted || !timer.signal.aborted) throw error
-        return { kind: 'limit', hit: { ...outOfTime(limits) }, ms: since(started), lost, taken }
+        if (!stepSignal.aborted && !timer.signal.aborted) {
+          watch?.drop()
+          countAsLost()
+          await endsHere()
+          throw error
+        }
       } finally {
         clearTimeout(timeout)
       }
+      // The call was cut off
+      watch?.drop()
+      countAsLost()
+      const came: ModelAnswer = answer ?? unknown
+      const isSent = wasSent(came)
+      // No step of a canceled run begins any more. Its end writes the call down and gives back its place
+      if (stepSignal.aborted || !isSent) if (!(await atWork?.breaksOff(key, request, came))) await endsHere()
+      if (!stepSignal.aborted) {
+        // nobody has looked at the words yet, so they are not kept
+        const told = came.kind === 'answer' ? { ...came, message: { role: 'assistant', text: '', toolCalls: [], vendor: null } } : came
+        return { kind: 'limit', hit: { ...outOfTime(limits) }, ...(isSent && { cut: { answer: told, note, ...(isCounted && { isCounted: true }) } as unknown as Json }), ms: since(started), lost, taken }
+      }
+      if (answer && taken.length > 0) await budgets.settle(scope.areaId, taken.at(-1)!.id, useOf(answer)).catch(() => {})
+      throw stepSignal.reason
     },
     modelOptions(leftMs),
   )
+  const saved = await step.catch(async (error: unknown) => {
+    // the answer was there, and the engine took nothing of this run any more
+    if (answered && RunCanceled.is(error)) await atWork?.breaksOff(key, input.request, answered)
+    throw error
+  })
   // a version before the shared budgets saved nothing about them, and its runs go on in this one
   return { taken: [], ...(saved as object) } as unknown as SavedCall
 }
@@ -396,7 +445,7 @@ export function highestTokens(request: ModelRequest, counted: { messages: number
 }
 
 /** How long a step waits before it asks a model again that has been away for so long. */
-const awayPauseMs = (awayMs: number): number => Math.min(Math.max(Math.round(awayMs / 4), AWAY_PAUSE_MS.least), AWAY_PAUSE_MS.most)
+export const awayPauseMs = (awayMs: number): number => Math.min(Math.max(Math.round(awayMs / 4), AWAY_PAUSE_MS.least), AWAY_PAUSE_MS.most)
 
 export function retryWait(waitMs: number, askedMs: number | null): number {
   return Math.min(Math.max(waitMs, askedMs ?? 0), LONGEST_WAIT_MS)

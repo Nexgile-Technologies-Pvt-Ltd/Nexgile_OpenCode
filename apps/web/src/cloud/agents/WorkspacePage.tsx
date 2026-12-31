@@ -62,7 +62,9 @@ import { ShellFrame } from '../../shell/ShellFrame'
 import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { useWholeTitle } from '../../shell/titles'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
+import { pullRequestReview } from '../review/PullRequestReview'
 import { answerHandoffs } from './answer-handoffs'
+import { threadMachines } from '../threads/ThreadMachine'
 import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -75,6 +77,7 @@ import { takeChatConnection } from './chat-launch'
 import { forgetTrustReturn, goBackAfterTrust, useTrustReturn } from './trust-return'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
+import { hostTaskStarts } from '../tasks/host-task-starts'
 
 /**
  * The start the page asked for was refused: the environment runs as many runners as it may (OPS-13), or a limit of the plan
@@ -381,6 +384,11 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // SAG-03: a skill page publishes to this organisation's Skills Library, for people who may publish
   const libraryOrganisation = useMemo(() => (roleAllows(org.role, 'skills.publish') ? { id: org.orgId, name: org.name } : undefined), [org.orgId, org.name, org.role])
   const useAnswerHandoffs = useMemo(() => answerHandoffs({ orgId: org.orgId, slug: org.slug, role: org.role }), [org.orgId, org.slug, org.role])
+  // PRQ-1: what the automatic review found, on the cards of pull requests
+  const PullRequestReview = useMemo(() => pullRequestReview({ orgId: org.orgId, role: org.role }), [org.orgId, org.role])
+  const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  // MCH-1: the machines that its threads have for themselves
+  const ofThreads = useMemo(() => threadMachines({ client: platform, orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
     if (backTo) forgetTrustReturn()
@@ -446,6 +454,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         return <StatusOverlay kind="capacity" title={t('cloud.capacity.full')} onRetry={retry} />
       case 'failed':
       case 'stopped':
+      case 'line':
         return (
           <Overlay kind={screen}>
             <div className="max-h-full w-full max-w-3xl overflow-y-auto py-4">
@@ -483,7 +492,10 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               memberId={memberId}
               featureFlags={featureFlags}
               libraryOrganisation={libraryOrganisation}
+              PullRequestReview={PullRequestReview}
               useAnswerHandoffs={useAnswerHandoffs}
+              taskStarts={taskStarts}
+              threadMachines={ofThreads}
             />
           </AppBox>
           {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}

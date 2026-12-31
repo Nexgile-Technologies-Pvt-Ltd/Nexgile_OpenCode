@@ -2,6 +2,7 @@
  * The form of a connection to a ready system. The Runtime says which settings the kind has. What this one system wants beside them, such as the name of the
  * site, how somebody signs in there, and what of it an area can allow, its description says (docs/agents/ready-connections.md).
  */
+import { openIn } from '@nexgile/agent-connectors/rights'
 import type { AppDescription, Words as Said } from '@nexgile/agent-connectors/schema'
 import { fieldProblems, isInstalled, isKeyMadeThere, mailboxesOf, secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
 import { type Draft, emptyDraft, type Form, type FormField, linesOf, PEOPLE, type SecretPart } from '../http-services/form.ts'
@@ -83,7 +84,7 @@ export function worksForMore(before: Draft, now: Draft): boolean {
 /** It leads to a made-up copy, and nobody has said so where tests are allowed. The Runtime saves no such one. */
 export const isUnmarkedCopy = ({ values, test }: Draft): boolean => !test && (values.made_up ?? '').trim() !== ''
 
-/** What the area allows. Null: everything that the catalogue has. */
+/** What the area allows. Null: everything that the catalogue has, but for what has to be named (`when_named`). */
 export interface Rules {
   actions: ReadonlySet<string> | null
   starts: ReadonlySet<string> | null
@@ -102,8 +103,16 @@ export function withRules(draft: Draft, rules: Rules): Draft {
   return heldTo(withNobodyAsked({ ...draft, more: { ...more, ...lists } }, free), (id) => [rules.actions, rules.starts].some((list) => list === null || list.has(id)))
 }
 
+/** The actions that these rules allow, in the order of the catalogue. */
+export function allowedBy(app: Pick<AppDescription, 'actions'>, rules: Rules): string[] {
+  const { actions } = openIn(app, rules)
+  return Object.keys(app.actions).filter((id) => actions === null || actions.has(id))
+}
+/** What nobody allows without naming it, because it is more private than the rest. */
+export const toBeNamed = ({ actions }: Pick<AppDescription, 'actions'>): string[] => Object.keys(actions).filter((id) => actions[id]!.when_named)
+
 /** The allowed actions before which a person has to say yes. */
-export const waitingIn = ({ actions }: AppDescription, rules: Rules): string[] => Object.entries(actions).flatMap(([id, { asks_first: asks = [] }]) => (asks.length > 0 && (rules.actions === null || rules.actions.has(id)) ? [id] : []))
+export const waitingIn = (app: Pick<AppDescription, 'actions'>, rules: Rules): string[] => allowedBy(app, rules).filter((id) => (app.actions[id]!.asks_first ?? []).length > 0)
 export const asksNobodyIn = ({ more = {} }: Draft): ReadonlySet<string> => setOf(more[ASKS_NOBODY]) ?? new Set()
 export function withNobodyAsked(draft: Draft, ids: Iterable<string>): Draft {
   const { [ASKS_NOBODY]: _, ...more } = draft.more ?? {}
@@ -135,11 +144,13 @@ export interface Bound {
   isNeeded: boolean
   of: 'values' | 'mail_domains' | 'paths'
 }
-export function boundsOf({ actions, starts = {} }: AppDescription, rules: Rules): Bound[] {
+export function boundsOf(app: AppDescription, rules: Rules): Bound[] {
+  const { actions, starts = {} } = app
   return [
-    ...Object.entries(actions).flatMap(([id, { title, bounds = {} }]) =>
-      rules.actions === null || rules.actions.has(id) ? Object.entries(bounds).map(([field, { needed = false, of }]) => ({ id, title, field, isNeeded: needed, of })) : [],
-    ),
+    ...allowedBy(app, rules).flatMap((id) => {
+      const { title, bounds = {} } = actions[id]!
+      return Object.entries(bounds).map(([field, { needed = false, of }]) => ({ id, title, field, isNeeded: needed, of }))
+    }),
     ...Object.entries(starts).flatMap(([id, { title, only = {} }]) => (rules.starts === null || rules.starts.has(id) ? Object.keys(only).map((field) => ({ id, title, field, isNeeded: false, of: 'values' as const })) : [])),
   ]
 }

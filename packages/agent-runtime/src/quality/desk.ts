@@ -207,6 +207,8 @@ export class QualityDesk {
       const now = clock.now()
       const key = `${all} ${lot.kind}`
       if (this.isResting(key, written, now)) continue
+      // before anything is waited for, so that several that begin at the same moment do not all take the same kind
+      this.lastKind.set(all, lot.kind)
       const today = dayOf(now, await this.timeZoneOf(areaId))
       const work = await store.inArea(areaId, async (tx) => {
         if (Number(await judgingMoneySpent(tx, of, today)) >= Number(money)) return 'no_money'
@@ -222,7 +224,6 @@ export class QualityDesk {
         continue
       }
       if (!work) continue
-      this.lastKind.set(all, lot.kind)
       return this.judgeOne(areaId, work, { setting, lot, key, written, today }, signal)
     }
     return 'nothing'

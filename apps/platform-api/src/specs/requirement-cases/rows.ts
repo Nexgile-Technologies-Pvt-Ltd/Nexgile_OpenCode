@@ -102,7 +102,11 @@ async function giveToOther(tx: OrgTx, documentId: string, sha: string, rows: rea
     if (!to) continue
     const [has] = await tx.named('specs.case_states.has')<{ has: boolean }>`
       select exists (select 1 from requirement_case_states where org_id = ${tx.orgId} and document_id = ${other.id} and anchor = ${to.anchor} and anchor_gone_at is null) as has`
-    if (!has?.has) await moveTo(tx, other.id, to, rows, after)
+    if (!has?.has) {
+      await moveTo(tx, other.id, to, rows, after)
+      // that page's text does not change now, so nothing else says that its numbers do (`depth/facts.ts`)
+      await tx.named('specs.case_states.count_elsewhere')`update spec_documents set depth_revision = null where org_id = ${tx.orgId} and id = ${other.id}`
+    }
     return
   }
 }

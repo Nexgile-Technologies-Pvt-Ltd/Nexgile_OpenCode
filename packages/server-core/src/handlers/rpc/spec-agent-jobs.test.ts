@@ -57,6 +57,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
   /** The sessions of the workspace when the runner starts */
   const leftBehind: Array<{ id: string; workspaceId: string; name: string; hidden?: boolean }> = []
   const listeners = new Set<(e: Completion) => void>()
+  const watchers = new Map<string, Set<(e: unknown) => void>>()
   const usage = new Map<string, { inputTokens: number; outputTokens: number; costUsd: number }>()
   let n = 0
   const complete = (e: Completion) => { for (const l of [...listeners]) l(e) }
@@ -74,6 +75,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
         setUsage: (u) => usage.set(id, { ...usage.get(id)!, ...u }),
         finish: (finalText) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'complete', finalText }),
         fail: () => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'error' }),
+        activity: (event) => { for (const l of watchers.get(id) ?? []) l(event) },
       })
     },
     async cancelProcessing(id: string) {
@@ -87,9 +89,13 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       return u ? { id, model: 'deepseek-chat', tokenUsage: { ...u, totalTokens: u.inputTokens + u.outputTokens, contextTokens: 0 } } : null
     },
     onSessionComplete(l: (e: Completion) => void) { listeners.add(l); return () => listeners.delete(l) },
-    onSessionActivity() { return () => {} },
+    onSessionActivity(id: string, l: (e: unknown) => void) {
+      const own = watchers.get(id) ?? watchers.set(id, new Set()).get(id)!
+      own.add(l)
+      return () => own.delete(l)
+    },
   }
-  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, leftBehind }
+  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, leftBehind, watching: () => [...watchers.values()].reduce((sum, own) => sum + own.size, 0) }
 }
 
 interface FakeTurn {
@@ -97,6 +103,8 @@ interface FakeTurn {
   setUsage(u: Partial<{ inputTokens: number; outputTokens: number; costUsd: number }>): void
   finish(finalText?: string): void
   fail(): void
+  /** An event of the session, as its agent sends it. */
+  activity(event: unknown): void
 }
 
 interface HarnessOptions {
@@ -207,7 +215,7 @@ describe('specs:runAgentJob', () => {
       t.setUsage({ inputTokens: 1200, outputTokens: 300, costUsd: 0.0123 })
       setTimeout(() => t.finish(REPLY), 10)
     })
-    const ack = await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: checkout, llmConnection: 'deepseek', model: 'deepseek-chat' }))
+    const ack = await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: checkout, llmConnection: 'deepseek', model: 'deepseek-chat', thinking: 'off' }))
     expect(ack).toEqual({ sessionId: 's1' })
     expect(h.created).toEqual([{
       workspaceId: WORKSPACE_ID,
@@ -221,6 +229,7 @@ describe('specs:runAgentJob', () => {
         workingDirectory: checkout,
         llmConnection: 'deepseek',
         model: 'deepseek-chat',
+        thinkingLevel: 'off',
       },
       internal: { emitCreatedEvent: false },
     }])
@@ -410,6 +419,21 @@ describe('specs:runAgentJob', () => {
     expect(thrown.logs.join('\n')).not.toContain(FAKE_KEY)
   })
 
+  it('TIM-3: says when the job ended because its model did not answer, and not when it answered after all or nobody paid the bill', async () => {
+    const endOf = async (...events: unknown[]) => {
+      const h = harness(t => { setTimeout(() => { for (const e of events) t.activity(e); t.fail() }, 5) })
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+      const { error, detail } = await h.finished() as { error?: string; detail?: string }
+      expect(h.watching()).toBe(0)
+      return `${error} ${detail}`
+    }
+    const said = (code: string) => ({ type: 'typed_error', error: { code } })
+    for (const code of ['rate_limited', 'service_error', 'service_unavailable', 'network_error', 'invalid_model']) expect(await endOf(said(code))).toBe('turn_failed model_away')
+    expect(await endOf(said('billing_error'))).toBe('turn_failed turn_error')
+    expect(await endOf(said('service_error'), { type: 'text_delta', text: 'Here' })).toBe('turn_failed turn_error')
+    expect(await endOf(said('service_error'), said('billing_error'))).toBe('turn_failed turn_error')
+  })
+
   it('refuses an answer over 1,000,000 characters', async () => {
     const h = harness(t => { t.finish('x'.repeat(1_000_001)) })
     await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
@@ -477,6 +501,87 @@ describe('specs:runAgentJob', () => {
       const dear = harness(saying('Nothing.', () => {}))
       await dear.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS, maxCostUsd: 0.15 }))
       expect(await dear.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+    })
+  })
+
+  describe('an answer in parts (DPH-4)', () => {
+    const PARTS = `${PROMPT}\n\n## In parts\n\nA few at a time.\n\n## Answer\n\nAnswer with exactly one fenced code block tagged \`markdown\` that holds the whole of the requirements document, and nothing after it.\n`
+    const TITLES = ['Pay by card', 'Pay later', 'Give money back', 'Show the price', 'Send the bill', 'Remind of a bill']
+    const one = (n: number) => `### Requirement ${n}: ${TITLES[n - 1]}\n\n#### Acceptance Criteria\n\n1. WHEN case ${n} comes up THE SYSTEM SHALL do step ${n}.`
+    const HEAD = '# Requirements Document\n\n## Requirements'
+    const fence = (body: string) => `\`\`\`markdown\n${body}\n\`\`\`\n`
+    const PLAN = `\`\`\`plan\n${TITLES.join('\n')}\n\`\`\`\n`
+    const FIRST = PLAN + fence([HEAD, one(1), one(2), one(3), one(4)].join('\n\n'))
+    const SECOND = fence([one(5), one(6)].join('\n\n'))
+    const saying = (...replies: Array<string | ((t: FakeTurn) => void)>) => {
+      let n = 0
+      return (t: FakeTurn) => {
+        const reply = replies[n++]
+        t.setUsage({ inputTokens: 100 * n, outputTokens: 10 * n, costUsd: 0.1 * n })
+        if (typeof reply === 'string') t.finish(reply)
+        else if (reply) reply(t)
+        else t.fail()
+      }
+    }
+    const run = async (turn: (t: FakeTurn) => void, extra: Record<string, unknown> = {}) => {
+      const h = harness(turn)
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: PARTS, ...extra }))
+      return h
+    }
+    const titlesIn = (reply: string | undefined) => [...(reply ?? '').matchAll(/^### Requirement \d+: (.+)$/gm)].map(m => m[1])
+
+    it('is asked for the next requirements of its plan in the same session, and is one document in the end', async () => {
+      const h = await run(saying(FIRST, SECOND))
+      const result = await h.finished()
+      expect(result).toMatchObject({ ok: true, usage: { inputTokens: 200, costUsd: 0.2 } })
+      expect(result.reply!.match(/```markdown/g)).toHaveLength(1)
+      expect(titlesIn(result.reply)).toEqual(TITLES)
+      expect(h.sent.map(x => x.id)).toEqual(['s1', 's1'])
+      expect(h.sent[1]!.message).toContain('- Send the bill\n- Remind of a bill')
+      expect(h.logs.join('\n')).not.toContain('Send the bill')
+    })
+
+    it('that was cut goes on from the heading where it was cut', async () => {
+      const whole = [HEAD, ...TITLES.map((_, i) => one(i + 1))].join('\n\n')
+      const cut = `\`\`\`markdown\n${whole.slice(0, whole.indexOf('case 4'))}`
+      const h = await run(saying(cut, fence([one(4), one(5), one(6)].join('\n\n'))))
+      expect(titlesIn((await h.finished()).reply)).toEqual(TITLES)
+      expect(h.sent[1]!.message).toContain('cut in the section "### Requirement 4: Show the price"')
+    })
+
+    it('keeps what is whole when the next part does not come, or the time or the money ends in it', async () => {
+      for (const [turn, extra] of [
+        [saying(FIRST), {}],
+        [saying(FIRST, 'I have nothing more to say.'), {}],
+        [saying(FIRST, () => {}), { maxCostUsd: 0.15 }],
+        [saying(FIRST, () => {}), { timeoutMs: 1_000 }],
+      ] as const) {
+        const h = await run(turn, extra)
+        const result = await h.finished()
+        expect(result).toMatchObject({ ok: true })
+        expect(titlesIn(result.reply)).toEqual(TITLES.slice(0, 4))
+        expect(h.sent).toHaveLength(2)
+      }
+    })
+
+    it('ends canceled when a person stops it in the second part, and at the cost cap when it is reached in the first', async () => {
+      const canceled = await run(saying(FIRST, () => {}))
+      while (canceled.sent.length < 2) await Bun.sleep(2)
+      await canceled.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)
+      expect(await canceled.finished()).toMatchObject({ ok: false, error: 'canceled' })
+      const dear = await run(saying(() => {}), { maxCostUsd: 0.05 })
+      expect(await dear.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+    })
+
+    it('is not gone on with for a prompt that does not say so, and an agent that never ends is asked at most 19 times', async () => {
+      const before = harness(saying(FIRST, 'never asked'))
+      await before.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: PARTS.replace('## In parts', '') }))
+      expect(await before.finished()).toMatchObject({ ok: true, reply: FIRST })
+      expect(before.sent).toHaveLength(1)
+      let n = 0
+      const endless = await run(t => t.finish(n++ === 0 ? `${HEAD}\n\`\`\`markdown\n${HEAD}\n\n### Part 0\n\nText.\n\n### Part 1\n\nTe` : `\`\`\`markdown\n### Part ${n - 1}\n\nText.\n\n### Part ${n}\n\nTe`))
+      expect(await endless.finished()).toMatchObject({ ok: true, reply: expect.stringContaining('### Part 19\n\nText.\n```') })
+      expect(endless.sent).toHaveLength(20)
     })
   })
 

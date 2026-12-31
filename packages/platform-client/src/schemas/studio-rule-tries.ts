@@ -42,6 +42,9 @@ export const STUDIO_RULE_TRY_LIMITS = {
   hidden: 100,
   words: 300,
   note: 500,
+  /** What was said before a text: messages, and characters of one: `TRIED_LIMITS`. */
+  before: 20,
+  beforeChars: 4_000,
   /** Examples that one answer runs at most. */
   run: 100,
   /** Seconds that somebody waits for a Runtime. */
@@ -58,7 +61,7 @@ const Which = z.union([z.enum(['newest', 'draft']), z.number().int().min(1).max(
 export type StudioWhichRules = z.infer<typeof Which>
 
 const Text = z.string().max(L.chars)
-const tryFields = { rules: Which, place: Place, /** The project whose own rules count too. */ projectId: Id.nullable(), text: Text, /** What the agent has read (SAF-5): each sentence of the text is held against it. */ read: z.string().max(L.readChars).optional() } as const
+const tryFields = { rules: Which, place: Place, /** The project whose own rules count too. */ projectId: Id.nullable(), text: Text, /** What the agent has read (SAF-5): each sentence of the text is held against it. */ read: z.string().max(L.readChars).optional(), /** What was said before (GRD-5), the oldest first: what a text is about is judged from the whole talk. */ before: z.array(z.strictObject({ by: z.enum(['person', 'agent']), text: z.string().max(L.beforeChars) })).max(L.before).optional(), /** With a project: these two parts of its `content_rules` as somebody has written them and not saved yet (GRD-5). Null: without this part. */ unsaved: z.strictObject({ only_topics: z.unknown(), sense: z.unknown() }).optional() } as const
 export const StudioRuleTry = z.strictObject(tryFields)
 export type StudioRuleTry = z.infer<typeof StudioRuleTry>
 
@@ -83,6 +86,19 @@ const Sentences = z.strictObject({
   passages: z.array(z.strictObject({ title: z.string(), place: z.string(), quote: z.string() })),
 })
 export type StudioTriedSentences = z.infer<typeof Sentences>
+const Share = z.number().min(0).max(1)
+const FitRule = z.enum(['note', 'say', 'ask_again', 'refuse'])
+/** `TriedFit`: whether an agent works on the text at all, by its topics and by its sense (GRD-5). */
+const Fit = z.strictObject({
+  agent: z.enum(['all', 'part', 'none', 'wait']),
+  sense: z.strictObject({ sure: Share, why: z.string(), least: z.string(), then: FitRule }).nullable(),
+  topics: z.strictObject({
+    is: z.enum(['talk', 'all', 'part', 'none', 'unknown']), by: z.enum(['program', 'model', 'meaning']).nullable(), sure: Share.nullable(), talk: z.enum(['answer', 'words']).nullable(),
+    parts: z.array(z.strictObject({ topics: z.array(z.string()), called: z.string(), sure: Share, is: z.enum(['allowed', 'not_sure', 'foreign']) })), then: FitRule.nullable(), without: z.string().nullable(),
+  }).nullable(),
+  says: z.string().nullable(),
+})
+export type StudioTriedFit = z.infer<typeof Fit>
 export const StudioTriedText = z.strictObject({
   verdict: z.enum(['pass', 'ask', 'refuse', 'wait']),
   raises: z.boolean(),
@@ -93,6 +109,8 @@ export const StudioTriedText = z.strictObject({
   tookMs: z.number().min(0),
   /** Only with `read`. From an older Runtime it is missing then, too. */
   sentences: Sentences.optional(),
+  /** Only for a text that comes in, and with a rule about topics or sense. From an older Runtime it is missing then, too. */
+  fit: Fit.optional(),
 })
 export type StudioTriedText = z.infer<typeof StudioTriedText>
 
@@ -112,6 +130,8 @@ export const StudioRuleExampleText = z.strictObject({
   then: z.enum(['pass', 'ask', 'refuse']),
   waits: z.boolean(),
   hidden: z.array(z.string().max(L.words)).max(L.hidden),
+  /** What the agent does with it. Left out: the example says nothing about topics and sense. */
+  agent: z.enum(['all', 'part', 'none']).optional(),
   note: z.string().max(L.note),
 })
 export type StudioRuleExampleText = z.infer<typeof StudioRuleExampleText>
@@ -145,6 +165,7 @@ const Fault = z.discriminatedUnion('what', [
   z.strictObject({ what: z.literal('readable'), words: z.string() }),
   z.strictObject({ what: z.literal('then'), is: z.enum(['pass', 'ask', 'refuse']) }),
   z.strictObject({ what: z.literal('waits'), is: z.boolean() }),
+  z.strictObject({ what: z.literal('agent'), is: z.enum(['all', 'part', 'none']) }),
 ])
 export type StudioRuleExampleFault = z.infer<typeof Fault>
 export const StudioRuleExampleRun = z.strictObject({

@@ -5,7 +5,7 @@ import type { JsonObject, ModelRequest } from '../../contracts/index.ts'
 import { countedIn, expected, fateOf, INPUT, type MadeUp, madeUpWorkflow, outsideOf, RUN } from '../../interpreter/__tests__/random-workflows.ts'
 import { verifyRecord } from '../../record/index.ts'
 import { innerRunId } from '../index.ts'
-import { RunsWorld } from './world.ts'
+import { basesOfRuns, RunsWorld } from './world.ts'
 
 let w: RunsWorld
 beforeAll(async () => {
@@ -16,6 +16,7 @@ afterAll(() => w?.drop())
 interface Running {
   made: MadeUp
   runId: string
+  bases: ReturnType<typeof outsideOf>['bases']
   isOver: boolean
 }
 
@@ -38,6 +39,7 @@ async function accompany(runs: readonly Running[], meanwhile: () => Promise<void
       told.add(name)
       await w.engine.signal({ runId: run_id, name: `event:${step}`, signalId: step, value: {} })
     }
+    for (const { bases } of runs) while (await bases.bring());
     await meanwhile()
     const [now] = (await w.sql`select (select count(*) from agent_engine.steps) as steps, (select count(*) from run_events) as events, (select count(*) from runs where state in ('queued', 'running')) as busy`) as [{ steps: string; events: string; busy: string }]
     const state = JSON.stringify(now)
@@ -61,17 +63,19 @@ async function play(seeds: readonly number[], meanwhile: () => Promise<void> = a
   w.outside.models = { highestCost: (request) => modelsOf(request).highestCost(request), call: (request, ...rest) => modelsOf(request).call(request, ...rest) }
   // a box knows of no run, and these scripts get its id in their input
   await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
+  w.outside.bases = basesOfRuns(runId => of(runId).outside.bases)
   w.outside.boxes = new MadeUpBoxes((input, call) => of(String(input.run)).outside.boxes.answer(input, call))
   const runs: Running[] = []
   const before = await rounds()
   for (const seed of seeds) {
     const made = madeUpWorkflow(seed, { most: 12 })
     const outside = outsideOf(made, runId => of(runId).name)
+    outside.bases.engine = () => w.engine
     const runId = Bun.randomUUIDv7()
     names.set(runId, { name: RUN, outside })
     for (const key of Object.keys(expected(made).steps)) names.set(innerRunId(runId, key), { name: `${RUN}>${key}`, outside })
     await w.start(made.pkg, INPUT as unknown as JsonObject, { runId })
-    runs.push({ made, runId, isOver: false })
+    runs.push({ made, runId, bases: outside.bases, isOver: false })
   }
   await accompany(runs, meanwhile)
   for (const { made, runId } of runs) {

@@ -13,6 +13,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { decodeCursor } from '../../modules/orgs/store.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
+import { branchOfProject } from '../branches/service.ts'
 import { compareProject } from '../comparison/service.ts'
 import { studioEnv } from '../env.ts'
 import { locksNow } from '../locks/check.ts'
@@ -106,7 +107,8 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
         const { tx } = orgScope(ctx)
         const project = projectJson(await openProject(tx, params.projectId))
         const locks = await locksNow(env, tx, params.projectId)
-        return { ...project, ...(locks.length > 0 && { locks: locks.map((lock) => lockJson(lock, new Date(env.now()))) }) }
+        const branch = await branchOfProject(tx, standingIn(ctx), params.projectId)
+        return { ...project, ...(branch && { branch }), ...(locks.length > 0 && { locks: locks.map((lock) => lockJson(lock, new Date(env.now()))) }) }
       },
     },
     'studio.projects.update': {

@@ -65,9 +65,10 @@ export function openTerminal({ input, output }: Lines = { input: process.stdin, 
     },
     async ask(question, { hidden = false } = {}) {
       wipe()
-      output.write(`${plainly(question)} `)
+      // first of all: whoever types as soon as they see the question would else see what they type
       raw(true)
       input.resume()
+      output.write(`${plainly(question)} `)
       let answer = ''
       const shows = isScreen && !hidden ? (text: string) => void output.write(text) : () => {}
       try {

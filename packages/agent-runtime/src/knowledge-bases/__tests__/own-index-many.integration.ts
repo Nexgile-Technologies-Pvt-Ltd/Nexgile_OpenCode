@@ -1,6 +1,7 @@
 /**
- * A knowledge base of 10,000 parts in each of the two stores of Google (KNW-1, #2155), made up: what 50 known questions find there beside what our own
- * database finds, a thousand questions of people who may read only some of it, and how long a search takes when each request needs 80 ms on its way.
+ * A knowledge base of 10,000 parts in each of the two stores of Google (KNW-1, #2155), made up: what 50 known questions find there beside what our own database finds,
+ * hundreds of questions of people who may read only some of it, and how long a search takes when each request needs 80 ms on its way. With `NEXGILE_INDEX_PROGRAMS` it is
+ * the real Neo4j, SingleStore, ArangoDB and YugabyteDB (KNW-2, #2156), which stand beside us: a made-up one finds the nearest by comparing all, and says nothing about them.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { PROJECT, startRagEngine, startVertexAiSearch } from '../../../../../infra/dev/fake-indexes/index.ts'
@@ -10,6 +11,7 @@ import { listOwnIndexes } from '../../store/index.ts'
 import { madeUpModels, madeUpVectorModel, randomFrom } from '../../testing/index.ts'
 import type { GivenDocument } from '../index.ts'
 import { filesPlace } from './files-at-google.ts'
+import { areReal, type Databases, openDatabases, placeIn, titleOf } from './in-databases.ts'
 import { partsPlace } from './parts-at-google.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, EDDIE, RULES } from './world.ts'
 
@@ -17,10 +19,10 @@ setDefaultTimeout(180_000)
 const signal = new AbortController().signal
 const BASE = 'many'
 const [DOCUMENTS, PARTS, QUESTIONS] = [500, 20, 50]
-/** For each of the three. */
+/** For each of them. */
 const STRANGERS = 340
-/** Nobody waits longer, with a request that takes 80 ms. */
-const [WAY_MS, P95_MS] = [80, 400]
+/** Nobody waits longer: with a request that takes 80 ms, and beside us. */
+const [WAY_MS, FAR_MS, NEAR_MS] = [80, 400, 300]
 /** What the guide says that a store may find less. */
 const LESS = 0.03
 const ROLES = ['clerk', 'desk', 'travel', 'finance-head', 'legal', 'driver', 'cook', 'guard']
@@ -49,7 +51,9 @@ beforeAll(async () => {
     await w.indexer.round(AREA, signal)
   }
 })
+const databases: Databases | null = areReal ? await openDatabases() : null
 afterAll(async () => {
+  await databases?.close()
   await google.vertex.close()
   await google.rag.close()
   await w.drop()
@@ -61,11 +65,15 @@ const farAway = (async (input: Request | string | URL, init?: RequestInit) => {
   return fetch(input, init)
 }) as typeof fetch
 
-for (const [title, of] of [
+const AT_GOOGLE: Array<[string, (far: { fetch?: typeof fetch }) => { place: OwnIndexPlace; close(): void }]> = [
   ['Vertex AI Search', (far) => partsPlace({ url: google.vertex.url, project: PROJECT, keyFile: google.vertex.keyFile(), ...far }, AREA)],
   ['Vertex AI Search with the texts', (far) => partsPlace({ url: google.vertex.url, project: PROJECT, keyFile: google.vertex.keyFile(), ...far, texts: true }, AREA)],
   ['RAG Engine', (far) => filesPlace({ url: google.rag.url, project: PROJECT, keyFile: google.rag.keyFile(), ...far }, AREA)],
-] satisfies Array<[string, (far: { fetch?: typeof fetch }) => { place: OwnIndexPlace; close(): void }]>) {
+]
+for (const [title, of, mostMs] of [
+  ...(areReal ? [] : AT_GOOGLE.map(([name, at]) => [name, at, FAR_MS] as const)),
+  ...(databases?.all ?? []).map((database) => [titleOf(database), () => placeIn(database, AREA), NEAR_MS] as const),
+]) {
   describe(title, () => {
     let opened: Array<{ place: OwnIndexPlace; close(): void }> = []
     let search: DocumentSearch
@@ -97,10 +105,10 @@ for (const [title, of] of [
         times.push(performance.now() - begun)
       }
       const p95 = times.sort((a, b) => a - b)[Math.floor(times.length * 0.95)]!
-      console.log(`${title}: ${found.there} of ${QUESTIONS} there, ${found.here} here; p95 ${Math.round(p95)} ms with ${WAY_MS} ms on the way`)
+      console.log(`${title}: ${found.there} of ${QUESTIONS} there, ${found.here} here; p95 ${Math.round(p95)} ms${mostMs === FAR_MS ? ` with ${WAY_MS} ms on the way` : ''}`)
       expect(found.here).toBeGreaterThan(QUESTIONS * 0.9)
       expect(found.there).toBeGreaterThanOrEqual(found.here - QUESTIONS * LESS)
-      expect(p95).toBeLessThan(P95_MS)
+      expect(p95).toBeLessThan(mostMs)
       expect(without).toEqual([])
     })
 

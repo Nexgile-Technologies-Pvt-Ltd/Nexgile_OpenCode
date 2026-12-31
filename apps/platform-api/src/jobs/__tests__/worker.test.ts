@@ -60,6 +60,7 @@ describe('worker', () => {
         return true
       },
       fail: async () => null,
+      giveBack: async () => 0,
       deleteFinished: async () => 0,
       depth: async () => ({}),
     }
@@ -83,6 +84,23 @@ describe('worker', () => {
     expect(took).toBeLessThan(1_900)
   })
 
+  test('a kind with places of its own that is first gets them while the others are full, unless its places are all there are', async () => {
+    const asked = async (most: number): Promise<string[]> => {
+      const registry = new JobRegistry()
+      registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+      registry.register('late.job', { handler: async () => {}, samplePayload: {}, places: { most: () => 1 } })
+      registry.register('first.job', { handler: async () => {}, samplePayload: {}, places: { most: () => most, isFirst: true } })
+      const claims: string[] = []
+      const queue: JobQueue = { ...memoryQueue(0, 1).queue, claim: async (_worker, kinds, limit) => (claims.push(`${kinds.join()} ${limit}`), []) }
+      const w = startWorker({ logger: createCapturingLogger().logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5_000, concurrency: 4, lockSeconds: 5 }, registry })
+      for (let i = 0; i < 200 && claims.length < 3; i++) await Bun.sleep(5)
+      await w.stop()
+      return claims
+    }
+    expect(await asked(2)).toEqual(['first.job 2', 'quick.job 2', 'late.job 1'])
+    expect(await asked(4)).toEqual(['quick.job 2', 'late.job 1', 'first.job 2'])
+  })
+
   test('a job that found no room on the disk waits for it, and its attempt does not count', async () => {
     const at = new Date(Date.now() + 5_000)
     for (const [error, wanted] of [
@@ -101,6 +119,35 @@ describe('worker', () => {
       expect(options).toEqual(wanted as never)
       if (options?.isNotCounted) expect(Math.abs(options.retryAt!.getTime() - Date.now() - DISK_FULL_AGAIN_MS)).toBeLessThan(5_000)
     }
+  })
+
+  test('after a claim without an answer it puts back what it holds without knowing, and nothing that runs or ran here', async () => {
+    const registry = new JobRegistry()
+    const slow = Promise.withResolvers<void>()
+    registry.register('slow.job', { handler: () => slow.promise, samplePayload: {} })
+    registry.register('untold.job', { handler: async () => {}, samplePayload: {} })
+    const job = (id: string, kind: string) => ({ id, kind, orgId: null, payload: {}, attempt: 1, maxAttempts: 8 })
+    const asked: string[][] = []
+    let claims = 0
+    const away = () => Promise.reject(new DbUnavailableError('statement_timeout', 'The database did not answer'))
+    const queue: JobQueue = {
+      ...memoryQueue(0, 1).queue,
+      claim: async () => {
+        claims += 1
+        return claims === 1 ? [job('a', 'slow.job'), job('b', 'untold.job')] : claims === 2 ? away() : []
+      },
+      complete: away,
+      fail: away,
+      giveBack: async (_worker, known) => (asked.push([...known].sort()), 1),
+    }
+    const { logger, entries } = createCapturingLogger()
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5, concurrency: 4, lockSeconds: 5 }, registry })
+    const end = Date.now() + 5_000
+    while (claims < 5 && Date.now() < end) await Bun.sleep(5)
+    slow.resolve()
+    await w.stop()
+    expect(asked).toEqual([['a', 'b']])
+    expect(entries().filter((e) => e.event === 'worker_jobs_given_back')).toHaveLength(1)
   })
 
   test('with nothing left to do it waits its full pause again', async () => {

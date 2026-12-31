@@ -535,6 +535,7 @@ describe('a finding with an offered change (RVW-4)', () => {
     isOld: () => false,
     onTake: async () => [],
     onAccept: async () => [],
+    onDecide: async () => [],
     onTakeBack: noop,
     onUndo: noop,
     onPutAway: noop,

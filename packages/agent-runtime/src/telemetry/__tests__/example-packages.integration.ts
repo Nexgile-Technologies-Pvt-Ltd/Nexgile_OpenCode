@@ -181,7 +181,7 @@ describe('the example packages', () => {
     // `figures` asks a database and `targets` tables of the package, which is a read, simulated users talk with `talks` before it is used, and the steps with a score of `incoming-letters` and the plan of `parts-offer` are told as those of `everything` are
     // `judged-desk` and `severe-desk` are desks with ready judges, which only the tests ask, and what they do is in `helpdesk` and `letters`
     // what `closed-tickets` keeps in a base and what `turnover` draws beside a chat stand in the record only: spans.ts makes nothing of `knowledge.kept` and `sheet.made`
-    const others = ['bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'credit-check', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'region', 'sales', 'servers', 'severe-desk', 'signed-contract', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
+    const others = ['bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'credit-check', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'region', 'sales', 'servers', 'severe-desk', 'signed-contract', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 

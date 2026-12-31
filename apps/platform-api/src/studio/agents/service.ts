@@ -132,32 +132,32 @@ export async function findAgents(tx: OrgTx, runtimes?: readonly RuntimeRow[]): P
   const newest = await db.newestAgents(tx, L.looked + 1)
   const places = await activePlaces(tx, runtimes)
   const releases = await db.releasesOf(tx, [...places.keys()])
-  const versions = [...new Map(releases.map(({ projectId, projectVersion: version }) => [`${projectId} ${version}`, { projectId, version }])).values()]
+  const versions = [...new Map(releases.map(({ projectId, mainId, projectVersion: version }) => [`${projectId} ${version}`, { projectId, mainId, version }])).values()]
   const released = await db.agentsIn(tx, versions)
 
   const keyOf = (projectId: string, path: string): string => `${projectId} ${path}`
   const found = new Map<string, Found>()
   const put = (file: db.AgentFile, inNewest: boolean): void => {
     // somebody can make a project between two looks into the database: it stands in the next answer
-    const project = projects.get(file.projectId)
-    if (project) found.set(keyOf(file.projectId, file.path), { file, project, inNewest })
+    const project = projects.get(file.mainId)
+    if (project) found.set(keyOf(file.mainId, file.path), { file, project, inNewest })
   }
   for (const file of newest.slice(0, L.looked)) put(file, true)
   /** The versions with a release in which an agent stands. */
-  const standsIn = new Set(released.map(({ projectId, version, path }) => `${keyOf(projectId, path)} ${version}`))
+  const standsIn = new Set(released.map(({ projectId, mainId, version, path }) => `${keyOf(mainId, path)} ${projectId} ${version}`))
   const activeVersions = new Set(releases.filter(({ digest }) => places.has(digest)).map(({ projectId, projectVersion }) => `${projectId} ${projectVersion}`))
   for (const file of released.toSorted((a, b) => b.version - a.version)) {
-    const key = keyOf(file.projectId, file.path)
+    const key = keyOf(file.mainId, file.path)
     // somebody took it out of the project, and it works all the same
     if (!found.has(key) && found.size < L.looked && activeVersions.has(`${file.projectId} ${file.version}`)) put(file, false)
   }
-  const releasesBy = Map.groupBy(releases, ({ projectId }) => projectId)
+  const releasesBy = Map.groupBy(releases, ({ mainId }) => mainId)
   const said = await readAll(tx, [...found.values()].map(({ file }) => file))
 
   const agents = [...found.entries()].flatMap(([key, { file, project, inNewest }]): AgentFound[] => {
     if (!said.has(file.sha256)) return []
     const says = said.get(file.sha256)!
-    const having = (releasesBy.get(project.id) ?? []).filter(({ projectVersion }) => standsIn.has(`${key} ${projectVersion}`))
+    const having = (releasesBy.get(project.id) ?? []).filter(({ projectId, projectVersion }) => standsIn.has(`${key} ${projectId} ${projectVersion}`))
     const last = having.find(({ isLast }) => isLast)
     const at = [...new Map(having.flatMap(({ digest }) => places.get(digest) ?? []).map((place) => [`${place.runtime.id} ${place.area}`, place])).values()].sort((a, b) => Number(a.isTest) - Number(b.isTest))
     const id = idOf(file.path)

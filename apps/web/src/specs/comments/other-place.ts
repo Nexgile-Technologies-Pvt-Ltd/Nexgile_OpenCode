@@ -9,6 +9,10 @@ export type ReadablePlace = Extract<CommentPlace, { readable: true }>
 /** `1.2`, `REQ-CHK-003`, or the words of a heading. */
 export const anchorWords = (id: string, text = ''): string => (id.startsWith('#') ? text || id.slice(1).replaceAll('-', ' ') : writtenAnchorId(id).id)
 
+/** What the place is called: a comment of a copied ticket by its number too. */
+export const placeWords = ({ name, code, ticket }: ReadablePlace, t: (key: string, values?: Record<string, unknown>) => string): string =>
+  code ? code.path : ticket?.comment ? t('specs.comments.flags.ticketComment', { name, n: ticket.comment }) : name
+
 /** The page of the document or the file, from the page the person is on; null for lines of code, and where no page shows it. */
 export function otherHref(place: ReadablePlace, pathname: string): string | null {
   if (place.fileId) return knowledgeFileHref(pathname, place.fileId)

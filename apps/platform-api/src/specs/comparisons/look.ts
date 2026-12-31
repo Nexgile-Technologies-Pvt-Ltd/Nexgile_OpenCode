@@ -187,7 +187,7 @@ export async function runLook(env: ComparisonLookEnv, orgId: string, lookId: str
     }
     if (job.signal.aborted) return
     const scored: ScoredSystem[] = systems.map(({ id, features }) => ({ id, features: features.map((f): Read => ({ ...f, vector: vectors?.get(f.id) ?? null })) }))
-    const pairs = candidatePairs(scored, COMPARISON_LIMITS.pairs)
+    const pairs = await candidatePairs(scored, COMPARISON_LIMITS.pairs)
     const features = systems.reduce((n, s) => n + s.features.length, 0)
     await inOrg('look_save', async (tx) => {
       await saveProgress(tx, lookId, vectors?.size ?? 0, features, new Date(env.now()))

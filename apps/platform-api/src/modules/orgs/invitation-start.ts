@@ -44,7 +44,7 @@ export async function invitationStarts(tx: OrgTx, deps: Deps, person: HomePerson
     : []
   const agents = isOn(deps, tx, person.userId, 'agent')
     ? await tx.named('orgs.invite_start_agents')<{ id: string; name: string; isPrivate: boolean }>`
-        select id, left(title, 200) as name, access = 'people' or unit_id is not null as "isPrivate" from studio_projects where org_id = ${tx.orgId} and deleted_at is null
+        select id, left(title, 200) as name, access = 'people' or unit_id is not null as "isPrivate" from studio_projects where org_id = ${tx.orgId} and branch_of is null and deleted_at is null
         order by updated_at desc, id limit ${LIMIT.agent}`
     : []
   // the summaries that were written for people who decide, and the page that was open when somebody pressed "Invite"
@@ -81,7 +81,7 @@ async function projectOf(tx: OrgTx, { kind, id }: InvitationStartRef) {
 /** 400 for a spec, an agent or a document that is not there (any more), or whose product is off for the person who invites. */
 export async function checkInvitationStart(tx: OrgTx, deps: Deps, userId: string, start: InvitationStartRef): Promise<void> {
   const found = isOn(deps, tx, userId, start.kind) && (start.kind === 'agent'
-    ? (await tx.named('orgs.invite_start_agent')`select 1 from studio_projects where org_id = ${tx.orgId} and id = ${start.id} and deleted_at is null`).length > 0
+    ? (await tx.named('orgs.invite_start_agent')`select 1 from studio_projects where org_id = ${tx.orgId} and id = ${start.id} and branch_of is null and deleted_at is null`).length > 0
     : (await projectOf(tx, start)) !== null)
   if (!found) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.start.id', message: 'is not there any more' }] })
 }

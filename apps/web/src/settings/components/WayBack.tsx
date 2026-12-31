@@ -22,9 +22,9 @@ export function WayBack({ orgSlug }: { orgSlug: string }) {
   const path = useWayBack(orgSlug)
   if (path === null) return null
   return (
-    <p className="px-4 pt-4 text-label-sm md:px-8">
-      <ShellLink href={path} className="inline-flex items-center gap-1.5 rounded-sm font-medium text-accent no-underline hover:underline pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" data-way-back="">
-        <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+    <p className="flex px-4 pt-4 md:px-8 md:pt-6">
+      <ShellLink href={path} className="inline-flex min-h-9 items-center gap-2 rounded-md border border-border bg-raised px-3 text-label-sm font-medium text-secondary no-underline hover:bg-fill-hover hover:text-foreground pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-accent" data-way-back="">
+        <ArrowLeft aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
         {t(wayBackWords(path).back)}
       </ShellLink>
     </p>

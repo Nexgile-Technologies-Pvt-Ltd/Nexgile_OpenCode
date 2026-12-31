@@ -3,6 +3,7 @@
  * may set the process's own (`configureAgentChat`, with the runner side of M2); the routes use it when it is set.
  */
 import type { AppDeps } from '../../http/deps.ts'
+import { knowledgeRetrieverOf } from '../../knowledge/retrieve.ts'
 import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { specsCheckOf } from '../authz.ts'
 import { commentsEnv } from '../comments.ts'
@@ -32,6 +33,7 @@ export function agentChatEnvOf(deps: AppDeps): AgentChatEnv {
     logger: deps.logger,
     metrics: {
       turns: m.specsAgentChatTurns,
+      writing: m.specsAgentChatWriting,
       turnSeconds: m.specsAgentChatTurnSeconds,
       firstToken: m.specsAgentChatFirstToken,
       cost: m.specsAgentChatCost,
@@ -48,6 +50,7 @@ export function agentChatEnvOf(deps: AppDeps): AgentChatEnv {
     checkSpecs: specsCheckOf(deps),
     comments: commentsEnv(deps),
     contracts: contractsEnv(deps),
+    retriever: knowledgeRetrieverOf(deps, 'agent'),
     knowledge: {
       objects: deps.objects,
       context: {

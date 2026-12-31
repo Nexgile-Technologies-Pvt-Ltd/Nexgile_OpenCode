@@ -196,6 +196,16 @@ const MONTH: Record<AlertKind, Month> = {
     does: [['4 10:00', (at) => w.action('soon', at)], ['4 10:08', (at) => w.cleared('soon', at)], ['16 10:00', (at) => w.action('late', at)], ['16 18:00', (at) => w.cleared('late', at)]],
     told: [[{}, '16 10:10', '16 18:00']],
   },
+  tries_over: {
+    when: {},
+    does: [
+      // it is tried again, and went well in the end
+      ['5 02:00', (at) => w.triesOf('again', at, { state: 'waits' })], ['5 02:30', () => w.sql`update run_series set state = 'done', next_at = null where id = 'again'`],
+      ['7 02:00', (at) => w.triesOf('night', at, { tries: 3 })],
+      ['21 02:00', (at) => w.triesOf('booked', at, { state: 'asks' })], ['21 09:00', () => w.sql`update run_series set state = 'done', why = null where id = 'booked'`],
+    ],
+    told: [[{ run: 'night' }, '7 02:00', '8 02:00'], [{ run: 'booked' }, '21 02:00', '21 09:00']],
+  },
 }
 let late = ''
 
@@ -227,6 +237,9 @@ test('each kind comes when it should, and not when it should not', async () => {
   expect(found.length).toBe(told.length)
   // one message for its beginning and one for its end, and one between them on the 15th: the budget that was nearly used is used up
   expect(w.mails.filter(({ subject }) => subject.includes('is used up') && !subject.includes('Over:')).length).toBe(1)
-  // what was found on a day is told once, and nobody hears that the day is over
-  expect(w.mails.length).toBe(told.length + told.filter(({ about, over }) => over !== null && about.day === undefined).length + 1)
+  // what was found on a day is told once, and nobody hears that the day is over. Of tries that are over there is no end
+  expect(w.mails.length).toBe(told.length + told.filter(({ alert, about, over }) => over !== null && about.day === undefined && alert !== 'tries-over').length + 1)
+  expect(w.mails.map(({ subject }) => subject).filter((subject) => subject.includes('"refunds.refund" of '))).toEqual([
+    '[Finance] "refunds.refund" of 2026-12-07 at 02:00 (Europe/Berlin) did not go well, 3 times', '[Finance] "refunds.refund" of 2026-12-21 at 03:00 (Europe/Berlin) failed, and somebody has to go on with it',
+  ])
 }, 600_000)

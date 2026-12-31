@@ -9,6 +9,11 @@
  *   TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun apps/platform-api/scripts/seed-specs-load.ts
  *   … --projects=500 --specs=500 --requests=200 --budget-ms=150
  *
+ * With `--features` it measures the pages of a large project instead (BIG-1): one project of each size, up to 1,000 features with as
+ * many designs (`src/specs/seed-large-product.ts`), and what each page and the search read of it. The budget is 1,000 ms then.
+ *
+ *   … --features=200,500,1000 --requests=40
+ *
  * The rows are written with set-based SQL (the service functions would take an hour for 250,000 specs); their shape
  * is the service's: the starter documents' text and hash, the workflow `createSpec` stores, an owner per project.
  * Every other project is visible to the organisation; the organisation editor is a member of one private project in
@@ -17,7 +22,10 @@
 import { cpus, totalmem } from 'node:os'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { SPEC_DOC_KINDS_BY_TYPE } from '@nexgile/spec-model/types'
-import { newWorkflow } from '../src/specs/store.ts'
+import { ROUTES } from '@nexgile/platform-client'
+import { SEED_FEATURES_MAX, seedLargeProduct } from '../src/specs/seed-large-product.ts'
+import { createProject, DEFAULT_SPECS_LIMITS, newWorkflow } from '../src/specs/store.ts'
+import { LARGE_PRODUCT_PAGES, LARGE_PRODUCT_SEARCHES, largeProductPath } from '../test/helpers/large-product-pages.ts'
 import { orgsWorld, twoOrgs, type Answer, type Person } from '../test/helpers/two-orgs.ts'
 
 const arg = (name: string, fallback: number): number => {
@@ -27,11 +35,14 @@ const arg = (name: string, fallback: number): number => {
   return n
 }
 
+/** The sizes of `--features`; empty: the lists of specs are measured. */
+const SIZES = (process.argv.find((a) => a.startsWith('--features='))?.split('=')[1]?.split(',') ?? []).map(Number)
+if (SIZES.some((n) => !Number.isInteger(n) || n < 1 || n > SEED_FEATURES_MAX)) throw new Error(`--features needs numbers from 1 to ${SEED_FEATURES_MAX}, such as 200,500,1000`)
 const PROJECTS = arg('projects', 500)
 const SPECS = arg('specs', 500)
-const REQUESTS = arg('requests', 200)
-const BUDGET_MS = arg('budget-ms', 150)
-const WARMUP = 20
+const REQUESTS = arg('requests', SIZES.length > 0 ? 40 : 200)
+const BUDGET_MS = arg('budget-ms', SIZES.length > 0 ? 1_000 : 150)
+const WARMUP = SIZES.length > 0 ? 3 : 20
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 const percentile = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)] as number
@@ -43,8 +54,17 @@ if (!process.env.TEST_DATABASE_URL) {
 }
 
 const w = await orgsWorld({ config: { specs: { maxProjectsPerOrg: PROJECTS + 1, maxMembersPerProject: 500, maxSpecsPerProject: SPECS + 1, maxDocumentsPerProject: SPECS * 3 + 3, maxDocumentBytes: 524_288, maxTitleChars: 200 } } })
-let failed = false
-try {
+
+async function printMachine(): Promise<void> {
+  const [{ version }] = (await w.t.admin`select version()`) as [{ version: string }]
+  const cpu = cpus()
+  console.log('')
+  console.log(`Machine: ${cpu[0]?.model ?? 'unknown CPU'} × ${cpu.length}, ${(totalmem() / 1024 ** 3).toFixed(1)} GiB, ${process.platform} ${process.arch}, Bun ${Bun.version}`)
+  console.log(`Database: ${version.split(' on ')[0]}`)
+}
+
+/** The lists of an organisation with many projects and specs; answers whether one is over the budget. */
+async function lists(): Promise<boolean> {
   const ctx = await twoOrgs(w)
   const orgId = ctx.orgA.id
   const owner = ctx.members.A.owner
@@ -135,17 +155,60 @@ try {
   }
 
   // ---- report ----
-  const [{ version }] = (await sql`select version()`) as [{ version: string }]
-  const cpu = cpus()
-  console.log('')
-  console.log(`Machine: ${cpu[0]?.model ?? 'unknown CPU'} × ${cpu.length}, ${(totalmem() / 1024 ** 3).toFixed(1)} GiB, ${process.platform} ${process.arch}, Bun ${Bun.version}`)
-  console.log(`Database: ${version.split(' on ')[0]}`)
+  await printMachine()
   console.log(`Data: ${projects} projects, ${specs} specs, ${documents} documents (filled in ${fillSeconds.toFixed(0)} s); ${REQUESTS} requests per row after ${WARMUP} warm-up requests`)
   console.log('')
   console.log(`| Route | Case | p50 | p95 | Max | p95 ≤ ${BUDGET_MS} ms |`)
   console.log('|---|---|---|---|---|---|')
   for (const r of rows) console.log(`| \`${r.route}\` | ${r.label} | ${ms(r.p50)} | ${ms(r.p95)} | ${ms(r.max)} | ${r.ok ? 'yes' : '**no**'} |`)
-  failed = rows.some((r) => !r.ok)
+  return rows.some((r) => !r.ok)
+}
+
+/** The pages of a project of each size. */
+async function largeProjects(): Promise<boolean> {
+  const { orgA, members } = await twoOrgs(w)
+  const { owner, editor } = members.A
+  const measured = new Map<string, Array<{ p50: number; p95: number }>>()
+  const filled: string[] = []
+  for (const features of SIZES) {
+    const by = { userId: owner.userId, source: 'person' as const }
+    const sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+    const key = `L${features}`
+    const project = await w.t.db.withOrg(orgA.id, (tx) => createProject(tx, sctx, by, { name: `Shop of ${features}`, key, description: '', visibility: 'organisation' }), { userId: owner.userId })
+    const made = await seedLargeProduct(w.t.db, { orgId: orgA.id, projectId: project.id, ownerId: owner.userId, otherId: editor.userId, features, designs: features, specs: Math.ceil(features / 10) })
+    filled.push(`${features} features in ${made.seconds.toFixed(0)} s`)
+    await w.t.admin`analyze`
+    const measure = async (name: string, path: (i: number) => string) => {
+      const times: number[] = []
+      for (let i = 0; i < WARMUP + REQUESTS; i++) {
+        // slow enough for the limits of reads and of searches
+        w.clock.now += 3_000
+        const t0 = performance.now()
+        const res: Answer = await w.call(owner, 'GET', path(i))
+        const took = performance.now() - t0
+        if (res.status !== 200) throw new Error(`${name} answered ${res.status}: ${res.text.slice(0, 200)}`)
+        if (i >= WARMUP) times.push(took)
+      }
+      times.sort((a, b) => a - b)
+      measured.set(name, [...(measured.get(name) ?? []), { p50: percentile(times, 50), p95: percentile(times, 95) }])
+    }
+    for (const id of Object.values(LARGE_PRODUCT_PAGES).flatMap((routes) => Object.keys(routes) as Array<keyof typeof ROUTES>)) {
+      await measure(id, (i) => largeProductPath(ROUTES[id].path, orgA.id, project.id, made.featureIds[(i * 37) % features]!))
+    }
+    await measure('specs.search.query', (i) => `/api/v1/orgs/${orgA.id}/specs-search?${new URLSearchParams({ q: `project:${key} ${LARGE_PRODUCT_SEARCHES[i % LARGE_PRODUCT_SEARCHES.length]}`, partly: 'true' })}`)
+  }
+  await printMachine()
+  console.log(`Data: ${filled.join(', ')}, with as many designs; ${REQUESTS} requests per number after ${WARMUP} warm-up requests. Median / 95 of 100, in ms`)
+  console.log('')
+  console.log(`| Route | ${SIZES.map((n) => `${n} features`).join(' | ')} |`)
+  console.log(`|---|${SIZES.map(() => '---').join('|')}|`)
+  for (const [id, sizes] of measured) console.log(`| \`${id}\` | ${sizes.map(({ p50, p95 }) => `${p50.toFixed(0)} / ${p95 > BUDGET_MS ? `**${p95.toFixed(0)}**` : p95.toFixed(0)}`).join(' | ')} |`)
+  return [...measured.values()].flat().some(({ p95 }) => p95 > BUDGET_MS)
+}
+
+let failed = false
+try {
+  failed = await (SIZES.length > 0 ? largeProjects() : lists())
 } finally {
   await w.close()
 }

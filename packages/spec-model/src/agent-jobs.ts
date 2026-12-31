@@ -10,11 +10,12 @@
  * external content (`<untrusted_artifact_content>`, `<untrusted_scanner_output>`).
  */
 
+import { casesSection, openQuestionsSection, partsSection, SPEC_AGENT_CASES_LANGUAGE, SPEC_AGENT_QUESTIONS_LANGUAGE } from './agent-job-depth.ts';
 import { bugfixPromptGuide } from './bugfix.ts';
 import { requirementsPromptGuide } from './ears.ts';
 import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { SOURCE_QUOTE_MAX_CHARS } from './quote-find.ts';
-import { namedRuleLine, parseRuleChanges, RULE_CHANGES_LANGUAGE, RULE_CHANGES_MAX, RULE_CHANGES_PROMPT_RULES, RULE_NAMES_PROMPT, ruleNames, type DraftedRuleChange } from './feature-rules.ts';
+import { namedRuleLine, parseRuleChanges, RULE_CHANGES_LANGUAGE, RULE_CHANGES_MAX, RULE_CHANGES_PROMPT_RULES, ruleNames, ruleNamesPrompt, type DraftedRuleChange, type FeatureRule } from './feature-rules.ts';
 import { DEFAULT_REQUIREMENTS_STANDARD, type RequirementsStandard } from './requirement-ids.ts';
 import { DESIGN_GUIDE, TASKS_PROMPT_GUIDE, translatedSectionsGuide, type DesignLevel, type SpecFlow } from './flows.ts';
 import { termsPromptLines, type Term } from './terms.ts';
@@ -356,6 +357,12 @@ export interface SpecAgentJobPromptInput {
    */
   assumptions?: boolean;
   /**
+   * DPH-4: the requirements are written in full depth (`specs.full_depth`): in parts, with what nobody answers as questions at their requirement
+   * (`parseSpecAgentOpenQuestions`), and with how each requirement stands with the project's list of cases (`parseSpecAgentCases`), when the
+   * writing rules have one. For a whole requirements document only, not for a passage of it. Absent: as before.
+   */
+  inDepth?: { cases: boolean };
+  /**
    * IMP-3: the rules of the features this spec changes, for a requirements or bugfix document. The agent is asked, after
    * the document, for a `rule-changes` block that says which criterion changes, replaces or removes which of them
    * (`specAgentRuleChanges`); at most `RULE_CHANGES_PROMPT_RULES` are listed. Absent or empty: none are asked for.
@@ -383,6 +390,8 @@ export interface SpecAgentFeatureRule {
   concluded?: string;
   /** DBR-10: what somebody saw of it on a screen of a program whose source is lost. */
   observed?: string;
+  /** DPH-1: the title of a requirement in full depth, or one of its criteria; absent for a rule of one line. */
+  kind?: FeatureRule['kind'];
 }
 
 /** GRN-6.2: the guesses one Draft or Refine answer may report; each becomes a comment thread on its passage. */
@@ -932,21 +941,26 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
     lines.push('</untrusted_feature_rules>', '');
   }
 
-  const after = [...(input.namedSources ? [SPEC_AGENT_NAMED_SOURCES_LANGUAGE] : []), ...(input.openPoints ? [SPEC_AGENT_OPEN_POINTS_LANGUAGE] : []), ...(input.assumptions ? [SPEC_AGENT_ASSUMPTIONS_LANGUAGE] : []), ...(input.guesses ? ['guesses'] : []), ...(rules.length > 0 ? [RULE_CHANGES_LANGUAGE] : [])];
-  const blocks = after.length === 0 ? '' : after.length === 1 ? ` but the ${after[0]} block below` : ` but the ${['two', 'three', 'four', 'five'][after.length - 2]} blocks below`;
+  const deep = input.target === 'requirements' && !input.selection ? input.inDepth : undefined;
+  // what nobody answers is a question there, so a guess has no place of its own
+  const guesses = input.guesses === true && !deep;
+  const after = [...(input.namedSources ? [SPEC_AGENT_NAMED_SOURCES_LANGUAGE] : []), ...(input.openPoints ? [SPEC_AGENT_OPEN_POINTS_LANGUAGE] : []), ...(input.assumptions ? [SPEC_AGENT_ASSUMPTIONS_LANGUAGE] : []), ...(guesses ? ['guesses'] : []), ...(deep ? [SPEC_AGENT_QUESTIONS_LANGUAGE, ...(deep.cases ? [SPEC_AGENT_CASES_LANGUAGE] : [])] : []), ...(rules.length > 0 ? [RULE_CHANGES_LANGUAGE] : [])];
+  const blocks = after.length === 0 ? '' : after.length === 1 ? ` but the ${after[0]} block below` : ` but the ${['two', 'three', 'four', 'five', 'six'][after.length - 2]} blocks below`;
   lines.push(...houseRulesSection(input.writingRules ?? [], input.target));
+  if (deep) lines.push(...partsSection({ plan: input.kind === 'draft' }), '');
   lines.push(
     '## Answer',
     '',
-    `Answer with exactly one fenced code block tagged \`${SPEC_AGENT_REPLY_LANGUAGE}\` that holds the whole of ${words}, and nothing after it${blocks}.`,
+    `Answer with exactly one fenced code block tagged \`${SPEC_AGENT_REPLY_LANGUAGE}\` that holds the whole of ${words}${deep && input.kind === 'draft' ? ' (or its first part, with the plan before it)' : ''}, and nothing after it${blocks}.`,
     'Open it with a fence longer than any fence inside the document (for example ````markdown with four backticks) and close it with the same fence.',
     `The document must be at most ${SPEC_AGENT_REPLY_MAX_CHARS.toLocaleString('en-US')} characters. Do not wrap it in any other text inside the block.`,
   );
   if (input.namedSources) lines.push('', ...namedSourcesSection(input.target));
   if (input.openPoints) lines.push('', ...openPointsSection(input.tools !== undefined, levels || input.tools?.trust === true));
   if (input.assumptions) lines.push('', ...assumptionsSection(input.target, input.tools !== undefined));
-  if (input.guesses) lines.push('', ...guessesSection(input.assumptions === true));
-  if (rules.length > 0) lines.push('', ...ruleChangesSection(rules.some((r) => r.concluded), rules.some((r) => r.observed)));
+  if (guesses) lines.push('', ...guessesSection(input.assumptions === true));
+  if (deep) lines.push('', ...openQuestionsSection({ assumptions: input.assumptions === true }), ...(deep.cases ? ['', ...casesSection()] : []));
+  if (rules.length > 0) lines.push('', ...ruleChangesSection(rules, rules.some((r) => r.concluded), rules.some((r) => r.observed)));
   return `${lines.join('\n')}\n`;
 }
 
@@ -998,11 +1012,11 @@ function openPointsSection(tools: boolean, trust: boolean): string[] {
 }
 
 /** IMP-3: which criterion of the draft changes which rule that holds today. */
-function ruleChangesSection(uncertain: boolean, observed: boolean): string[] {
+function ruleChangesSection(rules: readonly SpecAgentFeatureRule[], uncertain: boolean, observed: boolean): string[] {
   return [
     '## Which rules of today it changes',
     '',
-    `The lines in <untrusted_feature_rules> are the rules of the features this spec changes, as they hold today. ${RULE_NAMES_PROMPT} They are live in the code; what this spec asks for is planned and is not in the code yet.`,
+    `The lines in <untrusted_feature_rules> are the rules of the features this spec changes, as they hold today. ${ruleNamesPrompt(rules)} They are live in the code; what this spec asks for is planned and is not in the code yet.`,
     // RUL-2
     ...(uncertain ? ['A rule marked "uncertain" was concluded by an agent: no line of code says it, and nobody has confirmed it. Do not write it as a fact. Where your document rests on one, name it and say that it has to be confirmed first.'] : []),
     // DBR-10
@@ -1108,7 +1122,7 @@ export function parseSpecAgentGuesses(text: string): SpecAgentGuess[] {
 }
 
 /** The values of a fenced block with one JSON object a line, or one JSON array of them. What does not parse is left out. */
-function jsonItems(body: string): unknown[] {
+export function jsonItems(body: string): unknown[] {
   const trimmed = body.trim();
   if (trimmed.startsWith('[')) {
     try {
@@ -1285,11 +1299,11 @@ interface ReplyBlock {
   body: string;
 }
 
-const isDocumentTag = (tag: string) => /^(markdown|md)$/i.test(tag);
+export const isDocumentTag = (tag: string) => /^(markdown|md)$/i.test(tag);
 
 /** The tags of the blocks an answer has after its document: a block with one of them ends the document before it. */
 const isAnswerTag = (tag: string) =>
-  [RULE_CHANGES_LANGUAGE, DESIGN_REASONS_LANGUAGE, SPEC_AGENT_ASSUMPTIONS_LANGUAGE, SPEC_AGENT_GUESSES_LANGUAGE, SPEC_AGENT_NAMED_SOURCES_LANGUAGE, SPEC_AGENT_OPEN_POINTS_LANGUAGE].includes(tag.toLowerCase());
+  [RULE_CHANGES_LANGUAGE, DESIGN_REASONS_LANGUAGE, SPEC_AGENT_ASSUMPTIONS_LANGUAGE, SPEC_AGENT_GUESSES_LANGUAGE, SPEC_AGENT_NAMED_SOURCES_LANGUAGE, SPEC_AGENT_OPEN_POINTS_LANGUAGE, SPEC_AGENT_QUESTIONS_LANGUAGE, SPEC_AGENT_CASES_LANGUAGE].includes(tag.toLowerCase());
 
 /** The line that closes the block opened with `fence` before line `from`, with CommonMark's rules; -1 when none does. */
 function closingLine(lines: readonly string[], from: number, fence: string): number {
@@ -1360,9 +1374,9 @@ function unclosedDocumentEnd(lines: readonly string[], from: number, fence: stri
  * The top-level fenced code blocks of an answer, with CommonMark's fence rules (the closing fence uses the same
  * character and is at least as long as the opening one, so shorter fences inside a block are content) and, for the
  * document, `documentClosingLine`'s and `unclosedDocumentEnd`'s. A block never closed runs to the end of the answer:
- * `unclosed` has its tag.
+ * `unclosed` has its tag, and `rest` what stands in it.
  */
-function replyBlocks(text: string): { blocks: ReplyBlock[]; unclosed?: string } {
+export function replyBlocks(text: string): { blocks: ReplyBlock[]; unclosed?: string; rest?: string } {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const blocks: ReplyBlock[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -1375,7 +1389,7 @@ function replyBlocks(text: string): { blocks: ReplyBlock[]; unclosed?: string } 
     const tag = info.split(/\s+/)[0] ?? '';
     let close = isDocumentTag(tag) ? documentClosingLine(lines, i + 1, fence) : closingLine(lines, i + 1, fence);
     if (close < 0 && isDocumentTag(tag)) close = unclosedDocumentEnd(lines, i + 1, fence);
-    if (close < 0) return { blocks, unclosed: tag };
+    if (close < 0) return { blocks, unclosed: tag, rest: lines.slice(i + 1).join('\n') };
     const closed = CLOSE_FENCE.test(lines[close]!);
     let end = close;
     while (!closed && end > i + 1 && !lines[end - 1]!.trim()) end--;
@@ -1505,6 +1519,10 @@ export function specAgentCheckoutProblem(checkout: SpecAgentCheckoutRequest): st
   return null;
 }
 
+/** Not at all, for many small decisions one after the other; or briefly. */
+export const SPEC_AGENT_THINKING = ['off', 'low'] as const;
+export type SpecAgentThinking = (typeof SPEC_AGENT_THINKING)[number];
+
 /** What platform-api sends with `specs:runAgentJob`. */
 export interface SpecAgentJobRequest {
   jobId: string;
@@ -1515,6 +1533,8 @@ export interface SpecAgentJobRequest {
   checkout?: SpecAgentCheckoutRequest;
   llmConnection?: string;
   model?: string;
+  /** PAS-1: how long the model thinks before it answers; absent: as the workspace has it. A runner of before refuses the field. */
+  thinking?: SpecAgentThinking;
   /** The runner stops the turn when the session's cost reaches this. */
   maxCostUsd: number;
   /** The runner stops the turn after this wall time. */
@@ -1598,7 +1618,7 @@ const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/;
 export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('agent job request must be an object');
   const v = value as Record<string, unknown>;
-  const known = new Set(['jobId', 'prompt', 'workingDirectory', 'checkout', 'llmConnection', 'model', 'maxCostUsd', 'timeoutMs', 'mcp']);
+  const known = new Set(['jobId', 'prompt', 'workingDirectory', 'checkout', 'llmConnection', 'model', 'thinking', 'maxCostUsd', 'timeoutMs', 'mcp']);
   const extra = Object.keys(v).find((k) => !known.has(k));
   if (extra) throw new TypeError(`agent job request has an unknown field: ${extra.slice(0, 40)}`);
   if (typeof v.jobId !== 'string' || !JOB_ID.test(v.jobId)) throw new TypeError('jobId must be an id');
@@ -1630,6 +1650,7 @@ export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
     const s = v[name];
     if (s !== undefined && (typeof s !== 'string' || !s || s.length > 200)) throw new TypeError(`${name} must be 1 to 200 characters`);
   }
+  if (v.thinking !== undefined && !(SPEC_AGENT_THINKING as readonly unknown[]).includes(v.thinking)) throw new TypeError(`thinking must be ${SPEC_AGENT_THINKING.join(' or ')}`);
   if (typeof v.maxCostUsd !== 'number' || !Number.isFinite(v.maxCostUsd) || v.maxCostUsd <= 0 || v.maxCostUsd > SPEC_AGENT_MAX_COST_USD_LIMIT) {
     throw new TypeError('maxCostUsd must be above 0 and at most 100');
   }
@@ -1646,6 +1667,7 @@ export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
     ...(checkout ? { checkout } : {}),
     ...(v.llmConnection !== undefined ? { llmConnection: v.llmConnection as string } : {}),
     ...(v.model !== undefined ? { model: v.model as string } : {}),
+    ...(v.thinking !== undefined ? { thinking: v.thinking as SpecAgentThinking } : {}),
     ...(mcp ? { mcp } : {}),
   };
 }

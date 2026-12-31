@@ -13,6 +13,18 @@ connections.get GET /api/v1/areas/{area}/connections/{connection}
 connections.test POST /api/v1/areas/{area}/connections/{connection}/test
 connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
 connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+secrets.list GET /api/v1/areas/{area}/secrets
+secrets.make POST /api/v1/areas/{area}/secrets
+secrets.choices GET /api/v1/areas/{area}/secret-choices
+secrets.get GET /api/v1/areas/{area}/secrets/{secret}
+secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
+secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
+secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
+secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
+secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
+secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
+secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
 mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
 other_agents.list GET /api/v1/areas/{area}/other-agents
 other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
@@ -35,14 +47,36 @@ alerts.list GET /api/v1/areas/{area}/alerts
 alerts.told GET /api/v1/areas/{area}/told-alerts
 alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
 usage.get GET /api/v1/areas/{area}/usage
+usage.report GET /api/v1/areas/{area}/usage/report
+usage.planned GET /api/v1/areas/{area}/usage/planned
+guard.ask POST /api/v1/areas/{area}/guard
+guard.restore POST /api/v1/areas/{area}/guard/restore
+guard.policies GET /api/v1/areas/{area}/guard/policies
+guard.policy GET /api/v1/areas/{area}/guard/policies/{policy}
+guard.use GET /api/v1/areas/{area}/guard/use
+guard.calls GET /api/v1/areas/{area}/guard/calls
 quality.list GET /api/v1/areas/{area}/quality
 quality.days GET /api/v1/areas/{area}/quality/days
 quality.runs GET /api/v1/areas/{area}/quality/runs
 quality.choices GET /api/v1/areas/{area}/quality/choices
 quality.run GET /api/v1/areas/{area}/runs/{run}/quality
 quality.talk GET /api/v1/areas/{area}/conversations/{conversation}/quality
+quality_rounds.look POST /api/v1/areas/{area}/quality/rounds/look
+quality_rounds.start POST /api/v1/areas/{area}/quality/rounds
+quality_rounds.list GET /api/v1/areas/{area}/quality/rounds
+quality_rounds.get GET /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.change PATCH /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.delete DELETE /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.runs GET /api/v1/areas/{area}/quality/rounds/{round}/runs
+quality_rounds.reasons GET /api/v1/areas/{area}/quality/rounds/{round}/reasons
+quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
+quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
 case_tests.list GET /api/v1/areas/{area}/case-tests
 case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+case_sets.list GET /api/v1/areas/{area}/case-sets
+case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
+case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
+case_sets.open POST /api/v1/areas/{area}/case-sets/{set}/tests/{test}/open
 releases.list GET /api/v1/areas/{area}/releases
 releases.install POST /api/v1/areas/{area}/releases
 releases.get GET /api/v1/areas/{area}/releases/{release}
@@ -59,6 +93,9 @@ runs.workbenches GET /api/v1/areas/{area}/runs/{run}/workbenches
 runs.workbench_acts GET /api/v1/areas/{area}/runs/{run}/workbenches/acts
 runs.workbench_folder GET /api/v1/areas/{area}/runs/{run}/workbenches/folder
 runs.workbench_file GET /api/v1/areas/{area}/runs/{run}/workbenches/folder/file
+runs.tries GET /api/v1/areas/{area}/runs/{run}/tries
+runs.try_now POST /api/v1/areas/{area}/runs/{run}/tries/now
+runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
 troubles.list GET /api/v1/areas/{area}/troubles
 stops.list GET /api/v1/areas/{area}/stops
 stops.set POST /api/v1/areas/{area}/stops
@@ -104,6 +141,15 @@ knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
+knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
+knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
+knowledge_groups.choosing GET /api/v1/areas/{area}/knowledge-groups/choosing
+knowledge_groups.set_choosing PUT /api/v1/areas/{area}/knowledge-groups/choosing
+knowledge_groups.measured GET /api/v1/areas/{area}/knowledge-groups/measured
+knowledge_groups.measure POST /api/v1/areas/{area}/knowledge-groups/measurements
+knowledge_groups.measurement GET /api/v1/areas/{area}/knowledge-groups/measurements/{id}
+knowledge_groups.stop_measuring POST /api/v1/areas/{area}/knowledge-groups/measurements/{id}/stop
 knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
 knowledge_bases.add_question POST /api/v1/areas/{area}/knowledge-bases/{base}/questions
 knowledge_bases.mark_part PUT /api/v1/areas/{area}/knowledge-bases/{base}/questions/mark
@@ -135,6 +181,7 @@ knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pair
 knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
 knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
+knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
 knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
 knowledge_bases.set_source PATCH /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
 knowledge_bases.delete_source DELETE /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
@@ -145,10 +192,18 @@ knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sou
 knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
 knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
 memory.list GET /api/v1/areas/{area}/memory
+memory.entries GET /api/v1/areas/{area}/memory-list
+memory.kinds GET /api/v1/areas/{area}/memory-kinds
 memory.find GET /api/v1/areas/{area}/memory-found
 memory.get GET /api/v1/areas/{area}/memory/{memory}
 memory.growth GET /api/v1/areas/{area}/memory-growth
 memory.unused GET /api/v1/areas/{area}/memory-unused
+memory_entries.put POST /api/v1/areas/{area}/memory-entries
+memory_entries.list GET /api/v1/areas/{area}/memory-entries
+memory_entries.find GET /api/v1/areas/{area}/memory-entries-found
+memory_entries.get GET /api/v1/areas/{area}/memory-entries/{entry}
+memory_entries.change PUT /api/v1/areas/{area}/memory-entries/{entry}
+memory_entries.delete DELETE /api/v1/areas/{area}/memory-entries/{entry}
 memory.proposals GET /api/v1/areas/{area}/memory-proposals
 memory.service GET /api/v1/areas/{area}/memory-service
 memory.service_differences GET /api/v1/areas/{area}/memory-service-differences
@@ -234,6 +289,8 @@ models.times GET /api/v1/areas/{area}/models/times
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside
+mail_designs.get GET /api/v1/areas/{area}/mail-designs
+mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
 libraries.get GET /api/v1/areas/{area}/libraries
@@ -253,6 +310,7 @@ class _MeAreasSees(TypedDict, total=False):
     bases: bool
     alerts: bool
     studio: bool
+    help: bool
 
 
 class MeAreasSees(_MeAreasSees):
@@ -264,6 +322,7 @@ class MeAreasSees(_MeAreasSees):
 
 class _MeAreas(TypedDict, total=False):
     features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
+    isCheck: Any
 
 
 class MeAreas(_MeAreas):
@@ -285,6 +344,252 @@ class Me(TypedDict):
     areas: list[MeAreas]
     version: str
     development: bool
+
+
+class GuardRequestMessages(TypedDict):
+    """Of `guard.ask`."""
+
+    role: Literal["user", "assistant", "system", "tool"] | str
+    text: str
+
+
+class _GuardRequestTool(TypedDict, total=False):
+    values: dict[str, Any]
+    answer: Any
+    onlyReads: bool
+
+
+class GuardRequestTool(_GuardRequestTool):
+    """Of `guard.ask`."""
+
+    name: str
+
+
+class GuardRequestYes(TypedDict):
+    """Of `guard.ask`."""
+
+    ticket: str
+    by: str
+
+
+class _GuardRequest(TypedDict, total=False):
+    text: str
+    messages: list[GuardRequestMessages]
+    tool: GuardRequestTool
+    map: str
+    talk: str
+    isBeginning: bool
+    restore: bool
+    language: Literal["en", "de"] | str
+    yes: GuardRequestYes
+
+
+class GuardRequest(_GuardRequest):
+    """Of `guard.ask`."""
+
+    kind: Literal["prompt", "tool_call", "tool_answer", "reply"] | str
+    policies: list[str]
+
+
+class GuardAnswerMessages(TypedDict):
+    """Of `guard.ask`."""
+
+    role: Literal["user", "assistant", "system", "tool"] | str
+    text: str
+
+
+class _GuardAnswerTool(TypedDict, total=False):
+    values: dict[str, Any]
+    answer: Any
+    onlyReads: bool
+
+
+class GuardAnswerTool(_GuardAnswerTool):
+    """Of `guard.ask`."""
+
+    name: str
+
+
+class GuardFind(TypedDict):
+    """Of `guard.ask`."""
+
+    what: Literal["value", "order", "topic", "harm", "server", "off_topic", "no_sense", "tool", "sign", "depth", "stop"] | str
+    kind: str
+    name: str | None
+    rule: Literal["note", "hide", "ask", "refuse"] | str
+    severity: Literal["low", "medium", "high", "critical"] | str
+    count: int
+    at: list[str]
+
+
+class GuardAsk(TypedDict):
+    """Of `guard.ask`."""
+
+    question: str
+    ticket: str
+    until: str
+
+
+class GuardAnswerOnly(TypedDict):
+    """Of `guard.ask`."""
+
+    topics: list[str]
+    says: str
+
+
+class _GuardAnswer(TypedDict, total=False):
+    text: str
+    messages: list[GuardAnswerMessages]
+    tool: GuardAnswerTool
+
+
+class GuardAnswer(_GuardAnswer):
+    """Of `guard.ask`."""
+
+    result: Literal["go_on", "changed", "ask_a_person", "blocked"] | str
+    found: list[GuardFind]
+    gaps: list[str]
+    says: str | None
+    ask: GuardAsk | None
+    only: GuardAnswerOnly | None
+    notPutBack: list[str]
+    settled: int | None
+    map: str | None
+    mapUntil: str | None
+    policies: list[str]
+    call: str
+
+
+class _GuardRestored(TypedDict, total=False):
+    text: str
+    value: Any
+
+
+class GuardRestored(_GuardRestored):
+    """Of `guard.restore`."""
+
+    notPutBack: list[str]
+    call: str
+
+
+class GuardPolicy(TypedDict):
+    """Of `guard.policies`."""
+
+    name: str
+    version: int
+    title: str | None
+    policy: Any
+
+
+class GuardPolicies(TypedDict):
+    """Of `guard.policies`."""
+
+    policies: list[GuardPolicy]
+
+
+class MemoryPlace(TypedDict):
+    """Of `memory_entries.put`."""
+
+    id: str
+    version: int
+
+
+MemoryResult = TypedDict("MemoryResult", {"is": "Literal['kept', 'changed', 'known', 'waits', 'refused'] | str", "key": "str | None", "entry": "MemoryPlace | None", "hidden": "list[str]", "why": "Literal['invalid', 'hidden', 'harmful', 'marked', 'rules', 'too_long', 'kind', 'owner', 'no_right', 'future', 'over', 'twice', 'other_owner', 'deleted', 'said_no', 'objected', 'full'] | str | None", "message": "str | None"})
+
+
+class MemoryResults(TypedDict):
+    """Of `memory_entries.put`."""
+
+    entries: list[MemoryResult]
+
+
+class MemoryAgent(TypedDict):
+    """Of `memory_entries.list`."""
+
+    package: str
+    agent: str
+
+
+class MemoryEntry(TypedDict):
+    """Of `memory_entries.list`."""
+
+    id: str
+    version: int
+    owner: dict[str, Any]
+    text: str
+    kind: str | None
+    source: str | None
+    key: str | None
+    at: str
+    writtenAt: str
+    until: str
+    by: Literal["program", "agent", "person"] | str
+    agent: MemoryAgent | None
+
+
+class MemoryPage(TypedDict):
+    """Of `memory_entries.list`."""
+
+    entries: list[MemoryEntry]
+    next: str | None
+
+
+class MemoryHit(TypedDict):
+    """Of `memory_entries.find`."""
+
+    id: str
+    version: int
+    owner: dict[str, Any]
+    text: str
+    kind: str | None
+    source: str | None
+    key: str | None
+    at: str
+    writtenAt: str
+    until: str
+    by: Literal["program", "agent", "person"] | str
+    agent: MemoryAgent | None
+    found: Literal["words", "meaning", "both"] | str
+    likeness: float | None
+
+
+class MemoryFound(TypedDict):
+    """Of `memory_entries.find`."""
+
+    entries: list[MemoryHit]
+    more: bool
+    without: Literal["no_model", "not_ready", "away", "late", "kept", "no_vector", "only_codes", "too_many", "service_away"] | str | None
+
+
+class MemoryVersion(TypedDict):
+    """Of `memory_entries.get`."""
+
+    version: int
+    text: str
+    kind: str | None
+    source: str | None
+    at: str
+    writtenAt: str
+    by: Literal["program", "agent", "person"] | str
+    program: str | None
+
+
+class MemoryHistory(TypedDict):
+    """Of `memory_entries.get`."""
+
+    id: str
+    version: int
+    owner: dict[str, Any]
+    text: str
+    kind: str | None
+    source: str | None
+    key: str | None
+    at: str
+    writtenAt: str
+    until: str
+    by: Literal["program", "agent", "person"] | str
+    agent: MemoryAgent | None
+    versions: list[MemoryVersion]
 
 
 class StartInfoLimit(TypedDict):
@@ -468,12 +773,28 @@ class StartRequestWebhook(_StartRequestWebhook):
     address: str
 
 
+class _StartRequestTryAgain(TypedDict, total=False):
+    pause: str
+    longer: bool
+    notAfter: str
+    errors: list[Literal["system_away", "time_up", "any"] | str]
+    begins: Literal["unchanged", "from_start", "from_failed_step"] | str
+    tellEach: bool
+
+
+class StartRequestTryAgain(_StartRequestTryAgain):
+    """Of `runs.start`."""
+
+    times: int
+
+
 class _StartRequest(TypedDict, total=False):
     package: str
     trigger: str
     inMyName: bool
     trial: bool
     webhook: StartRequestWebhook
+    tryAgain: StartRequestTryAgain
 
 
 class StartRequest(_StartRequest):
@@ -1068,6 +1389,7 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 
 class _RunInfo(TypedDict, total=False):
     others: RunInfoOthers
+    hasTries: bool
     searches: dict[str, str]
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None

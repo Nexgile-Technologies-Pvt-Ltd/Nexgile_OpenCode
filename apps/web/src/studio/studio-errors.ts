@@ -31,6 +31,7 @@ const LIMITS: Readonly<Record<string, string>> = {
   studio_package_bytes: 'studio.errors.packageSize',
   comparison: 'studio.changes.note.tooLarge',
   studio_locks: 'studio.locks.refused.limit',
+  studio_branches: 'studio.branches.errors.limit',
 }
 
 /** What a unit of the organisation keeps from happening (ORG-3), by the reason. */
@@ -83,6 +84,7 @@ export function studioProblem(error: unknown): StudioProblem {
   const locked = lockedOf(error)?.lock
   if (locked) return { key: locked.path === '' ? 'studio.locks.refused.project' : 'studio.locks.refused.part', values: { part: locked.path, reason: written(locked.reason) } }
   if (reasonOf(error) === 'locked_already') return { key: 'studio.locks.refused.already' }
+  if (reasonOf(error) === 'protected' && detailString(error, 'branch')) return { key: 'studio.branches.errors.protected', values: { name: detailString(error, 'branch')! } }
   if (reasonOf(error) === 'no_font') return { key: 'studio.errors.noFont' }
   if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }

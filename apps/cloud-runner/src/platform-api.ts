@@ -36,6 +36,8 @@ export class PlatformApiError extends Error {
     /** The code of a JSON error answer (`error.details.reason`, `error.code`, `error` or `code`), when there is one. */
     readonly code: string | undefined,
     message: string,
+    /** The platform's own words for a person (`error.message`), of a 4xx. */
+    readonly said?: string,
   ) {
     super(message)
     this.name = 'PlatformApiError'
@@ -106,8 +108,8 @@ export function createPlatformApi(opts: PlatformApiOptions): PlatformApi {
         if (!parsed.success) throw new PlatformApiError(route, response.status, 'invalid_answer', `${route}: the answer does not match the schema`)
         return parsed.data
       }
-      const code = await errorCode(response)
-      lastError = new PlatformApiError(route, response.status, code, `${route} answered ${response.status}${code ? ` ${code}` : ''}`)
+      const { code, words } = await problemIn(response)
+      lastError = new PlatformApiError(route, response.status, code, `${route} answered ${response.status}${code ? ` ${code}` : ''}`, response.status < 500 ? words : undefined)
       if (response.status >= 500 && attempt <= retries) { await sleep(backoff(attempt)); continue }
       throw lastError
     }
@@ -127,17 +129,23 @@ export function createPlatformApi(opts: PlatformApiOptions): PlatformApi {
  * runner credential is 401 `unauthenticated` with `details.reason` (`token_used`, `token_expired`, …, PLT-15), which
  * is the more useful code. The flat `{ error: '<code>' }` and `{ code }` forms are kept for the fake platform.
  */
-export async function errorCode(response: Response): Promise<string | undefined> {
+export const errorCode = async (response: Response): Promise<string | undefined> => (await problemIn(response)).code
+
+/** The code, and `error.message` for a person. */
+async function problemIn(response: Response): Promise<{ code?: string; words?: string }> {
   try {
     const body = await response.json() as { error?: unknown; code?: unknown }
-    const err = typeof body.error === 'object' && body.error !== null ? body.error as { code?: unknown; details?: unknown } : null
+    const err = typeof body.error === 'object' && body.error !== null ? body.error as { code?: unknown; message?: unknown; details?: unknown } : null
     const reason = err && typeof err.details === 'object' && err.details !== null ? (err.details as { reason?: unknown }).reason : undefined
     const code = typeof body.error === 'string' ? body.error
       : typeof reason === 'string' ? reason
       : typeof err?.code === 'string' ? err.code
       : typeof body.code === 'string' ? body.code : undefined
-    return code && /^[a-z0-9_.-]{1,64}$/i.test(code) ? code : undefined
+    return {
+      ...(code && /^[a-z0-9_.-]{1,64}$/i.test(code) ? { code } : {}),
+      ...(typeof err?.message === 'string' && err.message ? { words: err.message.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 1_500) } : {}),
+    }
   } catch {
-    return undefined
+    return {}
   }
 }

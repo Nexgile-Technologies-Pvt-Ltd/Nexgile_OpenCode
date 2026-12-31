@@ -131,6 +131,21 @@ describe.skipIf(NOT_ON_WINDOWS)('planGitCall', () => {
     rmSync(join(repo, '.git', 'worktrees', 'evil'), { recursive: true })
   })
 
+  it('PRQ-6: a call for a person sees that person\'s folder, read-only, and no other of the runner', () => {
+    const sessionGitDir = join(root, 'plan', 'run', 'git')
+    const folder = join(sessionGitDir, 'a1')
+    mkdirSync(folder, { recursive: true })
+    const readable = (socket: string, context: GitPlanContext = { ...ctx, sessionGitDir }) => {
+      const plan = planGitCall({ argv: ['push'], cwd: repo, env: { NEXGILE_GIT_CREDENTIAL_SOCKET: socket } }, context)
+      if (plan.mode !== 'sandbox') throw new Error('sandbox')
+      expect(plan.writable).toEqual([repo])
+      return plan.readable.filter(path => path.startsWith(join(root, 'plan', 'run')))
+    }
+    expect(readable(join(folder, 'credentials.sock'))).toEqual([folder])
+    for (const other of ['', join(root, 'plan', 'run', 'git-credentials.sock'), join(sessionGitDir, 'x.sock'), join(sessionGitDir, 'gone', 'credentials.sock'), join(folder, 'deeper', 'x.sock')]) expect(readable(other)).toEqual([])
+    expect(readable(join(folder, 'credentials.sock'), ctx)).toEqual([])
+  })
+
   it('a clone: the target\'s nearest existing folder is writable, with the network', () => {
     const plan = planGitCall({ argv: ['clone', '--filter=blob:none', '--quiet', '--', 'https://github.com/acme/x.git', join(ws, 'x.partial-r1')], cwd: '/', env: {} }, ctx)
     if (plan.mode !== 'sandbox') throw new Error('sandbox')

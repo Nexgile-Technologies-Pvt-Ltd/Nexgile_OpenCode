@@ -25,6 +25,7 @@ import type { DevObjectStore } from '../modules/storage/local-stores.ts'
 import { ObjectStoreUnavailableError, type ObjectStore } from '../modules/storage/object-store.ts'
 import { feedbackSenderGate } from '../feedback/sender-gate.ts'
 import { MCP_ROUTE_ID, mcpGate } from '../mcp/gate.ts'
+import { addPersonGit } from '../modules/git/person/proxy.ts'
 import { addWorkspaceGit } from '../relay/workspace-git.ts'
 import { SPECS_MCP_PATH } from '@nexgile/platform-client/mcp-tools'
 
@@ -247,6 +248,8 @@ export function createPublicApp(deps: AppDeps, routes: RouteTable, handlers: Rec
   const devObjects = devObjectsRoute(app, deps)
   // RPO-9: the Git servers behind a relay, for the runners of a workspace
   addWorkspaceGit(app, deps)
+  // PRQ-6: where the same runners push in the name of the person who works there
+  addPersonGit(app, deps)
   const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects]
   app.options('*', preflight(deps, bound))
   app.notFound(notFound(bound))

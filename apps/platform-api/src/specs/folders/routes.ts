@@ -15,8 +15,10 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { ownersOn } from '../../knowledge/owners/switch.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { deputiesNow } from '../deputies/store.ts'
+import { fullDepthOn } from '../full-depth.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specJson, specsContext, WRITES } from '../http.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
+import { shortRoom } from '../project-room.ts'
 import { allSpecs } from '../reads.ts'
 import { createSpec } from '../store.ts'
 import { requireTemplateOn } from '../starter-templates.ts'
@@ -50,6 +52,7 @@ export function contentsHandlers(deps: AppDeps): Handlers<R> {
             enabled,
             mayEdit: enabled && !areas && allowed.includes('document.edit'),
             partial: areas === true,
+            onePage: fullDepthOn(deps.flags, orgId, userId),
             flags: {
               userId,
               deputies: deputiesNow(deps, orgId),
@@ -57,6 +60,7 @@ export function contentsHandlers(deps: AppDeps): Handlers<R> {
               points: deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }),
               questions: ownersOn(orgId),
             },
+            depth: fullDepthOn(deps.flags, orgId, userId),
           },
           rows: await treeRows(tx, project.id),
         }
@@ -77,6 +81,7 @@ export function contentsHandlers(deps: AppDeps): Handlers<R> {
         const { allowed, areas } = await allowedSpecsActions(tx, { userId }, project)
         const enabled = deps.flags.isEnabled(FOLDERS_FLAG, { orgId: params.orgId, userId })
         const progress = await progressOf(tx, params.projectId)
+        const room = await shortRoom(tx, params.projectId, userId, 'features', null, deps.now())
         return {
           enabled,
           mayEdit: enabled && !areas && allowed.includes('document.edit'),
@@ -84,6 +89,7 @@ export function contentsHandlers(deps: AppDeps): Handlers<R> {
           tree: await contentsTree(tx, params.projectId, areas === true),
           specs: (await allSpecs(tx, params.projectId)).map((s) => ({ ...specJson(s), ...(progress.get(s.spec.id) ?? { workItems: { total: 0, done: 0 }, finished: false }) })) as SpecContents['specs'],
           documents: await contentsDocuments(tx, params.projectId),
+          ...(room ? { room } : {}),
         }
       },
     },

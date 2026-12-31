@@ -49,6 +49,8 @@ describe('the room for a comment beside its line', () => {
 
   test('is there on a wide screen with all parts open, and on a usual one with the parts folded', () => {
     expect([isThere(1270), isThere(1110), isThere(1750)]).toEqual([false, false, true])
+    // beside the project's menu in a window of 1920 pixels, the usual one
+    expect(isThere(1920 - 256)).toBe(true)
     expect(isThere(1270, choice({ isOpen: false }, { isOpen: false }))).toBe(true)
     expect([320, 640, 900].map((page) => isThere(page))).toEqual([false, false, false])
   })

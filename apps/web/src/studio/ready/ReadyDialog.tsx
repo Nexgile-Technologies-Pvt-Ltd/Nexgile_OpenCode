@@ -9,10 +9,12 @@ import { factsFor, SUMMARIES, type AppSummary } from '@nexgile/agent-connectors/
 import { GROUPS, type Group } from '@nexgile/agent-connectors/schema'
 import { CatalogueSearch } from '@nexgile/agent-connectors/search'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { fetchCode, isLoadFailure } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { LoadingRows } from '../../shell/LoadingState'
+import { loadAgain } from '../../shell/new-build'
 import { FOCUS_INSIDE } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import { CONTROL } from '../form/inputs'
@@ -176,8 +178,9 @@ const doesOf = ({ kind, changes }: Line) => WORDS[kind === 'start' ? 'start' : c
 function Known({ files, company, what, problem, onAdd, onClose, onBack }: { files: PackageFiles; company: Company; what: What; problem: string | null; onAdd(adding: Adding): void; onClose(): void; onBack(): void }) {
   const { t } = useTranslation()
   const { app } = what
-  const read = useCallback(async () => (await factsFor([app]))[app] ?? null, [app])
+  const read = useCallback(async () => (await fetchCode(() => factsFor([app])))[app] ?? null, [app])
   const { value: facts, error, reading, again } = useRead(read)
+  const [hasRetried, setRetried] = useState(false)
   const summary = SUMMARIES.find(({ id }) => id === app)
   if (facts) return <TakeIn files={files} company={company} facts={facts} what={what} tried={summary?.tried} problem={problem} onAdd={onAdd} onClose={onClose} onBack={onBack} />
   return (
@@ -188,7 +191,9 @@ function Known({ files, company, what, problem, onAdd, onClose, onBack }: { file
       {reading ? <LoadingRows label={t('studio.ready.loading')} /> : (
         <div role="alert" className="flex flex-col items-start gap-2 text-label-sm" data-ready-not-loaded="">
           <p>{t(error === null ? 'studio.ready.gone' : 'studio.ready.notLoaded')}</p>
-          {error !== null && <SecondaryButton onClick={again}>{t('common.retry')}</SecondaryButton>}
+          {error !== null && <SecondaryButton onClick={() => { setRetried(true); again() }} data-ready-retry="">{t('common.retry')}</SecondaryButton>}
+          {/* Some browsers (Chromium 153, Safari) keep that a file did not arrive for as long as the page is open: only a new load helps there */}
+          {hasRetried && isLoadFailure(error) && <SecondaryButton onClick={loadAgain} data-ready-reload="">{t('web.shell.crash.reload')}</SecondaryButton>}
         </div>
       )}
     </SettingsDialog>

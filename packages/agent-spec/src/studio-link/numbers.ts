@@ -5,6 +5,7 @@
  */
 import { z } from 'zod'
 import { StudioLinkFacts } from './proofs.ts'
+import { TELLS_USE } from './tells-use.ts'
 
 /**
  * The numbers that the settings of a Runtime can keep back (`studio.keepsBack`). `runs`: how many runs began and ended. `failed`: how many of them
@@ -68,6 +69,8 @@ export const StudioLinkAreaNow = z.object({
   proofs: StudioLinkProofs.optional(),
   /** How the settings, the people and the keys of the area stand. Left out as `proofs`. */
   facts: StudioLinkFacts.optional(),
+  /** What the area lets Studio know of the use of its agents (`use.ts`). What is less than before, Studio forgets at once. Left out: the program is older than this. */
+  use: z.enum(TELLS_USE).optional(),
 })
 export type StudioLinkAreaNow = z.infer<typeof StudioLinkAreaNow>
 /** Where people open the Console of a Runtime. It becomes a link in Studio, so it is a page of the web, and there is nothing in it but a place. */

@@ -17,7 +17,7 @@ import { makeOrder, stopOrder, type OrderKeeper } from '../runtimes/orders.ts'
 import { casesAsTests } from '../tests/service.ts'
 import { refuseStep, type ReleaseEnv } from './env.ts'
 import { keepReport } from './service.ts'
-import { findRelease, publishedOf } from './store.ts'
+import { findRelease, lastPublished } from './store.ts'
 import { lastRun, runOf } from './test-runs-view.ts'
 
 /** The person is one of the Runtime, and Studio does not know them. The Runtime has their name in its record. */
@@ -33,8 +33,8 @@ export async function runTests(env: TestRunEnv, tx: OrgTx, actor: StudioActor, p
   const last = await lastRun(env, tx, projectId)
   if (last && isOpen(last)) throw refuseStep('tests_running', `The tests of version ${last.version} run already. Wait for them, or stop them.`, { testRun: last })
   const { locked } = await casesAsTests(tx, project)
-  const published = (await publishedOf(tx, projectId)).at(-1)
-  const before = published && (await findRelease(tx, projectId, published.id))
+  const published = await lastPublished(tx, projectId)
+  const before = published && (await findRelease(tx, published.projectId, published.id))
   const made = await makeOrder(env, tx, actor, {
     do: 'tests', runtimeId, projectId, version, area, tests: null, times: START_RULES.runs, locked,
     ...(before && { before: { version: before.version, digest: before.digest, file: { digest: before.fileDigest!, bytes: before.fileBytes! } } }),

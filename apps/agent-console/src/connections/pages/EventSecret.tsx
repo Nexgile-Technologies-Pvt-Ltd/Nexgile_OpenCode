@@ -8,12 +8,15 @@ import { Kept, NewSecretTimes, SecretFields } from '../../http-services/pages/Se
 import { type Held, ofRuntime } from '../../http-services/pages/use-edit.tsx'
 import { NO_WORDS } from '../../http-services/words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { SHARED_SECRET } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { FormGrid } from '../../http-services/pages/Fields.tsx'
+import { Field } from '../../ui/PageField.tsx'
 import { endOfDay } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
@@ -31,14 +34,17 @@ const PARTS = [{ name: EVENTS, isRequired: true, isLong: false }]
 interface EventSecretProps {
   area: AreaOfMe
   name: string
-  held: Pick<Held, 'timeZone'> & { eventSecret: NonNullable<Held['eventSecret']> }
+  held: Pick<Held, 'timeZone' | 'settings' | 'test' | 'change' | 'named' | 'from'> & { eventSecret: NonNullable<Held['eventSecret']> }
   mayChange: boolean
   /** When the page heard last what holds. */
   at: number | null
   refresh(): Promise<void>
 }
 
-export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayChange, at, refresh }: EventSecretProps) {
+export function EventSecret({ area, name, held, mayChange, at, refresh }: EventSecretProps) {
+  const { eventSecret, timeZone } = held
+  /** The secret of the area that stands in the place of its own. */
+  const named = held.named[EVENTS] ?? null
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -48,6 +54,7 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
   const [wrong, setWrong] = useState<ReadonlyMap<string, ReactNode>>(new Map())
   const [state, setState] = useState<'idle' | 'sends' | 'kept' | Lost | ApiError>('idle')
   const words = { way: () => NO_WORDS, field: () => NO_WORDS, part: () => ({ label: 'connect.secret.events' as const, hint: eventSecret.isMadeHere ? ('connect.secret.events.made.hint' as const) : null }) }
+  const [reason, setReason] = useState('')
   const heal = (at: string): void => setWrong((before) => new Map([...before].filter(([one]) => one !== at)))
   const open = (): void => {
     type({ isReplacing: true })
@@ -67,13 +74,17 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
     const end = endsOn === '' ? null : endOfDay(endsOn, timeZone)
     const problems = new Map<string, ReactNode>()
     if (value === '') problems.set(PLACE, t('connect.problem.missing'))
+    if (named !== null && reason.trim() === '') problems.set('reason', t('reason.missing'))
     if (endsOn !== '' && (end ?? 0) <= Date.now()) problems.set('endsAt', t('connect.problem.isOver'))
     show(problems)
     if (problems.size > 0) return
     setState('sends')
     try {
       const oldUntil = eventSecret.state === 'kept' && goesOn !== '0' ? new Date(Date.now() + Number(goesOn) * 86_400_000).toISOString() : null
-      await client('connections.put_secret', { params: { area: area.id, connection: name }, body: { parts: { [EVENTS]: value }, endsAt: end === null ? null : new Date(end).toISOString(), oldUntil } })
+      const [params, parts, endsAt] = [{ area: area.id, connection: name }, { [EVENTS]: value }, end === null ? null : new Date(end).toISOString()]
+      // that it has one of its own again is a change of the connection
+      if (named === null) await client('connections.put_secret', { params, body: { parts, endsAt, oldUntil } })
+      else await client('connections.save', { params, body: { kind: 'app', settings: held.settings, secret: parts, named: { [EVENTS]: null }, test: held.test, replaces: held.change, reason: reason.trim() } })
       await refresh()
       forget()
       setState('kept')
@@ -93,7 +104,7 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
         </h2>
         <p className="max-w-prose text-label text-secondary">{t(eventSecret.isMadeHere ? 'connect.secret.events.made' : 'connect.secret.events.about')}</p>
       </div>
-      {eventSecret.state === 'missing' && <Notice>{t('connect.secret.events.missing')}</Notice>}
+      {eventSecret.state === 'missing' && named === null && <Notice>{t('connect.secret.events.missing')}</Notice>}
       {eventSecret.state === 'elsewhere' && <p>{t('connect.secret.elsewhere')}</p>}
       {isOpen ? (
         <form onSubmit={(event) => void send(event)} noValidate className="space-y-3">
@@ -108,7 +119,12 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
               }}
               wrong={wrong}
             />
-            <NewSecretTimes
+            {named !== null && (
+              <Field field="reason" label={t('changes.reason')} error={wrong.get('reason') ?? null}>
+                {(shared) => <input {...shared} maxLength={2000} value={reason} onChange={(event) => { setReason(event.target.value); heal('reason') }} />}
+              </Field>
+            )}
+            {named === null && <NewSecretTimes
               endsOn={endsOn}
               setEndsOn={(day) => {
                 type({ endsOn: day })
@@ -119,7 +135,7 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
               setGoesOn={(days) => type({ goesOn: days })}
               goesOnHint="connect.secret.goesOn.events"
               timeZone={timeZone}
-            />
+            />}
           </FormGrid>
           <div className="flex flex-wrap gap-3">
             <Button type="submit" look="main" disabled={state === 'sends'}>
@@ -136,13 +152,17 @@ export function EventSecret({ area, name, held: { eventSecret, timeZone }, mayCh
             </Button>
           </div>
         </form>
-      ) : eventSecret.state === 'kept' ? (
-        <>
-          <Kept parts={PARTS} words={words} replace={mayChange ? open : null} />
-          <SecretTimes area={area} name={name} times={eventSecret} part={EVENTS} timeZone={timeZone} mayChange={mayChange} at={at} refresh={refresh} />
-        </>
       ) : (
-        eventSecret.state === 'missing' && mayChange && <Button onClick={open}>{t(eventSecret.isMadeHere ? 'connect.secret.events.make' : 'connect.secret.events.give')}</Button>
+        <>
+          {named === null && eventSecret.state === 'kept' && (
+            <>
+              <Kept parts={PARTS} words={words} replace={mayChange ? open : null} />
+              <SecretTimes area={area} name={name} times={eventSecret} part={EVENTS} timeZone={timeZone} mayChange={mayChange} at={at} refresh={refresh} />
+            </>
+          )}
+          {named === null && eventSecret.state === 'missing' && mayChange && <Button onClick={open}>{t(eventSecret.isMadeHere ? 'connect.secret.events.make' : 'connect.secret.events.give')}</Button>}
+          <OpenPage page={SHARED_SECRET} area={area} place={`connections.${name}#${EVENTS}`} title={t('connect.secret.events')} named={named} hasOwn={eventSecret.state === 'kept'} mayChange={mayChange && held.from === 'page'} at={at} refresh={() => void refresh()} own={open} />
+        </>
       )}
       <Said when={state} className="text-label font-medium empty:hidden">
         {state === 'kept' ? t('connect.said.secret') : null}

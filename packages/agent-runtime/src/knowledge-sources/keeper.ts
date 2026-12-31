@@ -16,6 +16,7 @@ import { nextTime } from '../triggers/schedule.ts'
 import { type Ended, restOrEnd, RESTS_MS } from './ending.ts'
 import { failReading, type Finished, finishReading, madeBySource } from './finish.ts'
 import { Gates } from './gates.ts'
+import type { BrowsersForPages } from './in-browser.ts'
 import { createPageReader, type PageReader } from './page-reader.ts'
 import type { SourceRights } from './rights.ts'
 import { addressesOf, websiteOf } from './settings.ts'
@@ -55,6 +56,10 @@ export interface SourceKeeperParts {
   reader?: PageReader
   /** The document systems from which sources read, and who may read there. Null: there are none. */
   documents?: Pick<SystemParts, 'systems' | 'rights' | 'sealer' | 'mostFiles'> | null
+  /** For websites that show their text only after their scripts have run. Null: there are none. */
+  browsers?: BrowsersForPages | null
+  /** The line in front of each site, when somebody else asks sites too. */
+  gates?: Gates
   /** Tests: shorter times than the usual ones. */
   site?: Pick<SiteParts, 'gates' | 'answerWithinMs' | 'onceMoreAfterMs'>
   heldMs?: number
@@ -81,7 +86,7 @@ export class SourceKeeper {
   constructor(private readonly parts: SourceKeeperParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
     this.reader = parts.reader ?? createPageReader()
-    this.site = parts.site ?? { gates: new Gates(parts.clock) }
+    this.site = parts.site ?? { gates: parts.gates ?? new Gates(parts.clock) }
   }
 
   /** Somebody wants a reading: look now. */
@@ -179,7 +184,7 @@ export class SourceKeeper {
     const hold = (until: Date) => store.inArea(areaId, (tx) => holdReading(tx, held, until), 'sources.hold')
     const letGo = () => store.inArea(areaId, (tx) => letGoReadings(tx, this.holder, held), 'sources.let_go')
     return whileHeld({ clock, heldMs: this.heldMs }, outer, { hold, letGo }, async (signal, until) => {
-      const parts = { store, clock, files, fetch, insideOf, signInOf, reader: this.reader, ...this.site }
+      const parts = { store, clock, files, fetch, insideOf, signInOf, reader: this.reader, browsers: this.parts.browsers ?? null, ...this.site }
       const work = { areaId, reading, held, signal, until, isStopped: () => isStopped(areaId) }
       const run = async (): Promise<Ended> => (!isSystem(reading.kind) ? readWebsite(parts, work) : this.parts.documents ? readSystem({ ...parts, ...this.parts.documents }, work) : { kind: 'given_up', why: 'connection', aboutWhy: null })
       // once can be an accident, and the next look goes on. What fails again would do so every five seconds, and ask the site for the same page each time

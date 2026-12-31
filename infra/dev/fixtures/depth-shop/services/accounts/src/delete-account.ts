@@ -13,7 +13,7 @@ export async function deleteAccount(tables: AccountTables, sessions: Table<Sessi
   if (!await isRight(password, account.passwordHash)) throw new Refused('wrong_password', 'The password is not right.', 401)
   for (let page = 1, pages = 1; page <= pages; page++) {
     const answer = await orders.ask<{ orders: Array<{ status: string }>; pages: number }>('GET', `/orders?page=${page}`, undefined, { 'x-customer-id': accountId })
-    if (answer.orders.some(o => OPEN.includes(o.status))) throw new Refused('open_orders', 'You have an order that is not finished. The account can be deleted when it has arrived.')
+    if (answer.orders.some(o => OPEN.includes(o.status))) throw new Refused('open_orders', 'You have an order that is not finished. The account can be deleted when it has left our hall.')
     pages = answer.pages
   }
   await endSessions(sessions, accountId)

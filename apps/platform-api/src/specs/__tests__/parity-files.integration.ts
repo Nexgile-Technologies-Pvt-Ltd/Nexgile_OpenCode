@@ -9,6 +9,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { unzipSync } from 'fflate'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { DocumentFileFormat, ParityItem, ParityPlan, SpecDocumentFile } from '@nexgile/platform-client'
 import { pdfFile } from '../../doc-files/__tests__/pdf-files.ts'
@@ -21,6 +22,7 @@ import { createCapturingLogger } from '../../observability/logger.ts'
 import { MAKE_JOB } from '../doc-files/files.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from '../doc-files/routes.ts'
 import { createProjectDoc } from '../project-docs.ts'
+import { seedLargeProduct } from '../seed-large-product.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(60_000)
@@ -223,4 +225,37 @@ describe("a parity plan's list as a file", () => {
     await made(P.editor, await ask(P.editor, s))
     await set('specs.parity', [])
   })
+
+  test('BIG-1: a plan of 1,000 features with 12,000 requirements of four criteria: read at once, and a PDF in volumes', async () => {
+    const old = await aProject('Altes Lager', { editor: 'editor' })
+    await seedLargeProduct(w.t.db, { orgId: A, projectId: old, ownerId: P.owner.userId, features: 1_000, designs: 0, specs: 0, shape: 'flat' })
+    await w.t.admin`analyze`
+    const now = await aProject('Neues Lager', { editor: 'editor' })
+    const took: Record<string, number> = {}
+    const timed = async <T>(what: string, run: () => Promise<T>): Promise<T> => {
+      const from = performance.now()
+      const out = await run()
+      took[what] = Math.round(performance.now() - from)
+      return out
+    }
+    const answer = await timed('made', () => w.call(P.editor, 'POST', `${org()}/spec-projects/${now}/parity`, { name: 'Altes Lager nach neuem', old: { projectId: old } }))
+    expect([answer.status, answer.text.slice(0, 200)]).toEqual([201, expect.any(String)])
+    const plan = answer.body as ParityPlan
+    expect({ features: plan.features.total, rules: plan.rules.total, full: plan.full }).toEqual({ features: 1_000, rules: 50_000, full: false })
+    const s = { old, new: now, plan }
+    const list = () => w.call(P.editor, 'GET', parity(s, `/${plan.id}/items?limit=50`))
+    expect((await timed('first page', list)).status).toBe(200)
+    await aFeature(now, 'Regal', ['REQ-1 The system shall count shelves.'])
+    expect((await timed('first page after a change', list)).status).toBe(200)
+    expect((await timed('CSV', () => w.call(P.editor, 'GET', parity(s, `/${plan.id}/export.csv`)))).status).toBe(200)
+    expect((await timed('Word', async () => made(P.editor, await ask(P.editor, s)))).file.fileName).toMatch(/-parity\.docx$/)
+    const { file, bytes } = await timed('PDF', async () => made(P.editor, await ask(P.editor, s, 'pdf')))
+    console.log(`a plan of 50,000 rules: ${JSON.stringify(took)}`)
+    expect(file.fileName).toMatch(/^f[a-z]{2}-parity\.zip$/)
+    const files = Object.entries(unzipSync(bytes))
+    expect(files.length).toBeGreaterThan(1)
+    expect(files[0]![0]).toMatch(/^f[a-z]{2}-parity-0?1\.pdf$/)
+    const first = (await pdfFile(files[0]![1])).pages[0]!.text
+    expect(first.replace(/\s+/g, ' ')).toContain(`Volume 1 of ${files.length}, from`)
+  }, 300_000)
 })

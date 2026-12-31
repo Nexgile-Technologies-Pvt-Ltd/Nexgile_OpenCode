@@ -52,7 +52,7 @@ const GROUP_RULES: Array<{ match: (f: ChannelFacts) => boolean; decide: (f: Chan
   { match: f => f.namespace === 'workspaces', decide: () => entry('none', 'available', { note: 'RUN-03 creates the one engine workspace of a cloud workspace.' }) },
   { match: f => f.namespace === 'trust', decide: f => entry('runner', 'planned', { issue: 'RUN-05', minRole: READ_VERBS.test(methodName(f.channel)) ? 'viewer' : 'owner', note: 'Repository trust with the cloud rules.' }) },
   { match: f => f.channel === 'tools:getBrowserToolEnabled' || f.channel === 'tools:setBrowserToolEnabled', decide: f => entry('runner', 'planned', { issue: 'RUN-06', minRole: f.channel.includes(':get') ? 'viewer' : 'owner', note: 'The agent\'s browser tool in the runner.' }) },
-  { match: f => f.namespace === 'tools', decide: () => entry('none', 'available', { note: 'Computer use: there is no screen to control.' }) },
+  { match: f => f.namespace === 'tools', decide: f => entry('runner', 'available', { minRole: READ_VERBS.test(methodName(f.channel)) ? 'viewer' : 'owner', note: 'The agents\' use of programs on the workspace\'s own screen (MCH-7).' }) },
   { match: f => f.channel === 'file:openDialog', decide: () => entry('runner', 'available', { minRole: 'editor', note: 'Asks the tab, which uploads the picked files.' }) },
   { match: f => f.channel === 'file:readUserAttachment', decide: () => entry('runner', 'available', { minRole: 'editor', note: 'Only files inside the workspace\'s uploads folder (runner override).' }) },
   { match: f => f.channel === 'file:grantHtmlPreviewFolder', decide: () => entry('web', 'planned', { issue: 'WEB-09', note: 'Previews of runner files in the browser.' }) },

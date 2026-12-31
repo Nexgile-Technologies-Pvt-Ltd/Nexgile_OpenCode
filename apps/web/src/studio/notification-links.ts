@@ -1,14 +1,14 @@
 /**
  * Where Studio's notifications lead (#1580): the page of the release that waits, or that was decided; the agents for which nobody
  * answers (LIB-1); the content rules of the organisation (SAF-1); and the members page of a project when somebody let themselves into it (ORG-1), or asks to unlock it (ORG-4); and the note that names
- * somebody (FLW-8); the unit that nobody looks after any more (ORG-3); the new parts of the organisation (RDY-1); the trial that ends soon (HST-1); the page over all Runtimes (OBS-5); the entry of the business map whose answer was not right (DAT-6); and what the
+ * somebody (FLW-8); the unit that nobody looks after any more (ORG-3); the new parts of the organisation (RDY-1); the trial that ends soon (HST-1); the page over all Runtimes (OBS-5); the mistake that an agent makes again and again, or the list of all of them (EVA-8); the entry of the business map whose answer was not right (DAT-6); and what the
  * organisation gives to others (LIB-4). Imported by
  * `notifications/runtime.ts`, so every alert and inbox row has the link before the area ever loaded.
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
 import { settingsPath } from '../settings/registry'
-import { matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioGivingPath, studioHostedPath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
+import { matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioFindingPath, studioFindingsPath, studioGivingPath, studioHostedMovePath, studioHostedPath, studioHostedStatePath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
 import { placeOf, queryOf } from './release/place'
 
 /** An id that is none leads to the next page above: the project's releases, or Studio. */
@@ -37,6 +37,19 @@ export function studioAnswerLink(item: Pick<InboxItem, 'payload'>, org: { slug: 
   return route.page === 'project' ? studioProjectPath(org.slug, route.projectId, route.view, { entry: kind && id ? `${kind}/${id}` : null }) : studioPath(org.slug)
 }
 
+/** The finding. An id that is none leads to the project, and from there to Studio. */
+export function studioFindingLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
+  const route = matchStudioRoute(`projects/${payloadString(item, 'projectId') ?? ''}/findings/${payloadString(item, 'findingId') ?? ''}`)
+  if (route.page === 'finding') return studioFindingPath(org.slug, route.projectId, route.findingId)
+  return studioProjectLink(item, org)
+}
+
+/** The page over all agents, as the button of the email opens it: all of them, or what this person looks after. */
+export function studioFindingsLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
+  const ofAll = (item.payload as Record<string, unknown> | null)?.ofAll === true
+  return studioFindingsPath(org.slug, { only: ofAll ? null : 'mine' })
+}
+
 /** The unit. An id that is none leads to the page with all of them. */
 export function studioUnitLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
   const route = matchStudioRoute(`units/${payloadString(item, 'unitId') ?? ''}`)
@@ -63,4 +76,9 @@ registerNotificationLink('studio.given.answered', (_, org) => studioGivingPath(o
 registerNotificationLink('studio.given.ended', studioProjectLink)
 registerNotificationLink('studio.trial.', (_, org) => studioTrialPath(org.slug))
 registerNotificationLink('studio.hosted.', (_, org) => studioHostedPath(org.slug))
+registerNotificationLink('studio.hosted.break', (_, org) => studioHostedStatePath(org.slug))
+registerNotificationLink('studio.hosted.planned', (_, org) => studioHostedStatePath(org.slug))
+registerNotificationLink('studio.hosted.takeaway', (_, org) => studioHostedMovePath(org.slug))
+registerNotificationLink('studio.finding.', studioFindingLink)
+registerNotificationLink('studio.findings.', studioFindingsLink)
 registerNotificationLink('studio.all_runtimes.', (_, org) => studioAllRuntimesPath(org.slug))

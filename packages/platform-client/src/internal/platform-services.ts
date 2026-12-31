@@ -95,11 +95,48 @@ export const PLATFORM_SERVICES = {
    */
   handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject', 'threads:sendToThread'], pushes: [] },
   /**
+   * Work that starts outside the app (DOR-1): the API, other AI tools, chat programs, comments and the terminal. platform-api
+   * reads the runner's one local workspace id (`workspaces:get`), starts a thread for a person, gives it their later messages, stops
+   * it, and reads its project again when an event was lost. Nothing here answers an approval, raises a budget or merges
+   * (`threads:cardAction`, `threads:answerBudget` and `threads:prAction` are not in it): that stays with a person in the app. The
+   * thread's changes come back as the runner event `outside_thread.changed`.
+   */
+  'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+  /**
    * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
    * global, workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the
    * runner load the library again after a change (`skills:syncLibrary`). Nothing is pushed back.
    */
   skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
+  /**
+   * Machines of threads (MCH-1): the workspace stands still for the moment in which its volume is copied (`machine:hold`)
+   * and goes on (`machine:release`). The card of a thread asks what of its machine is in use (`machine:load`). Nothing is
+   * pushed back.
+   */
+  'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load'], pushes: [] },
+  /**
+   * Environments (MCH-3): platform-api starts the build of an environment on the machine that it made for it, asks how far
+   * it is and ends it. The runner answers these for that kind of workspace only. Nothing is pushed back.
+   */
+  environments: { channels: ['workspaces:get', 'environmentBuild:start', 'environmentBuild:status', 'environmentBuild:stop'], pushes: [] },
+  /**
+   * Preview addresses (SHW-1): platform-api asks which app answers on a port, and whose it is, before it makes an address
+   * for it. It only reads. What a visitor then asks of the app goes over HTTP with a token of its own (preview-calls.ts).
+   */
+  previews: { channels: ['previews:describe'], pushes: [] },
+  /**
+   * Starts of tasks from outside (AUT-1): platform-api reads the runner's one local workspace id (`workspaces:get`) and hands over what
+   * came in for its tasks, such as a message to a task's address, acting for the owner of the workspace who allowed it. Each start has an
+   * id, and the runner runs it once. It can start nothing but a task that the workspace has, with the permission mode that the task
+   * has. How a run stands comes back as the runner event `task_start.changed`, not as a push.
+   */
+  'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
+  /**
+   * Messages on phones and computers (EVR-1): platform-api asks what a thread waits for when it sends the message about it, and
+   * hands on which of the two suggested answers the person pressed there. Neither channel allows a command, a file or a secret:
+   * those are approved in the app.
+   */
+  push: { channels: ['workspaces:get', 'threads:getWait', 'threads:answerWait'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

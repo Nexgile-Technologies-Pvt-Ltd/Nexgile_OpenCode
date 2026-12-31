@@ -143,6 +143,19 @@ export const SuggestionSourceRef = z.strictObject({
   meeting: z.boolean().optional(),
   /** SRC-18: somebody changed the published page there. The person of the record stands in for them, and is not shown. */
   publishedPage: z.boolean().optional(),
+  /** DPH-1: the finished change whose requirements it puts on the page of the feature, and its title for a reader who may open it. */
+  finishedSpecId: Id.optional(),
+  finishedSpec: z.string().max(200).optional(),
+  /**
+   * DPH-1: the requirements it brings: the id of each in the change and its number on the page. `unsure`: the change is for several features, and only
+   * the words of the requirement spoke for this one.
+   */
+  requirements: z.array(z.strictObject({ id: z.string().max(40), ref: z.string().max(40), digest: z.string().max(64), unsure: z.literal(true).optional() })).max(500).optional(),
+  /**
+   * DPH-1: it brings a rule of one line to the new form: the key of the rule's words, and what each of its lines without a number became, `<key of
+   * the words>:<key of the new ones>`.
+   */
+  newForm: z.strictObject({ rule: z.string().max(64), moves: z.array(z.string().max(80)).max(50).optional() }).optional(),
 })
 export type SuggestionSourceRef = z.infer<typeof SuggestionSourceRef>
 

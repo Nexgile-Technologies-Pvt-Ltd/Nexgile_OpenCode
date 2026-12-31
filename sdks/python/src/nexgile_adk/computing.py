@@ -32,7 +32,7 @@ from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import Duration, Part, Role, Used, Value, duration_text, json_of, maybe_duration, written
 from nexgile_adk.resources import Connection
 
-__all__ = ["Asked", "Browser", "Workbench", "asked", "browser", "workbench"]
+__all__ = ["Asked", "Browser", "Checks", "Repository", "Workbench", "asked", "browser", "checks", "repository", "workbench"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +80,36 @@ def asked(by: Role, deadline: Duration, *, stand_in: Role | None = None, give_up
 
 
 @dataclass(frozen=True, slots=True)
+class Repository:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...] = ()
+
+
+def repository(connection: Connection | str, name: Value, *, from_: Value | None = None, branch: Value | None = None) -> Repository:
+    """A Git repository that lies in ``/work`` when the agent begins, in a folder with its name: ``computing.repository(code, "acme/shop")``.
+
+    ``connection`` is one of the kind "git", whose settings in the area say which server it is, which repositories agents may work in, and how their
+    branches begin. The ``name`` can be a field of the run, and a list there gives several. ``from_`` is the branch from which the agent begins and
+    into which its pull request goes: the main one when nothing is said. ``branch`` is how the branch of the agent is called:
+    ``f"agent/issue-{issue.output.number}"``. What the agent makes goes out only by the actions ``call.git("push")`` and
+    ``call.git("open_pull_request")`` that it has as tools, and the key of the server is never on the workbench.
+    """
+    used = Used()
+    value = written(connection=used.id(connection), repository=json_of(name), from_=None if from_ is None else json_of(from_), branch=None if branch is None else json_of(branch))  # fmt: skip
+    return Repository(value, tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class Checks:
+    value: Mapping[str, Json]
+
+
+def checks(within: Duration, *, tries: int | None = None) -> Checks:
+    """What happens after a push while the server tests it: how long the agent waits, with its workbench closed, and how often it repairs (3)."""
+    return Checks(written(within=duration_text(within), tries=tries))
+
+
+@dataclass(frozen=True, slots=True)
 class Workbench:
     value: Mapping[str, Json]
     uses: tuple[Part, ...] = ()
@@ -92,6 +122,8 @@ def workbench(
     network: Connection | str | None = None,
     sites: Sequence[str] | None = None,
     packages: Mapping[Literal["npm", "pypi", "maven"], Sequence[str]] | None = None,
+    repositories: Sequence[Repository] | None = None,
+    checks: Checks | None = None,
     commands: int | None = None,
     command_seconds: int | None = None,
     processors: int | None = None,
@@ -107,7 +139,15 @@ def workbench(
     reach nothing. A command can also send something to a site, so an agent with ``sites`` needs ``mode="act"``. ``commands`` is the most of one
     step (200 when nothing is said), ``command_seconds`` the longest time of one (600). Until ``keep`` is over, people can open the folder at the
     case. ``ask=asked(role("platform-team"), "4h")``: who says yes to one more package. Without it, such a package is refused.
+    ``repositories=[computing.repository(code, "acme/shop")]`` puts Git repositories into its folder, and ``checks=computing.checks("2h", tries=3)`` says
+    how long the agent waits for the checks of the server after a push, and how often it repairs.
     """
+    if repositories is not None and not (isinstance(repositories, Sequence) and all(isinstance(one, Repository) for one in repositories)):
+        raise WrongPackage('`repositories` of a workbench is a list of repositories: [computing.repository(code, "acme/shop")].')
+    if checks is not None and not isinstance(checks, Checks):
+        raise WrongPackage(
+            '`checks` of a workbench says how long the agent waits for the checks after a push: computing.checks("2h", tries=3).'
+        )
     if ask is not None and not isinstance(ask, Asked):
         raise WrongPackage('`ask` of a workbench says who allows one more package: computing.asked(role("platform-team"), "4h").')
     if network is None and (sites is not None or packages is not None):
@@ -121,8 +161,9 @@ def workbench(
         reaches = written(connection=used.id(network), sites=None if sites is None else list(sites), packages=named)
     return Workbench(
         written(
-            image=image, network=reaches, commands=commands, command_seconds=command_seconds, processors=processors, memory_mb=memory_mb,
+            image=image, network=reaches, repositories=None if repositories is None else [one.value for one in repositories],
+            checks=None if checks is None else checks.value, commands=commands, command_seconds=command_seconds, processors=processors, memory_mb=memory_mb,
             disk_mb=disk_mb, keep=duration_text(keep), ask=None if ask is None else ask.value,
         ),
-        tuple(used.parts),
+        (*used.parts, *(part for one in repositories or () for part in one.uses)),
     )  # fmt: skip

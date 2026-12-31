@@ -93,7 +93,7 @@ export function Groups({ value, now, before, open, mayEdit, busy, orgSlug, headi
       )}
       {look && (
         <p className="text-label-sm text-secondary" data-look-facts={look.id}>
-          {t('studio.improve.look.facts', { name: nameOr(t, look.startedBy), time: formatDateTime(look.startedAt), runtime: look.runtime.name, area: look.area, usd: dollars(look.costUsd) })}
+          {t(look.isByItself ? 'studio.improve.look.factsByItself' : 'studio.improve.look.facts', { name: nameOr(t, look.startedBy), time: formatDateTime(look.startedAt), runtime: look.runtime.name, area: look.area, usd: dollars(look.costUsd) })}
         </p>
       )}
       {look && places.length === 0 && mayEdit && <NoPlace orgSlug={orgSlug} />}

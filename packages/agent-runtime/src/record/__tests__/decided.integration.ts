@@ -30,7 +30,9 @@ beforeAll(async () => {
 })
 afterAll(() => w?.drop())
 afterEach(() => {
-  delete (w.package.actions['book-refund']!.approval as { people?: 2 }).people
+  const approval = w.package.actions['book-refund']!.approval as { people?: 2; outside: { enough?: number } }
+  delete approval.people
+  delete approval.outside.enough
   w.finance.readsFail = null
   w.restart()
   // each test has its own day, and so its own limit
@@ -38,6 +40,12 @@ afterEach(() => {
 })
 const forTwo = () => {
   Object.assign(w.package.actions['book-refund']!.approval, { people: 2 })
+  w.restart()
+}
+
+/** Of those outside, so many have to say yes. Together they are one of those who the approval needs. */
+const forEnough = (enough: number) => {
+  Object.assign((w.package.actions['book-refund']!.approval as unknown as { outside: object }).outside, { enough })
   w.restart()
 }
 
@@ -130,6 +138,21 @@ describe('a yes of people', () => {
       const request = await asked(scope)
       expect(await sayOutside(request)).toBe('taken')
       expect(await act(request)).toBe('waiting')
+      expect(await say(request, 'ada')).toBe('taken')
+      expect(await act(request)).toBe('done')
+    },
+    'of two people outside, as many as the rule asks': async (scope) => {
+      forEnough(2)
+      const request = await asked(scope)
+      expect(await sayOutside(request)).toBe('taken')
+      expect(await act(request)).toBe('waiting')
+      expect(await sayOutside(request, 1)).toBe('taken')
+      expect(await act(request)).toBe('done')
+    },
+    'of somebody of the area, before enough of those outside have said it': async (scope) => {
+      forEnough(2)
+      const request = await asked(scope)
+      expect(await sayOutside(request)).toBe('taken')
       expect(await say(request, 'ada')).toBe('taken')
       expect(await act(request)).toBe('done')
     },
@@ -286,6 +309,15 @@ describe('a yes that somebody wrote into the database', () => {
       await isFound(request, 'somebody of the area said yes, as it needs')
     })
 
+    test('two customers have to say yes, and somebody changes the rule so that one is enough', async () => {
+      forEnough(2)
+      const request = await asked(await w.newRun())
+      await w.people.sql`update outside_people set enough = '1' where approval_id = ${request.approvalId}`
+      expect(await sayOutside(request)).toBe('taken')
+      expect(await act(request)).toBe('done')
+      await isFound(request, '2 people outside the company said yes, as many as it needs')
+    })
+
     test('a first yes that is forged after a real one, in place of the second', async () => {
       forTwo()
       const request = await asked(await w.newRun())
@@ -299,6 +331,20 @@ describe('a yes that somebody wrote into the database', () => {
       await isFound(request, 'a person gave it')
     })
   })
+
+  for (const [what, ms] of [['before its time, and somebody lets it go out now', 3_600_000], ['at its time, which is right', 0]] as const)
+    test(`for a later time: ${what}`, async () => {
+      const goesAt = new Date(w.people.clock.now().getTime() + ms).toISOString()
+      const request = await asked(await w.newRun())
+      const { scope, approvalId, requestKey } = request
+      const said = { type: 'approval.said', v: 3, approvalId, requestKey, person: 'ada', answer: 'yes', role: 'finance-lead', moreNeeded: 0, reason: null, saw: 'It', channel: null, goesAt } as const
+      await w.record.append({ scope, eventKey: 'said', actor: { kind: 'person', id: 'ada' }, event: said })
+      await w.record.append({ scope, eventKey: 'given', actor: { kind: 'person', id: 'ada' }, event: { ...givenBy(request, ['ada']), v: 2 } as RunEvent })
+      await forge(approvalId)
+      expect(await act(request)).toBe('done')
+      if (ms > 0) await isFound(request, `the time had come for which the person ada said yes, ${goesAt}`)
+      else expect(await checked(scope)).toBeNull()
+    })
 
   test('after a person said no', async () => {
     const scope = await w.newRun()

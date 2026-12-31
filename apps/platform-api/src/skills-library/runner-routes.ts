@@ -64,7 +64,7 @@ export function skillsLibraryRunnerHandlers(deps: AppDeps): {
             p.orgId,
             async (tx) => {
               const ws = await tx.named('skills_library.runner_workspace')<{ id: string }>`
-                select id from workspaces where org_id = ${tx.orgId} and id = ${p.workspaceId} and state <> 'deleted'`
+                select id from workspaces where org_id = ${tx.orgId} and id = ${p.homeWorkspaceId} and state <> 'deleted'`
               if (ws.length === 0) throw new ApiError('not_found')
               const org = await tx.named('skills_library.runner_org')<{ name: string; slug: string }>`
                 select name, slug from organizations where id = ${tx.orgId}`
@@ -72,7 +72,7 @@ export function skillsLibraryRunnerHandlers(deps: AppDeps): {
               const organisation = { name: org[0].name.slice(0, 200), path: libraryPagePath(org[0].slug) }
               // The kill switch: an empty list the runner applies at once
               if (!enabled) return { revision: 'disabled', skills: [], organisation }
-              return { ...(await librarySkillList(tx, { workspaceId: p.workspaceId })), organisation }
+              return { ...(await librarySkillList(tx, { workspaceId: p.homeWorkspaceId })), organisation }
             },
             { name: 'skills_library.runner_list' },
           )
@@ -100,7 +100,7 @@ export function skillsLibraryRunnerHandlers(deps: AppDeps): {
           if (!deps.flags.isEnabled(SKILLS_LIBRARY_FLAG, { orgId: p.orgId })) throw new ApiError('not_found')
           const version = await deps.db.withOrg(
             p.orgId,
-            (tx) => workspaceLoadableVersion(tx, p.workspaceId, params.name, params.version),
+            (tx) => workspaceLoadableVersion(tx, p.homeWorkspaceId, params.name, params.version),
             { name: 'skills_library.runner_bundle' },
           )
           if (!version) throw new ApiError('not_found')

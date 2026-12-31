@@ -175,6 +175,31 @@ describe('evidence that is right', () => {
   })
 })
 
+describe('an agent that miscounts the lines around the right words (WHL-3)', () => {
+  const TWICE = "const max = 500\nif (amount > max) {\n  ask('the manager')\n}\nif (amount > max) {\n  ask('the manager')\n}\n"
+  const byAgent = async (over: Partial<NamedCode>) => (await checkCodeSources(env, { orgId: A, projectId, userId: owner.userId, byAgent: true }, [piece(over)]))[0]!
+  test('words that go a line past the lines named, or begin before them, are kept with their own lines', async () => {
+    const whole = { quote: "if (amount > 500) { return 'approval' }", lineFrom: 3, lineTo: 4 }
+    expect(await byAgent(whole)).toMatchObject({ code: { lineFrom: 3, lineTo: 5, state: 'checked', text: "  if (amount > 500) {\n    return 'approval'\n  }" } })
+    expect(await byAgent({ ...whole, lineFrom: 5, lineTo: 6 })).toMatchObject({ code: { lineFrom: 3, lineTo: 5, state: 'checked' } })
+    // a person sees the refusal, and chooses
+    expect(short(await one(whole))).toBe('lines_wrong')
+  })
+  test('words that stand elsewhere, or at two places that touch the lines named, are refused with where they are', async () => {
+    expect(await byAgent({ lineFrom: 6, lineTo: 7 })).toMatchObject({ refused: { problem: 'lines_wrong', places: [{ from: 3, to: 4 }] } })
+    hosts[ALPHA] = new InMemoryGitHostClient('main', { 'src/refund.ts': TWICE })
+    const both = { quote: "if (amount > max) { ask('the manager') }" }
+    expect(await byAgent({ ...both, lineFrom: 4, lineTo: 5 })).toMatchObject({ refused: { problem: 'lines_wrong', places: [{ from: 2, to: 4 }, { from: 5, to: 7 }] } })
+    expect(await byAgent({ ...both, lineFrom: 6, lineTo: 7 })).toMatchObject({ code: { lineFrom: 5, lineTo: 7 } })
+    // invented words stay invented
+    expect(short(await byAgent({ quote: 'if (amount > 5000) {' }))).toBe('quote_not_found')
+  })
+  test('a test that is switched off is refused at the lines that were meant too', async () => {
+    hosts[ALPHA] = new InMemoryGitHostClient('main', { 'src/refund.test.ts': "it('pays', () => {\n  expect(pay(1)).toBe(true)\n})\n\nit.skip('asks above 500', () => {\n  expect(ask(501)).toBe(true)\n})\n" })
+    expect(await byAgent({ path: 'src/refund.test.ts', lineFrom: 6, lineTo: 7, quote: "it.skip('asks above 500', () => { expect(ask(501)).toBe(true) })" })).toMatchObject({ refused: { problem: 'test_off', places: [{ from: 5, to: 5 }] } })
+  })
+})
+
 describe('evidence that is wrong is refused, with what is right', () => {
   test('other lines, invented code, lines past the end, too many lines, nothing copied', async () => {
     const wrong = await one({ lineFrom: 5, lineTo: 6 })

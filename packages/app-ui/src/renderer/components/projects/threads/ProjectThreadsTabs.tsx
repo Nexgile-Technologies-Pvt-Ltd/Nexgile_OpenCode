@@ -39,6 +39,7 @@ import type { ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons } from './ThreadPrControls'
 import { threadPrAction } from './thread-pr-action'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
 import { FolderAnswerLine, ThreadFolderRequest, ThreadFoldersLine } from './ThreadFolders'
 import { LIMIT_EVENTS, LimitEventLine, PausedBanner, ThreadLimitLine } from './ThreadLimitLines'
@@ -483,9 +484,10 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         {thread && <ThreadSetupLine thread={thread} onAction={(action) => onAction(action, thread.id)} />}
         {/* THR-14: Run / "App running on port N" with Stop, when the project has a run command. */}
         {thread && <ThreadAppLine thread={thread} />}
-        {/* THR-10: what it waits for, and its budget (with Approve / Deny at it). */}
+        {/* AUT-1: the message from outside that started this run. THR-10: what it waits for, and its budget (with Approve / Deny at it). */}
         {thread && (
           <div className="flex flex-col gap-1 px-3 pb-2 empty:hidden">
+            <ThreadStartedLine thread={thread} />
             <ThreadWaitsLine thread={thread} threads={[...threads.values()]} ways />
             <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
             {/* THR-22: what it asks to approve, with Approve, Allow for this thread and Deny. */}

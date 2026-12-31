@@ -1,8 +1,11 @@
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import type { Look, Round } from '../round.ts'
+import type { JsonObject } from '../../json.ts'
+import { about, type Look, type Round } from '../round.ts'
 import { excelRound } from './excel.ts'
-import { filesRound, GUEST, MAILBOX } from './files.ts'
+import { filesRound, GUEST, MAILBOX, whom } from './files.ts'
 import { always, has } from './help.ts'
+import { SITES_BACK, sitesRound } from './sites.ts'
+import { TEAMS_ACTIONS, TEAMS_ASKS, TEAMS_BACK, TEAMS_LAST, teamsRound } from './teams.ts'
 
 const TEXT_FIELD: DataSchema = { type: 'string', maxLength: 500 }
 const MAIL: ObjectData = { type: 'object', properties: { mail: TEXT_FIELD, mailbox: { type: 'string', format: 'email' } }, required: ['mail'] }
@@ -19,7 +22,14 @@ const bothOf = ({ mail }: { mail: string }, { mailbox, text }: { mailbox?: strin
 }
 const LINE = '^[^\\n]{1,200}$'
 
-/** The mails go to the account itself, and into its bin at the end. A message in Teams stays: the connection may write one, and take none away. */
+/** A program has no files of its own, so it waits for a library of the site. */
+const library = ({ library, mailbox }: Readonly<Record<string, any>>): JsonObject | null => (library !== undefined ? { library } : mailbox === undefined ? {} : null)
+const workbook = ({ name, file, library }: Readonly<Record<string, any>>): JsonObject | null => (typeof file === 'string' && /\.xlsx$/i.test(name ?? '') ? { file, ...(library !== undefined && { library }) } : null)
+
+/** What somebody has named for the check is the name of a list, and these want its number. */
+const listOf = ({ list }: Readonly<Record<string, any>>): JsonObject | null => (typeof list === 'string' && list.includes('/') ? { list } : null)
+
+/** The mails go to the account itself, and into its bin at the end. */
 export const microsoft365: Round = {
   asks: {
     colleague: GUEST, mailbox: MAILBOX,
@@ -27,11 +37,27 @@ export const microsoft365: Round = {
     list: { title: { en: 'The name of a list on this site', de: 'Der Name einer Liste auf dieser Website' }, example: 'Test', pattern: LINE },
     plan: { title: { en: 'The name of a plan in Planner in which the check may make a task', de: 'Der Name eines Plans in Planner, in dem die Prüfung eine Aufgabe anlegen darf' }, example: 'Test', pattern: LINE },
     team: { title: { en: 'The number of the team to which the plan belongs', de: 'Die Nummer des Teams, zu dem der Plan gehört' }, example: '02bd9fd6-8f93-4758-87c3-1fb73740a315', pattern: '^[0-9a-f-]{36}$', isForProgram: true },
-    channel: { title: { en: 'The link of a channel in Teams. The check writes one message there, and it stays', de: 'Der Link eines Kanals in Teams. Die Prüfung schreibt dort eine Nachricht, und sie bleibt stehen' }, example: 'https://teams.microsoft.com/l/channel/…', pattern: '^https://\\S+$' },
+    ...TEAMS_ASKS,
   },
-  // a connection may write a message in Teams, and take none away
-  lasts: ['post-in-channel', 'write-in-chat'],
+  lasts: TEAMS_LAST,
+  mailboxIn: 'mailbox',
+  there: {
+    'find-events': (_, { day }) => ({ from: day(-30), until: day(60) }),
+    'find-free-times': ({ mailbox, colleague, mail }, { day }) => ({ people: whom(mailbox, colleague, mail) && [whom(mailbox, colleague, mail)], minutes: 30, from: day(1), until: day(3), zone: 'UTC' }),
+    'save-attachments': [({ mail, hasFiles }) => (hasFiles === true ? { mails: [mail] } : null), ({ mail, conversation }) => (conversation === undefined ? null : { mails: [mail] })],
+    'file-came': library,
+    'list-folders-in-list': (one) => listOf(one),
+    // what has a folder is one, and no file at an entry
+    'read-item-file': (one) => (one.folder === undefined && one.item !== undefined ? { ...listOf(one), item: one.item, name: one.name } : null),
+    'find-files': [(one) => library(one) && { ...library(one), words: 'xlsx', kind: 'file' }, (one) => library(one) && { ...library(one), kind: 'file' }, library],
+    ...Object.fromEntries(['list-tables', 'read-rows', 'list-sheets', 'list-named-ranges', 'list-notes-in-workbook', 'read-cells', 'list-charts', 'read-chart-as-picture', 'row-added', 'workbook-changed'].map((name) => [name, workbook])),
+    calculate: (one) => workbook(one) && { ...workbook(one)!, function: 'count_filled', range: 'A1:B5' },
+    'read-message': [({ picture }) => ({ message: picture }), ({ message, channel, chat }) => ({ message, ...(channel ? { channel } : { chat }) })],
+    'read-message-picture': ({ message, channel, chat, answerTo, pictures }) => ({ message, ...(channel ? { channel } : { chat }), ...(answerTo && { answerTo }), picture: pictures?.[0] }),
+    'find-row': (one) => workbook(one) && { ...workbook(one)!, column: 'A', value: 'Nexgile check' },
+  },
   back: {
+    ...TEAMS_BACK, ...SITES_BACK,
     'make-folder': ({ file, library }) => ['delete-file', { file, library }],
     'put-file': ({ file, library }) => ['delete-file', { file, library }],
     'make-workbook': ({ file, library }) => ['delete-file', { file, library }],
@@ -39,6 +65,9 @@ export const microsoft365: Round = {
     'draft-mail': ({ draft }, { mailbox }) => ['delete-draft', { draft, mailbox }],
     'send-mail': bothOf,
     'answer-mail': bothOf,
+    'answer-all': bothOf,
+    'forward-mail': bothOf,
+    'make-mail-folder': ({ folder }, { mailbox }) => ['delete-mail-folder', { folder, mailbox }],
     'make-event': ({ event }, { mailbox }) => ['cancel-event', { event, mailbox }],
     'make-list-item': ({ item }, { list }) => ['delete-list-item', { list, item }],
     'make-plan-task': ({ task }) => ['delete-plan-task', { task }],
@@ -61,7 +90,7 @@ export const microsoft365: Round = {
     await read('read-mail', { mail, withFiles: true, ...who }, { within: '1m', has: { subject: name('a mail'), text: (text: string) => text.trim() === name('a mail & more <b>'), files: (all: any[]) => all.length === 1 } })
     await read('find-folders', { ...who })
     await part(async () => {
-      const inbox = await read('find-mails', { subject: name('a mail'), folder: 'inbox', ...who }, { within: '2m', has: (all: any[]) => all.length === 1 })
+      const inbox = await read('find-mails', { subject: name('a mail'), folder: 'inbox', ...who }, { within: '2m', has: about(mail, (all: any[]) => all.length === 1) })
       const came = ours(pick(inbox, always, 'the mail to itself'), 'mail')
       await start('mail-came', { subject: mark, ...who }, { mail: came }, { within: '2m' })
       const marks = await change('mark-mail', { mail: came, isRead: true, isFlagged: true, ...who })
@@ -71,7 +100,21 @@ export const microsoft365: Round = {
       await change('return-mail', { mail: came, folder, ...who })
       const answer = await make('answer-mail', { mail: came, to: [me], text: name('an answer'), ...who })
       await read('read-conversation', { conversation, ...who }, { within: '1m', has: has('mail', answer.mail) })
-      await read('find-mails', { subject: mark, folder: 'inbox', ...who }, { within: '1m', has: (all: any[]) => all.length === 2 })
+      await read('find-mails', { subject: mark, folder: 'inbox', ...who }, { within: '1m', has: about([mail, came, answer], (all: any[]) => all.length === 2) })
+
+      const { mark: until } = await read('list-mail-changes', { folder: 'inbox', since: at(-60), ...who })
+      await make('answer-all', { mail: came, to: [me], text: name('an answer to all'), ...who })
+      const passed = await make('forward-mail', { mail: came, to: [me], text: name('a mail passed on'), ...who })
+      await read('list-mail-changes', { folder: 'inbox', mark: until, ...who }, { within: '2m', has: { mails: about(passed.mail, (all: any[]) => all.length > 0) } })
+      await read('save-attachments', { mails: [came], ...who }, { has: (all: any[]) => all.length === 1 && all[0].name === `${mark}.txt` })
+      const made = await make('make-mail-folder', { name: name('a folder'), ...who })
+      const named = await change('rename-mail-folder', { folder: made.folder, name: name('another folder'), ...who })
+      await change('rename-mail-folder-back', { folder: made.folder, before: named.before, ...who }, { has: { name: name('a folder') } })
+      const copy = await change('copy-mail', { mail: came, folder: made.folder, ...who })
+      const thrown = await change('delete-mail', { mail: copy.mail, ...who })
+      await change('return-mail', { mail: copy.mail, folder: thrown.folder, ...who })
+      const away = await change('delete-mail-folder', { folder: made.folder, ...who })
+      await change('bring-back-mail-folder', { folder: made.folder, from: away.from, ...who })
     })
 
     const { event } = await make('make-event', { title: name('an event'), from: at(1_440), until: at(1_500), where: 'Room 1', text: 'A check.', isMeeting: true, ...who })
@@ -94,6 +137,7 @@ export const microsoft365: Round = {
     await change('delete-file', { file: put.file, ...at1 })
     await refused('read-file-facts', { file: put.file, ...at1 }, 'bad_input')
 
+    await sitesRound(here, libraries)
     await part(async () => {
       const { list } = pick(await read('find-lists', { site: given('site') }), (one: any) => one.name === given('list'), 'this list')
       const { item } = await make('make-list-item', { list, more: { Title: name('an entry') } })
@@ -108,17 +152,11 @@ export const microsoft365: Round = {
       await change('change-plan-task', { task, state: 'in_progress', tickPoints: [pick(points, always, 'a point of the task').point] })
       await read('find-plan-tasks', { plan, words: name('a task') }, { within: '1m', has: has('task', task) })
     })
-    if (isProgram) return skip(['find-to-dos', 'make-to-do', 'change-to-do', 'delete-to-do', 'find-channels', 'find-chats', 'post-in-channel', 'write-in-chat'], 'person_needed')
+    if (isProgram) return skip(['find-to-dos', 'make-to-do', 'change-to-do', 'delete-to-do', ...TEAMS_ACTIONS], 'person_needed')
     const { todo } = await make('make-to-do', { title: name('a to-do'), dueOn: day(5) })
     await change('change-to-do', { todo, isDone: true })
     await read('find-to-dos', { isDone: true }, { has: has('todo', todo) })
 
-    await part(async () => {
-      const { channel } = pick(await read('find-channels', {}), (one: any) => one.link !== null && String(given('channel')).startsWith(one.link.split('?')[0]), 'this channel')
-      const { message } = await make('post-in-channel', { channel, subject: name('a message'), text: name('a message & more <b>') })
-      await make('post-in-channel', { channel, answerTo: message, text: name('an answer') })
-    })
-    await read('find-chats', {})
-    await make('write-in-chat', { person: given('colleague'), text: name('a message') })
+    await teamsRound(here)
   },
 }

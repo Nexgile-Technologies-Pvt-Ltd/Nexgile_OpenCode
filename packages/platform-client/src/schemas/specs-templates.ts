@@ -16,6 +16,11 @@
  * filled in when a document is made from it. A type without a template of its own is the built-in text (`builtIn`, the
  * code's).
  *
+ * DPH-2: the type `feature` (the page of a feature) stands behind `specs.full_depth`: while it is off for the caller, the
+ * lists leave it out and the other routes answer 403 `feature_disabled` for it. Its text has at most 32 KB
+ * (`FEATURE_TEMPLATE_MAX_BYTES`), `{{description}}` is not filled in, and a new project does not copy the organisation's:
+ * a project without a text of its own takes the organisation's as it is that day.
+ *
  * GRN-9: a project's writing standard for requirements documents, on the same tab:
  *
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard   specs.writingStandard.get   specs.document.read
@@ -52,16 +57,23 @@ export const TEMPLATE_TYPES = [
   'system-design-decision',
   'system-design-feature',
   'work-item',
+  'feature',
 ] as const
 export type TemplateTypeName = (typeof TEMPLATE_TYPES)[number]
 export const TemplateTypeSchema = z.enum(TEMPLATE_TYPES)
 
 /** The groups the settings tab lists the types under. */
-export const TEMPLATE_GROUPS = ['spec', 'product', 'design', 'work_item'] as const
+export const TEMPLATE_GROUPS = ['spec', 'product', 'design', 'work_item', 'feature'] as const
 export type TemplateGroupName = (typeof TEMPLATE_GROUPS)[number]
 
 /** Most UTF-8 bytes of a template (`MAX_TEMPLATE_BYTES`); a longer one is 422 `limit_reached` (`template_bytes`). */
 export const MAX_TEMPLATE_BYTES = 256 * 1024
+
+/**
+ * Most UTF-8 bytes of the template of a feature's page (DPH-2; `@nexgile/spec-model/feature-template`): the agent reads
+ * it before each page that it writes.
+ */
+export const FEATURE_TEMPLATE_MAX_BYTES = 32 * 1024
 
 /** One template in a list: whether it is the project's (or organisation's) own, and when it last changed. */
 export const TemplateSummary = z.strictObject({
@@ -82,6 +94,11 @@ export const TemplateList = z.strictObject({
 export const TemplateDetail = TemplateSummary.extend({
   markdown: z.string().max(4 * MAX_TEMPLATE_BYTES),
   builtIn: z.string().max(4 * MAX_TEMPLATE_BYTES),
+  /**
+   * DPH-2, only for the type `feature` of a project: the organisation has a text of its own, so `builtIn` is that one. It
+   * counts for every project without a text of its own, also for those that exist.
+   */
+  fromOrganisation: z.literal(true).optional(),
 })
 
 /** The body of a save: the whole text. Its UTF-8 size is checked by the server (422 `limit_reached`). */
@@ -94,6 +111,13 @@ export const PutTemplateBody = z.strictObject({
    */
   updatedAt: Timestamp.nullable().optional(),
 })
+
+/**
+ * Which text is taken back: `updatedAt` of the one that the person saw. When somebody saved another since, that one stays: 409 `conflict` as
+ * for a save. Left out, whatever stands there goes.
+ */
+export const ResetTemplateQuery = z.strictObject({ updatedAt: Timestamp.optional() })
+export type ResetTemplateQuery = z.infer<typeof ResetTemplateQuery>
 
 /**
  * GRN-9: how a project's new requirements documents name their requirements (`@nexgile/spec-model/requirement-ids`
@@ -181,6 +205,7 @@ export const SPECS_TEMPLATE_ROUTES = {
     method: 'DELETE',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type',
     params: ProjectTemplateParams,
+    query: ResetTemplateQuery,
     response: z.undefined(),
     status: 204,
     auth: 'session',
@@ -239,6 +264,7 @@ export const SPECS_TEMPLATE_ROUTES = {
     method: 'DELETE',
     path: '/api/v1/orgs/:orgId/spec-templates/:type',
     params: OrgTemplateParams,
+    query: ResetTemplateQuery,
     response: z.undefined(),
     status: 204,
     auth: 'session',

@@ -1,8 +1,6 @@
 import { notFound, need, Refused } from '../../../packages/common/src/refused.ts'
-import { charge, type PaymentDeps } from './charge-order.ts'
+import { charge, MOST_TRIES, type PaymentDeps } from './charge-order.ts'
 import type { Payment } from './payment.ts'
-
-export const MOST_TRIES = 3
 
 /** The customer tries again after a refused card, with the same card or another one. Two pages at once start one payment. */
 export async function payAgain(deps: PaymentDeps, orderId: string, customerId: string, cardId: string): Promise<Payment> {

@@ -22,6 +22,7 @@ import { stopChainAbove, stopDelegationsOf } from './delegation'
 import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
 import { sealTurnCheckpoint } from './checkpoints'
+import { endTurnGit } from './person-git'
 
 /**
  * Centralized setter for session processing state.
@@ -43,6 +44,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     // While Nexgile stops, a turn that ends otherwise than with its answer was cut off (onProcessingStopped)
     if (!this.quitting) managed.turnInFlight = undefined
     this.persistSession(managed)
+    endTurnGit.call(this, managed)
   }
 }
 
@@ -376,6 +378,9 @@ export async function onProcessingStopped(
 
     const turnStartFinalMessageId = managed.turnStartFinalMessageId
     managed.turnStartFinalMessageId = undefined
+
+    // The next chat that waits for the workspace's screen gets it (MCH-7)
+    this.computerUseHost?.release?.(sessionId)
 
     // Clear agent control overlay between turns. The session keeps browser
     // ownership (boundSessionId) — only the visual overlay is removed.

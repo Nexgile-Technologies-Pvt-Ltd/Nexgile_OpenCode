@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentChatProposal, AgentChatTarget } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
-import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, needsConfirm, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type DocumentProposal, type FeedbackProposal } from '../proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, isWrittenPage, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, needsConfirm, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type DocumentProposal, type FeedbackProposal } from '../proposals'
 
 const AT = '2026-12-19T10:00:00.000Z'
 const ID = '01a2273d-97a2-7000-9e62-0000000000e1'
@@ -391,5 +391,22 @@ describe('Take back', () => {
     expect(linkedParts('Created AGT-1.', new Map())).toEqual([{ text: 'Created AGT-1.' }])
     const cases: AgentChatProposal = { id: 'p1', kind: 'test_cases', summary: 's', specId: null, specTitle: null, cases: [], applied: null, ...back(1, stays(1, 'TC')) }
     expect([...madeLinks(cases, place)]).toEqual([['TC-1', '/o/acme/specs/AGT/tests/cases/1']])
+  })
+})
+
+describe('BIG-2: a page that arrives with its text', () => {
+  test('is a new document; a note and a one-page summary always were, and a new change is written later', () => {
+    for (const documentType of ['spec', 'feature', 'product', 'steering', 'system_design'] as const) expect(isWrittenPage(document({ documentType }))).toBe(true)
+    expect(isWrittenPage(document({ documentType: 'note' }))).toBe(false)
+    expect(isWrittenPage(document({ onePage: { of: { kind: 'product', id: null }, words: 90, sources: 3 } }))).toBe(false)
+    expect(isWrittenPage(document({ change: { why: 'Asked for' } as never }))).toBe(false)
+    expect(isWrittenPage({ id: 'p2', kind: 'rename', summary: 's', target: item, title: 'x', applied: null })).toBe(false)
+  })
+  test('says once it is made that its text is in it, and whose words it has; one from before says what waits', () => {
+    const line = (over: object) => appliedLine(document(), { ...created('system_design'), ...over }, en)
+    expect(line({ withText: true })).toBe('Created Billing service, with its text.')
+    expect(line({ withText: true, textChanged: true })).toBe('Created Billing service, with your changes in its text.')
+    expect(line({ withText: true, skipped: 1, sourcesLeft: 2 })).toBe('Created Billing service, with its text. 1 section could not be added and was left out. 2 sources were not added: their files have changed or are gone, or their text was left out.')
+    expect(line({ suggestionIds: [ID, ID] })).toBe('Created Billing service. Added as 2 suggestions for review.')
   })
 })

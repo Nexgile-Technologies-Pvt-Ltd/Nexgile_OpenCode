@@ -4,6 +4,8 @@ import type { Table } from '../../../packages/common/src/table.ts'
 import { NoAnswer, type Brackenpay } from './brackenpay.ts'
 import type { Card, Payment } from './payment.ts'
 
+/** With the first one. */
+export const MOST_TRIES = 3
 /** When Brackenpay does not answer, we ask again after so many minutes. */
 export const ASK_AGAIN_AFTER = [1, 5, 15]
 
@@ -26,7 +28,7 @@ export async function charge(deps: PaymentDeps, payment: Payment): Promise<Payme
   }
   const answered = async (paid: boolean, reason: string | null): Promise<Payment> => {
     const saved = await save({ status: paid ? 'paid' : 'refused', reason, askAgainAt: null, askedAgain: 0 })
-    await queue.send('payment.answered', { orderId: payment.id, paid, reason })
+    await queue.send('payment.answered', { orderId: payment.id, paid, reason, triesLeft: MOST_TRIES - payment.tries })
     return saved
   }
   if (!card) return answered(false, 'We do not know this card any more')

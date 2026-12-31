@@ -9,6 +9,8 @@
  * DELETE /           studio.git.disconnect  studio.git.manage
  * POST   /look       studio.git.look        studio.package.edit
  * POST   /decide     studio.git.decide      studio.package.edit
+ * GET    /owners     studio.git.owners      studio.git.manage
+ * POST   /repository studio.git.make        studio.git.manage
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -26,6 +28,11 @@ export const STUDIO_GIT_LIMITS = {
   names: 20,
   /** Minutes between two looks at a repository whose host does not tell of a push. */
   lookMinutes: 15,
+  /** Branches of a repository that are looked through for some with the folder of the project. */
+  outside: 1000,
+  /** Characters of the name of a new repository, and places in one answer where one can be made. */
+  repository: 100,
+  owners: 500,
 } as const
 const L = STUDIO_GIT_LIMITS
 
@@ -66,17 +73,22 @@ export type StudioGitMode = (typeof STUDIO_GIT_MODES)[number]
  * - Repaired by a commit in Git, or by the decision for Studio's files: `not_readable`, `limit`.
  * - Repaired by a new version: `secret` (the newest version holds something that looks like a key or a password).
  * - `locked`: the commit would change what somebody locked in Studio (ORG-4). It waits, and is taken over when that is unlocked or ends.
+ * - `protected_here`: the branch is protected in Studio (BLD-8), and nobody who may release the project made the commit. One of them decides, or
+ *   takes the protection away.
  * - At the host: `repository_gone`, `branch_gone`, `no_access`, `no_right`, `branch_protected`, `refused`, `repository_too_large`,
  *   and by itself after a while: `not_answering`, `rate_limited`.
+ * - `branch_gone`: somebody deleted the branch over there. A person decides whether it is made again, or goes here too (BLD-8).
+ * - `main_first`: a branch that was made here comes after the one that it was made from. It passes by itself.
  */
 export const STUDIO_GIT_PROBLEMS = [
-  'both_have_package', 'both_changed', 'history_rewritten', 'folder_gone', 'not_readable', 'limit', 'secret', 'locked',
-  'repository_gone', 'branch_gone', 'no_access', 'no_right', 'branch_protected', 'refused', 'repository_too_large', 'request_closed', 'not_answering', 'rate_limited',
+  'both_have_package', 'both_changed', 'history_rewritten', 'folder_gone', 'not_readable', 'limit', 'secret', 'locked', 'protected_here',
+  'repository_gone', 'branch_gone', 'no_access', 'no_right', 'branch_protected', 'refused', 'repository_too_large', 'request_closed', 'not_answering', 'rate_limited', 'main_first',
 ] as const
 export type StudioGitProblemCode = (typeof STUDIO_GIT_PROBLEMS)[number]
 /**
  * Those that end with a decision between what Studio has and what Git has, and what can be chosen. For `request_closed`, `studio` opens a
- * new pull request, and `git` takes the project back to what the branch has.
+ * new pull request, and `git` takes the project back to what the branch has. For `branch_gone`, `studio` makes the branch again, and `git`
+ * deletes it here too, which the main one of a project refuses.
  */
 export const STUDIO_GIT_DECISIONS: Readonly<Partial<Record<StudioGitProblemCode, readonly StudioGitTake[]>>> = {
   both_have_package: ['studio', 'git'],
@@ -86,6 +98,8 @@ export const STUDIO_GIT_DECISIONS: Readonly<Partial<Record<StudioGitProblemCode,
   folder_gone: ['studio'],
   not_readable: ['studio'],
   limit: ['studio'],
+  protected_here: ['studio', 'git'],
+  branch_gone: ['studio', 'git'],
 }
 
 export const StudioGitProblem = z.strictObject({
@@ -172,6 +186,64 @@ export const StudioGitDecide = z.strictObject({
 })
 export type StudioGitDecide = z.input<typeof StudioGitDecide>
 
+// ── a new repository ─────────────────────────────────────────────────────────
+
+/** The Git hosts where Studio makes a repository, with a connection that the organisation has. */
+export const STUDIO_GIT_MAKERS = ['github', 'gitlab', 'azure_devops', 'bitbucket'] as const
+/**
+ * The right that making one needs, by the name that it has at the host: "Repository creation" of the GitHub App, the scope `api` of a group's
+ * token at GitLab, "Create repository" in a project of Azure DevOps, "Repositories: Admin" of a token of Bitbucket Cloud, and "Project admin"
+ * of one of Bitbucket Data Center.
+ */
+export const STUDIO_GIT_RIGHTS = ['github_repository_creation', 'gitlab_api', 'azure_create_repository', 'bitbucket_repository_admin', 'bitbucket_project_admin'] as const
+export type StudioGitRight = (typeof STUDIO_GIT_RIGHTS)[number]
+/**
+ * Why a repository cannot be made, or was not.
+ *
+ * - Known before: `no_right` (the connection lacks the right), `personal_account` (GitHub makes repositories only in an organisation for the App),
+ *   `one_repository` (the token is for one repository alone), `behind_relay` (the relay passes calls on only for the repositories in its file),
+ *   `suspended`, `credential_invalid`.
+ * - The host says so: `no_right` too, `not_allowed` (the organisation or the group forbids new ones), `owner_unknown`, `name_taken`, and `refused`
+ *   with its own words. `place_decides`: who sees the repositories is the same for the whole place, and it is not what was asked for.
+ */
+export const STUDIO_GIT_NOT_MADE = ['no_right', 'personal_account', 'one_repository', 'behind_relay', 'suspended', 'credential_invalid', 'place_decides', 'not_allowed', 'owner_unknown', 'name_taken', 'refused'] as const
+export type StudioGitNotMade = (typeof STUDIO_GIT_NOT_MADE)[number]
+
+/** A place where a repository can be made: an organisation, a group, `organisation/project`, a workspace, or the key of a project. */
+export const StudioGitOwner = z.strictObject({
+  connectionId: Id,
+  provider: z.enum(STUDIO_GIT_MAKERS),
+  /** `github.com`, or the host of the server. */
+  host: z.string(),
+  owner: z.string(),
+  right: z.enum(STUDIO_GIT_RIGHTS),
+  /** Where the place says who sees its repositories, what it says. */
+  sees: z.enum(['private', 'public']).nullable(),
+  /** Why none can be made there, as far as it is known before the host is asked. */
+  problem: z.enum(STUDIO_GIT_NOT_MADE).nullable(),
+})
+export type StudioGitOwner = z.infer<typeof StudioGitOwner>
+export const StudioGitOwners = z.strictObject({ owners: z.array(StudioGitOwner).max(L.owners), more: z.boolean() })
+export type StudioGitOwners = z.infer<typeof StudioGitOwners>
+
+/** Why `name` cannot be the name of a repository, by what all hosts take: letters without accents, digits, `-`, `_` and `.`. */
+export function studioRepositoryNameProblem(name: string): 'empty' | 'too_long' | 'form' | null {
+  if (name === '') return 'empty'
+  if (name.length > L.repository) return 'too_long'
+  return /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?$/.test(name) && !/\.(?:git|atom|wiki)$/i.test(name) && !name.includes('..') ? null : 'form'
+}
+
+export const StudioGitMake = z.strictObject({
+  connectionId: Id,
+  owner: z.string().min(1).max(512),
+  name: z.string().refine((name) => studioRepositoryNameProblem(name) === null, `must be letters, digits, "-", "_" and ".", at most ${L.repository}`),
+  private: z.boolean().default(true),
+  folder: StudioGitFolder,
+  mode: z.enum(STUDIO_GIT_MODES).default('branch'),
+  history: z.boolean().default(false),
+})
+export type StudioGitMake = z.input<typeof StudioGitMake>
+
 const GIT = '/api/v1/orgs/:orgId/studio/projects/:projectId/git'
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 
@@ -181,4 +253,6 @@ export const STUDIO_GIT_ROUTES = {
   'studio.git.disconnect': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.disconnect', method: 'DELETE', path: GIT, response: z.undefined(), status: 204 }),
   'studio.git.look': defineRoute({ ...studioWrite, params: ofProject, id: 'studio.git.look', method: 'POST', path: `${GIT}/look`, response: StudioGit }),
   'studio.git.decide': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.decide', method: 'POST', path: `${GIT}/decide`, body: StudioGitDecide, response: StudioGit }),
+  'studio.git.owners': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.owners', method: 'GET', path: `${GIT}/owners`, response: StudioGitOwners }),
+  'studio.git.make': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.make', method: 'POST', path: `${GIT}/repository`, body: StudioGitMake, response: StudioGit, status: 201, idempotency: { refuse: 'the same repository for the same project is made once: the second request answers with the connection of the first' } }),
 } as const

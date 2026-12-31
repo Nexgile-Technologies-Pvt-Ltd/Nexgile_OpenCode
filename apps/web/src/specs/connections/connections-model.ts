@@ -239,6 +239,13 @@ export function wholeTitle(node: OpenConnectionNode): string {
   return kind === 'code' && place.path !== undefined && place.path !== short ? `${short} (${place.path})` : short
 }
 
+/** The number of a place in few letters, `001.3`; null for everything else. In a narrow box the name of its page is cut, and never the number. */
+export const placeNumberOf = ({ kind, key, place }: OpenConnectionNode): string | null =>
+  (kind === 'requirement' || kind === 'criterion') && key !== null && place.page && !key.startsWith('#') ? placeKey(key) : null
+
+/** What a screen reader says of a box: the words that it shows, and behind them those of the requirement. */
+export const spokenTitle = (node: OpenConnectionNode): string => (placeNumberOf(node) === null ? wholeTitle(node) : `${titleOf(node)} ${node.title}`.trim())
+
 /** What the heading of the sheet names: the page for a place of it. */
 export const pageTitle = (node: OpenConnectionNode): string => ((node.kind === 'requirement' || node.kind === 'criterion') && node.place.page ? nameAndTell(node.place.page, tellOf(node)) : titleOf(node))
 

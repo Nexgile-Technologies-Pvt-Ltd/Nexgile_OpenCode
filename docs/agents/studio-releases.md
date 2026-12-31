@@ -47,6 +47,7 @@ signed before all of it is there, and the server looks again at every step.
 | `severity` | No judge of the project says that a finding is less bad than the organisation does ([how bad a finding is](judges.md#how-bad-a-finding-is)). Only for a project with such a judge (and while the switch `studio.gaps.qua` is on), and never for a release that is only for tests. `looser` names the judges, with their values and those of the organisation |
 | `number` | The package has a number of three parts that no other files have. A number lower than the newest release is possible, and the page says so: 1.9.1 can come after 1.10.0 |
 | `owners` | For each agent of the package somebody [answers](agents-list.md). Only when an Owner or Admin wants it for the organisation (and while the switch `studio.gaps.lib` is on), and never for a release that is only for tests. `waiting` names the agents without one |
+| `branch` | It comes from a [branch](branches.md#protected-and-may-be-released) that may be released. Never for a release that is only for tests |
 | `second_person` | Somebody can approve it who changed nothing in it, or a second person has approved exactly these files already |
 | `key` | The organisation has a key. Only the signature needs it |
 

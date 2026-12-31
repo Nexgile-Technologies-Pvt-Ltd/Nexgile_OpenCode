@@ -39,7 +39,7 @@ describe('Telegram', () => {
     expect((await world.connector().write(wants)).kind).toBe('not_known')
     expect(await world.connector().findWrite!(wants)).toBeNull()
     // so the gateway asks no check of the package, and a person looks
-    expect(world.connector().leavesNoTrace!(operation)).toBe(true)
+    expect(world.connector().leavesNoTrace!(operation, {})).toBe(true)
     expect(written()).toEqual(['Once'])
   })
   test('says which chat a number is, before somebody writes to it', async () => {

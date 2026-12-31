@@ -200,6 +200,8 @@ characters; it may hold any character, also a colon. A kind that a page does not
 | `difference-place` | the number of a difference and the position of the side, as in `12/3` | `differences/PlaceSheet.tsx`, on the page of a difference and of a document: the passage or the lines of code |
 | `box` | which part of it (`text`, `code`, `work`, `arrows`) and the id of a box on the map of the system, as in `code:name:orders` | `design-map/BoxSheet.tsx`, on the Designs page |
 | `result` | a number of the results: `agreed`, `merged`, `sentBack`, `tested`, `differences` or `cost` | `results/ResultSheet.tsx`, on the Results page of a project: what the number was counted from |
+| `past-item` | the id of a finished item | `items/past/PastSheets.tsx`, on the page [Work that is already done](work-items.md#the-page): everything that it was written from |
+| `past-left-out` | why work is not told, such as `versions` or `typo` | `items/past/PastSheets.tsx`, on the same page: that work |
 
 Whoever adds a kind adds its line here. So that the address, Back and the list go together:
 

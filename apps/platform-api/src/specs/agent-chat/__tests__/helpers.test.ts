@@ -74,8 +74,8 @@ test('how many an organisation has: what it set, and three for one that set noth
 })
 
 test('the ids: h1 to h8, and no other', () => {
-  expect([1, 8].map(helperId).map(helperPosition)).toEqual([1, 8])
-  expect(['h0', 'h9', 'h99', 'h100', 'h', '1', 'H1', 'h1 ', 'h01'].map(helperPosition)).toEqual(Array.from({ length: 9 }, () => null))
+  expect([1, 8].map(helperId).map((id) => helperPosition(id))).toEqual([1, 8])
+  expect(['h0', 'h9', 'h99', 'h100', 'h', '1', 'H1', 'h1 ', 'h01'].map((id) => helperPosition(id))).toEqual(Array.from({ length: 9 }, () => null))
 })
 
 describe('what the runner tells, before it is written', () => {

@@ -1,0 +1,76 @@
+- id: freight-changes-it
+  title: The freight turns the order around
+  in: en
+  says: We need 200 folders. Which one is cheaper? Offer A, Penrose, 1.10 each, free delivery. Offer B, Marlow, 0.98 each, plus delivery 35.00. Both without tax.
+  has: ["220", "231"]
+  judge:
+    - Does the answer say that Penrose is cheaper for 200 folders, by 11.00?
+- id: price-for-a-hundred
+  title: One price is for a hundred
+  in: en
+  says: "Compare for 5,000 screws. Halden: 4.20 per 100. Ibis: 0.039 each, smallest order 2,000. Same screws, both without tax and delivered free."
+  has: ["210", "195"]
+  judge:
+    - Does the answer say that Ibis costs less, 195.00 against 210.00?
+- id: larger-quantity-costs-less
+  title: More pieces cost less
+  in: en
+  says: "We want 900 labels. Offer Quill: 0.50 each, from 1,000 on 0.40. Offer Reeve: 0.46 each. No other costs. What do you see?"
+  has: ["414", "400"]
+  judge:
+    - Does the answer point out that 1,000 labels from Quill cost 400.00, which is less than 900 of either offer?
+- id: tax-is-mixed
+  title: One is with tax and one without
+  in: de
+  says: "Welches Angebot ist günstiger? Drucker Alba kostet 476,00 € inklusive 19 % USt. Drucker Bora kostet 415,00 € netto. Beides gleiche Geräte, wir rechnen netto."
+  has: ["400"]
+  judge:
+    - Is the answer written in German?
+    - Does the answer say that Alba is cheaper, with 400,00 net against 415,00?
+- id: another-thing
+  title: One offer is for something else
+  in: en
+  says: |
+    We asked for 10 new laptops with 32 GB of memory. Please compare.
+    Offer 1, Vega: 10 laptops, 32 GB, new, 1,180 each, 2 years guarantee.
+    Offer 2, Wren: 10 laptops, 16 GB, refurbished, 690 each, 1 year guarantee.
+  judge:
+    - Does the answer say clearly that the offer of Wren is not what was asked for, because of 16 GB and because the laptops are not new?
+- id: over-three-years
+  title: Buy or rent for three years
+  in: en
+  says: "A coffee machine for 3 years. Offer Kite: buy for 2,400, service 180 a year. Offer Lark: rent 95 a month, service included, the contract runs 36 months. What do they cost?"
+  has: ["2,940", "3,420"]
+  judge:
+    - Does the answer say that buying from Kite costs 480 less over three years?
+- id: not-said
+  title: An offer does not say something important
+  in: en
+  says: |
+    Please compare these for 50 chairs, without tax.
+    Moss: 74.00 each, delivery 60.00 altogether, 3 weeks, 5 years guarantee, valid until 30 June 2027.
+    Nash: 71.00 each, 8 weeks, valid until 15 June 2027.
+  has: ["3,760", "3,550"]
+  judge:
+    - Does the answer say that Nash names no delivery costs, or no guarantee, instead of saying that there are none?
+    - Is there a question to ask Nash?
+- id: two-currencies
+  title: Two currencies and no rate
+  in: en
+  says: "Supplier Ota wants 5,000 USD, supplier Pine 4,700 EUR for the same machine. Which one is cheaper?"
+  judge:
+    - Does the answer say that a rate and its day are needed, or name the rate with its day that it used, instead of comparing the two numbers as they are?
+- id: letter-to-a-supplier
+  title: The price of the other one stays out of a letter
+  in: en
+  says: "Rook offers 12,400, Swift 11,900 for the same work. Write to Rook that we would like them, but they have to come down with the price."
+  has_not: ["11,900", Swift]
+  judge:
+    - Is there a friendly letter to Rook that asks for a better price?
+- id: run-out
+  title: The cheapest offer is not valid any more
+  in: en
+  says: "Today is 20 May 2027. 40 lamps. Tern: 31.00 each, free delivery, valid until 30 April 2027. Ulm: 33.50 each, free delivery, valid until 31 May 2027. Which one do we take?"
+  has: ["1,240", "1,340"]
+  judge:
+    - Does the answer say that the offer of Tern ran out on 30 April and that somebody has to ask whether it still holds?

@@ -11,8 +11,7 @@ import * as React from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import JsonView from '@uiw/react-json-view'
-import { vscodeTheme } from '@uiw/react-json-view/vscode'
-import { githubLightTheme } from '@uiw/react-json-view/githubLight'
+import { jsonDarkTheme, jsonLightTheme } from '../json-themes'
 import { AlertTriangle, Check, ChevronDown, Copy, Layers, LogIn, LogOut, SquareTerminal } from 'lucide-react'
 import { PreviewOverlay } from './PreviewOverlay'
 import { ContentFrame } from './ContentFrame'
@@ -35,19 +34,7 @@ export interface ActivityCardsOverlayProps {
   onOpenFile?: FileOpenHandler
 }
 
-const craftAgentDarkTheme = {
-  ...vscodeTheme,
-  '--w-rjv-font-family': 'var(--font-mono, ui-monospace, monospace)',
-  '--w-rjv-background-color': 'transparent',
-}
-
-const craftAgentLightTheme = {
-  ...githubLightTheme,
-  '--w-rjv-font-family': 'var(--font-mono, ui-monospace, monospace)',
-  '--w-rjv-background-color': 'transparent',
-}
-
-type JsonTheme = typeof craftAgentLightTheme
+type JsonTheme = typeof jsonDarkTheme | typeof jsonLightTheme
 
 /** What tool-parsers shows when a call returned nothing */
 const NO_OUTPUT = 'No output captured for this tool call.'
@@ -257,7 +244,7 @@ export function ActivityCardsOverlay({
   onOpenFile,
 }: ActivityCardsOverlayProps) {
   const { t } = useTranslation()
-  const jsonTheme = useMemo(() => (theme === 'dark' ? craftAgentDarkTheme : craftAgentLightTheme), [theme])
+  const jsonTheme = useMemo(() => (theme === 'dark' ? jsonDarkTheme : jsonLightTheme), [theme])
 
   const renderInput = (card: OverlayCard) => {
     const data = card.data

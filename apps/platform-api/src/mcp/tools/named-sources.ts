@@ -9,6 +9,9 @@
  * While `specs.requirement_sources` or `specs.knowledge` is off, the text is taken without its sources, and the answer
  * says so.
  *
+ * WHL-7: in place of a file, a source may name words of the project's description, of a product page, or of what the person answered in Get
+ * started (`written`), while `specs.full_depth` is on.
+ *
  * DBR-2: in place of a file, a source may name one value of a configuration table (`cell`), as `read_config_tables` answered
  * it: a table, a row or a value that is not there refuses the call in the same way.
  *
@@ -23,8 +26,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
-import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
-import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
+import { parseFeatureRules, statementsOf } from '@nexgile/spec-model/feature-rules'
 import { checkNamedSources, codeSource, conclusionSource, problemText, SourcesRefused, type CheckedSource, type InsertedSource, type NamedSource, type RefusedSource, type SuggestedSources } from '../../specs/requirement-sources.ts'
 import { checkCodeSources } from '../../specs/rule-evidence/check.ts'
 import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
@@ -128,7 +130,7 @@ export function sourcesRefusedText(named: NamedForText, refused: readonly Refuse
   const cells = refused.filter((r) => named.sources[r.index]?.cell).length
   const todo = [
     ...(cells > 0 ? ['Read the table with read_config_tables and name the value, the row and the column as it answers them, or leave the source out'] : []),
-    ...(sources > cells ? ['Copy each quote word for word from the file as you read it, name each place as your text writes it, or leave the source out'] : []),
+    ...(sources > cells ? ['Copy each quote word for word from the text as you read it, name each place as your text writes it, or leave the source out'] : []),
     ...(pieces > 0 ? ['Read the file again at that commit, name the lines that decide the rule and copy them as they are, or leave the evidence out'] : []),
     ...(concluded > 0 ? ['Name each concluded rule by the id its line begins with in your text, or leave its state out'] : []),
   ].join('. ')
@@ -153,14 +155,19 @@ export async function checkedNamedSources(tx: OrgTx, ctx: McpToolContext, projec
 
 /**
  * The lines of a call's evidence, compared with their files; refuses the call when one holds other code. Outside a
- * transaction: the hosts are asked. `unchecked`: how many could not be compared now.
+ * transaction: the hosts are asked. `unchecked`: how many could not be compared now. `also`: what else is wrong with the
+ * text, for the same refusal: an agent that is told one thing at a time writes its page once for each.
  */
-export async function checkedEvidence(deps: McpToolDeps, ctx: McpToolContext, where: { orgId: string; projectId: string; documentId?: string; inRepository?: string }, evidence: readonly NamedEvidence[]): Promise<{ checked: CheckedSource[]; unchecked: number }> {
+export async function checkedEvidence(deps: McpToolDeps, ctx: McpToolContext, where: { orgId: string; projectId: string; documentId?: string; inRepository?: string }, evidence: readonly NamedEvidence[], also: () => string | null = () => null): Promise<{ checked: CheckedSource[]; unchecked: number }> {
   if (evidence.length === 0) return { checked: [], unchecked: 0 }
   requireScope(ctx, 'document.read')
   const outcomes = await checkCodeSources(codeCheckEnv(deps.app), { ...where, userId: ctx.principal.userId, byAgent: true }, evidence.map((e) => ({ ...e, lineTo: e.lineTo ?? e.lineFrom })))
   const refused = outcomes.flatMap((o, index) => ('refused' in o ? [{ index, ...o.refused }] : []))
-  if (refused.length > 0) throw sourcesRefused({ sources: [], evidence, concluded: [] }, refused)
+  if (refused.length > 0) {
+    const refusal = sourcesRefused({ sources: [], evidence, concluded: [] }, refused)
+    const more = also()
+    throw more === null ? refusal : new McpToolFailure(refusal.code, `${refusal.message}\nBeside that: ${more}`, refusal.details)
+  }
   const checked = outcomes.flatMap((o) => ('code' in o ? [codeSource(o.code)] : []))
   return { checked, unchecked: checked.filter((c) => c.code?.state === 'unchecked').length }
 }
@@ -174,13 +181,14 @@ const WITHOUT_NAMED = 10
 /**
  * What the answer says of the rules of a feature document that go without evidence, once some of its rules have any: a
  * rule nobody found code for is allowed, and one that was forgotten can still be given its lines. `accounted`: the ids
- * of rules with evidence, and of those the agent says it concluded.
+ * of rules with evidence, and of those the agent says it concluded. Of a requirement in full depth each criterion counts, by
+ * its number, and not its title.
  */
 export function withoutEvidenceNote(markdown: string, accounted: ReadonlySet<string>): string {
   if (accounted.size === 0) return ''
-  const rules = parseFeatureRules(markdown)
+  const rules = statementsOf(parseFeatureRules(markdown))
   const unnumbered = rules.filter((r) => r.ref === null).length
-  const without = ruleIdsOf(markdown).filter((id) => !accounted.has(id))
+  const without = [...new Set(rules.flatMap((r) => r.ref ?? []))].filter((id) => !accounted.has(id))
   const count = without.length + unnumbered
   if (count === 0) return ''
   const named = without.slice(0, WITHOUT_NAMED).join(', ')
@@ -195,9 +203,49 @@ export function withoutEvidenceNote(markdown: string, accounted: ReadonlySet<str
  * told. One rule with its lines, or one said to be concluded, and the answer names the others instead (`withoutEvidenceNote`).
  */
 export function noEvidenceAtAll(markdown: string): string | null {
-  const rules = parseFeatureRules(markdown).length
+  const rules = statementsOf(parseFeatureRules(markdown)).length
   if (rules === 0) return null
   return `evidence: ${rules === 1 ? 'the one rule of this document does not name' : `none of the ${rules} rules of this document names`} the lines of code that decide it, so nobody can check it against the code. In a Reverse engineering run each rule does. Propose the document again with, for each rule: its id, the path, the first and the last line (at most 20 lines), and those lines as the quote; read the files again where you no longer have them before you. A rule that no lines say goes into states instead, as concluded, with what you concluded it from.`
+}
+
+/**
+ * SOU-1: the refusal of a feature of a long run that reads what people wrote too, in which a rule does not say what it rests on; null when
+ * each does. `accounted`: the rules with lines of code, and those that it says it concluded; `told`: those that a file or a ticket says. A
+ * rule that only people wrote is no rule of the product: whoever reads the page would take it for what the product does.
+ */
+export function restsOnNothing(markdown: string, accounted: ReadonlySet<string>, told: ReadonlySet<string>): string | null {
+  const rules = statementsOf(parseFeatureRules(markdown))
+  const without = [...new Set(rules.flatMap((r) => r.ref ?? []))].filter((id) => !accounted.has(id))
+  const unnumbered = rules.filter((r) => r.ref === null).length
+  if (without.length + unnumbered === 0) return null
+  const names = (ids: readonly string[]) => `${ids.slice(0, WITHOUT_NAMED).join(', ')}${ids.length > WITHOUT_NAMED ? ` and ${ids.length - WITHOUT_NAMED} more` : ''}`
+  const [onlyTold, nothing] = [without.filter((id) => told.has(id)), without.filter((id) => !told.has(id))]
+  return [
+    'evidence: nothing was proposed, for each rule of a run names what it rests on.',
+    ...(onlyTold.length > 0 ? [`Only what people wrote says ${names(onlyTold)}. Name the lines of code that do it. When no code does it, take it out and keep it with note_only_on_paper. When it is how people work beside the product, keep it and name it in states as concluded, with a reason such as "said by customer service, not found in the code".`] : []),
+    ...(nothing.length > 0 ? [`These rest on nothing: ${names(nothing)}. Name the lines of code (evidence), or say in states that you concluded it, with the reason.`] : []),
+    ...(unnumbered > 0 ? [`${unnumbered} ${unnumbered === 1 ? 'rule has' : 'rules have'} no id: begin its line with one, so that its lines can be named.`] : []),
+    'Then propose the whole document again.',
+  ].join(' ')
+}
+
+/**
+ * WHL-7: the same for a product that nobody built yet: there is no code, so each criterion names who asks for it, or says that the agent
+ * concluded it. `accounted`: the criteria that do.
+ */
+export function askedByNobody(markdown: string, accounted: ReadonlySet<string>): string | null {
+  const rules = statementsOf(parseFeatureRules(markdown))
+  const without = [...new Set(rules.flatMap((r) => r.ref ?? []))].filter((id) => !accounted.has(id))
+  const unnumbered = rules.filter((r) => r.ref === null).length
+  if (without.length + unnumbered === 0) return null
+  return [
+    'sources: nothing was proposed, for each criterion of a new product names who asks for it.',
+    ...(without.length > 0
+      ? [`These rest on nothing: ${without.slice(0, WITHOUT_NAMED).join(', ')}${without.length > WITHOUT_NAMED ? ` and ${without.length - WITHOUT_NAMED} more` : ''}. Name in sources the words that ask for it: of a file (fileId), of a ticket (ticket), or of the project's description, a product page or the answers (written). When nobody asks for it and the page needs it all the same, name it in states as concluded, with why.`]
+      : []),
+    ...(unnumbered > 0 ? [`${unnumbered} ${unnumbered === 1 ? 'criterion has' : 'criteria have'} no id: begin its line with one, so that its source can be named.`] : []),
+    'Then propose the whole document again.',
+  ].join(' ')
 }
 
 /** Runs what writes the text, with the refusal of a place said in the tool's words. */

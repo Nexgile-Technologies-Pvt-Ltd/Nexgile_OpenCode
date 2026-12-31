@@ -115,6 +115,8 @@ export type FileFieldCode =
   | 'too_many_files'
   /** The files of the area take all the room that its settings give them. */
   | 'area_full'
+  /** The storage of the whole Runtime is full, where it has a limit. */
+  | 'runtime_full'
 
 export interface FileFieldProblem {
   path: FilePlace['path']

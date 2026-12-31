@@ -459,5 +459,5 @@ const isOffered = (functions: readonly OfferedFunction[], call: GivenCall): bool
 function callerWith(key: string, request: Request): KeyCaller {
   const sent = /^Bearer +(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1] ?? ''
   if (!timingSafeEqual(Buffer.from(sha256(sent)), Buffer.from(sha256(key)))) throw new HttpError('not_signed_in', 'This is not the key of the worker for these tests.', { headers: { 'www-authenticate': 'Bearer' } })
-  return { kind: 'access_key', id: IN_NO_AREA.id, name: 'Tests', area: IN_NO_AREA.area, role: 'worker', worker: null, agent: null, madeBy: 'tests' }
+  return { kind: 'access_key', id: IN_NO_AREA.id, name: 'Tests', area: IN_NO_AREA.area, role: 'worker', worker: null, agent: null, memory: null, guard: null, madeBy: 'tests' }
 }

@@ -5,7 +5,10 @@ import { isProgram } from '@nexgile/agent-connectors/settings'
 import { HttpWay, type HttpWayOptions } from '../http/way.ts'
 import { aboutSignIn, oldOf, orFailure, TEST_MS, testOverHttp } from '../test-over-http.ts'
 import { type AppAccount, createAppConnector, type AppConnectorOptions } from './connector.ts'
-import { openAppSchema, rightsLackingIn } from './settings.ts'
+import { closedToSignIn, openAppSchema, otherWays, rightsLackingIn } from './settings.ts'
+
+/** So many actions that need another way to sign in are named. */
+const MOST_NAMED = 5
 
 /** `account`: what the system said about the account, for whoever keeps that. */
 export async function testApp(options: AppConnectorOptions, { signal, ...asked }: TestAsked): Promise<{ test: ConnectionTest; account: AppAccount }> {
@@ -40,6 +43,14 @@ export async function testApp(options: AppConnectorOptions, { signal, ...asked }
         message: way === 'service_account'
           ? `The service account works, but not in the name of ${closed}. ${app.name} has no such person or mailbox any more, or an administrator took them out.`
           : `The account works, but it does not get into ${closed}${withoutRights.length === 0 ? '' : ` with ${withoutRights.join(' and ')}`}. ${app.name} has no such mailbox any more, or an administrator has not given the right or not opened the mailbox to this account.`,
+      })
+    }
+    const other = closedToSignIn(open)
+    if (!lacks && other) {
+      const more = other.names.length - MOST_NAMED
+      return saidNo({
+        code: 'not_with_this_sign_in',
+        message: `The account works, but ${app.name} does not take a program with a secret for ${other.names.slice(0, MOST_NAMED).map((one) => `"${one}"`).join(', ')}${more > 0 ? ` and ${more} more` : ''}. They work with ${otherWays(app, other.at)}. Or take them out of the connection.`,
       })
     }
     if (granted === null) return isProgram(way) && open.acts_for && app.acts_for ? saidYes(`It gets into ${open.acts_for.length === 1 ? 'the mailbox' : `each of the ${open.acts_for.length} mailboxes`} of its settings. ${app.name} does not say what else a program may do.`) : notTested(`${app.name} does not say what the account may do.`, 'not_told')

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 /**
- * What scrolls sideways: the document, or one of the shell's own boxes (each `<what> <scrollWidth>><width>`, with the
+ * What scrolls sideways: the document, one of the shell's own boxes, or the box in which a project's page or a document scrolls (each `<what> <scrollWidth>><width>`, with the
  * outermost elements that reach past its edge, for the failure's message).
  */
 export function sideways(page: Page): Promise<string[]> {
@@ -28,8 +28,8 @@ export function sideways(page: Page): Promise<string[]> {
     }
     const root = document.documentElement
     if (root.scrollWidth > window.innerWidth) wide.push(`html ${root.scrollWidth}>${window.innerWidth}`)
-    for (const box of [document.getElementById('root'), document.querySelector('[data-shell-frame] > header'), document.getElementById('main')]) {
-      if (box && box.scrollWidth > box.clientWidth + 1) wide.push(`${box.id || box.tagName.toLowerCase()} ${box.scrollWidth}>${box.clientWidth}: ${pastEdge(box)}`)
+    for (const box of [document.getElementById('root'), document.querySelector('[data-shell-frame] > header'), document.getElementById('main'), document.querySelector('[data-page-scroll]'), document.querySelector('[data-frame-scroll]')]) {
+      if (box && box.scrollWidth > box.clientWidth + 1) wide.push(`${box.id || describe(box)} ${box.scrollWidth}>${box.clientWidth}: ${pastEdge(box)}`)
     }
     return wide
   })

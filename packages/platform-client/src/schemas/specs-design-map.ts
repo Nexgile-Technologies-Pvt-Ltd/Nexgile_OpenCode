@@ -36,6 +36,7 @@ import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.t
 import { CLOUD_RUN_ACTIVE_STATUSES } from './handoff.ts'
 import { LinksElsewhere } from './specs-design-docs.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
+import { RoomLeft } from './specs-room.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 
 export const DESIGN_MAP_KINDS = ['person', 'application', 'service', 'job', 'store', 'outside', 'piece'] as const
@@ -75,7 +76,7 @@ export const DESIGN_MAP_LIMITS = {
   /** Files and lines of one mark. */
   markPlaces: 10,
   /** Decisions, marks and designs of features, each. */
-  entries: 500,
+  entries: 1_000,
   levelChars: 200,
   /** What a person writes in the forms: a name, the one line of a box, and the words of an arrow. */
   nameChars: 80,
@@ -160,6 +161,11 @@ export const DesignMapBox = z.strictObject({
   component: z.string().max(64).nullable(),
   /** `url`: where it is opened on its Git host, on the default branch; null when it is known not to be there, or its host cannot be opened. Absent from an older server. */
   code: z.array(z.strictObject({ repository: z.string().max(512).nullable(), path: z.string().max(1024), url: z.string().max(4096).nullable().optional() })).max(DESIGN_MAP_LIMITS.code),
+  /**
+   * DGN-1: the places in the code from which an agent concluded that there is such a box, until somebody confirms it. Absent: a person wrote or
+   * confirmed it, or the files that build and start the system show it.
+   */
+  concludedFrom: z.array(z.strictObject({ repository: z.string().max(512).nullable(), path: z.string().max(1024), line: z.number().int().min(1).nullable(), url: z.string().max(4096).nullable() })).max(DESIGN_MAP_LIMITS.code).optional(),
   /** Which of its words the forms of the map can write (`specs.designMap.change`); who may is another question. */
   changes: z.array(z.enum(['name', 'line'])).max(2),
   place: DesignMapPlace,
@@ -226,6 +232,26 @@ export const DesignMapWaiting = z.strictObject({
 })
 export type DesignMapWaiting = z.infer<typeof DesignMapWaiting>
 
+const BrokenFiles = z.array(z.strictObject({ repository: z.string().max(512), path: z.string().max(1024) })).max(DESIGN_MAP_LIMITS.broken)
+
+/** DGN-1: the last long run that drew the map, and what may be missing since it could not be read. */
+export const DesignMapRun = z.strictObject({
+  id: Id,
+  drawnAt: Timestamp,
+  /** A long run made an overview of this map; else people did, and runs suggest there. */
+  madeMap: z.boolean(),
+  /** The parts that it knows, with those that wait as suggestions. */
+  parts: Count,
+  /** Connected repositories that could not be read, and how many the person who started the run may not open. */
+  notRead: LinksElsewhere.shape.notRead,
+  hidden: Count,
+  /** Build and start files that do not read as what they are. */
+  broken: BrokenFiles,
+  /** Parts that had no room any more. */
+  left: Count,
+})
+export type DesignMapRun = z.infer<typeof DesignMapRun>
+
 export const DesignMapQuery = z.strictObject({
   level: z.string().trim().min(1).max(DESIGN_MAP_LIMITS.levelChars).default('system'),
   show: z.enum(DESIGN_MAP_SHOWS).default('state'),
@@ -257,6 +283,10 @@ export const DesignMap = z.strictObject({
   failed: z.array(z.enum(DESIGN_MAP_FACTS)).max(DESIGN_MAP_FACTS.length),
   /** There is more than a map holds: what is left out is in the documents. */
   truncated: z.boolean(),
+  /** BIG-1: once little room is left for more designs; absent before. */
+  room: RoomLeft.optional(),
+  /** With `specs.full_depth`, on the system's level, once a long run drew the map (DGN-1). */
+  run: DesignMapRun.optional(),
 })
 export type DesignMap = z.infer<typeof DesignMap>
 
@@ -289,7 +319,7 @@ export const DesignMapFromCode = z.strictObject({
   read: Count,
   notRead: LinksElsewhere.shape.notRead,
   /** With `specs.full_depth`: build and start files that do not read as what they are, so that what they start is not found. */
-  broken: z.array(z.strictObject({ repository: z.string().max(512), path: z.string().max(1024) })).max(DESIGN_MAP_LIMITS.broken).optional(),
+  broken: BrokenFiles.optional(),
   /** With `specs.full_depth`: how many connected repositories the person may not open: what they start is not found, and none is named. */
   hidden: Count.optional(),
   more: z.boolean(),
@@ -316,6 +346,8 @@ export const DesignMapChange = z.discriminatedUnion('what', [
     name: Name.optional(),
     line: Line(DESIGN_MAP_LIMITS.lineChars).nullable().optional(),
   }),
+  /** DGN-1: there is such a box, as an agent concluded: it is no conclusion any more. */
+  z.strictObject({ what: z.literal('confirm'), box: BoxId }),
   /** `from` uses `to`, or sends something to it. */
   z.strictObject({ what: z.literal('arrow'), from: BoxId, to: BoxId, word: Line(DESIGN_MAP_LIMITS.wordChars).nullable().default(null) }),
 ])

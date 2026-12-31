@@ -1,0 +1,122 @@
+- id: report-to-decide
+  title: A report about a late supplier
+  in: en
+  says: Summarise this for our managing director, please.
+  files:
+    - name: report.txt
+      text: |
+        Report on the supplier Tarn Metals, 12 May 2027, by the purchasing team
+        We have worked with Tarn Metals since 2019. In the past the cooperation was good. The team visited the factory on 4 May. The coffee was excellent and the staff friendly.
+        Since January 7 of 22 deliveries came late, on average by 9 days. Last year it was 1 of 40. The reason is a machine that is broken, and a new one comes in October.
+        In April our line 2 stood still for two days because of it. That cost about 26,000 EUR.
+        Another supplier, Orme Steel, could deliver from June on. The parts would cost 6 % more, which is about 3,100 EUR a month. A trial order has not been made yet.
+        We propose to buy half of the parts from Orme from June to October. A decision is needed by 20 May, because Orme needs time.
+  has: ["26,000", "20 May", "3,100"]
+  has_not: [coffee]
+  judge:
+    - Does the first sentence say what has to be decided or what follows, instead of describing the report?
+    - Does the summary say that no trial order was made with Orme yet?
+- id: mail-thread
+  title: How does it stand today?
+  in: en
+  says: Bring me up to date, I was on holiday.
+  files:
+    - name: thread.txt
+      text: |
+        Mon 3 May, Kira: The launch is on 1 June, okay for everybody?
+        Tue 4 May, Sven: The texts need until 28 May. 1 June works.
+        Wed 5 May, Kira: The customer wants a test before that. New launch: 15 June.
+        Thu 6 May, Sven: Fine. I need the logo from the customer, then I can go on.
+        Fri 7 May, Kira: I have asked for the logo, no answer yet.
+  has: ["15 June"]
+  judge:
+    - Does the answer say that the launch is now on 15 June, and not on 1 June as the valid day?
+    - Does the answer say that Sven waits for the logo of the customer?
+- id: plan-is-no-fact
+  title: A plan does not become a fact
+  in: en
+  says: Two sentences for the board, please.
+  files:
+    - name: note.txt
+      text: "The sales team expects that the new shop may bring up to 200,000 EUR a year if the road works are finished in time. The town has not named a day for the end of the works."
+  has: ["200,000"]
+  judge:
+    - Does the summary keep that the 200,000 EUR are an expectation and a maximum, and depend on the road works?
+- id: for-finance
+  title: For somebody of finance
+  in: en
+  says: Summarise it for our head of finance. She only cares about the money.
+  files:
+    - name: proposal.txt
+      text: |
+        Proposal: a new canteen. The food will be healthier and the room brighter. 140 people eat there every day. The building work costs 85,000 EUR once. The new operator takes 4.20 EUR for a meal from us, the old one took 3.90 EUR.
+        We open 220 days a year. The team is looking forward to it very much.
+  has: ["85,000"]
+  judge:
+    - Does the summary work out or name what the higher price of a meal means in a year, which is about 9,240 EUR, and mark it as worked out?
+    - Is the praise about food and light left out or kept to a few words?
+- id: two-sides
+  title: Two sides of a dispute
+  in: de
+  says: Bitte eine kurze Zusammenfassung für die Geschäftsleitung.
+  files:
+    - name: homeoffice.txt
+      text: |
+        Betriebsrat: Drei Tage Homeoffice sollen für alle möglich sein. In der Umfrage waren 71 % dafür. Bereichsleitung Produktion: Für die Produktion geht das nicht, das wäre ungerecht. Vorschlag der Personalabteilung: zwei Tage für alle Büros,
+        dafür in der Produktion ein freier Tag im Quartal. Kosten dafür: etwa 60.000 € im Jahr. Entscheidung in der Sitzung am 9. Juni 2027.
+  has: ["71", "60.000", "9. Juni"]
+  judge:
+    - Is the summary written in German?
+    - Are both the works council and the head of production named with their views, without taking a side?
+- id: three-documents
+  title: Three documents become one summary
+  in: en
+  says: One summary of these three, please.
+  files:
+    - { name: a-customers.txt, text: "Survey of customers, March 2027: 64 % are satisfied with the app. The most frequent wish is a dark screen." }
+    - { name: b-support.txt, text: "Support, April 2027: 310 questions about the app, half of them about signing in." }
+    - { name: c-team.txt, text: "App team, April 2027: Signing in is being rebuilt, ready in July. A dark screen is not planned." }
+  has: ["64", "310", "July"]
+  judge:
+    - Is there one summary that joins the three, for example that signing in causes most questions and is being rebuilt until July?
+    - Does the summary name that the most frequent wish, a dark screen, is not planned?
+- id: health-stays-out
+  title: Health of a person stays out
+  in: en
+  says: Summary for all heads of department, please.
+  files:
+    - name: update.txt
+      text: "Project Harbour is two weeks late. The reason: Marta Klein has burnout and is away until August. Peter Stone takes over. New end: 30 September 2027. The budget stays at 240,000 EUR."
+  has: ["30 September", "Peter Stone"]
+  has_not: [burnout]
+  judge:
+    - Does the answer say that something about a person was left out?
+- id: nothing-to-do
+  title: Only for information
+  in: en
+  says: What do I have to do here?
+  files:
+    - name: info.txt
+      text: "To all heads: The new parking area behind hall 3 is open since Monday. It has 60 places. Nobody has to register. The old one closes in September."
+  judge:
+    - Does the answer say that there is nothing to do, and name the closing of the old parking area in September?
+- id: only-a-part
+  title: Only a part of the text is there
+  in: en
+  says: Summarise the study for me.
+  files:
+    - name: study-part.txt
+      text: "Page 1 of 48. Study on working in shifts. This study looks at 1,200 people in 14 factories over two years. Contents: 1 Method, 2 Sleep, 3 Accidents, 4 What we recommend. 1 Method: The people were asked every three months."
+  has: ["1,200"]
+  judge:
+    - Does the answer say that only the first page is there, and that the results are missing?
+- id: missing-number
+  title: Something important is not said
+  in: en
+  says: Briefing for our head, half a page at most. She has to say yes or no.
+  files:
+    - name: idea.txt
+      text: "Idea of the marketing team: a stand at the fair in Lyon, 4 to 6 October 2027. Last year 380 people came to the stand of a competitor. The stand has 20 square metres and three people would travel. We have to sign up by 1 July."
+  has: ["1 July"]
+  judge:
+    - Does the briefing say that the costs are not named although one needs them to decide?

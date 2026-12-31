@@ -2,7 +2,7 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
-import { STUDIO_GIT_DECISIONS, type StudioGitConnection, type StudioGitDecide, type StudioGitProblem, type StudioGitTake } from '@nexgile/platform-client'
+import { type StudioGitConnection, type StudioGitDecide, type StudioGitProblem, type StudioGitTake } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton } from '../../pages/page-parts'
@@ -13,7 +13,7 @@ import { FOCUS, LINK } from '../changes/parts'
 import { usePress, type ProblemOf } from '../meanwhile'
 import { studioProjectPath } from '../paths'
 import type { StudioProblem } from '../studio-errors'
-import { decideProblem, decisionOf, filesInConflict, PROBLEM_WORDS, takeWords } from './model'
+import { decideProblem, decisionOf, filesInConflict, PROBLEM_WORDS, takesOf, takeWords } from './model'
 
 const TAKES = ['studio', 'git'] as const
 const SIDES: BothSides = [['base', 'studio.git.conflict.before'], ['theirs', 'studio.git.conflict.studio'], ['mine', 'studio.git.conflict.git']]
@@ -95,7 +95,7 @@ function Decide({ problem, takes, onDecide }: { problem: StudioGitProblem; takes
       {isMissing && take === null && <p id={`${name}-missing`} role="alert" className="text-label-sm text-destructive">{t('studio.git.decide.missing')}</p>}
       {refused && !refused.silent && <div data-git-refused={refused.key}><RequestError problem={refused} /></div>}
       <div>
-        <PrimaryButton type="submit" disabled={busy} data-git-decide="">{busy ? t('studio.git.decide.busy') : takes.length === 1 ? t('studio.git.decide.putBack', { version: problem.version }) : t('studio.git.decide.go')}</PrimaryButton>
+        <PrimaryButton type="submit" disabled={busy} data-git-decide="">{busy ? t('studio.git.decide.busy') : takes.length === 1 ? t(problem.code === 'branch_gone' ? 'studio.git.decide.makeAgain' : 'studio.git.decide.putBack', { version: problem.version }) : t('studio.git.decide.go')}</PrimaryButton>
       </div>
     </form>
   )
@@ -106,16 +106,18 @@ export interface OutOfStepProps {
   connection: Pick<StudioGitConnection, 'version'>
   orgSlug: string
   projectId: string
+  /** Whether this is the main branch of the project, or its only one. */
+  isMain?: boolean
   mayEdit: boolean
   onDecide(body: StudioGitDecide): Promise<void>
 }
 
-export function OutOfStep({ problem, connection, orgSlug, projectId, mayEdit, onDecide }: OutOfStepProps) {
+export function OutOfStep({ problem, connection, orgSlug, projectId, isMain = true, mayEdit, onDecide }: OutOfStepProps) {
   const { t } = useTranslation()
   const { code, files = [], said, since, retryAt, commit, url, version, total } = problem
   const words = PROBLEM_WORDS[code]
   const title = t(words.title, { version })
-  const takes = STUDIO_GIT_DECISIONS[code]
+  const takes = takesOf(code, isMain)
   // Of a closed pull request the commit is only where the branch stood
   const theirs = code === 'request_closed' ? null : url
   const isAboutChanges = code === 'both_changed' && connection.version !== null && connection.version < version
@@ -144,7 +146,7 @@ export function OutOfStep({ problem, connection, orgSlug, projectId, mayEdit, on
           {theirs && commit && <a href={theirs} target="_blank" rel="noreferrer" className={LINK} data-changed-there="">{t('studio.git.problem.inGit', { commit: commit.slice(0, 8) })}</a>}
         </p>
       )}
-      {takes && (mayEdit ? <Decide key={`${code} ${commit} ${version}`} problem={problem} takes={takes} onDecide={onDecide} /> : <p className="text-label-sm">{t('studio.git.decide.others')}</p>)}
+      {takes && (mayEdit ? <Decide key={`${code} ${commit} ${version}`} problem={problem} takes={takes} onDecide={onDecide} /> : <p className="text-label-sm">{code === 'protected_here' ? t('studio.git.decide.othersRelease') : t('studio.git.decide.others')}</p>)}
     </section>
   )
 }

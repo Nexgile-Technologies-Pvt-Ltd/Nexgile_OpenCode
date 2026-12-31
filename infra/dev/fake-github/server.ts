@@ -15,7 +15,6 @@
  *        [--host 127.0.0.1] [--public-url <url>] (in a container; RUN-16's break-out check 21: 0.0.0.0, http://fake-github:4110)
  * Development and test only.
  */
-import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -23,6 +22,7 @@ import type { Server } from 'bun'
 import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
+import { LFS_PATH } from './large-files.ts'
 import { checkRunPayload, devPullsRoute, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
 import { changeTextsRoute, devIssuesRoute } from './issues.ts'
 import { gitDataRoute } from './git-data.ts'
@@ -30,8 +30,10 @@ import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
-import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
+import { reviewCommentJson, reviewsRoute } from './reviews.ts'
+import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
+import { accessTokenRoute, applicationRoute, devPeopleRoute, type PersonTokenRoutes, type UserToken } from './person-tokens.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type CheckRun, type InstallationToken, type PageInstalls, type Pull, type SavedWork } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
 import { deliveryJson, SentWebhooks } from './deliveries.ts'
@@ -164,7 +166,7 @@ type Auth =
   | { kind: 'none' }
   | { kind: 'jwt'; token: string }
   | { kind: 'installation'; token: InstallationToken }
-  | { kind: 'user'; user: FixtureUser }
+  | { kind: 'user'; user: FixtureUser; token: UserToken }
   | { kind: 'invalid'; message: string }
 
 /** Why a `POST /_dev/faults` body is not a repository fault, or null. */
@@ -257,11 +259,11 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return t ? { kind: 'installation', token: t } : { kind: 'invalid', message: 'Bad credentials' }
     }
     if (token.split('.').length === 3 && !basic) return { kind: 'jwt', token }
-    const u = state.userTokens.get(token)
+    const u = state.people.find(token)
     const user = u && state.user(u.login)
-    return user ? { kind: 'user', user } : { kind: 'invalid', message: 'Bad credentials' }
+    return user ? { kind: 'user', user, token: u } : { kind: 'invalid', message: 'Bad credentials' }
   }
-  const actorOf = (auth: Auth): Actor | null => auth.kind === 'installation' ? { kind: 'installation', token: auth.token } : auth.kind === 'user' ? { kind: 'user', user: auth.user } : null
+  const actorOf = (auth: Auth): Actor | null => auth.kind === 'installation' ? { kind: 'installation', token: auth.token } : auth.kind === 'user' ? { kind: 'user', user: auth.user, token: auth.token } : null
 
   /** Sends one webhook, or one of before once more, with what became of it: several tests send theirs at the same time. */
   const post = async (event: string, headers: Record<string, string>, body: string): Promise<{ res: Response; delivery: WebhookDelivery }> => {
@@ -381,6 +383,22 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     throw new FakeGitHubError(400, `no default payload for ${name}: send one in the body as { "payload": { ... } } (defaults exist for installation.*, installation_repositories.*, push, pull_request.*, ping)`)
   }
 
+  const people = (b: Bases): PersonTokenRoutes => ({
+    tokens: state.people, clientId: fixtures.app.clientId, clientSecret, user: login => state.user(login), userJson: u => loginJson(state, u.login, b),
+    permissions: account => { const inst = fixtures.installations.find(i => i.account.toLowerCase() === account.toLowerCase()); return inst ? state.installationPermissions(inst) : {} },
+    reach: (login, account) => {
+      const inst = state.userInstallations(login).find(i => i.account.toLowerCase() === account.toLowerCase())
+      const user = state.user(login)
+      return inst && user ? state.reposOf({ kind: 'user', user }).filter(r => r.fullName.split('/')[0]!.toLowerCase() === account.toLowerCase()).map(r => ({ id: r.id, fullName: r.fullName })) : null
+    },
+  })
+  /** An organisation that enforces SAML SSO, and a person's token from before they signed in there. */
+  const samlRefusal = (actor: Actor, fullName: string, b: Bases): { message: string; headers: Record<string, string> } | null => {
+    const account = fullName.split('/')[0]!
+    if (actor.kind !== 'user' || !actor.token || !state.people.needsSaml(actor.token, account)) return null
+    return { message: 'Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization.', headers: { 'x-github-sso': `required; url=${b.web}/orgs/${account}/sso?authorization_request=fake` } }
+  }
+
   // ─── routes ───────────────────────────────────────────────────────────
 
   const route = async (req: Request, url: URL, path: string, b: Bases, auth: Auth): Promise<Response> => {
@@ -480,8 +498,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const user = login ? state.user(login) : undefined
       if (!user) return json({ message: `unknown person ${login}` }, 400)
       const redirect = (installationId: number, setupAction: 'install' | 'update') => {
-        const code = randomUUID().replaceAll('-', '')
-        state.oauthCodes.set(code, user.login)
+        const code = state.people.code(user.login, null)
         return installRedirect(callbackUrl, { code, installationId, setupAction, state: stateParam })
       }
       if (method === 'GET' && url.searchParams.has('installation')) {
@@ -562,6 +579,14 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       saveInstalls()
       return json({ repository: repo.fullName, protected: repo.protectedBranches })
     }
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'rulesets' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as { rulesets?: unknown }
+      if (!Array.isArray(body.rulesets)) return json({ message: 'rulesets must be a list' }, 400)
+      return json({ rulesets: state.rulesets.set(repo.fullName, body.rulesets) })
+    }
 
     // Repository faults (WEB-04 step 10): Git smart HTTP for one repository answers a status until cleared.
     if (seg[0] === '_dev' && seg[1] === 'faults' && seg.length === 2) {
@@ -587,26 +612,20 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const login = url.searchParams.get('login') ?? url.searchParams.get('login_hint') ?? fixtures.users[0]?.login
       const user = login ? state.user(login) : undefined
       if (!user) return json({ message: `unknown person ${login}` }, 400)
-      const code = randomUUID().replaceAll('-', '')
-      state.oauthCodes.set(code, user.login)
+      if (url.searchParams.has('client_id') && url.searchParams.get('client_id') !== fixtures.app.clientId) return notFound()
+      const challenge = url.searchParams.get('code_challenge')
+      if (challenge && url.searchParams.get('code_challenge_method') !== 'S256') return json({ message: 'code_challenge_method must be S256' }, 400)
+      const code = state.people.code(user.login, challenge)
       const back = new URL(url.searchParams.get('redirect_uri') || callbackUrl)
       back.searchParams.set('code', code)
       if (url.searchParams.get('state')) back.searchParams.set('state', url.searchParams.get('state')!)
       return new Response(null, { status: 302, headers: { location: back.toString() } })
     }
-    if (method === 'POST' && path === '/login/oauth/access_token') {
-      const type = req.headers.get('content-type') ?? ''
-      const raw = await req.text()
-      const params = type.includes('json') ? Object.fromEntries(Object.entries(JSON.parse(raw || '{}')).map(([k, v]) => [k, String(v)])) : Object.fromEntries(new URLSearchParams(raw))
-      for (const [k, v] of url.searchParams) params[k] ??= v
-      const wantsJson = (req.headers.get('accept') ?? '').includes('json')
-      const answer = (body: Record<string, string>) => wantsJson ? json(body) : new Response(new URLSearchParams(body).toString(), { headers: { 'content-type': 'application/x-www-form-urlencoded' } })
-      if (params.client_id !== fixtures.app.clientId || params.client_secret !== clientSecret) return answer({ error: 'incorrect_client_credentials', error_description: 'The client_id and/or client_secret passed are incorrect.' })
-      const login = params.code ? state.oauthCodes.get(params.code) : undefined
-      if (!login) return answer({ error: 'bad_verification_code', error_description: 'The code passed is incorrect or expired.' })
-      state.oauthCodes.delete(params.code!)
-      return answer({ access_token: state.createUserToken(login).token, token_type: 'bearer', scope: '' })
-    }
+    if (method === 'POST' && path === '/login/oauth/access_token') return accessTokenRoute(people(b), req, url)
+    const application = await applicationRoute(people(b), req, seg)
+    if (application) return application
+    const devPeople = await devPeopleRoute(people(b), req, seg)
+    if (devPeople) return devPeople
 
     if (method === 'POST' && seg[0] === '_dev' && seg[1] === 'webhooks' && seg.length === 3) {
       const body = await req.json().catch(() => ({})) as { payload?: unknown; repo?: string; installation?: number; branch?: string; before?: string; number?: number }
@@ -678,8 +697,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const key = repo.fullName.toLowerCase()
       const roles = state.collaboratorRoles.get(key) ?? new Map<string, string>()
       state.collaboratorRoles.set(key, roles)
-      if (body.role === 'none') roles.delete(body.login.toLowerCase())
-      else roles.set(body.login.toLowerCase(), body.role)
+      roles.set(body.login.toLowerCase(), body.role)
       return json({ repository: repo.fullName, login: body.login, role: body.role })
     }
 
@@ -704,7 +722,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     if (actorOrResponse instanceof Response) return actorOrResponse
     const actor = actorOrResponse
 
-    if (method === 'GET' && path === '/user') return json(actor.kind === 'installation' ? botJson(state, b) : userJson(actor.user, b))
+    if (method === 'GET' && path === '/user') return json(actor.kind === 'installation' ? botJson(state, b) : loginJson(state, actor.user.login, b))
     if (method === 'GET' && path === '/user/installations') {
       if (actor.kind !== 'user') return forbidden('You must authenticate with an access token authorized to a GitHub App in order to list installations')
       const list = state.userInstallations(actor.user.login).map(i => installationJson(state, i, b))
@@ -719,6 +737,20 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ total_count: repos.length, repository_selection: actor.token.repositories ? 'selected' : inst.repositorySelection, repositories: page }, 200, link ? { link } : {})
     }
 
+    // BLD-8: a repository made with the App's right "Repository creation"; the installation sees it at once
+    if (method === 'POST' && seg[0] === 'orgs' && seg[2] === 'repos' && seg.length === 3) {
+      const org = state.account(seg[1]!)
+      if (!org || org.type !== 'Organization') return notFound()
+      if (actor.kind !== 'installation' || state.installation(actor.token.installationId)?.account.toLowerCase() !== org.login.toLowerCase()) return forbidden()
+      if (actor.token.permissions.repository_creation !== 'write' && actor.token.permissions.administration !== 'write') return forbidden()
+      if (state.creationRefused.has(org.login.toLowerCase())) return forbidden('Organization members are not allowed to create repositories.')
+      const wanted = await req.json().catch(() => ({})) as { name?: unknown; private?: unknown }
+      const failed = (message: string) => json({ message: 'Repository creation failed.', errors: [{ resource: 'Repository', code: 'custom', field: 'name', message }], documentation_url: 'https://docs.github.com/rest/repos/repos#create-an-organization-repository' }, 422)
+      if (typeof wanted.name !== 'string' || !/^[A-Za-z0-9._-]{1,100}$/.test(wanted.name)) return failed('name is invalid')
+      if (state.repo(`${org.login}/${wanted.name}`)) return failed('name already exists on this account')
+      return json(repoJson(state, state.createRepository({ owner: org.login, name: wanted.name, template: null, private: wanted.private === true, grant: true, empty: true }), b, { admin: false, push: true, pull: true }), 201)
+    }
+
     if (seg[0] === 'repos' && seg.length >= 3) {
       const fullName = `${seg[1]}/${seg[2]}`
       const repo = state.repo(fullName)
@@ -730,6 +762,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         return json({ message: 'Moved Permanently', url: to.href, documentation_url: 'https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api#follow-redirects' }, 301, { location: to.href })
       }
       if (!repo || !state.canRead(actor, fullName)) return notFound()
+      const saml = samlRefusal(actor, repo.fullName, b)
+      if (saml) return json({ message: saml.message, documentation_url: 'https://docs.github.com/articles/authenticating-to-a-github-organization-with-saml-single-sign-on/' }, 403, saml.headers)
       if (repo.archived && method !== 'GET' && method !== 'HEAD') return forbidden('Repository was archived so is read-only.')
       const rest = seg.slice(3)
       const write = (permission: Parameters<FakeState['canWrite']>[2]) => state.canWrite(actor, fullName, permission) ? null : forbidden()
@@ -745,9 +779,13 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const known = fixtures.users.some(u => u.login.toLowerCase() === login.toLowerCase())
         const role = state.collaboratorRoles.get(repo.fullName.toLowerCase())?.get(login.toLowerCase()) ?? null
         if (!known && !role) return notFound()
-        const name = role ?? (repo.private ? 'none' : 'read')
+        const name = role && role !== 'none' ? role : repo.private ? 'none' : 'read'
         const permission = name === 'maintain' ? 'write' : name === 'triage' ? 'read' : name
         return json({ permission, role_name: name, user: authorJson(state, login, b) })
+      }
+      if (method === 'GET' && (rest[0] === 'rules' || rest[0] === 'rulesets')) {
+        const found = state.rulesets.answer(repo.fullName, rest, url.searchParams, state.actorLogin(actor))
+        if (found) return json(found)
       }
       if (method === 'GET' && rest[0] === 'branches' && rest.length === 1) {
         return paged(state.branches(fullName).map(br => ({ name: br.name, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}` }, protected: repo.protectedBranches?.includes(br.name) ?? false })))
@@ -805,8 +843,13 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (method === 'GET' && rest[0] === 'pulls' && rest[2] === 'comments' && rest.length === 3) {
         const p = state.pull(fullName, Number(rest[1]))
         if (!p) return notFound()
-        return paged(p.reviewComments.map(c => reviewCommentJson(state, p, c, b)))
+        // by when they were written; `direction` counts only beside `sort`
+        const list = p.reviewComments.map(c => reviewCommentJson(state, p, c, b))
+        return paged(url.searchParams.get('sort') && url.searchParams.get('direction') === 'desc' ? list.reverse() : list)
       }
+      // PRQ-1: reviews with comments beside the lines (reviews.ts)
+      const reviews = await reviewsRoute(state, actor, req, repo.fullName, rest, b, paged)
+      if (reviews) return reviews
       const texts = changeTextsRoute(state, actor, req, repo.fullName, rest, b)
       if (texts) return texts
       const comments = await issueCommentsRoute(state, actor, req, repo.fullName, rest, b, url)
@@ -887,6 +930,15 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const f = onRepository
         res = new Response(`fault ${f.status} for ${f.repository} (POST /_dev/faults; DELETE /_dev/faults clears it)\n`, { status: f.status, headers: { 'content-type': 'text/plain' } })
       } else if (gitPath) res = await serveGit(req, url, gitPath, auth)
+      else if (url.pathname.startsWith('/_lfs/')) res = await state.largeFiles.place(req, url.pathname)
+      else if (LFS_PATH.test(url.pathname)) {
+        const [, owner, name, rest] = LFS_PATH.exec(url.pathname)!
+        const actor = actorOf(auth)
+        const repo = state.repo(`${owner}/${name}`)
+        if (!actor) res = new Response('Authentication required\n', { status: 401, headers: { 'www-authenticate': 'Basic realm="GitHub"' } })
+        else if (!repo || !state.canRead(actor, repo.fullName)) res = notFound()
+        else res = await state.largeFiles.answer(req, repo.fullName, rest!, state.canWrite(actor, repo.fullName), b.web)
+      }
       else if (req.method === 'POST' && (path === '/graphql' || url.pathname === '/api/graphql')) {
         if (auth.kind === 'none') res = unauthorized('This endpoint requires you to be authenticated.')
         else if (auth.kind === 'invalid' || auth.kind === 'jwt') res = unauthorized('Bad credentials')
@@ -919,9 +971,17 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const challenge = { 'www-authenticate': 'Basic realm="GitHub"', 'content-type': 'text/plain' }
     const actor = actorOf(auth)
     if (!actor) return new Response(auth.kind === 'none' ? 'Authentication required\n' : 'Invalid username or token. Password authentication is not supported for Git operations.\n', { status: 401, headers: challenge })
-    // Git is led on from a name of before without a word (a redirect on GitHub)
+    const hasMoved = !state.repo(gitPath.fullName)
     const repo = state.repo(gitPath.fullName) ?? state.fixtures.repositories.find(r => r.id === state.namesBefore.get(gitPath.fullName.toLowerCase()))
     if (!repo || !state.canRead(actor, repo.fullName)) return new Response('Repository not found.\n', { status: 404, headers: { 'content-type': 'text/plain' } })
+    // as on GitHub, Git is led on from a name of before, and goes on at the new one
+    if (hasMoved) {
+      const to = new URL(url)
+      to.pathname = to.pathname.replace(`/${gitPath.fullName}.git/`, `/${repo.fullName}.git/`)
+      return new Response(null, { status: 301, headers: { location: to.href } })
+    }
+    const saml = samlRefusal(actor, repo.fullName, { api: '', web: `${url.protocol}//${url.host}` })
+    if (saml) return new Response(`The '${repo.fullName.split('/')[0]}' organization has enabled or enforced SAML SSO.\nTo access this repository, visit the URL below and try again.\n`, { status: 403, headers: { 'content-type': 'text/plain', ...saml.headers } })
     if (isPushRequest(url.pathname, url.searchParams) && !state.canWrite(actor, repo.fullName)) {
       return new Response(`Permission to ${repo.fullName}.git denied to ${state.actorLogin(actor)}.\n`, { status: 403, headers: { 'content-type': 'text/plain' } })
     }

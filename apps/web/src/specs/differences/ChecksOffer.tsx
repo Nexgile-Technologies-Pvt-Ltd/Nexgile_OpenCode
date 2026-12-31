@@ -18,6 +18,7 @@ import { SPECS_LINK } from '../components/specs-styles'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { differencesPath, projectSettingsPath } from '../paths'
 import { seesLess } from '../permissions'
+import { offerProblem } from '../automations/offers-model'
 import { usd } from '../recovery/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { useShowsDifferences } from './WaitingLinks'
@@ -90,7 +91,7 @@ export interface ChecksOfferProps {
   level?: 2 | 3
 }
 
-type Doing = 'yes' | 'pulls' | 'not_now'
+type Doing = 'yes' | 'pulls' | 'not_now' | 'never'
 const PRESS = 'min-h-9 min-w-0 max-w-full text-label-sm wrap-anywhere max-sm:min-h-11 pointer-coarse:min-h-11'
 const NAMED = 3
 
@@ -108,7 +109,7 @@ export function ChecksOffer({ client, orgId, projectId, place, checks, onAnswere
   const [doing, setDoing] = useState<Doing | null>(null)
   const isBusy = useRef(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const [said, setSaid] = useState<'on' | 'not_now' | null>(null)
+  const [said, setSaid] = useState<'on' | 'not_now' | 'never' | null>(null)
   const saidBox = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (said) saidBox.current?.focus({ preventScroll: true })
@@ -121,14 +122,17 @@ export function ChecksOffer({ client, orgId, projectId, place, checks, onAnswere
     setProblem(null)
     try {
       const params = { orgId, projectId }
+      // SWI-1: one answer for the project, wherever it is asked
+      if (what === 'never' && offer) await client.call('specs.automations.answerOffer', { params: { ...params, offer: 'compare' }, body: { number: offer.number ?? 0, answer: 'never' } })
       const now =
-        what === 'not_now'
+        what === 'never' ? await client.call('specs.differences.checks', { params })
+        : what === 'not_now'
           ? await client.call('specs.differences.checksNotNow', { params })
           : await client.call('specs.differences.switchChecksOn', { params, body: what === 'pulls' ? { pullRequests: true, merges: false } : wants })
       onAnswered(now)
-      setSaid(what === 'not_now' ? 'not_now' : 'on')
+      setSaid(what === 'not_now' || what === 'never' ? what : 'on')
     } catch (error) {
-      setProblem(specsProblem(error))
+      setProblem(what === 'never' ? offerProblem(error, (key, values) => t(key, values)) : specsProblem(error))
     } finally {
       isBusy.current = false
       setDoing(null)
@@ -144,14 +148,14 @@ export function ChecksOffer({ client, orgId, projectId, place, checks, onAnswere
         </>
       ) : (
         <>
-          {t(at === 'list' ? 'specs.differences.offer.keptHere' : 'specs.differences.offer.kept')}{' '}
+          {t(at === 'list' ? 'specs.differences.offer.keptHere' : said === 'never' ? 'specs.differences.offer.never' : offer?.number !== undefined || checks.offer?.number !== undefined ? 'specs.differences.offer.keptTwoWeeks' : 'specs.differences.offer.kept')}{' '}
           {at !== 'list' && <ShellLink href={differencesPath(place.orgSlug, place.projectKey)} className={SPECS_LINK} data-checks-list="">{t('specs.differences.title')}</ShellLink>}
         </>
       )}
     </div>
   )
   // what is still off can be switched on from the list all the same
-  if (!isShown || said === 'not_now') return outcome || null
+  if (!isShown || said === 'not_now' || said === 'never') return outcome || null
 
   const Heading = level === 2 ? 'h2' : 'h3'
   const repositories = offer.repositories.slice(0, NAMED)
@@ -193,6 +197,12 @@ export function ChecksOffer({ client, orgId, projectId, place, checks, onAnswere
               <SecondaryButton className={PRESS} disabled={isLocked} aria-busy={doing === 'not_now' || undefined} onClick={() => void answer('not_now')} data-checks-answer="not_now">
                 {doing === 'not_now' && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}
                 {t('specs.differences.offer.notNow')}
+              </SecondaryButton>
+            )}
+            {offer.isNew && offer.number !== undefined && (
+              <SecondaryButton className={PRESS} disabled={isLocked} aria-busy={doing === 'never' || undefined} onClick={() => void answer('never')} data-checks-answer="never">
+                {doing === 'never' && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}
+                {t('specs.automations.offers.never')}
               </SecondaryButton>
             )}
           </div>

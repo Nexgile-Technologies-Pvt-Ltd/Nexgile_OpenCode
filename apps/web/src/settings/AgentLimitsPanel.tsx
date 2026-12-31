@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { isAgentLimitInUsd, type AgentLimitName, type AgentLimits } from '@nexgile/platform-client'
 import { formatDateTime, formatList } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { agentLimitProblems, agentLimitsBody, agentLimitsChanged, agentLimitsForm, LIMIT_GROUPS, LIMIT_KEYS, limitWords, reloadedAgentLimits, usedOf, type AgentLimitsForm } from './agent-limits-model'
@@ -62,6 +63,8 @@ function LimitsForm({ stored }: { stored: AgentLimits }) {
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
   const id = useId()
+  // TIM-1: without the switch no request goes on over several answers, so its number would do nothing
+  const hasLongRequests = useSetFlag('specs.full_depth', org.orgId)
   const [base, setBase] = useState(stored)
   const [form, setForm] = useState<AgentLimitsForm>(() => agentLimitsForm(stored))
   const [busy, setBusy] = useState(false)
@@ -129,7 +132,7 @@ function LimitsForm({ stored }: { stored: AgentLimits }) {
           <legend className="sr-only">{t(group.titleKey)}</legend>
           <p aria-hidden="true" className="border-b border-border py-3 text-label-sm font-semibold">{t(group.titleKey)}</p>
           <div className="divide-y divide-border">
-            {group.names.map(name => (
+            {group.names.filter(name => name !== 'requestUsd' || hasLongRequests).map(name => (
               <LimitRow
                 key={name}
                 id={`${id}-${name}`}

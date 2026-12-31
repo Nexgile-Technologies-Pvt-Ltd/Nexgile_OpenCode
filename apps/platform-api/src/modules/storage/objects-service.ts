@@ -9,6 +9,10 @@
  * transaction) or `rejected` and deleted. Downloads are signed GETs, always as an attachment, pinned to the version
  * the job checked, so a signed PUT used again after `ready` changes nothing that is served.
  *
+ * A large file (EAS-4: at least `OBJECT_IN_PARTS_BYTES`) comes in parts instead, so that one that stopped goes on where it stopped: the
+ * browser asks `partsOf` which have arrived and sends the others one by one (`putPart`, through this service, which checks each part's
+ * SHA-256 as it passes). `complete` wants them all, and the job joins them before its checks. Each part gives the row a new hour.
+ *
  * Upload from the server: `putFromServer` streams a body the service already holds. A large body that arrives from
  * outside (WEB-14: a file the runner sends from the workspace) comes in parts, one request each, so no request holds
  * more than a part: `beginServerUpload`, `putServerPart` for each part, then `finishServerUpload`, which joins them
@@ -17,6 +21,7 @@
  * The service never returns a bucket name, an endpoint other than the signed URL's, or a credential.
  */
 import { type Db, type FileReader, type JobQueue, type OrgTx, sqlState, type Tx } from '@nexgile/db'
+import { OBJECT_PART_BYTES, type ObjectPart, type ObjectParts, partsOfObject } from '@nexgile/platform-client'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -39,7 +44,7 @@ import {
 } from './classes.ts'
 import { bodyBytesMoved } from './body-gc.ts'
 import { objectKey } from './keys.ts'
-import { type ByteRange, type ObjectStore, type PutResult, sanitizeFileName } from './object-store.ts'
+import { type ByteRange, MultipartIncompleteError, type ObjectStore, PartLengthError, type PutResult, sanitizeFileName } from './object-store.ts'
 import type { StorageMetrics } from './metrics.ts'
 import { adjustUsage, COUNTED_STATES, defaultStorageQuota, quotaExceeded, type StorageQuotaPolicy } from './quota.ts'
 
@@ -118,6 +123,16 @@ export interface FinishServerUploadInput extends ServerUploadRef {
   lock?: (tx: OrgTx) => Promise<void>
 }
 
+export interface PartToPut {
+  /** From 1. */
+  part: number
+  /** Of the part, lower-case hex. */
+  sha256: string
+  /** The `Content-Length` of the request. */
+  declaredLength: string | null
+  body: ReadableStream<Uint8Array> | null | undefined
+}
+
 export interface VerifyResult {
   state: ObjectState | null
   reason?: RejectReason
@@ -133,7 +148,14 @@ export interface ObjectsService {
   renewUpload(tx: OrgTx, objectId: string): Promise<SignedUpload | null>
   /** Moves the caller's own `pending` object to `verifying` and queues `storage.verify`; anyone else gets 404. */
   complete(tx: OrgTx, objectId: string, userId: string): Promise<{ id: string; state: ObjectState }>
-  /** `storage.verify`: the checks of step 8 on the stored object. Safe to run twice. */
+  /** What has arrived of the caller's own `pending` object that is sent in parts (EAS-4); anyone else gets 404. */
+  partsOf(tx: OrgTx, objectId: string, userId: string): Promise<ObjectParts>
+  /**
+   * Takes one part of the caller's own `pending` object, streamed into storage; the same part again replaces it. Without a transaction,
+   * because it can take minutes. The object then has a new hour to be finished.
+   */
+  putPart(orgId: string, objectId: string, userId: string, part: PartToPut): Promise<ObjectPart>
+  /** `storage.verify`: joins the parts, if it came in parts, and does the checks of step 8 on the stored object. Safe to run twice. */
   verify(orgId: string, objectId: string): Promise<VerifyResult>
   /** Stores a body and adds its `ready` row; `onInsert` runs in the row's transaction, and what it throws leaves nothing. */
   putFromServer(input: PutFromServerInput, onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>): Promise<ObjectRow>
@@ -208,7 +230,7 @@ export interface ObjectScanner {
 
 /** The columns of an `ObjectRow`, as a fragment of the transaction's query. */
 const columns = (tx: Tx) => tx.fragment`id, org_id, owner_user_id, class, bucket, key, workspace_id, owner_ref, file_name,
-  content_type, size_bytes::text as size_bytes, encode(sha256, 'hex') as sha256, version_id, etag, state, reject_reason,
+  content_type, size_bytes::text as size_bytes, encode(sha256, 'hex') as sha256, version_id, etag, upload_id, state, reject_reason,
   created_by, created_at, ready_at, expires_at`
 
 type RawRow = Record<string, unknown>
@@ -231,6 +253,7 @@ export function objectFromRow(r: RawRow): ObjectRow {
     sha256: (r.sha256 as string | null) ?? null,
     versionId: (r.version_id as string | null) ?? null,
     etag: (r.etag as string | null) ?? null,
+    uploadId: (r.upload_id as string | null) ?? null,
     state: r.state as ObjectState,
     rejectReason: (r.reject_reason as RejectReason | null) ?? null,
     createdBy: (r.created_by as string | null) ?? null,
@@ -428,9 +451,43 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     return { url: signed.url, expiresAt: new Date(now() + expiresInSeconds * 1000).toISOString() }
   }
 
-  /** Removes the stored versions of a rejected object (again, after a crash); the row stays for storage.sweep. */
+  /** Removes the stored versions of an object and what arrived of its parts (again, after a crash); the row stays for the caller or storage.sweep. */
   const dropStored = async (object: ObjectRow) => {
-    await store.deleteObject(object.bucket, object.key)
+    if (object.uploadId) await store.abortMultipart(object.bucket, object.key, object.uploadId)
+    return store.deleteObject(object.bucket, object.key)
+  }
+
+  /** The caller's own object that waits for its bytes. */
+  const awaited = async (tx: OrgTx, objectId: string, userId: string): Promise<ObjectRow> => {
+    const object = await selectObject(tx, { id: objectId, orgId: tx.orgId })
+    if (!object || object.createdBy !== userId || object.state !== 'pending' || classes[object.class]?.uploadedBy === 'server') throw notFound()
+    return object
+  }
+  const arrivedParts = async (tx: OrgTx, objectId: string): Promise<number[]> => {
+    const [row] = await tx.sql`select to_json(coalesce(parts, '{}')) as parts from objects where id = ${objectId} and org_id = ${tx.orgId}`
+    return (row?.parts as number[] | undefined) ?? []
+  }
+  const uploadGone = () => new ApiError('conflict', 'What was sent of this file is gone. Send it again.', { details: { reason: 'upload_gone' } })
+  const forgetUpload = (orgId: string, objectId: string, uploadId: string) =>
+    db.withOrg(orgId, (tx) => tx.sql`update objects set upload_id = null, parts = null where id = ${objectId} and org_id = ${orgId} and state = 'pending' and upload_id = ${uploadId}`, { name: 'storage.part_gone' })
+  /** The upload in parts of an object, begun with its first part: of two that begin it at once, one upload is kept. */
+  const uploadOf = async (orgId: string, object: ObjectRow, userId: string): Promise<string> => {
+    if (object.uploadId) return object.uploadId
+    const { uploadId } = await store.createMultipart(object.bucket, object.key, { contentType: object.contentType })
+    const kept = await db.withOrg(
+      orgId,
+      async (tx) => {
+        await tx.sql`update objects set upload_id = ${uploadId}, parts = '{}' where id = ${object.id} and org_id = ${orgId} and state = 'pending' and upload_id is null`
+        return awaited(tx, object.id, userId)
+      },
+      { name: 'storage.part_begin' },
+    ).catch(async (error: unknown) => {
+      await store.abortMultipart(object.bucket, object.key, uploadId).catch(() => {})
+      throw error
+    })
+    if (kept.uploadId !== uploadId) await store.abortMultipart(object.bucket, object.key, uploadId).catch(() => {})
+    if (!kept.uploadId) throw uploadGone()
+    return kept.uploadId
   }
 
   const service: ObjectsService = {
@@ -492,9 +549,63 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const object = await selectObject(tx, { id: objectId, orgId: tx.orgId, forUpdate: true })
       if (!object || object.createdBy !== userId || classes[object.class]?.uploadedBy === 'server') throw notFound()
       if (object.state !== 'pending') return { id: object.id, state: object.state }
+      if (object.uploadId) {
+        const parts = partsOfObject(object.sizeBytes)
+        if ((await arrivedParts(tx, objectId)).length < parts) throw new ApiError('conflict', 'Send every part of the file first.', { details: { reason: 'parts_missing', parts } })
+      }
       await tx.sql`update objects set state = 'verifying', verifying_since = ${new Date(now())} where id = ${objectId} and state = 'pending'`
       await queue.enqueue({ kind: VERIFY_JOB, payload: { object_id: objectId }, dedupeKey: `${VERIFY_JOB}:${objectId}` }, tx)
       return { id: object.id, state: 'verifying' }
+    },
+
+    async partsOf(tx, objectId, userId) {
+      const object = await awaited(tx, objectId, userId)
+      return { partBytes: OBJECT_PART_BYTES, parts: partsOfObject(object.sizeBytes), here: await arrivedParts(tx, objectId) }
+    },
+
+    async putPart(orgId, objectId, userId, p) {
+      const object = await db.withOrg(orgId, (tx) => awaited(tx, objectId, userId), { name: 'storage.part_read' })
+      const parts = partsOfObject(object.sizeBytes)
+      if (p.part > parts) throw new ApiError('bad_request', `This file has ${parts} parts.`, { details: { reason: 'part_number', parts } })
+      const expected = p.part < parts ? OBJECT_PART_BYTES : object.sizeBytes - (parts - 1) * OBJECT_PART_BYTES
+      const wrongSize = () => new ApiError('bad_request', `Part ${p.part} is ${expected} bytes long.`, { details: { reason: 'part_size', expectedBytes: expected } })
+      if (p.declaredLength !== null && p.declaredLength !== String(expected)) throw wrongSize()
+      const uploadId = await uploadOf(orgId, object, userId)
+      const hash = createHash('sha256')
+      const hashed = (p.body ?? new Response(new Uint8Array(0)).body!).pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            hash.update(chunk)
+            controller.enqueue(chunk)
+          },
+        }),
+      )
+      try {
+        await store.uploadPart(object.bucket, object.key, uploadId, p.part, hashed, expected)
+      } catch (error) {
+        if (error instanceof PartLengthError) throw wrongSize()
+        if (!(error instanceof MultipartIncompleteError)) throw error
+        await forgetUpload(orgId, objectId, uploadId)
+        throw uploadGone()
+      }
+      bodyBytesMoved(expected)
+      const isAsSent = hash.digest('hex') === p.sha256
+      await db.withOrg(
+        orgId,
+        async (tx) => {
+          // what was stored for this part before is replaced, so a part that came with other bytes is not here any more
+          const [kept] = await tx.sql`
+            update objects set expires_at = ${new Date(now() + PENDING_LIFETIME_MS)},
+              parts = (select coalesce(array_agg(n order by n), '{}') from (select unnest(parts) as n except select ${p.part}::int union select ${p.part}::int where ${isAsSent}) x)
+            where id = ${objectId} and org_id = ${orgId} and state = 'pending' and upload_id = ${uploadId} returning id`
+          if (kept) return
+          await awaited(tx, objectId, userId)
+          throw uploadGone()
+        },
+        { name: 'storage.part_here' },
+      )
+      if (!isAsSent) throw new ApiError('checksum_mismatch', `Part ${p.part} did not arrive as it was sent. Send it again.`)
+      return { part: p.part, sizeBytes: expected }
     },
 
     async verify(orgId, objectId) {
@@ -508,6 +619,12 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       if (object.state !== 'verifying') return { state: object.state }
 
       let reason: RejectReason | null = null
+      if (object.uploadId) {
+        // an upload that is gone was joined by a run before this one, or never had all of its parts: the look at the object tells
+        await store.completeMultipart(object.bucket, object.key, object.uploadId, partsOfObject(object.sizeBytes)).catch((error: unknown) => {
+          if (!(error instanceof MultipartIncompleteError)) throw error
+        })
+      }
       const head = await store.head(object.bucket, object.key)
       if (!head) reason = 'missing'
       else if (head.sizeBytes !== object.sizeBytes) reason = 'size_mismatch'
@@ -542,7 +659,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
           async (tx) => {
             const readyAt = new Date(now())
             const rows = await tx.sql`
-              update objects set state = 'ready', ready_at = ${readyAt}, version_id = ${head?.versionId ?? null}, etag = ${head?.etag ?? null},
+              update objects set state = 'ready', ready_at = ${readyAt}, version_id = ${head?.versionId ?? null}, etag = ${head?.etag ?? null}, upload_id = null, parts = null,
                 expires_at = ${expiryOf(spec, object.createdAt)}
               where id = ${objectId} and org_id = ${orgId} and state = 'verifying' returning ${columns(tx)}`
             const row = (rows as RawRow[])[0]
@@ -732,7 +849,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     async purge(orgId, objectId) {
       const object = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.purge.read' })
       if (!object || object.state !== 'deleting') return { deletedVersions: 0 }
-      const r = await store.deleteObject(object.bucket, object.key)
+      const r = await dropStored(object)
       await db.withOrg(orgId, (tx) => tx.sql`delete from objects where id = ${objectId} and org_id = ${orgId} and state = 'deleting'`, { name: 'storage.purge.row' })
       return r
     },

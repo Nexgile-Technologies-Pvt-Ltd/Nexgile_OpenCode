@@ -67,6 +67,8 @@
  *                                        'knowledge/file/<fileId>' is the same outside a project
  *   '<KEY>/knowledge/drawings[/<id>]'    the clickable designs and slides, and one of them (KNW-5)
  *   '<KEY>/ask'                          the Agent page: the person's chats in the project (SAG-09, AGT-1)
+ *   '<KEY>/take-over'                    the pages that the agent wrote and that wait for a person (BIG-2), of a chat `?chat=<id>` (one
+ *                                        answer of it with `&answer=<id>`) or of a long run `?run=<id>`, one of them with `&page=<id>.p1`
  *   '<KEY>/automations'                  the project's automations (SAG-04)
  *   '<KEY>/automations/new'              a new automation (SAG-04)
  *   '<KEY>/automations/<id>'             an automation: its settings and its runs (SAG-04)
@@ -111,6 +113,7 @@
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
  *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
+ *   '<KEY>/recovery/report'              what a run left: the report of the newest one, or `?run=…` (WHL-5)
  *   '<KEY>/old-system'                   what the old system does, in seven steps, `?system=…&step=…` (OLD-1)
  *   '<KEY>/old-system/words'             one word instead of another in all rules, `?change=<id>` or `?change=new` (OLD-6; the same)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
@@ -226,6 +229,8 @@ export type SpecsRoute =
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   /** The project's work items by epic: a spec, its stories and their tasks. */
   | { page: 'epics'; key: string }
+  /** PAS-2: the work that is already done, read from the history of the code; `?show=` some of it. */
+  | { page: 'pastWork'; key: string }
   | { page: 'item'; key: string; itemKey: string }
   | { page: 'itemRun'; key: string; itemKey: string; runId: string }
   /** The project's timeline of versions (SPC-06). */
@@ -331,6 +336,8 @@ export type SpecsRoute =
   /** RPL-8: the products that become this one. */
   | { page: 'merge'; key: string }
   | { page: 'recovery'; key: string }
+  | { page: 'runReport'; key: string }
+  | { page: 'takeOver'; key: string }
   /** OLD-1: an old system in seven steps. */
   | { page: 'oldSystem'; key: string }
   | { page: 'wordChanges'; key: string }
@@ -397,6 +404,7 @@ const PLAN_SEGMENT = 'plan'
 const ITEM_RUNS_SEGMENT = 'runs'
 /** Among a project's work items; no item has such a key (`NEX-12`). */
 const EPICS_SEGMENT = 'epics'
+const PAST_WORK_SEGMENT = 'past'
 
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -523,6 +531,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'items', key }
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
     if (third === EPICS_SEGMENT && fourth === undefined) return { page: 'epics', key }
+    if (third === PAST_WORK_SEGMENT && fourth === undefined) return { page: 'pastWork', key }
     if (!isItemKeyOf(key, third)) return NOT_FOUND
     if (itemRunId !== undefined) return UUID.test(itemRunId) ? { page: 'itemRun', key, itemKey: third, runId: itemRunId.toLowerCase() } : NOT_FOUND
     return fourth === undefined ? { page: 'item', key, itemKey: third } : NOT_FOUND
@@ -576,7 +585,8 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'questions') return third === undefined ? { page: 'sourceQuestions', key } : NOT_FOUND
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
   if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
-  if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
+  if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : third === 'report' && fourth === undefined ? { page: 'runReport', key } : NOT_FOUND
+  if (second === 'take-over') return third === undefined ? { page: 'takeOver', key } : NOT_FOUND
   if (second === 'old-system') return third === undefined ? { page: 'oldSystem', key } : third === 'words' && fourth === undefined ? { page: 'wordChanges', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'progress') {
@@ -810,6 +820,18 @@ export function connectionsPath(orgSlug: string, connect?: KnowledgeConnectionKi
 
 export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsTab): string {
   return `${projectPath(orgSlug, key)}/settings/${tab}`
+}
+
+/** The tabs of the Templates page, in the order in which people write such pages (DPH-2). */
+export const TEMPLATE_TABS = ['product', 'feature', 'change', 'design', 'work-item', 'test'] as const
+export type TemplateTab = (typeof TEMPLATE_TABS)[number]
+export function templatesPath(orgSlug: string, key: string, tab: TemplateTab): string {
+  return `${projectSettingsPath(orgSlug, key, 'templates')}?tab=${tab}`
+}
+/** The tab that an address names; the first one without it. */
+export const templateTabOf = (search: string): TemplateTab => {
+  const named = new URLSearchParams(search).get('tab')
+  return TEMPLATE_TABS.find(tab => tab === named) ?? TEMPLATE_TABS[0]
 }
 
 /** DBR-1.2: an imported database, at one of its versions when given. */
@@ -1050,13 +1072,16 @@ export const knowledgeDeletedPath = (orgSlug: string, key: string): string => `$
 /** KNW-6: which of the person's meetings come here by themselves, and those that wait for a word of them. */
 export const arrivingMeetingsPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?meetings=arriving`
 
+/** EAS-4: the files that the person is adding, how far each one is, and which need them. */
+export const addingFilesPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?show=adding`
+
 /** KNW-1: what the texts of the files say about `text`. */
 export function knowledgeSearchPath(orgSlug: string, key: string, text: string): string {
   return text === '' ? knowledgePath(orgSlug, key) : `${knowledgePath(orgSlug, key)}?q=${enc(text)}`
 }
 
 /** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page; `private`: a folder that only the person sees (KNW-3). */
-export type KnowledgeAddress = { is: 'folder' | 'private' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'meetings' } | { is: 'start' }
+export type KnowledgeAddress = { is: 'folder' | 'private' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'meetings' } | { is: 'adding' } | { is: 'start' }
 
 export function knowledgeAddressOf(search: string): KnowledgeAddress {
   const query = new URLSearchParams(search)
@@ -1067,6 +1092,7 @@ export function knowledgeAddressOf(search: string): KnowledgeAddress {
   if (query.get('source') === 'new') return { is: 'connect' }
   if (query.get('show') === 'deleted') return { is: 'deleted' }
   if (query.get('meetings') === 'arriving') return { is: 'meetings' }
+  if (query.get('show') === 'adding') return { is: 'adding' }
   const text = (query.get('q') ?? '').trim()
   return text === '' ? { is: 'start' } : { is: 'search', text }
 }
@@ -1088,6 +1114,15 @@ export function knowledgeFilePath(orgSlug: string, key: string | null, fileId: s
 export const MEETING_PANEL = 'meeting'
 export const meetingPath = (orgSlug: string, key: string, fileId: string): string => `${knowledgeFilePath(orgSlug, key, fileId)}?panel=${MEETING_PANEL}`
 export const asksForMeeting = (search: string): boolean => new URLSearchParams(search).get('panel') === MEETING_PANEL
+/** SOU-4: a question beside the meeting whose answer a statement rests on, on the page that the reader is on; null outside a project. */
+export function meetingQuestionHref(pathname: string, fileId: string, questionId: string): string | null {
+  const page = projectOfPath(pathname)
+  return page && `${meetingPath(page.orgSlug, page.key, fileId)}&question=${encodeURIComponent(questionId)}`
+}
+export function meetingQuestionOf(search: string): string | null {
+  const id = (new URLSearchParams(search).get('question') ?? '').toLowerCase()
+  return UUID.test(id) ? id : null
+}
 
 /** The place that an address names; what makes no sense in it is left out. */
 export function knowledgePlaceOf(search: string): KnowledgePlace {
@@ -1103,6 +1138,12 @@ export function knowledgePlaceOf(search: string): KnowledgePlace {
 /** Ask the agent: the person's chats in the project (SAG-09); `chatId` opens that chat (AGT-2.4's `?chat=`). */
 export function askPath(orgSlug: string, key: string, chatId?: string | null): string {
   return `${projectPath(orgSlug, key)}/ask${chatId ? `?chat=${enc(chatId)}` : ''}`
+}
+
+/** The pages that the agent wrote in a chat (or in one answer of it) or in a long run; with `page` one of them, open to be read (BIG-2). */
+export function takeOverPath(orgSlug: string, key: string, of: { chat: string; answer?: string | null } | { run: string }, page?: { messageId: string; proposalId: string } | null): string {
+  const from = 'run' in of ? `run=${enc(of.run)}` : `chat=${enc(of.chat)}${of.answer ? `&answer=${enc(of.answer)}` : ''}`
+  return `${projectPath(orgSlug, key)}/take-over?${from}${page ? `&page=${enc(`${page.messageId}.${page.proposalId}`)}` : ''}`
 }
 
 /** The project's automations (SAG-04). */
@@ -1282,6 +1323,11 @@ export function cutoverPath(orgSlug: string, key: string): string {
 /** The products that become this project (RPL-8); the agent's tool names the same address. */
 export function mergePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/merge`
+}
+
+/** The report of a long recovery run (WHL-5); the email at its end names the same address. */
+export function runReportPath(orgSlug: string, key: string, runId: string): string {
+  return `${projectPath(orgSlug, key)}/recovery/report?run=${enc(runId)}`
 }
 
 /** The project's long recovery runs, or one of them (RPO-7.3); the emails and the agent's tool name the same address. */
@@ -1566,6 +1612,11 @@ export function checkOf(search: string): AskedCheck | null {
 /** The work items of a project by epic, story and task. */
 export function epicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/items/${EPICS_SEGMENT}`
+}
+
+/** The work that is already done, read from the history of the code (PAS-2). `start`: it asks at once what the reading may cost. */
+export function pastWorkPath(orgSlug: string, key: string, { start = false }: { start?: boolean } = {}): string {
+  return `${projectPath(orgSlug, key)}/items/${PAST_WORK_SEGMENT}${start ? '?start=1' : ''}`
 }
 
 /** QAL-2: in the address of an item or a bug, its field that is to be open: who gives work to somebody finds the choice of the person open. */

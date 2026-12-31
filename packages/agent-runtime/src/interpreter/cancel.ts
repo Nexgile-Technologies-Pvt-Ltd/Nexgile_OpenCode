@@ -3,7 +3,12 @@ import type { DurableEngine, RunState } from '../contracts/index.ts'
 import type { InterpreterServices } from './services.ts'
 import { tellParent } from './workflow-run.ts'
 
-type CancelServices = Pick<InterpreterServices, 'journal' | 'approvals' | 'runs'> & { computers?: Pick<NonNullable<InterpreterServices['computers']>, 'endAll'>; workbenches?: Pick<NonNullable<InterpreterServices['workbenches']>, 'endAll'> } & { engine: Pick<DurableEngine, 'signal' | 'cancel' | 'status'> }
+type CancelServices = Pick<InterpreterServices, 'journal' | 'approvals' | 'runs'> & { computers?: Pick<NonNullable<InterpreterServices['computers']>, 'endAll'>; workbenches?: Pick<NonNullable<InterpreterServices['workbenches']>, 'endAll'> } & { engine: Pick<DurableEngine, 'signal' | 'cancel' | 'status'> & KnowsPrograms }
+
+export interface KnowsPrograms {
+  /** The program that was at the last step of a run, when it is still there. */
+  programAt?(runId: string): Promise<string | null>
+}
 
 export interface CancelRequest {
   areaId: string
@@ -16,8 +21,8 @@ export interface CancelRequest {
 
 /**
  * Cancels a run with everything that belongs to it: the engine begins no step any more, what waits for people disappears from their inbox,
- * the runs that it started are canceled too, and the record holds the end. An action that is at the business system comes to its end there,
- * and the ledger knows it.
+ * the runs that it started are canceled too, and the record holds the end, with what the calls of models have used that it broke off. An action
+ * that is at the business system comes to its end there, and the ledger knows it.
  *
  * It can be called again at any time, also after a stop in the middle: each part looks whether it was done. A run that had ended stays as it
  * is. True: the run is canceled now, and it was open before.
@@ -32,7 +37,7 @@ export async function cancelRun(services: CancelServices, { areaId, runId, paren
   await runs.cancelAll(areaId, runId, reason)
   await computers?.endAll(areaId, runId)
   await workbenches?.endAll(areaId, runId)
-  const isNew = await journal.runIsCanceled(areaId, runId, reason)
+  const isNew = await journal.runIsCanceled(areaId, runId, reason, engine.programAt && (() => engine.programAt!(runId)))
   // One that was being started a moment ago. From here on, the row of this run lets none begin
   await runs.cancelAll(areaId, runId, reason)
   if (parentRunId !== null) await tellParent(services, parentRunId, runId, 0)

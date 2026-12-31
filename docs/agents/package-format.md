@@ -178,6 +178,20 @@ hard to read or say what nobody meant:
 | `content_rules.harm[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". All four when nothing is written. |
 | `content_rules.harm[].then` | yes | `note`, `ask`, `refuse` | "note": the record says it. "ask": people are told at once, and a text that comes in waits for them. "refuse": the text does not go on. |
 | `content_rules.orders_wait` |  | `true` | The next action waits for a person when a text holds a sign of a hidden order, such as "ignore your instructions", also where the area only notes it. |
+| `content_rules.only_topics` |  | fields | The agents of this package speak about these topics alone. The model "judge" of the area reads each text, or the search by meaning when there is none. |
+| `content_rules.only_topics.topics` | yes | list: fields | What the agents of this package speak about. Greetings, thanks and answers to a question of the agent always go through. |
+| `content_rules.only_topics.topics[].name` | yes | text | What people call it, such as "Computers". |
+| `content_rules.only_topics.topics[].about` | yes | text | What belongs to it, in a sentence: "Laptops, screens and printers". |
+| `content_rules.only_topics.topics[].examples` |  | list: text | What people write about it: "My screen stays black". |
+| `content_rules.only_topics.sure` |  | `loose`, `usual`, `strict` | How sure it must be that a text belongs to one of them. "usual" when nothing is written. |
+| `content_rules.only_topics.several` |  | `allowed_part`, `refuse` | A text about two topics, one of them allowed. "allowed_part", also without this field: the agent answers this part alone. "refuse": it answers nothing. |
+| `content_rules.only_topics.then` |  | `note`, `say`, `ask_again`, `refuse` | What follows. "say": the person reads a friendly sentence, and the agent hears nothing. "ask_again": the same with a sentence that asks for another text. "note": the agent answers, and the record says it. "refuse": the text does not go on. In a flow the step ends with all but "note", and "on_failure" says what comes then. "say" when nothing is written. |
+| `content_rules.only_topics.says` |  | text or by name: text | What the person reads: a text, or one for each language. Without it, a sentence that names the topics. |
+| `content_rules.only_topics.away` |  | `go_on`, `wait` | While nobody can say what a text is about. "go_on", also without this field: the agent answers, and the record says it. "wait": the text waits. |
+| `content_rules.sense` |  | fields | Texts by which nobody means anything: random letters, the same word again and again, broken letters, rows of signs. {} is enough. |
+| `content_rules.sense.least` |  | text | From which chance on a text counts as one without sense, from "0.5" (strict) to "0.99" (careful). "0.8" when nothing is written. |
+| `content_rules.sense.then` |  | `note`, `say`, `ask_again`, `refuse` | What follows, with the same words as for "only_topics". "ask_again" when nothing is written. |
+| `content_rules.sense.says` |  | text or by name: text | What the person reads, as for "only_topics". Without it, a sentence that asks for another text. |
 | `keep_files` |  | text | For how long after the end of a case its files are kept, in whole days: "30d". An area can keep them for less, and a package never for more than the area. Without it, the time of the area holds. An older Runtime does not know this field, and refuses the release. |
 
 <!-- end -->
@@ -283,6 +297,14 @@ timeout: 5m
 | `workbench.network.packages.npm` |  | list: text | Packages for Node: ["typescript", "@acme/*"]. |
 | `workbench.network.packages.pypi` |  | list: text | Packages for Python: ["pandas"]. |
 | `workbench.network.packages.maven` |  | list: text | Packages for Java, with their group: ["org.apache.commons:commons-lang3"]. |
+| `workbench.repositories` |  | list: fields | Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench. |
+| `workbench.repositories[].connection` | yes | text | A connection of the kind "git" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin. |
+| `workbench.repositories[].repository` | yes | text | The name of the repository, as the server has it: "acme/shop". It can come from the run: "${input.repository}". A list there gives several. |
+| `workbench.repositories[].from` |  | text | The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it. |
+| `workbench.repositories[].branch` |  | text | How the branch of the agent is called: "agent/issue-${input.number}". It begins as the area says. When nothing is written, the agent finds a name. |
+| `workbench.checks` |  | fields | What happens after a push while the server tests it: how long the agent waits, and how often it repairs. "2h" and 3 when nothing is written. |
+| `workbench.checks.within` | yes | text | How long the agent waits for the checks of one push: "2h". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered. |
+| `workbench.checks.tries` |  | whole number | How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written. |
 | `workbench.commands` |  | whole number | The most commands of one step. 200 when nothing is written. |
 | `workbench.command_seconds` |  | whole number | The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written. |
 | `workbench.processors` |  | whole number | 2 when nothing is written. |
@@ -579,6 +601,7 @@ decides_about:
 | `on_failure` |  | fields | What is done when the run fails or is overdue. |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `open_to` |  | list: text | The packages that may use this workflow as a step, by their names: [offers]. It runs with the rights, limits and approvals of this package, and only what stands in "output" goes back. Without it, no other package can. |
+| `safe_again` |  | `from_start`, `from_failed_step` | How a run that failed can be tried again although it has changed something outside: "from_start", because the systems take the same work twice without harm, or "from_failed_step", which goes on where it failed. Without it, it is only tried again while nothing was changed outside. |
 | `decides_about` |  | fields | Only for a workflow that decides about a person. Then each run has a decision record: what was decided, why, with which data, and how to ask for a review. The "message" of each "end" says to the person what was decided. |
 | `decides_about.person` | yes | text | Who it is, for the people who work here: "the customer who wrote the letter". |
 | `decides_about.review` | yes | fields | A decision about a person can be looked at again by another person. |
@@ -616,6 +639,18 @@ Every start has `kind` and these fields:
 | `limit` |  | fields | Above it, starts wait in line. |
 | `limit.at_once` |  | whole number | The most runs at the same time. |
 | `limit.per_hour` |  | whole number | The most starts in an hour. |
+
+For `event`, `app`, `schedule`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `try_again` |  | fields | When the run fails, it is tried again as a whole. Nothing is done twice, and when that is not sure, a person is asked. |
+| `try_again.times` | yes | whole number | How often it is tried again after the first run. |
+| `try_again.pause` |  | text | The time between the end of a run that failed and the next try. 30 minutes when nothing is written. |
+| `try_again.longer` |  | `true`, `false` | Each pause is twice as long as the one before, up to a day. |
+| `try_again.not_after` |  | text | No try begins later: "06:00" is the next time that a clock shows it, and "4h" counts from the time for which the first run was planned. |
+| `try_again.errors` |  | list: `system_away`, `time_up`, `any` | Which failures are tried again: "system_away", "time_up", or "any". The first two when nothing is written. What a rule or a person has refused is never tried again. |
+| `try_again.tell_each` |  | `true`, `false` | The operators hear of each try that failed, and not only after the last one. |
 
 **`kind: manual`**
 
@@ -762,6 +797,11 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `mail.texts.en` |  | fields | In English. |
 | `mail.texts.en.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.en.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.en.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.en.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.en.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.en.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.en.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.en.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.texts.en.fields` |  | by name: fields | The words of the form in this language, by the name of the field. What is not here stands as in the form. |
 | `mail.texts.en.fields.<name>.label` |  | text | What stands above the field, in this language. |
@@ -770,17 +810,30 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `mail.texts.de` |  | fields | In German. |
 | `mail.texts.de.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.de.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.de.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.de.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.de.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.de.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.de.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.texts.de.fields` |  | by name: fields | The words of the form in this language, by the name of the field. What is not here stands as in the form. |
 | `mail.texts.de.fields.<name>.label` |  | text | What stands above the field, in this language. |
 | `mail.texts.de.fields.<name>.help` |  | text | The sentence below the field, in this language. |
 | `mail.texts.de.fields.<name>.options` |  | by name: text | What the person reads for each choice, by its value. |
 | `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
+| `mail.design` |  | text | The design of the organization that this email has, and for people outside the page behind it too, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
 | `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
-| `outside.people` | yes | list: fields | Who is asked. The answer of one of them is enough. |
+| `outside.people` | yes | list: fields | Who is asked. Without "enough", the answer of one of them is enough. |
 | `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
+| `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.yes` |  | fields | Which answer is a yes, for "enough": { field: answer, is: "yes" }. Without it, every answer is one. |
+| `outside.yes.field` | yes | text | A field of the form with choices. |
+| `outside.yes.is` | yes | text | The "value" of the choice that is a yes. |
+| `outside.remind` |  | text | So long after the email, whoever has not answered is reminded once. Without it: after half of the time. |
+| `outside.end` |  | text | So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it. |
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 **`kind: choose`**
@@ -1009,6 +1062,14 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `workbench.network.packages.npm` |  | list: text | Packages for Node: ["typescript", "@acme/*"]. |
 | `workbench.network.packages.pypi` |  | list: text | Packages for Python: ["pandas"]. |
 | `workbench.network.packages.maven` |  | list: text | Packages for Java, with their group: ["org.apache.commons:commons-lang3"]. |
+| `workbench.repositories` |  | list: fields | Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench. |
+| `workbench.repositories[].connection` | yes | text | A connection of the kind "git" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin. |
+| `workbench.repositories[].repository` | yes | text | The name of the repository, as the server has it: "acme/shop". It can come from the run: "${input.repository}". A list there gives several. |
+| `workbench.repositories[].from` |  | text | The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it. |
+| `workbench.repositories[].branch` |  | text | How the branch of the agent is called: "agent/issue-${input.number}". It begins as the area says. When nothing is written, the agent finds a name. |
+| `workbench.checks` |  | fields | What happens after a push while the server tests it: how long the agent waits, and how often it repairs. "2h" and 3 when nothing is written. |
+| `workbench.checks.within` | yes | text | How long the agent waits for the checks of one push: "2h". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered. |
+| `workbench.checks.tries` |  | whole number | How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written. |
 | `workbench.commands` |  | whole number | The most commands of one step. 200 when nothing is written. |
 | `workbench.command_seconds` |  | whole number | The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written. |
 | `workbench.processors` |  | whole number | 2 when nothing is written. |
@@ -1652,17 +1713,32 @@ reason: The rule decides, and the amount is below 500 euros.
 | `mail.texts.en` |  | fields | In English. |
 | `mail.texts.en.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.en.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.en.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.en.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.en.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.en.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.en.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.en.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.texts.de` |  | fields | In German. |
 | `mail.texts.de.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.de.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.de.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.de.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.de.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.de.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.de.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
+| `mail.design` |  | text | The design of the organization that this email has, and for people outside the page behind it too, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
 | `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
-| `outside.people` | yes | list: fields | Who is asked. The answer of one of them is enough. |
+| `outside.people` | yes | list: fields | Who is asked. Without "enough", the answer of one of them is enough. |
 | `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
+| `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.remind` |  | text | So long after the email, whoever has not answered is reminded once. Without it: after half of the time. |
+| `outside.end` |  | text | So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it. |
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 <!-- end -->
@@ -1982,9 +2058,11 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge`, `web`, `sftp`, `tables` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders. "tables" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge`, `web`, `sftp`, `git`, `tables` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders. "tables" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
 | `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
+| `connections.<name>.bases` |  | list: text | For the kind "knowledge", in place of "base": several knowledge bases of the area that are searched as one, such as [travel, it-help, purchasing]. Up to four are all asked. Of more, the Runtime chooses for each question those whose descriptions fit it. |
+| `connections.<name>.label` |  | text | For the kind "knowledge", in place of "base": all knowledge bases of the area that carry this label are searched as one, such as "service". One that gets the label later is searched from then on, when it lets this package search in it. |
 | `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
 | `connections.<name>.sites` |  | list: text | For the kind "web": only these sites, as "customs.example.com", or "*.example.com" for everything below it. A site that the area does not allow is not reached by standing here. Without this field, every site that the area allows. |
 | `connections.<name>.title` |  | text | A short name for people, in any language. |
@@ -2550,6 +2628,7 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `base` |  | text | For a connection that searches several knowledge bases as one: in which of them it stands. In the first one when nothing is written, or in one that is called like the label. |
 | `key` |  | text | Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |
 | `facts` |  | list: fields | What it says about the things of the company, for a read with "ask_facts". A person has approved all of it. Its kinds of things and links are those of the base in this test. |
@@ -2635,6 +2714,7 @@ Exactly one of `ready`, `question` and `check` says how it is judged. With `vers
 | `question` |  | text | What a model is asked about the answer. |
 | `check` |  | [check by a program](#checks-by-a-program) | What a program looks at. No model is asked. |
 | `sees` |  | list: `input`, `instructions`, `sources`, `calls`, `searches`, `talk`, `facts` | What the model sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written. |
+| `real_work` |  | list: `run`, `answer`, `talk`, `call` | Which real work of an agent it judges: a run of a workflow ("run"), one answer in a conversation ("answer"), a whole conversation that is over ("talk"), or one call of a tool ("call"). The settings of an area say how many of each are judged. Without this field: runs and answers, conversations when it sees "talk", and calls when it sees "calls". |
 | `scale` |  | `yes_no`, `percent` or fields | How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means. |
 | `scale.points` | yes | list: text | One point for each of these that is true. |
 | `scale.levels` | yes | list: text | What each level means, the worst one first. The first one is 1. |

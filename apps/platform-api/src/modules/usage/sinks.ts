@@ -2,7 +2,7 @@
  * The producers of the usage meters that come from other modules (PLT-11 steps 1 and 5):
  *
  * - `usageRunnerEventSink`: PLT-15's `usage.ai_tokens` runner events → one usage event per non-zero meter
- *   (`ai.tokens.input|output|cache_read|cache_creation`, and `ai.cost_estimate_microusd` = round(costUsd × 10⁶)),
+ *   (`ai.tokens.input|output|cache_read|cache_creation`, and `ai.cost_estimate_microusd` = round(costUsd × 10⁶); ai-use.ts),
  *   idempotency key `runner-event:<event id>:<meter>`, attributed to the organisation and workspace of the runner's
  *   credential (the sink's context) and the event's person. A value over a meter's cap is refused and logged; the
  *   runner event itself is kept (PLT-15 stores it either way);
@@ -15,42 +15,37 @@ import { UsageAiTokensData } from '@nexgile/platform-client/internal'
 import type { RunnerEventSink } from '../runners/event-sinks.ts'
 import type { ObjectClassRegistry } from '../storage/classes.ts'
 import type { StorageUsageSink } from '../storage/lifecycle.ts'
+import { createAiUseRecorder, type AiUseRecorder } from './ai-use.ts'
 import { dayOf, type UsageRecorder } from './record.ts'
-import type { Meter } from './meters.ts'
 
 export const USAGE_RUNNER_EVENT_TYPES = ['usage.ai_tokens'] as const
 
 /** Called after the AI meters of an event were recorded (the quota check of `ai.cost_estimate_microusd.monthly`). */
 export type AfterAiUsage = (tx: Parameters<RunnerEventSink>[1]['tx'], connectionKind: 'byok' | 'platform') => Promise<void>
 
-export function usageRunnerEventSink(recorder: UsageRecorder, afterRecord?: AfterAiUsage): RunnerEventSink {
+export function usageRunnerEventSink(recorder: UsageRecorder, afterRecord?: AfterAiUsage, aiUse: AiUseRecorder = createAiUseRecorder({ recorder, budgets: null, now: () => new Date() })): RunnerEventSink {
   return async (event, ctx) => {
     if (event.type !== 'usage.ai_tokens') return
     const parsed = UsageAiTokensData.safeParse(event.data)
     if (!parsed.success) return
     const d = parsed.data
-    const values: Array<[Meter, number]> = [
-      ['ai.tokens.input', d.inputTokens],
-      ['ai.tokens.output', d.outputTokens],
-      ['ai.tokens.cache_read', d.cacheReadTokens],
-      ['ai.tokens.cache_creation', d.cacheCreationTokens],
-      ['ai.cost_estimate_microusd', Math.round(d.costUsd * 1e6)],
-    ]
-    let recorded = 0
-    for (const [meter, quantity] of values) {
-      if (quantity === 0) continue
-      const r = await recorder.record(ctx.tx, {
-        meter,
-        quantity,
-        occurredAt: new Date(event.at),
-        workspaceId: ctx.workspaceId,
-        userId: event.userId ?? null,
-        dimensions: { model: d.model, connectionKind: d.connectionKind },
-        source: 'runner_event',
-        idempotencyKey: `runner-event:${event.id}:${meter}`,
-      })
-      if (r.recorded) recorded += 1
-    }
+    const recorded = await aiUse.record(ctx.tx, {
+      key: `runner-event:${event.id}`,
+      source: 'runner_event',
+      at: new Date(event.at),
+      model: d.model,
+      connectionKind: d.connectionKind,
+      tokens: { input: d.inputTokens, output: d.outputTokens, cacheRead: d.cacheReadTokens, cacheWrite: d.cacheCreationTokens },
+      costUsd: d.costUsd,
+      priced: d.priced,
+      userId: event.userId ?? null,
+      workspaceId: ctx.workspaceId,
+      sessionId: event.sessionId,
+      threadId: event.threadId,
+      payer: d.payer,
+      work: d.work,
+      purseId: d.purse,
+    })
     if (recorded > 0 && afterRecord) await afterRecord(ctx.tx, d.connectionKind)
   }
 }

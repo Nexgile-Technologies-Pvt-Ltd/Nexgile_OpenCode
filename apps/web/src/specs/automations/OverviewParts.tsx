@@ -37,6 +37,7 @@ import {
   whenWords,
   type Done,
 } from './overview-model'
+import { lineMonthWords, wouldWords } from './offers-model'
 
 // ── the numbers ─────────────────────────────────────────────────────────────
 
@@ -169,6 +170,7 @@ function AskLine({ line, name, busy, isUnpriced, problem, onSwitch, onClose }: {
     event.stopPropagation()
     onClose()
   }
+  const inMonth = lineMonthWords(line, (key, values) => t(key, values))
   const range = t('specs.automations.lines.ask.monthRange', { min: formatNumber(plan.maxCostUsdPerRun), max: formatNumber(AUTOMATION_LIMITS.maxCostUsdPerMonth) })
   return (
     <form role="group" aria-labelledby={`${id}-title`} noValidate onSubmit={submit} onKeyDown={onKeyDown} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-sunken px-3 py-3 sm:ms-12" data-line-ask={line.id}>
@@ -178,6 +180,7 @@ function AskLine({ line, name, busy, isUnpriced, problem, onSwitch, onClose }: {
           {t(LINE_KEYS[line.id].what)} {t(isUnpriced ? 'specs.automations.lines.ask.runs' : 'specs.automations.lines.ask.cost', { run: dollars(plan.maxCostUsdPerRun), count: plan.maxRunsPerDay })}
           {plan.firstCheck && ` ${t(isUnpriced ? 'specs.automations.lines.ask.firstUnpriced' : 'specs.automations.lines.ask.first', { count: plan.firstCheck.documents, cost: dollars(plan.firstCheck.estimatedCostUsd) })}`}
         </p>
+        {inMonth && <p data-line-in-month={line.month?.cost.usd ?? ''}>{inMonth}.</p>}
       </div>
       <div className="max-w-xs">
         <TextField
@@ -233,6 +236,8 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
   const say = (key: string, values?: Record<string, string | number>) => t(key, values)
   const done: Done = together(facts)
   const cost = costWords(done, say)
+  // SWI-1: what it would have done while it is off
+  const would = wouldWords(line, say)
   const can = switchState(line, overview)
   const busy = p.busy === line.id
   const asks = p.asking === line.id
@@ -300,6 +305,7 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
           )}
         </div>
       </div>
+      {would && <p className="text-label-sm text-foreground/75 wrap-anywhere sm:ms-12" data-line-would={line.month?.would?.runs}>{would}.</p>}
       {missing && (
         <Note id={noteId} data-line-missing={line.missing ?? ''}>
           {t(missing.text)}{' '}

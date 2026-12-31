@@ -19,6 +19,7 @@ import { LINK, Problem, SaidHere } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
+import { studioReadySkillsPath } from '../paths'
 import { FIELD, useStep } from '../release/parts'
 import { useLibraryWords } from './library-words'
 import { Refused, VersionMark } from './parts'
@@ -57,7 +58,7 @@ function Row({ of: { text, has, isNameTaken }, orgSlug, onChoose }: { of: Studio
 }
 
 /** With the library, each agent reads it always, when it needs it, or not at all. */
-function Readers({ readers, reading, onChange, busy, hasAlways }: { readers: readonly Reader[]; reading: Reading; onChange(next: Reading): void; busy: boolean; hasAlways: boolean }) {
+export function Readers({ readers, reading, onChange, busy, hasAlways }: { readers: readonly Reader[]; reading: Reading; onChange(next: Reading): void; busy: boolean; hasAlways: boolean }) {
   const { t } = useTranslation()
   const library = useLibraryWords(useCurrentOrg().orgId)
   if (readers.length === 0) return <p className="text-label-sm">{t(library.noAgents)}</p>
@@ -152,6 +153,7 @@ export function ProjectTextsDialog({ client, project, files, onTaken, onClose }:
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const library = useLibraryWords(orgId)
+  const hasLibrary = useGap('lib', orgId)
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.ofProject', { params: { orgId, projectId: project.id } }, { signal }), [client, orgId, project.id])
   const { value, error, again } = useRead(read)
   const [chosen, setChosen] = useState<string | null>(null)
@@ -176,6 +178,7 @@ export function ProjectTextsDialog({ client, project, files, onTaken, onClose }:
         <SaidHere>{said && <p className="text-label-sm font-medium" data-text-said="">{said}</p>}</SaidHere>
         {error !== null && <Problem error={error} onRetry={again} />}
         {!value && error === null && <LoadingRows label={t(library.loading)} />}
+        {!one && hasLibrary && <p className="text-label-sm">{t('studio.skills.ready.fromProject')} <ShellLink href={studioReadySkillsPath(slug)} className={LINK} data-texts-ready="">{t('studio.skills.ready.fromProjectLink')}</ShellLink></p>}
         {value?.texts.length === 0 && <p className="text-label-sm" data-texts-none="">{t(library.none)} <ShellLink href={library.listOf(slug)} className={LINK}>{t('studio.texts.choose.write')}</ShellLink></p>}
         {value && one && (
           <Taking

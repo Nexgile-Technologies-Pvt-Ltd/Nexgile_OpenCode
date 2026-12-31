@@ -22,7 +22,9 @@ import { API_SOURCE } from '../source-kind.ts'
 import { noteChecked, readerList, setFileAccess, storeMembers, storePrincipals } from './store.ts'
 
 /** Shorter than a check before an answer allows, so a check that finds a group known leaves the file checked for a while. */
-const GROUPS_KNOWN_MINUTES = 45
+const GROUPS_KNOWN_SECONDS = 45 * 60
+/** The same for a file by itself. */
+const GROUPS_KNOWN_ALONE_SECONDS = 30
 /** An address changes seldom. Shorter than what `forgetPrincipals` waits for. */
 const PEOPLE_KNOWN_HOURS = 24
 const FORGOTTEN_AFTER_HOURS = 48
@@ -114,7 +116,7 @@ function closedBy(readers: Extract<FileReaders, { layers: unknown }>, stands: Re
 }
 
 /** What was read lately of a source, looked up as its connector asks: the questions of one moment in one query. */
-export function readersKnown(db: Db, orgId: string, sourceId: string): ReadersKnown {
+export function readersKnown(db: Db, orgId: string, sourceId: string, { alone = false }: { alone?: boolean } = {}): ReadersKnown {
   const together = (read: (tx: OrgTx, ids: string[]) => Promise<Set<string>>) => {
     let next: { ids: Set<string>; found: Promise<ReadonlySet<string>> } | null = null
     return (ids: readonly string[]): Promise<ReadonlySet<string>> => {
@@ -133,7 +135,7 @@ export function readersKnown(db: Db, orgId: string, sourceId: string): ReadersKn
   return {
     groups: together(async (tx, ids) => {
       const asOf = await groupsAsOf(tx, sourceId, ids)
-      const [clock] = await tx.named('knowledge.readers.known_since')<{ since: Date }>`select now() - make_interval(mins => ${GROUPS_KNOWN_MINUTES}) as since`
+      const [clock] = await tx.named('knowledge.readers.known_since')<{ since: Date }>`select now() - make_interval(secs => ${alone ? GROUPS_KNOWN_ALONE_SECONDS : GROUPS_KNOWN_SECONDS}) as since`
       return new Set([...asOf].flatMap(([id, at]) => (at && at > clock!.since ? [id] : [])))
     }),
     people: together(async (tx, ids) => {

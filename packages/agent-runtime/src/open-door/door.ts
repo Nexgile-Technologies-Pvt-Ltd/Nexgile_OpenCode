@@ -15,6 +15,7 @@ import type { HidesInName } from '../content-checks/index.ts'
 import { type ActionGateway, type ActionResult, type ApprovalState, AT_WORK, type Clock, type Json, type JsonObject, type RunScope, type ToolRef } from '../contracts/index.ts'
 import { holdsByActive } from '../gateway/index.ts'
 import { inputDigest, spelled } from '../ledger/key.ts'
+import { RUNTIME_FULL } from '../store/whole-room.ts'
 
 /** An agent of another kit, as its area knows it. */
 export interface OutsideAgent {
@@ -69,9 +70,9 @@ export interface DoorRuns {
    *
    * Null: the case belongs to a run that is not this agent's, such as one that the Runtime itself works on. Only then: an agent that hears
    * "taken" takes another id for its case, and that helps with nothing else. `overBudget`: a budget of the area lets no new run begin now,
-   * in one sentence. A case that is open goes on.
+   * in one sentence. `runtime_full`: the storage of the whole Runtime is full. A case that is open goes on.
    */
-  open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | { overBudget: string } | null>
+  open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | { overBudget: string } | 'runtime_full' | null>
   /** A read of this run gave an observation. */
   saw(scope: RunScope, observationId: string): Promise<void>
   /**
@@ -229,6 +230,7 @@ export class OpenDoor {
     if (call.caseId !== null && (await this.isNewWithHidden(agent, call.caseId, releases.active.digest))) return { state: 'refused', code: 'bad_input', message: HIDDEN_IN_CASE }
     const run = await this.parts.runs.open(agent, releases.active, call.caseId === null ? null : spelled(call.caseId))
     if (!run) return { state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' }
+    if (run === 'runtime_full') return { state: 'refused', code: run, message: RUNTIME_FULL.message }
     if ('overBudget' in run) return { state: 'refused', code: 'budget_over', message: run.overBudget }
     // The gateway checks by the release of the run that the call got. That is the one looked at above, unless the run began or ended in between
     const ofRun = run.scope.releaseDigest === releases.own.digest ? releases : await this.releasesOf(agent, call.caseId, run.scope.releaseDigest)

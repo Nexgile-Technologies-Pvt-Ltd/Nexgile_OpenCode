@@ -123,6 +123,26 @@ describe('clearWorkspaceDataFromBrowser', () => {
     expect(cleared.caches).toBe(2)
   })
 
+  test('messages (EVR-1): a sign-out takes them off the screen and gives the address up; a session that ended by itself leaves both', async () => {
+    const world = (unsubscribe: () => Promise<unknown> = async () => true) => {
+      const did: string[] = []
+      const worker = { getNotifications: async () => [{ close: () => void did.push('closed') }], pushManager: { getSubscription: async () => ({ unsubscribe: () => (did.push('given up'), unsubscribe()) }) } }
+      return { did, clear: (keepsUnsent: boolean) => clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: null, worker, keepsUnsent }) }
+    }
+    const out = world()
+    await out.clear(false)
+    expect(out.did).toEqual(['closed', 'given up'])
+    const ended = world()
+    await ended.clear(true)
+    expect(ended.did).toEqual([])
+    // a push service that refuses, one that never answers, a worker without either, and none
+    await world(async () => Promise.reject(new Error('no'))).clear(false)
+    const began = Date.now()
+    await world(() => new Promise(() => undefined)).clear(false)
+    expect(Date.now() - began).toBeLessThan(3_000)
+    for (const worker of [{}, null, { getNotifications: async () => Promise.reject(new Error('no')) }]) await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: null, worker })
+  })
+
   test('a storage that refuses does not stop the others, and nothing throws', async () => {
     const session = storage({ a: '1' })
     const caches = cacheStorage(['c'])

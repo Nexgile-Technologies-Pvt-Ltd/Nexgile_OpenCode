@@ -1,6 +1,7 @@
-/** `areas/<area>/outside`: whom outside the company the agents and workflows of the area may ask, and what their emails may say (docs/agents/outside-answers.md). */
+/** `areas/<area>/outside`: whom outside the company the agents and workflows of the area may ask, how their emails look, and what they may say (docs/agents/outside-answers.md). */
 import { Domains } from '../outside/pages/Domains.tsx'
 import { Kinds } from '../outside/pages/Kinds.tsx'
+import { MailDesigns } from '../outside/pages/MailDesigns.tsx'
 import { useAnswer, usePlace, useTexts } from '../state/console.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -19,6 +20,7 @@ export function Outside({ area }: ConsolePageProps) {
         <div className="max-w-6xl space-y-6">
           {!rules.sends && <Notice title={t('outside.noMail')}>{t('outside.noMail.more')}</Notice>}
           <Domains key={`domains-${area.id}`} area={area.id} rules={rules} known={known} mayChange={mayChange} />
+          <MailDesigns key={`designs-${area.id}`} area={area.id} mayChange={mayChange} />
           <div className="grid items-start gap-6 lg:grid-cols-2">
             <Kinds key={`kinds-${area.id}`} area={area.id} rules={rules} known={known} mayChange={mayChange} />
             <section aria-labelledby="outside-always" className="min-w-0 rounded-lg border bg-paper p-4">

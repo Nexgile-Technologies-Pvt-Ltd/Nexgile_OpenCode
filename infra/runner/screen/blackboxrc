@@ -1,0 +1,17 @@
+! The window manager of a workspace's screen (docs/cloud/screen.md): windows with a title bar to move, resize, maximise and
+! close them, and nothing else. No toolbar and no menu of its own: a person reaches programs from the terminal and the chat.
+session.menuFile: /opt/nexgile/etc/screen/menu
+session.styleFile: /opt/nexgile/etc/screen/style
+session.screen0.enableToolbar: False
+session.screen0.workspaces: 1
+session.windowPlacement: CenterPlacement
+session.focusModel: ClickToFocus
+session.focusNewWindows: True
+session.focusLastWindow: True
+session.fullMaximization: False
+session.opaqueMove: True
+session.opaqueResize: True
+session.changeWorkspaceWithMouseWheel: False
+session.shadeWindowWithMouseWheel: False
+session.toolbarActionsWithMouseWheel: False
+session.imageDither: False

@@ -4,6 +4,7 @@
  */
 import { HeaderNameSchema } from '@nexgile/agent-spec/schema'
 import { TOOL_EFFECTS } from '@nexgile/agent-spec/mcp'
+import { SECRET_NAME } from '@nexgile/agent-runtime/secrets'
 import { SERVER_GROUPS } from '@nexgile/agent-connectors/servers'
 import { z } from 'zod'
 import { CONNECTION_NAME } from '../connectors-part.ts'
@@ -125,6 +126,10 @@ export const mcpServerRoutes = [
         from: z.enum(['file', 'page']),
         /** The Runtime has no secret for it, so nothing leaves. */
         needsSecret: z.boolean(),
+        /** The secret of the area with which it is signed in to. Null: one of its own, or none. */
+        named: z.string().nullable(),
+        /** The Runtime keeps a secret of its own for it. */
+        hasOwn: z.boolean(),
         pausedAt: Time.nullable(),
         /** What an administrator has opened. Null: whatever a package names and its owner has approved. */
         allow: Allow.nullable(),
@@ -219,6 +224,8 @@ export const mcpServerRoutes = [
       address: Address,
       /** Null: as it is now. */
       signIn: SignIn.nullable(),
+      /** The secret of the area (`secrets.list`) with which it is signed in to in place of one of its own. Null: its own again. Left out: as it is, unless `signIn` brings one. */
+      named: z.string().regex(SECRET_NAME, 'is not the name of a secret: small letters, digits and "-", at most 63').nullable().optional(),
       /** Headers from the start of a run that go along with each call. */
       passOn: z.array(z.string().min(1).max(200)).max(20),
       allow: z.strictObject({ tools: Names(200), texts: Names(1_000), prompts: Names(200) }),

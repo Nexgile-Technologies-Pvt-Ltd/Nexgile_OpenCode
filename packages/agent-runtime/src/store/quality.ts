@@ -9,6 +9,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Decimal } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { WrongAnswer } from './not-right.ts'
+import { forgetRoundWorks } from './quality-rounds.ts'
 import { type AgentOfPackage, endOf, type JudgedBecause, kindOfJudged, kindOfRun, startOf } from './quality-work.ts'
 
 // --- What the days say -------------------------------------------------------------------------------------------------------------------------
@@ -206,11 +207,17 @@ export async function listVersionsOfDays(tx: AreaTx, of: AgentOfPackage, { from,
   return rows.map(({ judges, ...row }) => ({ ...row, judges: JSON.parse(judges) as QualityVersion['judges'] }))
 }
 
-/** Notes after which day somebody was warned. Nobody is warned twice of the same day. With a kind, it is of this kind alone, and of calls of one tool. */
+/**
+ * Notes after which day somebody was warned. Nobody is warned twice of the same day. With a kind, it is of this kind alone, and of calls of one tool. Without one, it is of runs and answers together, and
+ * then the day of each of the two has the mark as well.
+ */
 export async function noteWarned(tx: AreaTx, { day, package: name, agent, version, kind, tool = '' }: AgentOfPackage & OfKind & { day: string; version: string }, warned: 'under' | 'fell'): Promise<boolean> {
-  const part = partOf(tx)
-  const [table, its] = kind === undefined ? [part`quality_days`, part``] : [part`quality_kind_days`, part`and kind = ${kind} and tool = ${tool}`]
-  return (await sqlOf(tx)`update ${table} set warned = ${warned} where area_id = ${tx.area} and day = ${day}::text::date and package = ${name} and agent = ${agent} and version = ${version} ${its} and warned is null returning 1`).length > 0
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
+  const its = part`area_id = ${tx.area} and day = ${day}::text::date and package = ${name} and agent = ${agent} and version = ${version} and warned is null`
+  if (kind !== undefined) return (await sql`update quality_kind_days set warned = ${warned} where ${its} and kind = ${kind} and tool = ${tool} returning 1`).length > 0
+  const isNoted = (await sql`update quality_days set warned = ${warned} where ${its} returning 1`).length > 0
+  if (isNoted) await sql`update quality_kind_days set warned = ${warned} where ${its} and kind in ('run', 'answer')`
+  return isNoted
 }
 
 /** What the judging of an agent has cost on this day of the calendar. */
@@ -341,7 +348,7 @@ export interface JudgedPieceRow extends AgentOfPackage {
   runId: string
   caseId: string
   conversationId: string | null
-  /** So many messages of the person were judged, and so many are there now. */
+  /** So many messages of the person were judged, and so many are there now. Of a call, `turns` is the message whose answer has made it. Null: it was made in a workflow. */
   turns: number | null
   turnsNow: number | null
   /** The line in the record of the run at which the call was asked for. */
@@ -382,7 +389,7 @@ export async function listJudgedPieces(tx: AreaTx, { of, kind, tool, only, judge
   const after = part`(q.day, q.id) < (${before?.day ?? null}::text::date, ${before?.id ?? null}::text)`
   const rows = all(
     await sql<Omit<JudgedPieceRow, 'scores'> & { scores: string }>`
-      select q.id, q.kind, q.run_id as "runId", r.case_id as "caseId", q.conversation_id as "conversationId", q.turns, k.turns as "turnsNow", q.event, coalesce(q.tool, '') as tool, q.came, q.agent, q.package, q.day::text as day, q.version, q.why, q.state, q.problem,
+      select q.id, q.kind, q.run_id as "runId", r.case_id as "caseId", q.conversation_id as "conversationId", coalesce(q.turns, (select t.number from conversation_turns t where t.area_id = q.area_id and t.run_id = q.run_id)) as turns, k.turns as "turnsNow", q.event, coalesce(q.tool, '') as tool, q.came, q.agent, q.package, q.day::text as day, q.version, q.why, q.state, q.problem,
         q.score::float8 as score, q.is_low as "isLow", q.severity, (select ${SCORES(tx)} from quality_piece_scores s where s.area_id = q.area_id and s.piece_id = q.id) as scores
       from quality_pieces q join runs r on r.area_id = q.area_id and r.id = q.run_id left join conversations k on k.area_id = q.area_id and k.id = q.conversation_id
       where q.area_id = ${tx.area} and (${kind ?? null}::text is null or q.kind = ${kind ?? null}) and (${tool ?? null}::text is null or q.tool = ${tool ?? null}) and (not ${low}::boolean or q.is_low)
@@ -395,6 +402,28 @@ export async function listJudgedPieces(tx: AreaTx, { of, kind, tool, only, judge
       order by ${worstFirst ? part`${RANK(tx)},` : part``} q.day desc, q.id desc limit ${pageSize(limit)}`,
   )
   return rows.map(({ scores, ...row }) => ({ ...row, scores: scoresFrom(scores) }))
+}
+
+/** What a judge said beside the scores of a run: about one call in it, about the conversation that it answered last (`piece`), or in a round that somebody asked for (`round`). */
+export interface SaidBesideRow {
+  piece: string | null
+  about: 'talk' | 'call' | null
+  round: string | null
+  agent: string
+  judge: string
+  title: string
+  /** Null: there was no result, and so no reason. */
+  result: number | null
+  most: number
+  goodFrom: number
+  reason: Uint8Array | null
+  at: Date
+}
+export async function listSaidBeside(tx: AreaTx, runId: string): Promise<SaidBesideRow[]> {
+  return all(await sqlOf(tx)<SaidBesideRow>`
+    select q.id as piece, q.kind as about, null as round, q.agent, s.judge, s.title, s.result, s.most, s.good_from as "goodFrom", s.reason, s.at from quality_pieces q join quality_piece_scores s on s.area_id = q.area_id and s.piece_id = q.id where q.area_id = ${tx.area} and q.run_id = ${runId}
+    union all select null, null, s.round_id::text, s.agent, s.judge, s.title, s.result, s.most, s.good_from, s.reason, s.at from quality_round_scores s where s.area_id = ${tx.area} and s.run_id = ${runId}
+    order by at, piece, round, agent, judge`)
 }
 
 /** The runs of whole conversations up to the message to which each was judged: whoever may read what was said of one may read all of them. */
@@ -483,6 +512,7 @@ export async function forgetScores(tx: AreaTx, runIds: readonly string[]): Promi
       or conversation_id in (select k.id from conversations k join runs r on r.area_id = k.area_id and r.case_id = k.case_id where k.area_id = ${tx.area} and r.id in ${those}))`
   await sql`delete from quality_runs where area_id = ${tx.area} and run_id in ${those}`
   await sql`delete from run_marks where area_id = ${tx.area} and run_id in ${those}`
+  await forgetRoundWorks(tx, runIds)
 }
 
 // --- What judges found, for whoever is told of it ----------------------------------------------------------------------------------------------

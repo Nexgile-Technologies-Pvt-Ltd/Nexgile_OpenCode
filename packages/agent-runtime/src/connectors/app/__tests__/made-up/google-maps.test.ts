@@ -20,6 +20,8 @@ describe('Google Maps', () => {
     const near = await read('find-places', { words: 'lamp shops', latitude: '50.7374', longitude: '7.0982', within: 20_000 })
     expect(near[0]).toMatchObject({ name: 'Lamp Studio Bonn', state: 'open', place: idOfPlace('lamp-studio') })
     const all = await answered('find-places', { words: 'lamp shops' }, { limit: 100 })
+    // Google allows to keep nothing of it but the numbers of the places
+    expect(all.leaves).toEqual({ system: 'Google Maps', docs: 'https://cloud.google.com/maps-platform/terms/maps-service-terms', hours: 0, stays: ['place'] })
     expect([(all.output as any[]).length, new Set((all.output as any[]).map(({ place }) => place)).size, state().questions.places]).toEqual([60, 60, 6])
     expect(await read('find-places', { words: 'a bridge of glass' })).toHaveLength(0)
     await notRead('find-places', { words: 'lamp shops', latitude: '50.7374' }, /Give both/)

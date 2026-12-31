@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { LAW_SETS, PROOFS, SIGN_IN } from '@nexgile/agent-spec/content-rules'
-import { StudioLinkNow, StudioLinkNumbers, type StudioLinkAreaBudget, type StudioLinkNumber } from '@nexgile/agent-spec/studio-link'
+import { StudioLinkAgents, StudioLinkNow, StudioLinkNumbers, type StudioLinkAreaBudget, type StudioLinkNumber } from '@nexgile/agent-spec/studio-link'
 import { addAgentCounts, addStudioCounts, addStudioScore, deleteOldAgentDays, deleteOldStudioDays, putReceivers, type Store } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock, turn } from '../../testing/manual-clock.ts'
@@ -142,12 +142,16 @@ test('what judges said stands with the day; what is kept back is marked, and the
   await count('failed')
   await count('done')
   await t.store.inArea('finance', async (tx) => {
-    await addStudioScore(tx, { day: DAY, package: 'refunds', score: '4' })
-    await addStudioScore(tx, { day: DAY, package: 'refunds', score: '2.5' })
+    await addStudioScore(tx, { day: DAY, package: 'refunds', agent: 'clerk', score: '4' })
+    await addStudioScore(tx, { day: DAY, package: 'refunds', agent: 'clerk', score: '2.5' })
   })
+  const marks = () => requests('/agents').flatMap((body) => StudioLinkAgents.parse(body).days).at(-1)
   program()
   await pass(MINUTE)
   expect(day()).toEqual({ ...LINE, started: 2, done: 1, failed: 1, costUsd: '1', quality: { judged: 2, sum: '6.5' } })
+  // of each agent too, also when Studio hears of its marks before its runs
+  const CLERK = { day: DAY, area: 'finance', package: 'refunds', agent: 'clerk', runs: 0, failed: 0, costUsd: '0', quality: { judged: 2, sum: '6.5' } }
+  expect(marks()).toEqual(CLERK)
 
   const expected = {
     runs: { started: 0, done: 0, failed: 1, costUsd: '1' }, failed: { failed: 0, started: 2, done: 1 }, cost: { costUsd: '0', started: 2 }, quality: { quality: null, started: 2 },
@@ -160,11 +164,14 @@ test('what judges said stands with the day; what is kept back is marked, and the
     await pass(MINUTE)
     expect([word, day()]).toEqual([word, expect.objectContaining({ ...line, keptBack: [word] })])
     for (const body of requests('/numbers')) expect(StudioLinkNumbers.safeParse(body).success).toBe(true)
+    // the lines of agents have no place that says what is kept back, so only the marks can miss in them
+    expect([word, marks()]).toEqual([word, word === 'quality' ? { ...CLERK, quality: null } : undefined])
   }
   // and back again: nothing is kept
   await Promise.all(programs.splice(0).map((one) => one.stop(clock.now())))
   program()
   await pass(MINUTE)
+  expect(marks()).toEqual(CLERK)
   expect(day()).toEqual({ ...LINE, started: 2, done: 1, failed: 1, costUsd: '1', quality: { judged: 2, sum: '6.5' } })
 }, 120_000)
 

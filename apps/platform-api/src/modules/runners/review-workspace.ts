@@ -1,0 +1,95 @@
+/**
+ * PRQ-1: the workspaces in which the automatic review reads pull requests, `kind = 'review_agent'`: one for each repository, with that
+ * repository alone in it. A pull request can be written by anybody, and what it says is read by an agent: whatever the agent is talked into,
+ * there is no other code beside it. Nobody connects to such a workspace, it gets no secret of anybody and no address of the platform's.
+ *
+ * Owned by an owner of the organisation, as Studio's (agent-workspace.ts): made with the first review, and given to another owner when the one it
+ * had has left. It sleeps ten minutes after its last review, and is deleted when the repository's review is switched off, or after two weeks
+ * without one: it holds nothing but a checkout.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { ApiError } from '../../http/errors.ts'
+import { hasAccount } from '../identity/has-account.ts'
+import { lockMembership } from './access.ts'
+import { AGENT_WORKSPACE_ACTOR, firstOwner, insertNew, ownerNotMember, retire, transferAgentWorkspace, type AgentWorkspaceDeps } from './agent-workspace.ts'
+import { runnerProviderNotConfigured } from './errors.ts'
+import { getWorkspace, lockOrgLimits, type WorkspaceRow } from './store.ts'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const REVIEW_IDLE_STOP_MINUTES = 10
+export const REVIEW_WORKSPACE_KEPT_DAYS = 14
+/** A workspace's name has at most 100 characters. */
+const NAME_ROOM = 80
+
+/** The workspace that reads this repository's pull requests; it is made when there is none. Refuses like `createAgentWorkspace`. */
+export async function createReviewWorkspace(deps: AgentWorkspaceDeps, orgId: string, repositoryId: string): Promise<WorkspaceRow> {
+  if (!UUID.test(orgId) || !UUID.test(repositoryId)) throw new TypeError('createReviewWorkspace: orgId and repositoryId must be UUIDs')
+  if (!deps.provider) throw runnerProviderNotConfigured()
+  const provider = deps.provider
+  const { ws, created, ownerLeft } = await deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const ownerUserId = await firstOwner(tx)
+      if (!(await lockMembership(tx, ownerUserId))) throw ownerNotMember()
+      await lockOrgLimits(tx)
+      const [existing] = await tx.named('runners.review_workspace_existing')<{ id: string; ownerLeft: boolean }>`
+        select w.id, not exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id and ${hasAccount(tx, tx.fragment`m.user_id`)}) as "ownerLeft"
+        from workspaces w join workspace_repositories r on r.org_id = w.org_id and r.workspace_id = w.id
+        where w.org_id = ${tx.orgId} and r.repository_id = ${repositoryId} and w.kind = 'review_agent' and w.desired_state <> 'deleted' and w.state <> 'deleted'
+        order by w.created_at limit 1`
+      if (existing) return { ws: (await getWorkspace(tx, existing.id)) as WorkspaceRow, created: false, ownerLeft: existing.ownerLeft ? ownerUserId : null }
+      const [repository] = await tx.named('runners.review_workspace_repository')<{ fullName: string; removed: boolean }>`
+        select full_name as "fullName", removed_at is not null as removed from repositories where org_id = ${tx.orgId} and id = ${repositoryId}`
+      if (!repository) throw new ApiError('not_found', 'The repository of this review was not found.')
+      if (repository.removed) throw new ApiError('conflict', 'The repository of this review is no longer reachable.', { details: { reason: 'repository_removed', repositoryId } })
+      const id = await insertNew(deps, provider, tx, {
+        name: `Review: ${repository.fullName.split('/').at(-1)!.slice(0, NAME_ROOM)}`, ownerUserId, kind: 'review_agent', specProjectId: null,
+        resourceClass: 'small', idleStopMinutes: REVIEW_IDLE_STOP_MINUTES, timeZone: 'UTC', repositoryIds: [repositoryId],
+      }, 1)
+      return { ws: (await getWorkspace(tx, id)) as WorkspaceRow, created: true, ownerLeft: null }
+    },
+    { name: 'runners.review_workspace_create' },
+  )
+  if (ownerLeft) return transferAgentWorkspace(deps, orgId, ws.id, ownerLeft)
+  if (created) await deps.kick(orgId, ws.id)
+  return ws
+}
+
+/** Deletes the workspaces that read this repository's pull requests. Returns how many. */
+export async function retireReviewWorkspaces(deps: AgentWorkspaceDeps, orgId: string, repositoryId: string, by: { userId: string; requestId?: string | null } | null): Promise<number> {
+  return retireThem(deps, orgId, { reason: 'review_off', source: by ? 'api' : 'retention', actor: by ? { type: 'user', id: by.userId } : AGENT_WORKSPACE_ACTOR, requestId: by?.requestId ?? null }, async (tx) =>
+    tx.named('runners.review_workspaces_of')<{ id: string }>`
+      select w.id from workspaces w join workspace_repositories r on r.org_id = w.org_id and r.workspace_id = w.id
+      where w.org_id = ${tx.orgId} and r.repository_id = ${repositoryId} and w.kind = 'review_agent' and w.desired_state <> 'deleted' and w.state <> 'deleted'`)
+}
+
+/** Deletes the workspaces of reviews that nothing used since then, and those whose repository is gone (daily, every organisation). Returns how many. */
+export async function retireUnusedReviewWorkspaces(deps: AgentWorkspaceDeps, unusedSince: Date): Promise<number> {
+  const left = await deps.db.system(
+    'retention.sweep',
+    (tx) => tx.named('runners.review_workspaces_left')<{ id: string; orgId: string }>`
+      select w.id, w.org_id as "orgId" from workspaces w
+      where w.kind = 'review_agent' and w.desired_state <> 'deleted' and w.state <> 'deleted'
+        and (greatest(w.last_active_at, w.state_changed_at) < ${unusedSince} or not exists (select 1 from workspace_repositories r where r.org_id = w.org_id and r.workspace_id = w.id))
+      order by w.org_id, w.created_at`,
+    { name: 'runners.review_workspaces_left' },
+  )
+  let deleted = 0
+  for (const { id, orgId } of left) deleted += await retireThem(deps, orgId, { reason: 'review_unused', source: 'retention', actor: AGENT_WORKSPACE_ACTOR, requestId: null }, async () => [{ id }])
+  return deleted
+}
+
+async function retireThem(deps: AgentWorkspaceDeps, orgId: string, how: Parameters<typeof retire>[4], find: (tx: OrgTx) => Promise<Array<{ id: string }>>): Promise<number> {
+  const at = new Date(deps.now())
+  const gone = await deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const done: string[] = []
+      for (const { id } of await find(tx)) if (await retire(tx, deps, id, at, how)) done.push(id)
+      return done
+    },
+    { name: 'runners.review_workspaces_retire' },
+  )
+  for (const id of gone) await deps.kick(orgId, id)
+  return gone.length
+}

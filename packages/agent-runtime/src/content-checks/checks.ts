@@ -36,6 +36,7 @@ import {
   type HarmRule,
   type Json,
   type RevealedValue,
+  type FitRules,
   type SentencesRule,
 } from '../contracts/index.ts'
 import { atOnce, inTurns, Turns } from '../clock/index.ts'
@@ -46,7 +47,6 @@ import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
 import { countOf, type HarmCounts } from './harm/find-harms.ts'
 import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './harm/rules.ts'
-import { wholeSentences } from './harm/sentences.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
 import { labelOf, wordsOfField } from './meaning/labels.ts'
@@ -57,9 +57,10 @@ import { lookForOrders, type Reading, read, readingOf } from '@nexgile/agent-spe
 import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './outside-checks.ts'
 import { type ContentPolicy, kindsNotKept } from './policy.ts'
 import { Readable } from './readable.ts'
-import { settledTo } from './settled.ts'
-import { addressesIn, inAddress, signsIn, withoutForeignSigns } from './signs.ts'
+import { settledOfAnswer } from './settled-answer.ts'
+import { putValues, signsIn, withoutForeignSigns } from './signs.ts'
 import { standsIn } from './stands-in.ts'
+import { placesOfWords } from './words-there.ts'
 
 export interface ContentChecksOptions {
   values: HiddenValues
@@ -75,6 +76,8 @@ export interface ContentChecksOptions {
   sees?(seen: SeenText): void
   /** Whether the area has the part that holds the sentences of an answer against what was read (`answer_sources`). Without it: yes. */
   holdsSentences?(areaId: string): boolean
+  /** Whether the area has the part that holds a text against the topics of an agent, and looks whether it says anything (`organization_rules`). Without it: yes. */
+  holdsTopics?(areaId: string): boolean
 }
 
 /** What the rules did something with in one text. */
@@ -209,19 +212,6 @@ function wholeAs(kind: ContentShape, text: string): ContentHit[] {
   return value === '' ? [] : [{ kind, start, end: start + value.length, value }]
 }
 
-/** These words, wherever they stand in the text as words of their own. */
-function placesOf(words: readonly PersonalWord[], text: string): ContentHit[] {
-  const isPart = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character)
-  return words.flatMap(({ value, is }) => {
-    const hits: ContentHit[] = []
-    for (let start = value === '' ? -1 : text.indexOf(value); start !== -1; start = text.indexOf(value, start + value.length)) {
-      const end = start + value.length
-      if (!isPart(text[start - 1]) && !isPart(text[end])) hits.push({ kind: is, start, end, value })
-    }
-    return hits
-  })
-}
-
 /** The names of fields that a program gave: `customerName`, `order_id`, `KUNNR`, `Name`. A name that somebody wrote there looks otherwise. */
 const isNameOfField = (key: string): boolean => /^[\p{Ll}_$@#][\p{L}\p{N}_$.:-]*$/u.test(key) || /^[\p{Lu}\p{N}_]+$/u.test(key) || labelOf(key) !== null || besideWords(wordsOfField(key))
 
@@ -291,7 +281,7 @@ function* replaceAt(text: string, places: ReadonlyArray<{ start: number; end: nu
 const allWith = (kinds: readonly ContentShape[], rule: ContentRule): Partial<Record<ContentShape, ContentRule>> => Object.fromEntries(kinds.map((kind) => [kind, rule]))
 const LETS_ALL_THROUGH = allWith(CONTENT_SHAPES, 'let_through') as Record<ContentShape, ContentRule>
 
-export function createContentChecks({ values, policyOf, outside = [], meanings, sees, holdsSentences = () => true }: ContentChecksOptions): ContentChecks {
+export function createContentChecks({ values, policyOf, outside = [], meanings, sees, holdsSentences = () => true, holdsTopics = () => true }: ContentChecksOptions): ContentChecks {
   /** Adds the names, addresses and user names to what the texts hold. The process is asked once for all of them. `noNames`: nobody may be named, so each spelling counts, and what only looks like a name does not, unless the area keeps names away from here itself. */
   async function addMeanings(looked: Iterable<Looked>, asked: ReadonlySet<ContentShape>, noNames: { from: 'here' | 'nowhere' } | null, signal: AbortSignal | undefined): Promise<void> {
     const all = [...looked].filter((one) => one.toRead !== undefined)
@@ -342,6 +332,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       signs: new Set(CONTENT_SHAPES.filter((kind) => CONTENT_PLACES.some((one) => policy.places[one][kind] !== 'let_through'))),
     }
     const saidWords = find.shapes ? (request.personalWords ?? []).filter(({ is }) => asked.has(is)) : []
+    const placesOfSaid = placesOfWords(saidWords)
     const readable = new Readable(policy.readable)
     const others = request.isBeginning || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place, policy) !== false)
     const takesValues = others.some((other) => other.takesValues)
@@ -383,7 +374,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
           looked.hits = withMore(looked.text, looked.hits, aroundSigns(looked.text, wholeAs(is, looked.text)), asked)
           delete looked.toRead
         }
-        if (saidWords.length > 0 && !isKey) looked.hits = withMore(looked.text, looked.hits, aroundSigns(looked.text, placesOf(saidWords, looked.text)), asked)
+        if (saidWords.length > 0 && !isKey) looked.hits = withMore(looked.text, looked.hits, aroundSigns(looked.text, placesOfSaid(looked.text)), asked)
         if (written.length <= KEPT_LENGTH && kept.size < KEPT_MOST) kept.set(id, looked)
       }
       if (isOurs || (isKey && isNameOfField(written))) notForHarm.add(all.length)
@@ -550,18 +541,12 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     const known = wanted.size === 0 ? new Map<string, string>() : await values.valuesOf({ areaId, caseId }, [...wanted])
     const revealed: RevealedValue['revealed'] = []
     const unknown: RevealedValue['unknown'] = []
-    const withValues = (text: string, path: string): string => {
-      const signs = signsIn(text)
-      const isInAddress = addressesIn(text)
-      return atOnce(
-        replaceAt(text, signs, (i) => {
-          const { sign, kind, start } = signs[i]!
-          const real = kinds.includes(kind) ? known.get(sign) : undefined
-          ;(real === undefined ? unknown : revealed).push({ path, sign })
-          return real === undefined ? sign : isInAddress(start) ? inAddress(real) : real
-        }),
-      )
-    }
+    const withValues = (text: string, path: string): string =>
+      putValues(text, ({ sign, kind }) => {
+        const real = kinds.includes(kind) ? known.get(sign) : undefined
+        ;(real === undefined ? unknown : revealed).push({ path, sign })
+        return real
+      })
     const out = await inTurns(mapTexts(value, '', withValues), turns)
     return { value: out as Checked<T>, revealed, unknown }
   }
@@ -583,18 +568,14 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return holdsSentences(of.areaId) ? (await policyOf(of.areaId, of)).sources : null
   }
 
+  async function fitRules(of: ContentOf): Promise<FitRules | null> {
+    if (!holdsTopics(of.areaId)) return null
+    const { onlyTopics, sense } = await policyOf(of.areaId, of)
+    return onlyTopics.length === 0 && sense === null ? null : { onlyTopics, sense }
+  }
+
   async function settledIn(of: ContentOf, text: string): Promise<number | null> {
-    const { areaId } = of
-    const policy = await policyOf(areaId, of)
-    const rules = policy.places.to_system
-    // what such a check says about the whole text can take all of it back
-    if (outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system', policy) !== false && other.onlyMarks?.(areaId, 'to_system', policy) !== true)) return null
-    const changes = (rule: ContentRule) => rule !== 'let_through' && rule !== 'note'
-    const to = settledTo(text, {
-      kinds: new Set(CONTENT_SHAPES.filter((kind) => changes(rules[kind]) && (!policy.shownToPeople.includes(kind) || policy.notKept.includes(kind)))),
-      own: policy.own.filter((rule) => changes(rule.places.to_system)),
-    })
-    return to !== null && holdsForHarm(policy.harm, 'to_system') ? Math.min(to, wholeSentences(text)) : to
+    return settledOfAnswer(text, { policy: await policyOf(of.areaId, of), outside, areaId: of.areaId })
   }
 
   async function knownIn({ areaId, caseId, value }: CaseRef & { value: Json }): Promise<string[]> {
@@ -606,7 +587,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return [...known].flatMap(([sign, hidden]) => signsIn(sign).slice(0, 1).flatMap(({ kind }) => (texts.some((text) => standsIn(text, { kind, value: hidden })) ? [sign] : [])))
   }
 
-  return { check, reveal, knownIn, withoutNotKept, looksAtAnswers, sourcesRule, settledTo: settledIn }
+  return { check, reveal, knownIn, withoutNotKept, looksAtAnswers, sourcesRule, fitRules, settledTo: settledIn }
 }
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */

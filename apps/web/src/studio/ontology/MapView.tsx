@@ -48,6 +48,8 @@ import { TogetherPage } from './TogetherPage'
 /** Read when somebody opens it: most people never take in a service. */
 const ServicePage = lazy(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
 
+const ContentPage = lazy(() => import('./content/ContentPage').then(({ ContentPage: page }) => ({ default: page })))
+
 const DatabasePage = lazy(() => import('./questions/DatabasePage').then(({ DatabasePage: page }) => ({ default: page })))
 
 /** After these the person is done with the entry. After the others they look at the same one again. */
@@ -68,6 +70,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const mayDecide = mayInProject(org, project, 'studio.entry.approve')
   const takesInServices = useGap('cnx', org.orgId)
   const hasQuestions = useGap('dat', org.orgId)
+  const hasContent = useGap('saf', org.orgId)
 
   const list = useMemo(() => new MapStore(client, params.orgId, params.projectId, keptCount('map')), [client, params])
   const one = useMemo(() => new EntryStore(client, params.orgId, params.projectId), [client, params])
@@ -95,7 +98,9 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   useEffect(() => { if (hasQuestions) void tables.read() }, [hasQuestions, tables])
   // A project that is about questions and nothing else opens with its tables. Until that is known, no list is shown that goes away again
   const holdsQuestions = asked !== null && asked.tables.length + asked.numbers.length > 0
-  const view = !hasQuestions ? 'all' : place.view ?? (asked === null && askedError === null ? null : holdsQuestions && asked.others === 0 ? 'questions' : 'all')
+  const listView = place.view === 'content' ? null : place.view
+  const isContent = place.view === 'content' && hasContent && openKey === null && page === null
+  const view = isContent ? 'content' : !hasQuestions ? 'all' : listView ?? (asked === null && askedError === null ? null : holdsQuestions && asked.others === 0 ? 'questions' : 'all')
   const seenVersion = useRef(version)
   useEffect(() => {
     if (seenVersion.current === version) return
@@ -237,21 +242,30 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
       </Suspense>
     )
   }
+  const showsQuestions = hasQuestions && (holdsQuestions || mayEdit)
+  const views = view !== null && (showsQuestions || hasContent) && (
+    <nav aria-label={t('studio.map.questions.views.label')} className="flex min-w-0 flex-wrap gap-x-1 border-b border-border bg-sunken px-3 pt-2 sm:px-4">
+      {MAP_VIEWS.filter((one) => one === 'all' || (one === 'questions' ? showsQuestions : hasContent)).map((one) => (
+        <ShellLink
+          key={one} href={path({ view: one })} aria-current={view === one ? 'true' : undefined} onClick={() => setDone(null)} data-open-view={one}
+          className="-mb-px rounded-t-md border-b-2 border-transparent px-2 py-1.5 text-label-sm font-medium text-secondary hover:text-foreground aria-[current=true]:border-accent aria-[current=true]:text-foreground"
+        >
+          {t(`studio.map.questions.views.${one}`)}
+        </ShellLink>
+      ))}
+    </nav>
+  )
+  if (isContent) {
+    return (
+      <Suspense fallback={<LoadingRows label={t('studio.map.loading')} className="p-4" />}>
+        <ContentPage client={client} org={org} project={project} version={version} files={files} read={read} mayEdit={mayEdit} onReload={onReload}>{views}</ContentPage>
+      </Suspense>
+    )
+  }
   return (
     <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row" data-studio-map={project.id} data-map-view={view ?? 'wait'} data-ready={listed.about ? '' : undefined}>
       <div className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:w-[24rem] min-[50rem]:flex-none min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
-        {hasQuestions && view !== null && (holdsQuestions || mayEdit) && (
-          <nav aria-label={t('studio.map.questions.views.label')} className="flex min-w-0 gap-1 border-b border-border bg-sunken px-3 pt-2 sm:px-4">
-            {MAP_VIEWS.map((one) => (
-              <ShellLink
-                key={one} href={path({ view: one })} aria-current={view === one ? 'true' : undefined} onClick={() => setDone(null)} data-open-view={one}
-                className="-mb-px rounded-t-md border-b-2 border-transparent px-2 py-1.5 text-label-sm font-medium text-secondary hover:text-foreground aria-[current=true]:border-accent aria-[current=true]:text-foreground"
-              >
-                {t(`studio.map.questions.views.${one}`)}
-              </ShellLink>
-            ))}
-          </nav>
-        )}
+        {views}
         {view === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
         {view === 'questions' && (
           <AskedList snapshot={askedNow} open={openKey} hrefOf={hrefOf} onOpen={() => { move(); setDone(null) }} onRetry={() => void tables.read()}>

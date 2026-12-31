@@ -18,7 +18,7 @@ import { ShellLink } from '../../../shell/ShellLink'
 import { useShellTitle } from '../../../shell/titles'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { LINK, Problem } from '../../changes/parts'
-import { useRead } from '../../changes/use-read'
+import { useKeptAnswer, useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { STUDIO_PAGE } from '../../layout'
 import { studioAgentPath, studioProjectPath } from '../../paths'
@@ -197,13 +197,6 @@ function Versions({ page: { item: { agent }, versions }, orgSlug }: { page: Stud
       <ShellLink href={studioProjectPath(orgSlug, agent.project.id, 'releases')} className={`${LINK} self-start`}>{t('studio.registry.page.toReleases')}</ShellLink>
     </Section>
   )
-}
-
-/** What was read last stays while it is read again, and when that fails. */
-export function useKeptAnswer<T>({ value, error, reading }: { value: T | null; error: unknown; reading: boolean }): { value: T | null; error: unknown } {
-  const [kept, setKept] = useState<{ value: T | null; error: unknown }>({ value: null, error: null })
-  if (!reading && (kept.error !== error || (value !== null && kept.value !== value))) setKept({ value: value ?? kept.value, error })
-  return kept
 }
 
 export function OpenAgent({ client, projectId, agent }: { client: StudioClient; projectId: string; agent: string }) {

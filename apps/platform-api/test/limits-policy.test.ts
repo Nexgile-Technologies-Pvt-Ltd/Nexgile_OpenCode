@@ -75,6 +75,7 @@ export const BOUNDS: readonly Bound[] = [
     applies: (r) => r.id === 'workspaces.start' || r.id === 'workspaces.rpc',
     actions: ['starts_and_stops'],
   },
+  { kind: 'thread_machine_start', text: "start of a thread's machine, per workspace: 120 per hour or stricter", key: 'workspace', limit: 120, windowSeconds: 3600, applies: (r) => r.id === 'threadMachines.start', actions: ['thread_machine_starts'] },
 ]
 
 interface Rule {

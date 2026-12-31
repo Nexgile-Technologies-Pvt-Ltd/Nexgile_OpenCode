@@ -8,6 +8,7 @@
  * later. Who decided, when and by which rule is never marked: it stays as long as the record.
  */
 
+import { FIT_BY, FIT_RULES, SENSELESS, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { BENCH_IMAGES, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
@@ -42,6 +43,8 @@ const v2 = z.literal(2)
 const tool = z.strictObject({ kind: z.enum(['read', 'action']), id: name })
 const problem = z.strictObject({ code: name, message: words, details: json.optional() })
 /** From version 2 of its events on: the words and the details are personal, each by itself, and the rest stays. */
+/** The address of a public page, such as the terms of a system: it comes from a description of ours. */
+const page = z.string().max(1_000).regex(/^https:\/\/[!-~]+$/)
 const recordedProblem = z.strictObject({ code: name, by: z.enum(PROBLEM_SAID_BY).nullable(), message: personal(words), details: personal(json.optional()) })
 /** The policies that allowed an action, and the approval that was given for it. */
 const allowedBy = z.array(name).max(1_000)
@@ -243,6 +246,9 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       type: z.literal('run.repeated'), v: v1, run: name, as: name, from: z.array(name).min(1).max(10), person: name, reason: personal(words), changed: z.array(name).max(1_000), input: personal(jsonObject.nullable()),
     }),
   },
+  'run.tried_again': {
+    1: z.strictObject({ type: z.literal('run.tried_again'), v: v1, run: name, as: name, from: z.array(name).max(10), number: z.int().min(2).max(1_000) }),
+  },
   'steps.taken': {
     1: z.strictObject({
       type: z.literal('steps.taken'), v: v1, run: name, steps: z.array(z.strictObject({ step: name, kind: name, result: z.enum(['done', 'failed', 'skipped']), observationIds: z.array(name).max(MOST_OBSERVATIONS) })).max(1_000_000),
@@ -331,10 +337,11 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       does: z.enum(['recall', 'remember']),
       memory: name.nullable(),
       entries: z.array(name).max(1_000),
+      programs: z.record(name, name).optional(),
       found: z.strictObject({ words: count, meaning: count, both: count }).optional(),
       only_words: name.optional(),
       model: name.optional(),
-      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'changed']).nullable(),
+      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'changed', 'objected']).nullable(),
       input: personal(jsonObject),
       output: personal(jsonObject),
     }),
@@ -403,6 +410,16 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
           })),
         }),
       ),
+    }),
+  },
+  'fit.checked': {
+    1: z.strictObject({
+      type: z.literal('fit.checked'),
+      v: v1,
+      step: name,
+      sense: z.strictObject({ sure: decimal, why: z.enum(SENSELESS), then: z.enum(FIT_RULES) }).nullable(),
+      topics: z.strictObject({ is: z.enum(TOPIC_FITS), sure: decimal.nullable(), names: z.array(name), by: z.enum(FIT_BY).nullable(), then: z.enum(FIT_RULES).nullable(), without: name.nullable() }).nullable(),
+      became: z.enum(['goes_on', 'part', 'held']),
     }),
   },
   'code.asked': {
@@ -563,6 +580,32 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       used: z.strictObject({ statedBytes: count.nullable(), readBytes: count.nullable(), ms: milliseconds }).nullable(),
       before: z.boolean(),
     }),
+    6: z.strictObject({
+      type: z.literal('action.done'),
+      v: z.literal(6),
+      requestKey: name,
+      receipt: name,
+      output: personal(json),
+      allowedBy: z.array(name).max(1_000),
+      saw: personal(words.nullable()),
+      notes: z.array(words).max(100),
+      documents: personal(z.array(document).max(1_000)),
+      used: z.strictObject({ statedBytes: count.nullable(), readBytes: count.nullable(), ms: milliseconds }).nullable(),
+      before: z.boolean(),
+      leaves: z.strictObject({ system: name, docs: page, hours: count, stays: z.array(name).max(20) }).nullable(),
+    }),
+  },
+  'results.left': {
+    1: z.strictObject({
+      type: z.literal('results.left'),
+      v: v1,
+      systems: z.array(z.strictObject({ name, docs: page })).max(100),
+      answers: count,
+      events: z.array(count).max(1_000_000),
+      steps: z.array(name).max(1_000_000),
+      files: z.array(name).max(10_000),
+      stays: personal(z.array(z.strictObject({ receipt: name, values: z.array(words).max(10_000) })).max(100_000)),
+    }),
   },
   'action.refused': {
     1: z.strictObject({ type: z.literal('action.refused'), v: v1, requestKey: name, problem }),
@@ -637,6 +680,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       askedBy: name,
       peopleNeeded: count,
     }),
+    4: z.strictObject({
+      type: z.literal('approval.asked'),
+      v: z.literal(4),
+      approvalId: name,
+      requestKey: name,
+      title: personal(words),
+      digest: personal(name),
+      role: name,
+      deadline: time,
+      askedBy: name,
+      peopleNeeded: count,
+      outsideNeeded: count,
+    }),
   },
   'approval.said': {
     1: z.strictObject({
@@ -663,6 +719,20 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       reason: personal(words.nullable()),
       saw: personal(z.string()),
       channel: name.nullable(),
+    }),
+    3: z.strictObject({
+      type: z.literal('approval.said'),
+      v: z.literal(3),
+      approvalId: name,
+      requestKey: name,
+      person: name,
+      answer: z.enum(['yes', 'no']),
+      role: name,
+      moreNeeded: count,
+      reason: personal(words.nullable()),
+      saw: personal(z.string()),
+      channel: name.nullable(),
+      goesAt: time.nullable(),
     }),
   },
   'approval.decided': {
@@ -736,6 +806,22 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       by: name.nullable(),
       refused: z.enum(NOT_ASKED).nullable(),
     }),
+    2: z.strictObject({
+      type: z.literal('outside.asked'),
+      v: v2,
+      outsideId: name,
+      about: z.enum(['approval', 'question']),
+      askedId: name,
+      address: personal(words),
+      name: personal(words.nullable()),
+      language: name,
+      until: time,
+      link: count,
+      by: name.nullable(),
+      refused: z.enum(NOT_ASKED).nullable(),
+      group: personal(words.nullable()),
+      insteadOf: name.nullable(),
+    }),
   },
   'outside.sent': {
     1: z.strictObject({
@@ -749,9 +835,36 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       text: personal(z.string()),
       unsure: z.literal(true).optional(),
     }),
+    2: z.strictObject({
+      type: z.literal('outside.sent'),
+      v: v2,
+      outsideId: name,
+      kind: z.enum(['asked', 'remind', 'again', 'taken_back', 'settled']),
+      link: count,
+      address: personal(words),
+      subject: personal(words),
+      text: personal(z.string()),
+      unsure: z.literal(true).optional(),
+      design: z.strictObject({ name, number: count }).nullable(),
+    }),
   },
   'outside.opened': { 1: z.strictObject({ type: z.literal('outside.opened'), v: v1, outsideId: name, codeSentAt: time }) },
-  'outside.answered': { 1: z.strictObject({ type: z.literal('outside.answered'), v: v1, outsideId: name, address: personal(words), openedAt: time, saw: personal(z.string()) }) },
+  'outside.answered': {
+    1: z.strictObject({ type: z.literal('outside.answered'), v: v1, outsideId: name, address: personal(words), openedAt: time, saw: personal(z.string()) }),
+    2: z.strictObject({
+      type: z.literal('outside.answered'),
+      v: v2,
+      outsideId: name,
+      address: personal(words),
+      openedAt: time,
+      saw: personal(z.string()),
+      about: z.enum(['approval', 'question']),
+      askedId: name,
+      said: z.enum(['yes', 'no']),
+      answer: personal(json),
+      reason: personal(words.nullable()),
+    }),
+  },
   'outside.ended': { 1: z.strictObject({ type: z.literal('outside.ended'), v: v1, outsideId: name, result: z.enum(['not_needed', 'taken_back', 'over', 'closed', 'not_delivered', 'not_allowed']), by: name.nullable() }) },
   'database.asked': {
     1: z.strictObject({

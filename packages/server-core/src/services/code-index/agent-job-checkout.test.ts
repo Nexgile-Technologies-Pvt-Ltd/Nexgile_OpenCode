@@ -370,6 +370,23 @@ describe('prepareAgentJobCheckout', () => {
     expect(worktrees(f)).toBe(1)
   })
 
+  it('leaves the commit of a job that begins while the clean-up of another one goes on (PRQ-1: three reviews at once)', async () => {
+    const f = fixture()
+    const begun = new Set(['job-one'])
+    const head = git(f.clone, 'rev-parse', 'HEAD')
+    const { run } = countingGit((args) => {
+      // the second job fetches its commit just before the first one looks for what earlier jobs left
+      if (args.includes('for-each-ref') && !begun.has('job-two')) {
+        begun.add('job-two')
+        git(f.clone, 'update-ref', `${AGENT_JOB_REF_PREFIX}job-two/head`, head)
+      }
+      return null
+    })
+    const one = await prepareAgentJobCheckout(deps(f, run), 'job-one', { repositoryPath: f.clone, ref: 'refs/heads/main' }, begun)
+    expect(one.ok).toBe(true)
+    expect(tempRefs(f).split('\n')).toEqual([`${AGENT_JOB_REF_PREFIX}job-one/head`, `${AGENT_JOB_REF_PREFIX}job-two/head`])
+  })
+
   it('sweeps what a stopped runner left, but not a running job', async () => {
     const f = fixture()
     const d = deps(f)

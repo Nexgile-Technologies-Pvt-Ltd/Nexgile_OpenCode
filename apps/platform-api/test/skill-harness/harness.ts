@@ -100,6 +100,7 @@ import {
   type AgentChatPromptRuleSkill,
   type AgentChatTurnMessage,
   agentChatLanguageLines,
+  agentChatOnePageLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { manyUnknownTypes } from '@nexgile/shared/codebase-index'
 import { switchedOff } from '@nexgile/shared/codebase-index/test-code'
@@ -116,7 +117,7 @@ import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/p
 import { NOT_YET, type PlaceCell } from '@nexgile/spec-model/places'
 import { knownNumbers, unknownNumbers, unprovenSentences, weekText, type WeekNumbers } from '@nexgile/spec-model/programme-week'
 import { countRules, isMarked, NO_RULES, ruleCountsText, rulesIn, type RuleCertaintyCounts } from '@nexgile/spec-model/rule-certainty'
-import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
+import { SKILL_CATEGORIES, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
 import { proposedRules } from '@nexgile/spec-model/skills/proposed-rules'
 import { FINDING_KINDS, kindOfLabel, sameFinding, withoutLabel, type FindingKind } from '@nexgile/spec-model/skills/review'
@@ -140,7 +141,10 @@ import { changeLines, nearlySame } from '../../src/specs/agent-chat/new-change.t
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken, PROTOTYPE_NOT_LIVE, refuseKeysOfPrototype, takenInRun, ticketTwice } from '../../src/mcp/tools/propose.ts'
 import { turnHidesTool, type AgentTurnRef } from '../../src/mcp/agent-turn.ts'
+import { skillWords } from '../../src/specs/agent-chat/skills.ts'
 import { areaPromptLines, type ListedDocument } from '../../src/specs/recovery/prompt.ts'
+import { skillWithCases, withCases } from '../../src/specs/requirement-cases/agent.ts'
+import { casesGuide, casesOf } from '@nexgile/spec-model/requirement-cases'
 import { RECOVERY_SKILL_SOURCE, recoveryTurnPrompts } from '../../src/specs/agent-chat/recovery-turn.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
 import { releaseNamed, repositoryOf, withLinks } from '../../src/mcp/tools/code-releases.ts'
@@ -267,6 +271,11 @@ export interface SkillChatSwitches {
   testCases: boolean
   /** WI-2: `specs.agent_work_item_changes`, `propose_work_item_changes`. */
   itemChanges: boolean
+  /**
+   * `specs.full_depth`, off when it is not said. DPH-7: a feature has one page, and no spec is proposed beside a draft. DPH-4: that page has the
+   * rules for requirements too, with their part for full depth and the list of cases.
+   */
+  fullDepth?: boolean
   /** UX-1: `specs.agent_wireframes`, `propose_wireframe` (UX-3: and `read_wireframe`, which answers `feature_disabled`). */
   wireframes?: boolean
   /** KNW-5: `specs.drawings`, `propose_drawing` and `read_drawing`, which answer `feature_disabled`. */
@@ -1204,6 +1213,13 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       .map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: 'agent' as const, author: { id: FIXTURE_PERSON.id, name: FIXTURE_PERSON.name }, body: c.body, at: STAMP, replies: [], kind: c.kind, notAProblem: c.notAProblem })),
   ]
   const rulesOn = switches.skills && switches.rules
+  const deep = switches.fullDepth === true
+  /** A skill as an agent reads it (skills.ts `skillWords`, rules-with-text.ts), with the usual list of cases under the rules for requirements. */
+  const wordsOf = (k: FixtureSkill): string => {
+    const guide = deep && skillWithCases(fixture.skills.map((f) => ({ id: f.id, source: f.skillSource, rules: f.rules })))?.id === k.id ? casesGuide(casesOf(null, fixture.language), fixture.language) : ''
+    return withCases(skillWords({ markdown: k.markdown, source: k.skillSource }, deep), { text: guide, mark: 0 })
+  }
+  const asRule = (k: FixtureSkill): AgentChatPromptRuleSkill => ({ id: k.id, name: k.name, title: k.title, instructions: wordsOf(k) })
 
   /** RPO-7: the prompts and the tools of the work on an area, as recovery-turn.ts and agent-turn.ts give them. */
   function areaTurn(area: SkillRecoveryArea): { tools: string[]; prompts: ReturnType<typeof recoveryTurnPrompts> } {
@@ -1224,7 +1240,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             ...made.filter((d) => d.area !== area.name).map(item('another_area')),
           ],
         },
-        { id: skill.id, name: skill.name, title: skill.title, instructions: skillInstructionsOf(skill.markdown) },
+        { id: skill.id, name: skill.name, title: skill.title, instructions: wordsOf(skill) },
         { continued },
       )
     return {
@@ -1239,6 +1255,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         questions: switches.questions,
         securityFindings: switches.security !== false,
         lines,
+        rules: deep && rulesOn ? rulesFor(skillRuleActionOfKind('feature', deep)).map(asRule) : [],
         maxChars: SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
       }),
     }
@@ -1264,11 +1281,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     messages.push(person)
     const area = options.recoveryArea ? areaTurn(options.recoveryArea) : null
     const tools = area?.tools ?? [...offeredTools(switches).filter((t) => store.programme || !PROGRAMME_TOOLS.includes(t)), ...(options.codeGraph ? SKILL_GRAPH_TOOLS : [])]
-    const contextRules = rulesOn && contextDocument ? rulesFor(skillRuleActionOfKind(contextDocument.kind)) : []
+    const contextRules = rulesOn && contextDocument ? rulesFor(skillRuleActionOfKind(contextDocument.kind, deep)) : []
     const skillInput = {
       rules: contextRules.map(asRule),
       documentKind: contextDocument && contextRules.length > 0 ? contextDocument.kind : (contextDocument?.kind ?? ''),
-      chosen: switches.skills && person.chosen ? { id: person.chosen.id, name: person.chosen.name, title: person.chosen.title, instructions: skillInstructionsOf(person.chosen.markdown) } : null,
+      chosen: switches.skills && person.chosen ? { id: person.chosen.id, name: person.chosen.name, title: person.chosen.title, instructions: wordsOf(person.chosen) } : null,
       chosenUnavailable: false,
     }
     const included = new Set(agentChatTurnSkillLines(skillInput, true).includedRules)
@@ -1282,7 +1299,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       document: contextDocument?.markdown ? writingLanguageOf({ kind: contextDocument.kind, markdown: contextDocument.markdown }, [], fixture.language) : null,
     })
     // HLP-2: how a new change is answered, from the project's copy of Get started (turns.ts)
-    const taskLines = person.newChange ? changeLines(fixture.skills.find((s) => s.skillSource === 'builtin/get-started')?.markdown ?? null, { agreed: person.newChange === 'draft', canAsk: switches.tools && switches.questions }) : []
+    // DPH-7: of a fixture nothing is built that no spec was finished for, so each live feature is a draft (turns.ts)
+    const features = docs().filter((d) => d.kind === 'feature' && !d.retired)
+    const onePageLines = switches.fullDepth && switches.tools && switches.writes ? agentChatOnePageLines({ features: features.length, drafts: features.map((d) => ({ id: d.id, title: d.title })), testCases: switches.testCases }) : []
+    const taskLines = person.newChange ? changeLines(fixture.skills.find((s) => s.skillSource === 'builtin/get-started')?.markdown ?? null, { agreed: person.newChange === 'draft', canAsk: switches.tools && switches.questions, onePage: switches.fullDepth === true }) : []
     const prompts = area?.prompts ?? agentChatTurnPrompts({
       base: {
         project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
@@ -1300,7 +1320,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // AGT-4.2: once a question of the chat attached a file (turns.ts)
         attachmentsAvailable: messages.some((m) => m.role === 'person' && m.attachments.length > 0),
         skills: switches.skills ? promptSkills(fixture.skills) : [],
-        writingRules: rulesOn ? chatWritingRules(fixture.skills) : [],
+        writingRules: rulesOn ? chatWritingRules(fixture.skills, deep) : [],
         // FB-3: the feedback writes, with the writes (turns.ts)
         feedbackAvailable: switches.tools && switches.writes && switches.feedback,
         // IMP-10: the tool only reads for the token's scopes, so a turn without writes has it too (turns.ts)
@@ -1340,8 +1360,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       questionSets: switches.tools && switches.questionSets !== false,
       openPoints: switches.tools && switches.points !== false,
       messages: conversation(),
-      skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...(withTools ? taskLines : [])],
-      followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines, ...taskLines],
+      skill: (withTools) => [...languageLines, ...(withTools ? onePageLines : []), ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...(withTools ? taskLines : [])],
+      followUpSkill: [...languageLines, ...onePageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines, ...taskLines],
       references: (withTools, budget) =>
         agentChatReferenceLines(
           person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text, ...ticketExportField(a.text) } })),
@@ -1368,7 +1388,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       findings: [],
       differences: [],
       terms: [],
-      reads: contextRules.filter((k) => included.has(k.id)).map((k) => k.name),
+      // an area of a run has the rules in its prompt (recovery-turn.ts)
+      reads: (area && deep && rulesOn ? rulesFor(skillRuleActionOfKind('feature', deep)) : contextRules.filter((k) => included.has(k.id))).map((k) => k.name),
       endedBy: 'steps',
     }
     turns.push(turn)
@@ -1549,17 +1570,27 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   /** HLP-2: the one card of a new change (propose.ts `changeProposal`): it writes nothing, so it needs no writing rules. */
   function proposeChange(turn: SkillTurn, input: Record<string, unknown>): unknown {
     const { existing } = input.change as NonNullable<SpecsMcpToolInput<'propose_document'>['change']>
-    if (input.type !== 'spec') throw new Refusal('invalid_input', 'type: a new change is a spec.')
+    if (input.type !== 'spec' && !(input.type === 'feature' && switches.fullDepth)) throw new Refusal('invalid_input', 'type: a new change is a spec.')
     if (String(input.markdown).trim()) throw new Refusal('invalid_input', 'markdown: leave it empty. The person agrees to the card first, and you write the draft after that.')
+    // DPH-7: the features of a fixture are drafts, and each has one page
+    const features = switches.fullDepth ? docs().flatMap((d) => (d.kind === 'feature' && !d.spec ? [{ id: d.id, slug: d.name ?? '', title: d.title }] : [])) : []
+    const isFeature = input.type === 'feature'
     const specs = docs().flatMap((d) => (d.spec ? [{ id: d.spec.id, slug: d.spec.slug, title: d.spec.title }] : []))
+    const drafted = features.find((f) => f.slug === input.parent)
+    if (!isFeature && drafted && input.specType !== 'bugfix') throw new Refusal('invalid_input', `parent: "${drafted.title}" is a feature. Nothing of it is built yet, so offer its page: type "feature" and change.existing "${drafted.slug}".`)
+    if (existing !== undefined && isFeature) {
+      if (!may('document.suggest')) throw new Refusal('forbidden', "The person's role in this project does not allow them to suggest changes.")
+      if (!features.some((f) => f.slug === existing || f.id === existing)) throw new Refusal('not_found', `change.existing: this project has no feature "${existing}".`)
+      return propose(turn, 'propose_document', input, 'document')
+    }
     if (existing !== undefined) {
       if (!may('document.suggest')) throw new Refusal('forbidden', "The person's role in this project does not allow them to suggest changes.")
       if (!specs.some((s) => s.slug === existing)) throw new Refusal('not_found', `change.existing: this project has no spec "${existing}".`)
       return propose(turn, 'propose_document', input, 'document')
     }
     if (!may('spec.create')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create specs or project documents, so you cannot propose it. Tell them so in your answer.")
-    const same = nearlySame(specs, String(input.title))
-    if (same) throw new Refusal('invalid_input', `title: the project has the spec "${same.title}" (${same.slug}) already.`)
+    const same = nearlySame([...specs, ...features], String(input.title))
+    if (same) throw new Refusal('invalid_input', `title: the project has the ${features.includes(same) ? 'feature' : 'spec'} "${same.title}" (${same.slug}) already.`)
     return propose(turn, 'propose_document', input, 'document')
   }
 
@@ -1650,7 +1681,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         project(str('project'))
         const skill = skillOf(str('skill')!)
         if (!skill) throw new Refusal('not_found', `The skill ${str('skill')} was not found in the project.`)
-        const instructions = skillInstructionsOf(skill.markdown)
+        const instructions = wordsOf(skill)
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = instructions.slice(from, from + SPECS_MCP_LIMITS.skillPageChars)
         const next = from + page.length < instructions.length ? String(from + page.length) : null
@@ -1740,7 +1771,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       case 'suggest_spec_change': {
         const doc = documentOf(str('document')!)
         if (!may('document.suggest')) throw new Refusal('forbidden', 'Your role in this project does not allow suggestions.')
-        requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+        requireRulesRead(turn, skillRuleActionOfKind(doc.kind, deep))
         // SYNC-4: the thread it answers is an open thread of this document (suggestions.ts `checkAnsweredThread`, in the
         // words of mcp/tools/suggest-spec-change.ts)
         const answers = str('answersThread')
@@ -2015,7 +2046,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // SCP-5 (mcp/tools/suggest-quality-targets.ts): the answers checked, then the section as the editor writes it
         const doc = qualityDocumentOf(str('document')!)
         if (!may('document.suggest')) throw new Refusal('forbidden', 'Your role in this project does not allow suggestions.')
-        requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+        requireRulesRead(turn, skillRuleActionOfKind(doc.kind, deep))
         const names = QUALITY_SYSTEM_NAMES[input.system as QualitySystem]
         const answered = answerQuestions(organisationCatalogue([]), {
           language: 'en',
@@ -2055,7 +2086,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const asked = input.targets as Array<{ measurement: string; margin: number; what?: string; measuredBy?: string }>
         const { targets, refused } = writeTargets({ language: 'en', called: str('called'), targets: asked, measured: (key) => measured.find((m) => m.key === key), around: measured })
         if (refused.length > 0) throw new Refusal('invalid_input', `Nothing was suggested. ${refused.map((r) => `${asked[r.index]!.measurement}: ${MEASURED_TARGET_PROBLEM_WORDS[r.problem]}${r.detail ? ` (${r.detail})` : ''}`).join('; ')}.`)
-        requireRulesRead(turn, skillRuleActionOfKind('requirements'))
+        requireRulesRead(turn, 'requirements.write')
         if (turns.some((t) => t.suggestions.some((s) => s.documentId === doc.id && (s.input.targets as unknown[] | undefined)?.length))) throw new Refusal('needs_person', QUALITY_WAITING)
         const made = qualitySection(specSchema('requirements').nodeFromJSON(parseSpecMarkdown(doc.markdown, 'requirements').doc), 'requirements', { language: 'en', system: null, targets, notRelevant: [] })
         if ('pending' in made) throw new Refusal('needs_person', QUALITY_WAITING)
@@ -2082,7 +2113,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const suggestions: Parameters<typeof copyAnswer>[0]['suggestions'] = []
         const not: SuggestedDifferences['not'] = []
         if (asked.length > 0) {
-          requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+          requireRulesRead(turn, skillRuleActionOfKind(doc.kind, deep))
           const before = turns.flatMap((t) => t.suggestions).flatMap((s) => (s.documentId === doc.id && Array.isArray(s.input.differences) ? (s.input.differences as string[]) : []))
           const left = new Set(asked.map((d) => d.id))
           while (left.size > 0) {
@@ -2146,7 +2177,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // read, the page is self-contained; a change is the next version of a wireframe this chat proposed
         const doc = documentOf(str('document')!)
         if (!may('document.edit')) throw new Refusal('forbidden', 'Only people who may edit this document add a wireframe to it: describe the screens and their states in your answer instead.')
-        requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+        requireRulesRead(turn, skillRuleActionOfKind(doc.kind, false))
         try {
           checkWireframeHtml(str('html')!)
         } catch (err) {
@@ -2255,6 +2286,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             const slug = slugifySpecName(title)
             if (!SPEC_NAME_REGEX.test(slug)) throw new Refusal('invalid_input', 'title: a spec needs a title with letters or digits.')
             if (docs().some((d) => d.spec?.slug === slug)) throw new Refusal('invalid_input', `title: the project has a spec named "${slug}". Choose another title.`)
+            // DPH-7 (specs/one-page/agent.ts)
+            const page = switches.fullDepth ? [...docs().filter((d) => d.kind === 'feature').map((d) => d.title), ...turns.flatMap((t) => t.proposals.flatMap((p) => (p.tool === 'propose_document' && p.input.type === 'feature' ? [String(p.input.title)] : [])))].find((t) => titleKey(t) === titleKey(title)) : undefined
+            if (page) throw new Refusal('invalid_input', `title: "${page}" is the page of a feature, and a feature has one page.`)
+            if (input.parent !== undefined) {
+              if (!switches.fullDepth) throw new Refusal('invalid_input', 'parent: only a feature document goes under another feature.')
+              const changed = docs().find((d) => d.kind === 'feature' && d.name === input.parent)
+              if (!changed) throw new Refusal('invalid_input', `parent: the project has no feature named "${String(input.parent)}".`)
+            }
           } else {
             const docName = str('name') ?? docNameOf(title)
             if (!docName) throw new Refusal('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')
@@ -2266,7 +2305,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             if (input.parent === docName) throw new Refusal('invalid_input', 'parent: a feature cannot go under itself.')
           }
         }
-        requireRulesRead(turn, DOCUMENT_TYPE_RULES[type] ?? null)
+        requireRulesRead(turn, DOCUMENT_TYPE_RULES[type] ?? skillRuleActionOfKind(type, deep))
         if (type === 'note' && input.evidence) throw new Refusal('invalid_input', 'evidence: a note has none. Name the files in its text.')
         const twice = type === 'feature' ? repeatedRuleIds(str('markdown')!) : []
         if (twice.length > 0) throw new Refusal('invalid_input', `markdown: ${twice.join(', ')} ${twice.length === 1 ? 'is the id' : 'are the ids'} of more than one rule. Give each rule an id of its own.`)
@@ -3907,6 +3946,10 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       t !== 'propose_difference_reasons' &&
       // LRN-3: nor runs of an automation
       t !== 'note_for_next_run' &&
+      // SOU-1: nor a long recovery run
+      t !== 'note_only_on_paper' &&
+      // WHL-3: nor the branch of one
+      t !== 'read_run_page' &&
       !['read_learning_places', 'note_learning_patterns', 'propose_improvement'].includes(t) &&
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
@@ -3930,7 +3973,6 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
   )
 }
 
-const asRule = (k: FixtureSkill): AgentChatPromptRuleSkill => ({ id: k.id, name: k.name, title: k.title, instructions: skillInstructionsOf(k.markdown) })
 
 const CATEGORY_ORDER = new Map<string, number>(SKILL_CATEGORIES.map((c, i) => [c, i]))
 

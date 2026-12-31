@@ -22,7 +22,7 @@ let program: Program
 let release: { id: string; package: string }
 const who = {} as Record<'operator' | 'auditor' | 'builder' | 'ivan' | 'key of an operator' | 'key of an auditor' | 'finance-lead' | 'finance-head', TestCaller>
 beforeAll(async () => {
-  t = await createInstallation(withFeatures('runs'))
+  t = await createInstallation(withFeatures('runs', 'quality'))
   program = await t.start({ parts: () => [] })
   for (const role of ['operator', 'auditor', 'builder', 'finance-lead', 'finance-head'] as const) who[role] = await addPerson(program, role, { finance: [role] })
   who.ivan = await addPerson(program, 'Ivan', { finance: ['operator'] })
@@ -555,4 +555,17 @@ describe('the decision record of such a run', () => {
     const { body } = await get(`/runs/${run}/decision`, who.operator)
     expect(body.error).toMatchObject({ code: 'forbidden', message: expect.stringContaining('read with the own access of a person') })
   })
+})
+
+test('nobody makes tests of runs that they may not read: neither one of them nor many at once', async () => {
+  const [ivans, own] = [await runForIvan(), await runForIvan()]
+  await program.runtime.store.inArea('finance', async (tx) => {
+    for (const run of [ivans, own]) await moveRun(tx, run, { from: ['running'], to: 'done', at: new Date(), output: { inline: null } })
+  })
+  const look = (caller: TestCaller) => call(program, caller, 'POST', '/api/v1/areas/finance/case-sets/look', { runs: [ivans, own] })
+  expect((await look(who.operator)).body).toMatchObject({ found: 2, able: 0, leftOut: { others_data: 2 }, plans: { lot: 0 } })
+  expect((await call(program, who.operator, 'POST', '/api/v1/areas/finance/case-sets', { id: crypto.randomUUID(), name: 'Those of Ivan', runs: [ivans, own] })).status).toBe(409)
+  expect((await look(who.ivan)).body).toMatchObject({ found: 2, able: 2, leftOut: {}, plans: { lot: 2 } })
+  // an auditor reads them, and makes nothing
+  expect((await look(who.auditor)).status).toBe(403)
 })

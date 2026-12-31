@@ -28,6 +28,7 @@ import { projectKeyOf } from './cells'
 import { DependencyLines } from './DependencyLines'
 import { LANE_KEYS } from './model/board-model'
 import { dependencyLines, type DependencyLine } from './model/dependency-lines'
+import { phasesFor } from './model/from-past'
 import type { Lanes, Zoom } from './model/query-url'
 import {
   addDays,
@@ -93,6 +94,7 @@ export interface PhaseInfo {
   targetDate?: string | null
   /** What was said about its time. */
   note?: string | undefined
+  fromPast?: true | undefined
 }
 
 export interface ScheduleChange {
@@ -108,6 +110,8 @@ export interface RoadmapViewProps {
   lanes: Lanes
   window: RoadmapWindow
   today: string
+  /** A new window opens on this day instead of today. */
+  startsAt?: string | null
   items: readonly WorkItemListItem[]
   loading?: boolean
   /** More items have dates in the period than the page reads (`READ_ALL_PAGES`): `items` are the first of them. */
@@ -198,14 +202,15 @@ export function RoadmapView(props: RoadmapViewProps) {
   useFingerHolds(whole, editable)
   // the bars' layer reads the part on screen (see ScrolledBars); a new window or zoom asks it again at once
   const measure = useRef<(() => void) | null>(null)
-  // a new window opens on today (or on its start)
+  const startsAt = props.startsAt && props.startsAt >= w.from && props.startsAt <= w.to ? props.startsAt : null
+  // a new window opens on the day asked for, or on today (or on its start)
   useBeforePaint(() => {
     const el = region.current
     if (!el) return
-    el.scrollLeft = Math.max(0, (todayX ?? 0) - Math.max(0, el.clientWidth - labelPx()) / 3)
+    el.scrollLeft = Math.max(0, startsAt ? xOf(startsAt, w, zoom) - ROW_PX : (todayX ?? 0) - Math.max(0, el.clientWidth - labelPx()) / 3)
     measure.current?.()
     // only when the window or the zoom changes
-  }, [w.from, w.to, zoom])
+  }, [w.from, w.to, zoom, startsAt])
 
   // The source of a statement in a one-page summary, and a link in a document, lead to a phase: `#phase-<id>`
   const hash = useShellHash()
@@ -571,6 +576,7 @@ export function RoadmapView(props: RoadmapViewProps) {
       let words = spans.get(key)
       if (words === undefined) {
         words = t('specs.views.roadmap.barLabel', { key: item.key, title: item.title ?? '', status: item.status ? statusLabel(t, { status: item.status, statusName: item.statusName ?? null }) : '', start, end })
+        if (item.fromPast) words += `. ${t('specs.pastWork.mark')}`
         spans.set(key, words)
       }
       return words
@@ -795,7 +801,7 @@ function DatesDialog(props: { item: WorkItemListItem; phases: readonly PhaseInfo
           <label htmlFor={`${id}-phase`} className="text-label-sm font-medium">{t('specs.workItems.field.phase')}</label>
           <select id={`${id}-phase`} value={phase} onChange={(e) => setPhase(e.target.value)} disabled={!props.editable || setInJira(item, 'phase')} className={field} data-dates-phase="">
             <option value={NONE}>{t('specs.views.groups.noPhase')}</option>
-            {props.phases.map((p) => (
+            {phasesFor(props.phases, item).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

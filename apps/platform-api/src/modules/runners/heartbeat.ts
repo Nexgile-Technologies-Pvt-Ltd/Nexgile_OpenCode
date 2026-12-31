@@ -20,7 +20,8 @@
  * the reconciler does, so the two never wait on each other in a circle.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { RunnerHeartbeat } from '@nexgile/platform-client/internal'
+import { isAgentWorkspace, type MachineKind } from '@nexgile/platform-client'
+import { RUNNER_ROLLOUT_FLAGS, type RunnerHeartbeat } from '@nexgile/platform-client/internal'
 import { recordActivity } from '../../audit/activity.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
@@ -34,8 +35,8 @@ export const DISABLED_FEATURES_TIMEOUT_MS = 500
 export type DisabledFeaturesSource = (orgId: string, workspaceId: string) => Promise<readonly string[]>
 
 let disabledSource: DisabledFeaturesSource | null = null
-const lastDisabled = new Map<string, readonly string[]>()
-const LAST_DISABLED_MAX = 10_000
+const lastFeatures = new Map<string, RunnerFeatures>()
+const LAST_FEATURES_MAX = 10_000
 
 /**
  * Register OPS-16's flag evaluation: the flag keys that are off for this workspace's organisation. A later call
@@ -46,13 +47,20 @@ export function registerDisabledFeaturesSource(source: DisabledFeaturesSource): 
   return () => {
     if (disabledSource === source) {
       disabledSource = null
-      lastDisabled.clear()
+      lastFeatures.clear()
     }
   }
 }
 
-/** `disabledFeatures` of a heartbeat answer: undefined without a source. */
-export async function disabledFeaturesFor(orgId: string, workspaceId: string, logger: Logger): Promise<string[] | undefined> {
+/** What a heartbeat answer says of the flags. */
+export interface RunnerFeatures {
+  disabledFeatures: string[]
+  /** Those of `RUNNER_ROLLOUT_FLAGS` that are on: none while nobody can say so. */
+  enabledFeatures: string[]
+}
+
+/** `disabledFeatures` and `enabledFeatures` of a heartbeat answer: nothing without a source. */
+export async function featuresFor(orgId: string, workspaceId: string, logger: Logger): Promise<RunnerFeatures | undefined> {
   const source = disabledSource
   if (!source) return undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -61,12 +69,15 @@ export async function disabledFeaturesFor(orgId: string, workspaceId: string, lo
       timer = setTimeout(() => reject(new Error(`no answer within ${DISABLED_FEATURES_TIMEOUT_MS} ms`)), DISABLED_FEATURES_TIMEOUT_MS)
     })
     const list = await Promise.race([source(orgId, workspaceId), timeout])
-    const clean = [...new Set(list.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= 100))].slice(0, 200)
-    if (!lastDisabled.has(orgId) && lastDisabled.size >= LAST_DISABLED_MAX) lastDisabled.delete(lastDisabled.keys().next().value as string)
-    lastDisabled.set(orgId, clean)
-    return clean
+    const features = {
+      disabledFeatures: [...new Set(list.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= 100))].slice(0, 200),
+      enabledFeatures: RUNNER_ROLLOUT_FLAGS.filter((key) => !list.includes(key)),
+    }
+    if (!lastFeatures.has(orgId) && lastFeatures.size >= LAST_FEATURES_MAX) lastFeatures.delete(lastFeatures.keys().next().value as string)
+    lastFeatures.set(orgId, features)
+    return features
   } catch (err) {
-    const last = lastDisabled.get(orgId)
+    const last = lastFeatures.get(orgId)
     logger.warn('The disabled-features source failed; the last list is used', {
       event: 'disabled_features_source_failed',
       org_id: orgId,
@@ -74,7 +85,7 @@ export async function disabledFeaturesFor(orgId: string, workspaceId: string, lo
       had_last_list: last !== undefined,
       error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 300),
     })
-    return last ? [...last] : []
+    return last ?? { disabledFeatures: [], enabledFeatures: [] }
   } finally {
     if (timer) clearTimeout(timer)
   }
@@ -86,13 +97,15 @@ export interface HeartbeatWorkspace {
   nextWakeAt: Date | null
   /** A Specs agent workspace (`kind = 'specs_agent'`): ACC-5's hosted model may reach it. */
   specsAgent?: boolean
+  /** The workspace of an agent, which rests as soon as its work is over while others wait (TIM-4). */
+  agent?: boolean
 }
 
 export async function heartbeatWorkspace(tx: OrgTx, workspaceId: string): Promise<HeartbeatWorkspace | null> {
-  const rows = await tx.named('runners.heartbeat_workspace')<{ desired_state: HeartbeatWorkspace['desiredState']; next_wake_at: Date | null; kind: string }>`
+  const rows = await tx.named('runners.heartbeat_workspace')<{ desired_state: HeartbeatWorkspace['desiredState']; next_wake_at: Date | null; kind: MachineKind }>`
     select desired_state, next_wake_at, kind from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const r = rows[0]
-  return r ? { desiredState: r.desired_state, nextWakeAt: r.next_wake_at ? new Date(r.next_wake_at) : null, specsAgent: r.kind === 'specs_agent' } : null
+  return r ? { desiredState: r.desired_state, nextWakeAt: r.next_wake_at ? new Date(r.next_wake_at) : null, specsAgent: r.kind === 'specs_agent', agent: isAgentWorkspace(r.kind) } : null
 }
 
 /** The wake time to store for a heartbeat's `nextWakeAt`: none when absent or already passed. */
@@ -169,16 +182,13 @@ export async function storeHeartbeat(tx: OrgTx, i: StoreHeartbeatInput, activity
  * PLT-07's `runnerBusy` over the heartbeats: busy (or a client) per the active instance's last heartbeat; null when
  * there is no active instance, no heartbeat, or the last one is older than 90 s.
  */
-export function runnerBusyFrom(db: Db, now: () => number): (workspaceId: string, orgId: string) => Promise<boolean | null> {
-  return async (workspaceId, orgId) => {
-    const rows = await db.withOrg(
-      orgId,
-      (tx) => tx.named('runners.heartbeat_busy')<{ at: Date; busy: boolean; active_clients: number }>`
-        select h.at, h.busy, h.active_clients from runner_heartbeats h
-        join runner_instances i on i.org_id = h.org_id and i.id = h.runner_instance_id
-        where i.org_id = ${orgId} and i.workspace_id = ${workspaceId} and i.stopped_at is null`,
-      { name: 'runners.heartbeat_busy' },
-    )
+export function runnerBusyFrom(db: Db, now: () => number): (workspaceId: string, orgId: string, tx?: OrgTx) => Promise<boolean | null> {
+  return async (workspaceId, orgId, own) => {
+    const read = (tx: OrgTx) => tx.named('runners.heartbeat_busy')<{ at: Date; busy: boolean; active_clients: number }>`
+      select h.at, h.busy, h.active_clients from runner_heartbeats h
+      join runner_instances i on i.org_id = h.org_id and i.id = h.runner_instance_id
+      where i.org_id = ${orgId} and i.workspace_id = ${workspaceId} and i.stopped_at is null`
+    const rows = own ? await read(own) : await db.withOrg(orgId, read, { name: 'runners.heartbeat_busy' })
     const r = rows[0]
     if (!r || now() - new Date(r.at).getTime() > HEARTBEAT_STALE_MS) return null
     return r.busy || Number(r.active_clients) > 0

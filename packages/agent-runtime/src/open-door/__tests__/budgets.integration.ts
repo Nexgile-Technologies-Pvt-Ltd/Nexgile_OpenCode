@@ -21,6 +21,9 @@ const refund = (): JsonObject => ({ invoiceId: `budget-inv-${++count}`, amount: 
 const call = (caseId: string | null) => door.call(CLERK, { tool: 'book-refund', input: refund(), caseId })
 const runs = async (): Promise<number> => ((await w.people.sql`select count(*)::int as n from runs where door_agent is not null`) as [{ n: number }])[0].n
 
+/** In the storage of the whole Runtime. */
+let hasRoom = true
+
 beforeAll(async () => {
   w = await gatewayWorld()
   w.people.engine.unknown = true
@@ -37,7 +40,7 @@ beforeAll(async () => {
     limitsOf: () => ({ budgetOf: ({ money, tokens }) => ({ costUsd: money.amount, tokens: tokens ?? null }), mostTokens: () => 1_000_000 }),
   })
   const journal = new StoredJournal({ store, record: w.record, clock })
-  door = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases, keys: w.keys, hidesInName: async () => false, clock, budgets: desk }).door
+  door = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases, keys: w.keys, hidesInName: async () => false, clock, budgets: desk, room: { hasRoom: () => hasRoom } }).door
 })
 afterAll(() => w.drop())
 beforeEach(() => {
@@ -74,4 +77,18 @@ test('a budget for each key counts its cases', async () => {
   w.people.clock.forward(40 * DAY_MS)
   expect(await call('budget case 4')).toMatchObject({ state: 'done' })
   expect(await call('budget case 5')).toMatchObject({ state: 'refused', code: 'budget_over', message: expect.stringContaining('The budget of this access key for this month is used up.') })
+})
+
+test('when the storage of the whole Runtime is full, an open case goes on, and the next one hears it in a sentence and leaves nothing', async () => {
+  expect(await call('room case 1')).toMatchObject({ state: 'done' })
+  const [before, writes] = [await runs(), w.finance.writes.length]
+  hasRoom = false
+  try {
+    expect(await call('room case 2')).toEqual({ state: 'refused', code: 'runtime_full', message: expect.stringMatching(/^The storage of this Runtime is full, so nothing new begins\./) } as never)
+    expect(await call('room case 1')).toMatchObject({ state: 'done' })
+    expect([await runs(), w.finance.writes.length]).toEqual([before, writes + 1])
+  } finally {
+    hasRoom = true
+  }
+  expect(await call('room case 2')).toMatchObject({ state: 'done' })
 })

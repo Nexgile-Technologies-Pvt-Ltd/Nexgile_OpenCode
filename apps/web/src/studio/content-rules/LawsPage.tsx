@@ -15,7 +15,7 @@ import { CARD, SECTION_TITLE } from '../layout'
 import { studioContentRulesPath } from '../paths'
 import { isFound, keptOf, missingOf, type PointNow, pointsNow, proofLines, shareOf } from './laws'
 import { type CardProps, Choice } from './parts'
-import { AnswerDialog, Answered, RuleSteps, State } from './RuleParts'
+import { AnswerDialog, Answered, type Opened, RuleButtons, RuleDialog, State } from './RuleParts'
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
 import { factWords, nameOr, setTitle } from './words'
@@ -91,12 +91,14 @@ function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> &
   const [tab, setTab] = useState<Tab>('missing')
   const [typed, setTyped] = useState('')
   const [list, setList] = useState<PointList | 'all'>('all')
+  const [opened, setOpened] = useState<{ rule: string; what: Opened } | null>(null)
   const heading = useId()
   const law = findLawSet(id)
   const name = setTitle(t, id)
   const lines = rulesNow(id, rules, sets.outside)
   const missing = missingOf(id, rules, lines)
   const points = pointsNow(t, id, rules, lines, answerOfPoint)
+  const about = opened && lines.find(({ rule }) => rule.id === opened.rule)
   const words = (key: string, count: number) => t(`studio.contentRules.sets.laws.tab.${key}`, { number: formatNumber(count) })
   const isIn = ({ rule }: RuleNow) => isFound(typed, [rule.place, t(wordsOfRule(id, rule, 'title')), t(wordsOfRule(id, rule, 'here')), ...(rule.points ?? []).map((point) => t(wordsOfPoint(id, point)))])
   const shownRules = (tab === 'missing' ? missing : lines).filter(isIn)
@@ -134,9 +136,15 @@ function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> &
           </Table>
         ) : (
           <Table name={title} heads={[...heads, t('studio.contentRules.sets.report.state'), t('studio.contentRules.sets.laws.proof')]}>
-            {shownRules.map((line) => <RuleRow key={line.rule.id} id={id} line={line} brings={missing.find(({ rule }) => rule === line.rule)?.brings ?? null} rules={rules} edit={edit} page={page} slug={slug} sets={sets} />)}
+            {shownRules.map((line) => <RuleRow key={line.rule.id} id={id} line={line} brings={missing.find(({ rule }) => rule === line.rule)?.brings ?? null} rules={rules} edit={edit} sets={sets} onOpen={(what) => setOpened({ rule: line.rule.id, what })} />)}
           </Table>
         )}
+      {about && (
+        <RuleDialog
+          id={id} line={about} rules={rules} seen={sets.seen} edit={edit} slug={slug} open={opened.what} onOpen={(what) => setOpened({ rule: about.rule.id, what })} onClose={() => setOpened(null)}
+          turn={(onClose) => edit && <TurnDialog id={id} rules={rules} edit={edit} number={numberOfDraft(page)} onClose={onClose} />}
+        />
+      )}
       <ShellLink href={studioContentRulesPath(slug, { set: id })} className={`${LINK} inline-flex min-h-6 items-center self-start text-label-sm max-md:min-h-11`} {...{ 'data-laws-whole': id }}>{t('studio.contentRules.sets.laws.whole')}</ShellLink>
     </section>
   )
@@ -162,7 +170,7 @@ function Points({ rule }: { rule: LawRule }) {
   )
 }
 
-function RuleRow({ id, line, brings, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> & { id: LawSetId; line: RuleNow; brings: number | null }) {
+function RuleRow({ id, line, brings, rules, edit, sets, onOpen }: Pick<LawsProps, 'rules' | 'edit' | 'sets'> & { id: LawSetId; line: RuleNow; brings: number | null; onOpen(what: Opened): void }) {
   const { t } = useTranslation()
   const { rule, state } = line
   const lines = proofLines(t, id, rules, line, sets.seen).filter(Boolean)
@@ -176,7 +184,7 @@ function RuleRow({ id, line, brings, rules, edit, page, slug, sets }: Omit<LawsP
       <td className={`${CELL} w-36`}><State state={state} /></td>
       <td className={CELL} data-laws-proof="">
         {lines.map((words, at) => <span key={at} dir="auto" className={`block ${at > 0 ? 'text-secondary' : ''}`}>{words}</span>)}
-        <RuleSteps id={id} line={line} rules={rules} seen={sets.seen} edit={edit} slug={slug} turn={(onClose) => edit && <TurnDialog id={id} rules={rules} edit={edit} number={numberOfDraft(page)} onClose={onClose} />} />
+        <RuleButtons id={id} line={line} rules={rules} edit={edit} onOpen={onOpen} />
       </td>
     </tr>
   )

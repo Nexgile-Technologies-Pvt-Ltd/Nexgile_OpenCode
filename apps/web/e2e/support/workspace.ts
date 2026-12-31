@@ -41,12 +41,14 @@ export interface ModelEndpoint {
   model: string
   /** The connection's models, `model` first (default: `model` alone). */
   models?: string[]
+  /** The connection's models take pictures, as a person marks them (default: they do not). */
+  seesImages?: boolean
 }
 
 /** Adds the connection on the mounted shared app and makes it the default; resolves to its slug. */
 export async function addModelConnection(page: Page, endpoint: ModelEndpoint): Promise<string> {
   await page.waitForFunction(() => typeof (window as unknown as { electronAPI?: unknown }).electronAPI === 'object')
-  return page.evaluate(async ({ baseUrl, model, models, key }) => {
+  return page.evaluate(async ({ baseUrl, model, models, key, seesImages }) => {
     const api = (window as unknown as {
       electronAPI: {
         setupLlmConnection(setup: unknown): Promise<{ success: boolean; error?: string }>
@@ -61,14 +63,14 @@ export async function addModelConnection(page: Page, endpoint: ModelEndpoint): P
       models,
       piAuthProvider: 'openai',
       modelSelectionMode: 'userDefined3Tier',
-      customEndpoint: { api: 'openai-completions' },
+      customEndpoint: { api: 'openai-completions', ...(seesImages ? { supportsImages: true } : {}) },
     }
     const added = await api.setupLlmConnection(setup)
     if (!added?.success) throw new Error(`settings:setupLlmConnection failed: ${added?.error ?? 'no answer'}`)
     const made = await api.setDefaultLlmConnection(setup.slug)
     if (!made?.success) throw new Error(`LLM_Connection:setDefault failed: ${made?.error ?? 'no answer'}`)
     return setup.slug
-  }, { baseUrl: endpoint.baseUrl, model: endpoint.model, models: endpoint.models ?? [endpoint.model], key: TEST_MODEL_KEY })
+  }, { baseUrl: endpoint.baseUrl, model: endpoint.model, models: endpoint.models ?? [endpoint.model], key: TEST_MODEL_KEY, seesImages: endpoint.seesImages })
 }
 
 /**
@@ -256,7 +258,7 @@ export async function createReadyWorkspace(
   page: Page,
   org: TestOrg,
   deps: { fakeGithub: FakeGithubHelpers; model: ModelEndpoint; guard?: ConsoleGuard },
-  options: { name?: string; repository?: string; files?: Record<string, string>; others?: { repository: string; files: Record<string, string> }[] } = {},
+  options: { name?: string; repository?: string; files?: Record<string, string>; others?: { repository: string; files: Record<string, string> }[]; resourceClass?: 'small' | 'medium' | 'large' } = {},
 ): Promise<{ workspace: Workspace; installed: InstalledApp; route: string }> {
   const { repository = 'hello-world', others = [] } = options
   const installed = await deps.fakeGithub.installApp(org, { repositories: [repository, ...others.map(o => o.repository)] })
@@ -265,7 +267,7 @@ export async function createReadyWorkspace(
   const workspace = await asOwner(org, async (client) => {
     const created = (await client.call('workspaces.create', {
       params: { orgId: org.id },
-      body: { name: options.name ?? repository, repositoryIds: installed.repositories.map(r => r.id) },
+      body: { name: options.name ?? repository, repositoryIds: installed.repositories.map(r => r.id), ...(options.resourceClass ? { resourceClass: options.resourceClass } : {}) },
     })).workspace
     // A runner container starts behind RUN-09's egress gateway, whose Docker networks are made as the workspace
     // starts. A network added on this machine makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED),

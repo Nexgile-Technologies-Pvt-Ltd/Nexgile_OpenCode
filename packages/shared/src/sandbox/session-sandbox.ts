@@ -17,9 +17,11 @@ import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_SCREEN_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
+import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
+import { SandboxSystems } from './systems.ts';
 
 export interface SandboxStatus {
   /** The user's setting. */
@@ -119,6 +121,17 @@ export interface SessionSandboxOptions {
    */
   extraBinds?: () => readonly { path: string; writable: boolean }[];
   /**
+   * The socket folder of the workspace's screen (MCH-7), or null for commands that get none. Read on every command; one
+   * that does not exist is left out. Default: `NEXGILE_SANDBOX_SCREEN`; none for a session without `workspaceRootPath`,
+   * which must not see the others' programs either.
+   */
+  screen?: () => string | null;
+  /**
+   * Whose Git access the commands get where sessions have one of their own (PRQ-6, `session-git.ts`). Read on every command; null:
+   * the one that all share. Default: the session's.
+   */
+  gitOf?: () => string | null;
+  /**
    * More paths hidden from commands, besides `sensitivePaths` (RUN-16: the runner's own files). Read on every
    * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_HIDDEN`.
    */
@@ -135,6 +148,11 @@ export interface SessionSandboxOptions {
    * workspace's dev servers, for a command that asked for them). Only where the proxy is the command's one way out.
    */
   route?: EgressPortRoute;
+  /**
+   * MCH-12: the systems of the company's network that commands reach through the cloud runner (`systems.ts`), and for
+   * which session. Null: these commands get none. Default: those of `NEXGILE_SANDBOX_SYSTEMS`, for `sessionId`.
+   */
+  systems?: SandboxSystems | null;
   onEgress?(decision: EgressDecision): void;
   log?(message: string): void;
 }
@@ -346,9 +364,11 @@ export class SessionSandbox {
   private proxyStarting: Promise<EgressProxy> | null = null;
   private tcpProxy: Promise<EgressProxy> | null = null;
   private disposed = false;
+  private readonly systems: SandboxSystems | null;
 
   constructor(options: SessionSandboxOptions) {
     this.options = options;
+    this.systems = options.systems === undefined ? SandboxSystems.fromEnv(options.sessionId) : options.systems;
     this.platform = options.platform ?? process.platform;
     this.home = options.homeDir ?? homedir();
   }
@@ -361,13 +381,30 @@ export class SessionSandbox {
   /** Extra binds that exist, resolved. */
   private extraBinds(): { path: string; writable: boolean }[] {
     const binds = this.options.extraBinds ? this.options.extraBinds() : sandboxExtrasFromEnv().binds;
-    return binds.filter(b => b.path && existsSync(b.path)).map(b => ({ path: resolve(b.path), writable: b.writable }));
+    const git = this.ownGit();
+    return [
+      ...binds.filter(b => b.path && existsSync(b.path) && b.path !== git?.sharedSocket).map(b => ({ path: resolve(b.path), writable: b.writable })),
+      ...(git ? [{ path: git.folder, writable: false }] : []),
+    ];
+  }
+
+  private ownGit(): SessionGitPlace | null {
+    const of = this.options.gitOf ? this.options.gitOf() : this.options.sessionId;
+    return of === null ? null : sessionGitPlace(of);
+  }
+
+  /** The screen's socket folder. Its socket comes and goes with the screen, and a command that runs sees it come. */
+  private screenSocketDir(): string | null {
+    const dir = this.options.screen ? this.options.screen() : this.options.workspaceRootPath ? process.env[SANDBOX_SCREEN_ENV] : null;
+    return dir && existsSync(dir) ? resolve(dir) : null;
   }
 
   /** Every path to hide that exists, except those kept visible. */
   private hiddenPaths(keep: readonly string[]): string[] {
     const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
     const paths = [...sensitivePaths(this.home, this.platform, this.options.configDir), ...extra.map(p => resolve(p))];
+    const screen = process.env[SANDBOX_SCREEN_ENV];
+    if (screen && !this.screenSocketDir() && existsSync(screen)) paths.push(resolve(screen));
     // Never hide the folder the user asked the agent to work in (folders inside it can still be hidden)
     return [...new Set(paths)].filter(p => canHidePath(p) && !keep.includes(p));
   }
@@ -411,13 +448,21 @@ export class SessionSandbox {
     return isHostAllowed(host, settings.allowedDomains) && egressPortAllowed(host, port);
   }
 
+  /** What the proxy reaches itself: the workspace's dev servers, for commands that asked for them, and the systems of the company's network. */
+  private routeOf(own: EgressPortRoute | undefined): { route?: EgressPortRoute } {
+    const routes = [own, this.systems?.route].filter(route => route !== undefined);
+    const first = (host: string, port: number) => routes.find(route => route.matches(host, port));
+    if (routes.length < 2) return routes[0] ? { route: routes[0] } : {};
+    return { route: { matches: (host, port) => first(host, port) !== undefined, open: target => first(target.host, target.port)!.open(target) } };
+  }
+
   private async ensureProxy(backend: SandboxBackendKind | 'tcp'): Promise<EgressProxy> {
     if (this.proxy) return this.proxy;
     if (!this.proxyStarting) {
       const base = this.ensureBaseDir();
       const listen = backend === 'bwrap' ? { socketPath: join(base, 'bridge', 'egress.sock') } : { port: 0 };
       this.proxyStarting = startEgressProxy(listen, {
-        ...(this.options.route ? { route: this.options.route } : {}),
+        ...this.routeOf(this.options.route),
         isAllowed: (host, port) => this.egressAllowed(host, port),
         onDecision: (decision) => {
           this.options.onEgress?.(decision);
@@ -462,9 +507,13 @@ export class SessionSandbox {
     for (const path of extra.readable ?? []) if (path && existsSync(path)) readable.push(resolve(path));
     // Bound as they are, after the hidden folders they may sit in (the runner's credential socket, RUN-16)
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
+    const screen = this.screenSocketDir();
+    if (screen) readable.push(screen);
     const git = this.cloudGitPaths(workingDir);
     if (!extra.cwdReadOnly) writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
+    const systems = network === 'limited' && backend.kind === 'bwrap' ? this.systems?.forSandbox() : null;
+    if (systems) readable.push(systems.shared);
     const keep = [...writable, ...readable];
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 
@@ -510,9 +559,13 @@ export class SessionSandbox {
       runtimeDirs: egress?.kind === 'unix' ? runtimeDirsOf(egress.runtime) : [],
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
+      ...(systems ? { systems } : {}),
     });
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
     if (bashEnv) plan.env.BASH_ENV = bashEnv;
+    if (screen && existsSync(join(screen, 'X0'))) plan.env = { ...screenCommandEnv(process.env.HOME), ...plan.env };
+    const ownGit = this.ownGit();
+    if (ownGit) Object.assign(plan.env, sessionGitPlaces(ownGit.folder));
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {
@@ -531,6 +584,7 @@ export class SessionSandbox {
   getEgressProxyPort(): Promise<number> {
     if (this.disposed) return Promise.reject(new Error('Session sandbox was closed'));
     this.tcpProxy ??= startEgressProxy({ port: 0 }, {
+      ...this.routeOf(undefined),
       isAllowed: (host, port) => this.egressAllowed(host, port),
       onDecision: (decision) => {
         this.options.onEgress?.(decision);

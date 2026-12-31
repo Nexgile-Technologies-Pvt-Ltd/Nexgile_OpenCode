@@ -15,12 +15,13 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test src",
     "lint": "eslint src/",
-    "docs": "bun scripts/json-schema.ts && bun scripts/format-page.ts && bun scripts/checks-page.ts && bun scripts/law-sets-page.ts && bun scripts/parts-page.ts && bun scripts/templates.ts"
+    "docs": "bun scripts/json-schema.ts && bun scripts/format-page.ts && bun scripts/checks-page.ts && bun scripts/law-sets-page.ts && bun scripts/parts-page.ts && bun scripts/templates.ts && bun scripts/ready-skills.ts"
   },
   "dependencies": {
     "@lezer/python": "1.1.22",
     "acorn": "8.19.2",
     "fflate": "0.8.2",
+    "htmlparser2": "12.0.0",
     "marked": "17.0.6",
     "yaml": "^2.9.1",
     "zod": "4.6.7"

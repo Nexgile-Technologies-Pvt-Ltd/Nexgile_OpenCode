@@ -96,6 +96,10 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** The reason of an error: the disk of the database or of the object store is full. */
 export const DISK_FULL = 'disk_full'
+/** The same for the storage that a whole Runtime may take, where it has a limit: what is at work goes on, and nothing new begins. */
+export const RUNTIME_FULL = 'runtime_full'
+/** This whole Runtime is a copy to look at (`restore.look.*`), so everything can be read and nothing changed. */
+export const ONLY_LOOK = 'only_look'
 
 /** The error in an answer of the Runtime, or null when the answer is of something else, such as a proxy. */
 function errorIn(status: number, body: unknown): ApiError | null {
@@ -179,7 +183,7 @@ export function createFetchFile({ base, onAnswer = () => {}, timeoutMs = 90_000,
  * Not the Runtime is away but a system of the company, and the page has a sentence for that: the index of a knowledge base (KBS-7), or a document
  * system that it reads (KBS-8). Or its disk is full (`DISK_FULL`): then everything can be read, and each change is refused until somebody makes room.
  */
-const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_away', DISK_FULL])
+const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_away', DISK_FULL, RUNTIME_FULL])
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))

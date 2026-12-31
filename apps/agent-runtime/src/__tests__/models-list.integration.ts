@@ -73,7 +73,7 @@ describe('what the page shows', () => {
     const found = await list()
     expect(found).toMatchObject({ timeZone: 'Europe/Berlin', labels: [] })
     // no key, no path and nothing of a model that makes vectors
-    const ofFile = { from: 'file', signIn: 'key', signsInAs: null, key: 'elsewhere', tested: [], good: 0, change: null, waits: null }
+    const ofFile = { from: 'file', signIn: 'key', signsInAs: null, key: 'elsewhere', secrets: [], tested: [], good: 0, change: null, waits: null }
     expect(found.connections).toEqual([
       { ...ofFile, name: 'cloud', kind: 'anthropic', labels: ['eu', 'no-training'], at: new URL(vendors.address).host, mostTemperature: 1 },
       { ...ofFile, name: 'house', kind: 'openai-compatible', labels: ['eu'], at: new URL(vendors.address).host, mostTemperature: 2, signIn: 'none', key: 'none' },

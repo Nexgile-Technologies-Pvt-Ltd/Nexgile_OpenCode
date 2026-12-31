@@ -337,6 +337,16 @@ export function createSlack(around: Around): AppService {
     id: file.id, created: Math.floor(file.at / 1000), timestamp: Math.floor(file.at / 1000), name: file.name, title: file.name, mimetype: file.type, filetype: /\.([^.]+)$/.exec(file.name)?.[1] ?? 'binary', user: file.by, size: file.size, mode: 'hosted', is_external: false, is_public: false,
     url_private: `${at('files.slack.com')}/files-pri/${TEAM.id}-${file.id}/${encodeURIComponent(file.name)}`, url_private_download: `${at('files.slack.com')}/files-pri/${TEAM.id}-${file.id}/download/${encodeURIComponent(file.name)}`, permalink: `${at('fabrikam.slack.com')}/files/${file.by}/${file.id}`, file_access: 'visible',
   })
+  /** Where a file stands, by the numbers of the channels. https://docs.slack.dev/reference/objects/file-object */
+  const placesOf = (file: SlackFile) => {
+    const all = [...channels.values()].map(c => ({ c, messages: c.messages.filter(m => !m.deleted && m.files.includes(file.id)) })).filter(one => one.messages.length > 0)
+    const ids = (type: Channel['type'][]) => all.filter(({ c }) => type.includes(c.type)).map(({ c }) => c.id)
+    const shares = (isPublic: boolean) => {
+      const some = all.filter(({ c }) => (c.type === 'channel') === isPublic)
+      return some.length === 0 ? {} : { [isPublic ? 'public' : 'private']: Object.fromEntries(some.map(({ c, messages }) => [c.id, messages.map(m => ({ reply_users: [], reply_users_count: 0, reply_count: 0, ts: m.ts, ...(m.thread !== null && { thread_ts: m.thread }), channel_name: c.name, team_id: TEAM.id, share_user_id: m.user }))])) }
+    }
+    return { channels: ids(['channel']), groups: ids(['group', 'mpim']), ims: ids(['im']), shares: { ...shares(true), ...shares(false) } }
+  }
   const messageShown = (m: Message, channel: Channel) => {
     const author = userOf(m.user)
     const replies = channel.messages.filter(r => r.thread === m.ts && r.ts !== m.ts && !r.deleted && r.only === null)
@@ -762,7 +772,7 @@ export function createSlack(around: Around): AppService {
         const file = files.get(String(args.file))
         if (!file || !canSee(file)) throw new No('file_not_found')
         if (file.deleted) throw new No('file_deleted')
-        return { file: fileShown(file), content: null }
+        return { file: { ...fileShown(file), ...placesOf(file) }, content: null }
       },
     },
     // https://docs.slack.dev/reference/methods/files.delete

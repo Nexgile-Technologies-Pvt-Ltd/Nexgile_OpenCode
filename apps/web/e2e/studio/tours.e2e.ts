@@ -86,7 +86,7 @@ interface Fixtures {
 const test = base.extend<Fixtures>({
   owner: async ({ page, org }, use) => {
     test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
-    await openStudio(page.request, org)
+    await openStudio(page.request, org, { tours: true })
     await setGaps(page.request, org, 'lib', true, { tours: true })
     const { request } = await signedInRequestContext(org.owner.email)
     await use(request)

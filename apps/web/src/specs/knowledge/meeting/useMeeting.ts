@@ -6,6 +6,7 @@ import { useFlag } from '../../../shell/flags'
 import { useProjectEventsOf } from '../../design-docs/links-store'
 import type { PlayerHandle } from './MeetingPlayer'
 import { mayBeMeeting, MEETING_POINTS_FLAG } from './model'
+import { casesSoFar } from './needs'
 import { createMeetingStore, type MeetingClient, type MeetingState, type MeetingStore } from './store'
 
 /** While an agent reads, should its event get lost. */
@@ -25,7 +26,7 @@ export interface OpenMeeting {
   shown: { second: number; round: number } | null
   /** Shows the words of this second, and plays them where the recording is kept. */
   show(second: number): void
-  /** The card that a line of the text asked for. */
+  /** The card that a line of the text asked for, or the question that a link leads to. */
   card: { id: string; round: number } | null
   showCard(id: string): void
 }
@@ -49,7 +50,7 @@ export function useMeeting(client: MeetingClient, orgId: string, projectId: stri
   usePeriodicRefresh(() => {
     if (isRead) void store.load()
   }, REFRESH_MS)
-  const isReading = isRead && state.meeting?.reading?.state === 'reading'
+  const isReading = isRead && (state.meeting?.reading?.state === 'reading' || casesSoFar(state.meeting?.points ?? []).looking > 0)
   useEffect(() => {
     if (!isReading) return
     const timer = setInterval(() => void store.load(), READING_POLL_MS)

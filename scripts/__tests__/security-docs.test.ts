@@ -37,7 +37,8 @@ export const DOC_PATHS: Record<keyof SecurityDocs, string> = {
 /**
  * The plan's issue IDs (tracking issue #367): every prefix runs from 01 to this number. Issues added after the plan
  * (PLT-19 #568, PLT-20 #569, RUN-20 to RUN-22, OPS-17) count: the threat model names PLT-20's key providers. SRC is the
- * plan of #850: the relay (SRC-10, #913) is a component of its own.
+ * plan of #850: the relay (SRC-10, #913) is a component of its own. MCH is the epic #2297 of the plan #2293: machines of a customer
+ * (MCH-9, #2334) are one, too. Its numbers have one digit.
  */
 export const PLAN_ISSUES: Record<string, number> = {
   FND: 8,
@@ -50,9 +51,10 @@ export const PLAN_ISSUES: Record<string, number> = {
   HND: 6,
   OPS: 17,
   SRC: 17,
+  MCH: 11,
 }
 
-const PLAN_ID = new RegExp(`\\b(${Object.keys(PLAN_ISSUES).join('|')})-(\\d{2})\\b`, 'g')
+const PLAN_ID = new RegExp(`\\b(${Object.keys(PLAN_ISSUES).join('|')})-(\\d{1,2})\\b`, 'g')
 
 /** OPS-05 step 1: the components the threat model must name. */
 export const REQUIRED_COMPONENTS = [
@@ -76,6 +78,8 @@ export const REQUIRED_COMPONENTS = [
   "Customer's AI providers",
   // SRC-10 (#913) added it after OPS-05
   'Relay',
+  // MCH-9 (#2334) added it
+  "Program on a customer's own machines",
 ] as const
 
 /**
@@ -145,6 +149,7 @@ export const CHECKLIST_TOPICS: { topic: string; title: RegExp; mentions: string 
  * security-relevant folders later issues added (`modules/orgs`: PLT-04, organisations, members and invitations;
  * the migration runner and its expand-and-contract rules, `scripts/deploy`, and `deploy/promotions`, whose pull requests
  * promote a manifest to production: OPS-03; the relay in a customer's network, with what it is asked here: SRC-10;
+ * the program on a customer's own machines, with its connection here: MCH-9;
  * the parts of the agent Runtime that decide about an action, and that hold identities: AFD-2).
  */
 export const REQUIRED_OWNER_PATTERNS = [
@@ -169,6 +174,8 @@ export const REQUIRED_OWNER_PATTERNS = [
   'apps/cloud-runner/**',
   'apps/relay/**',
   'apps/platform-api/src/relay/**',
+  'apps/own-machine/**',
+  'apps/platform-api/src/modules/own-machines/**',
   'infra/**',
   '.github/workflows/**',
   'deploy/promotions/**',

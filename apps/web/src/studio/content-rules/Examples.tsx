@@ -138,7 +138,7 @@ function AllExamples({ examples, runs, mayWrite, onClose, onChange, onTry }: { e
               <p dir="auto" className="wrap-anywhere">{t('studio.contentRules.try.found.quote', { words: shortText(example.text, 200) })}</p>
               <p dir="auto" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-secondary">
                 {run && <Mark tone={STATES[run.state].tone}>{t(STATES[run.state].word)}</Mark>}
-                <span className="min-w-0 wrap-anywhere">{t(`studio.contentRules.at.${example.place}`)} · {t(`studio.contentRules.example.then.${example.then}`)}</span>
+                <span className="min-w-0 wrap-anywhere">{t(`studio.contentRules.at.${example.place}`)} · {t(`studio.contentRules.example.then.${example.then}`)}{example.agent && ` · ${t(`studio.contentRules.example.agent.${example.agent}`)}`}</span>
               </p>
               {run?.state === 'broken' ? <p dir="auto" className="wrap-anywhere">{brokenWords(t, run, example)}</p> : example.note !== '' && <p dir="auto" className="text-secondary wrap-anywhere">{example.note}</p>}
             </div>
@@ -154,6 +154,7 @@ function AllExamples({ examples, runs, mayWrite, onClose, onChange, onTry }: { e
   )
 }
 
+const AGENT = ['any', 'all', 'part', 'none'] as const
 const AREA = `${FIELD} w-full py-1.5`
 
 /** `kept`: the example that somebody changes. Null: a new one. */
@@ -166,6 +167,7 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
   const [place, setPlace] = useState(first.place)
   const [then, setThen] = useState(first.then)
   const [waits, setWaits] = useState(first.waits)
+  const [agent, setAgent] = useState<StudioRuleExampleText['agent']>(first.agent)
   const [isTouched, setTouched] = useState(false)
   const [isDeleting, setDeleting] = useState(false)
   const [there, setThere] = useState<StudioRuleExampleConflict | null>(null)
@@ -173,12 +175,14 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
   const close = () => { forget(); onClose() }
   const hidden = hiddenLines(lines)
   const problems = exampleProblems(t, text, hidden)
+  /** Only what comes in is held against the topics of an agent, and only when it goes on. */
+  const saysAgent = place === 'input' && then !== 'refuse'
   const wrong = isTouched ? problems : {}
   const show = (example: StudioRuleExampleText) => {
-    type('text', example.text); type('lines', example.hidden.join('\n')); type('note', example.note); setPlace(example.place); setThen(example.then); setWaits(example.waits)
+    type('text', example.text); type('lines', example.hidden.join('\n')); type('note', example.note); setPlace(example.place); setThen(example.then); setWaits(example.waits); setAgent(example.agent)
   }
   const save = () => run('save', async () => {
-    const example: StudioRuleExampleText = { place, text, then, waits, hidden, note: note.trim() }
+    const example: StudioRuleExampleText = { place, text, then, waits, hidden, ...(saysAgent && agent !== undefined && { agent }), note: note.trim() }
     try {
       if (over) await client.call('studio.contentRules.changeExample', { params: { orgId, exampleId: over.id }, body: { revision: over.revision, example } })
       else await client.call('studio.contentRules.addExample', { params: { orgId }, body: example })
@@ -245,6 +249,7 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
         <input type="checkbox" checked={waits} onChange={(event) => setWaits(event.target.checked)} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-rules-example-waits="" />
         <span>{t('studio.contentRules.example.waits')}</span>
       </label>
+      {saysAgent && <Choice<(typeof AGENT)[number]> name="example-agent" label={t('studio.contentRules.example.agent.label')} value={agent ?? 'any'} options={AGENT.map((one) => [one, t(`studio.contentRules.example.agent.${one}`)] as const)} onChange={(one) => setAgent(one === 'any' ? undefined : one)} />}
       <Area id={`${id}-note`} name="note" label={t('studio.contentRules.example.note')} hint={t('studio.contentRules.example.noteHint')} value={note} rows={2} maxLength={L.note} onChange={(value) => type('note', value)} />
       <Refused error={error} problemOf={tryProblem} />
     </SettingsDialog>
@@ -252,11 +257,12 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
 }
 
 /** "It goes on. Hidden: 4 May, Jonas Weber.": what the example that is there wants. */
-function summaryOfExample(t: TFunction, { then, waits, hidden, note }: StudioRuleExampleText): string {
+function summaryOfExample(t: TFunction, { then, waits, hidden, agent, note }: StudioRuleExampleText): string {
   return [
     `${t(`studio.contentRules.example.then.${then}`)}.`,
     ...(waits ? [`${t('studio.contentRules.example.waits')}.`] : []),
     t(hidden.length > 0 ? 'studio.contentRules.example.wants.hidden' : 'studio.contentRules.example.wants.nothing', { words: shortText(hidden.join(', '), 200) }),
+    ...(agent === undefined ? [] : [`${t(`studio.contentRules.example.agent.${agent}`)}.`]),
     ...(note === '' ? [] : [note]),
   ].join(' ')
 }

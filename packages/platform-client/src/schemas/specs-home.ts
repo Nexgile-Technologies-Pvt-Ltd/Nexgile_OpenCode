@@ -79,6 +79,7 @@ import { OPEN_POINT_KINDS } from './specs-open-point-kinds.ts'
 import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
 import { LearningSeen, SKILL_PROPOSAL_KINDS } from './specs-skill-proposals.ts'
+import { ProjectDepth } from './specs-page-depth.ts'
 import { SourceCounts } from './specs-sources.ts'
 import { PROJECT_STAGE_LISTS, UNTAKEN_ITEM_STATUSES, type PageAlertKind, type ProjectStageList } from './names-in-addresses.ts'
 import { TimeZone } from './workspaces.ts'
@@ -617,6 +618,8 @@ export const ProjectHome = z.strictObject({
   waits: ProjectWaits.optional(),
   /** SHL-4: what agents do in the project now, its first entries; not for who has a part of it. */
   agentsAtWork: AgentsAtWork.optional(),
+  /** DPH-6: how complete the pages of the features are. Absent: the switch `specs.full_depth` is off, or it could not be counted. */
+  depth: ProjectDepth.optional(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']
@@ -648,7 +651,12 @@ export type ProjectFirstStep = (typeof PROJECT_FIRST_STEPS)[number]
 /** The names of the people who may connect code that somebody without that right reads. */
 export const FIRST_STEPS_CONNECTORS = 3
 
-const FirstStepsSpec = z.strictObject({ slug: z.string().max(200), title: z.string().max(200) })
+const FirstStepsSpec = z.strictObject({
+  slug: z.string().max(200),
+  title: z.string().max(200),
+  /** DPH-7: it is the page of a feature, and `slug` its name. */
+  isFeature: z.literal(true).optional(),
+})
 export const ProjectFirstSteps = z.strictObject({
   /** The six in their order; none for somebody who may not write in the whole project, and could do none of them. */
   steps: z.array(z.strictObject({ step: z.enum(PROJECT_FIRST_STEPS), done: z.boolean() })).max(PROJECT_FIRST_STEPS.length),

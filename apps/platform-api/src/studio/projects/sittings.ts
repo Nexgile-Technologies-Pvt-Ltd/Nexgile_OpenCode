@@ -85,7 +85,7 @@ export async function listSittings(tx: OrgTx, projectId: string, before: number 
  * Why a version stays. `period`: it is what is left of an hour, a day or a month, so it is in no sitting any more. `entry`: the last one in
  * which an entry of the map stood that somebody took out.
  */
-export type KeptFor = 'comparison' | 'step' | 'pull_request' | 'words' | 'period' | 'entry'
+export type KeptFor = 'comparison' | 'step' | 'pull_request' | 'words' | 'period' | 'entry' | 'branch'
 
 /** From now on something has a link to these versions, so none of them goes. Writes nothing when that is known already. */
 export async function keepVersions(tx: OrgTx, projectId: string, versions: readonly number[], why: KeptFor): Promise<void> {

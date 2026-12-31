@@ -44,8 +44,8 @@ const SPEC_CASES: Array<{ kind: SpecDocKind; type: SpecType; level?: DesignLevel
 ];
 
 describe('the catalogue', () => {
-  test('25 types, unique, each a short lower-case name in one group', () => {
-    expect(TEMPLATE_TYPES).toHaveLength(25);
+  test('26 types, unique, each a short lower-case name in one group', () => {
+    expect(TEMPLATE_TYPES).toHaveLength(26);
     expect(new Set(TEMPLATE_TYPES).size).toBe(TEMPLATE_TYPES.length);
     for (const t of TEMPLATE_TYPES) {
       expect(t).toMatch(/^[a-z][a-z-]{0,63}$/);
@@ -58,6 +58,7 @@ describe('the catalogue', () => {
       ...Array(7).fill('product'),
       ...Array(5).fill('design'),
       'work_item',
+      'feature',
     ]);
   });
 

@@ -14,35 +14,36 @@
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
-import { type Asks, got, instant, sent, timeIn } from '../asking.ts'
+import { type Asks, got, instant, refusalIn, sent, timeIn } from '../asking.ts'
 import { isSameText, isText } from '../common.ts'
 import { noKind, type RecordField, type RecordKind, writtenFields } from '../fields.ts'
 import type { AppFunction, FieldReader, FunctionParts } from '../index.ts'
 import { listed, quoted, timeOf } from './common.ts'
 import { beginOf, dayIn, HOUR, middayOf } from './days.ts'
-import { type By, decoded, isOurs, nameOfWho, siteAt } from './files.ts'
+import { type By, isOurs, nameOfWho } from './files.ts'
+import { decoded, siteAt } from './sites.ts'
 
 // ── Which list ────────────────────────────────────────────────────────────────────────
 
 /** `<site>/<list>`: fabrikam.sharepoint.com,<guid>,<guid>/<guid>. */
 const LIST = /^([\w.-]+,[\w-]+,[\w-]+)\/([\w-]+)$/
-const LISTS = '/sites/{site}/lists/{list}'
+export const LISTS = '/sites/{site}/lists/{list}'
 const nameOfList = ({ list }: JsonObject): string => String(list).trim()
 /** Where the list lies that the input names, with its columns. `names`: the fields that somebody needs. */
-async function listIn({ input, fields }: Pick<FunctionParts, 'input' | 'fields'>, names: readonly string[] = []): Promise<{ there: RecordKind; at: JsonObject }> {
+export async function listIn({ input, fields }: Pick<FunctionParts, 'input' | 'fields'>, names: readonly string[] = []): Promise<{ there: RecordKind; at: JsonObject }> {
   const there = await fields(nameOfList(input), names)
   const [, site, list] = LIST.exec(there.at ?? '')!
   return { there, at: { site: site!, list: list! } }
 }
 const ITEM = /^[1-9]\d{0,9}$/
-function numberOf({ item }: JsonObject): string {
+export function numberOf({ item }: JsonObject): string {
   if (!isText(item) || !ITEM.test(item.trim())) throw new BadInput('"item" is the number of an entry in the list, such as "17".')
   return item.trim()
 }
 
-interface List { id: string; displayName?: string; name?: string; description?: string; webUrl?: string; list?: { hidden?: boolean; template?: string } }
+export interface List { id: string; displayName?: string; name?: string; description?: string; webUrl?: string; createdBy?: By; list?: { hidden?: boolean; template?: string } }
 /** A library of files is a list too, and has actions of its own. */
-const isLibrary = ({ list }: List): boolean => list?.template === 'documentLibrary'
+export const isLibrary = ({ list }: List): boolean => list?.template === 'documentLibrary'
 const findLists: AppFunction = async (parts) => {
   const site = await siteAt(parts, parts.input.site)
   const { all: lists } = await listed<List>(parts, '/sites/{site}/lists', parts.limit + 1, { values: { site: site.id }, query: { $select: 'id,displayName,description,webUrl,list' }, page: null, isSome: true }, (page) => page.filter((one) => !isLibrary(one) && one.list?.hidden !== true))
@@ -51,7 +52,8 @@ const findLists: AppFunction = async (parts) => {
 
 // ── Its columns ───────────────────────────────────────────────────────────────────────
 
-interface Column {
+export interface Column {
+  id?: string
   name: string
   displayName?: string
   description?: string
@@ -59,26 +61,30 @@ interface Column {
   readOnly?: boolean
   required?: boolean
   defaultValue?: JsonObject | null
-  text?: { maxLength?: number; allowMultipleLines?: boolean }
+  text?: { maxLength?: number; allowMultipleLines?: boolean; textType?: string }
   number?: { decimalPlaces?: string }
-  currency?: JsonObject
+  currency?: { locale?: string }
   boolean?: JsonObject
+  enforceUniqueValues?: boolean
+  indexed?: boolean
+  isSealed?: boolean
+  isDeletable?: boolean
   dateTime?: { format?: string }
   choice?: { allowTextEntry?: boolean; choices?: string[]; displayAs?: string }
-  lookup?: { allowMultipleValues?: boolean }
+  lookup?: { allowMultipleValues?: boolean; listId?: string; columnName?: string }
   personOrGroup?: { allowMultipleSelection?: boolean }
   calculated?: { outputType?: string }
 }
 /** Those that every list has. Graph gives them among the others, and nothing but their names tells them apart. */
 const OF_SHAREPOINT = new Set(['ContentType', 'Modified', 'Created', 'Author', 'Editor', 'Attachments', 'Edit', 'LinkTitle', 'LinkTitleNoMenu', 'DocIcon', 'ItemChildCount', 'FolderChildCount', 'AppAuthor', 'AppEditor', 'ID', 'ComplianceAssetId'])
 /** `_UIVersionString` is one too, and `_x0031__x002e_` is what somebody has called "1." */
-const isOfSharePoint = ({ name }: Column): boolean => OF_SHAREPOINT.has(name) || /^_(?!x[0-9a-f]{4}_)/i.test(name)
+export const isOfSharePoint = ({ name }: Column): boolean => OF_SHAREPOINT.has(name) || /^_(?!x[0-9a-f]{4}_)/i.test(name)
 /** A column that leads to somebody or to another entry gives a number below this name, and the words below its own one: https://learn.microsoft.com/en-us/graph/api/resources/fieldvalueset */
 const NUMBER = 'LookupId'
 const LINE = 255
 const LINES = 63_999
 
-function fieldsOf(column: Column): RecordField[] {
+export function fieldsOf(column: Column): RecordField[] {
   const { name, displayName, description, readOnly, required, defaultValue, text, number, currency, boolean, dateTime, choice, lookup, personOrGroup, calculated } = column
   const title = isText(displayName) ? displayName : name
   const named = (raw: string): Pick<RecordField, 'name' | 'key'> => { const mine = fieldNameOf(raw); return { name: mine, ...(mine !== raw && { key: raw }) } }
@@ -121,9 +127,15 @@ async function listAt(parts: Asks, kind: string): Promise<{ list: List; at: stri
   return { list, at: `${id}/${list.id}` }
 }
 const WHAT = 'id,displayName,webUrl,list'
+/** A list by its address or its number: for whoever needs the list itself and not its columns. */
+export async function listNamed(parts: Asks, text: string): Promise<{ site: string; list: string; title: string; webUrl?: string; list_: List }> {
+  const { list, at } = await listAt(parts, text.trim())
+  const [, site, number] = LIST.exec(at)!
+  return { site: site!, list: number!, title: list.displayName ?? '', ...(list.webUrl !== undefined && { webUrl: list.webUrl }), list_: list }
+}
 
 /** All entries of a short list. Whoever reads fields cannot follow a link, so what stands in it is asked for again. */
-async function all<One>(parts: Asks, path: string, values: JsonObject, query: Record<string, string> = {}): Promise<One[]> {
+export async function all<One>(parts: Asks, path: string, values: JsonObject, query: Record<string, string> = {}): Promise<One[]> {
   const found: One[] = []
   for (let next: Record<string, string> | null = query; next !== null; ) {
     const { value, '@odata.nextLink': link } = (await got(parts, path, { values, query: next })) as unknown as { value: One[]; '@odata.nextLink'?: string }
@@ -147,13 +159,13 @@ export const FIELDS: FieldReader = {
 
 // ── An entry ──────────────────────────────────────────────────────────────────────────
 
-interface Item { id: string; eTag?: string; webUrl?: string; createdDateTime?: string; lastModifiedDateTime?: string; createdBy?: By; lastModifiedBy?: By; deleted?: JsonObject; fields?: JsonObject }
+export interface Item { id: string; eTag?: string; webUrl?: string; createdDateTime?: string; lastModifiedDateTime?: string; createdBy?: By; lastModifiedBy?: By; deleted?: JsonObject; fields?: JsonObject }
 
 const keyOf = ({ name, key }: RecordField): string => key ?? name
 /** "Up to 12 lookup fields may be requested in a single query": https://learn.microsoft.com/en-us/graph/api/resources/fieldvalueset */
 const MOST_LOOKED_UP = 12
 /** What to ask for: the title, and the fields that the package wants. */
-function opened(there: RecordKind, own: readonly string[]): string {
+export function opened(there: RecordKind, own: readonly string[]): string {
   const wanted = there.fields.filter(({ name }) => own.includes(name))
   if (wanted.filter(({ wordsOf }) => wordsOf !== undefined).length > MOST_LOOKED_UP) throw new BadInput(`SharePoint gives at most ${MOST_LOOKED_UP} fields at once that name a person or another entry.`)
   // with the words goes their number: without it, "nobody" and "not told" look the same
@@ -162,7 +174,7 @@ function opened(there: RecordKind, own: readonly string[]): string {
 }
 
 /** Undefined: Graph did not say it. An empty column is not in its answer. */
-function valueIn(there: RecordKind, field: RecordField, values: JsonObject): Json | undefined {
+export function valueIn(there: RecordKind, field: RecordField, values: JsonObject): Json | undefined {
   const value = values[keyOf(field)]
   if (value === undefined || value === null) {
     const number = there.fields.find(({ name }) => name === field.wordsOf)
@@ -181,7 +193,7 @@ function numberIn(text: string): number {
 const ownIn = (there: RecordKind, own: readonly string[], values: JsonObject): JsonObject =>
   Object.fromEntries(there.fields.filter(({ name }) => own.includes(name)).flatMap((field): Array<[string, Json]> => { const value = valueIn(there, field, values); return value === undefined ? [] : [[field.name, value]] }))
 
-function shown(item: Item, there: RecordKind, own: readonly string[]): JsonObject {
+export function shownItem(item: Item, there: RecordKind, own: readonly string[]): JsonObject {
   if (!isText(item.id) || item.fields === undefined) throw new TypeError('This is no entry of a list.')
   return {
     item: item.id, title: titleIn(item.fields), link: item.webUrl ?? null, madeAt: timeOf(item.createdDateTime), madeBy: nameOfWho(item.createdBy), changedAt: timeOf(item.lastModifiedDateTime), changedBy: nameOfWho(item.lastModifiedBy),
@@ -195,7 +207,7 @@ const itemWith = async (parts: Asks, place: JsonObject, expand: string): Promise
 const readItem: AppFunction = async (parts) => {
   const item = numberOf(parts.input)
   const { there, at } = await listIn(parts, parts.own)
-  return shown(await itemWith(parts, { ...at, item }, opened(there, parts.own)), there, parts.own)
+  return shownItem(await itemWith(parts, { ...at, item }, opened(there, parts.own)), there, parts.own)
 }
 
 // ── A question ────────────────────────────────────────────────────────────────────────
@@ -234,6 +246,13 @@ function condition(there: RecordKind, { field: name, is, value }: Condition): st
 
 /** Without it, a question about a column without an index is refused at once. With it, a list with more than 5,000 entries may still refuse: https://learn.microsoft.com/en-us/graph/api/listitem-list */
 const ALSO_WITHOUT_INDEX = { Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' }
+/** Above 5,000 entries SharePoint searches only in columns with an index: https://support.microsoft.com/en-us/office/manage-large-lists-and-libraries-b8588dae-9387-48c2-9248-c24122f07c59 */
+async function tooLarge(parts: Asks, at: JsonObject, there: RecordKind, conditions: readonly Condition[]): Promise<BadInput> {
+  const { value } = (await got(parts, `${LISTS}/columns`, { values: at, query: { $select: 'name,displayName,indexed,hidden' } })) as unknown as { value: Column[] }
+  const [asked, indexed] = [new Set(conditions.map(({ field }) => keyOf(there.fields.find(({ name }) => name === field)!))), value.filter((column) => column.indexed === true && column.hidden !== true).map((column) => `"${column.displayName ?? column.name}"`)]
+  const without = value.filter((column) => asked.has(column.name ?? '') && column.indexed !== true).map((column) => `"${column.displayName ?? column.name}"`)
+  return new BadInput(`This list has more than 5,000 entries, and SharePoint finds something in it only by a column with an index.${without.length > 0 ? ` ${without.join(', ')} ${without.length > 1 ? 'have' : 'has'} none.` : ''} ${indexed.length > 0 ? `Ask for ${indexed.slice(0, 10).join(', ')} alone. ` : ''}Whoever looks after the list adds an index in its settings, under "Indexed columns".`)
+}
 const findItems: AppFunction = async (parts) => {
   const { input, own, limit } = parts
   const conditions = (Array.isArray(input.conditions) ? input.conditions : []) as unknown as Condition[]
@@ -241,8 +260,10 @@ const findItems: AppFunction = async (parts) => {
   const filter = [...conditions.map((one) => condition(there, one)), ...(isText(input.changedSince) ? [`fields/Modified ge ${quoted(instant(timeIn(input.changedSince, 'changedSince')))}`] : [])]
   const { all: items } = await listed<Item>(parts, `${LISTS}/items`, limit + 1, {
     values: at, query: { $expand: opened(there, own), $filter: filter.length === 0 ? null : filter.join(' and ') }, page: 200, ...(filter.length > 0 && { headers: ALSO_WITHOUT_INDEX }),
+  }).catch(async (error: unknown) => {
+    throw refusalIn(error) === 'server_refused' && /list view threshold/i.test((error as Error).message) ? await tooLarge(parts, at, there, conditions) : error
   })
-  return { items: items.map((item) => shown(item, there, own)) }
+  return { items: items.map((item) => shownItem(item, there, own)) }
 }
 
 // ── Changing ──────────────────────────────────────────────────────────────────────────
@@ -313,10 +334,10 @@ const makeItem: AppFunction = async (parts) => {
   const { there, at: values } = await listIn(parts, [...own, ...Object.keys(more)])
   const fields = written(there, more, true)
   const made = isText(known?.since) ? await madeSince(parts, values, known.since, there, more) : null
-  if (made !== null) return shown(await withNames(parts, values, made, there), there, own)
+  if (made !== null) return shownItem(await withNames(parts, values, made, there), there, own)
   if (known === null) await writeDown({ since: await latest(parts, values) })
   const { value } = await sent(parts, 'POST', `${LISTS}/items`, { values, body: { fields } })
-  return shown(await withNames(parts, values, value as unknown as Item, there), there, own)
+  return shownItem(await withNames(parts, values, value as unknown as Item, there), there, own)
 }
 
 const changeItem: AppFunction = async (parts) => {
@@ -333,7 +354,8 @@ const changeItem: AppFunction = async (parts) => {
   if (isAsAsked(there, more, before.fields ?? {})) return now(before.fields ?? {})
   if (isText(known?.version) && known.version !== version) throw new ChangedThere()
   if (known === null) await writeDown({ version })
-  const { value } = await sent(parts, 'PATCH', `${LISTS}/items/{item}/fields`, { values: place, body: fields, how: { ifVersion: version, mayRepeat: true } })
+  // not twice in one try: when it was done and SharePoint answers with a failure of its own, the second one would be told of another version. The next try reads first
+  const { value } = await sent(parts, 'PATCH', `${LISTS}/items/{item}/fields`, { values: place, body: fields, how: { ifVersion: version } })
   return now(value as JsonObject)
 }
 

@@ -12,7 +12,11 @@
  * The built-in text of each type is exactly what the code writes when a project has no template of its own
  * (`buildStarterDocument`, `STARTER_PROJECT_DOCS`, `newDesignDocMarkdown`), with the placeholders where the title and
  * the description go. A project without a template of a type keeps the code's own path, byte for byte.
+ *
+ * DPH-2: the type `feature` differs in three things (`feature-template.ts`): `{{description}}` is not filled in, its
+ * text is shorter, and an organisation's text also counts in a project that exists and has none of its own.
  */
+import { builtInFeatureTemplate } from './feature-template.ts';
 import type { DesignLevel } from './flows.ts';
 import { newDesignDocMarkdown, STARTER_PROJECT_DOCS, TODAY_PLACEHOLDER, type DesignScope, type ProjectDocKind } from './project-docs.ts';
 import { buildStarterDocument, type SpecStarter } from './starter-documents.ts';
@@ -23,12 +27,12 @@ import type { SpecDocKind, SpecType } from './types.ts';
 export { DESCRIPTION_PLACEHOLDER, PREFIX_PLACEHOLDER, renderedTemplateBytes, renderTemplate, TITLE_PLACEHOLDER, type TemplateValues } from './template-render.ts';
 
 /** Where a template type belongs, the group the settings tab lists it under. */
-export type TemplateGroup = 'spec' | 'product' | 'design' | 'work_item';
+export type TemplateGroup = 'spec' | 'product' | 'design' | 'work_item' | 'feature';
 
 /**
  * Every template type, in the order the settings tab lists them: a spec's documents (each branch of
  * `buildStarterDocument`), the starter product and steering documents (`<kind>-<name>`), each system design scope,
- * and a work item's description.
+ * a work item's description, and the page of a feature (DPH-2, behind `specs.full_depth`).
  */
 export const TEMPLATE_TYPES = [
   'spec-requirements',
@@ -56,6 +60,7 @@ export const TEMPLATE_TYPES = [
   'system-design-decision',
   'system-design-feature',
   'work-item',
+  'feature',
 ] as const;
 
 export type TemplateType = (typeof TEMPLATE_TYPES)[number];
@@ -71,6 +76,7 @@ export function templateGroup(type: TemplateType): TemplateGroup {
   if (type.startsWith('spec-')) return 'spec';
   if (type.startsWith('system-design-')) return 'design';
   if (type === 'work-item') return 'work_item';
+  if (type === 'feature') return 'feature';
   return 'product';
 }
 
@@ -136,7 +142,7 @@ const SPEC_TEMPLATE_SOURCES: Readonly<Record<SpecTemplateType, { kind: SpecDocKi
 /**
  * The built-in text of a template type: what the code writes for it, with {@link TITLE_PLACEHOLDER} for the title
  * and {@link DESCRIPTION_PLACEHOLDER} where a spec's description goes. A work item's description has no built-in
- * text (a new work item starts empty, as it always has). GRN-9: with a project's writing `standard`, the requirements
+ * text (a new work item starts empty, as it always has). The page of a feature (DPH-2) is `feature-template.ts`'s. GRN-9: with a project's writing `standard`, the requirements
  * template follows it, {@link PREFIX_PLACEHOLDER} standing for the prefix of stable IDs. LNG-3: the templates of spec
  * and system design documents are in the standard's language; the starter product and steering documents, which coding
  * agents read, are English.
@@ -164,6 +170,8 @@ export function builtInTemplate(type: TemplateType, standard?: RequirementsStand
       return newDesignDocMarkdown('decision', title, { language, today: TODAY_PLACEHOLDER });
     case 'work-item':
       return '';
+    case 'feature':
+      return builtInFeatureTemplate(language);
     default: {
       const starter = STARTER_PROJECT_DOCS.find((d) => `${d.kind}-${d.name}` === type);
       return starter?.markdown ?? '';

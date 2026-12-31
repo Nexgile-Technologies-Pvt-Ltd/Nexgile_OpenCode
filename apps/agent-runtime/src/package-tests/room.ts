@@ -236,6 +236,8 @@ export class ProgramRoom implements Room {
       return all
     }, 'tests.asks')
     const open = found.filter(({ row }) => row.state === 'open')
+    // those who can still answer are enough to settle it, so the test may have one more answer
+    const several = new Set(await store.inArea(areaId, async (tx) => (await Promise.all(open.map(async ({ kind, row: { id } }) => ((await listOutside(tx, kind, id)).some(({ enough }) => enough !== null) ? [id] : [])))).flat(), 'tests.several'))
     // whoever decides alone about their own request is asked by their name, and a test knows them by the role that the package names
     const roles = new Map<string, string>()
     for (const one of open) {
@@ -247,7 +249,7 @@ export class ProgramRoom implements Room {
     return open.map(({ kind, row, isOfSystem }) => ({
       id: row.id, kind, isOfSystem, title: row.title, step: this.callers.get(row.runId) ?? row.requestKey, place: `${this.before.get(row.runId) ?? ''}${row.requestKey}`, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
       role: roles.get(row.id) ?? (row.role === null ? 'the person who was asked' : `role:${row.role}`), standInRole: row.standIn && `role:${row.standIn}`,
-      peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1,
+      peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1, ...(several.has(row.id) && { isOfSeveral: true }),
     }))
   }
 
@@ -340,6 +342,7 @@ export class ProgramRoom implements Room {
     const base = { areaId, outsideId: one.id, saw: `What a test showed for "${row.title}".` }
     const given = async () => {
       if (kind === 'approval') return approvals.decideOutside({ ...base, approvalId: row.id, answer: answer === 'yes' ? 'yes' : 'no', reason: reason ?? (answer === 'yes' ? null : 'The test says no.') })
+      if (answer === 'no') return questions.answerOutside({ ...base, questionId: row.id, declines: reason ?? 'The test says no.' })
       const filled = await this.withFiles(row.id, { outsideId: one.id }, value)
       return filled.kind === 'taken' ? questions.answerOutside({ ...base, questionId: row.id, answer: filled.value }) : filled
     }

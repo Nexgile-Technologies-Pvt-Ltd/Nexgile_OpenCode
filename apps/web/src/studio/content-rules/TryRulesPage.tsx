@@ -30,10 +30,12 @@ import { studioContentRulesPath, studioRulesTryPath } from '../paths'
 import { useKept, useKeptFresh } from '../tests/use-kept'
 import { triedLines } from '../sentences/words'
 import { studioProblem } from '../studio-errors'
-import { useUnsentText } from '../unsent'
+import { keepUnsent, unsentOf, useUnsentText } from '../unsent'
 import { AskRuntime } from './AskRuntime'
 import { BeginWith } from './BeginWith'
 import { ExamplesCard } from './Examples'
+import { FitCard, TalkCard } from './Fit'
+import { afterTried, fitSaid, isTalk, type Talk } from './fit-words'
 import { Card, Choice, Refused } from './parts'
 import { ReadCard, readProblem, SentencesCard, withFile } from './Sentences'
 import { FoundCard, ReadsCard } from './TriedText'
@@ -78,12 +80,15 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
   const trying = useTry(client, orgId)
   const { answered, busy } = trying
   const [read, setRead] = useUnsentText(`rules.try.read.${orgId}`)
+  const talkPlace = `rules.try.before.${orgId}`
+  const [talk, setTalk] = useState<Talk>(() => unsentOf(talkPlace, isTalk) ?? [])
+  const changeTalk = (next: Talk) => { keepUnsent(talkPlace, next.length === 0 ? null : next); setTalk(next) }
   const readField = useRef<HTMLTextAreaElement>(null)
 
   const rules = whichOf(chosen.rules, page)
   const place: ContentPlace = CONTENT_PLACES.find((one) => one === chosen.place) ?? 'input'
   const project = projects.find((one) => one.id === chosen.project) ?? null
-  const now: Asked = { rules, place, projectId: project?.id ?? null, revision: revisionOf(page, rules), text, read }
+  const now: Asked = { rules, place, projectId: project?.id ?? null, revision: revisionOf(page, rules), text, read, before: place === 'input' ? talk : [] }
   const latest = useRef(now)
   latest.current = now
 
@@ -105,7 +110,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
     !sentences ? [] : sentences.claims === 0 ? triedLines(t, sentences) : [t('studio.sentences.done', { held: formatNumber(sentences.held), claims: formatNumber(sentences.claims) }), ...triedLines(t, sentences)]
   const resultWords = (tried: Parameters<typeof foundLines>[1], at: ContentPlace): string => {
     const count = foundLines(t, tried, at).length + tried.more
-    return [t('studio.contentRules.try.done', { count, number: formatNumber(count) }), ...endWords(t, tried, at).map((line) => line.text), ...sentencesWords(tried)].join(' ')
+    return [t('studio.contentRules.try.done', { count, number: formatNumber(count) }), ...endWords(t, tried, at).map((line) => line.text), ...(tried.fit ? [fitSaid(t, tried.fit)] : []), ...sentencesWords(tried)].join(' ')
   }
 
   const file = useFile(client, orgId, ({ name, text: taken }) => {
@@ -130,7 +135,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
   /** An example holds for every project, so what becomes of it is asked without the rules of one. */
   const keep = async (): Promise<StudioRuleExampleText | null> => {
     if (isWrong()) return null
-    const asked: Asked = { ...latest.current, projectId: null }
+    const asked: Asked = { ...latest.current, projectId: null, before: [] }
     const base: StudioRuleExampleText = { place: asked.place, text: asked.text, then: 'pass', waits: false, hidden: [], note: '' }
     // too long for one: the form says so, and the person takes the part that counts
     if (asked.text.length > L.exampleChars) return base
@@ -187,6 +192,8 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
             <p role="status" className="text-label-sm text-secondary wrap-anywhere empty:sr-only" data-rules-file={file.reading ?? undefined}>{file.reading !== null && t('studio.contentRules.try.file.reading', { name: file.reading })}</p>
             <Refused error={file.error} problemOf={tryProblem} />
           </Card>
+          {/* only the rules about topics and sense ask what was said before */}
+          {place === 'input' && (talk.length > 0 || answered?.answer.tried.fit) && <TalkCard talk={talk} onChange={changeTalk} onSay={setSaid} />}
           <ReadCard field={readField} form={id} read={read} problem={tooLong} file={readFile} full={full} onChange={(next) => { setRead(next); setFull(null) }} onCheck={() => { if (busy === null) void check() }} />
           {trying.error !== null && (
             <div className="flex min-w-0 flex-col items-start gap-2" data-rules-try-refused="">
@@ -198,6 +205,20 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
           <SentencesCard of={answered} isOld={isOld}>{asksWhere === 'sentences' && askRuntime}</SentencesCard>
         </div>
         <div className="flex min-w-0 flex-col gap-4">
+          {answered && (
+            <FitCard
+              of={answered} isOld={isOld}
+              onGoOn={() => {
+                changeTalk(afterTried(talk, text, answered.answer.tried.fit!))
+                setText('')
+                setTouched(false)
+                setSaid(t('studio.contentRules.talk.wentOn'))
+                field.current?.focus()
+              }}
+            >
+              {asksWhere === 'fit' && askRuntime}
+            </FitCard>
+          )}
           <FoundCard of={answered} place={place}>{asksWhere === 'found' && askRuntime}</FoundCard>
           {examples.error !== null && <Problem error={examples.error} onRetry={examples.again} />}
           {(examples.list || examples.error === null) && (
@@ -207,7 +228,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
                 if (text.trim() !== '' && text !== example.text) setBefore({ text, after: example.text })
                 setText(example.text)
                 onChoose({ place: example.place, project: null })
-                void trying.ask({ rules, place: example.place, projectId: null, revision: revisionOf(page, rules), text: example.text, read }).then((next) => { if (next) setSaid(resultWords(next.answer.tried, next.asked.place)) })
+                void trying.ask({ rules, place: example.place, projectId: null, revision: revisionOf(page, rules), text: example.text, read, before: [] }).then((next) => { if (next) setSaid(resultWords(next.answer.tried, next.asked.place)) })
               }}
             />
           )}

@@ -22,6 +22,8 @@ import { addWrites, indexDocument, indexing, indexOpenPoint, indexSpec, indexTes
 export const SEARCH_HANDLER = 'search.index'
 /** Imported test cases that one transaction indexes. */
 const IMPORT_BATCH = 200
+/** Work items from the past that one transaction indexes. */
+const PAST_ITEM_BATCH = 200
 /** Skills of a new project that one transaction indexes: each is a whole document. */
 const SKILL_BATCH = 20
 
@@ -47,6 +49,8 @@ export const SEARCH_ACTIVITY_VERBS = [
   'specs.work_item.canceled',
   'specs.work_item.restored',
   'specs.work_item.deleted',
+  // PAS-2: the finished work of the past, many items at once without an entry of their own
+  'specs.past_work.changed',
   // TST-1: test cases (by key and title)
   'specs.test_case.created',
   'specs.test_case.updated',
@@ -155,6 +159,24 @@ const indexImport = (env: SearchIndexEnv, entry: SpecsActivityEntry, importId: s
     index: indexTestCase,
   })
 
+/** The work items that were taken over from the past of the code and that search does not know yet. Those that are taken back leave it with their rows. */
+const indexPastWork = (env: SearchIndexEnv, entry: SpecsActivityEntry): Promise<IndexWrite> =>
+  indexMany(env, entry, {
+    objectType: 'past_work',
+    objectId: entry.objectId,
+    batch: PAST_ITEM_BATCH,
+    name: 'specs.search.index_past_work',
+    next: async (tx, after) =>
+      (
+        await tx.named('specs.search.past_items')<{ id: string }>`
+          select w.id from work_items w
+          where w.org_id = ${tx.orgId} and w.project_id = ${entry.projectId} and w.from_past and (${after}::uuid is null or w.id > ${after}::uuid)
+            and not exists (select 1 from spec_search_chunks c where c.org_id = w.org_id and c.object_type = 'work_item' and c.object_id = w.id)
+          order by w.id limit ${PAST_ITEM_BATCH}`
+      ).map((row) => row.id),
+    index: indexWorkItem,
+  })
+
 /** The skills of a project that search does not know yet. */
 const indexProjectSkills = (env: SearchIndexEnv, entry: SpecsActivityEntry): Promise<IndexWrite> =>
   indexMany(env, entry, {
@@ -178,6 +200,7 @@ export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivity
   env.beforeActivityWrite?.(entry)
   const data = (entry.data ?? {}) as Record<string, unknown>
   if (entry.verb === 'specs.test_cases.imported') return indexImport(env, entry, String(data.importId))
+  if (entry.verb === 'specs.past_work.changed') return data.change === 'taken_over' ? indexPastWork(env, entry) : NO_WRITE
   if ((PROJECT_SKILL_VERBS as readonly string[]).includes(entry.verb)) return indexProjectSkills(env, entry)
   return indexing((contracts) => env.db.withOrg(
     entry.orgId,

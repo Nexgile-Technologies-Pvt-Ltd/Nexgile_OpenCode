@@ -42,6 +42,7 @@ import { allowedSpecsActions, findLiveProject, refuseReadOnly } from '../authz.t
 import { arrangeFeatures, liveFeatures, type ArrangedFeature } from '../feature-tree.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { HOLDS } from '../rule-certainty.ts'
 import { mergeOfPlan } from '../product-merges/store.ts'
 import { readClosing } from './closing/store.ts'
 import { deleteProposals, readProposals, setProposals, type ProposalRow } from './proposals.ts'
@@ -480,7 +481,7 @@ async function copiedRules(tx: OrgTx, plan: PlanRow, copies: ReadonlyArray<{ ite
       and not exists (select 1 from parity_targets t where t.org_id = i.org_id and t.item_id = i.id) order by i.parent_id, i.position, i.id`
   const rules = await tx.named('specs.parity.copied_rules')<{ id: string; documentId: string; title: string; ref: string | null; text: string }>`
     select r.id, r.document_id as "documentId", d.title, r.ref, r.text from feature_rules r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id
-    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(copies.map((c) => c.featureId))}::uuid[]) and r.gone_at is null order by r.document_id, r.position, r.id`
+    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(copies.map((c) => c.featureId))}::uuid[]) and r.gone_at is null and ${HOLDS(tx, tx.fragment`r`)} order by r.document_id, r.position, r.id`
   const copyOf = new Map(copies.map((c) => [c.itemId, c.featureId]))
   const left = Map.groupBy(rules, (r) => `${r.documentId} ${digestOf(r.text)}`)
   return old.flatMap((i): TargetRow[] => {

@@ -35,7 +35,7 @@ export const ACQUIRE_TIMEOUT_MS = 5000
 const PING_SILENCE_MS = 3000
 
 const WRITES =
-  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_cancel_backend|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|count_budget_times|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules)\b/i
+  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_cancel_backend|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|count_budget_times|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules|count_sums|let_results_leave)\b/i
 const isRead = new WeakMap<TemplateStringsArray, boolean>()
 
 /**
@@ -96,6 +96,24 @@ async function giveProgramRole(ownerUrl: string, programUrl: string): Promise<vo
 }
 
 /**
+ * The policies that are for the owner of the tables alone name its login, and that is another one where a dump came into the database of another login. `pg_restore` leaves them out there
+ * (docs/agents/restore.md), and without them the owner finds nothing by words. Every one that a migration makes `to current_user` stands here, each under a name of its table.
+ */
+export const OWNERS_POLICIES: readonly (readonly [table: string, policy: string])[] = [['search_parts', 'found_by_words'], ['agent_memory_search', 'found_by_words']]
+async function keepOwnersPolicies(sql: SQL): Promise<void> {
+  for (const [table, policy] of OWNERS_POLICIES) {
+    const [found] = (await sql`
+      select pg_get_userbyid(c.relowner) as owner, exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = ${policy} and p.polroles = array[c.relowner]) as "isThere"
+      from pg_class c where c.oid = to_regclass(${`public.${table}`})`) as Array<{ owner: string; isThere: boolean }>
+    if (!found || found.isThere) continue
+    await sql.begin(async (tx) => {
+      await tx`drop policy if exists ${tx(policy)} on ${tx(table)}`
+      await tx`create policy ${tx(policy)} on ${tx(table)} for select to ${tx(found.owner)} using (true)`
+    })
+  }
+}
+
+/**
  * How often a migration begins again when the work of the programs that still run was in its way. They work while the tables change, so a deadlock or a lock
  * that does not come is to be expected on a busy database, and a start that ends for it would only be tried again by whoever started it.
  */
@@ -144,6 +162,7 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
       insert into program_versions (migration, version, needs)
       select migration, ${options.version}, needs from jsonb_to_recordset(${JSON.stringify(known)}::text::jsonb) as known (migration int, needs int)
       on conflict (migration) do nothing`
+    await keepOwnersPolicies(sql)
   } catch (err) {
     throw storeError(err, 'program_versions')
   } finally {
@@ -233,10 +252,15 @@ export interface OpenStoreOptions {
   onInside?(calls: { outer: string; inner: string }): void
 }
 
+export interface InAreaOptions {
+  /** Each statement of this work may take so long, in milliseconds. Only for something that a person waits for beside their page, and never for many at once: it keeps a connection all that time. */
+  patienceMs?: number
+}
+
 export interface Store {
   readonly objects: ObjectStore
   /** Runs `work` in one transaction that sees this area alone. When `work` fails, nothing of it stays. */
-  inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name?: string): Promise<T>
+  inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name?: string, options?: InAreaOptions): Promise<T>
   /** Runs `work` in one transaction over all areas. Only for what has no area yet: sign-in, keys, schedules, the list of areas. */
   asAdministrator<T>(work: (tx: AdminTx) => Promise<T>, name?: string): Promise<T>
   /** Keeps a value of a run before the transaction that names it (`values.ts`). */
@@ -378,7 +402,7 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     }
   }
 
-  async function run<Tx extends AreaTx | AdminTx, T>(tx: Tx, name: string, work: (tx: Tx) => Promise<T>): Promise<T> {
+  async function run<Tx extends AreaTx | AdminTx, T>(tx: Tx, name: string, work: (tx: Tx) => Promise<T>, { patienceMs }: InAreaOptions = {}): Promise<T> {
     if (closed) throw new StoreError('closed', 'The store is closed.')
     // whoever waits for a second connection while holding one can wait for others who do the same, until all of them give up. A test says it at once
     const outer = holding.getStore()
@@ -391,12 +415,13 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     const answer = Promise.withResolvers<T>()
     const whole = (async () => {
       release = await gate.acquire(name)
-      await orSilent(pool, silenceMs, name, async (connections, watch) => {
+      await orSilent(pool, patienceMs === undefined ? silenceMs : patienceMs + ANSWER_GRACE_MS, name, async (connections, watch) => {
         // a new connection is a question too
         const raw = await watch.ask(connections.reserve())
         const inTransaction = async (sql: SqlTag, part: FragmentTag): Promise<T> => {
           bindSql(tx, { sql, part, setBy: options.setConnections ?? null })
           try {
+            if (patienceMs !== undefined) await sql`select set_config('statement_timeout', ${String(patienceMs)}, true)`
             return await holding.run(mine, () => work(tx))
           } finally {
             mine.isOpen = false
@@ -424,8 +449,8 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
 
   return {
     objects,
-    async inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name = 'area') {
-      return run<AreaTx, T>({ area: assertAreaId(area) }, name, work)
+    async inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name = 'area', options?: InAreaOptions) {
+      return run<AreaTx, T>({ area: assertAreaId(area) }, name, work, options)
     },
     async asAdministrator<T>(work: (tx: AdminTx) => Promise<T>, name = 'admin') {
       return run<AdminTx, T>({ area: '*' }, name, work)

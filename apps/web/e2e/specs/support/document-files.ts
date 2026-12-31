@@ -24,23 +24,29 @@ export async function saved(page: Page, act: () => Promise<void>) {
 }
 
 /**
- * A JSON file that a link of the page saves. Playwright's WebKit shows such a file in the tab even when it is sent as an attachment (Safari
- * saves it): there the answer that the link opened has to say that it is one, and the page comes back afterwards.
+ * A file of plain text, Markdown or JSON that `act` saves. Playwright's WebKit shows such a file in the tab even when it is sent as an
+ * attachment (Safari saves it): there the answer that came into the tab has to say that it is one, and the page comes back afterwards.
  */
-export async function savedJson(page: Page, link: Locator): Promise<{ name: string; bytes: Uint8Array }> {
+export async function savedText(page: Page, act: () => Promise<void>): Promise<{ name: string; bytes: Uint8Array }> {
   if (page.context().browser()?.browserType().name() !== 'webkit') {
-    const { name, path } = await saved(page, () => link.click())
+    const { name, path } = await saved(page, act)
     return { name, bytes: new Uint8Array(readFileSync(path)) }
   }
   const opened = page.waitForResponse(r => r.request().isNavigationRequest() && r.request().frame() === page.mainFrame() && r.status() === 200)
-  await link.click()
+  await act()
   const file = await opened
   const said = file.headers()['content-disposition'] ?? ''
   expect(said).toMatch(/^attachment;/)
   const bytes = new Uint8Array(await file.body())
   await page.goBack()
-  await expect(link).toBeVisible()
   return { name: decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(said)![1]!), bytes }
+}
+
+/** A JSON file that a link of the page saves. */
+export async function savedJson(page: Page, link: Locator): Promise<{ name: string; bytes: Uint8Array }> {
+  const file = await savedText(page, () => link.click())
+  await expect(link).toBeVisible()
+  return file
 }
 
 export async function savedWord(page: Page, act: () => Promise<void>) {

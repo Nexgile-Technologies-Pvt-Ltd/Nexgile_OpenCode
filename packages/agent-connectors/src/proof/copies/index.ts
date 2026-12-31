@@ -2,6 +2,7 @@
 import type { CopyRecord } from '../copy.ts'
 
 export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> = {
+  apollo: async () => (await import('./apollo.json', { with: { type: 'json' } })).default,
   asana: async () => (await import('./asana.json', { with: { type: 'json' } })).default,
   box: async () => (await import('./box.json', { with: { type: 'json' } })).default,
   calendly: async () => (await import('./calendly.json', { with: { type: 'json' } })).default,
@@ -17,10 +18,13 @@ export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> =
   'google-maps': async () => (await import('./google-maps.json', { with: { type: 'json' } })).default,
   'google-workspace': async () => (await import('./google-workspace.json', { with: { type: 'json' } })).default,
   hubspot: async () => (await import('./hubspot.json', { with: { type: 'json' } })).default,
+  instagram: async () => (await import('./instagram.json', { with: { type: 'json' } })).default,
+  instantly: async () => (await import('./instantly.json', { with: { type: 'json' } })).default,
   intercom: async () => (await import('./intercom.json', { with: { type: 'json' } })).default,
   jira: async () => (await import('./jira.json', { with: { type: 'json' } })).default,
   'jira-data-center': async () => (await import('./jira-data-center.json', { with: { type: 'json' } })).default,
   linear: async () => (await import('./linear.json', { with: { type: 'json' } })).default,
+  linkedin: async () => (await import('./linkedin.json', { with: { type: 'json' } })).default,
   'microsoft-365': async () => (await import('./microsoft-365.json', { with: { type: 'json' } })).default,
   notion: async () => (await import('./notion.json', { with: { type: 'json' } })).default,
   salesforce: async () => (await import('./salesforce.json', { with: { type: 'json' } })).default,
@@ -33,5 +37,7 @@ export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> =
   todoist: async () => (await import('./todoist.json', { with: { type: 'json' } })).default,
   trello: async () => (await import('./trello.json', { with: { type: 'json' } })).default,
   workday: async () => (await import('./workday.json', { with: { type: 'json' } })).default,
+  x: async () => (await import('./x.json', { with: { type: 'json' } })).default,
+  youtube: async () => (await import('./youtube.json', { with: { type: 'json' } })).default,
   zendesk: async () => (await import('./zendesk.json', { with: { type: 'json' } })).default,
 }

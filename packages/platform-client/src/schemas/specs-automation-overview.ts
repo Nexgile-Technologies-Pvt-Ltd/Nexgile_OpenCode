@@ -22,6 +22,7 @@ import { z } from 'zod'
 import { AUTOMATION_LIMITS, AUTOMATION_RUN_STATUSES, AUTOMATION_SKIP_REASONS } from '../automations.ts'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { AutomationMonthCost } from './specs-automation-offers.ts'
 import { AutomationPerson, AutomationRun, RecommendedEntryId, RecommendedTrigger } from './specs-automations.ts'
 
 /** The six lines, in the order of the work; the same list as `IDEA_TO_CODE_LINES` of `@nexgile/spec-model/automations/lines`. */
@@ -118,6 +119,11 @@ export const AutomationLine = z.strictObject({
   }),
   /** `compare` only: the project's repositories whose pushes can start it, and how many of them it looks at. */
   repositories: z.strictObject({ all: Count, covered: Count }).nullable(),
+  /**
+   * SWI-1: what a month costs, for the lines that are offered at their moment, and what the line would have done since the first of the
+   * month (`would`; null: it is on). Absent for the other lines, and while `specs.full_depth` is off.
+   */
+  month: z.strictObject({ cost: AutomationMonthCost, would: z.strictObject({ runs: Count, usd: Usd.nullable() }).nullable() }).optional(),
 })
 export type AutomationLine = z.infer<typeof AutomationLine>
 

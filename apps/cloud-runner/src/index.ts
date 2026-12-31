@@ -32,6 +32,7 @@
  * the working folder, so the root one's network-interceptor preload does not patch the runner itself.
  */
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
@@ -40,22 +41,25 @@ import { makeProcessNonDumpable } from './harden-process.ts'
 import { ACTIVITY_POLL_MS, ActivityTracker, PERSON_ACTIVE_MS } from './activity.ts'
 import { AutoResume } from './auto-resume.ts'
 import { startBackgroundWork } from './background-start.ts'
-import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
+import { isFeatureDisabled, isFeatureEnabled, keepEnabledFeaturesIn, onDisabledFeaturesChanged, onEnabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
 import { CLOUD_SIGNIN_POLICY, enabledSignIns, setTestEnabledSignIns } from './providers/signin-policy.ts'
 import { withStandIns } from './key-proxy/stand-ins.ts'
 import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
 import { connectionErrorReporter } from './providers/org-ai-connection-errors.ts'
 import type { RunnerLibrarySkills } from './library-skills.ts'
-import { threadNotifier } from './notifications.ts'
+import { threadNotifier, threadWaitOverNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
+import { createTaskStarts, taskRunNotifier } from './task-starts.ts'
+import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
 import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
 import type { Heartbeat } from './heartbeat.ts'
+import { createRunnerPreviews, previewTokenVerifier, PREVIEW_CHATS_FILE } from './previews.ts'
 import { logEvent, onLogEvent, registerSecretValue, runnerLogger, type RunnerLogEvent } from './log.ts'
 import { incrementCounter, setGauge } from './runner-metrics.ts'
 import { captureConsole, debugFromEnv, engineLoggerFor } from './telemetry/logger.ts'
@@ -77,6 +81,9 @@ import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, installSignalHandlers } from './shutdown.ts'
+import { MachineLoadReader } from './machine-load.ts'
+import { VolumeHold } from './volume-hold.ts'
+import { BUILD_WORKSPACE_KIND, buildHost, environmentOf, leaveForCopy, volumeFrom } from './environment/start.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
 import { claimVolume, EXIT_TEMPFAIL, scaledVolumeTimings, VolumeClaimError, type VolumeClaim } from './volume.ts'
 
@@ -223,6 +230,9 @@ if (cfg.claimVolume) {
       workspaceId: cfg.workspaceId,
       runnerId: cfg.runnerId,
       endedRunnerIds: cfg.endedRunnerIds,
+      ...(cfg.copyOf ? { copyOf: cfg.copyOf } : {}),
+      // MCH-3: a new disk that is the copy of a build's
+      ...(cfg.volumeFrom ? { from: volumeFrom(cfg)! } : {}),
       timings: scaledVolumeTimings(cfg.timeScale),
       onLeaseLost: holder => fail(`volume lease taken over by runner ${holder ?? 'unknown'}; stopping so two runners never write one volume`, EXIT_TEMPFAIL),
     })
@@ -433,6 +443,11 @@ if (sandboxForced) {
   registerReadinessCheck('git_sandbox', () => gitSandbox?.ready() ?? false)
 }
 
+// MCH-3: the machine of a build has nobody who works in it, so it goes without what only people and agents use. Any other
+// workspace may have begun with the disk of one: its checkouts are there already, and its commands get the variables.
+const building = session?.registration.workspace.kind === BUILD_WORKSPACE_KIND
+const environment = building ? null : environmentOf(cfg, { newDisk: volume?.firstStart ?? false })
+
 // RUN-03: Git and GitHub access, before the engine loads (the clones run while it does).
 let github: GitHubAccessHandle | null = null
 if (platformApi && session) {
@@ -443,6 +458,7 @@ if (platformApi && session) {
       api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 5_000, backoffMs: 500 * cfg.timeScale }),
       sessionToken: session.token,
       registration: session.registration,
+      ...(environment ? { prepared: environment.prepared } : {}),
     })
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error), 1)
@@ -504,7 +520,7 @@ if (orgPolicyFile) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { SessionManager, keepTurnPersonsIn, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit, watchIdleAgents },
+  { SessionManager, keepTurnPersonsIn, turnPersonOf, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit, watchIdleAgents },
   { initModelRefreshService, setFetcherPlatform, getModelRefreshService },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
@@ -514,7 +530,7 @@ const [
   { installRunnerHosts },
   { ensureEngineWorkspace },
   { installRunnerCredentials },
-  { setExtraCommandEnv },
+  { setExtraCommandEnv, setPlainCommandEnv },
   { CLAUDE_AUTH_ENV_KEYS },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
@@ -547,6 +563,9 @@ const [
   { createRunnerLibrarySkills },
   { createRunnerWebReader },
   { createSpecsConnection, turnPersonsStore },
+  { startPersonGit },
+  { createRepositoryWiki },
+  { EnvironmentBuilds },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -592,12 +611,23 @@ const [
   import('./library-skills.ts'),
   import('./web-reader.ts'),
   import('./specs-connection.ts'),
+  import('./person-git/start.ts'),
+  import('./repository-wiki.ts'),
+  import('./environment/channels.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // CWK-1: the specs of the workspace's repositories in its chats (none without a platform). A turn waits for the answer, so
 // this helper gives up sooner than the others.
 const specsConnection = platformApi && session
   ? createSpecsConnection({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 3_000, backoffMs: 250 * cfg.timeScale }), token: session.token, configDir: cfg.configDir })
+  : null
+// PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
+const personGit = platformApi && session && github && !building
+  ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token })
+  : null
+// WIS-3: the wikis of the workspace's repositories, for the start of a chat and for the agent's tool; a turn waits for this one too
+const repositoryWiki = platformApi && session
+  ? createRepositoryWiki({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 3_000 }), token: session.token })
   : null
 setDiskFullSource(() => disk.state().full)
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
@@ -606,6 +636,16 @@ logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.
 // WEB-14: files larger than one message, through object storage and the internal API (none without the platform)
 const fileTransfers = platformApi && session
   ? createFileTransfers({ baseUrl: platformApi.baseUrl, token: session.token, diskFull: () => disk.state().full, backoffMs: 500 * cfg.timeScale })
+  : null
+// AUT-1: the platform knows the workspace's tasks, so that something from outside can start one (none without a platform)
+const taskStarts = platformApi && session
+  ? createTaskStarts({
+    api: platformApi,
+    token: session.token,
+    tasks: () => threadsBackground.startableTasks(),
+    tellRuns: async (open) => { if (engineWorkspaceId) await browserSessions?.tellTaskRuns(engineWorkspaceId, open) },
+    timeScale: cfg.timeScale,
+  })
   : null
 // CWK-5: the films of how the changes of cloud runs were tried out
 const runFilms = platformApi && session ? createRunFilms({ baseUrl: platformApi.baseUrl, token: session.token, backoffMs: 1000 * cfg.timeScale }) : null
@@ -763,12 +803,28 @@ if (workspaceSecrets) {
   }
   setExtraCommandEnv(() => workspaceSecrets.commandEnv())
 }
+if (environment) setPlainCommandEnv(() => environment.variables)
+// MCH-3: the one build of this machine. Its commands get only the secrets that the description names.
+const environmentBuilds = building && github && workspaceSecrets
+  ? new EnvironmentBuilds({
+    newDisk: volume?.firstStart ?? false,
+    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio }),
+  })
+  : null
+if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
 
 // RUN-16: what the runner starts itself (hooks, thread setup, RUN-07's terminals) goes through the launcher, and the
 // agents' Bash commands and stdio MCP servers through their session's sandbox, which the forced settings turn on;
 // both hide the runner's files and bind in only the Git credential socket. The agents' file tools are refused the
 // runner's paths (`cloud-path-guard.ts`).
 let sandboxLauncher: { dispose(): Promise<void> } | null = null
+// MCH-12: the systems of the company's network that programs in the workspace reach through the platform and the company's relay
+let innerSystems: import('./inner-systems/index.ts').InnerSystems | null = null
+/** For whom a session's commands work now; set once there are sessions. */
+let personOfCommands: (session: string) => string | null = () => null
+// MCH-7: the workspace's screen for programs that are no web page; none in an image without its programs
+let screen: import('./screen/screen.ts').WorkspaceScreen | null = null
+let offerComputerUse: typeof import('./screen/computer-use-host.ts').offerComputerUse
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
@@ -780,6 +836,10 @@ if (sandboxForced) {
     { getExtraCommandEnv },
     { browsersFolder, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders, COMMANDS_BASH_ENV },
     { setHostHomeFolders },
+    { WorkspaceScreen },
+    { SCREEN_SOCKET_DIR, ScreenServer },
+    { SCREEN_FEATURE },
+    { cgroupLimitMb },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -789,6 +849,10 @@ if (sandboxForced) {
     import('@nexgile/shared/agent/extra-env'),
     import('./tool-folders.ts'),
     import('@nexgile/shared/agent/folder-scope'),
+    import('./screen/screen.ts'),
+    import('./screen/server.ts'),
+    import('@nexgile/shared/protocol'),
+    import('@nexgile/shared/utils/cgroup-memory'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
@@ -796,16 +860,30 @@ if (sandboxForced) {
   if (process.env.UV_PYTHON_INSTALL_DIR) linkImagePythons(cfg.homeDir, process.env.UV_PYTHON_INSTALL_DIR, folderFailed)
   linkNodeHeaders(cfg.homeDir, undefined, folderFailed)
   const tokenFiles = [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p)
-  const paths = {
+  const paths: import('./sandbox-launcher.ts').RunnerSandboxPaths & { toolFolders: string[] } = {
     dataDir: cfg.dataDir,
     configDir: cfg.configDir,
     homeDir: cfg.homeDir,
     workspaceRoot: cfg.workspaceRoot,
     // RUN-03 sets it when GitHub access starts (a runner with a platform)
     ...(process.env.NEXGILE_GIT_CREDENTIAL_SOCKET ? { gitCredentialSocket: process.env.NEXGILE_GIT_CREDENTIAL_SOCKET } : {}),
+    ...(personGit ? { sessionGitDir: personGit.root } : {}),
     tokenFiles,
     toolFolders: toolFolders(cfg.homeDir),
     ...(existsSync(COMMANDS_BASH_ENV) ? { bashEnvFile: COMMANDS_BASH_ENV } : {}),
+    ...(ScreenServer.installed() ? { screenSocketDir: SCREEN_SOCKET_DIR } : {}),
+  }
+  if (platformApi && session && !building) {
+    const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
+    paths.systemsFolder = innerSystemsFolder(cfg)
+    innerSystems = new InnerSystems({
+      folder: paths.systemsFolder,
+      api: platformApi,
+      token: session.token,
+      runtime: bridgeRuntime.path ?? process.execPath,
+      extraCertificates: process.env.NODE_EXTRA_CA_CERTS,
+      personOf: id => personOfCommands(id),
+    })
   }
   // The session sandboxes of this process tree (the Pi subprocess's too) hide and bind the same
   Object.assign(process.env, sandboxEnv(paths))
@@ -840,6 +918,21 @@ if (sandboxForced) {
   const backend = await getSandboxBackend()
   logEvent('runner.sandbox', { backend: backend.kind ?? null, ...(backend.kind ? {} : { reason: backend.reason, effect: 'every command fails until the host allows user namespaces' }) }, backend.kind ? 'info' : 'error')
   registerReadinessCheck('sandbox', () => backend.kind === 'bwrap')
+  if (paths.screenSocketDir && backend.kind === 'bwrap') {
+    const workspaceScreen = new WorkspaceScreen({
+      launch: launcher.launch, memoryMb: cgroupLimitMb() ?? totalmem() / 1024 / 1024, timeScale: cfg.timeScale,
+      // Its films are put together by a page of the agent's browser, which is made below
+      film: { dir: join(cfg.configDir, 'screen', 'film'), openPage: () => browserHost.manager.openFilmPage() },
+    })
+    screen = workspaceScreen
+    ;({ offerComputerUse } = await import('./screen/computer-use-host.ts'))
+    // In every command's sandbox from the first on, with a socket in it once the screen is offered
+    mkdirSync(paths.screenSocketDir, { recursive: true, mode: 0o755 })
+    if (platformApi) keepEnabledFeaturesIn(join(cfg.configDir, 'enabled-features.json'))
+    const offer = () => { void workspaceScreen.setOn(!platformApi || isFeatureEnabled(SCREEN_FEATURE)) }
+    onEnabledFeaturesChanged(offer)
+    offer()
+  }
 }
 
 // RUN-05: repository trust. The reconcile runs before the engine starts, so before anything can start a thread
@@ -883,7 +976,7 @@ let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
 let chats: InstanceType<typeof SessionManager> | null = null
 /** Which commits changed some lines, for platform-api (DBR-3.2). */
 let codeHistory: import('@nexgile/server-core/handlers/rpc/code-history').CodeHistorySource | null = null
-if (github) {
+if (github && !building) {
   const g = github
   const { CODE_INDEX_FOLDER, createRunnerCodeIndex, serveSessions } = await import('./code-index.ts')
   const { createCodeIndexReporter } = await import('./code-index-report.ts')
@@ -1019,7 +1112,9 @@ const scheduleWatch = new ScheduleWatch({
 })
 
 // RUN-10: every call is checked against the cloud channel table (host, status, role, platform callers).
-const guard = createRunnerGuard(cfg.testHandlers)
+// MCH-1: the workspace stands still for the moment in which its volume is copied for a thread
+const volumeHold = new VolumeHold({ dataDir: cfg.dataDir, workspaceRoot: cfg.workspaceRoot, ownsContainer: cfg.mode === 'platform' })
+const guard = createRunnerGuard(cfg.testHandlers, ctx => volumeHold.waitsFor(ctx))
 
 // RUN-06: the agent's browser, headless Chromium behind the browser proxy (browser.ts). Chromium starts
 // on the first browser call, not here. Each chat's browser uses the main profile of the member who
@@ -1081,10 +1176,17 @@ const terminals = createRunnerTerminals({
       : null
   },
   portAnswers: port => portRouter.answers(port),
+  ...(personGit ? { personGit } : {}),
   appVersion: version,
   inputKeepsBusyMs: Math.max(1_000, Math.round(SHELL_INPUT_KEEPS_BUSY_MS * cfg.timeScale)),
 })
 devServerSockets = terminals
+personOfCommands = (session) => {
+  if (session.startsWith('terminal:')) return terminals.openedBy(session.slice('terminal:'.length))
+  const managed = browserSessions?.sessions.get(session)
+  const works = managed ? turnPersonOf(managed) : null
+  return works?.kind === 'person' ? works.id : null
+}
 // RUN-13: the language servers and debugger, each started through the launcher (purpose lsp, and other for the
 // debugger with an inbound socket for a Node program); every path inside the workspace, 2 debug sessions at once
 const editorServices = createRunnerEditorServices({
@@ -1126,6 +1228,26 @@ if (metrics) {
   exportTerminalMetrics(metrics, terminals)
   exportEditorMetrics(metrics, editorServices)
 }
+
+// SHW-1: visitors' requests to the workspace's apps, which platform-api's previews door sends to the RPC port
+const previews = createRunnerPreviews({
+  verify: verifier.jwks && verifierCfg.tokenIssuer
+    ? previewTokenVerifier({ jwks: verifier.jwks, issuer: verifierCfg.tokenIssuer, workspaceId: cfg.workspaceId, runnerId: cfg.runnerId })
+    : null,
+  ready: () => isReadyForUpgrades() && !runnerState.draining,
+  ports: portRouter,
+  chatExists: id => browserSessions?.sessions.has(id) ?? false,
+  chatTitle: id => browserSessions?.sessions.get(id)?.name,
+  threadOfChat: id => threadsBackground.threadAndChat({ sessionId: id }),
+  chatOfThread: id => threadsBackground.threadAndChat({ threadId: id })?.sessionId,
+  commandOf: owner => terminals.devServerCommand(owner),
+  used: () => activity.touch('person_active'),
+  chatsFile: join(cfg.configDir, PREVIEW_CHATS_FILE),
+  emit: (events) => {
+    enqueueRunnerEvents(events)
+    eventsFlusher?.kick()
+  },
+})
 
 let refusedUpgrades = 0
 const verifyUpgrade = (req: IncomingMessage): boolean => {
@@ -1211,6 +1333,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   tls,
   authenticateToken: verifier.verify,
   verifyUpgrade,
+  // SHW-1: a plain request on this port is a visitor's to an app; anything else is answered as before (426)
+  httpHandler: (req, res) => {
+    if (previews.request(req, res)) return
+    res.writeHead(426, { 'Content-Type': 'text/plain', 'Content-Length': '16', Connection: 'close' })
+    res.end('Upgrade Required')
+  },
+  takeUpgrade: (req, socket, head) => previews.upgrade(req, socket, head),
   maxClients: cfg.maxClients,
   authorizeRequest: (ctx, channel) => {
     guard.authorizeRequest(ctx, channel)
@@ -1250,6 +1379,11 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         threadTitle: (workspaceId, projectSlug, threadId) => threadsBackground.threadTitle(workspaceId, projectSlug, threadId),
         needsYouReason: (workspaceId, projectSlug, threadId) => threadsBackground.threadNeedsYouReason(workspaceId, projectSlug, threadId),
       }),
+      // EVR-1: what a message on a phone asks for is answered: the message goes away
+      threadWaitOver: threadWaitOverNotifier((events) => {
+        enqueueRunnerEvents(events)
+        eventsFlusher?.kick()
+      }),
       // HND-02: a work item thread's changes move its item on the platform, through the same outbox
       workItemThreadChanged: workItemThreadNotifier({
         emit: (events) => {
@@ -1257,6 +1391,14 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
           eventsFlusher?.kick()
         },
       }),
+      // DOR-1: a thread from outside the app tells whoever started it, in the same way
+      outsideThreadChanged: outsideThreadNotifier({
+        emit: (events) => {
+          enqueueRunnerEvents(events)
+          eventsFlusher?.kick()
+        },
+      }),
+      outsideThreadsOff: () => isFeatureDisabled(START_OUTSIDE_FEATURE),
       // CWK-2: and so do the steps of its run
       workItemThreadStepsChanged: workItemStepsNotifier({
         emit: (events) => {
@@ -1269,6 +1411,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         tellTried(tried)
         runFilms?.send(tried)
       },
+      // AUT-1: how a run stands that something from outside started
+      taskRunChanged: taskRunNotifier({
+        emit: (events) => {
+          enqueueRunnerEvents(events)
+          eventsFlusher?.kick()
+        },
+      }),
     })
     setSearchPlatform(platform)
     setImageProcessor(platform.imageProcessor)
@@ -1293,6 +1442,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     sm.setDevServerHost(terminals.devServers)
     // RUN-15: the render check, the drawn exports and the posters of artifacts and pages, on the sealed pages
     const artifactHosts = installRunnerArtifactHosts(sm, sealedPages)
+    if (screen) offerComputerUse(screen, sm)
     metrics?.gauge('runner_artifact_queue_length', () => artifactHosts.queueLengths())
     browserSessions = sm
     return sm
@@ -1363,6 +1513,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       }
       : null,
     browser: browserHost.manager,
+    screen,
     terminals,
     editorServices,
     fileTransfers,
@@ -1385,7 +1536,11 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     codeReleases: github?.releases ?? null,
     // DBR-3.2: codeHistory:lines, what "Why?" beside a rule asks
     codeHistory,
+    previews,
     webReader,
+    volumeHold,
+    environmentBuilds,
+    machineLoad: new MachineLoadReader({ dataDir: cfg.dataDir }),
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
       emit: (events: RunnerEventEntry[]) => {
@@ -1420,9 +1575,14 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       if (channel === SESSION_EVENT_CHANNEL) {
         const event = args[0] as { type: string; sessionId?: string }
         usage.meter.onSessionEvent(event)
-        if (event?.type === 'session_deleted' && event.sessionId) terminals.closeSession(event.sessionId)
+        if (event?.type === 'session_deleted' && event.sessionId) {
+          terminals.closeSession(event.sessionId)
+          previews.chatDeleted(event.sessionId)
+        }
         reportConnectionError(event)
       }
+      // AUT-1: a task was made, changed, switched or deleted
+      if (channel === RPC_CHANNELS.automations.CHANGED) taskStarts?.changed()
       sink(channel, target, ...args)
     })
   },
@@ -1449,6 +1609,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // CWK-1: for whom each chat works, and the specs of the workspace's repositories for that person
     keepTurnPersonsIn(turnPersonsStore(cfg.configDir))
     if (specsConnection) sessionManager.setCoworkSpecsHost(specsConnection)
+    if (personGit) sessionManager.setPersonGitHost(personGit)
+    if (repositoryWiki) sessionManager.setRepositoryWikiHost(repositoryWiki)
     await sessionManager.initialize()
     // RUN-12: a turn that ended in the moment of a crash is counted if its session was saved with it
     void sessionManager.waitForSessionsLoaded()
@@ -1462,6 +1624,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     try {
       // RUN-06: every browser's profile saved and Chromium closed before the chats end
       await browserHost.shutdown()
+      // MCH-7: the screen, and with it the programs on it
+      await screen?.shutdown()
       // AGT-8: the web reader's Chromium and proxy
       await webReader?.close()
       // RUN-15: a check, export or print still running fails, and the sealed Chromium closes
@@ -1477,8 +1641,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       sessionManager.cleanup()
     }
   },
-  // RUN-14: a client that leaves is also taken off every browser's watch list
-  cleanupClientResources: runnerClientCleanup(browserHost.manager),
+  // RUN-14: a client that leaves is also taken off every browser's watch list, and the screen's
+  cleanupClientResources: runnerClientCleanup(browserHost.manager, ...(screen ? [screen] : [])),
 })
 
 // 8. Graceful stop, wired before the engine finishes starting (a SIGTERM during start stops it too).
@@ -1487,10 +1651,13 @@ const shutdown = createShutdown({
   limitMs: cfg.shutdownMs,
   announce: line => console.log(line),
   beginStopping: () => {
+    volumeHold.close()
     runnerState.stopping = true
     void health.refresh()
   },
   steps: [
+    // MCH-3: a build that still runs is stopped, and its commands with it
+    { name: 'environment_build', run: () => environmentBuilds?.close() },
     {
       // RUN-08 step 11: no new scheduled work, watchers stopped, and the platform hears `stopping`
       name: 'activity',
@@ -1526,6 +1693,10 @@ const shutdown = createShutdown({
         await codeGraph?.dispose()
         librarySkills?.stop()
         specsConnection?.stop()
+        taskStarts?.stop()
+        personGit?.stop()
+        await innerSystems?.stop()
+        repositoryWiki?.stop()
         await github?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good
         await eventsFlusher?.stop()
@@ -1536,6 +1707,7 @@ const shutdown = createShutdown({
       name: 'keys',
       run: () => {
         setExtraCommandEnv(null)
+        setPlainCommandEnv(null)
         workspaceSecrets?.clear()
         orgAi?.stop()
         // RUN-20: no grant outlives the agents
@@ -1548,7 +1720,14 @@ const shutdown = createShutdown({
     // RUN-12: the last spans and metrics, time-capped by the stop limit like every step
     { name: 'telemetry', run: () => operator?.shutdown() },
     { name: 'disk', run: () => disk.stop() },
-    { name: 'volume', run: () => volume?.release() },
+    {
+      name: 'volume',
+      run: () => {
+        // MCH-3: the platform copies the disk of a build that ended well once this process is gone
+        if (environmentBuilds?.good) leaveForCopy(cfg)
+        volume?.release()
+      },
+    },
     { name: 'health', run: () => health.stop() },
   ],
 })
@@ -1577,6 +1756,7 @@ const instance = await boot.catch((error: unknown) => {
     // RUN-07: a running dev server, or a shell with input in the last 15 minutes
     terminals: () => terminals.activeShells(),
     devServers: () => terminals.runningDevServers(),
+    environmentBuild: () => environmentBuilds?.busy ?? false,
     // RUN-13: a debug session that has not ended (open language servers do not keep the runner busy)
     debugSessions: () => editorServices.liveDebugSessions(),
   })
@@ -1599,7 +1779,7 @@ holdSchedules()
 }
 // RUN-08 steps 4, 6 and 7: every project's background work starts without a browser, before /ready turns 200
 const background = await startBackgroundWork({
-  threadsEnabled: () => getThreadsSettings().enabled,
+  threadsEnabled: () => !building && getThreadsSettings().enabled,
   startProjects: () => threadsBackground.startProjectsInBackground(),
   readWatchedPullRequestsNow: () => threadsBackground.readWatchedPullRequestsNow(),
   scheduleWatch,
@@ -1611,11 +1791,12 @@ void background.settled.then(({ resumes }) => {
 // SAG-03: the organisation's Skills Library (none without a platform), in the background: one list and a sync, then
 // core's six-hourly sync and platform-api's skills:syncLibrary after each change. After the engine's own first sync
 // of organisation skills started, so the start lists once.
-if (platformApi && session) {
+if (platformApi && session && !building) {
   const s = session
   librarySkills = createRunnerLibrarySkills({ api: platformApi, orgId: s.registration.workspace.orgId, token: () => s.token(), backoffMs: 500 * cfg.timeScale })
   void librarySkills.start()
 }
+taskStarts?.start()
 runnerState.bootstrapDone = true
 await health.refresh()
 metrics?.gauge('runner_ws_clients', () => instance!.wsServer.clientCount)
@@ -1642,6 +1823,8 @@ if (platformApi && session) {
       reporter.onAnswer(answer)
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
+      // MCH-12: something was opened or closed for the workspace, or a relay offers something else
+      await innerSystems?.onHeartbeat(answer.systemsVersion)
       // WEB-17: the organisation changed its shared connections or policies
       await orgAi?.onHeartbeat(answer.aiSettingsVersion)
       const protector = credentials.protector

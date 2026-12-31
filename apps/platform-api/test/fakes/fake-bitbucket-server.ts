@@ -3,8 +3,9 @@
  * (`source-server.ts`) sends requests to it, for one host, perhaps below a path of it:
  *
  * - `/rest/api/latest` and `/rest/build-status/latest`: its version, the repositories of the server and of a project,
- *   commits by their id or its beginning, the last commit of a path, `compare/changes`, `merge-base`, branches, pull requests
+ *   commits by their id or its beginning, the last commit of a path, `compare/changes`, `merge-base`, branches, a repository made in a project, its first file (`browse`), pull requests
  *   with their activities, comments, reviewers and merge checks, their merge, and builds;
+ * - `/rest/branch-utils/latest`: a branch taken away (BLD-8);
  * - `/scm/<key>/<repository>.git`: the repositories themselves over Git's smart HTTP.
  *
  * Each repository is a real Git repository from the first file that is written into it. Who asks: an HTTP access token of
@@ -21,7 +22,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
 import { basicOf } from './fake-git-http.ts'
-import type { FakeRefChange } from './fake-bitbucket-cloud.ts'
+import { formParts, type FakeRefChange } from './fake-bitbucket-cloud.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
@@ -115,7 +116,7 @@ export interface FakeServerToken {
   kind: 'person' | 'project' | 'repository'
   /** `KEY/repository` or `KEY`; a person's: the projects they are in, separated by commas, or `*`. */
   target: string
-  permission: 'read' | 'write'
+  permission: 'read' | 'write' | 'admin'
   /** The account of a person's token. */
   user?: FakeServerUser
   expiresAt?: number
@@ -130,6 +131,8 @@ export interface FakeBitbucketServer extends SourceFake {
   readonly publicProjects: Set<string>
   user(name: string, displayName?: string): FakeServerUser
   repository(fullName: string, options?: { mainBranch?: string; public?: boolean; archived?: boolean }): FakeServerRepository
+  /** The names of a project's repositories. */
+  names(project: string): string[]
   removeRepository(fullName: string): void
   /** `count` empty repositories `r-0001`, … */
   fill(project: string, count: number): void
@@ -193,7 +196,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   }
   /** Whoever has signed in sees a public repository, and each one of a public project. */
   const sees = (t: Held, r: FakeServerRepository) => r.public || publicProjects.has(r.project) || isFor(t, r)
-  const writes = (t: Held, r: FakeServerRepository) => t.permission === 'write' && isFor(t, r) && !r.archived
+  const writes = (t: Held, r: FakeServerRepository) => t.permission !== 'read' && isFor(t, r) && !r.archived
 
   // ── answers ──────────────────────────────────────────────────────────────
 
@@ -264,6 +267,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     if (parts[0] === 'repos' && !parts[1]) return listed(repositories.filter((r) => !query.has('projectkey') || r.project.toUpperCase() === query.get('projectkey')!.toUpperCase()))
     if (parts[0] !== 'projects' || parts[2] !== 'repos') return none('null for uri')
     const inProject = repositories.filter((r) => r.project.toUpperCase() === parts[1]!.toUpperCase())
+    if (!parts[3] && method === 'POST') return makeIn(token, parts[1]!.toUpperCase(), inProject, JSON.parse(Buffer.from(request.body).toString()))
     if (!parts[3]) return inProject.some((r) => sees(token, r)) ? listed(inProject) : none(`Project ${parts[1]} does not exist.`, 'project.NoSuchProjectException')
     const r = inProject.find((x) => x.slug === parts[3]!.toLowerCase())
     if (!r || !sees(token, r)) return none(`Repository ${parts[1]}/${parts[3]} does not exist.`, 'repository.NoSuchRepositoryException')
@@ -276,6 +280,8 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       const strategy = (name: string) => ({ id: name, name, enabled: true, flag: `--${name}` })
       return { status: 200, body: { mergeConfig: { defaultStrategy: strategy(r.mergeStrategies[0]!), strategies: [...r.mergeStrategies.map(strategy), { ...strategy('rebase-ff-only'), enabled: false }] }, requiredAllApprovers: false } }
     }
+    if (area === 'browse' && method === 'PUT') return edited(request, token, r, parts.slice(5).join('/'))
+    if (area === 'branches' && method === 'GET') return listOf(request, Object.entries(r.git.branches()).map(([name, sha]) => ({ id: `refs/heads/${name}`, displayId: name, type: 'BRANCH', latestCommit: sha, isDefault: name === r.mainBranch })))
     if (area === 'branches' && method === 'POST') {
       if (!writes(token, r)) return notAllowed()
       const { name, startPoint } = body()
@@ -321,6 +327,47 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     }
     if (area === 'pull-requests') return pullRequests(request, r, token, { id, sub, third }, body)
     return none('null for uri')
+  }
+
+  function makeIn(token: Held, project: string, there: FakeServerRepository[], wanted: { name: string; public?: boolean }): SourceAnswer {
+    const isIn = token.kind !== 'repository' && (token.target === '*' || token.target.toUpperCase().split(',').includes(project))
+    if (!isIn && !there.some((r) => sees(token, r))) return none(`Project ${project} does not exist.`, 'project.NoSuchProjectException')
+    if (!isIn || token.permission !== 'admin') return notAllowed()
+    const slug = slugOf(wanted.name)
+    if (there.some((r) => r.slug === slug)) return error(409, 'This repository URL is already taken.', 'DuplicateRepositoryException')
+    return { status: 201, body: repositoryJson(makeRepository(`${project}/${slug}`, { public: wanted.public ?? false })) }
+  }
+
+  /** `PUT …/browse/<file>`: one file as a commit; in an empty repository the first one, whose branch is then the default one. */
+  function edited(request: SourceRequest, token: Held, r: FakeServerRepository, path: string): SourceAnswer {
+    if (!writes(token, r)) return notAllowed()
+    const field = Object.fromEntries(formParts(request.headers['content-type'] ?? '', request.body).map((p) => [p.name, p.content.toString()]))
+    const branches = Object.keys(r.git.branches())
+    const branch = field.branch ?? r.mainBranch
+    if (r.guarded.has(branch)) return error(403, `Branch refs/heads/${branch} can only be modified through pull requests.`, 'content.FileContentUnmodifiedException')
+    const head = r.git.head(branch)
+    if (branches.length > 0 && !head) return none(`Branch ${branch} does not exist.`, 'NoSuchBranchException')
+    if (head && r.git.entry(head, path) && field.sourceCommitId === undefined) return error(409, `File editing canceled: the file ${path} already exists.`, 'content.FileAlreadyExistsException')
+    const sha = r.git.write(branch, { [path]: field.content ?? '' }, { message: field.message, parent: head, at: new Date(now()), author: { name: token.user.displayName, email: token.user.emailAddress } })
+    if (!sha) return error(409, `The branch ${branch} moved.`, 'content.FileOutOfDateException')
+    if (branches.length === 0) r.mainBranch = branch
+    return { status: 200, body: commitJson(r, sha) }
+  }
+
+  /** `branch-utils`: a branch is taken away while it is at `endPoint`; the default one never. */
+  function branchUtils(request: SourceRequest, token: Held | null, parts: string[]): SourceAnswer {
+    const r = repositories.find((x) => x.project.toUpperCase() === parts[1]?.toUpperCase() && x.slug === parts[3]?.toLowerCase())
+    if (!token) return error(401, 'Authentication failed. Please check your credentials and try again.', 'auth.IncorrectPasswordAuthenticationException')
+    if (!r || !sees(token, r) || parts[4] !== 'branches' || request.method !== 'DELETE') return none(`Repository ${parts[1]}/${parts[3]} does not exist.`, 'repository.NoSuchRepositoryException')
+    if (!writes(token, r)) return notAllowed()
+    const { name, endPoint } = JSON.parse(Buffer.from(request.body).toString()) as { name: string; endPoint?: string }
+    const branch = name.replace(/^refs\/heads\//, '')
+    const head = r.git.head(branch)
+    if (!head) return none(`Branch ${branch} does not exist.`, 'NoSuchBranchException')
+    if (branch === r.mainBranch || r.guarded.has(branch)) return error(400, `The branch ${branch} cannot be deleted.`, 'repository.DefaultBranchDeletionException')
+    if (endPoint !== undefined && endPoint !== head) return error(409, `The branch ${branch} is not at ${endPoint}.`, 'repository.RefOutOfDateException')
+    r.git.setRef(name, null, head)
+    return { status: 204 }
   }
 
   // ── pull requests ────────────────────────────────────────────────────────
@@ -538,12 +585,13 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       }
       const [rest, api, version, ...parts] = at.split('/').filter(Boolean).map(decodeURIComponent)
       const known = rest === 'rest' && (version === 'latest' || version === '1.0')
-      const found = !known ? { status: 404, headers: { 'content-type': 'text/html' }, body: '<html>Not here</html>' } : api === 'api' ? answer(request, bearer, parts) : api === 'build-status' && parts[0] === 'commits' ? buildStatus(request, bearer, parts[1] ?? '') : none('null for uri')
+      const found = !known ? { status: 404, headers: { 'content-type': 'text/html' }, body: '<html>Not here</html>' } : api === 'api' ? answer(request, bearer, parts) : api === 'branch-utils' ? branchUtils(request, bearer, parts) : api === 'build-status' && parts[0] === 'commits' ? buildStatus(request, bearer, parts[1] ?? '') : none('null for uri')
       return { ...found, headers: { ...(bearer ? { 'x-ausername': encodeURIComponent(bearer.user.name), 'x-auserid': String(bearer.user.id) } : {}), ...found.headers } }
     },
     failure: (status) => error(status, status === 429 ? 'Rate limited' : status === 401 ? 'Authentication failed. Please check your credentials and try again.' : status >= 500 ? 'Something went wrong' : 'Refused', status === 401 ? 'auth.IncorrectPasswordAuthenticationException' : 'ServerException'),
     user: (name, displayName) => userOf(name, displayName),
     repository: makeRepository,
+    names: (project) => repositories.filter((r) => r.project === project).map(({ slug }) => slug),
     removeRepository(fullName) {
       const at = repositories.findIndex((r) => r.fullName === fullName)
       if (at >= 0) repositories.splice(at, 1)

@@ -23,8 +23,10 @@ import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, SKILL_DESCRIPTION_MAX_CHARS, type SkillCategoryName } from '@nexgile/platform-client'
 import type { AgentChatPromptChosenSkill, AgentChatPromptSkill } from '@nexgile/shared/specs/agent-chat-prompt'
 import { readSkillFrontMatter, SKILL_CATEGORIES, skillInstructionsOf } from '@nexgile/spec-model/skills'
+import { skillTextInForce } from '@nexgile/spec-model/skills/full-depth'
 import { ApiError } from '../../http/errors.ts'
 import { documentAccess } from '../authz.ts'
+import { shippedSkillOf } from '../builtin-skills.ts'
 import { recordAnswerUses } from '../skill-uses/record.ts'
 import type { ContextReader } from './context.ts'
 
@@ -45,6 +47,8 @@ export interface SkillFacts {
 export interface SkillWithText extends SkillFacts {
   markdown: string
   revision: number
+  /** The shipped skill it is a copy of (`spec_documents.skill_source`), or null for one of the team. */
+  source: string | null
 }
 
 /** `s` within `max` UTF-16 units (the schemas' unit), cut with an ellipsis and never through a surrogate pair. */
@@ -92,8 +96,8 @@ export const promptSkillsOf = (facts: readonly SkillFacts[]): AgentChatPromptSki
 export async function projectSkill(tx: OrgTx, projectId: string, ref: { id: string } | { name: string }): Promise<SkillWithText | null> {
   const id = 'id' in ref ? ref.id : null
   const name = 'name' in ref ? ref.name : null
-  const rows = await tx.named('specs.agent_chat.skill')<{ id: string; projectId: string; name: string | null; title: string; markdown: string; revision: number | string }>`
-    select id, project_id as "projectId", name, title, markdown, revision
+  const rows = await tx.named('specs.agent_chat.skill')<{ id: string; projectId: string; name: string | null; title: string; markdown: string; revision: number | string; source: string | null }>`
+    select id, project_id as "projectId", name, title, markdown, revision, skill_source as source
     from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and deleted_at is null
       and (${id}::uuid is null or id = ${id}::uuid) and (${name}::text is null or name = ${name}::text or ${name}::text = any(former_names))
@@ -101,7 +105,7 @@ export async function projectSkill(tx: OrgTx, projectId: string, ref: { id: stri
     limit 1`
   const row = rows[0]
   // a bigint column: the driver answers it as text
-  return row ? { ...factsOf(row), markdown: row.markdown ?? '', revision: Number(row.revision) } : null
+  return row ? { ...factsOf(row), markdown: row.markdown ?? '', revision: Number(row.revision), source: row.source } : null
 }
 
 /** A skill of the person's chat project that they may read (their role, a share counted as SPC-01 counts it), or null. */
@@ -131,8 +135,18 @@ export async function requireReadableSkill(tx: OrgTx, who: Pick<ContextReader, '
   return skill
 }
 
-/** The chosen skill as the turn's message carries it: its current text without front matter. */
-export const promptChosenSkill = (s: SkillWithText): AgentChatPromptChosenSkill => ({ id: s.id, name: s.name, title: s.title, instructions: skillInstructionsOf(s.markdown) })
+/**
+ * What an agent reads of a skill: its current text without front matter. DPH-4: the part of it for requirements in full depth is there
+ * only while `specs.full_depth` is on (`fullDepth`); a copy that is older than this part gets the shipped one. Every text of a skill that
+ * goes to a model comes from here (`specs/requirement-ways.ts` lists the ways, and its test holds them to it).
+ */
+export function skillWords(s: Pick<SkillWithText, 'markdown' | 'source'>, fullDepth: boolean): string {
+  const shipped = shippedSkillOf(s.source)
+  return skillTextInForce(skillInstructionsOf(s.markdown), shipped ? skillInstructionsOf(shipped.markdown) : null, fullDepth)
+}
+
+/** The chosen skill as the turn's message carries it. */
+export const promptChosenSkill = (s: SkillWithText, fullDepth: boolean): AgentChatPromptChosenSkill => ({ id: s.id, name: s.name, title: s.title, instructions: skillWords(s, fullDepth) })
 
 /**
  * Records the question's chosen skill on the turn's answer once the runner took the turn (turns.ts): first, before any

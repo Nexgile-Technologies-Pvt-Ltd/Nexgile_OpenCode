@@ -38,6 +38,13 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
     { file: 'agents/request-reader.yaml', what: 'The names that customers use for your goods, when the goods are others.' },
     { file: 'agents/offer-writer.yaml', what: 'How your offers sound.' },
   ],
+  'prepare-visit': [
+    { file: 'connections.yaml', what: 'The accounts for Apollo and Google Maps. LinkedIn can wait: without it only one line of the page is missing.' },
+    { file: 'ontology/rules/be-there.yaml', what: 'How long before the visit somebody has to be there. It is ten minutes by car and five by train here.' },
+    { file: 'ontology/actions/learn-about-company.yaml', what: 'Who says yes before Apollo takes a credit for a company that nobody has saved, and how many there may be in a day. It is 20 here.' },
+    { file: 'agents/talk-writer.yaml', what: 'What your sales team wants to talk about on a first visit.' },
+    { file: 'workflows/visit.yaml', what: 'What stands on the page, in which language and time zone, and who is asked when a street is in several towns.' },
+  ],
   'leave-request': [
     { file: 'ontology/rules/leave.yaml', what: 'When the answer is yes without a person. Here a leave of up to two weeks is fine when it begins in a week or later.' },
     { file: 'agents/request-reader.yaml', what: 'The kinds of leave that your company has.' },

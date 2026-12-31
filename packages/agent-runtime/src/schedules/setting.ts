@@ -5,6 +5,7 @@
 import { cronProblem, FieldNameSchema, JsonSchema, TimeZoneSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Json, JsonObject } from '../contracts/json.ts'
+import { tryAgainSchema } from '../series/setting.ts'
 import { isHolidayPlace } from './holidays.ts'
 
 /** Lines of times: 24 different ones a day need as many. */
@@ -54,6 +55,7 @@ export const scheduleSchema = z.strictObject({
     .optional(),
   whileRunning: z.enum(['start', 'wait', 'leave_out']).describe('When the last run of the schedule still works: start all the same, wait until it is over, or leave this start out.').optional(),
   input: z.record(FieldNameSchema, Given).describe('Fields of the input: fixed values, and values of the time. The others stay as the package says.').optional(),
+  tryAgain: tryAgainSchema.describe('When a run of it failed, it is tried again as a whole: how often, after which pause, and until when. Without it, as the package says.').optional(),
   case: z.enum(['workflow', 'each_time']).describe('For a schedule of the area: which starts belong to one case. As the workflow says, or each start is a case of its own.').optional(),
 }).superRefine((all, ctx) => {
   if (typeof all.catchUp === 'object' && all.whileRunning === 'leave_out') ctx.addIssue({ code: 'custom', path: ['whileRunning'], message: 'cannot be "leave_out" when all missed starts are made up for: each of them would find the one before still at work. Take "wait"' })

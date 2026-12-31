@@ -43,6 +43,7 @@
             "knowledge",
             "web",
             "sftp",
+            "git",
             "tables"
           ],
           "description": "How the system is reached. \"a2a\" is an agent of another platform, over the open protocol A2A. \"worker\" runs own functions of the company. \"documents\" are those of this package, in the folder documents/: they need no address and no account. \"app\" is one of the catalogue of ready connections. \"knowledge\" is a knowledge base of the area, which many agents share. \"web\" are the sites that the area allows, with a search, their pages and a browser. \"sftp\" is a server that keeps files in folders. \"tables\" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account."
@@ -58,6 +59,23 @@
           "pattern": "^[a-z0-9][a-z0-9-]*$",
           "maxLength": 64,
           "description": "For the kind \"knowledge\": the name of the knowledge base in the area, such as \"refund-rules\"."
+        },
+        "bases": {
+          "minItems": 2,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "description": "For the kind \"knowledge\", in place of \"base\": several knowledge bases of the area that are searched as one, such as [travel, it-help, purchasing]. Up to four are all asked. Of more, the Runtime chooses for each question those whose descriptions fit it."
+        },
+        "label": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "For the kind \"knowledge\", in place of \"base\": all knowledge bases of the area that carry this label are searched as one, such as \"service\". One that gets the label later is searched from then on, when it lets this package search in it."
         },
         "test_documents": {
           "maxItems": 500,

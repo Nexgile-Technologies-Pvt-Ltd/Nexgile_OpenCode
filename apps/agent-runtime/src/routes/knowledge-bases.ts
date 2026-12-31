@@ -3,7 +3,7 @@
  * to do with one hears that it is not there. docs/agents/knowledge-bases.md is the page.
  */
 import { MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import { addressOfPart, type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, isFromThere, type Looked as LookedFor, mayMake, MOST_IN_A_CHANGE, type VersionSeen, whyNotRead, workflowIn } from '@nexgile/agent-runtime/knowledge-bases'
+import { addressOfPart, type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, isFromThere, LONGEST_EXAMPLE, type Looked as LookedFor, mayMake, MOST_EXAMPLES, MOST_IN_A_CHANGE, MOST_LABELS, type VersionSeen, whyNotRead, workflowIn } from '@nexgile/agent-runtime/knowledge-bases'
 import { sourceIn } from '@nexgile/agent-runtime/knowledge-sources'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { baseCondition, changedSettings, fixedConditions } from '@nexgile/agent-runtime/search'
@@ -25,8 +25,8 @@ import { contentOf, lengthOf, refusedFile } from './files.ts'
 import { namesIn, personOf } from './people.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
-  not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', area_full: 'conflict', in_use: 'conflict', has_index: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
-  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict', bad_question: 'bad_request', bad_place: 'bad_request', too_many_questions: 'too_many', nothing_to_measure: 'conflict', bad_source: 'bad_request', host_inside: 'bad_request', host_never: 'bad_request', bad_sign_in: 'bad_request', source_exists: 'conflict', too_many_sources: 'too_many', from_source: 'conflict', stands_outside: 'conflict', index_away: 'unavailable', index_wrong: 'conflict', system_away: 'unavailable', system_wrong: 'conflict', place_gone: 'conflict', rights_there: 'conflict',
+  not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', area_full: 'conflict', runtime_full: 'conflict', in_use: 'conflict', has_index: 'conflict', has_graph: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
+  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict', bad_question: 'bad_request', bad_place: 'bad_request', too_many_questions: 'too_many', nothing_to_measure: 'conflict', bad_source: 'bad_request', host_inside: 'bad_request', host_never: 'bad_request', bad_sign_in: 'bad_request', source_exists: 'conflict', too_many_sources: 'too_many', from_source: 'conflict', stands_outside: 'conflict', index_away: 'unavailable', index_wrong: 'conflict', system_away: 'unavailable', system_wrong: 'conflict', place_gone: 'conflict', rights_there: 'conflict', no_browser: 'unavailable', area_stopped: 'conflict', too_many_tries: 'too_many',
 }
 /** What the desk refuses, as an answer of this program. `reason` says to programs what it was. */
 export async function asked<T>(work: Promise<T>): Promise<T> {
@@ -61,12 +61,22 @@ const Agents = z
   .transform((all) => (all.includes(EVERY_AGENT) ? [EVERY_AGENT] : [...new Set(all)]))
 /** Each by its name: who writes into a base is known, and never "every package". */
 const Writers = z.array(z.string().max(200).regex(/^[a-z][a-z0-9-]*$/, 'is not the name of a package. Each package that may bring documents has to be named')).max(200).transform((all) => [...new Set(all)])
+export const BaseId = z.string().max(63).regex(BASE_ID, 'has to be like refund-rules: small letters, digits and "-", with a letter at the beginning')
 const About = z.string().trim().max(2000)
+const once = (all: readonly string[]): string[] => [...new Set(all)]
+/** As a package names it: `label: service`. */
+export const Label = z.string().max(63).regex(BASE_ID, 'has to be like customer-service: small letters, digits and "-", with a letter at the beginning')
+const Labels = z.array(Label).max(MOST_LABELS).transform((all) => once(all).sort())
+const Examples = z.array(z.string().trim().min(1).max(LONGEST_EXAMPLE)).max(MOST_EXAMPLES).transform(once)
 const NewBase = z.strictObject({
   /** The name under which packages know it: `base: refund-rules`. It stays. */
-  id: z.string().max(63).regex(BASE_ID, 'has to be like refund-rules: small letters, digits and "-", with a letter at the beginning'),
+  id: BaseId,
   title: Name,
   about: About.default(''),
+  /** Packages search all bases with a label as one: `label: service`. */
+  labels: Labels.default([]),
+  /** Questions that this base answers. With `about` they say for which questions it is chosen when it is one of several that are searched as one. */
+  examples: Examples.default([]),
   /** The role whose people stand up for what the documents say. */
   owner: RoleName,
   /** Roles that bring documents and take them out. */
@@ -86,7 +96,7 @@ const NewBase = z.strictObject({
 })
 /** What a change does not name stays as it is. */
 const ChangedBase = z
-  .strictObject({ title: Name, about: About, owner: RoleName, editors: roles, searchers: roles, agents: Agents, writers: Writers, needsApproval: z.boolean(), forTests: z.boolean(), keepDays: z.int().min(1).max(3650), /** `seen` of the answer that the caller has looked at. When the base says something else by now, nothing is changed. */ seen: z.string().max(100) })
+  .strictObject({ title: Name, about: About, labels: Labels, examples: Examples, owner: RoleName, editors: roles, searchers: roles, agents: Agents, writers: Writers, needsApproval: z.boolean(), forTests: z.boolean(), keepDays: z.int().min(1).max(3650), /** `seen` of the answer that the caller has looked at. When the base says something else by now, nothing is changed. */ seen: z.string().max(100) })
   .partial()
   .refine(({ seen: _, ...all }) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change')
 
@@ -96,6 +106,10 @@ const Base = z.object({
   id: z.string(),
   title: z.string(),
   about: z.string(),
+  /** Packages search all bases with a label as one. */
+  labels: z.array(z.string()),
+  /** Questions that it answers. With `about` they say for which questions it is chosen when several bases are searched as one. */
+  examples: z.array(z.string()),
   owner: z.string(),
   editors: z.array(z.string()),
   searchers: z.array(z.string()),
@@ -135,9 +149,10 @@ const Base = z.object({
   may: May,
   /**
    * The agents and workflows that search in it, for whoever looks after the base or sees the whole area. `brings`: a step of this workflow puts
-   * documents there or takes them out. One that also searches there stands here twice.
+   * documents there or takes them out. One that also searches there stands here twice. `label`: its package does not name the base and searches all
+   * bases with this label.
    */
-  users: z.array(z.object({ package: z.string(), kind: z.enum(['agent', 'workflow', 'package']), id: z.string(), title: z.string(), brings: z.literal(true).optional() })),
+  users: z.array(z.object({ package: z.string(), kind: z.enum(['agent', 'workflow', 'package']), id: z.string(), title: z.string(), brings: z.literal(true).optional(), label: z.string().optional() })),
   madeBy: Maker,
   madeAt: Time,
   /** Of its documents or its settings. */
@@ -182,7 +197,7 @@ const HowSearched = z.object({
   /** Send it along with a change: when somebody else was faster, nothing is changed. */
   seen: z.string(),
 })
-const Found = z.object({
+export const Found = z.object({
   document: z.object({ name: z.string(), title: z.string(), address: z.string().nullable(), version: z.int(), /** When this version came. Null: the base does not keep it any more. */ at: Time.nullable() }),
   /** Of the part in its document, from 1. */
   number: z.int(),
@@ -293,7 +308,7 @@ const Document = z.object({
 })
 
 /** The titles of sources whose system did not say now who may read some of their documents. Those are left out. */
-const NotAsked = z.array(z.string())
+export const NotAsked = z.array(z.string())
 /** "Rückgabe" from a Mac has other bytes than from Windows, and is the same document. */
 export const DocumentName = z.string().normalize('NFC').trim().min(1).max(500).regex(/^[^\p{Cc}\p{Cs}]*$/u, 'has signs in it that nobody can see')
 const Title = Name
@@ -354,7 +369,7 @@ const sourcesOf = ({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: re
 const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean, sources: ReadonlyMap<string, SourceOfDocument>, came: ReadonlyMap<string, z.input<typeof CameFrom>>): z.input<typeof Document> => ({
   name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, kind: isWebPage({ name, about }) ? 'web' : wordOfType(about.type), bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, recognised: about.recognised ?? null, marks: about.page?.marks ?? about.kept?.marks ?? [], source: sources.get(name) ?? null, cameFrom: came.get(name) ?? null, fields: about.fields, said: Object.keys(about.set), isReadAsThere: isFromThere(readers), ...(seesReaders && !isFromThere(readers) && { readers }),
 })
-const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
+export const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
 /** What is left out stays as it is, and so does what was sent without a value. */
 export const named = (changed: { [Name in keyof SearchSettings]?: SearchSettings[Name] | undefined }): Partial<SearchSettings> => Object.fromEntries(Object.entries(changed).filter(([, value]) => value !== undefined))
 async function howOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, { rebuild, ...how }: HowItSearches): Promise<z.input<typeof HowSearched>> {

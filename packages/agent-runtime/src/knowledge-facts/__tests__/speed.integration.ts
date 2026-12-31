@@ -5,65 +5,20 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { countPairs, listPairs } from '../../store/index.ts'
 import { runPath } from '../ask.ts'
-import { type FactPath, PATH_LIMITS } from '../path.ts'
-import { ADA, AREA, EDDIE, type FactsWorld, factsWorld, OLGA, RULES } from './world.ts'
+import { PATH_LIMITS } from '../path.ts'
+import { forward, LINKS, manyFacts, map, path, thingsFor, timed, who } from './many.ts'
+import { AREA, EDDIE, type FactsWorld, factsWorld } from './world.ts'
 
 const FACTS = Number(process.env.FACTS ?? 500_000)
-const DOCUMENTS = FACTS / 100
-const LINKS = 6
-const THINGS = Math.round(FACTS / LINKS / 5.5)
+const THINGS = thingsFor(FACTS)
 const HUB = 50_000
-const kinds = Array.from({ length: LINKS + 1 }, (_, at) => ({ id: `k${at}`, title: `Kind ${at}`, about: '' }))
-const links = Array.from({ length: LINKS }, (_, at) => ({ id: `l${at}`, title: `leads to ${at}`, back: '', from: `k${at}`, to: `k${at + 1}`, one: null, about: '' }))
-const map = { kinds, links }
 
 let w: FactsWorld
 beforeAll(async () => {
   w = await factsWorld()
-  await w.bases.make(AREA, ADA, { id: 'big', ...RULES })
-  await w.bases.change(AREA, EDDIE, 'big', { put: [{ key: 'first', text: '# First\n\nNothing.' }] })
-  await w.read()
-  await w.facts.setMap(AREA, OLGA, 'big', { kinds, links, trusted: [], version: 0 })
-  const { sql } = w
-  const begun = performance.now()
-  const [{ shelf }] = (await sql`select shelf_id::text as shelf from knowledge_bases where id = 'big'`) as [{ shelf: string }]
-  await sql`
-    insert into search_documents (area_id, id, shelf_id, name, title, digest, about, parts, words)
-    select ${AREA}, ('00000000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid, ${shelf}::uuid, 'doc-' || n, 'Document ' || n, 'd' || n, '{"version": "1", "notes": []}'::jsonb, 1, 10 from generate_series(1, ${DOCUMENTS}::int) n`
-  // thing 1 of the kind 0 is number 1, and the kinds follow each other. The last one has many links
-  await sql`
-    insert into knowledge_things (area_id, base_id, id, kind, name, key, loose, root_id, made_at) overriding system value
-    select ${AREA}, 'big', k * ${THINGS}::int + n, 'k' || k, 'Thing ' || k || '-' || n, 'thing ' || k || '-' || n, 'thing' || k || 'x' || n, k * ${THINGS}::int + n, now() from generate_series(0, ${LINKS}::int) k, generate_series(1, ${THINGS}::int) n`
-  await sql`
-    insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, decided_by, decided_at, made_at)
-    select ${AREA}, 'big', ('00000000-0000-7000-8000-' || lpad((1 + n % ${DOCUMENTS}::int)::text, 12, '0'))::uuid, (n % ${LINKS}::int) * ${THINGS}::int + 1 + floor(random() * ${THINGS}::int), 'l' || (n % ${LINKS}::int),
-      (n % ${LINKS}::int + 1) * ${THINGS}::int + 1 + floor(random() * ${THINGS}::int), 'The words of fact ' || n || ', as they stand in the document.', 1, 'Page ' || (n % 40), 'approved', 'eddie', now(), now()
-    from generate_series(1, ${FACTS}::int) n on conflict do nothing`
-  // one supplier of everything
-  await sql`
-    insert into knowledge_things (area_id, base_id, id, kind, name, key, loose, root_id, made_at) overriding system value
-    select ${AREA}, 'big', 100000000 + n, 'k1', 'Hub ' || n, 'hub ' || n, 'hub' || n, 100000000 + n, now() from generate_series(1, ${HUB}::int) n`
-  await sql`
-    insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, decided_by, decided_at, made_at)
-    select ${AREA}, 'big', '00000000-0000-7000-8000-000000000001'::uuid, 1, 'l0', 100000000 + n, 'One of many.', 1, 'Page 1', 'approved', 'eddie', now(), now() from generate_series(1, ${HUB}::int) n`
-  console.log(`Made in ${Math.round((performance.now() - begun) / 1000)} s`)
-  await sql`analyze knowledge_facts, knowledge_things, search_documents`
+  await manyFacts(w, { facts: FACTS, hub: HUB })
 }, 300_000)
 afterAll(() => w.drop())
-
-const p95 = (times: number[]): number => times.toSorted((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
-const path = (start: number, steps: Array<[link: string, isBack: boolean]>, answer: string): FactPath => ({ start: { id: String(start), kind: 'k0', name: 'x' }, steps: steps.map(([link, isBack]) => ({ link, isBack })), answer, end: null })
-const who = { base: 'big', edition: 1, reader: ['role:clerk', 'person:sven'] }
-const forward = links.map(({ id }): [string, boolean] => [id, false])
-async function timed(times: number, one: () => Promise<unknown>): Promise<number> {
-  const all: number[] = []
-  for (let i = 0; i < times; i++) {
-    const begun = performance.now()
-    await one()
-    all.push(performance.now() - begun)
-  }
-  return p95(all)
-}
 
 test(`a path of six links over ${FACTS} facts takes less than a second`, async () => {
   const found: number[] = []

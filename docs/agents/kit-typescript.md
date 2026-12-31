@@ -326,7 +326,7 @@ conditions ([the person in an action](package-format.md#the-person-in-an-action)
 
 ## Rules for texts
 
-`contentRules` in `agentPackage({ … })` is what the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }], ordersWait: true }`. [Content rules](content-rules.md#what-a-package-adds) says what each part does. The rules of the area hold beside them, and the stricter one wins.
+`contentRules` in `agentPackage({ … })` is what the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }], ordersWait: true }`. [Content rules](content-rules.md#what-a-package-adds) says what each part does. `onlyTopics` names what the agents of the package speak about, and `sense: {}` stops texts without sense, both before a model is asked ([Only these topics](only-these-topics.md)). The rules of the area hold beside them, and the stricter one wins.
 
 ## How long files are kept
 
@@ -395,6 +395,12 @@ const repaired = w.workbench('repaired', clerk, { delivery: w.input.file }, {
   budget: { money: money('2.00', 'EUR') }, timeout: '30m',
 })
 w.end('nothing-to-repair', { when: repaired.output.files.length().is(0) })
+// with Git repositories in its folder. What the agent makes goes out by actions that people approve
+w.workbench('repair', repairer, {}, {
+  goal: 'Repair the mistake and open a pull request.',
+  workbench: { image: 'node', repositories: [{ connection: 'code', repository: w.input.repository }], checks: { within: '2h', tries: 3 }, keep: '14d' },
+  budget: { money: money('3.00', 'EUR') }, timeout: '3d',
+})
 ```
 
 `repaired.output.result` is what the agent answers, and `repaired.output.files` are the files that it handed out. An agent that needs a shell in many steps gets the same `workbench` in its own description. A test gives an archive with what lies in it: `{ name: 'delivery.zip', files: [{ name: 'north.csv', text: 'a;b' }] }`.

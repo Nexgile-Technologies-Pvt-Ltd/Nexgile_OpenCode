@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { compareChange, GroupsReportSchema, type ImproveReport, ImproveReportSchema, type ImproveState, type WrongGroup } from '@nexgile/agent-spec/improve'
+import { compareChange, type GroupsReport, GroupsReportSchema, type ImproveReport, ImproveReportSchema, type ImproveState, SIGNS_OF_WORK, type WrongGroup } from '@nexgile/agent-spec/improve'
 import { cable } from './cable.ts'
 import { goodWay, ImproveWorld } from './improve-world.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
@@ -104,6 +104,44 @@ test(`the program is killed ${KILLS} times at a random moment: each change goes 
   console.log(`${KILLS} kills, ${met} of them with a change at work, which had reached ${[...reached].join(', ')}`)
   expect(silent).toBe(KILLS)
   await until('no database of a try is left', async () => (await databases()).length === 0, 60_000)
+})
+
+test(`a look that begins by itself is killed ${KILLS} times at a random moment: each mistake is told once, under the number that Studio knows, with all of its cases`, async () => {
+  const { script } = w.model
+  // long enough for a kill in the middle
+  w.model.script = async (asked) => {
+    if (asked.system.startsWith('You read what was written about the work of agents')) await Bun.sleep(400)
+    return script(asked)
+  }
+  const known = [{ id: group.id, name: group.name, cause: group.cause, kind: 'other' as const }]
+  const look = async (disturbed?: (id: string) => Promise<void>): Promise<GroupsReport> => {
+    // as after a night in which all records of before were deleted: every case is asked again
+    await w.t.owner`update wrong_cases set group_id = null`
+    await w.t.owner`delete from wrong_groups`
+    const id = w.orderGroups({ agent: 'writer', days: 30, signs: [...SIGNS_OF_WORK], known })
+    await disturbed?.(id)
+    const answer = await w.answerOf(id)
+    expect(w.studio.answers.get(id)).toHaveLength(1)
+    return GroupsReportSchema.parse('result' in answer ? answer.result : answer)
+  }
+  const began = Date.now()
+  const whole = await look()
+  const took = Date.now() - began
+  expect(whole.groups.map(({ id, cases }) => [id, cases])).toEqual([[group.id, 3]])
+  let met = 0
+  for (let time = 0; time < KILLS; time++) {
+    const { groups, end, waiting, looked, runs } = await look(async (id) => {
+      await Bun.sleep(Math.random() * took)
+      if (!w.studio.answers.has(id)) met++
+      await killProcess(running)
+      w.studio.endLeases()
+      running = await startProcess(w.t, settings)
+    })
+    expect({ time, end, waiting, looked, runs, groups }).toEqual({ time, end: whole.end, waiting: whole.waiting, looked: whole.looked, runs: whole.runs, groups: whole.groups })
+  }
+  w.model.script = script
+  console.log(`${KILLS} kills, ${met} of them with a look at work`)
+  expect(((await w.t.owner`select count(*)::int as n from wrong_groups`) as Array<{ n: number }>)[0]!.n).toBe(1)
 })
 
 test('two copies of the program side by side: a change is tried by one of them, and when one is killed, the other goes on with it', async () => {

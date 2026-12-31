@@ -4,12 +4,13 @@
  * shows who they are with the sign-in of the company, whichever bot it is, and hears nothing that they could not read in the Console.
  *
  * - A chat program that the file names stays with the file.
- * - No place of a secret, and no made-up copy: both lead to addresses of the machine.
+ * - No place of a secret but one of the area's own by its name, and no made-up copy: the others lead to the machine.
  * - The secret of one bot is deleted before the channel gets another one.
  */
 import { type KeyedKind, keyedKind } from '@nexgile/agent-runtime/area-settings'
 import type { Clock, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
+import { isPlaceOfPage, nameIn } from '@nexgile/agent-runtime/secrets'
 import { dropChannelSecret, setChannel } from '@nexgile/agent-runtime/store'
 import { CHANNEL_KIND, channelProblems, type ChannelSettings, programOf } from '../channel-programs.ts'
 import { readValue, type Settings } from '../settings.ts'
@@ -34,7 +35,7 @@ export function channelsKind({ areas, signIn }: Pick<Settings, 'areas' | 'signIn
       if (!reading.ok) return reading
       const problems = [
         ...(reading.value.madeUp === undefined ? [] : [{ path: ['madeUp'], message: 'stands in the settings file alone' }]),
-        ...Object.keys(secrets).filter((name) => reading.value[name] !== undefined).map((name) => ({ path: [name], message: 'is given on the page of the channel, and stored encrypted. Only the settings file can name another place' })),
+        ...Object.keys(secrets).filter((name) => reading.value[name] !== undefined && !isPlaceOfPage(reading.value[name])).map((name) => ({ path: [name], message: 'is given on the page of the channel, and stored encrypted. Only the settings file can name another place' })),
         ...channelProblems(kind!, reading.value, { issuer: signIn?.issuer ?? null, forTests: true }),
       ]
       return problems.length > 0 ? { ok: false, problems } : reading
@@ -43,10 +44,11 @@ export function channelsKind({ areas, signIn }: Pick<Settings, 'areas' | 'signIn
     async apply(tx, { key: kind, before, after, by, at }) {
       const { bot, secrets } = programOf(kind)!
       const isOther = bot === undefined ? (before === undefined) !== (after === undefined) : before?.[bot] !== after?.[bot]
-      if (isOther) {
-        for (const name of Object.keys(secrets)) if (await dropChannelSecret(tx, kind, name)) await addAreaEvent(tx, clock, { type: 'channel.secret_removed', v: 1, actor: { kind: 'person', id: by }, details: { channel: kind, name } })
-        await setChannel(tx, kind, after !== undefined, at)
+      for (const name of Object.keys(secrets)) {
+        // one that somebody left behind does not come back when the bot stops using the secret of the area
+        if ((isOther || nameIn(after?.[name]) !== null) && (await dropChannelSecret(tx, kind, name))) await addAreaEvent(tx, clock, { type: 'channel.secret_removed', v: 1, actor: { kind: 'person', id: by }, details: { channel: kind, name } })
       }
+      if (isOther) await setChannel(tx, kind, after !== undefined, at)
     },
   })
 }

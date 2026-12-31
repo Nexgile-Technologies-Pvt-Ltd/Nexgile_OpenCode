@@ -10,3 +10,4 @@ export { clientOf, leaveStudio, pairRuntime, type PairingOptions, type PairResul
 export { AreaProofs, type AreaProofsOptions, type FactsNow, type SettingFacts } from './proofs.ts'
 export { type AskedTestsNow, type AskResult, type TestsEnd, WantedTests, type WantedTestsOptions } from './wanted-tests.ts'
 export { type ContentAtLeast, StudioRules, type StudioRulesChange, type StudioRulesOptions } from './rules.ts'
+export type { UseOfArea } from './use.ts'

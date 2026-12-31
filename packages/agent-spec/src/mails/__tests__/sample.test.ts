@@ -58,6 +58,25 @@ describe('the preview of an email', () => {
     expect(mail.text).toContain('order [number]')
   })
 
+  test('has the lines with values, the own words on the button and below it, how many more get one, and the end of their own links', () => {
+    const suppliers = modelOf(good('price-check'))
+    const mail = sampleMail(suppliers, { workflow: 'price-check', step: ['steps', 1] }, 'en', at)!
+    expect(mail).toMatchObject({
+      subject: 'Is this price right?', text: 'Please check the new price, so that we can order.', facts: [{ label: 'Price', value: '€1,234.50' }, { label: 'Order', value: '[number]' }],
+      outside: { to: 'offers@supplier-1.test', more: 7, greeting: 'Dear Supplier 1,', open: 'Yes, it is right', no: 'No, something is wrong' },
+      needs: [{ kind: 'amount', isNamed: true, values: ['${steps.order.output.price}'] }],
+    })
+    // five days, and not twice the seven of the question
+    expect(mail.outside!.only).toContain('until 2 January 2027 at 10:00 CET')
+    expect(sampleMail(suppliers, { workflow: 'price-check', step: ['steps', 1] }, 'de', at)).toMatchObject({ facts: [{ label: 'Preis' }, { label: 'Auftrag' }], outside: { open: 'Ja, er stimmt', no: 'Nein, etwas ist falsch' } })
+    // a link never holds longer than the question itself
+    const late = structuredClone(suppliers)
+    const step = late.workflows['price-check']!.steps[1]!
+    Object.assign(step, { give_up: '1d' })
+    expect(sampleMail(late, { workflow: 'price-check', step: ['steps', 1] }, 'en', at)!.outside!.only).toContain('until 29 December 2026 at 10:00 CET')
+    expect(sampleMail(offer, QUESTION, 'en', at)).toMatchObject({ facts: [], outside: { more: 0, no: null } })
+  })
+
   test('is not there without an email, without an approval, and where nothing stands', () => {
     expect(sampleMail(withApproval({ mail: undefined, outside: undefined }), REPORT, 'en', at)).toBeNull()
     const model = structuredClone(offer)

@@ -36,10 +36,10 @@ const problem = (code: StudioGitProblemCode, more: Partial<StudioGitProblem> = {
 
 const show = (more: Partial<StudioGitConnection> = {}, may: { edit?: boolean; manage?: boolean } = {}) =>
   html(<Connected connection={connection(more)} orgSlug="acme-dev" mayEdit={may.edit ?? true} mayManage={may.manage ?? true} onLook={async () => {}} onChange={() => {}} onDisconnect={() => {}} />)
-const stopped = (of: StudioGitProblem, mayEdit = true) => {
+const stopped = (of: StudioGitProblem, mayEdit = true, isMain = false) => {
   // the whole answer has to be one that the server can give
   const { version } = connection({ state: 'stopped', problem: of })
-  return html(<OutOfStep problem={of} connection={{ version }} orgSlug="acme-dev" projectId={IDS.created} mayEdit={mayEdit} onDecide={async () => {}} />)
+  return html(<OutOfStep problem={of} connection={{ version }} orgSlug="acme-dev" projectId={IDS.created} isMain={isMain} mayEdit={mayEdit} onDecide={async () => {}} />)
 }
 
 describe('a connected project', () => {
@@ -120,9 +120,20 @@ describe('out of step', () => {
       // who may not decide reads who may
       const viewer = stopped(problem(code), false)
       expect(viewer).not.toContain('<form')
-      expect(words(viewer).includes('Somebody who may edit the project can decide this.')).toBe(takes.length > 0)
+      expect(words(viewer).includes(`Somebody who may ${code === 'protected_here' ? 'release' : 'edit'} the project can decide this.`)).toBe(takes.length > 0)
     }
   })
+  test('a main branch that is gone in Git can only be made again there, and another one can go here too', () => {
+    const gone = problem('branch_gone', { commit: null, url: null })
+    const main = stopped(gone, true, true)
+    expect(main).not.toContain('data-take=')
+    expect(words(main)).toContain('Make it again in Git')
+    expect(words(main)).not.toContain('Delete it here too')
+    const other = words(stopped(gone))
+    expect(other).toContain('Make it again in Git It gets the files of version 3.')
+    expect(other).toContain('Delete it here too Its tests, tries and chats go with it.')
+  })
+
   test('the words of the host, the files with their lines, when it is tried again, and the ways to both changes', () => {
     const page = stopped(problem('not_readable', { files: [{ path: 'agents/a.yaml', line: 3, message: 'No <i> here.' }, { path: 'x.bin' }], total: 7 }))
     expect(words(page)).toContain('agents/a.yaml, line 3 No <i> here.')

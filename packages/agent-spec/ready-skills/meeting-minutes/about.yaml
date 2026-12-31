@@ -1,0 +1,8 @@
+version: "1.1"
+areas: [people]
+en: { title: Minutes of a meeting, line: "Decisions, tasks, names", when: "Notes or a transcript of a meeting have to become minutes" }
+de: { title: Protokoll einer Besprechung, line: "Entscheidungen, Aufgaben, Namen", when: "Aus Notizen oder einer Mitschrift soll ein Protokoll werden" }
+words: meeting minutes notes transcript call decisions tasks action items follow up agenda recording besprechung sitzung mitschrift protokoll beschluss aufgaben termin notizen
+changes:
+  - { version: "1.1", what: "What to watch for when a program wrote the transcript: words that it mishears, speakers without a name, parts that are missing. And in which language to answer" }
+  - { version: "1.0", what: The first version }

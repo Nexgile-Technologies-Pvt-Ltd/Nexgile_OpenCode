@@ -39,6 +39,7 @@ import { runApprovedCall } from '../mcp/approved-call.ts'
 import { enqueueLookNow } from './actions/queue.ts'
 import { stopReason } from './actions/run.ts'
 import { automationProjectResource, automationResource, automationRunResource, projectRoleOf, roleMayUseRiskySettings, automationActionsOf } from './authz.ts'
+import type { CompareElsewhere } from './offers/routes.ts'
 import { approveCall, mayDecide, pendingCallsJson, rejectCall, runCalls, type DecideEnv } from './pending-calls.ts'
 import { codeDriftOffer, hideCodeDriftOffer, turnOnCodeDrift } from './code-drift-offer.ts'
 import { addRecommended, listRecommended, updateRecommended } from './recommended.ts'
@@ -122,7 +123,8 @@ function decideEnvOf(deps: AppDeps, ctx: RequestContext): DecideEnv {
   }
 }
 
-export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMATIONS_ROUTES> {
+/** `compare`: SWI-1's offer of the same (offers/routes.ts). */
+export function automationHandlers(deps: AppDeps, compare: CompareElsewhere): Handlers<typeof SPECS_AUTOMATIONS_ROUTES> {
   /** An automation with the organisation's pause, as most routes answer. */
   const answer = async (ctx: RequestContext, row: AutomationRow) => {
     const { tx } = orgScope(ctx)
@@ -303,7 +305,8 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
       audit: null,
       async handle(ctx, { params }) {
         traceProject(ctx, params.projectId)
-        return codeDriftOffer(orgScope(ctx).tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.projectId)
+        const answer = await codeDriftOffer(orgScope(ctx).tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.projectId)
+        return answer.offer && (await compare.now(ctx, params.projectId))?.isOffered === false ? { ...answer, offer: null } : answer
       },
     },
 
@@ -325,6 +328,7 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
         traceProject(ctx, params.projectId)
         const { tx } = orgScope(ctx)
         await hideCodeDriftOffer(tx, deps, specsContext(deps, ctx), actorOf(ctx), params.projectId)
+        await compare.notNow(ctx, params.projectId)
         return codeDriftOffer(tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.projectId)
       },
     },

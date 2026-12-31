@@ -43,7 +43,7 @@ const IN_WORDS = /(?<!\p{L})(\p{L}{3,6}) (thousand|tausend|million|millionen|mil
 const timesOf = (word: string): number => (/^(?:k|t)/iu.test(word) ? 1_000 : 1_000_000);
 
 /** "10 thousand", "ten thousand" and "10k" as full numbers. */
-function fullAmounts(text: string): string {
+export function fullAmounts(text: string): string {
   return text
     .normalize('NFC')
     .replace(IN_WORDS, (whole: string, number: string, word: string) => {

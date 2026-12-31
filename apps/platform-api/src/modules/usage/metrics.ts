@@ -8,6 +8,9 @@ export interface UsageMetrics {
   quotaRefusals: Counter
   quotaStops: Counter
   drift: Counter
+  /** CTL-1: what runners were answered when they asked for money, and workspaces that used some and never reported it. */
+  budgetAsks: Counter
+  budgetGaps: Counter
   runnerSecondsLastHour: Gauge
 }
 
@@ -23,6 +26,8 @@ export function createUsageMetrics(registry: MetricsRegistry): UsageMetrics {
       quotaRefusals: registry.counter('quota_refusals_total', 'Requests refused by a plan limit, by limit key.', ['limit']),
       quotaStops: registry.counter('quota_stops_total', 'Workspaces stopped because their organisation passed a monthly limit plus its grace.'),
       drift: registry.counter('usage_rollup_drift_total', 'usage_daily rows usage.reconcile corrected, by meter.', ['meter']),
+      budgetAsks: registry.counter('usage_budget_asks_total', 'Purses that runners asked for before a call to a model, by answer (granted, wait, ended).', ['state']),
+      budgetGaps: registry.counter('usage_budget_gaps_total', 'Purses of workspaces that used money and never reported it.'),
       runnerSecondsLastHour: registry.gauge('usage_runner_seconds_last_hour_timestamp', 'Start (Unix seconds) of the newest closed hour usage.runner_seconds has counted.'),
     }
     byRegistry.set(registry, m)

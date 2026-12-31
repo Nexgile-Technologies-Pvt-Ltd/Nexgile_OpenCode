@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { GIT_LINK_ERRORS } from '@nexgile/platform-client'
 import en from '../../../../../packages/shared/src/i18n/locales/en.json'
-import { gitAccountsProblem, LINK_ERROR_KEYS, linkReturnOf, loadGitIdentities, safeLinkUrl, startGitHubLink, unlinkGitHub, withoutLinkReturn } from '../git-account-links'
+import { COMMITS_ERROR_KEYS, gitAccountsProblem, LINK_ERROR_KEYS, linkReturnOf, loadGitIdentities, placeStateOf, safeLinkUrl, startAccountLink, startGitHubLink, unlinkAccount, unlinkGitHub, withoutLinkReturn } from '../git-account-links'
 
 const words = en as Record<string, string>
 const refusal = (code: string, status: number, extra: Record<string, unknown> = {}) => Object.assign(new Error(code), { code, status, ...extra })
@@ -32,7 +32,7 @@ describe('Git accounts', () => {
     ])
   })
 
-  test("the link's return: linked, each of the four codes with its words, an unknown code as state_invalid, nothing", () => {
+  test("the link's return: linked, each of the codes with its words, an unknown code as state_invalid, nothing", () => {
     expect(linkReturnOf('?linked=github')).toEqual({ kind: 'linked' })
     expect(linkReturnOf('')).toEqual({ kind: 'none' })
     expect(linkReturnOf('?linked=gitlab')).toEqual({ kind: 'none' })
@@ -42,6 +42,35 @@ describe('Git accounts', () => {
     }
     expect(linkReturnOf('?error=<script>alert(1)</script>')).toEqual({ kind: 'error', code: 'state_invalid' })
     expect(linkReturnOf('?error=')).toEqual({ kind: 'error', code: 'state_invalid' })
+  })
+
+  test('a link for commits comes back from any Git server, and its words are its own (PRQ-6)', () => {
+    for (const host of ['github', 'gitlab', 'azure_devops', 'bitbucket']) expect(linkReturnOf(`?linked=${host}&for=commits`)).toEqual({ kind: 'linked', commits: true })
+    expect(linkReturnOf('?linked=nowhere&for=commits')).toEqual({ kind: 'none' })
+    expect(linkReturnOf('?error=already_linked&for=commits')).toEqual({ kind: 'error', code: 'already_linked', commits: true })
+    for (const key of Object.values(COMMITS_ERROR_KEYS)) expect(words[key], key).toBeString()
+    expect(withoutLinkReturn('http://localhost:5180/account/git-accounts?linked=gitlab&for=commits')).toBe('/account/git-accounts')
+  })
+
+  test('links and unlinks an account of one organisation at one Git server', async () => {
+    const calls: Array<[string, unknown]> = []
+    const client = { call: async (id: string, input: unknown) => (calls.push([id, input]), { url: 'https://gitlab.example/oauth/authorize' }) }
+    expect(await startAccountLink(client as never, { id: 'o1' } as never, { baseUrl: 'https://gitlab.example' } as never)).toBe('https://gitlab.example/oauth/authorize')
+    await unlinkAccount(client as never, 'o1', 'a1')
+    expect(calls).toEqual([
+      ['me.gitAccounts.link', { body: { orgId: 'o1', baseUrl: 'https://gitlab.example' } }],
+      ['me.gitAccounts.unlink', { params: { orgId: 'o1', accountId: 'a1' } }],
+    ])
+  })
+
+  test('what a person can do at a Git server follows from the choice of the organisation and the state of their account', () => {
+    const person = { login: 'eddie', name: 'Eddie Editor', email: 'eddie@acme.test' }
+    const at = (identity: 'person' | 'bot_with_person', state: null | 'identity' | 'valid' | 'ended' | 'sso', linked = true, canSignIn = true) => placeStateOf({ identity }, { state, person: linked ? person : null, canSignIn })
+    expect([at('person', 'valid'), at('person', 'ended'), at('person', 'sso'), at('person', null, false)]).toEqual(['works', 'again', 'sso', 'link'])
+    // linked for what agents read, or for a line beside our bot's name: the person allows more
+    expect([at('person', null), at('person', 'identity')]).toEqual(['link', 'link'])
+    expect([at('bot_with_person', null), at('bot_with_person', 'identity'), at('bot_with_person', null, false)]).toEqual(['works', 'works', 'link'])
+    expect([at('person', null, false, false), at('person', 'valid', true, false)]).toEqual(['closed', 'works'])
   })
 
   test('the return is taken out of the address (other parameters and the hash stay); nothing to take out is null', () => {

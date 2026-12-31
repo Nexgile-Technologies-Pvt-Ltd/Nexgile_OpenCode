@@ -79,7 +79,7 @@ describe('the filters', () => {
     expect(families.size).toBeGreaterThan(20)
     // HND-06's oauth.* rows and OPS-14's legal.* rows belong to a person, never to an organisation (orgId null), so no
     // organisation's log shows them.
-    const platformOnly = ['platform', 'waitlist', 'user', 'oauth', 'legal']
+    const platformOnly = ['platform', 'waitlist', 'oauth', 'legal']
     expect([...AUDIT_ACTION_FAMILIES].sort() as string[]).toEqual([...families].filter(f => !platformOnly.includes(f)).sort())
     expect(new Set(AUDIT_ACTION_FAMILIES).size).toBe(AUDIT_ACTION_FAMILIES.length)
   })

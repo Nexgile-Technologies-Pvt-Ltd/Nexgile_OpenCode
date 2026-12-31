@@ -176,7 +176,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   /** The requests that went out with their pictures. */
   const shown = new WeakSet<ModelRequest>()
 
-  return { highestCost, takesPictures, call, levelsFor, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
+  return { highestCost, takesPictures, call, hasModel, levelsFor, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
+
+  async function hasModel(about: Parameters<NonNullable<ModelClient['hasModel']>>[0]): Promise<boolean> {
+    return (await chosenFor({ ...about, releaseDigest: '', instructions: '', messages: [], tools: [], maxOutputTokens: 1 }, about.role)) !== null
+  }
 
   async function levelsFor({ agentId, ...about }: Parameters<NonNullable<ModelClient['levelsFor']>>[0]): Promise<{ hasHard: boolean; sureFrom: number } | null> {
     const request: ModelRequest = { ...about, instructions: '', messages: [], tools: [], maxOutputTokens: 1 }
@@ -218,11 +222,12 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   async function highestCost(request: ModelRequest): ReturnType<ModelClient['highestCost']> {
     const main = await chosenFor(request, request.role)
     if (!main || (await whyNotFor(request, main)) !== null) return { kind: 'cost', usd: '0' }
+    const model = nameOf(main, null)
     if (!main.prices) {
       const about = placeOf(main)
       // each agent has a limit for its money, so none can ask this model
       await tell({ areaId: request.areaId, code: 'no_price', about, message: `The settings name no price for the model "${about.model}" of the connection "${about.connection}", so no agent with a limit for its money may ask it. For a model that costs nothing it is "0".` })
-      return { kind: 'price_unknown', model: nameOf(main, null) }
+      return { kind: 'price_unknown', model }
     }
     const next = await nextOf(request, main)
     if (next.length > 0) {
@@ -231,11 +236,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       for (const one of next) if ((await whyNot(request, main, one, known.tested)) === null) may.push(one)
       // the one that costs the most, and beside it the most that one can cost that was left after it began to work
       const [most, second] = [main, ...may].map(one => highestCostOf(one.prices!, mostOf(request, one))).toSorted((a, b) => compare(b, a))
-      return { kind: 'cost', usd: most!, ...(second !== undefined && { usdOfTwo: sum([most!, second]) }) }
+      return { kind: 'cost', usd: most!, model, ...(second !== undefined && { usdOfTwo: sum([most!, second]) }) }
     }
     const reserve = await reserveFor(request, main)
     const costs = [main, ...(reserve ? [reserve] : [])].map(one => highestCostOf(one.prices!, mostOf(request, one)))
-    return { kind: 'cost', usd: highest(costs) }
+    return { kind: 'cost', usd: highest(costs), model }
   }
 
   async function call(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
@@ -254,13 +259,14 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   async function answerTo(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
-    signal?.throwIfAborted()
+    if (!request.tellsWhenCut) signal?.throwIfAborted()
     const main = await chosenFor(request, request.role)
     if (!main) {
       const message = await whyNone(request)
       await tell({ areaId: request.areaId, code: 'not_set_up', about: { role: request.role }, message })
       return { kind: 'failed', code: 'not_set_up', message, retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
     }
+    if (signal?.aborted) return failed('canceled', main, '', [])
     const never = await whyNotFor(request, main)
     if (never !== null) {
       const answer = failed('not_for_agent', main, never, [])
@@ -346,7 +352,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       await note(request, chosen, answer, begun, words)
       return { answer, goesOn: true }
     }
+    const isCut = () => signal?.aborted === true && request.tellsWhenCut === true
     for (let count = 1; ; count++) {
+      if (isCut()) return { answer: failed('canceled', chosen, '', tries), goesOn: false }
       if (reader?.enough.aborted) return { answer: endedEarly(chosen, tries), goesOn: false }
       try {
         const stop = await parts.stops.covering({ areaId: request.areaId, connection: chosen.connectionId, model: chosen.choice.model })
@@ -357,6 +365,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       }
       const about = aboutCall()
       const answer = await ask(request, chosen, tries, about, { signal, reader })
+      // that nobody waits any more says nothing about the model
+      if (answer.kind === 'failed' && answer.code === 'canceled') return { answer, goesOn: false }
       if (answer.kind === 'answer' || !MAY_PASS.has(answer.code)) {
         away.delete(keyOf(chosen))
         lastAnswers.set(keyOf(chosen), parts.clock.now())
@@ -370,7 +380,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       try {
         await pause(parts.clock, wait, reader ? AbortSignal.any([reader.enough, ...(signal ? [signal] : [])]) : signal)
       } catch (error) {
-        if (signal?.aborted || !reader?.enough.aborted) throw error
+        if (!isCut() && (signal?.aborted || !reader?.enough.aborted)) throw error
       }
     }
   }
@@ -417,7 +427,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         await tell({ areaId: request.areaId, code: 'no_pictures', about: place, message: `The model "${place.model}" of the connection "${place.connection}" did not take a request with pictures, and took it without them. For an hour it gets the texts alone. When it cannot see, write "sees: false" beside it in the settings. ${why}` })
       }
       // when it says no without the value too, the value was not what it did not like
-      if (learned.length > 0 && !isRefused) refused.set(keyOf(chosen), new Set([...(refused.get(keyOf(chosen)) ?? []), ...learned]))
+      if (learned.length > 0 && !isRefused && !(answer.kind === 'failed' && answer.code === 'canceled')) refused.set(keyOf(chosen), new Set([...(refused.get(keyOf(chosen)) ?? []), ...learned]))
       const missing = leftOutOf(chosen.values, leftOut)
       return answer.kind === 'answer' && missing.length > 0 ? { ...answer, leftOut: missing } : answer
     }
@@ -481,6 +491,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         },
       }, values)
     } catch (error) {
+      // nothing was sent
+      if (signal?.aborted && request.tellsWhenCut) return failed('canceled', chosen, '', tries)
       signal?.throwIfAborted()
       if (reader?.enough.aborted) return endedEarly(chosen, tries)
       if (error instanceof SecretMissing) return fail('not_set_up', error.message)
@@ -505,6 +517,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const counted = { usage: 'none' as 'none' | 'input' | 'all', version: null as string | null }
     let pieces = 0
     let late: 'first' | 'next' | null = null
+    let isSent = false
     const firstWithin = slowAfter ?? chosen.connection.firstAnswerWithin
     let timer = endAfter('first', firstWithin)
     let answer: AssistantMessage
@@ -515,9 +528,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       const stream = vendor.stream(context, {
         ...options,
         // the last thing before the request goes out. The library of a vendor is loaded with its first call, and that is no time of the model
-        ...(watch && { onPayload: async (payload, model) => {
+        ...((watch || request.tellsWhenCut) && { onPayload: async (payload, model) => {
           const changed = await options.onPayload?.(payload, model)
-          watch.sends()
+          // a request whose signal has ended does not go out
+          isSent = signal?.aborted !== true
+          watch?.sends()
           return changed
         } }),
         // Amazon Bedrock has no word for it, and Pi would leave the tools out, which it refuses when the messages speak of them
@@ -556,7 +571,15 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     } finally {
       clearTimeout(timer)
     }
-    signal?.throwIfAborted()
+    if (!request.tellsWhenCut) signal?.throwIfAborted()
+
+    if (signal?.aborted && (answer.stopReason === 'aborted' || answer.stopReason === 'error')) {
+      if (!isSent && seen.status === null && pieces === 0) return failed('canceled', chosen, '', tries)
+      record('canceled')
+      // a vendor that had said no by then did no work
+      const usage = pieces === 0 && seen.status !== null && seen.status >= 400 ? null : usageSoFar(answer, counted.usage, request, chosen)
+      return { ...failed('canceled', chosen, '', tries, usage), model: nameOf(chosen, counted.version) }
+    }
 
     if (reader?.enough.aborted && (answer.stopReason === 'aborted' || answer.stopReason === 'error')) {
       record(null)
@@ -637,10 +660,10 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
   }
 
-  /** Of an answer that its reader has ended: a vendor counts the words at the end, so those that came are counted by their length. */
+  /** Of an answer that was broken off from here: a vendor counts the words at the end, so those that came are counted by their length. */
   function usageSoFar(answer: AssistantMessage, counted: 'none' | 'input' | 'all', request: ModelRequest, chosen: Chosen): ModelUsage {
     const usage = usageOf(answer, counted, request, chosen)
-    return usage.estimated ? { ...usage, output: Math.min(usage.output, Math.ceil(Buffer.byteLength(JSON.stringify(answer.content), 'utf8') / BYTES_OF_A_TOKEN)) } : usage
+    return usage.estimated ? { ...usage, output: answer.content.length === 0 ? 0 : Math.min(usage.output, Math.ceil(Buffer.byteLength(JSON.stringify(answer.content), 'utf8') / BYTES_OF_A_TOKEN)) } : usage
   }
 
   /** The reader wanted no more before anything was sent. */

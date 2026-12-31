@@ -92,10 +92,10 @@ describe('registering', () => {
 
 describe("the web app's pages (pages/index.ts)", () => {
   test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge, Automations and New parts of Studio (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2, RDY-1)', () => {
-    const owner = ['setup', 'general', 'data', 'members', 'guests', 'sso', 'workspaces', 'git', 'ai', 'automations', 'new-parts', 'knowledge', 'connections', 'unread-files', 'secrets', 'network', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
+    const owner = ['setup', 'general', 'data', 'members', 'guests', 'sso', 'workspaces', 'environments', 'git', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'secrets', 'network', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(owner)
     expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
-    const readOnly = ['general', 'members', 'workspaces', 'git', 'ai', 'automations', 'new-parts', 'knowledge', 'usage', 'activity']
+    const readOnly = ['general', 'members', 'workspaces', 'environments', 'git', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'usage', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('editor'))).toEqual(readOnly)
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
     // an auditor reads the audit log besides, whatever their role; a Studio approver has no page more here
@@ -146,7 +146,7 @@ describe("the web app's pages (pages/index.ts)", () => {
   })
 
   test('General, Members, Workspaces, Git and Secrets are registered, each with a title key under web.settings and a page module', async () => {
-    for (const id of ['general', 'members', 'workspaces', 'git', 'secrets']) {
+    for (const id of ['general', 'members', 'workspaces', 'environments', 'git', 'secrets']) {
       const def = orgSettingsRegistry.page(id)
       expect(def).toBeDefined()
       expect(def!.titleKey).toStartWith('web.settings.')
@@ -157,6 +157,12 @@ describe("the web app's pages (pages/index.ts)", () => {
     const def = orgSettingsRegistry.page('sso')!
     expect([def.titleKey, def.order, def.action, def.minRole]).toEqual(['web.sso.title', 65, 'org.sso.manage', 'owner'])
     expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual(['owner'])
+  })
+
+  test('Environments: beside Workspaces, for every member, and only where its switch is on (MCH-3)', () => {
+    const def = orgSettingsRegistry.page('environments')!
+    expect([def.group, def.action, def.minRole, def.flag]).toEqual(['agents', undefined, undefined, 'cloud.environments'])
+    expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual([...ORG_ROLES])
   })
 
   test('Guests: beside Members, and guest.manage (owners and admins), as SGN-2.2 registers it', () => {
@@ -192,6 +198,13 @@ test('new parts of Studio: every member sees the page, also in a personal space,
   const def = orgSettingsRegistry.page('new-parts')!
   expect([def.titleKey, def.group, def.order, def.action, def.ofStudio]).toEqual(['web.settings.studioParts.title', 'agents', 220, undefined, true])
   for (const role of ORG_ROLES) for (const personal of [false, true]) expect(pageAllowed(def, role, personal)).toBe(true)
+})
+
+test('design of emails: every member sees the page, and only where Studio is on with the new part it belongs to (STP-3)', () => {
+  const def = orgSettingsRegistry.page('mail-designs')!
+  expect([def.titleKey, def.group, def.order, def.action, def.ofStudio, def.gap]).toEqual(['web.settings.mailDesigns.title', 'agents', 230, undefined, true, 'flw'])
+  for (const role of ORG_ROLES) for (const personal of [false, true]) expect(pageAllowed(def, role, personal)).toBe(true)
+  expect(settingsPath('acme-dev', 'mail-designs')).toBe('/o/acme-dev/settings/mail-designs')
 })
 
 test('settingsPath encodes the slug and page', () => {

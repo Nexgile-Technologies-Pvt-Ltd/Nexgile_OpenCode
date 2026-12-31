@@ -1,0 +1,105 @@
+/**
+ * WHL-3: what the work on a run (work.ts) does differently when it has a tree (docs/specs/recovery-runs.md, "Branches"): up to six branches
+ * write at the same time, also in one repository, each with its part of the money that is left; and a branch is over when its pages are there.
+ * The rules are in course.ts, the rows of the pages in branch-pages.ts. Everything here runs under the run's row.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { readOwnAgentLimits } from '../../agent-limits/limits.ts'
+import { branchState, broughtBy, dropPagesOf, dropUnfinished, namePages, treePages, writtenPages, type RunPage } from './branch-pages.ts'
+import { afterAnswer, branchesAtOnce, isBranchSpent, keptBack, type BranchesAtOnce, type MoneyLeft } from './course.ts'
+import { MODEL_AWAY } from './step-models.ts'
+import { writeArea, type AreaRow, type RunRow } from './store.ts'
+import { NO_MACHINE, readJobs, type JobRow } from './work-store.ts'
+
+export interface BranchEnv {
+  /** How many workspaces the organisation's plan lets run at the same time; null: as many as it wants. */
+  workspacesMost?: (tx: OrgTx) => Promise<number | null>
+}
+
+/** How many branches of the organisation's runs write at the same time now, and what holds the number down. */
+export async function branchesNow(env: BranchEnv, tx: OrgTx): Promise<BranchesAtOnce> {
+  return branchesAtOnce({ plan: (await env.workspacesMost?.(tx)) ?? null, own: (await readOwnAgentLimits(tx)).own.jobsAtOnce })
+}
+
+/** Settles the names of the pages before anybody writes, and ends the waiting branches that have nothing to do or no money of their own left. The branches that wait after it. */
+export async function readyBranches(tx: OrgTx, run: RunRow, waiting: readonly AreaRow[], at: Date): Promise<{ waiting: AreaRow[]; written: RunPage[] }> {
+  await namePages(tx, run, at)
+  const [tree, written] = [await treePages(tx, run), await writtenPages(tx, run.id)]
+  const left: AreaRow[] = []
+  for (const area of waiting) {
+    const isDone = area.branch !== null && branchState(area, tree, written).left.length === 0
+    if (!isDone && !isBranchSpent(area)) {
+      left.push(area)
+      continue
+    }
+    if (!isDone) await dropUnfinished(tx, run.id, area.branch?.features)
+    await writeArea(tx, { ...area, state: isDone ? 'done' : 'failed', lastError: isDone ? null : 'branch_budget', finishedAt: at }, at)
+  }
+  return { waiting: left, written }
+}
+
+/** What a page of the run cost until now; null: there is none yet. */
+export function pageUsd(jobs: readonly JobRow[], written: readonly RunPage[]): number | null {
+  const pages = written.filter((p) => p.isWhole).length
+  return pages === 0 ? null : jobs.reduce((n, j) => n + (j.kind === 'area' ? (j.costUsd ?? 0) : 0), 0) / pages
+}
+
+/** The most that the next answer of a branch may cost: the limit of an answer, and what is left of the branch's own. */
+export const mostOf = (area: Pick<AreaRow, 'maxCostUsd' | 'costUsd'> | null, answerUsd: number): number => (area === null || area.maxCostUsd === null ? answerUsd : Math.min(answerUsd, area.maxCostUsd - area.costUsd))
+
+/** `limits`: what of the money is left (`dayLimitOf`), with what works now still in it. */
+export const moneyOf = (run: RunRow, reservedUsd: number, day: { limitUsd: number; leftUsd: number; reservedUsd: number }, page: number | null): MoneyLeft => ({ budgetUsd: run.budgetUsd!, spentUsd: run.spentUsd, reservedUsd, dayLeftUsd: day.leftUsd - keptBack(day.limitUsd) - day.reservedUsd, pageUsd: page })
+
+export interface BranchEnd {
+  area: AreaRow
+  error: string | null
+  goesOn: boolean
+  /** The failures of the run after it. */
+  failures: number
+}
+
+/**
+ * What becomes of a branch whose answer ended. `error`: why it failed, as work.ts reads it; `calledOff`: the run stopped or paused it;
+ * `cannotSee`: the tools that keep documents could not be reached; `answered`: the model said or did something, or cost something.
+ */
+export async function settleBranch(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, end: { error: string | null; calledOff: boolean; cannotSee: boolean; answered: boolean; questions: number; costUsd: number }, at: Date): Promise<BranchEnd> {
+  const features = area.branch?.features ?? []
+  // the workspace says which commit an answer read: without one it never had the code, so what it wrote is not of this product
+  const withoutCode = end.error === null && !end.calledOff && !end.cannotSee && job.commitSha === null
+  if (withoutCode) await dropPagesOf(tx, run.id, job.messageId)
+  const { written, left } = branchState(area, await treePages(tx, run), await writtenPages(tx, run.id, features))
+  const brought = await broughtBy(tx, job.messageId, written)
+  const error = withoutCode ? 'code_unavailable' : (end.error ?? (end.cannotSee && !end.calledOff && brought === 0 ? 'tools_unreachable' : null))
+  const changed: AreaRow = { ...area, costUsd: area.costUsd + end.costUsd, documents: written.length, questions: area.questions + end.questions, commitSha: job.commitSha ?? area.commitSha }
+  const over = async (state: 'done' | 'failed', lastError: string | null): Promise<void> => {
+    if (state === 'failed') changed.documents -= await dropUnfinished(tx, run.id, features)
+    Object.assign(changed, { state, lastError, finishedAt: at } satisfies Partial<AreaRow>)
+  }
+  let goesOn = false
+  let failures = brought > 0 ? 0 : run.failures
+
+  if (area.state !== 'running') {
+    // a person stopped it on the page of the run, and may have taken it back since: what they said of it stays
+    if (area.state !== 'waiting') changed.documents -= await dropUnfinished(tx, run.id, features)
+  } else if (error === 'canceled') {
+    // they stopped its answer in its chat: this branch ends, and the others go on
+    await over('failed', 'canceled')
+  } else if (end.calledOff) {
+    changed.state = 'waiting'
+    // nobody goes on with a run that is over
+    if (run.endedAt !== null) changed.documents -= await dropUnfinished(tx, run.id, features)
+  } else if (error === NO_MACHINE || error === MODEL_AWAY) Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
+  else {
+    const course = afterAnswer({ error, began: end.answered, brought, left: left.length, tries: area.tries })
+    changed.tries = course.tries
+    goesOn = course.goesOn
+    if (course.state === 'waiting') Object.assign(changed, { state: 'waiting', lastError: course.lastError } satisfies Partial<AreaRow>)
+    else await over(course.state, course.lastError)
+    // branches that worked at the same time fail together, as when the model does not answer: that is one failure of the run (it began after the last one)
+    if (course.isFailure) {
+      const lastFailed = Math.max(0, ...(await readJobs(tx, run.id, { state: 'failed' })).map((j) => j.finishedAt!.getTime()))
+      if (job.startedAt.getTime() > lastFailed) failures += 1
+    }
+  }
+  return { area: changed, error: area.state === 'running' ? error : 'canceled', goesOn, failures }
+}

@@ -303,6 +303,8 @@ test('on a computer with a touch screen the bar for marked words leaves the hand
   await seedDocument(team, target.documents.requirements!, '# Requirements Document\n\n## Introduction\n\nThe wallet pays at the till.\n')
   const { context, page, finger } = await handOf(browser, team, 'a computer with a touch screen')
   try {
+    // from this width on the list of the pages stands beside the text; in a narrower window it opens over it
+    await page.setViewportSize({ width: 1440, height: 900 })
     await openDocument(page, team, target, 'requirements')
     const bar = page.locator('[data-selection-menu]')
     const word = () => page.evaluate(() => {
@@ -314,13 +316,16 @@ test('on a computer with a touch screen the bar for marked words leaves the hand
     await expect(bar).toBeVisible()
     expect(await under(), 'close to the words for the mouse').toBeLessThan(12)
 
+    // the mouse sees the menu of a row only while it is over that row
     const menus = page.locator('.frame-tree .tree-menu [data-row-menu]')
-    await expect(menus.first()).not.toBeInViewport()
+    const shown = page.locator('.frame-tree .tree-menu').first()
+    await expect(shown).toHaveCSS('opacity', '0')
     // A finger in the text puts the cursor there; a long press marks a word, and the system hangs its two handles below it. A browser without
     // a screen makes no long press, so the word is marked as the system would do it
     await finger.tap(await middleOf(editorContent(page).getByText('Introduction')))
     await expect(bar).toHaveCount(0)
     await expect(menus.first(), 'the menu of a page in the list beside the text').toBeInViewport()
+    await expect(shown).toHaveCSS('opacity', '1')
     await selectText(page, 'wallet')
     await expect(bar).toBeVisible()
     expect(await under(), 'room for the handles').toBeGreaterThan(24)

@@ -21,6 +21,29 @@ export interface Fact {
   details: ReactNode
 }
 
+/** EAS-1: the same facts, all open, in the panel beside the text, so that the page begins with its text. */
+export function FactsBeside({ title, facts, isReading = false }: { title: string; facts: ReadonlyArray<Fact | false | null | undefined>; isReading?: boolean }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const shown = facts.filter((fact): fact is Fact => Boolean(fact))
+  if (shown.length === 0 && !isReading) return null
+  return (
+    <section className="side-section" aria-labelledby={id} aria-busy={isReading} data-facts-beside={shown.length}>
+      <h2 id={id}>{title}</h2>
+      {shown.length === 0 ? <p className="text-muted-foreground">{t('specs.frame.facts.reading')}</p> : (
+        <dl className="side-facts" data-facts="">
+          {shown.map((fact) => (
+            <div key={fact.id} data-fact-details={fact.id}>
+              <dt>{fact.label}</dt>
+              <dd>{fact.details}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  )
+}
+
 export function FactsLine({ facts, isReading = false }: { facts: ReadonlyArray<Fact | false | null | undefined>; isReading?: boolean }) {
   const { t } = useTranslation()
   const id = useId()

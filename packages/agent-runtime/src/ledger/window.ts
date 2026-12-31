@@ -112,9 +112,12 @@ export const END_NOTICE_DAYS = 14
 export const dayAfter = (day: string, days: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
 
 /** A moment as people of the area read it, such as `2027-03-28 at 01:00 (Europe/Berlin)`. */
-export function momentOf(at: Date, timeZone: string): string {
+export const momentOf = (at: Date, timeZone: string): string => `${dayOf(at, timeZone)} at ${timeOf(at, timeZone)} (${timeZone})`
+
+/** What a clock of the area shows, such as `01:00`. */
+export function timeOf(at: Date, timeZone: string): string {
   const { hour, minute } = localOf(at.getTime(), timeZone)
-  return `${dayOf(at, timeZone)} at ${[hour, minute].map((part) => String(part).padStart(2, '0')).join(':')} (${timeZone})`
+  return [hour, minute].map((part) => String(part).padStart(2, '0')).join(':')
 }
 
 /** When the clock on the wall shows this hour on a day of the calendar, such as eight in the morning. */

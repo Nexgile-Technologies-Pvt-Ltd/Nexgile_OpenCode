@@ -130,6 +130,7 @@ describe('the words of a cloud workspace', () => {
       'cloud.agents.group.other': 'the list of the organisation\'s workspaces',
       'cloud.agents.switcher.all': 'the link to that list',
       'cloud.agents.title': 'the title of that list',
+      'cloud.line.why.all': 'why a request waits in line: the workspaces that the organisation may run at once',
       'cloud.newWorkspace.back': 'the link back to that list',
       'cloud.workspace.startup.allWorkspaces': 'the link to that list',
       'dialog.reset.workspaces': 'the reset of the desktop app',

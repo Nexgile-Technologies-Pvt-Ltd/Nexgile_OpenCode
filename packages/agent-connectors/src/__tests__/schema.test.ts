@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { readApp } from '../../scripts/read.ts'
 import { asksFirstOf } from '../calls/index.ts'
-import { type AppDescription, AppDescriptionSchema } from '../schema/index.ts'
+import { type AppDescription, AppDescriptionSchema, leavesRecord } from '../schema/index.ts'
 
 const good = readApp('todoist')
 type Change = (app: Record<string, any>) => void
@@ -110,7 +110,14 @@ function withAsks(a: Record<string, any>): Record<string, any>[] {
   ])
 }
 
+/** The terms of the vendor say how long an answer may stay with us. */
+const withTerms = (a: Record<string, any>): Record<string, any> => (a.leaves_record = { after: 'run', stays: ['task'], docs: 'https://todoist.com/terms', about: { en: 'It may not be kept.', de: 'Es darf nicht bleiben.' } })
+
 const REFUSED: Array<[string, Change, string]> = [
+  ['a system that gets a text by itself', (a) => { Object.assign(fileIn(a), { fetches: ['task'], code: 'x' }) }, 'actions.finish-task.fetches: "task" is no file of an action with "code".'],
+  ['a file that the system gets by itself, and a request that has no place for its address', (a) => { fileIn(a).fetches = ['paper'] }, 'actions.finish-task.fetches: "paper" is no file of an action with "code".'],
+  ['words for a picture that is a text', (a) => { fileIn(a).told_of = { task: 'paper' } }, 'actions.finish-task.told_of.task: Name a field with "format: file", and the field with its words.'],
+  ['words for a picture in a field that is not there', (a) => { fileIn(a).told_of = { paper: 'words' } }, 'actions.finish-task.told_of.paper: Name a field with "format: file", and the field with its words.'],
   ['a read that asks a person first', (a) => { a.actions['read-task'].asks_first = [{ because: 'public' }] }, 'actions.read-task.asks_first: It changes nothing, so nobody has to say yes.'],
   ['a read that shows what would come of it', (a) => { a.actions['read-task'].shows = 'what-comes' }, 'actions.read-task.shows: It changes nothing, so nobody has to see before what it would do.'],
   ['a function that shows it with a name that is none', (a) => { a.actions['make-task'].shows = 'What comes' }, 'actions.make-task.shows'],
@@ -121,6 +128,14 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a condition with a value that never comes', (a) => { withAsks(a)[0]!.when.is = ['public'] }, 'asks_first.0.when.is: "shown_to" never says "public".'],
   ['a condition that takes a text for yes or no', (a) => { withAsks(a)[4]!.when.is = ['true'] }, 'asks_first.4.when.is: "loud" never says "true".'],
   ['a condition that says two things', (a) => { withAsks(a)[1]!.when.given = true }, 'Say when: { field: to, more_than: 1 }'],
+  ['terms without the page where they stand', (a) => { delete withTerms(a).docs }, 'leaves_record.docs'],
+  ['terms at an address without encryption', (a) => { withTerms(a).docs = 'http://todoist.com/terms' }, 'Write a full address that begins with "https:".'],
+  ['a time to stay that nobody can count', (a) => { withTerms(a).after = '2 weeks' }, 'leaves_record.after'],
+  ['a time to stay above a year', (a) => { withTerms(a).after = '400d' }, 'leaves_record.after'],
+  ['a field that stays and that no answer has', (a) => { withTerms(a).stays = ['place'] }, 'leaves_record.stays.0: No answer has a field "place".'],
+  ['an answer that leaves, of a system that says nothing of it', (a) => { a.actions['read-task'].leaves_record = { after: '48h' } }, 'actions.read-task.leaves_record: Say it for the system first'],
+  ['a change whose proof would leave', (a) => { withTerms(a); a.actions['make-task'].leaves_record = { after: '48h' } }, 'actions.make-task.leaves_record: It changes something'],
+  ['an action that says yes to it', (a) => { withTerms(a); a.actions['read-task'].leaves_record = true }, 'Write { after: 48h }, or false for an answer that may be kept.'],
   ['a word in one language only', (a) => { delete a.actions['make-task'].title.de }, 'actions.make-task.title.de'],
   ['an address without encryption', (a) => { a.addresses.api = 'http://api.todoist.com' }, 'Write a full address that begins with "https:".'],
   ['a header that has the key nowhere', (a) => { a.sign_in.key.as = { header: 'Authorization', with: 'OAuth' } }, 'Write ${key} once'],
@@ -148,6 +163,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['neither of them', (a) => { delete a.actions['read-task'].request }, 'It has either a request or a function in "code".'],
   ['an action without a heading beside others with one', (a) => { inParts(a); delete a.actions['read-task'].part }, 'actions.read-task.part: Say under which heading of "parts" it stands.'],
   ['a heading that is not there', (a) => { a.actions['read-task'].part = 'tasks' }, 'actions.read-task.part: "parts" of the system has no "tasks".'],
+  ['a start under a heading that is not there', (a) => { inParts(a); a.starts['task-finished'].part = 'nothing' }, 'starts.task-finished.part: "parts" of the system has no "nothing".'],
   ['a heading over nothing', (a) => { inParts(a); a.actions['find-projects'].part = 'tasks' }, 'parts.projects: No action stands under it.'],
   ['one heading over everything', (a) => { inParts(a); a.actions['find-projects'].part = 'tasks'; delete a.parts.projects }, 'One heading over everything says nothing.'],
   ['a day that is none', (a) => { a.actions['read-task'].added = 'yesterday' }, 'actions.read-task.added'],
@@ -156,6 +172,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a SOAP message with GET', (a) => { withSoap(a).method = 'GET' }, 'actions.make-task.request.body: A SOAP message is a "POST"'],
   ['a change with GET', (a) => { a.actions['make-task'].request = { method: 'GET', path: '/x' }; a.actions['make-task'].repeat = 'never' }, 'A "GET" changes nothing.'],
   ['a change that nobody can see, and that is found again', (a) => { Object.assign(a.actions['make-task'], { repeat: 'look', unseen: true }) }, 'What is found again leaves something to see.'],
+  ['a change that nobody can see without a field that is not there', (a) => { a.actions['make-task'].unseen = { without: ['page'] } }, 'actions.make-task.unseen.without: The input has no field "page".'],
   ['a read that nobody can see', (a) => { a.actions['read-task'].unseen = true }, 'there is nothing to see'],
   ['a read with DELETE', (a) => { a.actions['read-task'].request.method = 'DELETE' }, 'A "DELETE" may change something.'],
   ['a key that is not sent', (a) => { a.actions['finish-task'].request.body.commands[0].uuid = 'fixed' }, 'The request sends no key.'],
@@ -239,7 +256,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
   ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
   ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
-  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, or beside a key or a program when there is another way to sign in.'],
+  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, in "own_tokens" and the address of such an interface, or beside a key or a program when there is another way to sign in.'],
   ['a setting that can be missing in an address', (a) => { withToken(a); a.addresses.api = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],
@@ -335,6 +352,7 @@ const inParts = (a: Record<string, any>): void => {
 }
 
 const TAKEN: Array<[string, Change]> = [
+  ['a start under a heading, and one without', (a) => { inParts(a); a.starts['task-finished'].part = 'tasks' }],
   ['a SOAP message for the one call that a system has only there', (a) => { withSoap(a) }],
   ['a service account', (a) => { withServiceAccount(a) }],
   ['mailboxes beside the own one, and rights with other names for a program', (a) => { withMailboxes(a) }],
@@ -385,10 +403,25 @@ const TAKEN: Array<[string, Change]> = [
     withInstalled(a)
     Object.assign(withOwnServer(a), { certificate: { token_url: 'https://${settings.host}/installed/${account}/tokens', page: 'https://${settings.host}/apps' }, account: { at: 'files', method: 'GET', path: '/user' }, headers: { 'X-Version': '1' } })
   }],
+  ['terms that let nothing stay, with an action that may be kept and one with a time of its own', (a) => { delete withTerms(a).stays; a.actions['read-task'].leaves_record = false; a.actions['find-tasks'].leaves_record = { after: '30d', stays: ['title'] } }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],
 ]
 test.each(TAKEN)('takes %s', (_, change) => {
   expect(said(change)).toBe('taken')
+})
+
+test('an answer leaves the record by what its action says, else by what the system says, and a change never does', () => {
+  const app = structuredClone(good) as unknown as Record<string, any>
+  const of = (action: string) => leavesRecord(app as AppDescription, app.actions[action])
+  expect(of('read-task')).toBeNull()
+  withTerms(app)
+  const all = { hours: 0, stays: ['task'], docs: 'https://todoist.com/terms' }
+  expect([of('read-task'), of('make-task'), of('delete-task')]).toEqual([all, null, null])
+  const rules: Array<[unknown, typeof all | null]> = [[{ after: '48h' }, { ...all, hours: 48 }], [{ after: '56d', stays: [] }, { ...all, hours: 56 * 24, stays: [] }], [false, null]]
+  for (const [says, comes] of rules) {
+    app.actions['read-task'].leaves_record = says
+    expect(of('read-task')).toEqual(comes)
+  }
 })
 
 test('a person is asked for each reason once, by what the input says', () => {

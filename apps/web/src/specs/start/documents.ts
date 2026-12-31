@@ -3,9 +3,11 @@
  * files of the project's knowledge, and the agent writes once they are read. A file that is not read in time, or cannot be
  * read, stops nothing: the spec begins without it, and the person is told which one it is.
  */
-import { KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, type KnowledgeFile, type PlatformClient } from '@nexgile/platform-client'
+import { KNOWLEDGE_FILES_AT_ONCE, KNOWLEDGE_IMAGE_MAX_BYTES, type KnowledgeFile, type PlatformClient } from '@nexgile/platform-client'
 import { formatBytes } from '../../format'
-import { inUploadGroups, PICK_KEYS, sortPick, uploadKnowledgeFiles, type KnowledgeUploadDeps } from '../knowledge/upload'
+import { isUnsent, reasonAgainst } from '../knowledge/adding/line'
+import { ownLine, type PlaceLineDeps } from '../knowledge/adding/lines'
+import { PICK_KEYS } from '../knowledge/upload'
 
 export interface FilesProblem {
   key: string
@@ -15,18 +17,20 @@ export interface FilesProblem {
 /** The files with the new ones, and why one of them was left out. A file that is there already is not added again. */
 export function addDocuments(files: readonly File[], given: readonly File[]): { files: File[]; problem: FilesProblem | null } {
   const fresh = given.filter(file => !files.some(one => one.name === file.name && one.size === file.size && one.lastModified === file.lastModified))
-  if (files.length + fresh.length > KNOWLEDGE_FILES_PER_REQUEST) return { files: [...files], problem: { key: PICK_KEYS.count, values: { max: KNOWLEDGE_FILES_PER_REQUEST } } }
-  const { taken, refused } = sortPick(fresh)
-  const first = refused[0]
+  if (files.length + fresh.length > KNOWLEDGE_FILES_AT_ONCE) return { files: [...files], problem: { key: PICK_KEYS.count, values: { max: KNOWLEDGE_FILES_AT_ONCE } } }
+  const looked = fresh.map(file => ({ file, reason: reasonAgainst(file, false) }))
+  const first = looked.find(one => one.reason !== null)
   return {
-    files: [...files, ...(taken as File[])],
-    problem: first ? { key: PICK_KEYS[first.reason], values: { name: first.file.name, size: formatBytes(KNOWLEDGE_IMAGE_MAX_BYTES) } } : null,
+    files: [...files, ...looked.flatMap(({ file, reason }) => (reason === null ? [file] : []))],
+    problem: first ? { key: PICK_KEYS[first.reason!], values: { name: first.file.name, size: formatBytes(KNOWLEDGE_IMAGE_MAX_BYTES) } } : null,
   }
 }
 
-/** How often a file is looked at while it is read, and how long the spec waits for all of them. */
+/** How often the places are looked at while they are copied, and how long the spec waits for all documents to be read. */
 export const READ_POLL_MS = 1_500
 export const READ_WAIT_MS = 90_000
+/** A line that is away for so long ends the start: the person sees why, and can press again. */
+const AWAY_MS = 30_000
 
 export interface ReadDocuments {
   /** The agent can work from these. */
@@ -40,37 +44,61 @@ export interface ReadDocuments {
   refused: string[]
 }
 
-export interface DocumentDeps extends KnowledgeUploadDeps {
+export interface DocumentDeps extends PlaceLineDeps {
   client: Pick<PlatformClient, 'call'>
   sleep?: (ms: number) => Promise<void>
   now?: () => number
+  /** Shorter in tests. */
+  most?: { read: number; away: number }
 }
 
 const isWorking = (file: KnowledgeFile): boolean => file.status === 'uploading' || file.status === 'processing'
 
 /** Copies the files into the project and waits until they are read. `onRead` says how many of them are. */
 export async function readDocuments(deps: DocumentDeps, scope: { orgId: string; projectId: string }, files: readonly File[], onRead: (read: number) => void = () => {}): Promise<ReadDocuments> {
-  const { client, sleep = ms => new Promise(done => setTimeout(done, ms)), now = Date.now } = deps
-  const refused: string[] = []
-  let found: KnowledgeFile[] = []
-  for (const group of inUploadGroups(files)) {
-    found.push(...(await uploadKnowledgeFiles(deps, scope, group, {
-      onRefused: file => refused.push(file.name),
-      onUnconfirmed: file => refused.push(file.name),
-    })))
+  const { client, most = { read: READ_WAIT_MS, away: AWAY_MS } } = deps
+  const line = ownLine(client, scope.orgId, deps)
+  const found = () => line.snapshot().entries.flatMap(entry => (entry.state === 'sent' && entry.file ? [entry.file] : []))
+  let failed: { error: unknown } | null = null
+  await new Promise<void>(resolve => {
+    const timers: { away?: ReturnType<typeof setTimeout>; read?: ReturnType<typeof setTimeout> } = {}
+    let read = 0
+    const end = () => {
+      clearTimeout(timers.away)
+      clearTimeout(timers.read)
+      stop()
+      resolve()
+    }
+    const look = () => {
+      const { entries, question, pause } = line.snapshot()
+      // as many of them as have room, in the order in which they were chosen
+      if (question) return line.answerQuestion(true)
+      if (pause === null) timers.away = void clearTimeout(timers.away)
+      else timers.away ??= setTimeout(() => {
+        failed = { error: line.waitsFor ?? new Error('the documents were not sent') }
+        end()
+      }, most.away)
+      const now = found().filter(file => !isWorking(file)).length
+      if (now !== read) onRead((read = now))
+      if (line.isLooking || entries.some(entry => isUnsent(entry.state))) return
+      timers.read ??= setTimeout(end, most.read)
+      if (!found().some(isWorking)) end()
+    }
+    const stop = line.subscribe(look)
+    line.add(files.map(file => ({ file, path: null })), { projectId: scope.projectId, folderId: null }, { recordings: false, isAnyway: true })
+  })
+  if (failed) {
+    line.stop()
+    throw (failed as { error: unknown }).error
   }
-  const end = now() + READ_WAIT_MS
-  while (found.some(isWorking) && now() < end) {
-    await sleep(READ_POLL_MS)
-    // One that does not answer is asked again: the file is there, and only its state is not known
-    found = await Promise.all(found.map(file => (isWorking(file) ? client.call('specs.knowledge.get', { params: { orgId: scope.orgId, fileId: file.id } }).then(answer => answer.file, () => file) : file)))
-    onRead(found.filter(file => !isWorking(file)).length)
-  }
+  const here = found()
+  const taken = new Set<unknown>(line.snapshot().entries.flatMap(entry => (entry.state === 'sent' ? [line.givenFor(entry.id)] : [])))
+  const refused = files.filter(file => !taken.has(file)).map(file => file.name)
   return {
-    ready: found.filter(file => file.status === 'ready'),
-    late: found.filter(isWorking).map(file => file.name),
-    unreadable: [...refused, ...found.filter(file => !isWorking(file) && file.status !== 'ready').map(file => file.name)],
-    files: found,
+    ready: here.filter(file => file.status === 'ready'),
+    late: here.filter(isWorking).map(file => file.name),
+    unreadable: [...refused, ...here.filter(file => !isWorking(file) && file.status !== 'ready').map(file => file.name)],
+    files: here,
     refused,
   }
 }

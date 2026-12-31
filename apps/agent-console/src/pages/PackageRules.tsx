@@ -4,6 +4,7 @@ import type { TextKey, Texts } from '../i18n/index.ts'
 import { useTexts } from '../state/console.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
+import { FIT_LOOKS, FIT_WORDS, heldAs, percentIn, saysIn } from './FitRules.tsx'
 import { type Content, kindsInWords, type Place, type Rule } from './kinds.ts'
 
 type OfPackage = NonNullable<Content['packages']>[number]
@@ -12,7 +13,8 @@ interface Line {
   what: string
   /** A sentence more, such as what belongs to a subject. */
   about?: string
-  places: readonly Place[]
+  /** Null: only what comes to an agent. */
+  places: readonly Place[] | null
   then: TextKey
   look: Rule
 }
@@ -22,7 +24,7 @@ const LOOKS: Record<Rule, string> = { refuse: 'bg-destructive-tint text-destruct
 const listOf = ({ language }: Texts, words: readonly string[]): string => new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(words)
 
 /** Each thing that the package asks for, in the words that the rest of the page has for it. */
-export function linesOfPackage(texts: Texts, { data, own, topics, harm, ordersWait }: OfPackage, everywhere: readonly Place[]): Line[] {
+export function linesOfPackage(texts: Texts, { data, own, topics, harm, ordersWait, onlyTopics, sense }: OfPackage, everywhere: readonly Place[]): Line[] {
   const { t } = texts
   return [
     ...data.map(({ kinds, places, then }): Line => ({ what: kindsInWords(texts, kinds, true), places, then: `content.rule.${then}`, look: then })),
@@ -33,6 +35,10 @@ export function linesOfPackage(texts: Texts, { data, own, topics, harm, ordersWa
       return { what: level === 'low' ? what : t('content.packages.from', { what, level: t(`content.harm.level.${level}`) }), places, then: `content.rule.${then}`, look: then }
     }),
     ...(ordersWait ? [{ what: t('content.packages.orders'), places: everywhere, then: 'content.marked.approval', look: 'ask' } as const] : []),
+    ...onlyTopics.map((list): Line => ({
+      what: t('content.packages.onlyTopics', { topics: listOf(texts, list.topics.map(({ name }) => visible(name))) }), about: [...heldAs(texts, list), ...saysIn(texts, list.says)].join(' '), places: null, then: FIT_WORDS[list.then], look: FIT_LOOKS[list.then],
+    })),
+    ...(sense ? [{ what: t('content.sense.about', { least: percentIn(texts, sense.least) }), about: saysIn(texts, sense.says).join(' '), places: null, then: FIT_WORDS[sense.then], look: FIT_LOOKS[sense.then] }] : []),
   ]
 }
 
@@ -85,7 +91,7 @@ function RulesOfPackage({ everywhere, ...of }: OfPackage & { everywhere: readonl
                 {what}
                 {about && <span className="block text-label text-secondary">{about}</span>}
               </dt>
-              <dd className="text-secondary">{places.length === everywhere.length ? t('content.allTexts') : listOf(texts, places.map((place) => t(`content.at.${place}`)))}</dd>
+              <dd className="text-secondary">{places === null ? t('content.packages.toAgent') : places.length === everywhere.length ? t('content.allTexts') : listOf(texts, places.map((place) => t(`content.at.${place}`)))}</dd>
               <dd>
                 <span className={`inline-block rounded-md px-2 py-0.5 text-label font-medium ${LOOKS[look]}`}>{t(then)}</span>
               </dd>

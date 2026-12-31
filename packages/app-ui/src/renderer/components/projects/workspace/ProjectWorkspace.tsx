@@ -73,7 +73,7 @@ import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
-import { BrowserDock } from '@/components/browser/BrowserDock'
+import { LiveDock } from '@/components/screen/LiveDock'
 import {
   feedbackDialogRequestAtom,
   projectChatPickerRequestAtom,
@@ -707,7 +707,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
           )}
         </div>
         {projectBrowserOpen && (
-          <BrowserDock key={browserDockId} dockId={browserDockId} sessionId={state?.coordinatorSessionId} onClose={closeBrowser} followPlace />
+          <LiveDock key={browserDockId} dockId={browserDockId} sessionId={state?.coordinatorSessionId} onClose={closeBrowser} followPlace />
         )}
         {panelOpen && panelContent && (
           <aside

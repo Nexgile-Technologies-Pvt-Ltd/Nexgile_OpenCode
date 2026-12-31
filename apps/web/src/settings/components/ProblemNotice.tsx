@@ -6,21 +6,22 @@
 import { useTranslation } from 'react-i18next'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
-import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { settingsPath } from '../registry'
 import type { SettingsProblem } from '../settings-errors'
 
 export function ProblemNotice({ problem, id, inline = false }: { problem: SettingsProblem | null; id?: string; inline?: boolean }) {
   const { t } = useTranslation()
-  const org = useCurrentOrg()
+  // a dialog of a page outside of an organisation has none, such as the operators' page of the hosted Runtimes
+  const org = useOptionalCurrentOrg()
   if (!problem || problem.silent) return null
   if (!inline && !id && !problem.usageLink && !problem.fields) return <RequestError problem={problem} />
-  const usage = settingsPath(org.slug, 'usage')
+  const usage = org && settingsPath(org.slug, 'usage')
   return (
     <Notice id={id}>
       {t(problem.key, problem.values)}
-      {problem.usageLink && (
+      {problem.usageLink && usage && (
         <>
           {' '}
           <a

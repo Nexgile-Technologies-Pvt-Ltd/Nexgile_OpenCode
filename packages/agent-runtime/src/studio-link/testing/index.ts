@@ -5,9 +5,10 @@
  */
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improve'
+import { readDesignFile } from '@nexgile/agent-spec/mail-designs'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { STUDIO_LINK_LIMITS, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkProofDay, type StudioLinkProofDays, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, type StudioLinkShare, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { digestOfDesigns, STUDIO_LINK_LIMITS, StudioLinkUse, type StudioLinkUseDay, type StudioLinkMailDesign, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, StudioLinkCaseSet, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkProofDay, type StudioLinkProofDays, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, type StudioLinkShare, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -63,6 +64,10 @@ export class MadeUpStudio {
   readonly proofDays = new Map<string, StudioLinkProofDay>()
   /** False: it is older than that message. */
   knowsProofs = true
+  /** The use of a day in an area (SEE-4), by day and area: the last ones hold. */
+  readonly useDays = new Map<string, StudioLinkUseDay>()
+  /** False: it is older than that message. */
+  knowsUse = true
   /** A budget of a unit counts what the models cost in every Runtime. */
   countsCost = false
   /** False: it is older than the message about agents. */
@@ -75,6 +80,8 @@ export class MadeUpStudio {
   saysToTests: StudioLinkTestsTaken | 'older' | 'lost' | null = null
   /** Tests out of real cases, each time that one came. */
   readonly cases: StudioLinkCase[] = []
+  /** Parts of sets of them, each time that one came. */
+  readonly caseSets: StudioLinkCaseSet[] = []
   /** What it says to one: null takes it, a word does not. `older`: it knows no such message. */
   saysToCases: string | null | 'older' = null
   /** So long after it has one, it says so: long enough to kill a program between the two. */
@@ -88,6 +95,9 @@ export class MadeUpStudio {
   /** The newest version of the organisation's content rules (SAF-1), and the files of all. */
   contentRules: { number: number; digest: string } | null = null
   readonly ruleFiles = new Map<string, Uint8Array>()
+  /** The designs for emails that are in use (STP-3), with their files by the digests. Null: this Studio is older than they are. */
+  mailDesigns: { digest: string; designs: StudioLinkMailDesign[] } | null = null
+  readonly designFiles = new Map<string, Uint8Array>()
   /** What it does instead of its work: `away` cuts the line, a number is the status of an empty answer, a function answers itself. */
   does: 'work' | 'away' | number | ((request: SeenRequest) => Response | null) = 'work'
   /** Questions that stay open for longer than this are cut by something on the way. */
@@ -187,6 +197,17 @@ export class MadeUpStudio {
     this.tell()
   }
 
+  /** What stands in use from now on: a design that is not among them was deleted. */
+  async offerDesigns(...files: Uint8Array[]): Promise<void> {
+    const designs = await Promise.all(files.map(async (file) => {
+      const { id, title, number, digest } = (await readDesignFile(file))!
+      this.designFiles.set(digest, file)
+      return { id, title, number, digest }
+    }))
+    this.mailDesigns = { digest: await digestOfDesigns(designs), designs }
+    this.tell()
+  }
+
   takeKeyBack(runtimeId: string): void {
     this.keys.delete(runtimeId)
     this.tell()
@@ -247,8 +268,20 @@ export class MadeUpStudio {
       for (const line of (JSON.parse(body) as StudioLinkProofDays).days) this.proofDays.set(`${line.day} ${line.area}`, line)
       return new Response(null, { status: 204 })
     }
+    if (path === `${LINK}/use`) {
+      if (!this.knowsUse) return refuse(404, 'not_found')
+      const said = StudioLinkUse.safeParse(JSON.parse(body))
+      if (!said.success) return refuse(400, 'validation_failed')
+      for (const day of said.data.days) this.useDays.set(`${day.day} ${day.area}`, day)
+      return new Response(null, { status: 204 })
+    }
     if (path === `${LINK}/cases` && this.saysToCases !== 'older') {
       this.cases.push(JSON.parse(body) as StudioLinkCase)
+      await Bun.sleep(this.casesTakeMs())
+      return Response.json({ problem: this.saysToCases })
+    }
+    if (path === `${LINK}/case-sets` && this.saysToCases !== 'older') {
+      this.caseSets.push(StudioLinkCaseSet.parse(JSON.parse(body)))
       await Bun.sleep(this.casesTakeMs())
       return Response.json({ problem: this.saysToCases })
     }
@@ -261,9 +294,10 @@ export class MadeUpStudio {
       if (!this.waiting.has(wanted.id)) this.order({ do: 'tests', id: wanted.id, link: 1, area: wanted.area, tests: null, times: 1 }, draft)
       return this.saysToTests === 'lost' ? new Response(null, { status: 502 }) : Response.json({ problem: null })
     }
-    const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders|content-rules)\/([^/]+)(?:\/(package|answer|progress|files\/[^/]+))?$/.exec(path) ?? []
+    const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders|content-rules|mail-designs)\/([^/]+)(?:\/(package|answer|progress|files\/[^/]+))?$/.exec(path) ?? []
     if (kind === 'releases') return this.files.has(name!) ? new Response(this.files.get(name!)) : refuse(404, 'not_found')
     if (kind === 'content-rules') return this.ruleFiles.has(name!) ? new Response(this.ruleFiles.get(name!)) : refuse(404, 'not_found')
+    if (kind === 'mail-designs') return this.designFiles.has(name!) ? new Response(this.designFiles.get(name!)) : refuse(404, 'not_found')
     const order = this.waiting.get(name ?? '')
     const handedIn = /\/files\/([^/]+)$/.exec(path)?.[1]
     if (handedIn !== undefined) return order?.takenUntil && this.handedIn.has(handedIn) ? new Response(this.handedIn.get(handedIn)) : refuse(404, 'not_found')
@@ -328,8 +362,9 @@ export class MadeUpStudio {
         const rules = ask.takes.includes('rules') && this.rules !== null && ask.rules !== this.rules.digest ? this.rules : null
         const said = named.flatMap((order) => (this.saying.get(order) ?? []).flatMap((what, index) => (index + 1 > (ask.heard?.find((one) => one.order === order)?.number ?? 0) ? [{ order, number: index + 1, what }] : [])))
         const contentRules = ask.contentRules && this.contentRules && ask.contentRules.heard !== this.contentRules.digest ? this.contentRules : null
+        const mailDesigns = ask.mailDesigns && this.mailDesigns && ask.mailDesigns.heard !== this.mailDesigns.digest ? this.mailDesigns.designs : null
         const shares = ask.limits && (rules || this.shares.some(({ id, number }) => ask.limits!.find((one) => one.id === id)?.number !== number)) ? this.shares : null
-        if (orders.length + stopped.length + said.length > 0 || releases || rules || shares || contentRules || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, ...(this.takesWaiting && ask.waiting && { waiting: STUDIO_LINK_LIMITS.waiting }), stopped, said, releases, ...(rules && { rules }), ...(shares && { shares }), ...(contentRules && { contentRules }) })
+        if (orders.length + stopped.length + said.length > 0 || releases || rules || shares || contentRules || mailDesigns || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, ...(this.takesWaiting && ask.waiting && { waiting: STUDIO_LINK_LIMITS.waiting }), stopped, said, releases, ...(rules && { rules }), ...(shares && { shares }), ...(contentRules && { contentRules }), ...(mailDesigns && { mailDesigns }) })
         const until = new Date(Math.min(since + WAIT_MS, cutAt))
         await this.clock.waitUntil(until, AbortSignal.any([this.news.signal, line])).catch(() => {})
         line.throwIfAborted()

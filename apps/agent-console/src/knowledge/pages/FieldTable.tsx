@@ -33,7 +33,7 @@ export function FieldTable({ about, fields, found, wrong, choose }: FieldTablePr
     { id: 'found', name: t('bases.index.column.found') },
   ]
   return (
-    <Table label={t('bases.index.fields')} columns={columns}>
+    <Table label={t('bases.index.fields')} columns={columns} look="short">
       {OUR_FIELDS.filter((ours) => !(ours === 'rights' && about.asPerson)).map((ours) => {
         const field = about.fields[ours] ?? ''
         const matched = found?.matched.find((one) => one.ours === ours && (one.field ?? '') === field)
@@ -41,11 +41,11 @@ export function FieldTable({ about, fields, found, wrong, choose }: FieldTablePr
         const { tone, text } = matched && found ? foundText(texts, matched, found) : { tone: 'none' as const, text: known ? kindText(texts, known) : '' }
         return (
           <Row key={ours} data-ours={ours}>
-            <RowName className="align-middle @max-xl:font-medium">{t(`bases.index.our.${ours}`)}</RowName>
-            <Cell of="field" className="align-middle @max-xl:mt-1">
+            <RowName className="align-middle @max-md:font-medium">{t(`bases.index.our.${ours}`)}</RowName>
+            <Cell of="field" className="align-middle @max-md:mt-1">
               <FieldOfIndex ours={ours} chosen={field} fields={fields} error={wrong.get(`fields.${ours}`) ?? null} choose={(name) => choose(ours, name)} />
             </Cell>
-            <Cell className="align-middle @max-xl:mt-1">{text !== '' && <Pill tone={tone}>{text}</Pill>}</Cell>
+            <Cell className="align-middle @max-md:mt-1">{text !== '' && <Pill tone={tone}>{text}</Pill>}</Cell>
           </Row>
         )
       })}

@@ -1,0 +1,41 @@
+/** The made-up Teams, where a function that waits moves the clock of the test, and what stands there. */
+import { APPS } from '@nexgile/agent-connectors/all'
+import { expect } from 'bun:test'
+import type { JsonObject } from '../../../../contracts/index.ts'
+import { appByTestClock, type TestClock } from '../../../../testing/by-test-clock.ts'
+import { APP, microsoftWorld } from './microsoft-world.ts'
+
+export const TEAM = 'c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc'
+/** Channels of the team Finance: Olivia and Adam own it, Eddie, Mia and Victor are in it. */
+export const INVOICES_CHANNEL = `${TEAM}/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2`
+/** A message as the command `talks` takes it. */
+export type Talk = JsonObject
+/** On the day before, at this time. */
+export const at = (time: string): string => `2027-03-21T${time}${time.length === 5 ? ':00' : ''}Z`
+/** The number of a message that was written then. */
+export const idAt = (time: string, more = 0): string => String(Date.parse(at(time)) + more)
+
+export function teamsWorld() {
+  const clock: TestClock = { later: () => {}, now: () => new Date(0) }
+  const w = microsoftWorld(APPS[APP]!, appByTestClock(APP, clock))
+  Object.assign(clock, { later: w.later, now: w.now })
+  const ask = w.ask
+  // nobody asks a second time within the second that Teams wants between two requests of a kind
+  w.ask = (...all) => {
+    w.later(2_000)
+    return ask(...all)
+  }
+  const { broken } = w
+  w.broken = (action, setUp, check) => broken(action, setUp, check, 20_000)
+  const places = (): any[] => (w.apps.state('teams') as any).conversations
+  const talk = async (place: string, ...messages: Talk[]) => {
+    w.later(2_000)
+    return w.tell('talks', { in: place, messages })
+  }
+  return Object.assign(w, {
+    places, talk,
+    /** What stands in a channel or a chat, with who wrote it. */
+    said: (place: string): any[] => places().find(({ id }) => id === (place.split('/')[1] ?? place))?.messages ?? [],
+    chatNamed: (name: string): string => places().find((one) => one.name === name).id,
+  })
+}

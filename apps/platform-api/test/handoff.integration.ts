@@ -997,7 +997,7 @@ describe('refusals', () => {
   test("an administrator's own limits hold for the next run; raised, the runs that waited start, and one that waits with more than a whole day has now gets that day", async () => {
     await stopActive()
     const path = `/api/v1/orgs/${A}/agent-limits`
-    const none = { specsDayUsd: null, recoveryDayUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: null, answersPerPerson: null }
+    const none = { specsDayUsd: null, recoveryDayUsd: null, requestUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: null, answersPerPerson: null }
     const set = async (own: Record<string, number>) => {
       const { version } = (await api.call(P.owner, 'GET', path)).body.agentLimits
       const res = await api.call(P.owner, 'PUT', path, { expectedVersion: version, own: { ...none, ...own } })

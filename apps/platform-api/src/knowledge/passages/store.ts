@@ -1,7 +1,8 @@
 /**
  * TRC-6: the passages that an address leads to. `knowledge_passages` holds what answers of the agent cite: the words as the
  * file writes them, the headings above them and the version they were read in. A requirement's source (TRC-1) is a passage
- * of its own, and so is a search hit, by the id of its chunk while the file is not read anew.
+ * of its own, and so is what a long run found only on paper (SOU-1, `recovery_promises`), and a search hit, by the id of its chunk
+ * while the file is not read anew.
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
@@ -49,6 +50,9 @@ export async function passageOf(tx: OrgTx, fileId: string, id: string): Promise<
     select s.quote, s.heading_path, f.now_version, f.now_quote from requirement_sources s
     left join requirement_source_files f on f.org_id = s.org_id and f.source_id = s.id and f.now_file_id = s.file_id
     where s.org_id = ${tx.orgId} and s.file_id = ${fileId} and s.id = ${id}
+    union all
+    select r.quote, r.heading_path, null, null from recovery_promises r
+    where r.org_id = ${tx.orgId} and r.file_id = ${fileId} and r.id = ${id}
     limit 1`
   if (!row) return null
   return { quote: row.quote, headingPath: row.headingPath, now: row.nowVersion !== null && row.nowQuote !== null ? { version: row.nowVersion, quote: row.nowQuote } : null }

@@ -6,8 +6,9 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import { markForACopy } from '@nexgile/agent-runtime/recovery'
 import type { Bucket } from './bucket.ts'
 import { inParts } from './bucket.ts'
 
@@ -90,17 +91,20 @@ Made ${of.at.toISOString()}, version ${of.version} of the Runtime.
 
 database/    the database, as pg_dump writes it, in ${pieces} piece${pieces === 1 ? '' : 's'}
 objects/     the files, for "objects.folder" or for the bucket of "objects.s3"
-settings.yaml    the settings, for the areas, roles, models and connections
+settings.yaml    the settings: areas, roles, models, connections, sign-in, and whose releases may run
 manifest.json    the size and the SHA-256 of each file here
 
 With a Runtime of your own (docs/agents/install.md has the steps, docs/agents/restore.md the order):
 
   cat database/agents.dump.* > agents.dump
-  pg_restore --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" agents.dump
+  pg_restore --list agents.dump | grep -v ' POLICY .* found_by_words ' > agents.list
+  pg_restore --use-list agents.list --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" agents.dump
 
-Copy "objects" to its new place. Put the first part of your new settings file (address, database, objects, signIn) before
-settings.yaml. What is encrypted in the database opens only with the keys of this Runtime, which are not in this file:
-an Owner gets them in Studio, on the page of the hosted Runtime. ${of.secrets.length === 0 ? 'The settings name no secrets.' : `The settings name these secrets, whose
+What the second line leaves out names the login of this Runtime, and "migrate" makes it again with yours.
+Copy "objects" to its new place. Put the first part of your new settings file (address, database, objects, encryptionKeys)
+before settings.yaml. What is encrypted in the database opens only with the keys of this Runtime, which are not in this file:
+an Owner gets them in Studio, on the page of the hosted Runtime. No action leaves the new Runtime before an operator has
+opened each area there. ${of.secrets.length === 0 ? 'The settings name no secrets.' : `The settings name these secrets, whose
 values are not in this file either: ${of.secrets.join(', ')}.`}
 `
 
@@ -123,7 +127,11 @@ export async function* exportOf(of: ExportOf, sum: (done: ExportSum) => void = (
   }
   let pieces = 0
   for await (const piece of inParts(dumpOf(of), PIECE_BYTES)) yield* add(`database/agents.dump.${String(pieces++).padStart(5, '0')}`, piece)
-  for await (const { path, read } of of.files.list()) yield* add(`objects/${path}`, await read())
+  for await (const { path, read } of of.files.list()) {
+    const content = await read()
+    // two of them would do the same work. So nothing leaves the other one before an operator has opened it (docs/agents/restore.md)
+    yield* add(`objects/${path}`, markForACopy(path, content) ?? content)
+  }
   yield* add('settings.yaml', text.encode(of.settings))
   yield* add('README.txt', text.encode(README(of, pieces)))
   const files = manifest.length
@@ -132,15 +140,23 @@ export async function* exportOf(of: ExportOf, sum: (done: ExportSum) => void = (
   sum({ bytes, files, sha256: all.digest('hex') })
 }
 
+export interface StoredFiles {
+  list(): AsyncIterable<{ path: string; bytes: number; at: Date; read(): Promise<Uint8Array> }>
+}
+
 /** The files in a bucket below `prefix`, or in a folder. */
-export const inBucket = (bucket: Bucket, prefix: string): ExportOf['files'] => ({
+export const inBucket = (bucket: Bucket, prefix: string): StoredFiles => ({
   async *list() {
-    for await (const { key } of bucket.list(prefix)) yield { path: key.slice(prefix.length), read: () => bucket.read(key) }
+    for await (const { key, bytes, at } of bucket.list(prefix)) yield { path: key.slice(prefix.length), bytes, at, read: () => bucket.read(key) }
   },
 })
-export const inFolder = (folder: string): ExportOf['files'] => ({
+export const inFolder = (folder: string): StoredFiles => ({
   async *list() {
     if (!existsSync(folder)) return
-    for (const one of (await readdir(folder, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name)).sort()) yield { path: relative(folder, one), read: () => readFile(one) }
+    for (const one of (await readdir(folder, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name)).sort()) {
+      // one that was deleted in the meantime takes nothing
+      const found = await stat(one).catch(() => null)
+      if (found) yield { path: relative(folder, one), bytes: found.size, at: found.mtime, read: () => readFile(one) }
+    }
   },
 })

@@ -1,8 +1,8 @@
 /** A chat that begins before there is a workspace (docs/cloud/home.md): the steps, one start at a time, and what a failure leaves. */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type Workspace } from '@nexgile/platform-client'
-import { ChatProblem, ChatStarter, type ChatRequest, type ChatStartDeps, type ChatStartState } from '../chat-start'
-import { workspace } from './fixtures'
+import { ChatProblem, ChatStarter, OUT_OF_LINE, StartClock, type ChatRequest, type ChatStartDeps, type ChatStartState } from '../chat-start'
+import { inLine, workspace } from './fixtures'
 
 const REQUEST: ChatRequest = {
   owner: 'user/org', text: 'Compare the contracts', files: [], repository: null, settings: { size: 'small', timeZone: 'Europe/Berlin', limitUsd: 5 }, key: 'key-1',
@@ -102,6 +102,50 @@ describe('ChatStarter', () => {
     starter.begin({ ...REQUEST, repository: { id: 'r1', fullName: 'acme/shop', provider: 'github' } }, deps)
     expect(await ended).toMatchObject({ problem: null, href: '/o/acme/agents/w/1?route=chat' })
     expect(sent).toHaveLength(1)
+  })
+  test('TIM-4: a message whose workspace waits in line has as long as the line takes, and all its time after that', async () => {
+    const line = { workspaceId: READY.id, place: inLine().line! }
+    const { starter, deps, ended } = run({
+      send: async ({ onLine, signal }) => {
+        onLine(line)
+        expect(starter.getSnapshot()?.line).toEqual(line)
+        await new Promise(resolve => setTimeout(resolve, 60))
+        expect(signal.aborted).toBe(false)
+        onLine(null)
+        expect(starter.getSnapshot()?.line).toBeNull()
+        return new Promise<string>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+      },
+    }, 20)
+    starter.begin(REQUEST, deps)
+    expect((await ended)!.problem!.key).toBe('cloud.cowork.startFailed')
+  })
+  test('TIM-4: taken out of the line, the message stays with its words and can go again', async () => {
+    let signal!: AbortSignal
+    const { starter, deps } = run({ send: async (args) => {
+      signal = args.signal
+      args.onLine({ workspaceId: READY.id, place: inLine().line! })
+      return new Promise<string>((_, reject) => args.signal.addEventListener('abort', () => reject(args.signal.reason)))
+    } })
+    starter.takeOut()
+    expect(starter.getSnapshot()).toBeNull()
+    starter.begin(REQUEST, deps)
+    await new Promise(resolve => setTimeout(resolve))
+    starter.takeOut()
+    await new Promise(resolve => setTimeout(resolve))
+    expect(signal.aborted).toBe(true)
+    expect(starter.getSnapshot()).toMatchObject({ request: REQUEST, line: null, href: null, problem: { key: OUT_OF_LINE } })
+    expect(starter.begin(REQUEST, deps)).toBe(true)
+  })
+  test('the clock of a start stops in line, and does not go again after its end', async () => {
+    const controller = new AbortController()
+    const clock = new StartClock(controller, 5)
+    clock.onLine({ workspaceId: READY.id, place: inLine().line! })
+    clock.onLine({ workspaceId: READY.id, place: inLine().line! })
+    await new Promise(resolve => setTimeout(resolve, 15))
+    expect(controller.signal.aborted).toBe(false)
+    clock.onLine(null)
+    await new Promise(resolve => setTimeout(resolve, 15))
+    expect(controller.signal.aborted).toBe(true)
   })
   test('a start that takes too long ends, and so does one that is forgotten', async () => {
     const never = ({ signal }: { signal: AbortSignal }) => new Promise<string>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))

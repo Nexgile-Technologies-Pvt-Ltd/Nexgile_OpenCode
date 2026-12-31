@@ -312,7 +312,7 @@ async function knownIds(tx: OrgTx, installationId: string): Promise<Set<string>>
   return new Set(rows.map((r) => r.external_id.split('@')[0]!))
 }
 
-/** Those of a connection's repositories that a Specs project or a workspace has. */
+/** Those of a connection's repositories that a Specs project, a workspace or an environment has. */
 async function idsInUse(tx: OrgTx, installationId: string): Promise<string[]> {
   const rows = await tx.named('git_tokens.ids_in_use')<{ external_id: string }>`
     select r.external_id from repositories r
@@ -323,6 +323,7 @@ async function idsInUse(tx: OrgTx, installationId: string): Promise<string[]> {
           select 1 from workspace_repositories wr join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
           where wr.org_id = r.org_id and wr.repository_id = r.id and w.deleted_at is null
         )
+        or exists (select 1 from environment_repositories er where er.org_id = r.org_id and er.repository_id = r.id)
       )`
   return rows.map((r) => r.external_id)
 }
@@ -624,6 +625,7 @@ async function bringBack(tx: OrgTx, installationId: string, provider: TokenProvi
           select 1 from workspace_repositories wr join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
           where wr.org_id = o.org_id and wr.repository_id = o.id and w.deleted_at is null
         )
+        or exists (select 1 from environment_repositories er where er.org_id = o.org_id and er.repository_id = o.id)
       ) desc, o.removed_at desc, o.id desc
     ) back
     where r.org_id = ${tx.orgId} and r.id = back.id`

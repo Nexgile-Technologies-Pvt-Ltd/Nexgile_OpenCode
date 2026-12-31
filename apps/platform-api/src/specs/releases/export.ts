@@ -15,7 +15,7 @@
  * people as they are called today, so those two can differ after an account was renamed or deleted.
  *
  * As for every download, a text that holds what looks like a credential stops it (422 `secret_in_export`), it is at most
- * 2,000 files and 50 MB (422 `limit_reached`), and it is recorded (`specs.release.exported`: counts and bytes).
+ * 5,000 files and 50 MB (422 `limit_reached`), and it is recorded (`specs.release.exported`: counts and bytes).
  */
 import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type PastVersion, type ReleaseOpenPoint, type ReleaseRequirementScope, type ReleaseSpec, type ReleaseTestCase, type ReleaseWorkItem } from '@nexgile/platform-client'

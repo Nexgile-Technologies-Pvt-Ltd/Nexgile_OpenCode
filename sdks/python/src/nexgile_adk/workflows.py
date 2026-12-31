@@ -915,7 +915,7 @@ class Steps:
 
         It is a sealed box that reaches only what `computing.workbench` names and what the area allows. People watch each command, stop it and take
         the workbench over. The files of the input lie in ``/work/given``. The step gives ``result``, the answer of the agent, and ``files``, what it
-        has handed out.
+        has handed out. With ``repositories`` it also gives ``repositories``: what became of each, with its branch, its pull request and its checks.
         """
         if not isinstance(workbench, Workbench):
             raise WrongPackage(f'`workbench` of the step "{id}" says what the computer is like: computing.workbench("python", keep="14d").')
@@ -1065,7 +1065,8 @@ class Steps:
         """A person answers a question. The answers are the output of the step.
 
         After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails. ``mail`` is the email in your own words,
-        and ``outside`` are people outside the company who may answer.
+        and ``outside`` are people outside the company who may answer. With ``enough`` there, the output has two fields more: ``reached`` says
+        whether enough have said yes, and ``answers`` what each of them has said.
         """
         return Step(
             self,
@@ -1334,6 +1335,7 @@ def workflow(
     deadline: Duration,
     budget: Money | None = None,
     budget_tokens: int | None = None,
+    safe_again: Literal["from_start", "from_failed_step"] | None = None,
     decides_about: DecidesAbout | None = None,
 ) -> Callable[[Callable[[Steps], Input | None]], Workflow]:
     """How a case is worked on, step by step.
@@ -1352,7 +1354,9 @@ def workflow(
     What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
     same key gives the run that is there. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
     that may use this workflow as a step: without it, no other package can. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
-    ``budget`` is for all agents of one case together; without it, only the budget of each agent counts.
+    ``budget`` is for all agents of one case together; without it, only the budget of each agent counts. ``safe_again`` says how a run that failed
+    can be tried again although it has changed something outside: ``from_start``, because the systems take the same work twice without harm, or
+    ``from_failed_step``, which goes on where it failed. Without it, that is only done while nothing was changed outside.
     """
     place = place_of_caller()
     if budget is None and budget_tokens is not None:
@@ -1372,7 +1376,7 @@ def workflow(
             **written(
                 output=output, deadline=duration_text(deadline),
                 budget=None if budget is None else written(money=money_fields(budget), tokens=budget_tokens), open_to=open_to,
-                on_failure=None if w._after_failure is None else {"steps": w._after_failure},
+                on_failure=None if w._after_failure is None else {"steps": w._after_failure}, safe_again=safe_again,
                 decides_about=None if decides_about is None else decides_about.value,
             ),
         }  # fmt: skip

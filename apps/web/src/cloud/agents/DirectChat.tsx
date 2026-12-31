@@ -17,12 +17,13 @@ import { workspacePath, usagePath } from './agents-model'
 import { addFiles } from './chat-files'
 import { allowAnswersInWorkspace, ANSWERS_IN_WORKSPACE, contextFor, mayAnswerInWorkspace, type Draft, type Turn } from './direct-chat'
 import { onHomeMessage, takeHomeMessage } from './direct-home'
-import { CHAT_START_TIMEOUT_MS, ChatProblem } from './chat-start'
+import { CHAT_START_TIMEOUT_MS, ChatProblem, StartClock } from './chat-start'
 import { defaultSettings, keepLimit } from './chat-settings'
 import { openChatWorkspace } from './chat-workspace'
 import { isPersonalWorkspace } from './personal-workspace'
 import { workspaceWith } from './repository-search'
 import { executeInChat } from './first-message'
+import { leaveLineQuietly, MessageInLine } from './MessageInLine'
 import { workspacesStoreFor } from './workspaces-store'
 import { CodePicker } from './CodePicker'
 import { ChatSetForYou } from './ChatSetForYou'
@@ -134,14 +135,20 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
     setPanel(null)
     if (inWorkspace) allowAnswersInWorkspace(owner)
     const prior = contextFor(thread).slice(-4)
-    void book.run(task, async signal => {
+    void book.run(task, async (signal, onLine) => {
       const workspace = await workspaceFor(task, signal)
       const context = prior.length ? '\n\nPrevious discussion for context only:\n' + JSON.stringify(prior).slice(-16000) : ''
+      const controller = new AbortController()
+      const clock = new StartClock(controller)
       return executeInChat({
         client: platform, orgId, slug, userId, workspaceId: workspace.id, repository: repository?.fullName,
         text: task.text + context, files: task.files, costLimitUsd: settings.limitUsd,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(CHAT_START_TIMEOUT_MS)]),
-      })
+        signal: AbortSignal.any([signal, controller.signal]),
+        onLine: line => {
+          clock.onLine(line)
+          onLine(line)
+        },
+      }).finally(() => clock.end())
     }, turn)
   }
 
@@ -235,7 +242,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
           </div>)}
           {pending && <>
             {!pending.session && (!pending.execution || pending.text !== offer?.question) && <p className="home-chat-bubble" dir="auto" data-direct-message="">{pending.text}</p>}
-            {pending.answer ? <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.answer}</p> : (
+            {pending.line ? <MessageInLine orgId={orgId} line={pending.line} onOut={() => book.stop()} /> : pending.answer ? <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.answer}</p> : (
               <p role="status" className="flex items-center gap-2 text-label text-secondary">
                 <LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />
                 {t(!pending.execution || pending.session ? 'cloud.cowork.waitingForReply' : inWorkspace ? 'cloud.cowork.direct.workspaceStarting' : 'cloud.cowork.direct.preparing')}
@@ -305,7 +312,10 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
         <FreeFormInput unstyled inputRef={input} inputValue={busy ? '' : draft.text} onInputChange={edit}
           currentModel={model ?? ''} onModelChange={id => book.chooseModel(id)} isEmptySession={!thread}
           placeholder={t('chatInput.placeholder.describeTask')} isProcessing={busy} disabled={busy}
-          onStop={() => book.stop()}
+          onStop={() => {
+            if (pending?.line) leaveLineQuietly(orgId, pending.line)
+            book.stop()
+          }}
           hostComposer={{ toolbar, onFile: file => {
             const current = book.snapshot().draft
             const result = addFiles(current.files, [file])

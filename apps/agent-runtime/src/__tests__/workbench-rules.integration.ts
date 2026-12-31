@@ -148,9 +148,11 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
     })
 
     test('the area is the wider border: a site that it does not name, or never lets anybody reach, is reached by no package', async () => {
-      const { events, run } = await through([[NETWORK, `${NETWORK}        sites: ["*.example.org", files.example.test]\n`], ['    sites: [files.example.test]', '    sites: ["*.example.org", files.example.test]']], shell(`for host in secret.example.org b.example.org; do curl -ksS https://$host:${new URL(desk.site).port}/ 2>&1; done; true`))
-      expect(events[0].refused).toEqual([expect.objectContaining({ what: 'secret.example.org' }), ...events[0].refused.slice(1)])
-      expect(await runs.bench(run)).toMatchObject({ sites: ['*.example.org', 'files.example.test'] })
+      const { events, run } = await through([[NETWORK, `${NETWORK}        sites: ["*.example.org", files.example.test, elsewhere.example.net]\n`], ['    sites: [files.example.test]', '    sites: ["*.example.org", files.example.test, elsewhere.example.net]']], shell(`for host in secret.example.org elsewhere.example.net b.example.org; do curl -ksS https://$host:${new URL(desk.site).port}/ 2>&1; done; true`))
+      // the last one is allowed, and its name leads to a machine that is not there
+      const NOT_LISTED = 'This site is not on the list.'
+      expect(events[0].refused.map(({ what, why }: { what: string; why: string }) => [what, why === NOT_LISTED])).toEqual([['secret.example.org', true], ['elsewhere.example.net', true], ['b.example.org', false]])
+      expect(await runs.bench(run)).toMatchObject({ sites: ['files.example.test', '*.example.org'] })
       const other = await through([[NETWORK, `${NETWORK}        sites: [elsewhere.example.net]\n`], ['    sites: [files.example.test]', '    sites: [elsewhere.example.net]']], shell('echo one'))
       expect([other.state, other.problem.code, other.events]).toEqual(['failed', 'no_workbench', []])
       expect(other.problem.message).toContain('elsewhere.example.net')

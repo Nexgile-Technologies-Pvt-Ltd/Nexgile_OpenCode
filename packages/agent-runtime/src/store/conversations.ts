@@ -374,15 +374,17 @@ export interface NewTurn {
   channel?: string
   /** In which language it is written, such as `de`. Null: it is too short to tell, so it has that of the message before it. */
   language?: string | null
+  /** What it says of the answer before it: the same was asked once more, or a person is wanted. */
+  sign?: 'asked_again' | 'handed_over' | null
 }
 
 /** Counts it in its conversation too, which keeps its data from now on for its time once more. `release`: the one that answers from now on. */
 export async function addTurn(tx: AreaTx, turn: NewTurn, release?: { id: string; keepMs: number }): Promise<void> {
   const sql = sqlOf(tx)
-  const { conversationId, number, runId, key, body, said, at, isNewer, channel = null, language = null } = turn
+  const { conversationId, number, runId, key, body, said, at, isNewer, channel = null, language = null, sign = null } = turn
   await sql`
-    insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, is_newer, channel, language)
-    values (${tx.area}, ${conversationId}, ${number}, ${runId}, ${key}, ${body}, ${said}, ${at}, ${isNewer}, ${channel},
+    insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, is_newer, channel, sign, language)
+    values (${tx.area}, ${conversationId}, ${number}, ${runId}, ${key}, ${body}, ${said}, ${at}, ${isNewer}, ${channel}, ${sign},
       coalesce(${language}, (select language from conversation_turns where area_id = ${tx.area} and conversation_id = ${conversationId} and number < ${number} order by number desc limit 1)))`
   if (release) await sql`update conversations set release_id = ${release.id}, release_since = ${at}, keep_ms = ${release.keepMs} where area_id = ${tx.area} and id = ${conversationId}`
   await sql`
@@ -570,6 +572,8 @@ export interface TurnApproval extends TurnAsked {
   wantedBy: string[]
   peopleNeeded: number
   state: ApprovalRowState
+  /** Enough people have said yes for this time, and it is open until then. */
+  goesAt: Date | null
 }
 
 export interface TurnQuestion extends TurnAsked {
@@ -632,7 +636,7 @@ export async function listTurnApprovals(tx: AreaTx, runIds: readonly string[]): 
   if (runIds.length === 0) return []
   const rows = await sqlOf(tx)<Omit<TurnApproval, 'amount' | 'notBy' | 'wantedBy'> & { value: string | null; currency: string | null; notBy: string[] | null; wantedBy: string[] | null }>`
     select run_id as "runId", id, request_key as call, request->>'actionId' as action, effect, amount::text as value, currency, role, stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt",
-      not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy", people_needed as "peopleNeeded", state, created_at as at, case when stand_in_asked_at is null then due_at else ends_at end as until, ended_at as "endedAt"
+      not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy", people_needed as "peopleNeeded", state, goes_at as "goesAt", created_at as at, case when stand_in_asked_at is null then due_at else ends_at end as until, ended_at as "endedAt"
     from approvals where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by created_at, id`
   return rows.map(({ value, currency, notBy, wantedBy, ...row }) => ({ ...row, amount: value === null ? null : { value, currency: currency ?? '' }, notBy: notBy ?? [], wantedBy: wantedBy ?? [] }))
 }

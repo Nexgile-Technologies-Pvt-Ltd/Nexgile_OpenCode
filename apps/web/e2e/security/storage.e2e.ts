@@ -59,7 +59,7 @@ const specTraces = (page: Page) => page.evaluate(async () => [
 const sharedAppKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('craft-')).sort())
 
 test.describe('browser storage @security', () => {
-  test('signed in, storage holds no credential and no service worker runs; signing out clears the workspace data in both tabs', async ({ page, signInNew }) => {
+  test('signed in, storage holds no credential and no service worker runs that nobody asked for (EVR-1); signing out clears the workspace data in both tabs', async ({ page, signInNew }) => {
     await signInNew(page, newEmail(), '/account')
     const other = await page.context().newPage()
     await other.goto('/welcome')

@@ -7,7 +7,9 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MeetingPoint, MeetingPoints, MeetingReading } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { questionSetPath } from '../../paths'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { useJobInLine } from '../../../cloud/line/JobInLine'
 import { useFlag } from '../../../shell/flags'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { sessionStore } from '../../../shell/session'
@@ -20,8 +22,11 @@ import { useAgentReadiness } from '../../agent/readiness'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { lazyPart } from '@nexgile/ui/lazy-part'
-import { LINK, MeetingCard, MinuteButton, Said } from './MeetingCard'
+import { LINK, MinuteButton, Said } from './card-parts'
+import { MeetingCard } from './MeetingCard'
+import { MeetingNeeds } from './MeetingNeeds'
 import { canMove, canTake, decisionsIn, outcomeWords, resultHref, talkedAbout, todosIn, toSuggest, type PageAddress } from './model'
+import { canTakeCriterion, canTakeOver, casesSoFar, changesNumber, isEverything, pageCounts, questionsIn, toTakeOver, type PageCount } from './needs'
 import type { MeetingAt, MeetingClient, MeetingProblem } from './store'
 import { TalkedAbout } from './TalkedAbout'
 import type { OpenMeeting } from './useMeeting'
@@ -163,7 +168,10 @@ function Found(props: FoundProps) {
   const todos = todosIn(points)
   const talked = talkedAbout(points)
   const mayKeep = useFlag('specs.open_points', at.orgId) && mayTake
-  const chosen = toSuggest(points)
+  // SOU-4: each decision comes with everything it needs
+  const isDeep = points.some((p) => p.cases !== null)
+  const chosen = isDeep ? toTakeOver(points) : toSuggest(points)
+  const counts = isDeep ? pageCounts(meeting, address) : []
   const isBusy = state.busy !== null
   const [isMoving, setMoving] = useState(false)
   const [moved, setMoved] = useState<MeetingPoint | null>(null)
@@ -175,7 +183,7 @@ function Found(props: FoundProps) {
   useEffect(() => {
     if (!card) return
     focusSoon(() => {
-      const one = list.current?.querySelector<HTMLElement>(`[data-meeting-card="${CSS.escape(card.id)}"]`)
+      const one = list.current?.querySelector<HTMLElement>(`[data-meeting-card="${CSS.escape(card.id)}"], [data-meeting-question="${CSS.escape(card.id)}"]`)
       one?.scrollIntoView({ block: 'nearest' })
       return one ?? null
     })
@@ -187,10 +195,13 @@ function Found(props: FoundProps) {
       focusSoon(() => said.current, { preventScroll: true })
     }
   }
-  const taken = points.filter((p) => state.taken.includes(p.id))
+  const taken = points.flatMap((p) => [p, ...p.criteria]).filter((p) => state.taken.includes(p.id))
   const others = chosen.filter((p) => !p.maySuggest).length
-  const canPress = mayTake && decisions.some(canTake)
+  const canPress = mayTake && decisions.some((p) => (isDeep ? canTakeOver(p) || p.criteria.some(canTakeCriterion) : canTake(p)))
   const canChoose = mayTake && decisions.some(canMove)
+  const problem$ = <Problem problem={moved ? null : state.problem} client={client} at={at} address={address} />
+  // beside a question, a tick or a decision's own button what went wrong is said where it is in sight: with the buttons
+  const hasProblemHere = isDeep && (canPress || canChoose)
   const card$ = (point: MeetingPoint) => (
     <MeetingCard
       key={point.id}
@@ -207,7 +218,23 @@ function Found(props: FoundProps) {
         setMoved(point)
       }}
       onShow={open.show}
-    />
+    >
+      {point.cases !== null && (
+        <MeetingNeeds
+          point={point}
+          at={address}
+          me={me}
+          mayTake={mayTake}
+          isBusy={isBusy}
+          answering={typeof state.busy === 'object' && state.busy !== null && 'question' in state.busy ? state.busy.question : null}
+          hasRecording={hasRecording}
+          onTick={(id, ticked) => void store.tick(id, ticked)}
+          onShow={open.show}
+          onAnswer={(question, body) => store.answer(question, body)}
+          onTakeOver={() => void suggest([point.id])}
+        />
+      )}
+    </MeetingCard>
   )
   return (
     <Frame busy={isBusy} reading={reading.state}>
@@ -219,19 +246,23 @@ function Found(props: FoundProps) {
           </p>
         )}
         {points.length === 0 && reading.state === 'done' && <p data-meeting-nothing="">{t('specs.knowledge.meeting.nothing')}</p>}
+        {isDeep && <Cases {...props} />}
         <p ref={said} role="status" tabIndex={-1} className="font-medium outline-none empty:hidden" data-meeting-taken="">{takenWords(t, taken)}</p>
         {decisions.length > 0 && (
           <div className="flex min-w-0 flex-col gap-3">
             <ul aria-label={t('specs.knowledge.meeting.decisions')} className="flex min-w-0 flex-col gap-2.5">{decisions.map(card$)}</ul>
             {meeting.isRestricted && canPress && <p className={QUIET} data-meeting-restricted="">{t('specs.knowledge.meeting.restricted')}</p>}
             {!mayTake && <p className={QUIET} data-meeting-read-only="">{t('specs.knowledge.meeting.readOnly')}</p>}
+            {isDeep && meeting.mayAsk && <AskPeople {...props} />}
+            {counts.length > 0 && <WhereItGoes counts={counts} isNumber={mayTake && changesNumber(points)} />}
             {canPress && others > 0 && others < chosen.length && <p className={QUIET} data-meeting-others={others}>{t('specs.knowledge.meeting.others', { count: others })}</p>}
             {(canPress || canChoose) && (
               // in sight however many cards there are, where the page is high enough for both
-              <div className="-mx-3 -mb-1 flex min-w-0 flex-wrap gap-1.5 bg-[var(--surface-raised)] px-3 py-2 [@media(min-height:640px)]:sticky [@media(min-height:640px)]:bottom-0" data-meeting-buttons="">
+              <div className="-mx-3 -mb-1 flex min-w-0 flex-wrap gap-1.5 bg-[var(--surface-raised)] px-3 py-2 [@media(min-height:720px)]:sticky [@media(min-height:720px)]:bottom-0" data-meeting-buttons="">
+                {hasProblemHere && <div className="w-full min-w-0">{problem$}</div>}
                 {canPress && (
                   <PrimaryButton onClick={() => void suggest(chosen.map((p) => p.id))} className="h-9 !px-2.5 text-label-sm" disabled={isBusy || chosen.length === 0} data-meeting-suggest={chosen.length}>
-                    {t(state.busy === 'suggest' ? 'specs.knowledge.meeting.suggesting' : chosen.length === 0 ? 'specs.knowledge.meeting.suggestNone' : others === chosen.length ? 'specs.knowledge.meeting.ask' : 'specs.knowledge.meeting.suggest', { count: chosen.length })}
+                    {isDeep ? takeOverWords(t, { isBusy: state.busy === 'suggest', far: state.far ?? null, chosen: chosen.length, others, pages: counts.length, isAll: isEverything(points) }) : t(state.busy === 'suggest' ? 'specs.knowledge.meeting.suggesting' : chosen.length === 0 ? 'specs.knowledge.meeting.suggestNone' : others === chosen.length ? 'specs.knowledge.meeting.ask' : 'specs.knowledge.meeting.suggest', { count: chosen.length })}
                   </PrimaryButton>
                 )}
                 {canChoose && <SecondaryButton onClick={() => setMoving((is) => !is)} className="h-9 !px-2.5 text-label-sm" aria-pressed={isMoving} disabled={isBusy} data-meeting-elsewhere="">{t('specs.knowledge.meeting.move.open', { count: decisions.length })}</SecondaryButton>}
@@ -239,7 +270,7 @@ function Found(props: FoundProps) {
             )}
           </div>
         )}
-        <Problem problem={moved ? null : state.problem} client={client} at={at} address={address} />
+        {!hasProblemHere && problem$}
         {decisions.length > 0 && <p className={QUIET}>{t(decisions.some((p) => p.second !== null) ? 'specs.knowledge.meeting.keepsMinute' : 'specs.knowledge.meeting.keepsWords')}</p>}
 
         {todos.length > 0 && (
@@ -283,6 +314,75 @@ function Found(props: FoundProps) {
   )
 }
 
+/** SOU-4: how far an agent is with the cases of the decisions, why it stopped, and the way to go on. */
+function Cases({ open: { store, state }, meeting, client, at, address }: FoundProps) {
+  const { t } = useTranslation()
+  const { looking, none, stopped, problem: why } = casesSoFar(meeting.points)
+  const mayFind = meeting.notReadable === null && meeting.reading?.state === 'done' && !meeting.reading.isOld
+  if (looking > 0) {
+    return (
+      <div className="flex min-w-0 flex-col items-start gap-1" data-meeting-cases="looking">
+        <LoadingStatus>{t('specs.knowledge.meeting.needs.looking', { count: looking })}</LoadingStatus>
+        <p className={QUIET}>{t('specs.knowledge.meeting.needs.takeAlready')}</p>
+      </div>
+    )
+  }
+  if (none + stopped === 0 || !mayFind) return null
+  const wording = wordingOfSpace(sessionStore.snapshot().session?.memberships, at.orgId)
+  const problem: MeetingProblem | null = why ? { ...jobProblem(why), isSetup: why.code === 'agent_not_ready' } : null
+  return (
+    <div role="status" className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-info/50 px-3 py-2.5" data-meeting-cases={stopped > 0 ? 'stopped' : 'none'}>
+      <p className="font-medium">{t(stopped > 0 ? 'specs.knowledge.meeting.needs.stopped' : 'specs.knowledge.meeting.needs.none', { count: none + stopped })}</p>
+      {problem && !problem.isSetup && <p className="wrap-anywhere">{t(problem.key, { ...problem.values, ...wording })}</p>}
+      {problem?.isSetup && <NoConnection client={client} at={at} address={address}><p className="wrap-anywhere">{t(problem.key, { ...problem.values, ...wording })}</p></NoConnection>}
+      <SecondaryButton onClick={() => void store.findCases()} disabled={state.busy !== null} data-meeting-find-cases="">{t(state.busy === 'cases' ? 'specs.knowledge.meeting.starting' : stopped > 0 ? 'specs.knowledge.meeting.needs.tryAgain' : 'specs.knowledge.meeting.needs.find')}</SecondaryButton>
+    </div>
+  )
+}
+
+/** What nobody said can go to the people who were there, as a draft of questions that somebody looks at and sends. */
+function AskPeople({ open: { store, state }, meeting, address }: FoundProps) {
+  const { t } = useTranslation()
+  const openOnes = questionsIn(meeting.points, 'open')
+  const sent = questionsIn(meeting.points, 'sent').flatMap((q) => q.setId ?? [])
+  const link = useRef<HTMLDivElement>(null)
+  const ask = async () => {
+    if (await store.askPeople(openOnes.map((q) => q.id))) focusSoon(() => link.current, { preventScroll: true })
+  }
+  if (openOnes.length === 0 && sent.length === 0) return null
+  return (
+    <div ref={link} tabIndex={-1} className="flex min-w-0 flex-col items-start gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-meeting-ask-people="">
+      {[...new Set(sent)].map((id) => <p key={id}>{t('specs.knowledge.meeting.needs.sentAll', { count: sent.filter((s) => s === id).length })} <ShellLink href={questionSetPath(address.orgSlug, address.projectKey, id)} className={LINK} data-meeting-question-set="">{t('specs.knowledge.meeting.needs.openSet')}</ShellLink></p>)}
+      {openOnes.length > 0 && (
+        <>
+          <SecondaryButton onClick={() => void ask()} disabled={state.busy !== null} data-meeting-ask-them={openOnes.length}>{t(state.busy === 'ask' ? 'specs.knowledge.meeting.needs.asking' : 'specs.knowledge.meeting.needs.askPeople', { count: openOnes.length })}</SecondaryButton>
+          <p className={QUIET}>{t('specs.knowledge.meeting.needs.askPeopleThen')}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Before anything is taken over: how many statements each page has now, and how many afterwards. */
+function WhereItGoes({ counts, isNumber }: { counts: readonly PageCount[]; isNumber: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <section aria-label={t('specs.knowledge.meeting.needs.where')} className="flex min-w-0 flex-col gap-1 rounded-xl border border-border px-3 py-2.5" data-meeting-where={counts.length}>
+      <h3 className="font-semibold">{t('specs.knowledge.meeting.needs.where')}</h3>
+      <ul className="flex min-w-0 flex-col">
+        {counts.map((c) => (
+          <li key={c.key} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 border-t border-border py-1.5 first:border-t-0" data-meeting-page-count={`${c.now ?? 'new'}/${c.after}`}>
+            {c.href === null ? <span className="min-w-0 wrap-anywhere" dir="auto">{c.title}</span> : <ShellLink href={c.href} className={`min-w-0 wrap-anywhere ${LINK}`}><span dir="auto">{c.title}</span></ShellLink>}
+            <span className={QUIET}>{countOfPage(t, c)}</span>
+            {c.waits > 0 && <span className={`basis-full ${QUIET}`} data-meeting-waits={c.waits}>{t('specs.knowledge.meeting.needs.waits', { count: c.waits })}</span>}
+          </li>
+        ))}
+      </ul>
+      {isNumber && <p className={QUIET} data-meeting-number="">{t('specs.knowledge.meeting.needs.number')}</p>}
+    </section>
+  )
+}
+
 /** How far the reading is, why it stopped, and that the file has a newer text. */
 function Progress({ open, meeting, reading, client, at, address }: FoundProps) {
   const { t } = useTranslation()
@@ -291,12 +391,15 @@ function Progress({ open, meeting, reading, client, at, address }: FoundProps) {
   const mayRead = meeting.notReadable === null
   const isBusy = state.busy !== null
   const far = reading.untilSecond !== null && reading.ofSecond !== null ? t('specs.knowledge.meeting.farTime', { until: clockOf(reading.untilSecond), of: clockOf(reading.ofSecond) }) : t('specs.knowledge.meeting.farParts', { read: reading.partsRead, parts: reading.parts })
+  const waits = useJobInLine({ client, projectId: at.projectId, jobId: reading.state === 'reading' && mayRead ? reading.jobId : null, onChanged: () => void store.load() })
   if (reading.state === 'reading') {
     return (
       <div className="flex min-w-0 flex-col items-start gap-2" data-meeting-progress={`${reading.partsRead}/${reading.parts}`}>
-        <LoadingStatus>{t(reading.parts > 1 ? 'specs.knowledge.meeting.readingPart' : 'specs.knowledge.meeting.reading', { part: reading.partsRead + 1, parts: reading.parts })}</LoadingStatus>
+        {waits.card}
+        {waits.live}
+        {!waits.card && <LoadingStatus>{t(reading.parts > 1 ? 'specs.knowledge.meeting.readingPart' : 'specs.knowledge.meeting.reading', { part: reading.partsRead + 1, parts: reading.parts })}</LoadingStatus>}
         <p className={QUIET}>{t(meeting.points.length > 0 ? 'specs.knowledge.meeting.soFar' : 'specs.knowledge.meeting.mayLeave')}</p>
-        {reading.jobId !== null && mayRead && <SecondaryButton onClick={() => void store.stop(reading.jobId!)} disabled={isBusy} data-meeting-stop="">{t('specs.knowledge.meeting.stop')}</SecondaryButton>}
+        {reading.jobId !== null && mayRead && !waits.card && <SecondaryButton onClick={() => void store.stop(reading.jobId!)} disabled={isBusy} data-meeting-stop="">{t('specs.knowledge.meeting.stop')}</SecondaryButton>}
       </div>
     )
   }
@@ -363,8 +466,24 @@ export function countWords(t: T, decisions: number, todos: number): string {
   return t(said.length === 2 ? 'specs.knowledge.meeting.count.both' : 'specs.knowledge.meeting.count.one', { all: said[0], decisions: said[0], todos: said[1] })
 }
 
+/** "10 criteria, 27 afterwards". */
+export function countOfPage(t: T, { now, after, changed }: Pick<PageCount, 'now' | 'after' | 'changed'>): string {
+  if (now === null) return t('specs.knowledge.meeting.needs.count.new', { count: after })
+  const has = t('specs.knowledge.meeting.needs.count.now', { count: now })
+  if (after !== now) return t('specs.knowledge.meeting.needs.count.after', { now: has, after })
+  return changed === 0 ? has : t('specs.knowledge.meeting.needs.count.changed', { now: has, count: changed })
+}
+
+/** What the button for everything says. */
+export function takeOverWords(t: T, { isBusy, far, chosen, others, pages, isAll }: { isBusy: boolean; far: { done: number; of: number } | null; chosen: number; others: number; pages: number; isAll: boolean }): string {
+  if (isBusy) return far ? t('specs.knowledge.meeting.needs.takingFar', far) : t('specs.knowledge.meeting.needs.taking')
+  if (chosen === 0) return t('specs.knowledge.meeting.needs.takeNone')
+  if (others === chosen) return t('specs.knowledge.meeting.ask', { count: chosen })
+  return t(isAll ? 'specs.knowledge.meeting.needs.takeAll' : 'specs.knowledge.meeting.needs.takeTicked', { count: Math.max(1, pages) })
+}
+
 /** What the last press did, in one sentence for each kind of it. */
-export function takenWords(t: T, points: readonly MeetingPoint[]): string {
+export function takenWords(t: T, points: ReadonlyArray<Pick<MeetingPoint, 'state' | 'result' | 'problem'>>): string {
   const done = points.filter((p) => p.state === 'done')
   const items = done.filter((p) => p.result?.type === 'work_item').length
   const asked = points.filter((p) => p.state === 'asked').length

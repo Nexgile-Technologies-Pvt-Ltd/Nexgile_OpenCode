@@ -45,7 +45,7 @@ export interface AskedOfRuntime extends Omit<StudioRuleTry, 'projectId'> {
 }
 
 export async function tryInRuntime(env: RuntimeTryEnv, orgId: string, actor: RulesActor & { role: OrgRole }, asked: AskedOfRuntime, signal: AbortSignal): Promise<StudioRuleTried> {
-  const { projectId, runtimeId, area, place, text, read } = asked
+  const { projectId, runtimeId, area, place, text, read, before, unsaved } = asked
   const inOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => env.db.withOrg(orgId, work, { userId: actor.userId, name })
 
   const { rules, head, textKey } = await inOrg('studio.content_rules.try_in_runtime', async (tx) => {
@@ -53,9 +53,9 @@ export async function tryInRuntime(env: RuntimeTryEnv, orgId: string, actor: Rul
     const said = (await usableRuntime(tx, runtimeId))?.said
     return { head: await headOfProject(tx, projectId), rules: await organizationRules(env, tx, asked.rules), textKey: said && 'areas' in said ? said.textKey : undefined }
   })
-  const ofPackage = await env.places.hold({ orgId, userId: actor.userId, signal }, () => rulesOfHead(head))
+  const ofPackage = await env.places.hold({ orgId, userId: actor.userId, signal }, () => rulesOfHead(head, unsaved))
   const [mine, orderId] = [await newTextKeys(), Bun.randomUUIDv7()]
-  const toTry = { text, place, organization: rules.rules as TextToTry['organization'], ofPackage, ...(read !== undefined && { read }) } satisfies TextToTry
+  const toTry = { text, place, organization: rules.rules as TextToTry['organization'], ofPackage, ...(read !== undefined && { read }), ...(before !== undefined && { before }) } satisfies TextToTry
   // without its key nothing leaves this server, and `makeOrder` says what is wrong with the Runtime
   const locked = textKey === undefined ? '-' : await lockText({ mine, other: textKey, way: 'to-runtime', order: orderId }, toTry)
   await inOrg('studio.content_rules.order', async (tx) => {

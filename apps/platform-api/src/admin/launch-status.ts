@@ -19,7 +19,7 @@ import { ACCEPTED_DOCUMENTS, currentLegalVersion, type AcceptedDocument, type Le
 import type { LaunchStatus } from '@nexgile/platform-client/internal'
 import type { PlatformConfig } from '../config.ts'
 import type { FlagService } from '../flags/flags.ts'
-import { flagDefinition } from '../flags/registry.ts'
+import { FLAGS } from '../flags/registry.ts'
 import { ABUSE_DETECT_JOB } from '../modules/abuse/detector.ts'
 import { pgTextArray } from '../modules/usage/record.ts'
 import { RETENTION_JOB } from '../privacy/retention-job.ts'
@@ -108,7 +108,7 @@ export async function buildLaunchStatus(deps: LaunchStatusDeps): Promise<LaunchS
   const fresh = await deps.flags.refresh()
   if (!fresh && deps.flags.state.loadedAt === null) throw new LaunchStatusUnavailable('the feature flags cannot be read from the database')
   const values = deps.flags.flagsFor({})
-  const flags = Object.entries(values).map(([key, enabled]) => ({ key, enabled, killSwitch: flagDefinition(key)?.killSwitch ?? false }))
+  const flags = FLAGS.map(({ key, killSwitch }) => ({ key, enabled: values[key], killSwitch }))
   const counts = await readLaunchCounts(deps.db, deps.config.identity.staffEmailDomains)
   const legalVersions: Record<string, string> = {}
   for (const doc of ACCEPTED_DOCUMENTS) legalVersions[doc] = currentLegalVersion(doc, deps.legal.versions).version

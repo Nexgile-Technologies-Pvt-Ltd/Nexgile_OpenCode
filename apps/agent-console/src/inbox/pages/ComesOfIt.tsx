@@ -8,6 +8,8 @@ import type { Times } from '../../runs/times.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Icon } from '../../ui/Icon.tsx'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Said } from '../../ui/Voice.tsx'
@@ -15,6 +17,7 @@ import type { Approval } from '../words.ts'
 import { FileLink } from './GivenFiles.tsx'
 import { Section } from './parts.tsx'
 import { LongText, OutsideBox, RuledRow } from './Values.tsx'
+import type { WhatChangesProps } from './WhatChanges.tsx'
 
 type Comes = NonNullable<Approval['shows']>
 type Part = Comes['parts'][number]
@@ -24,6 +27,8 @@ export interface ComesOfItProps {
   times: Times
 }
 
+/** Few changes have such a table, so its code comes with it. */
+const CHANGES = { path: 'inbox/changes', load: async () => (await withLateTexts(import('./WhatChanges.tsx'), 'inbox.comes', 'inbox.comes.rights', 'inbox.comes.versions')).WhatChanges }
 /** So many names at first, and so much of a letter: a usual one stands there as a whole. */
 const FIRST_NAMES = 10
 const FIRST_SIGNS = 3_000
@@ -31,17 +36,20 @@ const FIRST_SIGNS = 3_000
 export function ComesOfIt({ area, view: { shows, files, asksFirst }, times }: ComesOfItProps) {
   const { t } = useTexts()
   if (shows === null) return null
-  const { as, parts, others, people, records } = shows
+  const { as, parts, others, people, records, facts, rights, versions } = shows
   const isPublic = asksFirst.includes('public')
-  const hasTexts = parts.some(({ title, text, files: with_ }) => title !== null || text !== null || with_.length > 0)
+  // of a change of rights or of a version the table says it all, and the part only names the thing
+  const isNamed = rights !== undefined || versions !== undefined
+  const hasTexts = !isNamed && parts.some(({ title, text, files: with_ }) => title !== null || text !== null || with_.length > 0)
   return (
-    <Section title={t(hasTexts ? 'inbox.comes.text' : 'inbox.comes.records')}>
+    <Section title={t(hasTexts && !asksFirst.includes('deletes') ? 'inbox.comes.text' : 'inbox.comes.records')}>
       <div className="space-y-3">
         {(as || isPublic) && (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {as && (
+              // with several accounts of one company, this is what goes wrong
               <span className="min-w-0 break-words">
-                <span className="text-label text-secondary">{t('inbox.comes.as')}</span> <bdi className="text-label-lg font-semibold">{visible(as.handle ?? as.name)}</bdi>
+                <span className="text-label text-secondary">{t('inbox.comes.as')}</span> <bdi className="text-title">{visible(as.handle ?? as.name)}</bdi>
               </span>
             )}
             {isPublic && <Pill tone="bad">{t('inbox.comes.public')}</Pill>}
@@ -49,10 +57,12 @@ export function ComesOfIt({ area, view: { shows, files, asksFirst }, times }: Co
         )}
         {parts.length > 0 && (
           <OutsideBox source={t('inbox.comes.source')} note={t('inbox.comes.note')}>
-            {hasTexts ? <Letters area={area} shows={shows} files={files} /> : <Names names={parts.map(({ to }) => to ?? '')} />}
+            {hasTexts ? <Letters area={area} shows={shows} files={files} /> : <Names names={parts.map(({ to, title }) => to ?? title ?? '')} />}
           </OutsideBox>
         )}
+        {isNamed && <OpenPage<WhatChangesProps> page={CHANGES} rights={rights} versions={versions} times={times} />}
         <ul className="space-y-1 text-label">
+          {facts.map(({ kind, value }, index) => kind === 'keeps' && <Sum key={index}>{t('inbox.comes.keeps', { version: visible(value) })}</Sum>)}
           {people !== null && <Sum>{t('inbox.comes.people', { count: people })}</Sum>}
           {records !== null && <Sum>{t('inbox.comes.changes', { count: records })}</Sum>}
         </ul>
@@ -100,7 +110,7 @@ function Letters({ area, shows: { as, parts, others }, files }: { area: string; 
   )
 }
 
-function Letter({ area, as, part: { to, title, text, files: named }, files }: { area: string; as: Comes['as']; part: Part; files: Approval['files'] }) {
+function Letter({ area, as, part: { to, title, text, files: named, described = [] }, files }: { area: string; as: Comes['as']; part: Part; files: Approval['files'] }) {
   const { t } = useTexts()
   const its = named.flatMap((id) => files.find((file) => file.id === id) ?? [])
   return (
@@ -115,6 +125,20 @@ function Letter({ area, as, part: { to, title, text, files: named }, files }: { 
       {title !== null && <p dir="auto" className="text-label-lg font-semibold wrap-anywhere">{visible(title)}</p>}
       {text !== null && <LongText text={text} label={title ?? to ?? ''} first={FIRST_SIGNS} />}
       {its.map((file) => <With key={file.id} area={area} file={file} />)}
+      {described.length > 0 && <Described all={described} />}
+    </div>
+  )
+}
+
+/** What the pictures show, for people who cannot see them. Where nobody has written it, that stands out. */
+function Described({ all }: { all: ReadonlyArray<string | null> }) {
+  const { t } = useTexts()
+  return (
+    <div className="space-y-1 text-label">
+      <p className="text-secondary">{t('inbox.comes.described', { count: all.length })}</p>
+      <ol className={all.length > 1 ? 'list-decimal space-y-1 ps-5' : ''}>
+        {all.map((words, index) => <li key={index} className="break-words" dir="auto">{words === null ? <span className="font-medium text-destructive">{t('inbox.comes.notDescribed')}</span> : visible(words)}</li>)}
+      </ol>
     </div>
   )
 }
@@ -171,14 +195,15 @@ function LeftOut({ all }: { all: Comes['leftOut'] }) {
   )
 }
 
-function Facts({ shows: { facts }, times }: { shows: Comes; times: Times }) {
+function Facts({ shows, times }: { shows: Comes; times: Times }) {
   const { t } = useTexts()
+  const facts = shows.facts.filter(({ kind }) => kind !== 'keeps')
   if (facts.length === 0) return null
   return (
-    <dl className="divide-y divide-subtle text-label">
+    <dl className="@container divide-y divide-subtle text-label">
       {facts.map(({ kind, value }, index) => (
         <RuledRow key={index} name={t(`inbox.comes.fact.${kind}`)}>
-          {kind === 'at' && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}
+          {(kind === 'at' || kind === 'until') && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}
         </RuledRow>
       ))}
     </dl>

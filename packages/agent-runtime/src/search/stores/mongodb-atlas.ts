@@ -21,8 +21,8 @@ function placeOf(index: string): { database: string; collection: string } {
   return { database: index.slice(0, cut), collection: index.slice(cut + 1) }
 }
 
-const pipe = async (line: CommandLine, { database, collection }: { database?: string; collection: string }, pipeline: Document[], signal: AbortSignal, takes?: readonly number[]): Promise<Document[]> => {
-  const answer = await line.run({ aggregate: collection, pipeline, cursor: { batchSize: 1_000 } }, signal, { ...(database !== undefined && { database }), ...(takes && { takes }) })
+const pipe = async (line: CommandLine, { database, collection }: { database?: string; collection: string }, pipeline: Document[], signal: AbortSignal, more: { takes?: readonly number[]; writes?: true } = {}): Promise<Document[]> => {
+  const answer = await line.run({ aggregate: collection, pipeline, cursor: { batchSize: 1_000 } }, signal, { ...(database !== undefined && { database }), ...more })
   return listOf(loose(answer.cursor).firstBatch).map(loose)
 }
 
@@ -79,6 +79,12 @@ const back = (place: IndexPlace, score: 'vectorSearchScore' | 'searchScore' | nu
   return [{ $project: { values, ...(score && { score: { $meta: score } }) } }]
 }
 
+/** A question to a search index that is not there finds nothing, and that is no answer. `isMade`: it can be one that is still being made, and whoever asks waits for it. */
+async function answered(line: CommandLine, at: { database?: string; collection: string }, name: string, rows: Document[], signal: AbortSignal, isMade = false): Promise<Document[]> {
+  if (rows.length === 0 && !(await pipe(line, at, [{ $listSearchIndexes: { name } }], signal)).some(({ queryable }) => queryable === true || isMade)) throw new StoreProblem('no_index', `${TITLE} has no search index "${name}" over "${at.collection}" that answers, or this account may not see it.`)
+  return rows
+}
+
 const vectorField = ({ look, fields }: Pick<IndexPlace, 'look' | 'fields'>): IndexField | null => look.fields.find(({ name, kind }) => name === fields.vector && kind === 'vector') ?? null
 const wordsIn = ({ look, fields }: Pick<IndexPlace, 'look' | 'fields'>): string | null => look.fields.find(({ name, words }) => name === fields.text && words)?.by ?? null
 
@@ -121,14 +127,15 @@ export const mongodbAtlas: IndexStore<CommandLine> = {
   some: async (line, place, most, signal) => hits(await pipe(line, placeOf(place.index), [{ $limit: most }, ...back(place, null)], signal), NONE),
   async byWords(line, place, { words, most, filter, signal }) {
     const only = matching(filter)
-    const pipeline = [{ $search: { index: wordsIn(place), text: { query: [...words], path: place.fields.text } } }, ...(only ? [{ $match: only }] : []), { $limit: most }, ...back(place, 'searchScore')]
-    return hits(await pipe(line, placeOf(place.index), pipeline, signal), NONE)
+    const name = wordsIn(place)!
+    const pipeline = [{ $search: { index: name, text: { query: [...words], path: place.fields.text } } }, ...(only ? [{ $match: only }] : []), { $limit: most }, ...back(place, 'searchScore')]
+    return hits(await answered(line, placeOf(place.index), name, await pipe(line, placeOf(place.index), pipeline, signal), signal), NONE)
   },
   async byMeaning(line, place, { vector, most, filter, signal }) {
     const field = vectorField(place)!
     const only = matching(filter)
     const search = { index: field.by, path: field.name, queryVector: numbers(vector), numCandidates: Math.min(10_000, Math.max(100, most * 10)), limit: most, ...(only && { filter: only }) }
-    return hits(await pipe(line, placeOf(place.index), [{ $vectorSearch: search }, ...back(place, 'vectorSearchScore')], signal), likenessOf(field.measure))
+    return hits(await answered(line, placeOf(place.index), field.by!, await pipe(line, placeOf(place.index), [{ $vectorSearch: search }, ...back(place, 'vectorSearchScore')], signal), signal), likenessOf(field.measure))
   },
   async one(line, place, id, signal) {
     // most collections have ids that are no text, and only look like one
@@ -151,6 +158,8 @@ export const mongodbAtlas: IndexStore<CommandLine> = {
     },
     async put(line, index, parts, signal) {
       if (parts.length === 0) return
+      // to write into a collection that is not there makes one, without a search index: when somebody has taken ours away, the parts of before would be missing without a word
+      if ((await pipe(line, { collection: index }, [{ $listSearchIndexes: { name: 'near' } }], signal, { writes: true })).length === 0) throw new StoreProblem('no_index', `${TITLE} has no search index over "${index}" any more, or this account may not see it.`)
       const updates = parts.map(({ id, vector, ...part }) => ({ q: { _id: id }, u: { ...part, readers: [...part.readers], vector: numbers(vector) }, upsert: true }))
       const { writeErrors } = await line.run({ update: index, updates, ordered: false }, signal, { writes: true })
       if (listOf(writeErrors).length > 0) throw new StoreProblem('strange', `${TITLE} did not take a part that the Runtime wrote (number ${numberOf(loose(listOf(writeErrors)[0]).code) ?? 0}).`)
@@ -165,7 +174,7 @@ export const mongodbAtlas: IndexStore<CommandLine> = {
       const reader = mayRead(readers)
       const filter = { $and: [{ since: { $lte: version } }, { until: { $gt: version } }, ...(reader ? [{ readers: { $in: reader } }] : []), ...(documents ? [{ document: { $in: [...documents] } }] : [])] }
       const pipeline = [{ $vectorSearch: { index: 'near', path: 'vector', queryVector: numbers(vector), numCandidates: Math.min(10_000, Math.max(100, most * 10)), limit: most, filter } }, { $project: { document: 1, number: 1, score: { $meta: 'vectorSearchScore' } } }]
-      return theList(await pipe(line, { collection: index }, pipeline, signal), TITLE, 'list').map(loose).map(({ document, number, score }) => ({ document: String(document), number: Number(plain(number)), likeness: likenessOf('cosine')(score) ?? 0 }))
+      return (await answered(line, { collection: index }, 'near', await pipe(line, { collection: index }, pipeline, signal), signal, true)).map(({ document, number, score }) => ({ document: String(document), number: Number(plain(number)), likeness: likenessOf('cosine')(score) ?? 0 }))
     },
   },
 }

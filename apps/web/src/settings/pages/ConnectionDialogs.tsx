@@ -16,7 +16,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, isMeetingKind, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionUpdateBody, type PublishTarget } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { flagsStore, useFlag } from '../../shell/flags'
+import { useFlag, useOpenSystems } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -131,13 +131,11 @@ export function ConnectDialog({ connections, relays, kind, onRefresh, onConnecte
   const taken = connections.map(c => c.name)
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  useFlag('specs.knowledge_threads', org.orgId)
-  // unlike the hook, only an answer that says it is on: a newer app may ask an older service
-  const chats = flagsStore.isSetOn(org.orgId, 'specs.knowledge_threads')
+  // unlike `useFlag`, only an answer that says it is on: a newer app may ask an older service
+  const places = useOpenSystems(org.orgId)
   const systems = useFlag('specs.connected_systems', org.orgId)
-  useFlag('specs.arriving_meetings', org.orgId)
-  const meetings = flagsStore.isSetOn(org.orgId, 'specs.arriving_meetings')
-  const state = useConnectionForm(emptyForm(kind), form => connectProblems(form, taken, new Date()), async (form, accepted) => {
+  // an address that somebody kept may ask for a system that is off here
+  const state = useConnectionForm(emptyForm(kind && places.isOff(kind) ? undefined : kind), form => connectProblems(form, taken, new Date()), async (form, accepted) => {
     const { connection } = await platform.call('specs.knowledgeConnections.create', { params: { orgId: org.orgId }, body: createBody(form, accepted) }, { idempotencyKey: createIdempotencyKey() })
     onConnected(connection)
   })
@@ -165,7 +163,7 @@ export function ConnectDialog({ connections, relays, kind, onRefresh, onConnecte
       ) : (
         <>
           {state.summary}
-          <KindChoice kind={state.form.kind} chats={chats} systems={systems} meetings={meetings} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '', ...([kind, state.form.kind].includes('mcp') ? { clientId: '' } : {}) })} />
+          <KindChoice kind={state.form.kind} systems={systems} arrives={places.isOn} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '', ...([kind, state.form.kind].includes('mcp') ? { clientId: '' } : {}) })} />
           {state.form.kind === 'jira_datacenter' && relays && <ReachChoice reach={state.form.reach} busy={state.busy} onPick={reach => state.change({ ...withoutCredential(state.form), reach, server: '', address: '', places: '' })} />}
           <RightsExplained key={`${state.form.kind} ${state.form.reach}`} kind={state.form.kind} origin={window.location.origin} {...(throughRelay ? { throughRelay: 'jira' } : {})} />
           {state.form.kind === 'slack' && <SlackAppText origin={window.location.origin} />}

@@ -295,7 +295,7 @@ function Elsewhere({ area, conversation, source, document, times }: { area: stri
                 </ul>
               </div>
             )}
-            <Notice>{t(data.values === 'deleted' ? 'chat.tool.values.deleted' : web ? 'chat.source.onlyThere' : 'chat.source.gone')}</Notice>
+            <Notice>{t(data.values === 'deleted' || data.values === 'left' ? `chat.tool.values.${data.values}` : web ? 'chat.source.onlyThere' : 'chat.source.gone')}</Notice>
           </>
         )
       )}

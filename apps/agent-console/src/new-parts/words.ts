@@ -58,7 +58,7 @@ export function triedShort({ t, language }: Texts, { with: how, on }: AreaPart['
 }
 
 /** What the Runtime counts, as it names it. */
-const STOPS: ReadonlySet<string> = new Set(['alerts', 'askedOutside', 'bases', 'basesOutside', 'basesWithFacts', 'budgets', 'channels', 'computers', 'connections', 'conversations', 'eventAddresses', 'looserRules', 'memoryServices', 'modelConnections', 'parts', 'releases', 'runs', 'schedules', 'settings', 'sources', 'talks', 'tasksOfOthers', 'webhooks', 'workbenches'])
+const STOPS: ReadonlySet<string> = new Set(['alerts', 'askedOutside', 'bases', 'basesOutside', 'basesWithFacts', 'budgets', 'channels', 'computers', 'connections', 'conversations', 'eventAddresses', 'graphsOutside', 'looserRules', 'memoryServices', 'modelConnections', 'parts', 'releases', 'reports', 'runs', 'schedules', 'settings', 'sources', 'talks', 'tasksOfOthers', 'webhooks', 'workbenches'])
 /** Those of the others are numbers and keys that no person has given. */
 const HAS_NAMES: ReadonlySet<string> = new Set(['channels', 'connections', 'memoryServices', 'modelConnections', 'parts', 'releases'])
 
