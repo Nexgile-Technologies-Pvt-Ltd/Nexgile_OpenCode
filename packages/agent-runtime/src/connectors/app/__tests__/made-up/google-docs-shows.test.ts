@@ -22,6 +22,7 @@ const ASKED: Array<[action: string, input: () => Promise<JsonObject>, parts: unk
   ['change-table-cell', async () => ({ row: await w.mark(document, 'Bolt'), column: 'Price', text: '45 EUR' }), [{ title: 'Bolt, Price', before: '40 EUR', text: '45 EUR' }]],
   ['change-table-cell', async () => ({ cells: [{ row: await w.mark(document, 'Bolt'), column: 'Price', text: '' }, { row: await w.mark(document, 'Nut'), column: '1', text: 'Nail' }] }), [{ title: 'Bolt, Price', before: '40 EUR', text: '' }, { title: 'Piece', before: 'Nut', text: 'Nail' }]],
   ['fill-named-place', async () => { await w.out('name-a-place', { document, name: 'price', block: await w.mark(document, 'The price'), words: '9,400 EUR' }); return { name: 'price', text: '10 EUR' } }, [{ before: 'The price of 9,400 EUR is net.', text: 'The price of 10 EUR is net.' }]],
+  ['fill-named-place', async () => { await w.out('name-a-place', { document, name: 'price', block: await w.mark(document, 'Bolt'), words: '40 EUR' }); return { name: 'price', text: '10 EUR' } }, [{ title: 'Bolt, Price', before: '40 EUR', text: '10 EUR' }]],
   ['delete-block', async () => ({ block: await w.mark(document, 'The price') }), [{ text: 'The price of 9,400 EUR is net.' }]],
   ['delete-table-row', async () => ({ row: await w.mark(document, 'Nut') }), [{ text: expect.stringMatching(/Nut[^]*9 EUR/) }]],
   ['delete-table-column', async () => ({ block: await w.table(document), column: 'Price' }), [expect.objectContaining({ text: expect.stringMatching(/40 EUR[^]*9 EUR/) })]],
@@ -58,6 +59,20 @@ describe('what a person sees before the yes', () => {
     const said = await w.ask(action, input, { agreed: shown } as never)
     expect(said).toMatchObject({ kind: 'refused', code: 'version_changed' })
     expect(await w.text(document)).toBe(before)
+  })
+  test('of a cell in a table that stands in a cell: the row and the column around the words', async () => {
+    const other = await w.document('| a | b |\n|---|---|\n| c | d |')
+    const change = (...requests: JsonObject[]) => w.tell('change_document', { document: other, requests })
+    const cell = async (): Promise<any[]> => (await w.raw(other)).tabs[0].documentTab.body.content.find((block: any) => block.table).table.tableRows[1].tableCells[1].content
+    await change({ insertTable: { rows: 2, columns: 2, location: { index: (await cell())[0].startIndex + 1 } } })
+    const { tableRows } = (await cell()).find((block) => block.table).table
+    // the last one first, or the others would stand elsewhere
+    for (const [row, column, text] of [[1, 1, 'deep'], [1, 0, 'left'], [0, 1, 'top']] as const) await change({ insertText: { location: { index: tableRows[row].tableCells[column].content[0].startIndex }, text } })
+    const deep = (await cell()).find((block) => block.table).table.tableRows[1].tableCells[1].content[0]
+    await change({ createNamedRange: { name: 'inner', range: { startIndex: deep.startIndex, endIndex: deep.startIndex + 4 } } })
+    const parts = [{ title: 'left, top', before: 'deep', text: 'new' }]
+    expect((await seen('fill-named-place', { document: other, name: 'inner', text: 'new' })).parts).toEqual(parts)
+    expect((await seen('replace-text', { document: other, find: 'deep', text: 'new' })).parts).toEqual(parts)
   })
   test('a line above it that is new changes nothing in what the yes was for', async () => {
     const input = { document, block: await w.mark(document, 'The price') }

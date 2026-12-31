@@ -15,7 +15,6 @@ const isEmpty = (block: Block | undefined): block is Paragraph => block?.kind ==
 
 /** Puts new blocks in. Gives them as they are read afterwards, for their marks. */
 export function putBlocks(draft: Draft, target: Target, blocks: readonly NewBlock[]): Block[] {
-  if (blocks.length === 0) return []
   const place: Place = 'place' in target ? target.place : target.beside
   const all = ('place' in target ? target.place.part.blocks : target.beside.beside) as Block[]
   const nth = 'place' in target ? (target.side === 'start' ? 0 : all.length) : all.indexOf(target.beside.block) + (target.side === 'below' ? 1 : 0)

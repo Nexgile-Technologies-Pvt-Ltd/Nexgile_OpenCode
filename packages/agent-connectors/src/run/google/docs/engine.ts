@@ -165,6 +165,5 @@ async function fillMade(parts: FunctionParts, document: string, doc: Doc | null,
   // somebody has written into it already, or it was filled
   if (id === undefined) return null
   const requests = JSON.parse(JSON.stringify(then.requests).replaceAll(NOT_MADE_YET, id)) as Json[]
-  if (requests.length === 0) return null
   return (await sent(parts, 'POST', '/documents/{document}:batchUpdate', { at: 'docs', values: { document }, body: { requests } })).value as unknown as JsonObject
 }
