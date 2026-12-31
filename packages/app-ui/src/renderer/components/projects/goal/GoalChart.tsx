@@ -100,7 +100,7 @@ export function GoalChart({ goal, points, steps }: { goal: Goal; points: readonl
               {target}
             </text>
             {plot.labels.map(point => (
-              <text key={point.id} x={labelLeft(point, line, width)} y={point.y - 12} className="fill-current text-foreground stroke-raised tabular-nums" strokeWidth={4}>
+              <text key={point.id} x={labelLeft(point, line, width)} y={labelTop(point, plot.targetY)} className="fill-current text-foreground stroke-raised tabular-nums" strokeWidth={4}>
                 {withUnit(point.value, '')}
                 {point.pr && <tspan className="fill-current text-tertiary" dx={4}>#{point.pr.number}</tspan>}
               </text>
@@ -142,6 +142,9 @@ function labelLeft(point: PlacedPoint, line: readonly PlacedPoint[], width: numb
   const comesDown = before !== undefined && (point.y - before.y) / (point.x - before.x) > 0.15
   return Math.min(comesDown ? point.x - 6 : point.x - wide / 2, width - 2 - wide)
 }
+
+/** Above its point; below it where the line of the goal would go through the words. */
+const labelTop = ({ y }: PlacedPoint, targetY: number): number => (targetY > y - 24 && targetY < y - 8 && y + 26 < HEIGHT - EDGES.bottom ? y + 20 : y - 12)
 
 /** A value that counts is a full point on the line; one that does not is an empty one with a line through it. */
 function Mark({ point: { x, y, not }, isLarge }: { point: PlacedPoint; isLarge: boolean }) {
