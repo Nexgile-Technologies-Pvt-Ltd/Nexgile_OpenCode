@@ -25,7 +25,7 @@ import { authorize, consentPath, decide, pkce, REDIRECT, registerClient, token, 
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { cardState, landingPush, threadBranchIn, threadCard } from './support/scripted.ts'
+import { cardState, gate, landingPush, threadBranchIn, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
@@ -202,11 +202,13 @@ test.describe('in a workspace container', () => {
   test('another tool starts a thread where the workspace sleeps, hears its question, answers, and reads what it did @slow', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
     const asksFor = (body: unknown, question: { text: string; suggestions: string[] }, waitsOn: string) =>
       ({ toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'blocked', summary: 'Found the rounding.', did: 'Found the rounding.', waits_on: waitsOn, question } }] })
+    // Between the last answer and the end lie a few seconds: the thread goes on when the tool that waits has heard of it
+    const heardOfIt = gate()
     const model = await scriptedModel(plays((body, done, text) => {
       if (done === 0) return bash(body, note('rounding'))
       if (done === 1) return asksFor(body, { text: 'Keep the old rounding?', suggestions: ['Yes', 'No'] }, 'Which rounding to use.')
       if (done === 2) return asksFor(body, { text: 'The invoice too?', suggestions: ['Invoice too', 'Only the cart'] }, 'Where to use it.')
-      if (done === 3) return bash(body, landingPush(body))
+      if (done === 3) return { ...bash(body, landingPush(body)), holdUntil: heardOfIt.promise }
       if (done === 4) return bash(body, `gh pr create --base main --head ${threadBranchIn(toolResultTexts(body))} --title 'Repair the build' --body 'The rounding.'`)
       if (done === 5) return report(body, text.includes('No, round up') && text.lastIndexOf('Invoice too') > text.lastIndexOf('Where to use it.') ? 'The build is green, and it rounds up, also in the invoice.' : 'Nobody answered.')
       return undefined
@@ -253,6 +255,7 @@ test.describe('in a workspace container', () => {
     await question.getByTestId('thread-question-send').click()
     const goesOn = (await heard).thread!
     expect([goesOn.state, goesOn.needs, goesOn.said.question]).toEqual(['working', undefined, undefined])
+    heardOfIt.open()
     const ended = await until(tool, started.thread.id, 'finished')
     expect(ended.thread.said.report).toBe('The build is green, and it rounds up, also in the invoice.')
     await expect.poll(async () => (await tool.call('get_code_thread', { thread: started.thread.id })).thread!.pullRequest?.state, { timeout: LONG }).toBe('open')
