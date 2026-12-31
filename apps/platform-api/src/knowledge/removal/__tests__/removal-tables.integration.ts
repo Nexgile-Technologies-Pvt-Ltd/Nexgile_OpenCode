@@ -558,7 +558,7 @@ describe('what the report reads', () => {
     handover_things: 'kind object_id state from_name',
     library_skills: 'state target',
     studio_projects: 'access',
-    studio_chats: '',
+    studio_chats: 'purpose',
     // `reading` holds three numbers: how far an answer is with the documents
     studio_chat_messages: 'role status error_code note model reading',
     studio_drafts: '',
@@ -573,6 +573,9 @@ describe('what the report reads', () => {
     // the title, the owner and the names of the sources are in the content too
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',
+    // TOL-3: the id of the call is in what it said before too
+    studio_tool_text_rounds: 'source_kind language work',
+    studio_tool_text_proposals: 'kind entry_id state model',
     studio_store_versions: 'state area digest',
     studio_given_versions: 'state area industry licence digest',
     // the name is made out of the first title, and is that of a folder

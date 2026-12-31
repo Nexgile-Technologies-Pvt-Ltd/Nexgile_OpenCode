@@ -33,6 +33,7 @@ import { startFakeLlmFront, type FakeLlmFront } from './fake-llm-front.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { FAKE_LLM_MODEL, FAKE_LLM_REPLY } from './fake-llm-config.ts'
 import { playMadeUpAgents } from './made-up-agents.ts'
+import { playMadeUpToolTexts } from './made-up-tool-texts.ts'
 import { playMadeUpWiki } from './made-up-wiki.ts'
 
 export { FAKE_LLM_MODEL, FAKE_LLM_REPLY }
@@ -115,7 +116,7 @@ export async function startStackFakeLlm(options: StackFakeLlmOptions = {}): Prom
     backend = server
     answered = () => server.chatRequests.length
   } else {
-    const server = await startFakeLlmServer({ reply, model, port: 0, host: '127.0.0.1', respond: (body) => playMadeUpWiki(body) ?? options.play?.(body) })
+    const server = await startFakeLlmServer({ reply, model, port: 0, host: '127.0.0.1', respond: (body) => playMadeUpWiki(body) ?? playMadeUpToolTexts(body) ?? options.play?.(body) })
     backend = server
     answered = () => server.requests.length
   }

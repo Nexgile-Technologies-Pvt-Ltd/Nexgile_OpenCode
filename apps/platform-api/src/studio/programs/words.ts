@@ -95,6 +95,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.map.get': { says: 'One entry of the map: what it says, where that comes from, and what is open.' },
   'studio.map.history': { says: 'What was decided about an entry, the newest first.' },
   'studio.map.source': { says: 'The entries that came from one service.' },
+  'studio.toolTexts.get': { says: 'How weak the texts are by which agents choose the tools out of a service, what a model proposed for them, and whether agents choose better with it.' },
+  'studio.toolTexts.calls': { says: 'The calls of one service or MCP server, 20 at a time, each with its texts of now and what is proposed.' },
   'studio.map.drafts': { says: 'Put drafts of entries into the map.' },
   'studio.map.compare': { says: 'What putting these drafts into the map would do. It changes nothing.' },
   'studio.map.serviceFile': { says: 'Read the description of a service at an address, so that drafts can be made from it.' },

@@ -1794,6 +1794,12 @@
   "studio_texts": {
     "optional": true
   },
+  "studio_tool_text_proposals": {
+    "optional": true
+  },
+  "studio_tool_text_rounds": {
+    "optional": true
+  },
   "studio_trial_calls": {
     "optional": true
   },

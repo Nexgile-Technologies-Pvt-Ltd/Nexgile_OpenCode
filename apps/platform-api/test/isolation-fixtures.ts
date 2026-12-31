@@ -4838,6 +4838,30 @@ function studioMapFixture(request: { entry?: true; query?: Record<string, string
   }
 }
 
+/** TOL-3: a call out of a service in the map of A, with a round of better texts whose one proposal is open. */
+function studioToolTextsFixture(request: { round?: true; query?: (ref: string) => Record<string, string>; body?: (source: { kind: string; ref: string }, id: string, roundId: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [roundId, id, ref, title, words] = [Bun.randomUUIDv7(), `a-secret-call-${++n}`, `a-secret-service-${n}.yaml`, 'a secret title of A', 'a secret text for a tool of A']
+      const content = { title, source: { kind: 'service', ref, place: 'GET /secret' }, connection: 'secret', call: 'GET /secret', input: { type: 'object', properties: {} }, output: { type: 'object', properties: {} } }
+      await ctx.world.call(ctx.members.A.editor, 'POST', `/api/v1/orgs/${A(ctx)}/studio/projects/${p.projectId}/map/drafts`, { from: 'from-openapi', entries: [{ kind: 'read', content: { ...content, id } }] })
+      const { userId } = ctx.members.A.editor
+      const texts = { title, when: null, whenNot: null, words: [], fields: {} }
+      const proposal = { title: words, when: words, whenNot: null, instead: null, words: [], fields: {}, from: ['place'], thrown: [] }
+      const { admin } = ctx.world.t
+      await admin`insert into studio_tool_text_rounds (id, org_id, project_id, source_kind, source_ref, language, work, started_by) values (${roundId}, ${A(ctx)}, ${p.projectId}, 'service', ${ref}, 'en', 'propose', ${userId})`
+      await admin`
+        insert into studio_tool_text_proposals (org_id, round_id, kind, entry_id, before, state, proposal)
+        values (${A(ctx)}, ${roundId}, 'read', ${id}, ${JSON.stringify({ id, texts })}::text::json, 'open', ${JSON.stringify(proposal)}::text::json)`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.round && { roundId }) }, ...(request.query && { query: request.query(ref) }), ...(request.body && { body: request.body({ kind: 'service', ref }, id, roundId) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, roundId, id, ref, title, words], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** #1775: a fixture of a route of something in the app store of A, and of a project of A that was made from it. */
 function studioStoreFixture(request: { ofVersion?: true; ofProject?: true; waiting?: true; withdrawn?: true; query?: Record<string, string>; body?: (entryId: string, projectId: string) => unknown } = {}): IsolationFixture {
   return {
@@ -9350,6 +9374,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.map.approve': studioMapFixture({ body: ({ id, digest, revision }) => ({ entries: [{ kind: 'object', id, seen: digest, revision }] }) }),
   'studio.map.drafts': studioMapFixture({ body: () => ({ from: 'from-sql', entries: [{ kind: 'object', content: { title: 'Found by B', source: { kind: 'database', ref: 'b' } } }] }) }),
   'studio.map.compare': studioMapFixture({ body: () => ({ from: 'from-openapi', entries: [{ kind: 'object', content: { title: 'Found by B', source: { kind: 'database', ref: 'a-secret-database' } } }] }) }),
+  'studio.toolTexts.get': studioToolTextsFixture({ query: (ref) => ({ kind: 'service', ref }) }),
+  'studio.toolTexts.calls': studioToolTextsFixture({ query: (ref) => ({ kind: 'service', ref }) }),
+  'studio.toolTexts.estimate': studioToolTextsFixture({ body: (source) => ({ source, calls: 'all' }) }),
+  'studio.toolTexts.start': studioToolTextsFixture({ body: (source) => ({ source, calls: 'all' }) }),
+  'studio.toolTexts.work': studioToolTextsFixture({ round: true, body: () => ({ do: 'measure' }) }),
+  'studio.toolTexts.take': studioToolTextsFixture({ body: (source, id) => ({ source, calls: [{ kind: 'read', id, revision: 1 }] }) }),
+  'studio.toolTexts.leave': studioToolTextsFixture({ body: (source, id) => ({ source, calls: [{ kind: 'read', id }], leave: true }) }),
   'studio.map.source': studioMapFixture({ query: { ref: 'a-secret-database' } }),
   'studio.map.serviceFile': studioMapFixture({ body: () => ({ address: 'https://files.ledgerly.test/ledgerly.json' }) }),
   'studio.map.checks': studioMapFixture({ body: ({ id, digest }) => ({ from: 'map-check', at: new Date(0).toISOString(), entries: [{ kind: 'object', id, digest, results: [{ name: 'key', outcome: 'failed', note: 'Said by B' }] }] }) }),

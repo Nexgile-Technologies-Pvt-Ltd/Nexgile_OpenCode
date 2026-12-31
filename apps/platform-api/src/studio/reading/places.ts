@@ -167,6 +167,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.texts.take',
   'studio.trial.release', 'studio.trial.send',
   'studio.versions.compare', 'studio.versions.download', 'studio.versions.restore', 'studio.versions.save',
+  'studio.toolTexts.calls', 'studio.toolTexts.estimate', 'studio.toolTexts.get', 'studio.toolTexts.start', 'studio.toolTexts.take', 'studio.toolTexts.work',
 ])
 
 /** The handlers, of which those in `READS_PACKAGES` wait for a place before their transaction opens. */

@@ -2429,6 +2429,10 @@ The base tables:
   and what it cost, the names of what they read with a digest of it (`sources_sha`), and what was said: each answer, each judgement and what was left
   (`course`, at most 1 MB). `spec_agent_chat_messages` gets `several_answers`: how that stands, as the chat shows it. Both go with the chat. Expand only: a new
   table and a column that may be empty; the code of before shows such an answer as any other.
+- `0676_studio_tool_texts.sql` (TOL-3, [better texts for tools](../agents/tool-texts.md)) adds two tables on the tenant convention: `studio_tool_text_rounds`, one round of
+  proposals for each service or MCP server of a business map, with the last measure as JSON; and `studio_tool_text_proposals`, one row for each of its calls, with what the call
+  said before and what a model proposes. They go with the project. `studio_chats.purpose` is `texts` for the answers that do the work of a round: no list of chats has them.
+  Expand only: two new tables and a column that may be empty.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

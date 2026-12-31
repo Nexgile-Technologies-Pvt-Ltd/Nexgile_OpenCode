@@ -1395,6 +1395,9 @@ audit rows until retention or OPS-07 removes them.
 | `studio.entry.stopped` | `studio_project` | `entry`, `digest`, `digestAfter`, `version` |  | A person took an approval back because the entry is not right any more. |
 | `studio.map.approved_fast` | `studio_project` | `count`, `seconds` |  | A person approved very many entries of the business map in a very short time. The map shows it to whoever may approve. |
 | `studio.map.drafts_put` | `studio_project` | `from`, `added`, `updated`, `proposed`, `unchanged`, `stayRemoved` |  | A person put drafts of a program into the business map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out. |
+| `studio.tool_texts.started` | `studio_project` | `round`, `chatId`, `does`, `calls` |  | A person asked a model for better texts for the tools out of a service, or had it measured whether an agent chooses better with them. The answer has a row of its own, with its cost. |
+| `studio.tool_texts.left` | `studio_project` | `round`, `calls` |  | A person left proposed texts, so that they are not taken over with the others. |
+| `studio.tool_texts.opened` | `studio_project` | `round`, `calls` |  | A person opened proposed texts again that somebody had left. |
 | `studio.map.service_file_read` | `studio_project` | `host`, `bytes` |  | A person had the file of a service read at an address of the internet, to choose operations for the business map. The row names the host and never the address. |
 | `studio.map.checks_put` | `studio_project` | `from`, `passed`, `failed`, `notKnown`, `leftOut` |  | A person put the results of automatic checks beside the entries of the business map: how many entries passed, failed or could not be checked, and for how many the result was not taken. |
 | `studio.map.settings_changed` | `studio_project` | `peopleForFinal` |  | A person changed how many people have to approve an action that cannot be taken back. |

@@ -152265,6 +152265,1265 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/studio/projects/{projectId}/map/tool-texts": {
+      "get": {
+        "operationId": "studio.toolTexts.get",
+        "summary": "How weak the texts are by which agents choose the tools out of a service, what a model proposed for them, and whether agents choose better with it.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "service",
+                "tool"
+              ]
+            }
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "service",
+                              "tool"
+                            ]
+                          },
+                          "ref": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          },
+                          "calls": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "ref",
+                          "calls"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "look": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "service",
+                                    "tool"
+                                  ]
+                                },
+                                "ref": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 1000
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "ref"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "calls": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "weak": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "written": {
+                              "type": "object",
+                              "properties": {
+                                "texts": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "people": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "name": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "token": {
+                                        "type": "string",
+                                        "maxLength": 80
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "texts",
+                                "people"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "round": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "work": {
+                                      "type": "string",
+                                      "enum": [
+                                        "propose",
+                                        "measure"
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "running",
+                                        "ended"
+                                      ]
+                                    },
+                                    "error": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "turn_failed",
+                                            "tools_unreachable",
+                                            "runner_unavailable",
+                                            "cost_limit",
+                                            "timeout",
+                                            "context_full",
+                                            "lost",
+                                            "running_limit",
+                                            "runner_time_limit",
+                                            "plan_limit",
+                                            "budget_ended",
+                                            "feature_disabled",
+                                            "stopped",
+                                            "no_measure"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "startedBy": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "name": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "maxLength": 200
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "token": {
+                                              "type": "string",
+                                              "maxLength": 80
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "name"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "startedAt": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "asked": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "waiting": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "open": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "taken": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "left": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "none": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "costUsd": {
+                                      "type": "number"
+                                    },
+                                    "measure": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "of": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "before": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "after": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "at": {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            "questions": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "question": {
+                                                    "type": "string"
+                                                  },
+                                                  "right": {
+                                                    "type": "string"
+                                                  },
+                                                  "before": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  },
+                                                  "after": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  },
+                                                  "wasRight": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "isRight": {
+                                                    "type": "boolean"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "question",
+                                                  "right",
+                                                  "before",
+                                                  "after",
+                                                  "wasRight",
+                                                  "isRight"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "of",
+                                            "before",
+                                            "after",
+                                            "at",
+                                            "questions"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "work",
+                                    "state",
+                                    "error",
+                                    "startedBy",
+                                    "startedAt",
+                                    "asked",
+                                    "waiting",
+                                    "open",
+                                    "taken",
+                                    "left",
+                                    "none",
+                                    "costUsd",
+                                    "measure"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "close": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "names": {
+                                    "type": "array",
+                                    "prefixItems": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
+                                    ],
+                                    "items": false,
+                                    "minItems": 2,
+                                    "maxItems": 2
+                                  },
+                                  "keys": {
+                                    "type": "array",
+                                    "prefixItems": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "read",
+                                              "action"
+                                            ]
+                                          },
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "id"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "read",
+                                              "action"
+                                            ]
+                                          },
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "id"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ],
+                                    "items": false,
+                                    "minItems": 2,
+                                    "maxItems": 2
+                                  }
+                                },
+                                "required": [
+                                  "names",
+                                  "keys"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "promises": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "read",
+                                      "action"
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "does": {
+                                    "type": "string",
+                                    "enum": [
+                                      "deletes",
+                                      "pays",
+                                      "sends",
+                                      "changes"
+                                    ]
+                                  },
+                                  "word": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "name",
+                                  "does",
+                                  "word"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "calls",
+                            "weak",
+                            "written",
+                            "round",
+                            "close",
+                            "promises"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "sources",
+                    "look"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "sources": [
+                    {
+                      "kind": "service",
+                      "ref": "refund-policy.pdf",
+                      "calls": 1
+                    }
+                  ],
+                  "look": {
+                    "source": {
+                      "kind": "service",
+                      "ref": "refund-policy.pdf"
+                    },
+                    "calls": 1,
+                    "weak": 1,
+                    "written": {
+                      "texts": 1,
+                      "people": [
+                        {
+                          "id": "01a2b3c4-7a10-7c4e-8232-8fc4e2328f00",
+                          "name": "Eddie Editor"
+                        }
+                      ]
+                    },
+                    "round": {
+                      "id": "01a2b3c4-7a10-7067-8ab1-8e067ab18e00",
+                      "work": "propose",
+                      "state": "running",
+                      "error": "turn_failed",
+                      "startedBy": {
+                        "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                        "name": "Eddie Editor"
+                      },
+                      "startedAt": "2026-12-28T09:30:00.000Z",
+                      "asked": 1,
+                      "waiting": 1,
+                      "open": 1,
+                      "taken": 1,
+                      "left": 1,
+                      "none": 1,
+                      "costUsd": 1,
+                      "measure": {
+                        "of": 1,
+                        "before": 1,
+                        "after": 1,
+                        "at": "2026-12-28T09:30:00.000Z",
+                        "questions": [
+                          {
+                            "question": "refund",
+                            "right": "refund",
+                            "before": "refund",
+                            "after": "refund",
+                            "wasRight": false,
+                            "isRight": false
+                          }
+                        ]
+                      }
+                    },
+                    "close": [
+                      {
+                        "names": [
+                          "refund",
+                          "refund"
+                        ],
+                        "keys": [
+                          {
+                            "kind": "read",
+                            "id": "refund-allowed"
+                          },
+                          {
+                            "kind": "read",
+                            "id": "refund-allowed"
+                          }
+                        ]
+                      }
+                    ],
+                    "promises": [
+                      {
+                        "kind": "read",
+                        "id": "refund-allowed",
+                        "name": "refund",
+                        "does": "deletes",
+                        "word": "refund"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/projects/{projectId}/map/tool-texts/calls": {
+      "get": {
+        "operationId": "studio.toolTexts.calls",
+        "summary": "The calls of one service or MCP server, 20 at a time, each with its texts of now and what is proposed.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "service",
+                "tool"
+              ]
+            },
+            "example": "service"
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "example": "refund-policy.pdf"
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "open",
+                "weak",
+                "all",
+                "taken",
+                "left"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "call",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "calls": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "action"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "place": {
+                            "type": "string"
+                          },
+                          "isApproved": {
+                            "type": "boolean"
+                          },
+                          "weak": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "no_text",
+                                "says_little",
+                                "short_forms",
+                                "fields"
+                              ]
+                            }
+                          },
+                          "now": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "when": {
+                                "type": "string"
+                              },
+                              "whenNot": {
+                                "type": "string"
+                              },
+                              "words": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "place": {
+                                      "type": "string"
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "place",
+                                    "text"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "title",
+                              "when",
+                              "whenNot",
+                              "words",
+                              "fields"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "place": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "needed": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "place",
+                                "name",
+                                "needed"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "mine": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "waiting",
+                                  "none",
+                                  "open",
+                                  "taken",
+                                  "left"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "proposal": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "when": {
+                                    "type": "string"
+                                  },
+                                  "whenNot": {
+                                    "type": "string"
+                                  },
+                                  "words": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "fields": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "place": {
+                                          "type": "string"
+                                        },
+                                        "text": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "place",
+                                        "text"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "nameStays": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "in_use",
+                                          "same",
+                                          "no_title"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "changed": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "unclear": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "examples": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "place": {
+                                          "type": "string"
+                                        },
+                                        "example": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "place",
+                                        "example"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "instead": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "place",
+                                        "name",
+                                        "fields",
+                                        "answer",
+                                        "neighbours",
+                                        "text"
+                                      ]
+                                    }
+                                  },
+                                  "thrown": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "place": {
+                                          "type": "string"
+                                        },
+                                        "why": {
+                                          "type": "string",
+                                          "enum": [
+                                            "order",
+                                            "too_long",
+                                            "sign",
+                                            "example",
+                                            "secret"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "place",
+                                        "why"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "title",
+                                  "when",
+                                  "whenNot",
+                                  "words",
+                                  "fields",
+                                  "nameStays",
+                                  "changed",
+                                  "unclear",
+                                  "examples",
+                                  "instead",
+                                  "from",
+                                  "thrown"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "promises": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "does": {
+                                    "type": "string",
+                                    "enum": [
+                                      "deletes",
+                                      "pays",
+                                      "sends",
+                                      "changes"
+                                    ]
+                                  },
+                                  "word": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "does",
+                                  "word"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "revision",
+                          "place",
+                          "isApproved",
+                          "weak",
+                          "now",
+                          "fields",
+                          "mine",
+                          "state",
+                          "proposal",
+                          "promises"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "calls",
+                    "total",
+                    "from"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "calls": [
+                    {
+                      "kind": "read",
+                      "id": "refund-allowed",
+                      "revision": 1,
+                      "place": "page 2",
+                      "isApproved": false,
+                      "weak": [
+                        "no_text"
+                      ],
+                      "now": {
+                        "name": "refund",
+                        "title": "Refunds",
+                        "when": "refund",
+                        "whenNot": "refund",
+                        "words": [
+                          "A lower limit for refunds."
+                        ],
+                        "fields": [
+                          {
+                            "place": "page 2",
+                            "text": "Only a paid invoice can be refunded."
+                          }
+                        ]
+                      },
+                      "fields": [
+                        {
+                          "place": "page 2",
+                          "name": "refund",
+                          "needed": false
+                        }
+                      ],
+                      "mine": [
+                        "refund"
+                      ],
+                      "state": "waiting",
+                      "proposal": {
+                        "name": "refund",
+                        "title": "Refunds",
+                        "when": "refund",
+                        "whenNot": "refund",
+                        "words": [
+                          "A lower limit for refunds."
+                        ],
+                        "fields": [
+                          {
+                            "place": "page 2",
+                            "text": "Only a paid invoice can be refunded."
+                          }
+                        ],
+                        "nameStays": "in_use",
+                        "changed": [
+                          "refund"
+                        ],
+                        "unclear": [
+                          "refund"
+                        ],
+                        "examples": [
+                          {
+                            "place": "page 2",
+                            "example": "refund"
+                          }
+                        ],
+                        "instead": "refund",
+                        "from": [
+                          "place"
+                        ],
+                        "thrown": [
+                          {
+                            "place": "page 2",
+                            "why": "order"
+                          }
+                        ]
+                      },
+                      "promises": {
+                        "does": "deletes",
+                        "word": "refund"
+                      }
+                    }
+                  ],
+                  "total": 1,
+                  "from": 1
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/package": {
       "post": {
         "operationId": "studio.pipeline.send",

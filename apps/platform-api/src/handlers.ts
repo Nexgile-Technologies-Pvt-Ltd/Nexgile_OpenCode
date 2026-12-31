@@ -152,6 +152,7 @@ import { studioSkillHandlers } from './studio/skills/routes.ts'
 import { studioDocumentHandlers } from './studio/documents/routes.ts'
 import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
+import { studioToolTextsHandlers } from './studio/tool-texts/routes.ts'
 import { studioProgressHandlers } from './studio/progress/routes.ts'
 import { studioPipelineHandlers } from './studio/programs/routes.ts'
 import { studioProjectHandlers } from './studio/projects/routes.ts'
@@ -325,6 +326,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioProgressHandlers(deps),
       ...studioGitHandlers(deps),
       ...studioMapHandlers(deps),
+      ...studioToolTextsHandlers(deps),
       ...studioTestsHandlers(deps),
       ...studioTriesHandlers(deps),
       ...studioTryPlaceHandlers(deps),

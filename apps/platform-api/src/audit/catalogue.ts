@@ -8004,6 +8004,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person put drafts of a program into the business map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out.',
     sample: { from: 'from-sql', added: 31, updated: 2, proposed: 1, unchanged: 204, stayRemoved: 3 },
   },
+  // TOL-3: ids and counts, and never a text
+  'studio.tool_texts.started': {
+    targetType: 'studio_project',
+    details: z.strictObject({ round: Uuid, chatId: Uuid, does: z.enum(['propose', 'measure']), calls: Count }),
+    description: 'A person asked a model for better texts for the tools out of a service, or had it measured whether an agent chooses better with them. The answer has a row of its own, with its cost.',
+    sample: { round: '01934f5e-7a1b-7c3d-8e9f-000000001101', chatId: '01934f5e-7a1b-7c3d-8e9f-000000001001', does: 'propose', calls: 19 },
+  },
+  'studio.tool_texts.left': {
+    targetType: 'studio_project',
+    details: z.strictObject({ round: Uuid, calls: Count }),
+    description: 'A person left proposed texts, so that they are not taken over with the others.',
+    sample: { round: '01934f5e-7a1b-7c3d-8e9f-000000001101', calls: 1 },
+  },
+  'studio.tool_texts.opened': {
+    targetType: 'studio_project',
+    details: z.strictObject({ round: Uuid, calls: Count }),
+    description: 'A person opened proposed texts again that somebody had left.',
+    sample: { round: '01934f5e-7a1b-7c3d-8e9f-000000001101', calls: 1 },
+  },
   'studio.map.service_file_read': {
     targetType: 'studio_project',
     details: z.strictObject({ host: z.string().max(253), bytes: Count }),

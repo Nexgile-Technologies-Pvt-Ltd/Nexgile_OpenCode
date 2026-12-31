@@ -712,6 +712,8 @@ describe('bun run db:migrate', () => {
       'studio_text_uses',
       'studio_text_versions',
       'studio_texts',
+      'studio_tool_text_proposals',
+      'studio_tool_text_rounds',
       'studio_trial_calls',
       'studio_trial_passes',
       'studio_trial_releases',

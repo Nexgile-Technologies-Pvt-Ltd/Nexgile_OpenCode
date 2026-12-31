@@ -2347,6 +2347,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.texts.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/texts/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.texts.version` (GET /api/v1/orgs/:orgId/studio/texts/:textId/versions/:version) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.texts.write` (POST /api/v1/orgs/:orgId/studio/texts/:textId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
+| `studio.toolTexts.calls` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/tool-texts/calls) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TOL-3 |
+| `studio.toolTexts.estimate` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/tool-texts/estimate) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | TOL-3 |
+| `studio.toolTexts.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/tool-texts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TOL-3 |
+| `studio.toolTexts.leave` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/tool-texts/leave) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TOL-3 |
+| `studio.toolTexts.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/tool-texts/rounds) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | TOL-3 |
+| `studio.toolTexts.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/tool-texts/take) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TOL-3 |
+| `studio.toolTexts.work` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/tool-texts/rounds/:roundId) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | TOL-3 |
 | `studio.tours.keep` (PUT /api/v1/orgs/:orgId/studio/tours/:tour) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-5 |
 | `studio.tours.list` (GET /api/v1/orgs/:orgId/studio/tours) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-5 |
 | `studio.trial.create` (POST /api/v1/orgs/:orgId/studio/trial) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
@@ -3833,6 +3840,7 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Entries of a business map, without those that a person took out | project | 20,000 | — | 422 `limit_reached` (`details.limit`: `studio_map_entries_per_project`) | ONT-6 |
 | One entry that comes into a business map with a file or from a program | entry | 4 MB | — | left out and counted in the answer (`notReadable`); the others come in | ONT-6 |
 | Drafts in one import, and the guesses, questions and warnings of one of them | request | 20,000 and 200 | — | 400 `validation_failed` | ONT-6 |
+| Tools of a service in one round of better texts, and texts that are taken over in one request | request | 1,000 and 20 | — | 400 `validation_failed`; every open proposal of a round goes in one request | TOL-3 |
 | Entries that one click approves together | request | 50 | — | 400 `validation_failed` | ONT-6 |
 | Characters of the reason or the note of a decision | decision | 1,000 | — | 400 `validation_failed` | ONT-6 |
 | Decisions, problems and changed fields in the answer about one entry | answer | 50, 100 and 500 | — | the others are left out | ONT-6 |

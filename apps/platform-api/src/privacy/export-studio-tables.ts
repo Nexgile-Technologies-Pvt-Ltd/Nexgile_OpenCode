@@ -187,6 +187,24 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       from studio_map_decisions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
+  // TOL-3: what a model proposed for the texts of tools, and what became of it
+  studio_tool_text_rounds: {
+    columns: ['id', 'org_id', 'project_id', 'source_kind', 'source_ref', 'language', 'work', 'started_by', 'started_at', 'cost_usd', 'measure', 'measured_at'],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_tool_text_rounds')<Row>`
+      select id, org_id, project_id, source_kind, source_ref, language, work, started_by, started_at, trim_scale(cost_usd)::text as cost_usd, measure, measured_at
+      from studio_tool_text_rounds where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_tool_text_proposals: {
+    columns: ['org_id', 'round_id', 'kind', 'entry_id', 'before', 'state', 'proposal', 'model', 'answered_at', 'decided_by', 'decided_at'],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_tool_text_proposals')<Row>`
+      select org_id, round_id, kind, entry_id, before, state, proposal, model, answered_at, decided_by, decided_at from studio_tool_text_proposals where org_id = ${tx.orgId}
+        and (${id(after, 'round_id')}::uuid is null
+          or (round_id, kind, entry_id) > (${id(after, 'round_id')}::uuid, ${id(after, 'kind')}::text, ${id(after, 'entry_id')}::text collate "C"))
+      order by round_id, kind, entry_id limit ${limit}`,
+  },
   // STU-12: without the code and the key of a Runtime
   studio_runtimes: {
     columns: ['id', 'org_id', 'name', 'created_by', 'created_at', 'paired_at', 'taken_back_at', 'version', 'last_seen_at', 'said', 'clock_behind_ms', 'unit_id', 'console_address'],

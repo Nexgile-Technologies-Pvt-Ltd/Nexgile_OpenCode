@@ -518,10 +518,10 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'studio_project',
-    tables: ['studio_projects', 'studio_branches', 'studio_versions', 'studio_files', 'studio_git_links', 'studio_map_entries', 'studio_map_decisions', 'studio_project_locks', 'studio_unlock_asks'],
+    tables: ['studio_projects', 'studio_branches', 'studio_versions', 'studio_files', 'studio_git_links', 'studio_map_entries', 'studio_map_decisions', 'studio_tool_text_rounds', 'studio_tool_text_proposals', 'studio_project_locks', 'studio_unlock_asks'],
     rows: 5,
     // an entry of a business map is JSON that can hold what `jsonb` does not take, so it comes as text
-    read: async (tx, after, limit) => (await tx.named('knowledge.places.studio')<ScanRow & { map: string[] | null; out: string[] | null }>`
+    read: async (tx, after, limit) => (await tx.named('knowledge.places.studio')<ScanRow & { map: string[] | null; out: string[] | null; texts: string[] | null }>`
       select p.id::text as id, p.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.description, p.branch_name,
         (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null and ${areWords(tx)}),
         (select l.problem from studio_git_links l where l.org_id = p.org_id and l.project_id = p.id),
@@ -533,9 +533,11 @@ export const SCANS: readonly Scan[] = [
           (select jsonb_agg(d.note) from studio_map_decisions d where d.org_id = p.org_id and d.project_id = p.id),
           (select jsonb_agg(k.reason) from studio_project_locks k where k.org_id = p.org_id and k.project_id = p.id and k.ended_at is not null)) as old,
         (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state <> 'removed') as map,
-        (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state = 'removed') as out
+        (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state = 'removed') as out,
+        (select jsonb_agg(json_build_array(r.source_ref, r.measure, (select json_agg(json_build_array(t.before, t.proposal)) from studio_tool_text_proposals t where t.org_id = r.org_id and t.round_id = r.id))::text)
+          from studio_tool_text_rounds r where r.org_id = p.org_id and r.project_id = p.id) as texts
       from studio_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`
-    ).map(({ map, out, ...row }) => ({ ...row, text: [row.text, (map ?? []).map((entry): unknown => JSON.parse(entry))], old: [row.old, (out ?? []).map((entry): unknown => JSON.parse(entry))] })),
+    ).map(({ map, out, texts, ...row }) => ({ ...row, text: [row.text, (map ?? []).map((entry): unknown => JSON.parse(entry))], old: [row.old, [...(out ?? []), ...(texts ?? [])].map((entry): unknown => JSON.parse(entry))] })),
   },
   {
     // #1775: what is in the app store is a copy, and stays when the project that it comes from changes
