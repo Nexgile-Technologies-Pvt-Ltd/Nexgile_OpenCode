@@ -29,8 +29,8 @@ create one or to add you to one.
    digits, starting with a letter. If another project of the organisation already uses the key, you are told before
    you create the project; choose another one.
 3. Add a **description** if you like (up to 2,000 characters).
-4. Choose who can see it: **Private** (only the people you add) or **Organisation** (everyone in the organisation can
-   view it; you still choose who may edit).
+4. Choose who can see it: **Private** (only the people you add, and the organisation's owners and admins) or
+   **Organisation** (everyone in the organisation can view it; you still choose who may edit).
 5. Select **Create project**. The project opens, and you are its **Owner**.
 
 You can change the name, key, description and visibility later under **Settings**, **General** (owners and admins).

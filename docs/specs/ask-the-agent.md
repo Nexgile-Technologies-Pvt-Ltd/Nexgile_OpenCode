@@ -34,12 +34,13 @@ of the panel beside a document. The shortcut and the button put the focus in the
   stands beside the page only in a window that is larger by as much.
 - **Beside a document** it is the tab **Agent** of the [panel](editing.md#the-four-tabs-beside-the-text). There the
   question box stands at the lower end of the panel from the first question on, with the suggested skills of a new chat as small buttons
-  over it: it is in sight whatever the chat holds.
+  over it: it is in sight whatever the chat holds. With the switch `specs.full_depth` this is so on every page of the project.
 - **Open from the start** (DOC-7): on screens 1,440 px and wider the drawer stands open beside the page **Requirements** for somebody who
   never opened or closed it in this browser. It takes no focus, and it goes when you leave the page. Close it once, and it stays closed.
 - **Four starts for the specification** (DOC-7): a new chat on the Specs, Product and Design pages, and in their documents, offers
   **A new product**, **What the existing code does**, **Put the specs in order** and **A change or an addition**
-  ([spec-folders.md](spec-folders.md#the-agent-writes-in-an-organised-way)). One fills the question box and sends nothing.
+  ([spec-folders.md](spec-folders.md#the-agent-writes-in-an-organised-way)). One fills the question box and sends nothing. With the switch
+  `specs.full_depth` the second is **Write down what the product does**, which opens [the page of that name](recovery-runs.md#the-start).
 - It is not on the project's **Agent** page (**All conversations**), which shows the same chats in full. The page and the drawer share them: a
   chat opened on the Agent page is the one the drawer shows on the project's other pages, so you can start a chat
   there and go on with it beside a work item or a document. Both read the list again each time they open, so a chat

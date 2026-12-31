@@ -67,7 +67,7 @@ With the switch `specs.full_depth` the Features page is a calm list (EAS-1, `app
   with others below it stands for all of them, so a closed branch says what is in it. Its work is **being built** as soon as one of them is, **built**
   when all are, and **partly built** in between; a page without a requirement that only holds others together has no work of its own.
 - **The sentence above the list** says how many features there are, how many are complete and how many flags wait for a decision. Each part is a filter.
-- **Only with something open** shows the pages that have a case without an answer. **Filter** has: with flags to decide, not complete, not built yet,
+- **Only with something open**, there as soon as a page has a case without an answer, shows these pages. **Filter** has: with flags to decide, not complete, not built yet,
   without a test, mine (the ones you look after). "Something open", "flags", "built" and "test" ask the page itself, "complete" what its row says. A
   feature that only stands above a hit stays in sight, grey. **Find a feature** also takes the letters of its numbers (`BAS`, `REQ-BAS`).
 - **Views:** Tree, A to Z, Last changed, and **Open first**, the tree with the most open cases and flags first. View, words and filters are in the address.
@@ -638,7 +638,10 @@ The features a project had before the tree came were put in the order of their t
 
 ### On the page
 
-The Features page and the left side of a feature's page show the same tree (DOC-2.2):
+The Features page and the left side of a feature's page show the same tree (DOC-2.2). This is how it is without the switch `specs.full_depth`. With it,
+the page has the [views, the search and the filters of its own](#what-there-is-and-what-is-open): **A to Z**, **Last changed**, **Open first** and **Find a
+feature**; the specs of a feature stand below it once **Changes below each feature** is chosen under **Show**; and the buttons that move a feature, its unread
+comments and its waiting suggestions are under **Details**. Dragging and the keys are the same, and **Space** opens the details.
 
 - **Views.** **Tree** shows the features under their parents. **A-Z** lists every feature at one level by title, and
   **Recently edited** lists them with the last edited first. Each feature keeps its specs under it in every view.

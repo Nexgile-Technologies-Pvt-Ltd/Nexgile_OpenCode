@@ -176,7 +176,7 @@ you know, and sends nothing:
 | Start | For |
 |---|---|
 | **A new product** | Nothing is written yet. The agent asks what it needs to know, then proposes the folders and the first specs |
-| **What the existing code does** | The product exists and its specification does not. It reads the code, documents and tickets, divides them by what the product's users do, and says what it read and what it did not |
+| **What the existing code does** | The product exists and its specification does not. It reads the code, documents and tickets, divides them by what the product's users do, and says what it read and what it did not. With the switch `specs.full_depth` this one is **Write down what the product does** and opens [the page of that name](recovery-runs.md#the-start) in place of the question box |
 | **Put the specs in order** | Many specs in one list, or one that has grown too large |
 | **A change or an addition** | It finds every spec that the change touches, and suggests the new text in each |
 
