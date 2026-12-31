@@ -344,6 +344,10 @@ import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
+import { PULL_REQUESTS_FLAG, pullRequestsEnv } from './pull-requests/env.ts'
+import { registerPullRequestEvents } from './pull-requests/events.ts'
+import { registerPullRequestJobs } from './pull-requests/jobs.ts'
+import { registerPullRequestExportPart } from './pull-requests/privacy.ts'
 import { WIKI_FLAG, wikiEnv } from './wiki/env.ts'
 import { registerWikiJobs } from './wiki/jobs.ts'
 import { registerWikiExportParts } from './wiki/privacy.ts'
@@ -1362,6 +1366,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
     registerDataJobs(registry, () => dataEnv(deps))
+    // PRQ-4: the list of pull requests is read from the Git hosts when somebody looks at it, and what happens there is noted
+    registerPullRequestJobs(registry, () => pullRequestsEnv(deps))
+    const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
+    deps.lifecycle.onShutdown('pull_requests.events', async () => removePullRequestEvents())
     // WIS-3: the wikis of repositories: a run, a few minutes at a time, and every half a minute what is due
     registerWikiJobs(registry, () => ({ ...wikiEnv(deps), audit: deps.auditSink }))
     const removeWikiGit = registerWikiGit({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(WIKI_FLAG, { orgId }) })
@@ -1458,6 +1466,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSearchExportParts(deps.git)
     // MCH-3: the environments with their builds, what a person started of them, and the copies of disks when an organisation goes
     registerEnvironmentsPrivacy(deps.git, () => environments)
+    // PRQ-4: the files of pull requests that a person marked as read
+    registerPullRequestExportPart()
     // WIS-3: the wikis of repositories, and the parts of pages that a person wrote
     registerWikiExportParts(deps.git)
     // WIS-4: the databases that a chat can ask, and what a person asked them

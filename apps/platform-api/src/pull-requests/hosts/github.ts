@@ -161,12 +161,12 @@ export function gitHubRequests(o: GitHubRequestsOptions): RequestsToRead {
     },
     async filesToRead(number, max) {
       const files: FileToRead[] = []
-      type Entry = { filename: string; previous_filename?: string; status: string; additions: number; deletions: number; patch?: string }
+      type Entry = { sha?: string | null; filename: string; previous_filename?: string; status: string; additions: number; deletions: number; patch?: string }
       for (let page = 1; ; page++) {
         const found = await get<Entry[]>('files', `${repo}/pulls/${number}/files`, { per_page: FILES_PAGE, page })
         for (const f of found) {
           const status = (STATUSES.has(f.status) ? f.status : 'changed') as ComparedFileStatus
-          files.push(fileOf({ path: f.filename, previousPath: f.previous_filename ?? null, status, additions: f.additions, deletions: f.deletions, patch: f.patch ?? null }, true))
+          files.push({ ...fileOf({ path: f.filename, previousPath: f.previous_filename ?? null, status, additions: f.additions, deletions: f.deletions, patch: f.patch ?? null }, true), ...(f.sha ? { blob: f.sha } : {}) })
         }
         if (found.length < FILES_PAGE || files.length > max) return { files: files.slice(0, max), isMore: files.length > max }
       }

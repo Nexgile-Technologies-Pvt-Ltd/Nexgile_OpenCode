@@ -252,6 +252,7 @@ import {
   WORKSPACE_UPLOADS_MAX,
   isAgentLimitInUsd,
   ORG_WIKI_USD,
+  PULL_REQUEST_LIMITS,
   WIKI_DEFAULTS,
   WIKI_LIMITS,
   WORKSPACE_LINE_LIMITS,
@@ -279,6 +280,8 @@ import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, 
 import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
 import { RULE_WHY_LIMITS } from '../../apps/platform-api/src/specs/rule-why/collect.ts'
 import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service.ts'
+import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
+import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
 import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
@@ -474,6 +477,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.specsWebSearch.*', 'AGT-8'],
   ['orgs.agentHelpers.*', 'LIV-3'],
   ['orgs.coworkSpecs.*', 'CWK-1'],
+  ['pullRequests.*', 'PRQ-4'],
   ['wiki.*', 'WIS-3'],
   ['data.*', 'WIS-4'],
   ['orgs.personalData.*', 'DSI-6'],
@@ -2316,6 +2320,26 @@ function tryRows(): Limit[] {
   ]
 }
 
+/** PRQ-4's page of a pull request (docs/cloud/read-pull-requests.md). */
+function pullRequestArea(): LimitArea {
+  const l = PULL_REQUEST_LIMITS
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'PRQ-4' })
+  return {
+    title: 'Pull requests to read',
+    intro: 'PRQ-4 ([read-pull-requests.md](read-pull-requests.md)): the list of the open pull requests and the page that shows one.',
+    limits: [
+      row('Repositories whose open pull requests are listed', 'organisation', num(REPOSITORIES_MAX), 'those with the newest pushes are listed'),
+      row('Open pull requests that are listed', 'repository', num(OPEN_MAX), 'those that changed last are listed'),
+      row('Changed files that the page shows', 'pull request', num(l.files), 'the page says that there are more, with a link to the Git host'),
+      row('Commits that the page shows', 'pull request', num(l.commits), 'the same'),
+      row('The difference that is shown', 'file', `${num(l.differenceChars)} characters`, 'it ends there, and the page says so'),
+      row('Files whose differences are read at once', 'question', num(l.differencesAtOnce), '400 `validation_failed`'),
+      row('Places that a search finds', 'pull request', num(l.searchHits), 'the first ones are shown, and the page says that there are more'),
+      row('A picture that is shown', 'file', bytes(l.pictureBytes), 'the page says that it is too large, with a link to the Git host'),
+    ],
+  }
+}
+
 /** WIS-3's wikis of repositories (docs/cloud/repository-wiki.md). */
 function wikiArea(): LimitArea {
   const w = WIKI_LIMITS
@@ -3166,6 +3190,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     storageArea(config),
     notificationArea(config),
     specsArea(config),
+    pullRequestArea(),
     wikiArea(),
     dataArea(),
     studioArea(),

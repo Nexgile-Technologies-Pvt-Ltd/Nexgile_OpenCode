@@ -2313,6 +2313,11 @@ The base tables:
   the workspace said it last, whether messages wait or are skipped until then and how many more may be before the task switches itself off, how many
   were skipped, and when the owner heard of it. Expand only: columns that are null or have a constant default. `0673_cowork_task_limits_index.sql` builds the
   index by which the oldest skipped messages of a task are found, while people write.
+- `0681_pull_requests.sql` (PRQ-4, [read a pull request](read-pull-requests.md)) adds four tables on the tenant convention: `pull_request_repositories`, when the open pull
+  requests of a repository were read from its Git host and why they could not be; `pull_requests`, what a line of the list shows of each open one and of each that somebody
+  opened; `pull_request_pages`, what its page showed last, for when the host is away, never a line of code; and `pull_request_read_files`, the files that a person has read.
+  They go with the repository, and 30 days after a pull request was closed. `0682_pull_requests_index.sql` builds the indexes by which the thread or the run that opened
+  one is found. Expand only: new tables and indexes.
 - `0631_private_network.sql` (MCH-12, [systems in the company's network](inner-systems.md)) adds what a relay offers to the programs in
   workspaces and for whom it is open (`relay_systems`, `relay_system_openings`, and `systems_authority` and `systems_told_at` at `relays`), the
   connections that are open now (`relay_tunnels`), what they say while their two ends came to two instances (`relay_tunnel_parts`, encrypted and

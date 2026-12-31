@@ -361,6 +361,37 @@ function reviewFixture(make: (r: { repoId: string; findingId: string }, ctx: Two
   }
 }
 
+/** An open pull request of a repository of A (PRQ-4) with the page that it showed last, so that no Git host has to be asked. */
+async function aPullRequest(ctx: TwoOrgContext): Promise<{ repositoryId: string; url: string; ids: string[] }> {
+  const repo = await aInstallation(ctx)
+  const id = Bun.randomUUIDv7()
+  const now = new Date(ctx.world.clock.now)
+  const url = `https://github.com/${repo.fullName}/pull/7`
+  const title = `Secret pull request ${n}`
+  const path = `secret/file-${n}.ts`
+  const request = {
+    number: 7, title, state: 'open', url, headRef: `secret-branch-${n}`, baseRef: 'main', headSha: HEAD_7, baseSha: 'b'.repeat(40), author: null, isByProgram: false, openedAt: null, changedAt: null, body: 'What only A knows.', checks: [],
+    summary: { checks: 'none', review: 'none' }, reviewers: [], approvalsMissing: null, additions: 1, deletions: 0, files: 1, commits: 1, mergedAt: null,
+  }
+  const file = { path, previousPath: null, status: 'added', additions: 1, deletions: 0, without: null, quiet: null, isPicture: false, digest: 'x' }
+  await ctx.world.t.admin`
+    insert into pull_requests (id, org_id, repository_id, number, title, url, state, head_ref, base_ref, head_sha, read_at) values (${id}, ${ctx.orgA.id}, ${repo.repoId}, 7, ${title}, ${url}, 'open', ${request.headRef}, 'main', ${HEAD_7}, ${now})`
+  await ctx.world.t.admin`
+    insert into pull_request_pages (org_id, pull_request_id, head_sha, page, files, read_at)
+    values (${ctx.orgA.id}, ${id}, ${HEAD_7}, ${{ request, commits: { head: HEAD_7, commits: [], isMore: false } }}::jsonb, ${{ version: 1, head: HEAD_7, files: [file], isMore: false, groups: [{ kind: 'code', folder: 'secret', files: [0] }] }}::jsonb, ${now})`
+  await ctx.world.t.admin`insert into pull_request_repositories (org_id, repository_id, wanted_at, looked_at) values (${ctx.orgA.id}, ${repo.repoId}, ${now}, ${now})`
+  return { repositoryId: repo.repoId, url, ids: [repo.repoId, repo.fullName, id, title, path, request.headRef] }
+}
+const HEAD_7 = '7'.repeat(40)
+/** A route of that pull request; asked with B's own organisation it is not there. */
+const pullRequestFixture = (rest: { query?: Record<string, string>; body?: unknown } = {}): IsolationFixture => ({
+  setup: async (ctx) => {
+    const { repositoryId, ids } = await aPullRequest(ctx)
+    const params = { repositoryId, number: '7' }
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
+  },
+})
+
 /** The wiki of a repository of A (WIS-3), with one page and a part that somebody wrote by hand. */
 async function aWiki(ctx: TwoOrgContext): Promise<{ repositoryId: string; page: string; section: string; ids: string[] }> {
   const repo = await aInstallation(ctx)
@@ -6554,6 +6585,23 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       }
     },
   },
+
+  // PRQ-4: the pull requests of the connected repositories
+  'pullRequests.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aPullRequest(ctx)).ids }) },
+  'pullRequests.look': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aPullRequest(ctx)).ids }) },
+  'pullRequests.find': {
+    setup: async (ctx) => {
+      const { url, ids } = await aPullRequest(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { url } }, ids, mixed: { params: { orgId: B(ctx) }, query: { url } } }
+    },
+  },
+  'pullRequests.get': pullRequestFixture(),
+  'pullRequests.commits': pullRequestFixture({ query: { head: HEAD_7 } }),
+  'pullRequests.files': pullRequestFixture({ query: { head: HEAD_7 } }),
+  'pullRequests.differences': pullRequestFixture({ query: { head: HEAD_7, files: '0' } }),
+  'pullRequests.search': pullRequestFixture({ query: { head: HEAD_7, q: 'knows' } }),
+  'pullRequests.picture': pullRequestFixture({ query: { head: HEAD_7, file: '0' } }),
+  'pullRequests.readFiles': pullRequestFixture({ body: { head: HEAD_7, files: [{ path: 'secret/file.ts', digest: 'x' }], isRead: true } }),
 
   // WIS-3: the wiki of a repository
   'data.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },

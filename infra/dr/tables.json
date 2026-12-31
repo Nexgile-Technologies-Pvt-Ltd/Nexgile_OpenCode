@@ -991,6 +991,15 @@
   "publish_targets": {
     "optional": true
   },
+  "pull_request_pages": {
+    "optional": true
+  },
+  "pull_request_read_files": {
+    "optional": true
+  },
+  "pull_request_repositories": {
+    "optional": true
+  },
   "pull_request_review_findings": {
     "optional": true
   },
@@ -1001,6 +1010,9 @@
     "optional": true
   },
   "published_pages": {
+    "optional": true
+  },
+  "pull_requests": {
     "optional": true
   },
   "push_deliveries": {

@@ -54,6 +54,8 @@ export const FLAG_KEYS = [
   'cloud.personal_sign_ins',
   'cloud.previews',
   'cloud.private_network',
+  // PRQ-4: the open pull requests, and a page that shows and explains one
+  'cloud.pull_request_page',
   // WIS-3: a wiki for each repository that keeps itself up to date
   'cloud.repository_wiki',
   // WIS-4: databases and warehouses that a chat can ask

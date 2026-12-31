@@ -58,6 +58,7 @@ import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
+import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { REVIEW_ROUTES } from './schemas/reviews.ts'
@@ -261,6 +262,7 @@ export const ROUTES = {
   ...GIT_SIGN_IN_ROUTES,
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
+  ...PULL_REQUESTS_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,
   ...DATA_CONNECTION_ROUTES,
   ...WORKSPACE_ROUTES,

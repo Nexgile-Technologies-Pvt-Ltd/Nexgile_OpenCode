@@ -62,6 +62,8 @@ describe('the registry', () => {
       ['cloud.data_agent', false, '2027-06-28'],
       // WIS-3: the wiki of a repository, off until the owner turns it on
       ['cloud.repository_wiki', false, '2027-06-27'],
+      // PRQ-4: the list and the page of pull requests, off until the owner turns it on
+      ['cloud.pull_request_page', false, '2027-06-28'],
       // MCH-1: threads on machines of their own, off until the owner turns it on
       ['cloud.thread_machines', false, '2027-06-20'],
       ['specs.knowledge_mail', false, '2027-06-20'],
@@ -1031,6 +1033,17 @@ describe('the registry', () => {
       'previews.rules',
       'previews.saveRules',
       'previews.update',
+      // PRQ-4: the list and the page of pull requests
+      'pullRequests.commits',
+      'pullRequests.differences',
+      'pullRequests.files',
+      'pullRequests.find',
+      'pullRequests.get',
+      'pullRequests.list',
+      'pullRequests.look',
+      'pullRequests.picture',
+      'pullRequests.readFiles',
+      'pullRequests.search',
       // PRQ-1: the automatic review of pull requests
       'reviews.again',
       'reviews.findings.fix',

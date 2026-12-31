@@ -3399,6 +3399,18 @@ Off by default until the owner turns it on (`set cloud.data_agent --enabled true
 - **What keeps working**: everything else. A question that runs at that moment ends by itself, within a minute and a half. Connections, their secrets and their
   record stay, and nothing is checked until the switch is on again.
 
+### cloud.pull_request_page
+
+Off by default until the owner turns it on (`set cloud.pull_request_page --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: the [page that shows a pull request](../cloud/read-pull-requests.md) shows somebody what they may not open at the Git host, a Git host limits us because of
+  it, or its job (`pull_requests.look`) makes the database slow.
+- **Command and back on**: `set cloud.pull_request_page --enabled false`, or `set cloud.pull_request_page --deny-org <slug>` for one organisation, then
+  `set cloud.pull_request_page --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: Pull requests is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
+- **What keeps working**: everything else: the pull requests themselves at their Git host, the automatic review, and the pull requests of threads and work items. Nothing
+  is asked of a Git host for the list. What was kept stays until `pull_requests.sweep` takes it, and the files that people have read are still read when it is on again.
+
 ### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
 
 Not a flag key: an environment variable of platform-api (PLT-18), so it takes a restart of the instances and no

@@ -16,7 +16,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import type { OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'security:read', 'security:write', 'directory:sync', 'machines:read', 'machines:write', 'wiki:read', 'data:read', 'roles:write'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'security:read', 'security:write', 'directory:sync', 'machines:read', 'machines:write', 'wiki:read', 'data:read', 'roles:write', 'pull_requests:read'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
@@ -68,6 +68,8 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'wiki:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.wikiRead', minRole: 'viewer' },
   // WIS-4: what a chat can ask, and the record of the questions. No scope asks one: whoever asks is a person in front of their chat, or in the app
   { scope: 'data:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.dataRead', minRole: 'editor' },
+  // PRQ-4: a scope of its own, because a difference is code
+  { scope: 'pull_requests:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.pullRequestsRead', minRole: 'viewer' },
   // CTL-3: the organisation's own roles. Not part of `members:write`: whoever gives a role decides what others may do
   { scope: 'roles:write', area: 'members', descriptionKey: 'web.apiTokens.scopes.rolesWrite', minRole: 'admin' },
 ]

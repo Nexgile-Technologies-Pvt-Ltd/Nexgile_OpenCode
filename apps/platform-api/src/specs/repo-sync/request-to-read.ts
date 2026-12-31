@@ -88,6 +88,8 @@ export interface FileToRead {
   without: WithoutDiff | null
   /** The host says that a program wrote it. */
   isGenerated?: true
+  /** The id of its content now, where the host tells it. */
+  blob?: string
 }
 
 export interface RequestsToRead {

@@ -63320,6 +63320,7 @@
   "web.apiTokens.scopes.membersWrite": "Invite members, change their roles and remove them.",
   "web.apiTokens.scopes.orgRead": "Read the organisation and its members.",
   "web.apiTokens.scopes.orgRead_personalSpace": "Read your personal space.",
+  "web.apiTokens.scopes.pullRequestsRead": "Read the pull requests of the repositories with the code that they change.",
   "web.apiTokens.scopes.reposRead": "List the organisation's repositories.",
   "web.apiTokens.scopes.reposRead_personalSpace": "List your personal space's repositories.",
   "web.apiTokens.scopes.rolesWrite": "Read, make and change the organisation's own roles, and give and take them.",

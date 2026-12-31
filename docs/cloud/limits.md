@@ -347,6 +347,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `previews.saveRules` (PUT /api/v1/orgs/:orgId/preview-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.unlock` (POST /api/v1/previews/unlock) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
+| `pullRequests.commits` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/commits) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.differences` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/differences) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.files` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/files) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.find` (GET /api/v1/orgs/:orgId/pull-requests/find) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.list` (GET /api/v1/orgs/:orgId/pull-requests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.look` (POST /api/v1/orgs/:orgId/pull-requests/look) | person | 12 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.picture` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/picture) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.readFiles` (PUT /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/read-files) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.search` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/search) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `push.arrived` (POST /api/v1/push/arrived) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `relay.answer` (POST /api/v1/relay/orders/:orderId/answer) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `relay.body` (GET /api/v1/relay/orders/:orderId/body) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
@@ -3786,6 +3796,21 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Edits held while the database cannot be written | platform-api instance | 16 MiB (`SPECS_COLLAB_MAX_BUFFERED_BYTES`) | at once | the rooms close with 4503; browsers keep the edits and send them again | SPC-02 |
 | A co-editing socket without messages | connection | 30 min (`SPECS_COLLAB_IDLE_CLOSE_SECONDS`) | — | the socket closes with 4408 | SPC-02 |
 | Offline edits sent without asking | person | 14 days (`SPECS_COLLAB_OFFLINE_MAX_DAYS`) | — | older offline edits wait for the person to send or discard them | SPC-02 |
+
+## Pull requests to read
+
+PRQ-4 ([read-pull-requests.md](read-pull-requests.md)): the list of the open pull requests and the page that shows one.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Repositories whose open pull requests are listed | organisation | 1,000 | — | those with the newest pushes are listed | PRQ-4 |
+| Open pull requests that are listed | repository | 500 | — | those that changed last are listed | PRQ-4 |
+| Changed files that the page shows | pull request | 1,000 | — | the page says that there are more, with a link to the Git host | PRQ-4 |
+| Commits that the page shows | pull request | 500 | — | the same | PRQ-4 |
+| The difference that is shown | file | 400,000 characters | — | it ends there, and the page says so | PRQ-4 |
+| Files whose differences are read at once | question | 20 | — | 400 `validation_failed` | PRQ-4 |
+| Places that a search finds | pull request | 200 | — | the first ones are shown, and the page says that there are more | PRQ-4 |
+| A picture that is shown | file | 5,000,000 bytes | — | the page says that it is too large, with a link to the Git host | PRQ-4 |
 
 ## Wikis of repositories
 

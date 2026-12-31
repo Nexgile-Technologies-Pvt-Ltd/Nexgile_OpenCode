@@ -167,6 +167,7 @@ import { studioTryPlaceHandlers } from './studio/tries/place.ts'
 import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
+import { pullRequestHandlers } from './pull-requests/handlers.ts'
 import { wikiHandlers } from './wiki/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
@@ -283,6 +284,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...agentLimitsHandlers(deps),
     ...wikiHandlers(deps),
     ...dataHandlers(deps),
+    ...pullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),
       ...studioAccessHandlers(deps),

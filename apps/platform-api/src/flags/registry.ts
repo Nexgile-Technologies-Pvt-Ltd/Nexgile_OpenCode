@@ -519,6 +519,18 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, wiki/jobs.ts (nothing is begun, and a run stands still), wiki/pushes.ts (no push is noted), wiki/runner-routes.ts and the runner (repository-wiki.ts: a chat is told nothing and has no tool), and mcp/tools/read-repository-wiki.ts (not listed, feature_disabled)',
   },
   {
+    key: 'cloud.pull_request_page',
+    description:
+      'Pull requests in Cowork (PRQ-4): a list of the open ones of the connected repositories on GitHub, GitLab, Azure DevOps and Bitbucket that a person may open there, with what waits for them, and a page that shows one with its text, commits, checks and changed files. Off by default until the owner turns it on; while off the list and the page are not there, no Git host is asked for them, and everything is as before.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['pullRequests.list', 'pullRequests.look', 'pullRequests.find', 'pullRequests.get', 'pullRequests.commits', 'pullRequests.files', 'pullRequests.differences', 'pullRequests.search', 'pullRequests.picture', 'pullRequests.readFiles'] },
+    enforcedIn: 'the route gates above, pull-requests/jobs.ts (no Git host is asked) and pull-requests/events.ts (nothing that a host tells is noted)',
+  },
+  {
     key: 'cloud.thread_machines',
     description:
       "Threads on machines of their own (MCH-1): while on for an organisation, a thread of a workspace gets a machine that starts with a copy of the workspace's disk, so that threads that build and test at the same time do not take each other's memory and ports. Off by default, because every such machine costs what a workspace costs. Off: 403 feature_disabled for a new one; those that are there go on, stop, and are deleted when their thread is over, and all threads work in the workspace as before.",
