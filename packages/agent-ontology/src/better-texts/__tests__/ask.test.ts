@@ -1,6 +1,6 @@
 /** What goes to the model, and what a program lets through of its answer. */
 import { describe, expect, test } from 'bun:test'
-import { CALLS_IN_ONE, estimateTexts, LONGEST, proposalsIn, questionsFor, saidWithoutValues, type CallToName, type TextsPart } from '../index.ts'
+import { CALLS_IN_ONE, estimateTexts, LONGEST, proposalsIn, questionsFor, questionsToWrite, saidWithoutValues, type CallToName, type TextsPart } from '../index.ts'
 import { callsOf, fileWith, GIVES_ID, SHOP_API } from './shop.ts'
 
 const calls = await callsOf()
@@ -20,6 +20,15 @@ describe('what the model gets', () => {
       expect(SHOP_API).toContain(value)
       expect(whole).not.toContain(value)
     }
+  })
+
+  test.each([
+    ['Shop API', 'Shop API'], ['https://shop.example/files/shop-api.yaml?key=sk_live_9fGh27KqLm41ZxWv80Tr', 'shop-api.yaml'], ['of greta@example.test/', 'of …'],
+    ['https://shop.example/9fGh27KqLm41ZxWv80TrPq55', null],
+  ])('of the service %s: %p', (name, shown) => {
+    const [part] = questionsFor(pick('get-ord-st'), calls, { name, language: 'en' })
+    const asked = questionsToWrite(pick('get-ord-st'), calls, { name, language: 'en' })
+    for (const request of [part!.request, asked!.request]) expect(JSON.parse(request.text).service).toBe(shown)
   })
 
   test('every call once, a few in each question, and those beside each other together', () => {

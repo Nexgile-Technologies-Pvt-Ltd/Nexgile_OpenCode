@@ -107,6 +107,9 @@ export function saidWithoutValues(said: unknown): string | null {
   return /\p{L}{2}/u.test(left) ? left : null
 }
 
+/** The service, by its name or by the file it came from. An address can have a key or somebody's name in it, so only the name of the file stays. */
+export const shownService = (name: string): string | null => saidWithoutValues((name.split(/[?#]/)[0] ?? '').split('/').findLast((part) => part !== '') ?? '')
+
 /** A choice of a field is a word of the service, and no value of somebody. */
 const isWord = (choice: unknown): choice is string => typeof choice === 'string' && /^[\p{L}][\p{L} _-]{0,39}$/u.test(choice) && chancePlaces(choice).length === 0
 
@@ -187,7 +190,7 @@ export function questionsFor(calls: readonly CallToName[], all: readonly CallToN
       calls: part, neighbours,
       request: {
         instructions: INSTRUCTIONS, answer: ANSWER, maxOutputTokens: 1_000 + part.length * 900,
-        text: JSON.stringify({ service: service.name, language: service.language === 'de' ? 'German' : 'English', calls: shown, neighbours: neighbours.map(({ content, kind }, index) => ({ n: part.length + index + 1, place: shownPlace(content), does: kind === 'read' ? 'reads' : 'changes', title: saidWithoutValues(content.title) })) }),
+        text: JSON.stringify({ service: shownService(service.name), language: service.language === 'de' ? 'German' : 'English', calls: shown, neighbours: neighbours.map(({ content, kind }, index) => ({ n: part.length + index + 1, place: shownPlace(content), does: kind === 'read' ? 'reads' : 'changes', title: saidWithoutValues(content.title) })) }),
       },
     })
   }

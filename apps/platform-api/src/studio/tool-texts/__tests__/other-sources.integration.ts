@@ -162,25 +162,22 @@ test('the same request twice is one change', async () => {
   expect((await send(randomUUID())).status).toBe(409)
 })
 
-test('personal data in the words of a person: never in a question, and by the rules of the organisation the call is no part of the measure', async () => {
+test('personal data: never the words of a person, and what stands in an address follows the rules of the organisation', async () => {
   const mail = 'mira.holt@web-post.de'
-  const file = api('Shop', {
-    '/ord/{id}/st': { get: { operationId: 'ord_st', summary: 'st', parameters: [{ name: 'id', in: 'path', required: true, schema: text }], ...answer({ st: text }) } },
-    '/ret/{id}/st': { get: { operationId: 'ret_st', summary: 'st', parameters: [{ name: 'id', in: 'path', required: true, schema: text }], ...answer({ st: text }) } },
-  })
-  const rules = (value: string) => t.w.t.admin`update organizations set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || ${value}::text::jsonb) where id = ${t.A}`
+  const call = (operationId: string) => ({ get: { operationId, summary: 'st', parameters: [{ name: 'id', in: 'path', required: true, schema: text }], ...answer({ st: text }) } })
+  const file = api('Shop', { [`/box/${mail}/{id}/st`]: call('box_st'), '/ord/{id}/st': call('ord_st'), '/ret/{id}/st': call('ret_st') })
+  const source = service('shop.json')
   try {
-    for (const [rule, isMeasured] of [['mask', true], ['refuse', false]] as const) {
+    for (const [rule, open, none] of [['mask', 3, 0], ['refuse', 2, 1]] as const) {
       const project = await t.shop({ text: file, ref: 'shop.json' })
-      const call = (await t.calls(project, '', service('shop.json'))).find(({ place }) => place.includes('/ord/'))!
-      await t.take(project, { source: service('shop.json'), calls: [{ kind: call.kind, id: call.id, revision: call.revision, written: { when: `When it is late, ask ${mail}` } }] })
-      await rules(`{"personalData":{"email":"${rule}"}}`)
+      const order = (await t.calls(project, '', source)).find(({ place }) => place.includes('/ord/'))!
+      await t.take(project, { source, calls: [{ kind: order.kind, id: order.id, revision: order.revision, written: { when: `When it is late, ask ${mail}` } }] })
+      await t.w.t.admin`update organizations set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || ${JSON.stringify({ personalData: { email: rule } })}::text::jsonb) where id = ${t.A}`
       const from = t.questions.length
-      const round = await t.propose(project, 'all', service('shop.json'))
-      expect([rule, round]).toMatchObject([rule, { error: null, open: 2, waiting: 0 }])
+      const round = await t.propose(project, 'all', source)
+      expect([rule, round]).toMatchObject([rule, { error: null, open, none, waiting: 0 }])
+      expect([rule, asked(from).includes('/box/')]).toEqual([rule, rule === 'mask'])
       expect(asked(from)).not.toContain('mira.holt')
-      const { proposal } = (await t.calls(project, '', service('shop.json'))).find(({ place }) => place === call.place)!
-      expect([rule, round.measure!.questions.some(({ right }) => right === proposal!.name)]).toEqual([rule, isMeasured])
       await t.w.t.admin`update organizations set settings = settings #- '{specs,personalData}' where id = ${t.A}`
     }
   } finally {
@@ -213,4 +210,18 @@ test('no key and no value of the file stands in a column, encrypted or not', asy
     const [row] = await t.w.t.admin.unsafe<{ found: number }[]>(`select count(*)::int as found from "${table}" where position('sk_live' in "${column}"::text) > 0 or position('${Buffer.from('sk_live').toString('hex')}' in "${column}"::text) > 0`)
     expect([table, column, row!.found]).toEqual([table, column, 0])
   }
+})
+
+test('a project that somebody locked: nothing is taken over, and nobody pays for a round', async () => {
+  const project = await t.shop()
+  const round = await t.propose(project)
+  const { kind, id, revision } = await t.callNow(project, 'get-ord-st')
+  const locked = await t.app.call(people().owner, 'POST', `/api/v1/orgs/${t.A}/studio/projects/${project}/locks`, { path: '', reason: 'The books are closed.' })
+  expect([locked.status, locked.text]).toEqual([201, expect.any(String)])
+  const asks = t.questions.length
+  for (const [rest, body] of [['/take', { source: SHOP, calls: [{ kind, id, revision }] }], ['/take', { source: SHOP, round: round.id, open: round.open }], ['/rounds', { source: SHOP, calls: 'all' }], [`/rounds/${round.id}`, { do: 'measure' }]] as const) {
+    expect([rest, t.refused(await t.texts(people().editor, 'POST', project, rest, body))]).toEqual([rest, 'locked'])
+  }
+  expect(t.questions.length).toBe(asks)
+  expect((await t.look(project)).round).toMatchObject({ id: round.id, taken: 0, open: round.open })
 })

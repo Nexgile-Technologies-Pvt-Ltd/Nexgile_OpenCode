@@ -6,7 +6,7 @@ import { textProblem } from '@nexgile/agent-spec/schema'
 import type { DraftModelRequest } from '../from-sql/model.ts'
 import { jsonIn } from '../from-sql/model.ts'
 import { cleanLine } from '../from-openapi/words.ts'
-import { saidWithoutValues, shownCall, shownPlace, type CallToName } from './ask.ts'
+import { saidWithoutValues, shownCall, shownPlace, shownService, type CallToName } from './ask.ts'
 import { descriptionOf, fieldsOf, textsOf, type CallTexts } from './texts.ts'
 import { placeOf } from './weak.ts'
 
@@ -73,7 +73,7 @@ export function questionsToWrite(asked: readonly CallToName[], all: readonly Cal
     request: {
       instructions: WRITE_QUESTIONS, answer: answerOf('questions', { n: { type: 'integer' }, question: { type: 'string', maxLength: 300 } }), maxOutputTokens: 500 + keys.length * 90,
       text: JSON.stringify({
-        service: service.name, language: service.language === 'de' ? 'German' : 'English', calls: chosen.map((call, index) => ({ n: index + 1, ...shownCall(call) })),
+        service: shownService(service.name), language: service.language === 'de' ? 'German' : 'English', calls: chosen.map((call, index) => ({ n: index + 1, ...shownCall(call) })),
         other_calls: others.map(({ content, kind }) => ({ place: shownPlace(content), does: kind === 'read' ? 'reads' : 'changes', title: saidWithoutValues(content.title) })),
         questions: keys.map((key, index) => ({ n: index + 1, call: chosen.findIndex((one) => one.key === key) + 1 })),
       }),
