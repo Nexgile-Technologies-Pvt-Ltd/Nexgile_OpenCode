@@ -25,6 +25,8 @@ export function madeUpS3(now: () => number = Date.now): MadeUpS3 {
   const [buckets, users, fail, asked]: [MadeUpS3['buckets'], MadeUpS3['users'], MadeUpS3['fail'], string[]] = [new Map(), new Map(), [], []]
   const uploads = new Map<string, Uint8Array[]>()
   const written: MadeUpS3['written'] = new Map()
+  /** What a user may do with files, as its policy says. */
+  const rights = new Map<string, string>()
   let n = 0
   const iam = (form: URLSearchParams): Response => {
     const [action, user] = [form.get('Action')!, form.get('UserName')!]
@@ -37,6 +39,7 @@ export function madeUpS3(now: () => number = Date.now): MadeUpS3 {
       keys.add(key)
       return xml(`<CreateAccessKeyResponse><AccessKeyId>${key}</AccessKeyId><SecretAccessKey>secret-of-${key}</SecretAccessKey></CreateAccessKeyResponse>`)
     }
+    if (action === 'PutUserPolicy') rights.set(user, form.get('PolicyDocument')!)
     if (action === 'DeleteAccessKey') keys.delete(form.get('AccessKeyId')!)
     if (action === 'DeleteUser') users.delete(user)
     return xml('<Done/>')
@@ -59,6 +62,9 @@ export function madeUpS3(now: () => number = Date.now): MadeUpS3 {
       if (failing !== -1) return no('SlowDown', fail.splice(failing, 1)[0]!.status)
       const reads = request.method === 'GET' && users.get(`${bucket}-reader`)?.has(who ?? '') === true
       if (who !== admin.accessKeyId && !reads && !users.get(bucket)?.has(who ?? '')) return no('AccessDenied', 403)
+      if (key === '' && request.method !== 'GET' && !form && who !== admin.accessKeyId) return no('AccessDenied', 403)
+      const does = key === '' ? null : url.searchParams.has('uploadId') && request.method === 'DELETE' ? 's3:AbortMultipartUpload' : { GET: 's3:GetObject', DELETE: 's3:DeleteObject' }[request.method] ?? 's3:PutObject'
+      if (does !== null && who !== admin.accessKeyId && !(rights.get(reads ? `${bucket}-reader` : bucket) ?? '').includes(`"${does}"`)) return no('AccessDenied', 403)
       if (form) return who === admin.accessKeyId ? iam(form) : no('AccessDenied', 403)
       const files = buckets.get(bucket)
       if (key === '' && request.method === 'PUT') return files ? no('BucketAlreadyOwnedByYou', 409) : (buckets.set(bucket, new Map()), xml(''))

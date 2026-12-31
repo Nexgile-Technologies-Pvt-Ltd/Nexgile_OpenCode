@@ -20,6 +20,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { steady } from '../support/waits.ts'
+import { answerCopies, copiesOf } from './support/hosted-copies.ts'
 import { answerState, watchOf } from './support/hosted-watch.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, studioPaths, type StudioOrg } from './support/studio.ts'
 import { theirSignIn } from './support/their-sign-in.ts'
@@ -176,6 +177,16 @@ test('from the page of the Runtimes to an order, the first administrator, an add
     await among.locator('[data-hosted-link]').click()
 
     // everything into one file, and then nothing is left. Its end asks for the name of the organisation
+    await press(page, 'move').click()
+    await expect(page.locator('[data-studio-hosted-move]')).toBeVisible()
+    await expectNoSeriousViolations(page)
+    // it works on while the file is made
+    await press(page, 'make-export').click()
+    await expect(page.locator('[data-hosted-export="made"]')).toBeVisible({ timeout: MADE_MS })
+    const [first] = await Promise.all([page.waitForEvent('download'), press(page, 'export').click()])
+    expect(first.suggestedFilename()).toMatch(/\.tar$/)
+    expect((await look(page.request, org)).hosted!.state).toBe('ready')
+    await shot(page, 'move')
     await press(page, 'leave').click()
     await expect(dialog(page, 'leave')).toContainText(en('studio.hosted.leave.text'))
     await expectNoSeriousViolations(page)
@@ -278,6 +289,7 @@ test('two Owners order at the same moment, an Admin and a Viewer do what they ma
     }
 
     // it is ended while its file is still being made
+    await press(page, 'move').click()
     await press(page, 'leave').click()
     await dialog(page, 'leave').getByRole('button', { name: en('studio.hosted.leave.do') }).click()
     await press(page, 'end').click()
@@ -321,8 +333,9 @@ async function answered(page: Page, org: StudioOrg, first: StudioHostedLook) {
     if (route.request().method() !== 'GET') asked.push({ what, body: route.request().postDataJSON() })
     return route.fulfill({ json: now.look })
   })
-  // hosted-state.e2e.ts is about these
+  // hosted-state.e2e.ts and hosted-copies.e2e.ts are about these
   await answerState(page, org.id, { watch: watchOf(READY.id), breaks: [], doors: [] })
+  await answerCopies(page, org.id, { copies: copiesOf(READY.id) })
   return { now, asked }
 }
 

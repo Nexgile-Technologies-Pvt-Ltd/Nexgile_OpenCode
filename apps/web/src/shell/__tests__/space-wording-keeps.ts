@@ -149,6 +149,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.access.store.forAll': 'team',
   'studio.access.who.everyone': 'team',
   // Read by the people of Nexgile who run the hosted Runtimes of others
+  'studio.hosted.copies.askedOthers': 'team',
   'studio.hosted.operators.all': 'organisations',
   'studio.hosted.operators.announceText_one': 'otherSpace',
   'studio.hosted.operators.announceText_other': 'otherSpace',
