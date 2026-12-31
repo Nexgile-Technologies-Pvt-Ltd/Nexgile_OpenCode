@@ -73,6 +73,7 @@ export interface MockProgram {
 }
 
 export interface MockRunnerHostOptions {
+  card?: RunnerHost['card']
   region?: string
   /** Milliseconds from `startSandbox` to `running` (default 20). */
   startDelayMs?: number
@@ -87,6 +88,7 @@ export interface MockRunnerHostOptions {
 export class MockRunnerHost implements RunnerHost {
   readonly name = 'mock'
   readonly region: string
+  readonly card: RunnerHost['card']
   readonly requests: Array<{ op: MockHostOp; payload: unknown }> = []
   readonly volumes = new Map<string, MockVolume>()
   readonly secrets = new Map<string, HostSecretFiles>()
@@ -104,6 +106,7 @@ export class MockRunnerHost implements RunnerHost {
 
   constructor(private readonly o: MockRunnerHostOptions = {}) {
     this.region = o.region ?? 'mock-region-1'
+    this.card = o.card
     this.startDelayMs = o.startDelayMs ?? 20
   }
 

@@ -527,7 +527,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       onWorkspaceFailed: (tx, ws, reason, at) => notifyWorkspaceFailed(notifier, tx, ws, reason, at).then(() => undefined),
       chooseDisk: diskChooser((orgId) => flags.isEnabled(ENVIRONMENTS_FLAG, { orgId })),
     })
-  ownMachines.hasCloud = () => runners.provider !== null
+  ownMachines.cloudFor = async (tx) => (runners.provider ? { card: (await runners.quota.classes(tx)).includes('gpu') ? runners.cardOfCloud(tx.orgId) : null } : null)
   const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
   // is timed and failures counted (storage_operation_seconds, storage_errors_total).

@@ -132,7 +132,7 @@ export interface BuildRow {
 
 /** Which of the rows a failure belongs to. The steps say theirs themselves. */
 const FAILED_AT: Partial<Record<EnvironmentBuildFailure, RowKind>> = {
-  machine: 'machine', limit: 'machine', old_image: 'machine', repository: 'clone', description: 'read', secret_missing: 'read', secret_too_short: 'read',
+  machine: 'machine', limit: 'machine', own_machines_only: 'machine', old_image: 'machine', repository: 'clone', description: 'read', secret_missing: 'read', secret_too_short: 'read',
   secret_on_disk: 'search', search_failed: 'search', copy: 'copy',
 }
 type Phase = (typeof ENVIRONMENT_BUILD_PHASES)[number]

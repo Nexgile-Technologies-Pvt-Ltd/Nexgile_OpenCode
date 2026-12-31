@@ -2,6 +2,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../audit/sink.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
 import { createBuildMachine, retireBuildMachine, type BuildMachine } from '../modules/runners/build-machine.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import type { VolumeCopies } from '../modules/runners/volume-copies.ts'
@@ -25,6 +26,8 @@ export interface EnvironmentsEnv {
   machines: {
     copies: VolumeCopies
     create(tx: OrgTx, machine: BuildMachine): Promise<string | null>
+    /** False: a rule of the organisation keeps one of these repositories out of our cloud (MCH-10), where every build lies. */
+    mayLieInCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<boolean>
     retire(tx: OrgTx, workspaceId: string, at: Date): Promise<boolean>
     kick(orgId: string, workspaceId: string): Promise<void>
   } | null
@@ -47,6 +50,15 @@ export function environmentsEnvOf(deps: AppDeps): EnvironmentsEnv {
       ? {
           copies,
           create: (tx, wanted) => createBuildMachine(machine, tx, wanted),
+          mayLieInCloud: async (tx, repositoryIds) => {
+            try {
+              await runners.machines?.mayRepositoriesLieInCloud(tx, repositoryIds)
+              return true
+            } catch (error) {
+              if (error instanceof ApiError && error.status === 409) return false
+              throw error
+            }
+          },
           retire: (tx, workspaceId, at) => retireBuildMachine(machine, tx, workspaceId, at),
           kick: (orgId, workspaceId) => runners.kick(orgId, workspaceId),
         }

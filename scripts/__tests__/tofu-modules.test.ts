@@ -174,6 +174,7 @@ describe('infra/tofu module contracts (static)', () => {
     expect(contract).toContain('{ path_pattern = "/api/*", origin_url = var.api_origin_url, websocket = true, forward_headers = local.api_forward_headers')
   })
 
+  // The size with a graphics card (MCH-10) runs on a pool that runner-hosts does not make (docs/cloud/runner-hosting.md)
   it("runner-hosts keeps PLT-07's resource classes (RESOURCE_CLASSES in provider.ts)", () => {
     const text = read(join(MODULES_DIR, 'runner-hosts', 'variables.tf'))
     const block = text.slice(text.indexOf('variable "resource_classes"'))
@@ -183,7 +184,8 @@ describe('infra/tofu module contracts (static)', () => {
         { cpus: Number(m[2]), memoryMiB: Number(m[3]), diskGiB: Number(m[4]), pids: Number(m[5]) },
       ]),
     )
-    expect(defaults).toEqual(JSON.parse(JSON.stringify(RESOURCE_CLASSES)))
+    const { gpu: _, ...plain } = RESOURCE_CLASSES
+    expect(defaults).toEqual(JSON.parse(JSON.stringify(plain)))
   })
 
   it("every api-service provider keeps tasks.tf and the task admission policy byte for byte (one-off tasks, OPS-02 step 8)", () => {

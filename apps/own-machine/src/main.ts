@@ -16,7 +16,7 @@
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
-import { MACHINE_KEY } from '@nexgile/platform-client/schemas/own-machines'
+import { MACHINE_KEY, type MachineGraphicsCard } from '@nexgile/platform-client/schemas/own-machines'
 import service from '../linux/nexgile-machine.service' with { type: 'text' }
 import { dockerCall } from '../../platform-api/src/modules/runners/providers/docker.ts'
 import { confinementOf, loadAppArmor, tryOut } from './confinement.ts'
@@ -24,6 +24,7 @@ import { ask, askOrWaits, type Status } from './control.ts'
 import { machineDocker } from './docker.ts'
 import { OUTSIDE } from './egress.ts'
 import { diskOf, dockerInfo, type DockerInfo } from './facts.ts'
+import { Cards, cardsAtFirst, factOf } from './graphics.ts'
 import { newKey, readIdentity, writeIdentity } from './identity.ts'
 import { Images } from './images.ts'
 import { defaultName } from './line.ts'
@@ -89,6 +90,7 @@ export function commandOf(args: readonly string[]): Command {
 }
 
 const gib = (mib: number): string => `${Math.round(mib / 1024)} GB`
+const cardWords = ({ name, memoryMiB }: MachineGraphicsCard): string => `${name}${memoryMiB > 0 ? ` with ${gib(memoryMiB)}` : ''}`
 const disk = (g: number): string => (g >= 1000 ? `${(g / 1024).toFixed(1).replace(/\.0$/, '')} TB` : `${g} GB`)
 
 // ---- pair ----
@@ -143,8 +145,8 @@ async function pair(command: Command, file: string, folder: string): Promise<num
   const settings = settingsFor(command, file, folder)
   const proxy = takeProxy(settings)
   const docker = await dockerInfo(machineDocker)
-  const facts = await factsOf(docker, existsSync(folder) ? folder : '/', settings.limits)
-  const { graphicsCards: cards } = facts
+  const cards = (await cardsAtFirst(machineDocker, settings.graphics)).map(factOf)
+  const facts = factsOf(docker, existsSync(folder) ? folder : '/', settings.limits, cards)
   good(`${facts.processors} processors, ${gib(facts.memoryMiB)}, ${disk(facts.diskGiB)}${cards.length > 0 ? `, ${cards.length} graphics card${cards.length > 1 ? 's' : ''}` : ''}`)
   const way = wayOf(settings, proxy)
   const { publicKey, privateKey } = newKey()
@@ -205,6 +207,13 @@ async function check(settings: Settings, proxy: CompanyProxy | null): Promise<nu
     await loadAppArmor(settings, docker)
     const images = new Images({ folder: settings.folder, exec: machineDocker, way: { server: settings.server, proxy: null, ca: null }, architecture: docker.architecture, own: settings.image, tryOut: (image) => tryOut(machineDocker, image, confinement, docker, settings.folder), log: { info() {}, warn() {} } }, new Programs(settings.folder).read().version)
     await look(async () => (await images.look(), images.current), (image) => (image ? `A workspace's sandbox starts${settings.isolation === 'microvm' ? ', in a virtual machine of its own' : ''}` : 'The image of the workspaces is not here yet: the program fetches it when it runs'))
+    const cards = new Cards({ exec: machineDocker, settings, confinement, labels: {}, image: () => images.current, log: { info() {}, warn() {} }, canFetch: false })
+    await cards.look()
+    for (const card of cards.all) {
+      await look(() => {
+        if (card.problem !== null) throw new Problem(`${cardWords(card)}: ${card.problem}`)
+      }, () => `${cardWords(card)} works in a container`)
+    }
   }
   const way = await look(() => wayOf(settings, proxy), (w) => `The way to ${settings.server} is ${w.proxy ? `through ${namedProxy(w.proxy)}` : 'direct'}${w.ca ? ', with your own certificates' : ''}`)
   if (way) {
@@ -249,6 +258,7 @@ export function statusLines(s: Status): string[] {
     ...(s.clockMs !== null && Math.abs(s.clockMs) > 30_000 ? [`✗ The clock of this machine is ${Math.round(Math.abs(s.clockMs) / 1000)} seconds ${s.clockMs > 0 ? 'fast' : 'slow'}. Beyond a minute it gets no new workspace.`] : []),
     s.image ? '✓ The image of the workspaces is ready' : `✗ No image of the workspaces is ready yet${s.imageProblem ? `: ${s.imageProblem}` : ''}`,
     `${s.runners} workspace${s.runners === 1 ? '' : 's'} on it${s.isPaused ? ', and it is paused: no new one comes' : ''}. Processors ${s.load.processors} %, memory ${s.load.memory} %, disk ${s.load.disk} % (${s.load.diskFreeGiB} GB free)`,
+    ...s.cards.map((c) => (c.problem === null ? `✓ ${cardWords(c)}` : `✗ ${cardWords(c)}: ${c.problem}`)),
     { current: 'It is up to date.', off: `It does not update itself${update.version ? `. Version ${update.version} is there: nexgile-machine update` : '.'}`, waiting: `Version ${update.version} waits until ${at}${why}.`, updating: `Version ${update.version} is being made ready.`, went_back: `✗ ${update.version ? `Version ${update.version}` : 'A new version'} was not taken${why}. This one goes on.` }[update.state],
   ]
 }

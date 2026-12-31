@@ -3033,6 +3033,7 @@ What one environment runs at once and how long a runner or a turn runs; [capacit
 | One `small` runner (Proposed; one peaked at 1.01 vCPU and 468 MiB in OPS-08's local runs) | runner | 1 vCPU, 2 GiB memory, 10 GiB disk, 1,024 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 | One `medium` runner (Proposed) | runner | 2 vCPU, 4 GiB memory, 20 GiB disk, 2,048 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 | One `large` runner (Proposed) | runner | 4 vCPU, 8 GiB memory, 40 GiB disk, 4,096 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
+| One `gpu` runner (Proposed) | runner | 4 vCPU, 12 GiB memory, 80 GiB disk, 4,096 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 | One message to the address of a task ([start a task from outside](start-a-task.md)) | message | 256 KiB; JSON at most 64 levels deep | — | 413 `payload_too_large`; 422 `message_refused` for the levels | AUT-1 |
 | Messages of a task that wait for its workspace | task | 1,000, together 32 MiB | at once | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | How long a message waits for its workspace | message | 1 day | — | it starts nothing any more; the list of the task says so, and Start again works | AUT-1 |

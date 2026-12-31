@@ -114,10 +114,12 @@ runSnapshotContract('hosted (mock host)', async () => {
 
 // ── What every sandbox gets ───────────────────────────────────────────────────────────────────────────────────
 
+const CARD = { name: 'NVIDIA L4', memoryMiB: 24_576 }
+
 describe('HostedRunnerProvider: the sandbox request', () => {
   for (const resourceClass of Object.keys(RESOURCE_CLASSES) as ResourceClass[]) {
     test(`a ${resourceClass} runner gets exactly that class's limits, RUN-09's security, its volume, its secrets and TLS`, async () => {
-      const { host, provider, tls } = make()
+      const { host, provider, tls } = make({}, resourceClass === 'gpu' ? { card: CARD } : {})
       const s = spec({ resourceClass, volume: volumeSpec(resourceClass) })
       await provider.ensureVolume(s)
       const { providerRef } = await provider.create(s)
@@ -125,6 +127,7 @@ describe('HostedRunnerProvider: the sandbox request', () => {
       const req = host.sandboxes.get(providerRef)!.request
       const limits = RESOURCE_CLASSES[resourceClass]
       expect(req.resources).toEqual({ cpus: limits.cpus, memoryMiB: limits.memoryMiB, pids: limits.pids, ephemeralGiB: 1 })
+      expect(req.hasCard).toBe(resourceClass === 'gpu' ? true : undefined)
       expect(req.security).toEqual(security)
       expect(req.image).toBe(IMAGE)
       expect(req.runtimeClass).toBe('nexgile-runner')
@@ -208,6 +211,7 @@ describe('HostedRunnerProvider: specs it refuses before calling the host', () =>
     ['the TLS variables set by the spec', { env: { NEXGILE_RPC_TLS_CERT: '/tmp/x' } }, 'set by the provider'],
     ['an environment name that is not allowed', { env: { 'lower-case': 'x' } }, 'name is not allowed'],
     ['a volume larger than the maximum', { volume: { name: 'data', sizeGiB: 51, mountPath: '/data' } }, 'volume size'],
+    ['a graphics card that the host has not', { resourceClass: 'gpu' }, 'no graphics cards'],
     ['an unknown resource class', { resourceClass: 'huge' as ResourceClass }, 'resource class'],
     ['no bootstrap token', { bootstrapToken: '' }, 'bootstrap token'],
   ]
@@ -444,6 +448,13 @@ describe('HostedRunnerProvider: what it refuses to be built with', () => {
       expect(() => new HostedRunnerProvider({ ...base, ...change })).toThrow(message)
     })
   }
+
+  test('has graphics cards where the host has, and then holds the larger disk', () => {
+    const withCard = new MockRunnerHost({ card: CARD })
+    expect(new HostedRunnerProvider(base).card).toBeNull()
+    expect(new HostedRunnerProvider({ ...base, host: withCard }).card).toEqual(CARD)
+    expect(() => new HostedRunnerProvider({ ...base, host: withCard, volumeMaxGiB: 50 })).toThrow('volumeMaxGiB must hold the largest resource class (80 GiB)')
+  })
 
   test('builds with staging settings and names itself after the host', () => {
     expect(new HostedRunnerProvider(base).name).toBe('hosted:mock')

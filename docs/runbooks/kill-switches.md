@@ -351,6 +351,19 @@ in their own network, and a new workspace can run on one. Do not turn it on for 
 - **What keeps working**: every workspace in our cloud. On the machines nothing is stopped or deleted: the programs ask again every 5 minutes.
 - **Back on**: the programs connect by themselves, and their workspaces go on.
 
+### cloud.gpu_size
+
+Not a kill switch: the rollout of the size with a graphics card in our own cloud (MCH-10, [the sizes](../cloud/workspaces-and-runners.md#resource-classes-and-limits)), off
+by default. It costs many times what the other sizes do, so an organisation needs this switch **and** a plan whose `runner.resource_classes` names `gpu`;
+a plan without a list has every size but this one. The installation needs nodes with a card
+([runner-hosting.md](../cloud/runner-hosting.md#nodes-with-a-graphics-card)).
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.gpu_size --allow-org <slug> …`, and the size in its plan.
+- **When to take it away**: the nodes cost more than they should, or a workspace reaches more of its node than its card. `bun run admin flags kill
+  cloud.gpu_size …`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: the size is not offered any more. A workspace in our cloud that has it says at its next start that it needs another size.
+- **What keeps working**: a workspace that runs, until it stops, and the cards of an organisation's own machines, which are not ours.
+
 ### cloud.auto_review
 
 Not a kill switch: the rollout of the automatic review of pull requests with its rules, limits and numbers (PRQ-1, PRQ-2, [the guide](../cloud/automatic-review.md)), off by default. While it is on

@@ -271,9 +271,9 @@ describe('where a new workspace goes', () => {
     const places = (await call(editor, 'GET', at('/workspace-places'))).body
     expect(places).toEqual({
       items: [
-        { kind: 'cloud', problem: null, isUsual: true },
-        { kind: 'own_machines', problem: null, isUsual: false },
-        { kind: 'pool', problem: null, pool: { id: p.id, name: 'Windows', whenFull: 'wait' }, isUsual: false },
+        { kind: 'cloud', problem: null, isUsual: true, cards: [] },
+        { kind: 'own_machines', problem: null, isUsual: false, cards: [] },
+        { kind: 'pool', problem: null, pool: { id: p.id, name: 'Windows', whenFull: 'wait' }, isUsual: false, cards: [] },
       ],
       rule: null,
       conflict: null,
@@ -689,8 +689,11 @@ describe('no way around a rule', () => {
     await settle(id)
     expect(await row(id)).toMatchObject({ state: 'stopped', desired_state: 'stopped', desired_reason: 'only_on_machines', provider_ref: null })
     expect((await audited('workspace.stopped', id)).at(-1)).toEqual({ reason: 'only_on_machines', from_state: 'stopped' })
+    // nor when it has no disk yet: it was made before the rule, and never started
+    await m.w.t.admin`update workspaces set volume_ref = null, desired_state = 'running', desired_reason = 'api_start' where id = ${id}`
+    await settle(id)
+    expect(await row(id)).toMatchObject({ desired_state: 'stopped', desired_reason: 'only_on_machines', provider_ref: null })
     expect(cloud.runnersOf(id)).toEqual([])
-    await m.w.t.admin`update workspaces set volume_ref = null where id = ${id}`
     await drop(id)
   })
 

@@ -1,6 +1,6 @@
 /** The page of own machines (docs/cloud/own-machines.md) for the tests in the browser: its address, its words, and the platform's answers put in. */
 import type { Page, Route } from '@playwright/test'
-import type { Machine, MachineList } from '@nexgile/platform-client'
+import type { Machine, MachineList, WorkspacePlaces } from '@nexgile/platform-client'
 import type { TestOrg } from './fixtures.ts'
 import { en } from './session-checks.ts'
 
@@ -36,6 +36,20 @@ export async function answerWith(page: Page, org: TestOrg, answers: Answers, cha
     if (path === '') return route.fulfill({ json: { items, pools, keys, pairings, newestVersion } })
     const one = items.find(m => path === `/${m.id}`)
     return one ? route.fulfill({ json: { machine: one, workspaces, people } }) : refuse(route, 404, 'not_found')
+  })
+  return asked
+}
+
+export const place = (key: string, values?: Record<string, string | number>) => en(`cloud.newWorkspace.place.${key}`, values)
+export const placeSelect = (page: Page) => page.getByLabel(place('label'), { exact: true })
+/** The places of a new workspace, put in; `created` answers the request that makes one. It gives back what such requests asked for. */
+export async function placesAre(page: Page, org: TestOrg, places: (query: URLSearchParams) => WorkspacePlaces, created: (route: Route) => Promise<void> = route => route.abort()): Promise<unknown[]> {
+  const asked: unknown[] = []
+  await page.route(url => url.pathname === `/api/v1/orgs/${org.id}/workspace-places`, route => route.fulfill({ json: places(new URL(route.request().url()).searchParams) }))
+  await page.route(url => url.pathname === `/api/v1/orgs/${org.id}/workspaces`, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    asked.push(route.request().postDataJSON())
+    return created(route)
   })
   return asked
 }

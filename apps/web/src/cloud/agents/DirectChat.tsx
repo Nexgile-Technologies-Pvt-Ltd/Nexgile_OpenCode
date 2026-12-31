@@ -270,7 +270,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
           {panel === 'repository' ? <>
             <div className="chat-where" data-chat-code="">
               <CodePicker orgId={orgId} orgSlug={slug} userId={userId} value={repository} onChange={next => book.chooseRepository(next)} mayConnect={mayConnect} />
-              <ChatSetForYou orgSlug={slug} repository={repository} existing={existing} settings={settings} onChange={next => {
+              <ChatSetForYou orgId={orgId} orgSlug={slug} repository={repository} existing={existing} settings={settings} onChange={next => {
                 if (next.limitUsd !== settings.limitUsd) keepLimit(next.limitUsd)
                 setSettings(next)
               }} />

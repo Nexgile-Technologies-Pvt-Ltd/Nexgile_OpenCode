@@ -112,6 +112,7 @@
     "./sandbox/egress-proxy": "./src/sandbox/egress-proxy.ts",
     "./sandbox/command-launcher": "./src/sandbox/command-launcher.ts",
     "./sandbox/http-relay": "./src/sandbox/http-relay.ts",
+    "./sandbox/graphics": "./src/sandbox/graphics.ts",
     "./sandbox/settings": "./src/sandbox/settings.ts",
     "./git/person-git": "./src/git/person-git.ts",
     "./sandbox/command-env": "./src/sandbox/command-env.ts",

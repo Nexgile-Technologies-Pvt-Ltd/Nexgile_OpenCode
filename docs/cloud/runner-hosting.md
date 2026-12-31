@@ -157,9 +157,40 @@ as pod fields, the same set as `pod-security.yaml`, checked again before each cr
 | A guest kernel without user namespaces | Only with `RUNNER_K8S_GUEST_USER_NAMESPACES=on` (AWS's `isolated-sandbox`, whose guest kernel gives bubblewrap none; off everywhere else). The pod gets one init container, `guest-kernel`: the runner's own image, run once as root and `privileged` with a read-only root, no environment and nothing of the workspace mounted, with the fixed command `echo 10000 > /proc/sys/user/max_user_namespaces && mkdir -p /run/nexgile-guest/proc && mount -t proc proc /run/nexgile-guest/proc`. Its one mount is `guest-proc`, a 1 MiB in-memory `emptyDir` (`mountPropagation: Bidirectional`), which the runner's container mounts read-only at `/run/nexgile-guest` (`HostToContainer`): one whole `/proc` in sight is what the kernel asks for before bubblewrap may mount its own. The runner's container then sets seccomp `Unconfined` (the pod's level, and the egress gateway's pod, keep `RuntimeDefault`) and is otherwise unchanged: uid 10001, no capability, no privilege escalation, a read-only root. A privileged container on a node's own kernel would be root on the node, so in this mode the binding reads the class's handler on every environment, not only in staging and production, and writes the pod only for a handler known to keep a privileged container inside the pod's guest (`isolated-sandbox`; any other is `invalid`, before anything is written); `config.ts` refuses the setting with another `RUNNER_K8S_RUNTIME_CLASS`, with `RUNNER_K8S_USER_NAMESPACES=on` or with `RUNNER_K8S_NODE_PROFILES=localhost`. An init container that fails ends the sandbox as `failed`, reason `guest-kernel.<reason>` |
 | Cluster access | `automountServiceAccountToken: false`, `enableServiceLinks: false`, no host network, PID or IPC |
 | Names | No resolver: `dnsPolicy: None` with the one nameserver 127.0.0.1, where nothing answers, asked over TCP (`use-vc`), which the loopback refuses at once: every lookup of another name fails within 2 ms in Bun (c-ares and libc) and glibc, where over UDP Bun's `dns.lookup` (c-ares) waited out its timeouts, 11 to 25 s, before failing (measured in the runner stub's image, 15 December 2026). A cluster's DNS forwards the names it does not hold, so a query is a way out, and it answers for every internal name; runner-hosts' NetworkPolicy gives runner pods no DNS either. The only names a runner has are `hostAliases`: its gateway's, at the gateway Service's cluster address, and its direct hosts' (the hosts of `NEXGILE_PLATFORM_URL`, `NEXGILE_RUNNER_JWKS_URL` and `NEXGILE_RUNNER_OTLP_ENDPOINT`), at the addresses platform-api resolves for them each time it creates the pod (a create, and a wake, which so picks up a Service made again). A direct host that does not resolve from platform-api fails the create as `unavailable`, naming the variable, before anything is written. Those hosts are ClusterIP Services' names (api-service's internal listener and the collector's are), whose addresses stay while the Service does; a host given as an address needs no entry. Everything else the runner fetches goes through its gateway by name, and the gateway, which keeps the cluster's DNS, resolves it |
-| Placement | `nodeSelector` and a `NoSchedule` toleration of `RUNNER_K8S_HOST_POOL` (runner-hosts' `host_pool_label`) |
+| Placement | `nodeSelector` and a `NoSchedule` toleration of `RUNNER_K8S_HOST_POOL` (runner-hosts' `host_pool_label`); a workspace with a graphics card has a pool of its own ([below](#nodes-with-a-graphics-card)) |
 | Limits | PLT-07's resource class: requests equal to limits for CPU, memory and 1 GiB of ephemeral storage. Kubernetes has no per-pod PID field, and the container's own cgroup does not hold the pod's limit (the kubelet's `podPidsLimit` is set on the pod's cgroup, above it): it reads `max`, or under the systemd cgroup driver systemd's default for the container's unit (19277 on the kind node of 15 December, in pods whose own `pids.max` was 4096), so a runner left to its cgroup would cap its commands above what the pod can start: the binding passes the class's `pids` as `NEXGILE_PIDS_LIMIT` (a request may not set it), and the runner caps its commands with `RLIMIT_NPROC` 256 below it and its agent's subprocess 128 below it (`process-limits.ts`). `RLIMIT_NPROC` counts the user id's processes in its user namespace, so the cap holds per pod: each runner pod has a user namespace of its own (`hostUsers: false`) or a guest kernel of its own (a microVM). The kubelet's `podPidsLimit` (GCP, Azure, OCI and kind set 4096; AWS's Auto Mode sets none) or the guest's own limit bounds the whole pod. The asked limit is also the `nexgile.com/pids-limit` annotation |
 | Volumes | RUN-09's tmpfs folders as memory-backed `emptyDir`s with a size limit, the claim at `/data`, and the named secrets as one read-only projected volume (mode 0440) at `/run/nexgile-bootstrap/`, each source optional so a start after the token's deletion still mounts. `NODE_EXTRA_CA_CERTS` points at the mounted CA bundle |
+
+<a id="nodes-with-a-graphics-card"></a>
+
+**Nodes with a graphics card** (MCH-10, #2335). A workspace of the size `gpu` ([resource
+classes](workspaces-and-runners.md#resource-classes-and-limits)) gets one card for itself. It needs three things, and
+without any of them nobody is offered the size in our cloud: the flag `cloud.gpu_size` is on for the organisation, its
+plan names `gpu` among its sizes, and the cluster has nodes with cards. runner-hosts makes no such nodes: they cost
+money while they stand there. To add them:
+
+1. Make a node pool with cards, with the label and the `NoSchedule` taint `nexgile.com/host-pool=runners-gpu`, in every
+   zone where workspaces have their disks: a disk stays in its zone, and a workspace that gets a card later runs where
+   its disk is. A node needs 4 processors, 12 GiB of memory and one card for each workspace, and a little for itself.
+2. Install the driver and the device plugin of the card's maker on it, so that its nodes report `nvidia.com/gpu`
+   (GKE does both on its own node images; others have NVIDIA's GPU Operator).
+3. Choose the runtime. It has to pass a card on and still keep a workspace apart from the node. gVisor does for NVIDIA's
+   computing cards (`RUNNER_K8S_GPU_RUNTIME_CLASS=gvisor` on GKE Sandbox); AWS's `isolated-sandbox` and the Kata
+   classes need a card passed through to the virtual machine, which the cloud has to offer. platform-api
+   reads the class before it uses it: name it in the cluster role `nexgile-runner-runtime-class`, too.
+4. Set `RUNNER_K8S_GPU_CARD`, and the settings beside it where they differ from their defaults
+   ([platform-api.md](platform-api.md)). platform-api then has the size.
+5. Keep a node ready, or raise `RUNNER_START_TIMEOUT_SECONDS`: a new node with its driver takes minutes, and a start
+   ends after two.
+
+The pod is a runner's pod like every other one, with these differences: its limits (and requests) name one
+`RUNNER_K8S_GPU_RESOURCE`; it is placed on `RUNNER_K8S_GPU_POOL`, and tolerates a taint by the resource's own name, as
+clouds put it on such nodes; its runtime class is `RUNNER_K8S_GPU_RUNTIME_CLASS` where one is set, checked as the
+runners' is, and then without the `guest-kernel` container; and `RUNNER_K8S_GPU_LIBRARIES_IMAGE` is mounted read-only
+at `/opt/graphics`. Its egress gateway stays on the runners' nodes. The runner finds the card's devices and the
+libraries of its driver itself, and its commands get them
+([own-machines.md](own-machines.md#graphics-cards)). No cluster with a real card was tried yet: the pod is tested as
+far as an API server without such nodes can test it.
 
 **The egress gateway.** As PLT-07's Docker provider puts each runner behind its own RUN-09 gateway, the binding gives
 every sandbox one, from the same code: platform-api loads `infra/runner/security/docker-egress.ts` from

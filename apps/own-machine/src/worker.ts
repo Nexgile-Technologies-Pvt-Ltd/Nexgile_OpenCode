@@ -9,12 +9,13 @@ import { confinementOf, loadAppArmor, tryOut } from './confinement.ts'
 import { ask, controlServer, type Status } from './control.ts'
 import { machineDocker } from './docker.ts'
 import { Doors } from './doors.ts'
-import { diskOf, dockerInfo, graphicsCards, Load, type DockerInfo } from './facts.ts'
+import { diskOf, dockerInfo, Load, type DockerInfo } from './facts.ts'
+import { Cards } from './graphics.ts'
 import { readIdentity, writeIdentity, type Identity } from './identity.ts'
 import { Images } from './images.ts'
 import { Line } from './line.ts'
 import { errorWords, type Log } from './log.ts'
-import { machineOf } from './machine.ts'
+import { MACHINE_LABEL, machineOf } from './machine.ts'
 import { NEW_VERSION, Programs } from './programs.ts'
 import { certificatesOf, doorsIn, Problem, proxyFor, type CompanyProxy, type Settings } from './settings.ts'
 import { Updates } from './updates.ts'
@@ -50,9 +51,9 @@ export function identityFor(settings: Settings): Identity {
 }
 
 /** What this machine has for workspaces. In a container Docker's folder is not to be seen, and ours is. */
-export async function factsOf(docker: DockerInfo, folder: string, { processors, memoryGiB }: Settings['limits']): Promise<MachineFacts> {
+export function factsOf(docker: DockerInfo, folder: string, { processors, memoryGiB }: Settings['limits'], graphicsCards: MachineFacts['graphicsCards']): MachineFacts {
   const memoryMiB = Math.min(docker.memoryMiB, memoryGiB ? memoryGiB * 1_024 : Number.POSITIVE_INFINITY)
-  return { architecture: docker.architecture, processors: Math.min(docker.processors, processors ?? docker.processors), memoryMiB, diskGiB: diskOf([docker.folder, folder]).totalGiB, graphicsCards: await graphicsCards() }
+  return { architecture: docker.architecture, processors: Math.min(docker.processors, processors ?? docker.processors), memoryMiB, diskGiB: diskOf([docker.folder, folder]).totalGiB, graphicsCards }
 }
 
 export const selfOf = (settings: Settings, docker: DockerInfo, facts: MachineFacts): MachineSelf => ({ system: 'linux', systemVersion: docker.system, facts, labels: settings.labels, isolation: settings.isolation, version: VERSION, protocol: MACHINE_PROTOCOL })
@@ -74,7 +75,8 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
   const images = new Images({ folder, exec, way, architecture: docker.architecture, own: settings.image, tryOut: (image) => tryOut(exec, image, confinement, docker, folder), log }, VERSION)
 
   const doors: Doors = new Doors(doorsIn(folder), { begin: (header) => line.begin(header), log })
-  const machine = machineOf({ machineId: identity.machineId, settings, proxy, certificates: way.ca, confinement, doors, exec, image: () => images.current, knows: (image) => images.knows(image) })
+  const cards = new Cards({ exec, settings, confinement, labels: { [MACHINE_LABEL]: identity.machineId }, image: () => images.current, log })
+  const machine = machineOf({ machineId: identity.machineId, settings, proxy, certificates: way.ca, confinement, cards, doors, exec, image: () => images.current, knows: (image) => images.knows(image) })
   const works = new Work(machine, log)
 
   const over = new AbortController()
@@ -93,8 +95,9 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
   for (const workspace of living) doors.open(workspace)
   for (const workspace of doors.all()) if (!living.has(workspace)) doors.close(workspace)
 
-  let facts = await factsOf(docker, folder, settings.limits)
-  const refresh = setInterval(() => void factsOf(docker, folder, settings.limits).then((now) => (facts = now)), FACTS_MS)
+  let looking: Promise<void> | null = null
+  const lookAtCards = () => (looking ??= cards.look().catch((err) => log.warn('cards.failed', errorWords(err))).finally(() => (looking = null)))
+  const refresh = setInterval(lookAtCards, FACTS_MS)
   const load = new Load([docker.folder, folder])
   let isPaused: boolean | null = null
   let steady: ReturnType<typeof setTimeout> | undefined
@@ -104,8 +107,8 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
     way,
     identity,
     keep: (mine) => writeIdentity(folder, mine),
-    self: () => selfOf(settings, docker, facts),
-    report: async () => ({ load: load.now(), image: images.current, update: images.current ? updates.state : { ...updates.state, problem: updates.imageProblem ? oneLine(updates.imageProblem) : updates.state.problem } }),
+    self: () => selfOf(settings, docker, factsOf(docker, folder, settings.limits, cards.facts)),
+    report: async () => (void (cards.isStale && lookAtCards()), { load: load.now(), image: images.current, update: images.current ? updates.state : { ...updates.state, problem: updates.imageProblem ? oneLine(updates.imageProblem) : updates.state.problem } }),
     onAsked: (stream, header) => works.asked(stream, header),
     onConnected(welcome) {
       unknownSince = null
@@ -137,13 +140,14 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
     imageProblem: updates.imageProblem,
     update: updates.state,
     load: load.now(),
+    cards: cards.facts,
     runners: (await machine.runners.listManaged()).length,
     busy: works.busy,
   })
   const control = controlServer(folder, { status, update: () => updates.look(true), again })
 
   // with an image that is here already the platform hears of it in the first report
-  await Promise.race([images.look().catch(() => {}), stopped(over.signal)])
+  await Promise.race([images.look().catch(() => {}).then(lookAtCards), stopped(over.signal)])
   if (!over.signal.aborted) {
     log.info('machine.started', { version: VERSION, machine: identity.machineId, workspaces: there.length })
     line.start()

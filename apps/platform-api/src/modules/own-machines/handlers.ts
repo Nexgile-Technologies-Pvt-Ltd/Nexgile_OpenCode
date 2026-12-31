@@ -14,6 +14,8 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
+import { GPU_SIZE_FLAG } from '../runners/index.ts'
+import { workspaceView } from '../runners/store.ts'
 import type { Asker } from './service.ts'
 
 const OWN_ROWS = 'modules/own-machines/service.ts writes machine.* in the transaction of the change'
@@ -126,8 +128,17 @@ export function ownMachineHandlers(deps: AppDeps): Handlers<typeof OWN_MACHINE_R
       audit: null,
       async handle(ctx, { query }) {
         const { tx, standing } = orgScope(ctx)
+        // our cloud has a choice of its own once it has graphics cards, so either switch is enough
+        if (!deps.flags.isEnabled(GPU_SIZE_FLAG, { orgId: tx.orgId })) machines.service.requireOn(tx.orgId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return machines.placement.places(tx, query.repositoryIds ?? [], { userId: askerOf(ctx, tx.orgId).userId, isAdmin: memberAllows(standing, 'machine.manage'), size: query.size }, machines.hasCloud())
+        const { userId } = askerOf(ctx, tx.orgId)
+        const cloud = await machines.cloudFor(tx)
+        if (query.workspaceId) {
+          const view = await workspaceView(tx, query.workspaceId, userId, standing)
+          if (!view?.myAccess) throw new ApiError('not_found')
+          return machines.placement.placeOf(tx, view.id, query.size, cloud)
+        }
+        return machines.placement.places(tx, query.repositoryIds ?? [], { userId, isAdmin: memberAllows(standing, 'machine.manage'), size: query.size }, cloud)
       },
     },
 

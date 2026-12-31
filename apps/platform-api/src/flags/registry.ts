@@ -443,9 +443,21 @@ export const FLAGS = [
     defaultOn: false,
     created: '2026-12-30',
     expires: '2027-06-27',
-    gates: { routes: ['machines.list', 'machines.keys.create', 'machines.keys.withdraw', 'machines.get', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'machines.empty', 'machines.pools.create', 'machines.pools.update', 'machines.pools.remove', 'workspaces.places'] },
+    gates: { routes: ['machines.list', 'machines.keys.create', 'machines.keys.withdraw', 'machines.get', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'machines.empty', 'machines.pools.create', 'machines.pools.update', 'machines.pools.remove'] },
     enforcedIn:
-      'modules/own-machines/service.ts (pairing, a new workspace on a machine), modules/own-machines/doors.ts (the connection of a program, looked at again every 10 seconds), per organisation',
+      'modules/own-machines/service.ts (pairing, a new workspace on a machine), modules/own-machines/handlers.ts (workspaces.places, which cloud.gpu_size opens too), modules/own-machines/doors.ts (the connection of a program, looked at again every 10 seconds), per organisation',
+  },
+  {
+    key: 'cloud.gpu_size',
+    description:
+      "The size with a graphics card in our own cloud (MCH-10, docs/cloud/workspaces-and-runners.md): while on for an organisation whose plan names the size gpu, a new workspace, or one that is there, can have a card for itself, on nodes that have one (RUNNER_K8S_GPU_CARD). Such a machine costs many times what the others do, so it takes both: this switch and the plan. Off by default. Off: the size is not offered, a workspace in our cloud that has it does not start until it gets another one, and one that runs goes on until it stops. The cards of an organisation's own machines need neither (cloud.own_machines).",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: {},
+    enforcedIn: 'modules/runners/index.ts (cardOfCloud: a new workspace, another size, each start) and modules/own-machines/handlers.ts (workspaces.places), per organisation',
   },
   {
     key: 'cloud.auto_review',

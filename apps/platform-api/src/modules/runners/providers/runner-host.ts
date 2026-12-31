@@ -12,6 +12,7 @@
  * - Names and labels are the adapter's (ids only); a binding never derives them from anything else.
  * - Secret files are stored encrypted by the host, mounted read-only, and never logged by the binding.
  */
+import type { GraphicsCardKind } from '@nexgile/platform-client/schemas/own-machines'
 import type { RunnerPodSecurity } from './hosted-security.ts'
 
 export type RunnerHostErrorCode = 'not_found' | 'conflict' | 'quota' | 'invalid' | 'unauthorized' | 'unavailable' | 'timeout'
@@ -64,6 +65,8 @@ export interface HostSandboxRequest {
    */
   secrets: { names: string[]; mountPath: string }
   security: RunnerPodSecurity
+  /** MCH-10: the sandbox gets a graphics card for itself; only of a host that has `card`. */
+  hasCard?: true
 }
 
 /** PLT-07's runner phases other than `absent` (absent is a `getSandbox` of null). */
@@ -107,6 +110,8 @@ export interface RunnerHost {
   readonly name: string
   /** The region this host creates volumes and snapshots in. */
   readonly region: string
+  /** The graphics card that a sandbox with `hasCard` gets; absent: this host has none. */
+  readonly card?: GraphicsCardKind | null
 
   getVolume(name: string, c: HostCall): Promise<HostVolume | null>
   /** `conflict` when a volume of that name exists. */

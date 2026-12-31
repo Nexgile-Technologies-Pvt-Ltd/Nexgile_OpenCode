@@ -5,7 +5,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Server } from 'lucide-react'
-import type { Machine, MachinePool, WorkspaceState } from '@nexgile/platform-client'
+import type { Machine, MachineGraphicsCard, MachinePool, WorkspaceState } from '@nexgile/platform-client'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useOrgPeople } from '../../specs/hooks/useOrgPeople'
@@ -38,6 +38,22 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
       <dt className="text-caption text-tertiary">{name}</dt>
       <dd className="text-label-sm wrap-anywhere">{children}</dd>
     </div>
+  )
+}
+
+/** Each card, and why no workspace gets it where that is so. The reason comes from the program on the machine, in English. */
+export function GraphicsCards({ cards, locale }: { cards: readonly MachineGraphicsCard[]; locale: string }) {
+  const { t } = useTranslation()
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {cards.map((card, at) => (
+        <li key={at} data-machine-card={card.problem === null ? 'ready' : 'problem'}>
+          {card.name}{card.memoryMiB > 0 && ` (${memoryText(card.memoryMiB, locale)})`}
+          {card.problem !== null && <span className="block text-caption text-secondary">{t(card.problem ? 'web.settings.machines.fact.cardProblem' : 'web.settings.machines.fact.cardUnknown')}</span>}
+          {card.problem && <span className="block font-mono text-caption wrap-anywhere text-secondary" lang="en" dir="ltr">{card.problem}</span>}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -238,7 +254,7 @@ export function MachineDetails({ machine, pools, newestVersion, onChange, onPair
             <Fact name={t('web.settings.machines.fact.processors')}>{facts.processors} · {facts.architecture === 'arm64' ? 'ARM64' : 'x86-64'}</Fact>
             <Fact name={t('web.settings.machines.fact.memory')}>{memoryText(facts.memoryMiB, locale)}</Fact>
             <Fact name={t('web.settings.machines.fact.disk')}>{diskText(facts.diskGiB, locale)}{load && <> · {t('web.settings.machines.fact.free', { size: diskText(load.diskFreeGiB, locale) })}</>}</Fact>
-            <Fact name={t('web.settings.machines.fact.graphicsCards')}>{facts.graphicsCards.length === 0 ? t('web.settings.machines.fact.none') : facts.graphicsCards.map((card) => `${card.name}${card.memoryMiB > 0 ? ` (${memoryText(card.memoryMiB, locale)})` : ''}`).join(', ')}</Fact>
+            <Fact name={t('web.settings.machines.fact.graphicsCards')}>{facts.graphicsCards.length === 0 ? t('web.settings.machines.fact.none') : <GraphicsCards cards={facts.graphicsCards} locale={locale} />}</Fact>
           </>
         )}
         <Fact name={t('web.settings.machines.fact.isolation')}>{t(ISOLATION_KEYS[machine.isolation])}</Fact>

@@ -115,7 +115,7 @@ export function newBootstrapToken(): string {
 
 /** What the environment needs to know about the workspace and its organisation. */
 export interface RunnerEnvContext {
-  workspace: Pick<WorkspaceRow, 'id' | 'orgId' | 'kind' | 'timeZone'> & Partial<Pick<WorkspaceRow, 'threadOf'>>
+  workspace: Pick<WorkspaceRow, 'id' | 'orgId' | 'kind' | 'timeZone'> & Partial<Pick<WorkspaceRow, 'threadOf' | 'resourceClass'>>
   /** MCH-1: the disk that the machine of a thread is a copy of. */
   threadOf?: { diskGiB: number }
   orgSlug: string
@@ -184,6 +184,8 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),
   }
   if (reachesOnlyItsOwn(ctx.workspace.kind)) env.NEXGILE_EGRESS_ONLY_LISTED = '1'
+  // MCH-10: what lies in /dev besides the usual is its graphics card, and commands and terminals see it (cloud-runner's graphics.ts)
+  if (ctx.workspace.resourceClass === 'gpu') env.NEXGILE_GRAPHICS_CARD = '1'
   if (ctx.workspace.threadOf) env.NEXGILE_RUNNER_COPY_OF = ctx.workspace.threadOf
   if (ctx.endedInstanceIds?.length) env.NEXGILE_RUNNER_ENDED_IDS = ctx.endedInstanceIds.join(',')
   if (ctx.diskStart) env.NEXGILE_RUNNER_VOLUME_FROM = `${ctx.diskStart.buildId}/${ctx.diskStart.builderId}`

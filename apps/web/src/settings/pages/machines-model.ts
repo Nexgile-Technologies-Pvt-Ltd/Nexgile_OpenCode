@@ -2,7 +2,7 @@
  * The page of own machines (MCH-9, docs/cloud/own-machines.md), apart from React so that it can be tested alone: the commands that pair a machine, what the
  * table says of each one, what an administrator should look at, and the words of a refusal.
  */
-import type { Machine, MachineFacts, MachineKeyInfo, MachineList, MachineLoad } from '@nexgile/platform-client'
+import { readyCards, type Machine, type MachineFacts, type MachineKeyInfo, type MachineList, type MachineLoad } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { formatRelative, lowerCase, numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
@@ -87,9 +87,11 @@ export function hardwareText(facts: MachineFacts, t: TFunction, locale: string):
   ].join(', ')
 }
 
-/** Beside the name: "48 GB card", of several the largest. */
+/** Beside the name: "48 GB card", of several the largest. One that no workspace gets says why on the machine's page and does not count here, unless there is no other. */
 export function cardText(facts: MachineFacts | null, t: TFunction, locale: string): string | null {
-  const cards = facts?.graphicsCards ?? []
+  const all = facts?.graphicsCards ?? []
+  const ready = readyCards(all)
+  const cards = ready.length > 0 ? ready : all
   if (cards.length === 0) return null
   const largest = Math.max(...cards.map((c) => c.memoryMiB))
   if (largest === 0) return t('web.settings.machines.graphicsCards', { count: cards.length })

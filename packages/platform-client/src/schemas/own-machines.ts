@@ -51,6 +51,8 @@ export const MACHINE_LIMITS = {
   /** People who are trusted with one machine. */
   people: 500,
   graphicsCards: 16,
+  /** Kinds of them that a place names. */
+  cardKinds: 20,
   pools: 100,
   poolRepositories: 500,
   poolPeople: 500,
@@ -71,7 +73,14 @@ const line = (max: number) => z.string().trim().max(max).refine(isOneLine, { mes
 export const MachineName = line(MACHINE_LIMITS.nameChars).pipe(z.string().min(1))
 export const MachineLabel = z.string().max(MACHINE_LIMITS.labelChars).regex(/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/, 'must be letters, digits, dots, dashes and underscores')
 
-export const MachineGraphicsCard = z.strictObject({ name: line(100), memoryMiB: z.number().int().min(0).max(16_777_216) })
+/** `memoryMiB`: 0 where nothing says how much it has. */
+export const GraphicsCardKind = z.strictObject({ name: line(100), memoryMiB: z.number().int().min(0).max(16_777_216) })
+export type GraphicsCardKind = z.infer<typeof GraphicsCardKind>
+/** `problem`: why no workspace gets it, for an administrator; null: the program tried it out in a container. Absent: the program does not say, so none gets it. */
+export const MachineGraphicsCard = GraphicsCardKind.extend({ problem: line(300).nullable().optional() })
+export type MachineGraphicsCard = z.infer<typeof MachineGraphicsCard>
+/** The cards that workspaces get, one each. */
+export const readyCards = (cards: readonly MachineGraphicsCard[]): MachineGraphicsCard[] => cards.filter((c) => c.problem === null)
 /** What a machine has. Never an address or the name of a network. */
 export const MachineFacts = z.strictObject({
   architecture: z.enum(['x64', 'arm64']),
@@ -286,11 +295,11 @@ export const AffectedWorkspaces = z.object({
 })
 export type AffectedWorkspaces = z.infer<typeof AffectedWorkspaces>
 
-/** Why a place takes no new workspace now. `too_small`: no machine there is large enough, also when it is empty. */
-export const PLACE_PROBLEMS = ['none', 'away', 'paused', 'full', 'too_small', 'not_trusted', 'clock', 'outdated', 'not_ready'] as const
+/** Why a place takes no new workspace now. `too_small`: no machine there is large enough, also when it is empty. `no_card`: the size needs a graphics card, and no machine there has one that is ready. */
+export const PLACE_PROBLEMS = ['none', 'away', 'paused', 'full', 'too_small', 'no_card', 'not_trusted', 'clock', 'outdated', 'not_ready'] as const
 export type PlaceProblem = (typeof PLACE_PROBLEMS)[number]
 /** What a pool that lets workspaces wait waits for. A workspace that no machine of it can ever take is refused at once. */
-export const isWaitedFor = (problem: PlaceProblem): boolean => problem !== 'too_small' && problem !== 'not_trusted'
+export const isWaitedFor = (problem: PlaceProblem): boolean => problem !== 'too_small' && problem !== 'no_card' && problem !== 'not_trusted'
 export const WORKSPACE_PLACES = ['cloud', 'own_machines', 'pool'] as const
 export type WorkspacePlaceKind = (typeof WORKSPACE_PLACES)[number]
 /** Whose rule says where the workspace has to run. */
@@ -307,6 +316,8 @@ export const WorkspacePlaces = z.strictObject({
         pool: z.strictObject({ id: Id, name: z.string().max(MACHINE_LIMITS.nameChars), whenFull: z.enum(POOL_WHEN_FULL) }).optional(),
         /** Where it runs when nobody chooses. One of them at most. */
         isUsual: z.boolean(),
+        /** The kinds of graphics cards that a workspace of the size `gpu` may get there, the one with the most memory first. None: no such size there. */
+        cards: z.array(GraphicsCardKind).max(MACHINE_LIMITS.cardKinds),
       }),
     )
     .max(MACHINE_LIMITS.pools + 2),
@@ -316,8 +327,9 @@ export const WorkspacePlaces = z.strictObject({
   conflict: z.array(z.string().max(MACHINE_LIMITS.nameChars)).max(MACHINE_LIMITS.pools).nullable(),
 })
 export type WorkspacePlaces = z.infer<typeof WorkspacePlaces>
-/** Of the workspace that somebody is about to make. */
+/** Of the workspace that somebody is about to make, or with `workspaceId` of one that is there: then only the place where it runs. */
 export const WorkspacePlacesQuery = z.strictObject({
+  workspaceId: Id.optional(),
   /** Ids with commas between them. */
   repositoryIds: z
     .string()
