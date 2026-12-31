@@ -1296,6 +1296,20 @@
     }
   }
 }
+/* two numbers or more: where they would leave the name too little room to be read, they stand below it, at the end */
+.document-tree > li:has(> .tree-marks) {
+  flex-wrap: wrap;
+  row-gap: 0;
+
+  & > .tree-name { flex: 1 1 5.5rem; }
+}
+.tree-marks {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .5rem;
+  margin-inline-start: auto;
+}
 /* so the sign of a file stays at the end of its row */
 @media (pointer: fine) { :root:not([data-finger]) .document-tree > li > .tree-name ~ :not(.tree-menu) { order: 1; } }
 
