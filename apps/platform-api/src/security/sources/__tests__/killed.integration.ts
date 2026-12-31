@@ -123,3 +123,38 @@ test('two copies read the same scanner at the same moment: one does, and the oth
   expect(both.filter((one) => typeof one === 'object')).toHaveLength(1)
   expect((await list()).length).toBe(150)
 })
+
+/** A copy that stands still before one of its transactions, until something else happened. */
+function stuck(name: string, meanwhile: () => Promise<void>): SourcesEnv {
+  let was = false
+  const withOrg = (async (...args: Parameters<typeof s.env.db.withOrg>) => {
+    if (!was && args[2]?.name === name) {
+      was = true
+      await meanwhile()
+    }
+    return s.env.db.withOrg(...args)
+  }) as typeof s.env.db.withOrg
+  const slow = { ...s.env.db, withOrg }
+  return { ...s.env, db: slow, findings: { ...s.env.findings, db: slow } as SourcesEnv['findings'] }
+}
+test.each(['security.source_page', 'security.source_take'])('a copy that stood still at %s until another one had read everything keeps nothing of what it saw before', async (name) => {
+  const p = s.sonar.project('shop', { url: repository })
+  const issues = Array.from({ length: 230 }, (_, n) => s.sonar.issue(p.key, { file: `src/a${n}.ts`, line: 3 }))
+  const id = await s.sonarSource()
+  s.f.after(3_700_000)
+  p.analysed = s.f.w.clock.now
+  let others = 0
+  await readScanner(stuck(name, async () => {
+    s.f.after(7 * 3_600_000)
+    Object.assign(issues[0]!, { status: 'CLOSED', resolution: 'FIXED' })
+    s.sonar.issue(p.key, { file: 'src/new.ts', line: 3 })
+    p.analysed = s.f.w.clock.now
+    await readScanner(s.env, s.f.org, id, new Date(s.f.w.clock.now))
+    others++
+  }), s.f.org, id, new Date(s.f.w.clock.now)).catch(() => {})
+  expect(others).toBe(1)
+  const all = await list()
+  expect([all.length, all.find(({ path }) => path === 'src/a0.ts')?.state, all.find(({ path }) => path === 'src/new.ts')?.state]).toEqual([231, 'repaired', 'new'])
+  expect((await db()`select count(*)::int as n from security_source_pages where org_id = ${s.f.org}`)[0]).toEqual({ n: 0 })
+  expect((await db()`select e.state, count(*)::int as n from security_source_entries e where e.org_id = ${s.f.org} group by 1 order by 1`).map((row) => ({ ...(row as object) }))).toEqual([{ state: 'fixed', n: 1 }, { state: 'open', n: 230 }])
+})
