@@ -40,7 +40,7 @@ beforeAll(async () => {
     return pathname.endsWith('.pdf') ? new Response(pdf(pathname) as Uint8Array<ArrayBuffer>) : new Response('', { status: 404 })
   } })
   const archives = `    connections:\n      archive: { kind: http, settings: { url: "http://127.0.0.1:${archive.port}", sign_in: { header: X-Key } }, secret: { env: ARCHIVE_KEY } }\n`
-  t = await createInstallation((text) => text.replace('    timeZone: Europe/Berlin\n', `    timeZone: Europe/Berlin\n    features: [files]\n    files: { from: [archive], viruses: { clamd: "${scanner.address}" } }\n${archives}`))
+  t = await createInstallation((text) => text.replace('    timeZone: Europe/Berlin\n', `    timeZone: Europe/Berlin\n    features: [files]\n    files: { from: [archive], viruses: { clamd: "${scanner.address}" } }\n${archives}`), undefined, { off: ['event_addresses'] })
   program = await t.start({ env: { ...t.env, ARCHIVE_KEY: 'made-up-key' } })
   olga = await addPerson(program, 'Olga', { finance: ['operator'] })
   // a role that only the package names
